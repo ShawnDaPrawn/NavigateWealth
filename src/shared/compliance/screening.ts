@@ -390,7 +390,7 @@ function fromUnXml(text: string): ParsedList {
  * message the admin can act on when nothing usable is found.
  */
 export function parseListFile(text: string, fileName: string): ParsedList {
-  const body = text.replace(/^﻿/, '').trim();
+  const body = text.replace(/^\uFEFF/, '').trim();
   if (!body) throw new Error('The file is empty.');
   let parsed: ParsedList;
   if (body.startsWith('<')) parsed = fromUnXml(body);

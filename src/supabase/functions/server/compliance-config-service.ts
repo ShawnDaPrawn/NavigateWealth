@@ -13,6 +13,7 @@ import {
   validateRmcpConfig,
   type RmcpConfig,
 } from '../../../shared/compliance/rmcp.ts';
+import type { RmcpVersionSummary } from '../../../shared/compliance/stored.ts';
 import { defaultRmcpConfig } from '../../../shared/compliance/rmcpDefaults.ts';
 import { APIError } from './error.middleware.ts';
 import {
@@ -124,13 +125,7 @@ export async function approveDraft(summary: string, actor: Actor): Promise<RmcpC
   return approved;
 }
 
-export interface VersionSummary {
-  version: string;
-  status: RmcpConfig['status'];
-  approvedAt: string;
-  approvedBy: string;
-  changeSummary: string;
-}
+export type VersionSummary = RmcpVersionSummary;
 
 export async function listVersions(): Promise<VersionSummary[]> {
   const rows = await rmcpConfigs.listWithKeys('RMCP version history', 'v:');

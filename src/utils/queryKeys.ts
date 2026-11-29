@@ -496,6 +496,19 @@ export const complianceKeys = {
   all: ['compliance'] as const,
   overview: () => [...complianceKeys.all, 'overview'] as const,
   records: (tab: string) => [...complianceKeys.all, 'records', tab] as const,
+  rmcp: () => [...complianceKeys.all, 'rmcp'] as const,
+  rmcpVersion: (version: string) => [...complianceKeys.all, 'rmcp', 'version', version] as const,
+  reports: () => [...complianceKeys.all, 'reports'] as const,
+  report: (id: string) => [...complianceKeys.all, 'reports', id] as const,
+  subjects: () => [...complianceKeys.all, 'subjects'] as const,
+  subject: (id: string) => [...complianceKeys.all, 'subjects', id] as const,
+  people: () => [...complianceKeys.all, 'people'] as const,
+  lists: () => [...complianceKeys.all, 'lists'] as const,
+  listEntries: (id: string, query: string) =>
+    [...complianceKeys.all, 'lists', id, 'entries', query] as const,
+  register: (id: string) => [...complianceKeys.all, 'register', id] as const,
+  obligations: () => [...complianceKeys.all, 'obligations'] as const,
+  fileReviews: () => [...complianceKeys.all, 'file-reviews'] as const,
 } as const;
 
 // ============================================================================
