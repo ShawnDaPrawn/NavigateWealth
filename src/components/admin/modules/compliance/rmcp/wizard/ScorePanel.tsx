@@ -121,6 +121,12 @@ export function ScorePanel({
               Rated High whatever the score: {score.alwaysHigh.join('; ').toLowerCase()}.
             </p>
           )}
+          {score.alwaysHigh.length === 0 && score.atLeastMedium.length > 0 && (
+            <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
+              Rated at least Medium whatever the score:{' '}
+              {score.atLeastMedium.join('; ').toLowerCase()}.
+            </p>
+          )}
           {relevantMedia && (
             <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
               Rated High: an adverse media result was marked relevant.

@@ -174,6 +174,7 @@ export function FactorsSection({ config, edit, readOnly, kind }: FrameworkSectio
                           label={a.label}
                           points={a.points}
                           alwaysHigh={Boolean(a.alwaysHigh)}
+                          atLeastMedium={Boolean(a.atLeastMedium) && !a.alwaysHigh}
                           readOnly={readOnly}
                           onPoints={(points) =>
                             changeFactor(factor.id, (f) => {
@@ -257,12 +258,14 @@ function AnswerRow({
   label,
   points,
   alwaysHigh,
+  atLeastMedium,
   readOnly,
   onPoints,
 }: {
   label: string;
   points: number;
   alwaysHigh: boolean;
+  atLeastMedium?: boolean;
   readOnly: boolean;
   onPoints: (points: number) => void;
 }) {
@@ -273,6 +276,11 @@ function AnswerRow({
         {alwaysHigh && (
           <span className="ml-2 whitespace-nowrap rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">
             Always High
+          </span>
+        )}
+        {atLeastMedium && (
+          <span className="ml-2 whitespace-nowrap rounded bg-nw-amber-100 px-1.5 py-0.5 text-xs font-medium text-nw-amber-700">
+            At least Medium
           </span>
         )}
       </span>

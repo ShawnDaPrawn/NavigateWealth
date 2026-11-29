@@ -219,7 +219,10 @@ export function buildReportModel(
                 'Approved with enhanced measures',
                 `Approved by ${report.approvedBy}. Closer monitoring applies.`,
               ]
-          : ['Relationship approved', `${rule.dueDiligence} applies.`];
+          : [
+              'Risk rating finalised',
+              `${rule.dueDiligence} applies. See the requirements for what is still outstanding.`,
+            ];
 
   const nextReview = report.nextReviewOn
     ? formatDate(report.nextReviewOn)
@@ -269,8 +272,8 @@ export function buildReportModel(
   }
   tiles.push(sanctionsTile, {
     label: 'Politically exposed',
-    value: !screening ? 'Not screened' : pep ? 'Yes' : 'No',
-    tone: !screening || pep ? 'warn' : 'ok',
+    value: pep ? `Yes${report.pepCategory ? `: ${report.pepCategory}` : ''}` : 'No',
+    tone: pep ? 'warn' : 'ok',
   });
   if (staff) {
     for (const [id, label] of [

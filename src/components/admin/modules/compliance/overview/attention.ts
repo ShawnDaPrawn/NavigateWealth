@@ -191,6 +191,29 @@ export function buildAttention({
     });
   }
 
+  if ((overview.concernsOpen ?? 0) > 0) {
+    items.push({
+      id: 'concerns',
+      title: `${plural(overview.concernsOpen ?? 0, 'concern')} waiting for you to assess`,
+      detail:
+        'A staff member raised a concern. Decide whether a report to the FIC is needed before the deadline. Do not tell the person concerned.',
+      action: 'Open Reports to the FIC',
+      tone: 'bad',
+      target: { kind: 'register', id: 'fic-reports' },
+    });
+  }
+
+  if ((overview.obligations.undated ?? 0) > 0) {
+    items.push({
+      id: 'obligations-undated',
+      title: `${plural(overview.obligations.undated ?? 0, 'obligation')} with no due date`,
+      detail: 'Until a due date is set, nothing can warn you when it is coming up or overdue.',
+      action: 'Set due dates',
+      tone: 'warn',
+      target: { kind: 'obligations' },
+    });
+  }
+
   const order = { bad: 0, warn: 1, neutral: 2 } as const;
   return items.sort((a, b) => order[a.tone] - order[b.tone]);
 }

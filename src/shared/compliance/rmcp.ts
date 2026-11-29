@@ -41,6 +41,8 @@ export interface RmcpAnswer {
   points: number;
   /** Choosing this answer rates the subject High whatever the total. */
   alwaysHigh?: boolean;
+  /** Choosing this answer rates the person at least Medium, whatever the score. */
+  atLeastMedium?: boolean;
 }
 
 /** Where an answer can be pre-filled from. The adviser always confirms it. */
@@ -202,6 +204,10 @@ export interface RmcpScore {
   factors: FactorScore[];
   /** Labels of the chosen answers that force High. */
   alwaysHigh: string[];
+  /** Labels of the chosen answers that rule out a Low rating. */
+  atLeastMedium: string[];
+  /** The chosen answer to the politically exposed question, when it is not "No". */
+  declaredPep: string;
   answered: number;
   questions: number;
 }
@@ -222,6 +228,8 @@ export function scoreAnswers(framework: RmcpFramework, answers: RmcpAnswers): Rm
   let answered = 0;
   let questions = 0;
   const alwaysHigh: string[] = [];
+  const atLeastMedium: string[] = [];
+  let declaredPep = '';
   const factors = framework.factors.map((factor) => {
     let points = 0;
     let max = 0;
@@ -233,6 +241,8 @@ export function scoreAnswers(framework: RmcpFramework, answers: RmcpAnswers): Rm
       answered += 1;
       points += chosen.points;
       if (chosen.alwaysHigh) alwaysHigh.push(chosen.label);
+      else if (chosen.atLeastMedium) atLeastMedium.push(chosen.label);
+      if (question.source === 'declaration-pep' && chosen.points > 0) declaredPep = chosen.label;
     }
     const score = max > 0 ? (points / max) * factor.weight : 0;
     total += score;
@@ -243,9 +253,15 @@ export function scoreAnswers(framework: RmcpFramework, answers: RmcpAnswers): Rm
   return {
     total: rounded,
     scoreBand,
-    band: alwaysHigh.length ? 'high' : scoreBand,
+    band: alwaysHigh.length
+      ? 'high'
+      : atLeastMedium.length && scoreBand === 'low'
+        ? 'medium'
+        : scoreBand,
     factors,
     alwaysHigh,
+    atLeastMedium,
+    declaredPep,
     answered,
     questions,
   };

@@ -173,7 +173,7 @@ describe('buildReportModel', () => {
     expect(m.tiles.find((t) => t.label === 'Sanctions')?.value).toBe('Not screened');
     expect(m.media?.status).toBe('Not run');
     expect(m.identity.find((p) => p.label === 'Checked')?.value).toBe('Not yet');
-    expect(m.outcome[0].value).toBe('Relationship approved');
+    expect(m.outcome[0].value).toBe('Risk rating finalised');
     expect(m.factors[0].questions[0].answer).toBe('Not answered');
   });
 

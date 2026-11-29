@@ -11,7 +11,7 @@ import {
   type QueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query';
-import { complianceKeys } from '../../../../utils/queryKeys';
+import { clientKeys, complianceKeys } from '../../../../utils/queryKeys';
 import { useCurrentUserPermissions } from '../personnel';
 import type { RiskReport, SubjectKind } from '../../../../shared/compliance';
 import { complianceApi } from './api';
@@ -20,15 +20,26 @@ const STALE = 30_000;
 
 /** What the signed-in person may do in Compliance. */
 export function useComplianceAccess() {
-  const { canDo, isSuperAdmin } = useCurrentUserPermissions();
+  const { canDo, isSuperAdmin, permissions } = useCurrentUserPermissions();
   const can = (capability: 'view' | 'create' | 'edit' | 'delete' | 'approve') =>
     isSuperAdmin || canDo('compliance', capability);
   return {
     canCreate: can('create'),
     canEdit: can('edit'),
-    canDelete: can('delete'),
+    /** Compliance has no separate delete permission: whoever may edit may delete. */
+    canDelete: can('edit'),
     /** The key individual or compliance officer: approves ratings and the RMCP. */
-    canApprove: can('approve'),
+    /**
+     * Approval must have been given on purpose. Elsewhere an account with no
+     * capabilities ticked has all of them; here it does not, and the server
+     * applies the same rule.
+     */
+    canApprove:
+      isSuperAdmin ||
+      (can('approve') &&
+        (permissions
+          ? (permissions.modules?.compliance?.capabilities ?? []).includes('approve')
+          : true)),
   };
 }
 
@@ -157,6 +168,12 @@ export function useReportMutation<TInput>(mutationFn: (input: TInput) => Promise
     mutationFn,
     onSuccess: (report) => {
       queryClient.setQueryData(complianceKeys.report(report.id), report);
+      // A finalised, approved, stopped or reopened report changes the client's
+      // own record, which Client Management caches for several minutes.
+      if (report.status !== 'draft' || report.screening) {
+        void queryClient.invalidateQueries({ queryKey: clientKeys.profile(report.subjectId) });
+        void queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
+      }
       void queryClient.invalidateQueries({
         queryKey: complianceKeys.all,
         predicate: (q) => q.queryKey.join('/') !== complianceKeys.report(report.id).join('/'),

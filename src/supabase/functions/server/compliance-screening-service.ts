@@ -52,25 +52,25 @@ const STARTING_LISTS: Array<
   {
     id: 'pep-domestic',
     name: 'Domestic politically exposed persons',
-    publisher: 'FICA Schedule 3A office holders',
+    publisher: 'A list you buy or compile. FICA Schedule 3A defines the positions, not the names',
     type: 'pep',
-    required: true,
+    required: false,
     editable: false,
   },
   {
     id: 'pep-foreign',
     name: 'Foreign politically exposed persons',
-    publisher: 'FICA Schedule 3B office holders',
+    publisher: 'A list you buy or compile. FICA Schedule 3B defines the positions, not the names',
     type: 'pep',
-    required: true,
+    required: false,
     editable: false,
   },
   {
     id: 'pip',
     name: 'Prominent influential persons',
-    publisher: 'FICA Schedule 3C',
+    publisher: 'A list you buy or compile. FICA Schedule 3C defines the positions, not the names',
     type: 'pep',
-    required: true,
+    required: false,
     editable: false,
   },
   {
@@ -110,7 +110,14 @@ export async function getLists(): Promise<StoredList[]> {
     );
     await complianceSetup.put('lists', { doneAt: new Date().toISOString() });
   }
-  const lists = await screeningLists.listAll('compliance screening lists: a handful of rows');
+  const stored = await screeningLists.listAll('compliance screening lists: a handful of rows');
+  // Only the targeted financial sanctions list is required by law. Lists of
+  // politically exposed people were seeded as required before that was fixed.
+  const seeds = new Map(STARTING_LISTS.map((s) => [s.id, s]));
+  const lists = stored.map((l) => {
+    const seed = seeds.get(l.id);
+    return seed ? { ...l, required: seed.required, publisher: seed.publisher } : l;
+  });
   const order = STARTING_LISTS.map((s) => s.id);
   return lists.sort((a, b) => {
     const [ia, ib] = [order.indexOf(a.id), order.indexOf(b.id)];
@@ -350,7 +357,9 @@ export async function screen(subject: ScreeningSubject): Promise<ScreeningOutcom
   const emptyLists: string[] = [];
   for (const list of lists) {
     if (!list.entries) {
-      if (list.required) emptyLists.push(list.name);
+      // Every list a file is meant to be loaded into, required by law or not:
+      // the person screening needs to know what was not checked.
+      if (!list.editable) emptyLists.push(list.name);
       results.push({
         listId: list.id,
         name: list.name,
@@ -411,7 +420,17 @@ export async function screenBatch(
   const existing = await screeningAlerts.listAll(
     'open screening alerts, to avoid raising one twice',
   );
-  const seen = new Set(existing.map((a) => `${a.subjectId}|${a.listId}|${a.entryName}`));
+  // One alert per person and list entry. The entry is told apart by its
+  // reference or date of birth as well as its name, so clearing one namesake
+  // never hides a different person of the same name who is listed later.
+  const keyOf = (subjectId: string, entryKey: string) => `${subjectId}|${list.id}|${entryKey}`;
+  // Only this list's alerts count: a match cleared on another list must never
+  // hide the same person turning up on this one.
+  const seen = new Set(
+    existing
+      .filter((a) => a.listId === list.id)
+      .map((a) => keyOf(a.subjectId, a.entryKey || a.entryName)),
+  );
   const alerts: ScreeningAlert[] = [];
   for (const subject of subjects) {
     const matches = screenSubject(subject, entries, {
@@ -420,7 +439,13 @@ export async function screenBatch(
       limit: 3,
     });
     for (const m of matches) {
-      if (seen.has(`${subject.id}|${list.id}|${m.entry.name}`)) continue;
+      const entryKey = [m.entry.name, m.entry.reference ?? '', m.entry.dob ?? ''].join('#');
+      if (
+        seen.has(keyOf(subject.id, entryKey)) ||
+        (seen.has(keyOf(subject.id, m.entry.name)) && !m.entry.reference && !m.entry.dob)
+      )
+        continue;
+      seen.add(keyOf(subject.id, entryKey));
       const at = now();
       alerts.push({
         id: crypto.randomUUID(),
@@ -430,6 +455,7 @@ export async function screenBatch(
         listName: list.name,
         listType: list.type,
         entryName: m.entry.name,
+        entryKey,
         score: m.score,
         details: [m.entry.details, m.entry.dob, ...m.notes].filter(Boolean).join(' · '),
         status: 'open',

@@ -207,6 +207,32 @@ stated prerequisite has already caused a production outage once.
     risk reports and are read-only; the rest are entered by hand. The Reports
     to the FIC register is restricted to the `approve` capability (no tipping
     off); any admin can raise a concern into it without being able to read it.
+    - **Rating floors.** An answer can be marked "always High" or "at least
+      Medium" (`atLeastMedium`), because the weighted score alone rated obvious
+      red flags Low. The seeded individual framework uses them for politically
+      exposed people and their families, unexplained cash or wealth, third-party
+      payers, structuring and high-risk countries. A firm whose draft was seeded
+      before 2026-11-29 keeps the old numbers until it edits them.
+  - **Politically exposed is one fact.** `pepCategory` is set on the report
+    when it is finalised, from the adviser's answer to the politically exposed
+    question or from a confirmed list match. Either sends the report for
+    approval and puts it in the PEP register. Only the targeted financial
+    sanctions list is required by law; no official list of politically exposed
+    people exists, so those lists are optional.
+  - **Approval is explicit.** Elsewhere an account with no capabilities ticked
+    has all of them. Compliance's `approve` is the exception, on the server
+    (`compliance-http.ts`) and in the SPA: it must be ticked. It gates report
+    approval, RMCP approval, reopening a sanctions stop and the Reports to the
+    FIC register. An approver cannot lower a rating the RMCP locks at High.
+  - **Not built, and the screens say so:** notifications of any kind (an
+    approver sees waiting reports and raised concerns on the Overview only),
+    document upload against a requirement, client declarations pre-filling
+    answers (they are shown above the questions instead), and acting on a
+    confirmed re-screening alert beyond marking a client's profile.
+  - **Known weak spots:** report numbers and complaint references are
+    read-modify-write and can repeat under concurrency; `listAll` scans are
+    unbounded; re-screening a large list is CPU-heavy per batch; FIC deadlines
+    skip weekends but not public holidays (they err early).
     The personnel drawer's Compliance tab and the goAML digest are separate.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks

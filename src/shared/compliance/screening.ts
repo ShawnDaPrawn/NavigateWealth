@@ -56,11 +56,36 @@ export interface ScreeningMatch {
 // ============================================================================
 
 /** Lower-case, unaccented, letters and digits only, single spaces. */
+const NORMALISED = new Map<string, string>();
+/** Letters that do not decompose into a base letter and an accent. */
+const FOLD: Record<string, string> = {
+  ø: 'o',
+  ł: 'l',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  đ: 'd',
+  ð: 'd',
+  þ: 'th',
+  ı: 'i',
+};
+
 export function normaliseName(value: string): string {
+  const known = NORMALISED.get(value);
+  if (known !== undefined) return known;
+  const out = normaliseUncached(value);
+  // Screening compares the same list names against many people: remember them.
+  if (NORMALISED.size > 200_000) NORMALISED.clear();
+  NORMALISED.set(value, out);
+  return out;
+}
+
+function normaliseUncached(value: string): string {
   return value
+    .toLowerCase()
+    .replace(/[øłßæœđðþı]/g, (ch) => FOLD[ch] ?? ch)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
@@ -301,6 +326,21 @@ function fromCsv(rows: string[][]): ParsedList {
   let skipped = 0;
   // A header row names its columns; the OFAC SDN file has none (id, name, type, programme…).
   if (!map.has('name') && !(map.has('first') || map.has('last'))) {
+    // Only read it as the OFAC file when it looks like one: a numeric id in the
+    // first column on (nearly) every row. Anything else is a file with a header
+    // this reader does not know, and guessing its columns would load rubbish
+    // that then counts as a sanctions check.
+    const numbered = rows.filter((r) => /^\d+$/.test(clean(r[0]))).length;
+    if (rows.length === 0 || numbered / rows.length < 0.9) {
+      throw new Error(
+        `No name column was found. The first row reads: ${rows[0]
+          .map((h) => `“${clean(h)}”`)
+          .slice(0, 8)
+          .join(
+            ', ',
+          )}. Rename the column that holds the names to “Name” and upload the file again.`,
+      );
+    }
     for (const r of rows) {
       const name = clean(r[1]);
       if (!name || name === '-0-') {
@@ -417,12 +457,30 @@ export function parseListFile(text: string, fileName: string): ParsedList {
       throw new Error('The file is not valid JSON.');
     }
     const list = Array.isArray(raw) ? raw : [];
-    const entries = list
-      .filter(
-        (e): e is ScreeningEntry =>
-          Boolean(e) && typeof e.name === 'string' && e.name.trim() !== '',
-      )
-      .map((e) => ({ ...e, name: e.name.trim() }));
+    const text = (v: unknown) =>
+      typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+    const entries: ScreeningEntry[] = [];
+    for (const item of list) {
+      const e = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const name = text(e.name);
+      if (!name) continue;
+      // Take only the fields screening reads, each as text: a number where a
+      // string is expected would otherwise break every later screening run.
+      const aliases = Array.isArray(e.aliases) ? e.aliases.map(text).filter(Boolean) : [];
+      const optional = {
+        idNumber: text(e.idNumber),
+        dob: text(e.dob),
+        nationality: text(e.nationality),
+        reference: text(e.reference),
+        details: text(e.details),
+      };
+      entries.push({
+        name,
+        ...(aliases.length ? { aliases } : {}),
+        ...(e.kind === 'entity' || e.kind === 'individual' ? { kind: e.kind } : {}),
+        ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v)),
+      });
+    }
     parsed = { entries, format: 'json', skipped: list.length - entries.length };
   } else parsed = fromCsv(parseCsv(body));
   if (!parsed.entries.length) {

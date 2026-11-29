@@ -76,7 +76,8 @@ function FrameworkPart({ framework }: { framework: RmcpFramework }) {
             key={q.id}
             head={[q.text, 'Points']}
             rows={q.answers.map((a) => [
-              a.label + (a.alwaysHigh ? ' (always High)' : ''),
+              a.label +
+                (a.alwaysHigh ? ' (always High)' : a.atLeastMedium ? ' (at least Medium)' : ''),
               String(a.points),
             ])}
           />
@@ -187,10 +188,12 @@ export function ProgrammeDocument({
             We screen every client and staff member against the lists loaded under Screening lists
             before the relationship starts, and again when a list is replaced. A name is a possible
             match from {s.matchThreshold}% similarity
-            {s.useDateOfBirth ? ', and date of birth is used to rule out namesakes' : ''}. A person
-            decides every possible match. On a confirmed sanctions match we do not transact, we
-            freeze any property we hold, and the compliance officer files a terrorist property
-            report within 5 business days.
+            {s.useDateOfBirth
+              ? ', and a different year of birth lowers the match without hiding it'
+              : ''}
+            . A person decides every possible match. On a confirmed sanctions match we do not
+            transact, we freeze any property we hold, and the compliance officer files a terrorist
+            property report within 5 business days.
           </p>
 
           <Heading>Reporting</Heading>

@@ -7,7 +7,8 @@ import type {
   RmcpQuestion,
 } from './rmcp.ts';
 
-type AnswerTuple = [label: string, points: number, alwaysHigh?: boolean];
+/** The third item forces a rating: `true` is always High, `'medium'` is at least Medium. */
+type AnswerTuple = [label: string, points: number, floor?: boolean | 'medium'];
 
 export function question(
   id: string,
@@ -19,10 +20,11 @@ export function question(
     id,
     text,
     ...(source ? { source } : {}),
-    answers: answers.map(([label, points, alwaysHigh]) => ({
+    answers: answers.map(([label, points, floor]) => ({
       label,
       points,
-      ...(alwaysHigh ? { alwaysHigh: true } : {}),
+      ...(floor === true ? { alwaysHigh: true } : {}),
+      ...(floor === 'medium' ? { atLeastMedium: true } : {}),
     })),
   };
 }

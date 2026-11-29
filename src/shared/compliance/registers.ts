@@ -480,13 +480,19 @@ export function giftTotals(entries: readonly RegisterEntry[]): Record<string, nu
       String(e.values.date ?? '').slice(0, 4),
       (e.values.person ?? '').trim().toLowerCase(),
       (e.values.thirdParty ?? '').trim().toLowerCase(),
+      // Gifts given and gifts received are separate limits, never one total.
+      (e.values.direction ?? '').trim().toLowerCase(),
     ].join('|');
   for (const e of entries) sums.set(key(e), (sums.get(key(e)) ?? 0) + parseRand(e.values.value));
   for (const e of entries) totals[e.id] = sums.get(key(e)) ?? 0;
   return totals;
 }
 
-/** Business days after a date, for the FIC reporting deadlines. Weekends only. */
+/**
+ * Business days after a date, for the FIC reporting deadlines. Weekends are
+ * skipped; public holidays are not, so the date can fall a day or two early
+ * around a holiday, never late.
+ */
 export function addBusinessDays(date: string, days: number): string {
   const d = new Date(`${date.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return '';

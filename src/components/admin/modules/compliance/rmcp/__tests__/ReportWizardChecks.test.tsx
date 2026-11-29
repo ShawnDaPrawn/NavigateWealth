@@ -425,7 +425,7 @@ describe('ReportWizard: review and finalise', () => {
     renderScreen(<WizardHarness pages={makePages()} />);
 
     expect(await screen.findByText('Results')).toBeDefined();
-    expect(screen.getByText(/12 of 12 answered · score/)).toBeDefined();
+    expect(screen.getByText(/13 of 13 answered · score/)).toBeDefined();
     expect(screen.getByText(/Smart ID card checked by Shawn Francisco/)).toBeDefined();
     expect(screen.getByText(/Checked against 1 list · no match/)).toBeDefined();
     expect(screen.getByText('Nothing adverse found.')).toBeDefined();
@@ -451,7 +451,7 @@ describe('ReportWizard: review and finalise', () => {
     installServer(makeReport({ step: 4 }));
     renderScreen(<WizardHarness pages={makePages()} />);
 
-    expect(await screen.findByText('12 risk questions are not answered.')).toBeDefined();
+    expect(await screen.findByText('13 risk questions are not answered.')).toBeDefined();
     expect(screen.getByText('Identity has not been verified.')).toBeDefined();
     expect(screen.getByText('Screening has not been run.')).toBeDefined();
     expect(screen.getByText(/things to fix before this can be finalised/)).toBeDefined();

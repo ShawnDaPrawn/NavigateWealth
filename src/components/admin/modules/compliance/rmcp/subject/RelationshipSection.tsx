@@ -193,8 +193,9 @@ export function RelationshipSection({
             <label htmlFor={`${id}-monitor`} className="text-sm text-nw-ink">
               Watch this relationship more closely
               <span className="block text-[13px] text-nw-text-3">
-                The compliance officer is told about every new product or payment. Required for a
-                high rating (FICA s21C).
+                Marks the record so advisers know to tell the compliance officer about every new
+                product or payment. Nothing is sent automatically. Required for a high rating (FICA
+                s21C).
               </span>
             </label>
             <Switch

@@ -20,7 +20,7 @@ import {
   identityVerified,
   isRaise,
   nextReviewDate,
-  pepConfirmed,
+  pepCategoryOf,
   requirementsForBand,
   scoreAnswers,
   type RiskBand,
@@ -57,7 +57,7 @@ export function ReviewStep({
   const calculated = currentRating({ ...report, manualBand: '' }, framework).band;
   const rule = framework.bandRules[rating.band];
   const requirements = requirementsForBand(framework, rating.band);
-  const pep = pepConfirmed(report);
+  const pep = Boolean(pepCategoryOf(report, framework));
   const needsApproval = rating.band === 'high' || pep;
   const mayRaise = access.canApprove || settings.advisersMayRaise;
   const raises = RISK_BANDS.filter((band) => isRaise(calculated, band));
