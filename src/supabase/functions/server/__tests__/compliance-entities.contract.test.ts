@@ -562,6 +562,11 @@ describe('a company report', () => {
       fullName: 'Cebo Dube',
       notVerifiedReason: 'Signed mandate on file; ID copy awaited',
     });
+    // Two people were added after screening ran, so they were never screened.
+    const stale = await finalise();
+    expect(stale.status).toBe(422);
+    expect(stale.body.error).toContain('after screening ran');
+    await call(app, `/reports/${report.id}/screening`, { body: { name: 'ignored' } });
     expect((await finalise()).status).toBe(200);
   });
 
@@ -671,7 +676,11 @@ describe('a company report', () => {
     const report = (await startReport(entity.id)).body.report;
     const screened = await fillIn(report.id, await lowestAnswers());
     const hit = screened.body.report.screening.hits[0];
-    expect(hit.concerns).toEqual({ personId: '', name: 'Acme Trading (Pty) Ltd', role: 'Company' });
+    expect(hit.concerns).toMatchObject({
+      personId: '',
+      name: 'Acme Trading (Pty) Ltd',
+      role: 'Company',
+    });
     expect(hit.matchedName).toBe('Acme');
   });
 });

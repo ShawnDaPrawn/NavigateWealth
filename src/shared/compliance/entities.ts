@@ -451,6 +451,47 @@ export interface ScreenedParty {
   name: string;
   /** "Company", "Director, shareholder or member". */
   role: string;
+  /**
+   * What was actually screened for this party: names, identity number and
+   * date of birth. A report compares it with the record at sign-off, so a
+   * person added or changed after screening ran is never signed off unchecked.
+   */
+  screenedAs?: string;
+}
+
+/** The details of a party that screening depends on, as one comparable string. */
+export function screenedAsOf(subject: ScreeningSubject): string {
+  const clean = (v: string | undefined) => (v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return [
+    clean(subject.name),
+    (subject.aliases ?? []).map(clean).sort().join(','),
+    clean(subject.idNumber).replace(/\s/g, ''),
+    clean(subject.dob),
+  ].join('|');
+}
+
+/**
+ * The parties behind this entity that the report's screening run did not
+ * cover as they stand now: added since, renamed, or with a changed identity
+ * number or date of birth. Empty means the run is still good.
+ */
+export function unscreenedParties(
+  entity: ComplianceEntity,
+  screened: readonly ScreenedParty[] | undefined,
+): ScreenedParty[] {
+  const covered = new Set(
+    (screened ?? []).map(
+      (p) => `${p.personId}#${p.screenedAs ?? `name:${p.name.trim().toLowerCase()}`}`,
+    ),
+  );
+  return entityScreeningSubjects(entity)
+    .map((s) => s.party)
+    .filter(
+      (p) =>
+        !covered.has(`${p.personId}#${p.screenedAs}`) &&
+        // A run recorded before `screenedAs` existed is matched on the name.
+        !covered.has(`${p.personId}#name:${p.name.trim().toLowerCase()}`),
+    );
 }
 
 export type EntityScreeningSubject = ScreeningSubject & { party: ScreenedParty };
@@ -461,6 +502,10 @@ export type EntityScreeningSubject = ScreeningSubject & { party: ScreenedParty }
  */
 export function entityScreeningSubjects(entity: ComplianceEntity): EntityScreeningSubject[] {
   const trading = entity.tradingName.trim();
+  const withKey = (s: EntityScreeningSubject): EntityScreeningSubject => ({
+    ...s,
+    party: { ...s.party, screenedAs: screenedAsOf(s) },
+  });
   const subjects: EntityScreeningSubject[] = [
     {
       name: entity.name,
@@ -489,7 +534,7 @@ export function entityScreeningSubjects(entity: ComplianceEntity): EntityScreeni
       },
     });
   }
-  return subjects;
+  return subjects.map(withKey);
 }
 
 /** Separates an entity's id from a related person's id in a re-screening subject id. */

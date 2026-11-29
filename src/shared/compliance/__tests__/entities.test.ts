@@ -11,6 +11,7 @@ import {
   entityScreeningSubjects,
   isEntityKind,
   ownershipIncomplete,
+  unscreenedParties,
   roleLabel,
   validateEntityDetails,
   validateRelatedPerson,
@@ -702,5 +703,49 @@ describe('what a finished entity report proves', () => {
     ).toMatchObject({
       status: 'todo',
     });
+  });
+});
+
+describe('screening covers the people behind the entity as they stand', () => {
+  it('is satisfied by a run over the same people', () => {
+    const company = entity('company', [
+      person({ fullName: 'Jane Doe', idNumber: '8001015009087' }),
+    ]);
+    const screened = entityScreeningSubjects(company).map((s) => s.party);
+    expect(unscreenedParties(company, screened)).toEqual([]);
+  });
+
+  it('names someone added after the run', () => {
+    const jane = person({ fullName: 'Jane Doe' });
+    const before = entity('company', [jane]);
+    const screened = entityScreeningSubjects(before).map((s) => s.party);
+    const after = entity('company', [jane, person({ fullName: 'New Director' })]);
+    expect(unscreenedParties(after, screened).map((p) => p.name)).toEqual(['New Director']);
+  });
+
+  it('notices a changed name, identity number or trading name', () => {
+    const jane = person({ fullName: 'Jane Doe', idNumber: '8001015009087' });
+    const before = entity('company', [jane]);
+    const screened = entityScreeningSubjects(before).map((s) => s.party);
+    expect(
+      unscreenedParties(entity('company', [{ ...jane, fullName: 'Jane Smith' }]), screened),
+    ).toHaveLength(1);
+    expect(
+      unscreenedParties(entity('company', [{ ...jane, idNumber: '9001015009086' }]), screened),
+    ).toHaveLength(1);
+    expect(
+      unscreenedParties(entity('company', [jane], { tradingName: 'Acme Stores' }), screened),
+    ).toHaveLength(1);
+  });
+
+  it('accepts a run recorded before the details were kept, by name', () => {
+    const jane = person({ fullName: 'Jane Doe' });
+    const company = entity('company', [jane]);
+    const old = entityScreeningSubjects(company).map(({ party }) => ({
+      personId: party.personId,
+      name: party.name,
+      role: party.role,
+    }));
+    expect(unscreenedParties(company, old)).toEqual([]);
   });
 });

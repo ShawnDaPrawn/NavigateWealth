@@ -27,6 +27,7 @@ import {
   entityPepCategory,
   identityAccounted,
   isEntityKind,
+  unscreenedParties,
   type ComplianceEntity,
   type ScreenedParty,
 } from './entities.ts';
@@ -538,6 +539,18 @@ function entityBlockers(
     blockers.push(
       'A person behind the entity is recorded as politically exposed, but the risk question about politically exposed people says there are none. Change the answer on step 1 (Risk questions), or correct the record.',
     );
+  }
+  // Screening covers the entity and the people behind it as they stood when
+  // it ran. Anyone added or changed since has not been checked.
+  // (A run always records who it covered; one that somehow did not is left
+  // to the other checks rather than blocked on a guess.)
+  if (report.screening?.screened) {
+    const missed = unscreenedParties(entity, report.screening.screened);
+    if (missed.length) {
+      blockers.push(
+        `${missed.length === 1 ? `${missed[0].name} was added or changed` : `${missed.length} parties were added or changed`} after screening ran, so ${missed.length === 1 ? 'has' : 'have'} not been screened. Run screening again on step 3 (Screening).`,
+      );
+    }
   }
   return blockers;
 }
