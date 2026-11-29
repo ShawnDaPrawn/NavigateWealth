@@ -7,7 +7,7 @@
  *
  * Reached by the scheduled job with the shared cron token, or by a signed-in
  * admin who holds Compliance `approve` (the "Run now" button). See
- * supabase/migrations/20261129120000_compliance_nightly_job.sql.
+ * supabase/migrations/20261129230456_compliance_nightly_job.sql.
  */
 import { Hono, type Context, type Next } from 'npm:hono';
 import { requireAdmin } from './auth-mw.ts';
