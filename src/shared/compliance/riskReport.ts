@@ -268,6 +268,11 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
     blockers.push(`${left} risk ${left === 1 ? 'question is' : 'questions are'} not answered.`);
   }
   if (!identityVerified(report.identity)) blockers.push('Identity has not been verified.');
+  else if (report.identity.idType === 'sa-id' && report.identity.idNumberValid === false) {
+    blockers.push(
+      'The ID number is not a valid South African ID number. Correct it, or record a passport instead.',
+    );
+  }
   if (!report.screening) blockers.push('Screening has not been run.');
   else if (!sanctionsChecked(report)) {
     blockers.push(

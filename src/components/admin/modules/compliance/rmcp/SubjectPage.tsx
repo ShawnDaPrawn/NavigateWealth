@@ -139,15 +139,24 @@ function Record({
   const open = openReport(reports);
   const band = latest?.band ?? null;
   const ended = Boolean(record.endedAt);
-  const stopped = reports[0]?.status === 'stopped';
-  const rows = framework ? checklistRows(framework, band, record, latest) : [];
-  const outstanding = rows.filter((r) => r.need === 'required' && r.status !== 'done');
   const alerts = (lists.data?.alerts ?? []).filter((a) => a.subjectId === subject.id);
+  // A sanctions match confirmed from a re-screening alert counts exactly as one
+  // confirmed inside a report does.
+  const sanctionedByAlert = alerts.some(
+    (a) => a.status === 'confirmed' && a.listType === 'sanctions',
+  );
+  const stopped = reports[0]?.status === 'stopped' || sanctionedByAlert;
+  // A report waiting for approval already proves identity and screening.
+  const evidence = latest ?? reports.find((r) => r.status === 'awaiting_approval') ?? null;
+  const rows = framework
+    ? checklistRows(framework, band ?? evidence?.band ?? null, record, evidence)
+    : [];
+  const outstanding = rows.filter((r) => r.need === 'required' && r.status !== 'done');
   const openAlerts = alerts.filter((a) => a.status === 'open').length;
   const screened = reports.find((r) => r.screening) ?? null;
   const overdue = Boolean(latest?.nextReviewOn) && dueTone(latest?.nextReviewOn ?? '') === 'bad';
 
-  const canStart = access.canCreate && live && person !== null && !ended && !open;
+  const canStart = access.canCreate && live && person !== null && !ended && !open && !stopped;
   const startLabel = latest ? 'Start a review' : 'Start a report';
   const href = person ? recordHref(subject) : null;
 
@@ -214,7 +223,9 @@ function Record({
               </DsPill>
             )}
             {ended && <DsPill tone="bad">Relationship ended</DsPill>}
-            {stopped && <DsPill tone="bad">Report stopped</DsPill>}
+            {stopped && (
+              <DsPill tone="bad">{sanctionedByAlert ? 'Sanctions match' : 'Report stopped'}</DsPill>
+            )}
             {isPep(latest) && <DsPill tone="warn">Politically exposed</DsPill>}
             {record.closeMonitoring && <DsPill tone="info">Close monitoring</DsPill>}
             {openAlerts > 0 && (
@@ -248,7 +259,11 @@ function Record({
       {stopped && (
         <Notice
           kind="error"
-          title="The latest report was stopped: a sanctions match was confirmed."
+          title={
+            sanctionedByAlert
+              ? 'A sanctions match was confirmed for this person when the lists were re-screened.'
+              : 'The latest report was stopped: a sanctions match was confirmed.'
+          }
           action={
             <button
               type="button"

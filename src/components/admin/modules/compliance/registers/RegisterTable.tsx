@@ -154,7 +154,7 @@ export function RegisterTable({
                 <TableHead className="whitespace-nowrap">Total this year</TableHead>
               )}
               {hasActions && (
-                <TableHead>
+                <TableHead className="sticky right-0 bg-white">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               )}
@@ -180,7 +180,9 @@ export function RegisterTable({
                   <TableCell className="whitespace-nowrap">{giftCell(entry)}</TableCell>
                 )}
                 {hasActions && (
-                  <TableCell className="whitespace-nowrap text-right">{buttons(entry)}</TableCell>
+                  <TableCell className="sticky right-0 whitespace-nowrap bg-white text-right shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
+                    {buttons(entry)}
+                  </TableCell>
                 )}
               </TableRow>
             ))}

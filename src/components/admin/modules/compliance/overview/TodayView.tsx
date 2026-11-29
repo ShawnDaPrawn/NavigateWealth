@@ -266,8 +266,10 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
                       <DsPill tone={l.versionDate ? 'warn' : 'bad'}>
                         {l.versionDate ? 'Out of date' : 'Missing'}
                       </DsPill>
-                    ) : (
+                    ) : l.versionDate ? (
                       <DsPill tone="ok">Current</DsPill>
+                    ) : (
+                      <DsPill>Optional</DsPill>
                     )}
                   </li>
                 ))}

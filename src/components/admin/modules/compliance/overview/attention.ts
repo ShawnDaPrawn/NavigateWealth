@@ -107,6 +107,19 @@ export function buildAttention({
     });
   }
 
+  const confirmed = alerts.filter((a) => a.status === 'confirmed' && a.listType === 'sanctions');
+  if (confirmed.length > 0) {
+    items.push({
+      id: 'sanctions-confirmed',
+      title: `Sanctions match confirmed for ${names(confirmed)}`,
+      detail:
+        'Do not deal with this person or their property. Report to the FIC within 5 business days, do not tell them, and end the relationship on their record.',
+      action: 'Open screening lists',
+      tone: 'bad',
+      target: { kind: 'lists' },
+    });
+  }
+
   if (overview.openAlerts > 0) {
     const open = alerts.filter((a) => a.status === 'open');
     items.push({

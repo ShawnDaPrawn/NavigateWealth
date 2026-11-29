@@ -62,6 +62,8 @@ export function buildPeopleRows(
   records: readonly SubjectRecord[],
   frameworkFor: (kind: SubjectKind) => RmcpFramework | null,
   staffName: (id: string) => string,
+  /** Ids of people with a sanctions match confirmed from a re-screening alert. */
+  sanctioned: ReadonlySet<string> = new Set(),
 ): PeopleRow[] {
   const bySubject = new Map<string, RiskReport[]>();
   for (const report of reports) {
@@ -74,11 +76,13 @@ export function buildPeopleRows(
   return people.map((person) => {
     const mine = bySubject.get(person.id) ?? [];
     const latest = mine.length ? latestFinalised(mine) : null;
+    // A report waiting for approval already proves identity and screening.
+    const evidence = latest ?? mine.find((r) => r.status === 'awaiting_approval') ?? null;
     const record = recordById.get(person.id) ?? null;
     const framework = frameworkFor(person.kind);
     const band = latest?.band ?? null;
     const met = framework
-      ? progress(checklistRows(framework, band, record, latest))
+      ? progress(checklistRows(framework, band ?? evidence?.band ?? null, record, evidence))
       : { done: 0, required: 0 };
     const adviser = person.kind === 'staff' ? '' : staffName(person.adviserId);
     return {
@@ -98,9 +102,11 @@ export function buildPeopleRows(
       required: met.required,
       pep: isPep(latest),
       monitoring: Boolean(record?.closeMonitoring),
-      stopped: mine.length > 0 && newestFirst(mine)[0].status === 'stopped',
+      stopped:
+        sanctioned.has(person.id) || (mine.length > 0 && newestFirst(mine)[0].status === 'stopped'),
       ended: Boolean(record?.endedAt),
-      haystack: `${person.name} ${person.idNumber} ${person.email} ${adviser}`.toLowerCase(),
+      haystack:
+        `${person.name} ${person.idNumber} ${person.passportNumber} ${person.email} ${adviser}`.toLowerCase(),
     };
   });
 }

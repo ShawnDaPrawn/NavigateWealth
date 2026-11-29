@@ -46,8 +46,15 @@ const TABS = [
 ] as const satisfies readonly { id: Tab; label: string; description: string }[];
 
 export function ComplianceModule() {
-  const [tab, setTab] = useUrlState<Tab>('tab', 'overview', TAB_IDS);
+  const [chosenTab, setTab] = useUrlState<Tab>('tab', 'overview', TAB_IDS);
   const pages = useCompliancePages();
+  // A link that names a record but not its tab still lands on the right screen.
+  const tab: Tab =
+    pages.reportId || pages.subject || pages.listId
+      ? 'rmcp'
+      : pages.registerId
+        ? 'registers'
+        : chosenTab;
   const { data: overview } = useOverview();
   const [pageTitle, setPageTitle] = useState('');
 

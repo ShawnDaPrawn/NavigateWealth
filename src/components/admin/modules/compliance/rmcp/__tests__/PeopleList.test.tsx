@@ -121,9 +121,9 @@ describe('PeopleList', () => {
     const pages = show();
     const row = (await screen.findByText('Thandi Nkosi')).closest('tr')!;
     expect(within(row).getAllByText('High').length).toBeGreaterThan(0);
-    expect(within(row).getByText('41')).toBeTruthy();
-    expect(within(row).getByText('Tebogo Sithole')).toBeTruthy();
-    expect(within(row).getAllByText('20 Nov 2026').length).toBeGreaterThan(0);
+    expect(within(row).getByText('Score 41')).toBeTruthy();
+    expect(within(row).getByText(/Adviser: Tebogo Sithole/)).toBeTruthy();
+    expect(within(row).getAllByText(/20 Nov 2026/).length).toBeGreaterThan(0);
     expect(within(row).getAllByText('21 Nov 2027').length).toBeGreaterThan(0);
     expect(within(row).getAllByText(/of \d+/).length).toBeGreaterThan(0);
     expect(within(row).getAllByText('Close monitoring').length).toBeGreaterThan(0);

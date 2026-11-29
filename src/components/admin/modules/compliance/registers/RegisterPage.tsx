@@ -129,8 +129,8 @@ function RegisterBody({
     <div className="flex flex-col gap-5">
       <BackLink onClick={pages.close}>Back to registers</BackLink>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold text-nw-ink">{definition.name}</h1>
             {definition.restricted && (
