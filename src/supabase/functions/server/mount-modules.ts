@@ -45,6 +45,7 @@ export function mountModuleRoutes(app: Hono) {
   // More specific first: /compliance/records must not fall through to /compliance.
   lazy(app, '/compliance/jobs', () => import('./compliance-jobs-routes.ts'));
   lazy(app, '/compliance/records', () => import('./compliance-records-routes.ts'));
+  lazy(app, '/compliance/entities', () => import('./compliance-entities-routes.ts'));
   lazy(app, '/compliance', () => import('./compliance-routes.ts'));
   lazy(app, '/publications', () => import('./publications-routes.ts'));
   lazy(app, '/publications-ai', () => import('./publications-ai-routes.ts'));

@@ -148,6 +148,31 @@ describe('Overview: Today', () => {
     expect(pages.openRmcp).toHaveBeenCalledWith('config');
   });
 
+  it('says how many of the rated clients are companies or trusts, and names an entity draft’s step', async () => {
+    api.overview.mockResolvedValue(
+      overviewFixture({ ratings: { low: 4, medium: 1, high: 0, staff: 1, entities: 2 } }),
+    );
+    api.reports.mockResolvedValue([
+      reportFixture({
+        id: 'rc',
+        status: 'draft',
+        subjectKind: 'company',
+        subjectName: 'Acme Trading (Pty) Ltd',
+        step: 1,
+      }),
+    ]);
+    renderScreen(<OverviewTab pages={fakePages()} />);
+    expect(
+      await screen.findByText(
+        'Includes 2 companies and trusts. 1 staff member screened under FIC Directive 8.',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText(/Includes 2 companies and trusts · 1 staff member screened/),
+    ).toBeDefined();
+    expect(screen.getByText(/step 2 of 5: Entity and people behind it/)).toBeDefined();
+  });
+
   it('says the programme is not approved yet and links to the configuration', async () => {
     api.overview.mockResolvedValue(
       overviewFixture({ rmcp: { liveVersion: '', approvedAt: '', hasDraft: true } }),

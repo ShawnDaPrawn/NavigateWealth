@@ -18,6 +18,8 @@ import {
 import {
   LIST_TYPE_LABELS,
   checkSaIdNumber,
+  entityScreeningSubjects,
+  isEntityKind,
   type HitDecision,
   type ScreeningHit,
 } from '../../../../../../shared/compliance';
@@ -27,7 +29,7 @@ import { useReportMutation } from '../../hooks';
 import { Facts, Field } from '../../parts';
 import { LinkButton, Working, type StepProps } from './shared';
 
-export function ScreeningStep({ report, person, pages, readOnly, flush }: StepProps) {
+export function ScreeningStep({ report, person, entity, pages, readOnly, flush }: StepProps) {
   const { confirm, confirmDialog } = useConfirm();
   const screen = useReportMutation(
     async (who: ScreenWho) => (await complianceApi.screen(report.id, who)).report,
@@ -46,6 +48,11 @@ export function ScreeningStep({ report, person, pages, readOnly, flush }: StepPr
     ...(dob ? { dob } : {}),
     ...(idNumber ? { idNumber } : {}),
   };
+
+  // A company or trust: the server screens the entity and everyone behind it
+  // from the stored record, whatever this request names.
+  const forEntity = isEntityKind(report.subjectKind);
+  const parties = entity ? entityScreeningSubjects(entity) : [];
 
   const screening = report.screening;
   const emptyLists = (screening?.lists ?? []).filter((l) => l.entries === 0);
@@ -70,8 +77,9 @@ export function ScreeningStep({ report, person, pages, readOnly, flush }: StepPr
     if (decision === 'confirmed' && hit.listType === 'sanctions') {
       const ok = await confirm({
         title: 'Confirm a sanctions match?',
-        description:
-          'This stops the report. The relationship may not start or continue, and the compliance officer must report to the FIC. Only confirm when you are sure this is the same person.',
+        description: hit.concerns
+          ? `This stops the report on ${report.subjectName}. The relationship may not start or continue, and the compliance officer must report to the FIC. Only confirm when you are sure the entry is ${hit.concerns.name}.`
+          : 'This stops the report. The relationship may not start or continue, and the compliance officer must report to the FIC. Only confirm when you are sure this is the same person.',
         confirmLabel: 'Confirm the match',
         destructive: true,
       });
@@ -102,7 +110,7 @@ export function ScreeningStep({ report, person, pages, readOnly, flush }: StepPr
               <DsButton
                 variant={screening ? 'default' : 'primary'}
                 size={screening ? 'sm' : 'default'}
-                disabled={screen.isPending}
+                disabled={screen.isPending || (forEntity && !entity)}
                 onClick={() => void run()}
               >
                 {screening ? 'Run again' : 'Run screening'}
@@ -111,7 +119,32 @@ export function ScreeningStep({ report, person, pages, readOnly, flush }: StepPr
           }
         />
         <DsCardBody className="grid gap-4">
-          <div>
+          {forEntity && (
+            <div>
+              <p className="mb-2 text-sm font-medium text-nw-ink">Who will be screened</p>
+              {entity ? (
+                <ul aria-label="Who will be screened" className="grid gap-1 text-sm text-nw-text-2">
+                  {parties.map((p) => (
+                    <li key={p.party.personId || 'entity'}>
+                      <b className="font-semibold text-nw-ink">{p.name}</b>
+                      {p.aliases?.length ? `, also as ${p.aliases.join(', ')}` : ''} ·{' '}
+                      {p.party.role}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-red-700">
+                  The {report.subjectKind} record could not be found, so there is nobody to screen.
+                </p>
+              )}
+              <p className="mt-2 text-[13px] text-nw-text-3">
+                The {report.subjectKind} is screened under its registered and trading names, and
+                every person recorded behind it is screened in the same run. Each possible match
+                says whom it concerns. Add or correct people on step 2, then run screening again.
+              </p>
+            </div>
+          )}
+          <div className={forEntity ? 'hidden' : undefined}>
             <p className="mb-2 text-sm font-medium text-nw-ink">Who will be screened</p>
             <Facts
               items={[
@@ -241,7 +274,7 @@ function HitCard({
   return (
     <DsCard aria-label={`Possible match: ${hit.entryName}`}>
       <DsCardHead
-        title="Possible match"
+        title={hit.concerns ? `Possible match: ${hit.concerns.name}` : 'Possible match'}
         actions={
           hit.decision === 'open' ? (
             <DsPill tone="warn">Needs your decision</DsPill>
@@ -255,6 +288,9 @@ function HitCard({
       <DsCardBody className="grid gap-4">
         <Facts
           items={[
+            ...(hit.concerns
+              ? [{ label: 'Concerns', value: `${hit.concerns.name} · ${hit.concerns.role}` }]
+              : []),
             { label: 'Name on the list', value: hit.entryName },
             {
               label: 'Compared with',

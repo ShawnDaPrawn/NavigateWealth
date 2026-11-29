@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
-import type { RiskReport } from '../../../../../../shared/compliance';
+import type { ComplianceEntity, RiskReport } from '../../../../../../shared/compliance';
 import { complianceApi, type RmcpState } from '../../api';
 import type { Person } from '../../subjects';
 import { StartReportDialog } from '../StartReportDialog';
@@ -13,6 +13,7 @@ import {
   makeReport,
   renderScreen,
 } from './reportFixtures';
+import { makeEntity } from './entityFixtures';
 
 let people: Person[] = [];
 let peopleLoading = false;
@@ -33,7 +34,13 @@ vi.mock('../../api', async (original) => {
   const actual = await original<typeof import('../../api')>();
   return {
     ...actual,
-    complianceApi: { reports: vi.fn(), rmcp: vi.fn(), createReport: vi.fn() },
+    complianceApi: {
+      reports: vi.fn(),
+      rmcp: vi.fn(),
+      createReport: vi.fn(),
+      entities: vi.fn(),
+      createEntity: vi.fn(),
+    },
   };
 });
 
@@ -79,6 +86,7 @@ beforeEach(() => {
   api.rmcp.mockResolvedValue(rmcpState(liveConfig()));
   api.reports.mockResolvedValue([]);
   api.createReport.mockResolvedValue(created);
+  api.entities.mockResolvedValue([]);
 });
 
 describe('StartReportDialog', () => {
@@ -246,7 +254,7 @@ describe('StartReportDialog', () => {
     expect(screen.queryByLabelText(/Carry over the answers/)).toBeNull();
   });
 
-  it('lists staff, and explains companies, trusts and people not on the system', async () => {
+  it('lists staff, and says where people who are not on the system are added', async () => {
     open();
     await screen.findByRole('list', { name: 'Clients' });
 
@@ -254,18 +262,111 @@ describe('StartReportDialog', () => {
     const staff = screen.getByRole('list', { name: 'Staff members' });
     expect(within(staff).getByText('Paraplanner')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Company' }));
-    expect(screen.getByText('Reports for companies are coming later.')).toBeDefined();
-    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Trust' }));
-    expect(screen.getByText('Reports for trusts are coming later.')).toBeDefined();
-
     expect(screen.getByText(/Add the person as a client or staff member first/)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Open Client Management' }).getAttribute('href')).toBe(
       '/admin?module=clients',
     );
+  });
+
+  it('starts a report for a company picked from the entity records', async () => {
+    api.entities.mockResolvedValue([
+      makeEntity(),
+      makeEntity({ id: 't1', name: 'The Zulu Family Trust' }, 'trust'),
+    ]);
+    const { pages } = open();
+    await screen.findByRole('list', { name: 'Clients' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Company' }));
+    const list = await screen.findByRole('list', { name: 'Companies' });
+    expect(within(list).queryByText('The Zulu Family Trust')).toBeNull();
+    expect(within(list).getByText('Private company · 2015/123456/07')).toBeDefined();
+    expect(screen.getByText(/kept in Compliance, not in Client Management/)).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Open Client Management' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Company'), { target: { value: '2015/123456' } });
+    fireEvent.click(within(list).getByRole('button', { name: /Acme Trading/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(/Nothing is looked up at CIPC or the Master/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Start report' }));
+
+    await waitFor(() => expect(api.createReport).toHaveBeenCalledTimes(1));
+    expect(input()).toEqual({
+      subjectId: 'e1',
+      subjectKind: 'company',
+      subjectName: 'Acme Trading (Pty) Ltd',
+      reason: 'New client',
+      answers: {},
+      prefilled: [],
+    });
+    await waitFor(() => expect(pages.openReport).toHaveBeenCalledWith('new-1'));
+  });
+
+  it('adds a trust from inside the dialog and picks it', async () => {
+    const trust: ComplianceEntity = makeEntity({ id: 't9', name: 'Dube Trust' }, 'trust');
+    api.createEntity.mockResolvedValue(trust);
+    open();
+    await screen.findByRole('list', { name: 'Clients' });
+    fireEvent.click(screen.getByRole('button', { name: 'Trust' }));
+    expect(
+      await screen.findByText('No trust is on record yet. Add one to start its report.'),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a trust' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a trust' });
+    expect(
+      within(dialog).getByText(/Nothing is checked against the Master’s Office/),
+    ).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the trust' }));
+    expect(within(dialog).getByRole('alert').textContent).toBe('Enter the name of the trust.');
+    expect(api.createEntity).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Name of the trust'), {
+      target: { value: 'Dube Trust' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Type of trust'), {
+      target: { value: 'Testamentary trust' },
+    });
+    api.entities.mockResolvedValue([trust]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add the trust' }));
+
+    await waitFor(() => expect(api.createEntity).toHaveBeenCalledTimes(1));
+    expect(api.createEntity.mock.calls[0][0]).toMatchObject({
+      kind: 'trust',
+      name: 'Dube Trust',
+      entityType: 'Testamentary trust',
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Dube Trust added'));
+    const next = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
+    await waitFor(() => expect(next.disabled).toBe(false));
+  });
+
+  it('blocks companies while the approved RMCP still holds their framework as a draft', async () => {
+    const config = liveConfig();
+    config.frameworks.company.status = 'draft';
+    api.rmcp.mockResolvedValue(rmcpState(config));
+    api.entities.mockResolvedValue([makeEntity()]);
+    const { pages, onOpenChange } = open();
+    await screen.findByRole('list', { name: 'Clients' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Company' }));
+    expect(
+      screen.getByText('Reports for companies are not switched on in the approved RMCP.'),
+    ).toBeDefined();
+    expect(screen.getByText(/switch the\s+framework to live/)).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Companies' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open the configuration' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(pages.openRmcp).toHaveBeenCalledWith('config', 'factors');
+
+    // Trusts are live in this version, so they are offered.
+    fireEvent.click(screen.getByRole('button', { name: 'Trust' }));
+    expect(
+      screen.queryByText('Reports for trusts are not switched on in the approved RMCP.'),
+    ).toBeNull();
   });
 
   it('shows empty and loading states in the picker', async () => {
@@ -291,7 +392,10 @@ describe('StartReportDialog', () => {
     config.frameworks.staff.status = 'draft';
     api.rmcp.mockResolvedValue(rmcpState(config));
     open({ preset: sam });
-    expect(await screen.findByText('Reports for this type are not switched on yet.')).toBeDefined();
+    expect(
+      await screen.findByText('Reports for this type are not switched on in the approved RMCP.'),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Open the configuration' })).toBeDefined();
     expect(
       (screen.getByRole('button', { name: 'Start report' }) as HTMLButtonElement).disabled,
     ).toBe(true);

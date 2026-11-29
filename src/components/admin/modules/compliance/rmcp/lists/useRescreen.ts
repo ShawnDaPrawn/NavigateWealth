@@ -11,7 +11,7 @@
 import { useRef, useState } from 'react';
 import { complianceApi } from '../../api';
 import { useComplianceMutation } from '../../hooks';
-import type { Person } from '../../subjects';
+import type { RescreenSubject } from '../../../../../../shared/compliance';
 
 /** Small enough that one batch against a long list stays inside the server's time limit. */
 export const SCREEN_BATCH = 50;
@@ -48,7 +48,13 @@ export function useRescreen() {
   const cancelled = useRef(false);
 
   const run = useComplianceMutation(
-    async ({ listId, people }: { listId: string; people: Person[] }): Promise<RescreenResult> => {
+    async ({
+      listId,
+      people,
+    }: {
+      listId: string;
+      people: RescreenSubject[];
+    }): Promise<RescreenResult> => {
       cancelled.current = false;
       const total = people.length;
       let done = 0;
@@ -57,11 +63,15 @@ export function useRescreen() {
       const runId = await openRun(listId, total);
       try {
         for (let at = 0; at < total && !cancelled.current; at += SCREEN_BATCH) {
+          // Clients, staff, companies, trusts and the people behind each entity,
+          // exactly as the server builds the population it checks against.
           const subjects = people.slice(at, at + SCREEN_BATCH).map((p) => ({
             id: p.id,
             name: p.name,
-            ...(p.dateOfBirth ? { dob: p.dateOfBirth } : {}),
+            ...(p.aliases?.length ? { aliases: p.aliases } : {}),
+            ...(p.dob ? { dob: p.dob } : {}),
             ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+            ...(p.label ? { label: p.label } : {}),
           }));
           const result = await complianceApi.screenBatch(listId, subjects, runId);
           done += result.screened;
@@ -82,7 +92,7 @@ export function useRescreen() {
     result: run.data ?? null,
     error: run.error,
     isRunning: run.isPending,
-    start: (listId: string, people: Person[]) => run.mutate({ listId, people }),
+    start: (listId: string, people: RescreenSubject[]) => run.mutate({ listId, people }),
     /** Stops after the page being screened now. */
     cancel: () => {
       cancelled.current = true;

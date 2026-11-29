@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import {
   emptyAdverseMedia,
   emptySubjectRecord,
+  entityCheckOf,
   relationshipOf,
   type RiskReport,
   type SubjectRecord,
@@ -52,6 +53,19 @@ export function installServer(report: RiskReport, rmcp?: RmcpState) {
       identity,
       ...(patch.relationship
         ? { relationship: { ...relationshipOf(r), ...patch.relationship } }
+        : {}),
+      ...(patch.entity
+        ? {
+            entity: {
+              ...entityCheckOf(r),
+              ...patch.entity,
+              ...(patch.entity.confirmed
+                ? { confirmedBy: 'Shawn Francisco', confirmedAt: '2026-11-29T10:15:00.000Z' }
+                : patch.entity.confirmed === false
+                  ? { confirmedBy: '', confirmedAt: '' }
+                  : {}),
+            },
+          }
         : {}),
     });
   });

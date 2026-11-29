@@ -26,9 +26,9 @@ describe('the starting RMCP configuration', () => {
     expect(config.approvedBy).toBe('');
   });
 
-  it('keeps companies and trusts as drafts', () => {
-    expect(config.frameworks.company.status).toBe('draft');
-    expect(config.frameworks.trust.status).toBe('draft');
+  it('ships every framework live, companies and trusts included', () => {
+    expect(config.frameworks.company.status).toBe('live');
+    expect(config.frameworks.trust.status).toBe('live');
     expect(individual.status).toBe('live');
     expect(config.frameworks.staff.status).toBe('live');
   });

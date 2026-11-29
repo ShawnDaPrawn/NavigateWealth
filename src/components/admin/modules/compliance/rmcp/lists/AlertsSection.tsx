@@ -18,6 +18,7 @@ import {
 import { DsButton, DsCount, DsPill, DsState } from '../../../../layout/page';
 import {
   LIST_TYPE_LABELS,
+  entityIdOfSubject,
   type ScreeningAlert,
   type SubjectKind,
 } from '../../../../../../shared/compliance';
@@ -54,7 +55,12 @@ export function AlertsSection({
     <button
       type="button"
       className="text-left font-semibold text-nw-ink underline decoration-nw-line underline-offset-2 hover:decoration-nw-ink"
-      onClick={() => pages.openSubject({ kind: kindOf(alert.subjectId), id: alert.subjectId })}
+      onClick={() =>
+        pages.openSubject({
+          kind: kindOf(alert.subjectId),
+          id: entityIdOfSubject(alert.subjectId),
+        })
+      }
     >
       {alert.subjectName}
     </button>

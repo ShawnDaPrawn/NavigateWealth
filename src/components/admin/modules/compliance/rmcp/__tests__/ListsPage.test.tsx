@@ -6,6 +6,7 @@ import { complianceApi } from '../../api';
 import { today } from '../../format';
 import type { Person } from '../../subjects';
 import { ListsPage } from '../ListsPage';
+import { completeCompany, makeEntity, makeRelated } from './entityFixtures';
 import { count, listAge, nextSteps } from '../lists/listHelpers';
 import {
   button,
@@ -39,6 +40,7 @@ vi.mock('../../api', async (original) => {
     ...actual,
     complianceApi: {
       rmcp: vi.fn(),
+      entities: vi.fn(),
       lists: vi.fn(),
       createList: vi.fn(),
       uploadList: vi.fn(),
@@ -125,6 +127,7 @@ beforeEach(() => {
   live.settings.listStaleDays = 90;
   live.settings.matchThreshold = 88;
   api.rmcp.mockResolvedValue(liveState({ live }));
+  api.entities.mockResolvedValue([]);
   api.screeningHistory.mockResolvedValue({ runs: [], nightly: null });
   api.startScreeningRun.mockRejectedValue(new Error('history is off in these tests'));
 });
@@ -411,6 +414,62 @@ describe('ListsPage: uploading and screening', () => {
     expect(api.screenBatch.mock.calls.at(-1)![1].at(-1)).toEqual({ id: 's1', name: 'Sam Staff' });
   });
 
+  it('screens companies, trusts and the people behind them with everyone else', async () => {
+    people = makePeople(3);
+    api.entities.mockResolvedValue([
+      completeCompany({
+        relatedPersons: [
+          // Already screened as a client: not screened a second time.
+          makeRelated({ id: 'p1', fullName: 'Client 1', linkedKind: 'individual', linkedId: 'c1' }),
+          makeRelated({ id: 'p2', fullName: 'Bongi Khumalo', roles: ['director'] }),
+        ],
+      }),
+      makeEntity({ id: 'gone', name: 'Gone Ltd', status: 'ended' }),
+    ]);
+    api.screenBatch.mockImplementation(async (_listId, subjects) => ({
+      screened: subjects.length,
+      alerts: 0,
+    }));
+    await setup();
+    click('Screen everyone against UN Security Council list');
+    expect(
+      await screen.findByText(
+        /Checks all 3 clients and staff members, and 2 companies, trusts and people behind them,/,
+      ),
+    ).toBeTruthy();
+    click('Screen everyone against this list now');
+    expect(
+      await screen.findByText('5 people screened against UN Security Council list.'),
+    ).toBeTruthy();
+    const sent = api.screenBatch.mock.calls[0][1];
+    expect(sent.slice(-2)).toEqual([
+      { id: 'e1', name: 'Acme Trading (Pty) Ltd', aliases: ['Acme'] },
+      {
+        id: 'e1~p2',
+        name: 'Bongi Khumalo',
+        label: 'Bongi Khumalo (director of Acme Trading (Pty) Ltd)',
+      },
+    ]);
+    // The run is opened for the whole population, which is what the server checks it against.
+    expect(api.startScreeningRun).toHaveBeenCalledWith('un', 5);
+  });
+
+  it('will not screen when the company and trust records did not load', async () => {
+    api.entities.mockRejectedValue(new Error('boom'));
+    await setup();
+    click('Screen everyone against UN Security Council list');
+    expect(
+      await screen.findByText(/The company and trust records could not be loaded/),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Screen everyone against this list now',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
   it('shows progress, stops after the current batch and can carry on', async () => {
     people = makePeople(450);
     const first = deferred<{ screened: number; alerts: number }>();
@@ -460,7 +519,7 @@ describe('ListsPage: uploading and screening', () => {
     await setup();
     click('Screen everyone against UN Security Council list');
     expect(button('Screen everyone against this list now')).toHaveProperty('disabled', true);
-    expect(screen.getByText('Loading clients and staff.')).toBeTruthy();
+    expect(screen.getByText('Loading clients, staff, companies and trusts.')).toBeTruthy();
     fireEvent.click(within(dialog()).getAllByRole('button', { name: 'Close' })[0]);
 
     peopleLoading = false;

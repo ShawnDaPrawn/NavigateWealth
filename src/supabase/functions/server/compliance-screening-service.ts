@@ -18,6 +18,7 @@ import {
   type ScreeningEntry,
   type ScreeningSubject,
 } from '../../../shared/compliance/screening.ts';
+import type { ScreenedParty } from '../../../shared/compliance/entities.ts';
 import type { ListResult, ScreeningHit } from '../../../shared/compliance/riskReport.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getConfigState, getMeta, type Actor } from './compliance-config-service.ts';
@@ -347,8 +348,19 @@ export interface ScreeningOutcome {
   emptyLists: string[];
 }
 
-/** Screen one subject against every list, or only against the given entries of one list. */
-export async function screen(subject: ScreeningSubject): Promise<ScreeningOutcome> {
+/** Screen one subject against every list. */
+export function screen(subject: ScreeningSubject): Promise<ScreeningOutcome> {
+  return screenParties([subject]);
+}
+
+/**
+ * Screen several parties against every list in one pass, reading each list
+ * once. Used for a company or trust report, where the entity and every person
+ * behind it are screened together and each hit says whom it concerns.
+ */
+export async function screenParties(
+  subjects: Array<ScreeningSubject & { party?: ScreenedParty }>,
+): Promise<ScreeningOutcome> {
   const { live, draft } = await getConfigState();
   const settings = (live ?? draft)!.settings;
   const lists = await getLists();
@@ -370,36 +382,42 @@ export async function screen(subject: ScreeningSubject): Promise<ScreeningOutcom
       });
       continue;
     }
-    const matches = screenSubject(subject, await readEntries(list), {
-      threshold: settings.matchThreshold,
-      useDateOfBirth: settings.useDateOfBirth,
-    });
+    const entries = await readEntries(list);
+    let found = 0;
+    for (const { party, ...subject } of subjects) {
+      const matches = screenSubject(subject, entries, {
+        threshold: settings.matchThreshold,
+        useDateOfBirth: settings.useDateOfBirth,
+      });
+      found += matches.length;
+      for (const m of matches) {
+        hits.push({
+          id: crypto.randomUUID(),
+          listId: list.id,
+          listType: list.type,
+          entryName: m.entry.name,
+          matchedName: m.matchedName,
+          score: m.score,
+          dob: m.entry.dob ?? '',
+          reference: m.entry.reference ?? '',
+          details: [m.entry.details, m.entry.nationality].filter(Boolean).join(' · '),
+          notes: m.notes,
+          decision: 'open',
+          reason: '',
+          decidedBy: '',
+          decidedAt: '',
+          ...(party ? { concerns: party } : {}),
+        });
+      }
+    }
     results.push({
       listId: list.id,
       name: list.name,
       type: list.type,
       versionDate: list.versionDate,
       entries: list.entries,
-      hits: matches.length,
+      hits: found,
     });
-    for (const m of matches) {
-      hits.push({
-        id: crypto.randomUUID(),
-        listId: list.id,
-        listType: list.type,
-        entryName: m.entry.name,
-        matchedName: m.matchedName,
-        score: m.score,
-        dob: m.entry.dob ?? '',
-        reference: m.entry.reference ?? '',
-        details: [m.entry.details, m.entry.nationality].filter(Boolean).join(' · '),
-        notes: m.notes,
-        decision: 'open',
-        reason: '',
-        decidedBy: '',
-        decidedAt: '',
-      });
-    }
   }
   return { lists: results, hits, emptyLists };
 }
@@ -411,7 +429,7 @@ export async function screen(subject: ScreeningSubject): Promise<ScreeningOutcom
  */
 export async function screenBatch(
   listId: string,
-  subjects: Array<ScreeningSubject & { id: string }>,
+  subjects: Array<ScreeningSubject & { id: string; label?: string }>,
 ): Promise<{ screened: number; alerts: ScreeningAlert[] }> {
   const { live, draft } = await getConfigState();
   const settings = (live ?? draft)!.settings;
@@ -450,7 +468,8 @@ export async function screenBatch(
       alerts.push({
         id: crypto.randomUUID(),
         subjectId: subject.id,
-        subjectName: subject.name,
+        // A person behind a company or trust is named with the entity they belong to.
+        subjectName: subject.label?.trim() || subject.name,
         listId: list.id,
         listName: list.name,
         listType: list.type,

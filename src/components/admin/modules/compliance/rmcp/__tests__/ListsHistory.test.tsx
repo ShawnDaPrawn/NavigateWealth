@@ -29,6 +29,7 @@ vi.mock('../../api', async (original) => {
     ...actual,
     complianceApi: {
       rmcp: vi.fn(),
+      entities: vi.fn(),
       lists: vi.fn(),
       screenBatch: vi.fn(),
       screeningHistory: vi.fn(),
@@ -85,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   people = makePeople(3);
   api.rmcp.mockResolvedValue(liveState());
+  api.entities.mockResolvedValue([]);
 });
 
 describe('Screening history', () => {

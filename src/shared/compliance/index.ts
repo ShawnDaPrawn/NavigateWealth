@@ -8,6 +8,7 @@
 export * from './clientCompliance';
 export * from './rmcp';
 export * from './rmcpDefaults';
+export * from './entities';
 export * from './screening';
 export * from './riskReport';
 export * from './registers';

@@ -5,15 +5,24 @@
  */
 import {
   LIST_TYPE_LABELS,
+  OWNERSHIP_TIER_LABELS,
   RISK_BAND_LABELS,
+  beneficialOwners,
   currentRating,
+  entityCheckOf,
+  entityHasForeignPep,
+  entityPepCategory,
   identityVerified,
+  isEntityKind,
   isRaise,
+  registrationLabel,
+  rolesText,
   pepConfirmed,
   relationshipOf,
   sanctionsConfirmed,
   scoreAnswers,
   type BandRule,
+  type ComplianceEntity,
   type RiskBand,
   type RiskReport,
   type RmcpFramework,
@@ -55,6 +64,27 @@ export interface ReportModelOptions {
   retentionYears?: number;
   /** The adviser who looks after a client, when known. */
   adviserName?: string;
+  /**
+   * The company or trust as its record stands today. Only read for a report
+   * that carries no frozen copy of its own (`report.snapshot.entity`).
+   */
+  entity?: ComplianceEntity | null;
+}
+
+/** One person behind a company or trust, as the report shows them. */
+export interface OwnershipRow {
+  name: string;
+  roles: string;
+  /** "40% directly", or empty. */
+  holding: string;
+  /** "Yes: holds 40% directly", or empty when they are not a beneficial owner. */
+  beneficialOwner: string;
+  identity: string;
+  identityTone: CheckTone;
+  screening: string;
+  screeningTone: CheckTone;
+  /** "Politically exposed: …", or empty. */
+  exposure: string;
 }
 
 export interface Pair {
@@ -65,6 +95,8 @@ export interface Pair {
 export interface ReportModel {
   report: RiskReport;
   staff: boolean;
+  /** Set for a company or trust report: its wording and its ownership table differ. */
+  entityKind: '' | 'company' | 'trust';
   version: string;
   name: string;
   firstName: string;
@@ -102,8 +134,19 @@ export interface ReportModel {
     }>;
   }>;
   totals: { score: string; fromScore: string; overrides: string; final: string };
+  /** "Identity", or "Company details" / "Trust details" for an entity. */
+  identityTitle: string;
   identity: Pair[];
   identityNote: string;
+  /** Company and trust reports: who owns and controls it, with the beneficial owners marked. */
+  ownership: {
+    /** How the beneficial owners were arrived at. */
+    basis: string;
+    rows: OwnershipRow[];
+    gaps: string[];
+    /** Whether the people are frozen with the report or shown as they stand today. */
+    note: string;
+  } | null;
   screeningNote: string;
   lists: Array<{
     name: string;
@@ -181,14 +224,23 @@ export function buildReportModel(
   options: ReportModelOptions = {},
 ): ReportModel {
   const staff = report.subjectKind === 'staff';
+  const entityKind = isEntityKind(report.subjectKind) ? report.subjectKind : '';
+  // The entity frozen with the report comes first. Only a report with no
+  // frozen copy (a draft, a stopped one) reads the record as it is today.
+  const frozenEntity = report.snapshot?.entity ?? null;
+  const entity = entityKind ? (frozenEntity ?? options.entity ?? null) : null;
   const record = options.record ?? null;
-  const name = person?.name || report.subjectName || 'Unnamed person';
-  const firstName = name.split(' ')[0] || name;
+  const name =
+    (entityKind ? entity?.name : person?.name) ||
+    report.subjectName ||
+    (entityKind ? `Unnamed ${entityKind}` : 'Unnamed person');
+  // A company or trust is called by its whole name.
+  const firstName = entityKind ? name : name.split(' ')[0] || name;
   const version = report.rmcpVersion || '–';
   const date = formatDate(report.finalisedAt || report.updatedAt || report.createdAt);
 
   const scored = scoreAnswers(framework, report.answers);
-  const live = currentRating(report, framework);
+  const live = currentRating(report, framework, entity);
   const score = report.score ?? live.score;
   const scoreBand = report.scoreBand ?? live.scoreBand;
   const band = report.band ?? live.band;
@@ -199,7 +251,8 @@ export function buildReportModel(
   const relevantMedia = report.adverseMedia.findings.filter((f) => f.decision === 'relevant');
   // What the RMCP itself gives: the score, lifted by any answer that forces
   // High or rules out Low. Only a difference from this is a person's change.
-  const calculated: RiskBand = relevantMedia.length ? 'high' : scored.band;
+  const calculated: RiskBand = currentRating({ ...report, manualBand: '' }, framework, entity).band;
+  const exposedBehind = entityPepCategory(entity);
   const changed = band !== calculated;
   const changedHow = changed ? (isRaise(calculated, band) ? 'raised' : 'lowered') : '';
   const signedBy = report.finalisedBy || report.createdByName || 'the adviser';
@@ -217,6 +270,8 @@ export function buildReportModel(
     summary += ` The answers score ${score}, and the rating is at least medium because of: ${scored.atLeastMedium[0].toLowerCase()}.`;
   } else if (relevantMedia.length && scoreBand !== 'high') {
     summary += ' A relevant adverse media result makes the rating high.';
+  } else if (exposedBehind && band !== scoreBand) {
+    summary += ` The answers score ${score}, and the rating is ${entityHasForeignPep(entity) ? 'high' : 'at least medium'} because a person behind it is politically exposed.`;
   }
   if (stopped) {
     summary =
@@ -296,7 +351,7 @@ export function buildReportModel(
       : rows.map((r) => [r.id, r.documents ?? []]),
   );
   const requirementsNote = snapshot
-    ? `Requirements, evidence and the relationship are shown as they stood on ${formatDate(snapshot.takenAt)}, when the report was ${report.approvedAt ? 'approved' : 'signed off'}. Anything added later is on the person’s record, not here.`
+    ? `Requirements, evidence and the relationship are shown as they stood on ${formatDate(snapshot.takenAt)}, when the report was ${report.approvedAt ? 'approved' : 'signed off'}. Anything added later is on the ${entityKind ? `${entityKind}’s` : 'person’s'} record, not here.`
     : stopped || report.status === 'draft'
       ? 'Requirements shown as they stand today: a report that was not signed off keeps no frozen record.'
       : 'Requirements shown as they stand today; this report predates frozen records.';
@@ -311,10 +366,33 @@ export function buildReportModel(
         ? { label: 'Sanctions', value: 'Decision pending', tone: 'warn' }
         : { label: 'Sanctions', value: 'Clear', tone: 'ok' };
   const idOk = identityVerified(report.identity);
-  const tiles: ReportModel['tiles'] = [
-    { label: 'Identity', value: idOk ? 'Verified' : 'Not verified', tone: idOk ? 'ok' : 'warn' },
-  ];
-  if (!staff) {
+  const entityCheck = entityCheckOf(report);
+  const owned = entity ? beneficialOwners(entity) : null;
+  const tiles: ReportModel['tiles'] = entityKind
+    ? [
+        {
+          label: entityKind === 'trust' ? 'Trust details' : 'Company details',
+          value: entityCheck.confirmed ? 'Confirmed' : 'Not confirmed',
+          tone: entityCheck.confirmed ? 'ok' : 'warn',
+        },
+        {
+          label: 'Beneficial owners',
+          value: owned?.owners.length
+            ? `${owned.owners.length} identified`
+            : entity
+              ? 'None identified'
+              : 'Record not found',
+          tone: owned?.owners.length ? (owned.gaps.length ? 'warn' : 'ok') : 'bad',
+        },
+      ]
+    : [
+        {
+          label: 'Identity',
+          value: idOk ? 'Verified' : 'Not verified',
+          tone: idOk ? 'ok' : 'warn',
+        },
+      ];
+  if (!staff && !entityKind) {
     tiles.push({
       label: 'Address',
       value: report.identity.proofOfAddress
@@ -391,13 +469,18 @@ export function buildReportModel(
     score: `${score} of 100`,
     fromScore: RISK_BAND_LABELS[scoreBand],
     overrides:
-      scored.alwaysHigh[0] ?? (relevantMedia.length ? 'Relevant adverse media result' : 'None'),
+      scored.alwaysHigh[0] ??
+      (relevantMedia.length
+        ? 'Relevant adverse media result'
+        : exposedBehind
+          ? 'A politically exposed person behind the entity'
+          : 'None'),
     final: RISK_BAND_LABELS[band] + (changed ? ` (${changedHow})` : ''),
   };
 
   // ── Page 3 ────────────────────────────────────────────────────────────────
   const id = report.identity;
-  const identity: Pair[] = [
+  const personIdentity: Pair[] = [
     {
       label: 'How it was checked',
       value: id.method === 'manual' ? 'A person looked at the document' : 'Not checked',
@@ -453,7 +536,9 @@ export function buildReportModel(
       hit.entryName +
       (hit.matchedName && hit.matchedName !== hit.entryName
         ? ` (listed as ${hit.matchedName})`
-        : ''),
+        : '') +
+      // A company or trust report says whom each match is about.
+      (hit.concerns ? ` · about ${hit.concerns.name} (${hit.concerns.role.toLowerCase()})` : ''),
     list: listName.get(hit.listId) ?? LIST_TYPE_LABELS[hit.listType] ?? '',
     similarity: `${Math.round(hit.score)}%`,
     decision:
@@ -473,8 +558,13 @@ export function buildReportModel(
           ? 'bad'
           : 'warn',
   }));
+  const screenedParties = screening?.screened ?? [];
   const screeningNote = screening
-    ? `Screened on ${formatDateTime(screening.ranAt)} by ${screening.ranBy || 'unknown'} against ${screening.lists.length} ${screening.lists.length === 1 ? 'list' : 'lists'}. ${
+    ? `${
+        entityKind && screenedParties.length
+          ? `The ${entityKind} and ${screenedParties.length - 1} related ${screenedParties.length === 2 ? 'person' : 'people'} were screened`
+          : 'Screened'
+      } on ${formatDateTime(screening.ranAt)} by ${screening.ranBy || 'unknown'} against ${screening.lists.length} ${screening.lists.length === 1 ? 'list' : 'lists'}. ${
         decisions.length
           ? 'Every possible match was decided by a person.'
           : 'No possible matches came back.'
@@ -644,10 +734,15 @@ export function buildReportModel(
     staff ? 'anyone outside the firm' : 'the client'
   } without the compliance officer’s agreement.`;
 
-  const role = staff ? person?.roleLabel || 'Staff member' : 'Client';
-  const idText = maskIdNumber(report.identity.idNumber || person?.idNumber || '');
+  const role = staff
+    ? person?.roleLabel || 'Staff member'
+    : entityKind
+      ? entity?.entityType || (entityKind === 'trust' ? 'Trust' : 'Company')
+      : 'Client';
+  const idText = entityKind ? '' : maskIdNumber(report.identity.idNumber || person?.idNumber || '');
   const subtitle = [
     role,
+    entity?.registrationNumber,
     idText && `ID ${idText}`,
     !staff && options.adviserName && `adviser ${options.adviserName}`,
     report.reason,
@@ -655,13 +750,130 @@ export function buildReportModel(
     .filter(Boolean)
     .join(' · ');
 
+  // ── Company and trust: details, ownership and control ──────────────────────
+  const yesNo = (value: boolean, detail: string) =>
+    value ? `Yes${detail ? `: ${detail}` : ''}` : 'No';
+  const entityIdentity: Pair[] = entity
+    ? [
+        {
+          label: entityKind === 'trust' ? 'Name of the trust' : 'Registered name',
+          value: entity.name,
+        },
+        ...(entityKind === 'company'
+          ? [{ label: 'Trading name', value: entity.tradingName || 'Same as registered' }]
+          : []),
+        {
+          label: registrationLabel(entity.kind),
+          value: entity.registrationNumber || 'Not recorded',
+        },
+        {
+          label: entityKind === 'trust' ? 'Type of trust' : 'Type of entity',
+          value: entity.entityType || 'Not recorded',
+        },
+        {
+          label: entityKind === 'trust' ? 'Country' : 'Country of incorporation',
+          value: entity.country || 'Not recorded',
+        },
+        {
+          label: entityKind === 'trust' ? 'Address' : 'Registered address',
+          value: entity.registeredAddress || 'Not recorded',
+        },
+        ...(entityKind === 'company' && entity.operatingAddress
+          ? [{ label: 'Operating address', value: entity.operatingAddress }]
+          : []),
+        {
+          label: entityKind === 'trust' ? 'Purpose of the trust' : 'Nature of the business',
+          value: entity.business || 'Not recorded',
+        },
+        { label: 'Tax number', value: entity.taxNumber || 'Not recorded' },
+        ...(entityKind === 'company'
+          ? [
+              { label: 'Listed on an exchange', value: yesNo(entity.listed, entity.exchange) },
+              { label: 'Regulated entity', value: yesNo(entity.regulated, entity.regulator) },
+            ]
+          : entity.beneficiariesDetermined
+            ? [
+                {
+                  label: 'How beneficiaries are determined',
+                  value: entity.beneficiariesDetermined,
+                },
+              ]
+            : []),
+        { label: 'Document seen', value: entityCheck.documentType || 'Not recorded' },
+        {
+          label: 'Details confirmed',
+          value: entityCheck.confirmed
+            ? `${formatDate(entityCheck.confirmedAt)} by ${entityCheck.confirmedBy || 'unknown'}, document seen ${formatDate(entityCheck.documentSeenOn)}`
+            : 'Not yet',
+        },
+        ...(entityCheck.notes ? [{ label: 'Notes', value: entityCheck.notes }] : []),
+      ]
+    : [{ label: 'Record', value: `The ${entityKind || 'entity'} record could not be found.` }];
+
+  const ownerBasis = new Map((owned?.owners ?? []).map((o) => [o.person.id, o.basis]));
+  const screenedIds = new Set(screenedParties.map((p) => p.personId));
+  const ownership: ReportModel['ownership'] =
+    entityKind && entity && owned
+      ? {
+          basis: OWNERSHIP_TIER_LABELS[owned.tier],
+          gaps: owned.gaps,
+          note: frozenEntity
+            ? `The people behind the ${entityKind} are shown as they stood on ${formatDate(report.snapshot?.takenAt)}, when the report was ${report.approvedAt ? 'approved' : 'signed off'}. Later changes are on its record, not here.`
+            : `The people behind the ${entityKind} are shown as its record stands today: a report that was not signed off keeps no frozen record.`,
+          rows: entity.relatedPersons.map((p) => {
+            const hits = (screening?.hits ?? []).filter((h) => h.concerns?.personId === p.id);
+            const [screeningText, screeningTone]: [string, CheckTone] = !screening
+              ? ['Not screened', 'warn']
+              : !screenedIds.has(p.id)
+                ? ['Not screened on this report', 'warn']
+                : hits.some((h) => h.decision === 'confirmed')
+                  ? ['Match confirmed', 'bad']
+                  : hits.some((h) => h.decision === 'open')
+                    ? ['Waiting for a decision', 'warn']
+                    : hits.length
+                      ? ['Possible match ruled out', 'ok']
+                      : ['No match', 'ok'];
+            return {
+              name:
+                p.fullName +
+                (p.personType === 'natural' ? '' : ` (a ${p.personType})`) +
+                (p.idNumber
+                  ? ` · ${p.personType === 'natural' ? `ID ${maskIdNumber(p.idNumber)}` : `Reg ${p.idNumber}`}`
+                  : ''),
+              roles: rolesText(p, entity.kind),
+              holding:
+                p.percentage === null
+                  ? ''
+                  : `${p.percentage}%${p.holding ? ` ${p.holding === 'indirect' ? 'indirectly' : 'directly'}` : ''}`,
+              beneficialOwner: ownerBasis.has(p.id) ? `Yes: ${ownerBasis.get(p.id)}` : '',
+              identity: p.verified
+                ? `Verified: ${p.documentSeen}, ${formatDate(p.verifiedOn)}${p.verifiedBy ? `, ${p.verifiedBy}` : ''}`
+                : p.notVerifiedReason
+                  ? `Not verified: ${p.notVerifiedReason}`
+                  : 'Not verified',
+              identityTone: p.verified ? 'ok' : 'warn',
+              screening: screeningText,
+              screeningTone,
+              exposure: p.pep ? `Politically exposed: ${p.pepCategory || 'yes'}` : '',
+            };
+          }),
+        }
+      : null;
+
   return {
     report,
     staff,
+    entityKind,
     version,
     name,
     firstName,
-    eyebrow: staff ? 'Staff screening report' : 'Client risk report',
+    eyebrow: staff
+      ? 'Staff screening report'
+      : entityKind === 'trust'
+        ? 'Trust risk report'
+        : entityKind === 'company'
+          ? 'Company risk report'
+          : 'Client risk report',
     subtitle,
     date,
     score,
@@ -669,9 +881,9 @@ export function buildReportModel(
     band,
     bandLabel,
     lowestAllowed:
-      scored.alwaysHigh.length || relevantMedia.length
+      scored.alwaysHigh.length || relevantMedia.length || entityHasForeignPep(entity)
         ? 'high'
-        : scored.atLeastMedium.length || pep
+        : scored.atLeastMedium.length || pep || exposedBehind
           ? 'medium'
           : '',
     mediumFrom: framework.mediumFrom,
@@ -683,9 +895,16 @@ export function buildReportModel(
     drivers,
     factors,
     totals,
-    identity,
-    identityNote:
-      'Identity is verified by a person who looks at the document and compares the photo. A Home Affairs link is not connected, so nothing here was checked against the population register.',
+    identityTitle: entityKind
+      ? entityKind === 'trust'
+        ? 'Trust details'
+        : 'Company details'
+      : 'Identity',
+    identity: entityKind ? entityIdentity : personIdentity,
+    identityNote: entityKind
+      ? `The details were confirmed by a person who read the registration document. There is no connection to ${entityKind === 'trust' ? 'the Master’s Office' : 'CIPC'}, so nothing here was checked against ${entityKind === 'trust' ? 'the Master’s records' : 'the companies register'}. Each related person’s identity was verified by a person who looked at their document.`
+      : 'Identity is verified by a person who looks at the document and compares the photo. A Home Affairs link is not connected, so nothing here was checked against the population register.',
+    ownership,
     screeningNote,
     lists,
     decisions,

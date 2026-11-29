@@ -74,6 +74,7 @@ export function ScreeningSection({
   screened,
   alerts,
   staff,
+  showWho = false,
   onOpenReport,
   onOpenLists,
 }: {
@@ -81,6 +82,8 @@ export function ScreeningSection({
   screened: RiskReport | null;
   alerts: ScreeningAlert[];
   staff: boolean;
+  /** A company or trust: say whether each result is about the entity or a person behind it. */
+  showWho?: boolean;
   onOpenReport: (id: string) => void;
   onOpenLists: () => void;
 }) {
@@ -104,7 +107,7 @@ export function ScreeningSection({
           <DsCardBody>
             <p className="text-sm text-nw-text-2">
               No alerts. An alert is raised when a screening list changes and a new entry looks like
-              this person.
+              {showWho ? ' this entity or a person behind it.' : ' this person.'}
             </p>
           </DsCardBody>
         ) : (
@@ -113,6 +116,9 @@ export function ScreeningSection({
               <div key={alert.id} className="ds-todo-row flex-wrap">
                 <div className="grow">
                   <b>{alert.entryName}</b>
+                  {showWho && (
+                    <DsMeta className="block break-words">About {alert.subjectName}</DsMeta>
+                  )}
                   <DsMeta className="block break-words">
                     {alert.listName} · {Math.round(alert.score)}% similar · raised{' '}
                     {formatDate(alert.createdAt)}
@@ -170,6 +176,9 @@ export function ScreeningSection({
               <DsMeta>
                 Screened on {formatDateTime(run.ranAt)} by {run.ranBy || 'unknown'} against{' '}
                 {plural(run.lists.length, 'list')}, on report {screened.number}.
+                {run.screened?.length
+                  ? ` Screened: ${run.screened.map((p) => p.name).join(', ')}.`
+                  : ''}
               </DsMeta>
             </DsCardBody>
             {run.lists.map((list) => {
@@ -209,6 +218,7 @@ export function ScreeningSection({
                     : {hit.entryName}
                   </b>
                   <DsMeta className="block break-words">
+                    {hit.concerns ? `About ${hit.concerns.name} (${hit.concerns.role}) · ` : ''}
                     {Math.round(hit.score)}% similar
                     {hit.reason ? ` · ${hit.reason}` : ''}
                     {hit.decidedBy ? ` · ${hit.decidedBy}, ${formatDate(hit.decidedAt)}` : ''}

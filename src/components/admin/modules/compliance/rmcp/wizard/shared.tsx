@@ -2,7 +2,11 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '../../../../../ui/utils';
-import type { RiskReport, RmcpFramework } from '../../../../../../shared/compliance';
+import type {
+  ComplianceEntity,
+  RiskReport,
+  RmcpFramework,
+} from '../../../../../../shared/compliance';
 import type { ComplianceAccess } from '../../hooks';
 import type { CompliancePages } from '../../pages';
 import type { Person } from '../../subjects';
@@ -13,6 +17,8 @@ export interface StepProps {
   framework: RmcpFramework;
   /** The profile behind the report. Null when it can no longer be found. */
   person: Person | null;
+  /** Company and trust reports: the entity record. Null when it cannot be found. */
+  entity?: ComplianceEntity | null;
   pages: CompliancePages;
   access: ComplianceAccess;
   /** The signed-in person may look but not change anything. */

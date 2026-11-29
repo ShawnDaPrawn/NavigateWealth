@@ -84,11 +84,11 @@ beforeEach(() => {
 });
 
 describe('Registers: landing', () => {
-  it('lists all twenty registers by group with their basis, guidance and attention counts', async () => {
+  it('lists all twenty-one registers by group with their basis, guidance and attention counts', async () => {
     const pages = fakePages();
     renderScreen(<RegistersTab pages={pages} />);
-    expect(REGISTERS).toHaveLength(20);
-    expect(screen.getByText('20 registers')).toBeDefined();
+    expect(REGISTERS).toHaveLength(21);
+    expect(screen.getByText('21 registers')).toBeDefined();
     const conduct = within(screen.getByRole('region', { name: 'Conduct' }));
     expect(conduct.getByText('Complaints')).toBeDefined();
     expect(conduct.getByText('FAIS General Code s16–20')).toBeDefined();
@@ -105,7 +105,7 @@ describe('Registers: landing', () => {
   it('searches by name, law and guidance', () => {
     renderScreen(<RegistersTab pages={fakePages()} />);
     fireEvent.change(screen.getByLabelText('Search registers'), { target: { value: 'gift' } });
-    expect(screen.getByText('1 of 20 registers')).toBeDefined();
+    expect(screen.getByText('1 of 21 registers')).toBeDefined();
     expect(screen.getByText('Gifts and financial interests')).toBeDefined();
     expect(screen.queryByText('Complaints')).toBeNull();
     fireEvent.change(screen.getByLabelText('Search registers'), { target: { value: 'zzzz' } });
@@ -117,23 +117,23 @@ describe('Registers: landing', () => {
     renderScreen(<RegistersTab pages={fakePages()} />);
     fireEvent.click(screen.getByRole('button', { name: /Download all registers/ }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(api.register).toHaveBeenCalledTimes(19);
+    expect(api.register).toHaveBeenCalledTimes(20);
     expect(api.register).not.toHaveBeenCalledWith('fic-reports');
-    expect(write.mock.calls[0][0]).toHaveLength(19);
+    expect(write.mock.calls[0][0]).toHaveLength(20);
     expect(save.mock.calls[0][1]).toMatch(
       /^Navigate Wealth compliance registers \d{4}-\d{2}-\d{2}\.xlsx$/,
     );
     expect(vi.mocked(toast.success).mock.calls[0][0]).toMatch(
-      /19 registers downloaded. The Reports/,
+      /20 registers downloaded. The Reports/,
     );
   });
 
   it('includes the restricted register for the compliance officer, and reports a failure', async () => {
     renderScreen(<RegistersTab pages={fakePages()} />);
     fireEvent.click(screen.getByRole('button', { name: /Download all registers/ }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('20 registers downloaded'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('21 registers downloaded'));
     const names = write.mock.calls[0][0].map((s) => s.sheetName.toLowerCase());
-    expect(new Set(names).size).toBe(20);
+    expect(new Set(names).size).toBe(21);
 
     api.register.mockRejectedValue(new Error('Server is down'));
     fireEvent.click(screen.getByRole('button', { name: /Download all registers/ }));
@@ -317,6 +317,43 @@ describe('Registers: one register', () => {
     expect(pages.openReport).toHaveBeenCalledWith('r7');
     expect(screen.getAllByText('High')[0].className).toContain('ds-pill');
     expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull();
+  });
+
+  it('builds the beneficial ownership register from the entity records and opens the entity', async () => {
+    api.register.mockResolvedValue([
+      entryFixture('beneficial-ownership', 'e1~p1', {
+        entity: 'Acme Trading (Pty) Ltd',
+        kind: 'Company',
+        registration: '2015/123456/07',
+        owner: 'Ayanda Zulu',
+        basis: 'Holds 60% directly',
+        percentage: '60%',
+        identity: 'Verified: Smart ID card, 2026-11-20',
+        identified: '2026-11-10',
+        relationship: 'Active',
+      }),
+      entryFixture('beneficial-ownership', 't1', {
+        entity: 'The Zulu Family Trust',
+        kind: 'Trust',
+        owner: 'None identified',
+      }),
+    ]);
+    const pages = open('beneficial-ownership');
+    renderScreen(<RegistersTab pages={pages} />);
+    expect(screen.getByText('Built from company and trust records')).toBeDefined();
+    expect(screen.getByText(/shows who the beneficial owners are today/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
+    expect((await screen.findAllByText('Holds 60% directly')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Open the report for/ })).toBeNull();
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Open the record of Acme Trading (Pty) Ltd' })[0],
+    );
+    expect(pages.openSubject).toHaveBeenCalledWith({ kind: 'company', id: 'e1' });
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Open the record of The Zulu Family Trust' })[0],
+    );
+    expect(pages.openSubject).toHaveBeenCalledWith({ kind: 'trust', id: 't1' });
   });
 
   it('says so when a reports register is empty', async () => {

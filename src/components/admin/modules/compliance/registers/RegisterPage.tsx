@@ -16,6 +16,7 @@ import {
 import {
   FIC_DEADLINE_DAYS,
   GIFT_LIMIT_RAND,
+  entityIdOfSubject,
   giftTotals,
   registerById,
   type RegisterDefinition,
@@ -138,7 +139,13 @@ function RegisterBody({
                 <Lock className="size-3" aria-hidden="true" /> Compliance officer only
               </DsPill>
             )}
-            {!manual && <DsPill tone="info">Built from risk reports</DsPill>}
+            {!manual && (
+              <DsPill tone="info">
+                {definition.source === 'entities'
+                  ? 'Built from company and trust records'
+                  : 'Built from risk reports'}
+              </DsPill>
+            )}
           </div>
           <p className="mt-1 text-[13px] text-nw-text-3">{definition.basis}</p>
           <p className="mt-1 max-w-3xl text-sm text-nw-text-2">{definition.guidance}</p>
@@ -198,8 +205,9 @@ function RegisterBody({
         <>
           {!manual && (
             <Notice title="This register fills itself.">
-              It is read from finalised risk reports each time it is opened, so entries cannot be
-              added or changed here. Open a report to see its evidence.
+              {definition.source === 'entities'
+                ? 'It is read from the company and trust records each time it is opened, so it shows who the beneficial owners are today. Entries cannot be added or changed here: open the entity and change the people behind it. Each finalised risk report keeps its own copy as the owners stood then.'
+                : 'It is read from finalised risk reports each time it is opened, so entries cannot be added or changed here. Open a report to see its evidence.'}
             </Notice>
           )}
           {definition.id === 'fic-reports' && (
@@ -269,7 +277,9 @@ function RegisterBody({
               >
                 {manual
                   ? 'An empty register is still a register. It downloads with its headings so you can show it was kept.'
-                  : 'Entries appear here when risk reports are finalised.'}
+                  : definition.source === 'entities'
+                    ? 'Entries appear here when a company or trust is added under RMCP, People.'
+                    : 'Entries appear here when risk reports are finalised.'}
               </DsState>
             ) : shown.length === 0 ? (
               <DsState title="No entries match">Try a different word, year or status.</DsState>
@@ -279,7 +289,19 @@ function RegisterBody({
                 entries={shown}
                 giftTotalsById={totals}
                 actions={{
-                  onOpenReport: manual ? undefined : (entry) => pages.openReport(entry.id),
+                  onOpenReport:
+                    definition.source === 'reports'
+                      ? (entry) => pages.openReport(entry.id)
+                      : undefined,
+                  // A row of the beneficial ownership register opens the entity it is about.
+                  onOpenRecord:
+                    definition.source === 'entities'
+                      ? (entry) =>
+                          pages.openSubject({
+                            kind: entry.values.kind === 'Trust' ? 'trust' : 'company',
+                            id: entityIdOfSubject(entry.id),
+                          })
+                      : undefined,
                   onEdit: manual && access.canEdit ? (entry) => setEditing(entry) : undefined,
                   onDelete:
                     manual && access.canDelete ? (entry) => void onDelete(entry) : undefined,

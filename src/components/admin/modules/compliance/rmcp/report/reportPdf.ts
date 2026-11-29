@@ -497,9 +497,52 @@ function screeningPage(w: Writer, m: ReportModel) {
     'What was checked, against what, and what came back.',
   );
 
-  w.heading('Identity');
+  w.heading(m.identityTitle);
   w.pairs(m.identity);
   w.paragraph(m.identityNote, { size: 8, colour: MUTED, gap: 5 });
+
+  if (m.ownership) {
+    const o = m.ownership;
+    w.heading('Ownership and control');
+    w.paragraph(`Beneficial owners: ${o.basis}.`, { size: 9, gap: 3 });
+    if (o.rows.length) {
+      w.table(
+        ['PERSON', 'ROLE', 'HOLDS', 'BENEFICIAL OWNER', 'IDENTITY', 'SCREENING'],
+        o.rows.map((r) => [
+          r.name + (r.exposure ? ` · ${r.exposure}` : ''),
+          r.roles,
+          r.holding || '-',
+          r.beneficialOwner || 'No',
+          r.identity,
+          r.screening,
+        ]),
+        {
+          0: { cellWidth: 40 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 18 },
+          3: { cellWidth: 30 },
+          4: { cellWidth: WIDTH - 142 },
+          5: { cellWidth: 26 },
+        },
+        {
+          didParseCell: (data: CellHookData) => {
+            toneColumn(
+              4,
+              o.rows.map((r) => r.identityTone),
+            )(data);
+            toneColumn(
+              5,
+              o.rows.map((r) => r.screeningTone),
+            )(data);
+          },
+        },
+      );
+    } else {
+      w.paragraph('Nobody is recorded behind this entity.');
+    }
+    for (const gap of o.gaps) w.paragraph(`Gap: ${gap}`, { size: 8.5, gap: 1.5 });
+    w.paragraph(o.note, { size: 8, colour: MUTED, gap: 5 });
+  }
 
   w.heading('Lists screened');
   if (m.lists.length) {

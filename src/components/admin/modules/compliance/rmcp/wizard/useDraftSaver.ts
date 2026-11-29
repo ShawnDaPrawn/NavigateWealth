@@ -21,6 +21,7 @@ export function mergePatch(a: ReportPatch | null, b: ReportPatch | null): Report
   if (a.relationship || b.relationship) {
     merged.relationship = { ...a.relationship, ...b.relationship };
   }
+  if (a.entity || b.entity) merged.entity = { ...a.entity, ...b.entity };
   return merged;
 }
 

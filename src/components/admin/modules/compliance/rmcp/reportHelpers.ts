@@ -4,8 +4,8 @@
  * pre-filled honestly from a profile or from the last finalised report.
  */
 import {
-  REPORT_STEPS,
   currentRating,
+  reportSteps,
   type IdentityCheck,
   type RiskBand,
   type RiskReport,
@@ -25,10 +25,11 @@ export const KIND_LABELS: Record<SubjectKind, string> = {
   trust: 'Trust',
 };
 
-/** "Step 2 of 5: Identity" */
-export function stepText(step: number): string {
-  const index = Math.max(0, Math.min(REPORT_STEPS.length - 1, step || 0));
-  return `Step ${index + 1} of ${REPORT_STEPS.length}: ${REPORT_STEPS[index]}`;
+/** "Step 2 of 5: Identity". Step 2 is named differently for a company or trust. */
+export function stepText(step: number, kind: SubjectKind = 'individual'): string {
+  const steps = reportSteps(kind);
+  const index = Math.max(0, Math.min(steps.length - 1, step || 0));
+  return `Step ${index + 1} of ${steps.length}: ${steps[index]}`;
 }
 
 export interface ShownRating {
@@ -169,7 +170,9 @@ export function prefillOrigin(
   framework: RmcpFramework,
 ): PrefillOrigin {
   const byId = new Map(questionsOf(framework).map((q) => [q.id, q]));
-  const carried = report.prefilled.some((id) => byId.get(id)?.source !== 'profile-nationality');
+  // An answer read off the profile, or off the company or trust record, is not carried over.
+  const fromRecord = new Set(['profile-nationality', 'entity-pep']);
+  const carried = report.prefilled.some((id) => !fromRecord.has(byId.get(id)?.source ?? ''));
   return carried ? 'last-report' : 'profile';
 }
 
@@ -187,6 +190,15 @@ export function identityFromProfile(person: Person): Partial<IdentityCheck> {
 
 /** The person's own record in Client Management or Personnel. */
 export function recordHref(kind: SubjectKind, id: string): string {
+  // A company or trust has no record outside Compliance.
+  if (kind === 'company' || kind === 'trust') {
+    return (
+      '/admin?module=compliance&tab=rmcp&rview=people&subject=' +
+      kind +
+      ':' +
+      encodeURIComponent(id)
+    );
+  }
   return kind === 'staff'
     ? '/admin?module=personnel&person=' + encodeURIComponent(id)
     : '/admin?module=clients&client=' + encodeURIComponent(id);
@@ -206,7 +218,9 @@ export function httpsUrl(url: string): string | null {
 export function blockerStep(blocker: string): number {
   const text = blocker.toLowerCase();
   if (text.includes('risk question')) return 0;
-  if (text.includes('identity')) return 1;
+  if (text.includes('identity') || text.includes('step 2') || text.includes('beneficial owner')) {
+    return 1;
+  }
   if (text.includes('adverse media') || text.includes('media result')) return 3;
   if (text.includes('screening') || text.includes('match')) return 2;
   return 4;

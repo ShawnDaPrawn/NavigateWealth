@@ -20,6 +20,16 @@ import {
   type SubjectKind,
 } from './rmcp.ts';
 import type { ListType } from './screening.ts';
+import {
+  actingPersons,
+  beneficialOwners,
+  entityHasForeignPep,
+  entityPepCategory,
+  identityAccounted,
+  isEntityKind,
+  type ComplianceEntity,
+  type ScreenedParty,
+} from './entities.ts';
 
 export type ReportStatus = 'draft' | 'awaiting_approval' | 'finalised' | 'stopped';
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
@@ -36,6 +46,50 @@ export const REPORT_STEPS = [
   'Adverse media',
   'Review and finalise',
 ] as const;
+
+/** What step 2 is called for a company or a trust. */
+export const ENTITY_STEP = 'Entity and people behind it';
+
+/** The wizard's steps for one kind of subject: step 2 differs for a company or trust. */
+export function reportSteps(kind: SubjectKind): readonly string[] {
+  return isEntityKind(kind)
+    ? REPORT_STEPS.map((s, i) => (i === 1 ? ENTITY_STEP : s))
+    : REPORT_STEPS;
+}
+
+/** "Identity", or the entity step's name, for pointing a person at step 2. */
+const stepTwo = (kind: SubjectKind) => (isEntityKind(kind) ? ENTITY_STEP : 'Identity');
+
+/**
+ * A company's or trust's details, confirmed by a person against the
+ * registration document. There is no CIPC or Master's Office connection.
+ */
+export interface EntityCheck {
+  confirmed: boolean;
+  /** "CIPC registration certificate (CoR14.3)", "Trust deed and letters of authority". */
+  documentType: string;
+  /** YYYY-MM-DD: when the document was seen. */
+  documentSeenOn: string;
+  notes: string;
+  confirmedBy: string;
+  confirmedAt: string;
+}
+
+export function emptyEntityCheck(): EntityCheck {
+  return {
+    confirmed: false,
+    documentType: '',
+    documentSeenOn: '',
+    notes: '',
+    confirmedBy: '',
+    confirmedAt: '',
+  };
+}
+
+/** The entity check of a report, whatever its age or kind. */
+export function entityCheckOf(report: { entity?: Partial<EntityCheck> | null }): EntityCheck {
+  return { ...emptyEntityCheck(), ...(report.entity ?? {}) };
+}
 
 export interface IdentityCheck {
   /** How identity was verified. There is no Home Affairs connection yet. */
@@ -73,6 +127,11 @@ export interface ScreeningHit {
   reason: string;
   decidedBy: string;
   decidedAt: string;
+  /**
+   * Company and trust reports: whether the match is with the entity or with
+   * one of the people behind it. Absent on a report about one person.
+   */
+  concerns?: ScreenedParty;
 }
 
 export interface ListResult {
@@ -90,6 +149,8 @@ export interface ScreeningRun {
   ranBy: string;
   lists: ListResult[];
   hits: ScreeningHit[];
+  /** Company and trust reports: everyone this run screened, the entity first. */
+  screened?: ScreenedParty[];
 }
 
 export interface MediaFinding {
@@ -185,6 +246,8 @@ export interface ReportSnapshot {
   relationship: RelationshipDetails;
   closeMonitoring: boolean;
   requirements: SnapshotRequirement[];
+  /** Company and trust reports: the entity and the people behind it as they stood. */
+  entity?: ComplianceEntity;
 }
 
 export interface RiskReport {
@@ -231,6 +294,8 @@ export interface RiskReport {
   pepCategory?: string;
   /** Absent on reports written before it was asked. Read it with {@link relationshipOf}. */
   relationship?: RelationshipDetails;
+  /** Company and trust reports only: the details confirmed against the registration document. */
+  entity?: EntityCheck;
   /** Absent on drafts and on reports finalised before records were frozen. */
   snapshot?: ReportSnapshot;
   history: ReportEvent[];
@@ -296,8 +361,12 @@ export function pepListChecked(report: Pick<RiskReport, 'screening'>): boolean {
 export function pepCategoryOf(
   report: Pick<RiskReport, 'answers' | 'screening'>,
   framework: RmcpFramework,
+  /** Company and trust reports: the entity record, whose people may be marked as exposed. */
+  entity?: ComplianceEntity | null,
 ): string {
   const declared = scoreAnswers(framework, report.answers).declaredPep;
+  const recorded = entityPepCategory(entity);
+  if (recorded) return recorded;
   if (declared) return declared;
   return report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed')
     ? 'Confirmed match on a list of politically exposed people'
@@ -312,10 +381,20 @@ export function identityVerified(identity: IdentityCheck): boolean {
 export function currentRating(
   report: Pick<RiskReport, 'answers' | 'manualBand' | 'adverseMedia'>,
   framework: RmcpFramework,
+  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
+  entity?: ComplianceEntity | null,
 ): { score: number; scoreBand: RiskBand; band: RiskBand } {
   const result = scoreAnswers(framework, report.answers);
   const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
-  const calculated: RiskBand = relevantMedia ? 'high' : result.band;
+  // FICA s21F–H: foreign exposure is always High, domestic at least Medium,
+  // whatever the answers say.
+  const exposed = Boolean(entityPepCategory(entity));
+  const calculated: RiskBand =
+    relevantMedia || entityHasForeignPep(entity)
+      ? 'high'
+      : exposed && result.band === 'low'
+        ? 'medium'
+        : result.band;
   // A rating chosen by hand can raise the calculated one, never lower it:
   // lowering is the approver's decision, taken when they approve.
   const manual = report.manualBand && isRaise(calculated, report.manualBand);
@@ -330,28 +409,34 @@ export function currentRating(
  * Everything still standing between a draft and sign-off, in the order the
  * wizard asks for it. Empty means it can be finalised.
  */
-export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): string[] {
+export function finaliseBlockers(
+  report: RiskReport,
+  framework: RmcpFramework,
+  /** The company or trust record. Needed, and only read, for a company or trust report. */
+  entity?: ComplianceEntity | null,
+): string[] {
   const blockers: string[] = [];
   const result = scoreAnswers(framework, report.answers);
   if (result.answered < result.questions) {
     const left = result.questions - result.answered;
     blockers.push(`${left} risk ${left === 1 ? 'question is' : 'questions are'} not answered.`);
   }
-  if (!identityVerified(report.identity)) blockers.push('Identity has not been verified.');
+  const forEntity = isEntityKind(report.subjectKind);
+  if (forEntity) blockers.push(...entityBlockers(report, framework, entity ?? null));
+  else if (!identityVerified(report.identity)) blockers.push('Identity has not been verified.');
   else if (report.identity.idType === 'sa-id' && report.identity.idNumberValid === false) {
     blockers.push(
       'The ID number is not a valid South African ID number. Correct it, or record a passport instead.',
     );
   }
   const relationship = relationshipOf(report);
+  const where = `step 2 (${stepTwo(report.subjectKind)})`;
   if (asksRelationship(report.subjectKind)) {
     if (!relationship.purpose.trim()) {
-      blockers.push(
-        'The purpose of the relationship is not recorded. Add it on step 2 (Identity).',
-      );
+      blockers.push(`The purpose of the relationship is not recorded. Add it on ${where}.`);
     }
     if (!relationship.sourceOfFunds.trim()) {
-      blockers.push('The source of funds is not recorded. Add it on step 2 (Identity).');
+      blockers.push(`The source of funds is not recorded. Add it on ${where}.`);
     }
   }
   if (!report.screening) blockers.push('Screening has not been run.');
@@ -364,7 +449,7 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
   } else if (report.screening.hits.some((h) => h.decision === 'open')) {
     blockers.push('A possible match is waiting for a decision.');
   }
-  const { band } = currentRating(report, framework);
+  const { band } = currentRating(report, framework, entity);
   const media = report.adverseMedia;
   const needsMedia = requirementsForBand(framework, band).some(
     (r) => r.id === 'media' && r.need === 'required',
@@ -380,15 +465,79 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
   }
   if (
     asksRelationship(report.subjectKind) &&
-    needsSourceOfWealth(band, Boolean(pepCategoryOf(report, framework))) &&
+    needsSourceOfWealth(band, Boolean(pepCategoryOf(report, framework, entity))) &&
     !relationship.sourceOfWealth.trim()
   ) {
     blockers.push(
-      'The source of wealth is not recorded. A High rating or a politically exposed person needs it: add it on step 2 (Identity).',
+      `The source of wealth is not recorded. A High rating or a politically exposed person needs it: add it on ${where}.`,
     );
   }
   if (report.manualBand && !report.note.trim()) {
     blockers.push('Give a reason for changing the rating.');
+  }
+  return blockers;
+}
+
+/**
+ * What a company or trust report needs in place of one person's identity: the
+ * entity's details confirmed against its registration document, its beneficial
+ * owners established, and each of them (and whoever acts for it) identified.
+ */
+function entityBlockers(
+  report: RiskReport,
+  framework: RmcpFramework,
+  entity: ComplianceEntity | null,
+): string[] {
+  const where = `step 2 (${ENTITY_STEP})`;
+  if (!entity) {
+    return [
+      `The ${report.subjectKind} record this report is about could not be found. It may have been removed.`,
+    ];
+  }
+  const blockers: string[] = [];
+  if (!entityCheckOf(report).confirmed) {
+    blockers.push(
+      `The entity details have not been confirmed against the registration document. Do it on ${where}.`,
+    );
+  }
+  const ownership = beneficialOwners(entity);
+  if (!ownership.owners.length) {
+    blockers.push(
+      entity.kind === 'trust'
+        ? `No beneficial owner is identified for the trust. Record the founder, trustees and beneficiaries on ${where}.`
+        : `No beneficial owner is identified, and no senior managing official is recorded as the last step of the cascade. Record them on ${where}.`,
+    );
+  }
+  const unaccounted = ownership.owners.filter((o) => !identityAccounted(o.person));
+  if (unaccounted.length) {
+    blockers.push(
+      `${unaccounted.length === 1 ? `The identity of beneficial owner ${unaccounted[0].person.fullName} is` : `The identities of ${unaccounted.length} beneficial owners are`} neither verified nor explained. Verify each one, or record the reason, on ${where}.`,
+    );
+  }
+  const acting = actingPersons(entity);
+  if (!acting.length) {
+    blockers.push(
+      `Nobody is recorded as acting on behalf of the ${entity.kind}. Add the person and their authority on ${where}.`,
+    );
+  } else if (acting.some((p) => !identityAccounted(p))) {
+    blockers.push(
+      `The identity of the person acting on behalf of the ${entity.kind} is neither verified nor explained. Do it on ${where}.`,
+    );
+  }
+  // The record and the risk question must tell the same story: the question
+  // carries the points and the rating floor, the record carries the names.
+  const question = framework.factors
+    .flatMap((f) => f.questions)
+    .find((q) => q.source === 'entity-pep');
+  if (
+    question &&
+    entityPepCategory(entity) &&
+    question.answers[report.answers[question.id]] &&
+    !scoreAnswers(framework, report.answers).declaredPep
+  ) {
+    blockers.push(
+      'A person behind the entity is recorded as politically exposed, but the risk question about politically exposed people says there are none. Change the answer on step 1 (Risk questions), or correct the record.',
+    );
   }
   return blockers;
 }
@@ -536,7 +685,29 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
     recordedAt: at,
   });
   const lists = report.screening?.lists ?? [];
+  const frozen = report.snapshot?.entity ?? null;
+  const ownership = frozen ? beneficialOwners(frozen) : null;
   switch (id) {
+    // Company and trust reports. A person's report never carries these.
+    case 'reg':
+    case 'deed': {
+      const check = entityCheckOf(report);
+      return isEntityKind(report.subjectKind) && check.confirmed
+        ? done(`${check.documentType || 'Registration document'} checked · ${report.number}`)
+        : null;
+    }
+    case 'bo':
+      return ownership?.owners.length
+        ? done(
+            ownership.tier === 'senior-official'
+              ? `Senior managing official recorded as the last step of the cascade · ${report.number}`
+              : `${ownership.owners.length} beneficial ${ownership.owners.length === 1 ? 'owner' : 'owners'} identified · ${report.number}`,
+          )
+        : null;
+    case 'boid':
+      return ownership?.owners.length && ownership.owners.every((o) => o.person.verified)
+        ? done(`Every beneficial owner’s identity verified · ${report.number}`)
+        : null;
     case 'id':
       return identityVerified(report.identity)
         ? done(`${report.identity.documentSeen || 'Document'} checked · ${report.number}`)

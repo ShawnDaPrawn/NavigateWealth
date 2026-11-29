@@ -284,20 +284,53 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
                       label:
                         shown.frameworks[k].status === 'live'
                           ? KIND_SHORT[k]
-                          : `${KIND_SHORT[k]} (later)`,
+                          : `${KIND_SHORT[k]} (draft)`,
                     }))}
                   />
                   {fw.status === 'live' ? (
                     <p className="flex flex-wrap items-center gap-2 text-sm text-nw-text-2">
                       <DsPill tone="ok">In use</DsPill>
-                      Reports for {SUBJECT_KIND_LABELS[kind].toLowerCase()} are scored with these
-                      settings.
+                      <span className="min-w-0 flex-1 basis-56">
+                        Reports for {SUBJECT_KIND_LABELS[kind].toLowerCase()} are scored with these
+                        settings.
+                      </span>
+                      {!readOnly && (
+                        <DsButton
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            draft.edit((c) => {
+                              c.frameworks[kind].status = 'draft';
+                            })
+                          }
+                        >
+                          Switch back to draft
+                        </DsButton>
+                      )}
                     </p>
                   ) : (
-                    <Notice title={`${SUBJECT_KIND_LABELS[kind]}: prepared for later.`}>
-                      You can shape the questions now. Reports cannot be started for{' '}
-                      {SUBJECT_KIND_LABELS[kind].toLowerCase()} yet, because they are not client
-                      records in the system.
+                    <Notice
+                      title={`${SUBJECT_KIND_LABELS[kind]}: this framework is a draft.`}
+                      action={
+                        readOnly ? undefined : (
+                          <button
+                            type="button"
+                            className="text-sm font-semibold underline"
+                            onClick={() =>
+                              draft.edit((c) => {
+                                c.frameworks[kind].status = 'live';
+                              })
+                            }
+                          >
+                            Switch to live
+                          </button>
+                        )
+                      }
+                    >
+                      Reports cannot be started for {SUBJECT_KIND_LABELS[kind].toLowerCase()} while
+                      it is a draft. Review the questions, ratings and requirements, switch it to
+                      live, save, and have the key individual approve the new version.
+                      {readOnly ? ' Choose Edit to change it.' : ''}
                     </Notice>
                   )}
                 </div>

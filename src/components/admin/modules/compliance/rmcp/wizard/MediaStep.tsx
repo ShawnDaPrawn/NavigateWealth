@@ -39,9 +39,9 @@ const HAND_PREFIX = 'Searched by hand: ';
 
 type Form = 'skip' | 'manual' | null;
 
-export function MediaStep({ report, framework, person, readOnly, flush }: StepProps) {
+export function MediaStep({ report, framework, person, entity, readOnly, flush }: StepProps) {
   const media = report.adverseMedia;
-  const { band } = currentRating(report, framework);
+  const { band } = currentRating(report, framework, entity);
   const required = requirementsForBand(framework, band).some(
     (r) => r.id === 'media' && r.need === 'required',
   );

@@ -14,7 +14,10 @@
  * towards one possible match too many, never one too few.
  */
 
-import type { ScreeningSubject } from '../../../shared/compliance/screening.ts';
+import {
+  entityRescreenSubjects,
+  type RescreenSubject,
+} from '../../../shared/compliance/entities.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
 import { isRejectedClientStatus } from './client-management-visibility.ts';
 import {
@@ -22,10 +25,11 @@ import {
   personnelProfiles,
   type ClientProfileRecord,
 } from './repositories/client-adviser-repository.ts';
-import { clientSecurityFlags } from './repositories/compliance-repository.ts';
+import { clientSecurityFlags, complianceEntities } from './repositories/compliance-repository.ts';
 import { MAX_PAGE_SIZE } from './repositories/kv-repository.ts';
 
-export type ServerSubject = ScreeningSubject & { id: string };
+/** `label` is set for a person behind a company or trust: the alert names the entity too. */
+export type ServerSubject = RescreenSubject;
 
 const PROFILE_SUFFIX = ':personal_info';
 const HEX = '0123456789abcdef'.split('');
@@ -62,7 +66,12 @@ function clientSubject(id: string, profile: ClientProfileRecord): ServerSubject 
   return { id, name, ...(dob ? { dob } : {}), ...(idNumber ? { idNumber } : {}) };
 }
 
-/** Clients and staff to screen, in a stable order (by id) so a cursor can resume. */
+/**
+ * Clients, staff, companies and trusts, and the people behind each entity who
+ * are not already screened as a client or staff member, in a stable order (by
+ * id) so a cursor can resume. The browser builds the same population with the
+ * same shared function (`entityRescreenSubjects`).
+ */
 export async function loadScreeningSubjects(): Promise<ServerSubject[]> {
   const staff = await personnelProfiles.listAll(
     'compliance nightly re-screening: every staff member',
@@ -105,6 +114,12 @@ export async function loadScreeningSubjects(): Promise<ServerSubject[]> {
       const subject = clientSubject(client.id, client.profile);
       if (subject) subjects.set(client.id, subject);
     });
+  }
+  const entities = await complianceEntities.listAll(
+    'compliance nightly re-screening: every company and trust',
+  );
+  for (const subject of entityRescreenSubjects(entities, new Set(subjects.keys()))) {
+    subjects.set(subject.id, subject);
   }
   return [...subjects.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

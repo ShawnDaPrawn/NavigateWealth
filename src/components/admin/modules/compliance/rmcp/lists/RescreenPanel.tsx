@@ -2,12 +2,18 @@
 import { DsButton, Notice } from '../../../../layout/page';
 import { errorText } from '../../api';
 import { plural } from '../../format';
-import { usePeople } from '../../subjects';
+import { useScreeningPopulation } from '../../entities';
 import { count } from './listHelpers';
 import { useRescreen } from './useRescreen';
 
 export function RescreenPanel({ listId, listName }: { listId: string; listName: string }) {
-  const { people, isLoading } = usePeople();
+  const {
+    population: people,
+    clientsAndStaff,
+    isLoading,
+    entitiesFailed,
+  } = useScreeningPopulation();
+  const others = people.length - clientsAndStaff;
   const screen = useRescreen();
   const { progress, result } = screen;
 
@@ -44,7 +50,7 @@ export function RescreenPanel({ listId, listName }: { listId: string; listName: 
   const again = (label: string) => (
     <DsButton
       size="sm"
-      disabled={isLoading || people.length === 0}
+      disabled={isLoading || people.length === 0 || entitiesFailed}
       onClick={() => screen.start(listId, people)}
     >
       {label}
@@ -86,7 +92,7 @@ export function RescreenPanel({ listId, listName }: { listId: string; listName: 
       <div>
         <DsButton
           variant="primary"
-          disabled={isLoading || people.length === 0}
+          disabled={isLoading || people.length === 0 || entitiesFailed}
           onClick={() => screen.start(listId, people)}
         >
           Screen everyone against this list now
@@ -94,10 +100,12 @@ export function RescreenPanel({ listId, listName }: { listId: string; listName: 
       </div>
       <p className="ds-meta">
         {isLoading
-          ? 'Loading clients and staff.'
-          : people.length === 0
-            ? 'There is nobody to screen yet.'
-            : `Checks all ${plural(people.length, 'client and staff member', 'clients and staff members')} against this list and raises a possible match for a person to decide. It runs in this window. The nightly job does the same after a list changes, so use this when you do not want to wait.`}
+          ? 'Loading clients, staff, companies and trusts.'
+          : entitiesFailed
+            ? 'The company and trust records could not be loaded, so screening now would leave them out. Reload the page to try again.'
+            : people.length === 0
+              ? 'There is nobody to screen yet.'
+              : `Checks all ${plural(clientsAndStaff, 'client and staff member', 'clients and staff members')}${others ? `, and ${plural(others, 'company, trust or person behind one', 'companies, trusts and people behind them')},` : ''} against this list and raises a possible match for a person to decide. It runs in this window. The nightly job does the same after a list changes, so use this when you do not want to wait.`}
       </p>
     </div>
   );

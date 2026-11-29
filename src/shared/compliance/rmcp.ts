@@ -47,7 +47,12 @@ export interface RmcpAnswer {
 
 /** Where an answer can be pre-filled from. The adviser always confirms it. */
 export type AnswerSource =
-  '' | 'declaration-pep' | 'declaration-tax' | 'declaration-funds' | 'profile-nationality';
+  | ''
+  | 'declaration-pep'
+  | 'declaration-tax'
+  | 'declaration-funds'
+  | 'profile-nationality'
+  | 'entity-pep';
 
 export const ANSWER_SOURCE_LABELS: Record<AnswerSource, string> = {
   '': 'Ask the adviser every time',
@@ -55,7 +60,14 @@ export const ANSWER_SOURCE_LABELS: Record<AnswerSource, string> = {
   'declaration-tax': 'Client’s declaration: tax residence',
   'declaration-funds': 'Client’s declaration: source of funds',
   'profile-nationality': 'Profile: nationality',
+  'entity-pep': 'Company or trust record: politically exposed people behind it',
 };
+
+/** Questions whose answer says whether the subject is politically exposed. */
+const PEP_SOURCES: ReadonlySet<AnswerSource> = new Set<AnswerSource>([
+  'declaration-pep',
+  'entity-pep',
+]);
 
 export interface RmcpQuestion {
   id: string;
@@ -242,7 +254,9 @@ export function scoreAnswers(framework: RmcpFramework, answers: RmcpAnswers): Rm
       points += chosen.points;
       if (chosen.alwaysHigh) alwaysHigh.push(chosen.label);
       else if (chosen.atLeastMedium) atLeastMedium.push(chosen.label);
-      if (question.source === 'declaration-pep' && chosen.points > 0) declaredPep = chosen.label;
+      if (question.source && PEP_SOURCES.has(question.source) && chosen.points > 0) {
+        declaredPep = chosen.label;
+      }
     }
     const score = max > 0 ? (points / max) * factor.weight : 0;
     total += score;

@@ -17,7 +17,11 @@ import {
   RISK_BANDS,
   RISK_BAND_LABELS,
   asksRelationship,
+  beneficialOwners,
   currentRating,
+  entityCheckOf,
+  identityAccounted,
+  isEntityKind,
   identityVerified,
   isRaise,
   needsSourceOfWealth,
@@ -38,6 +42,7 @@ import { CheckRow, NativeSelect, SummaryRow, type StepProps } from './shared';
 export function ReviewStep({
   report,
   framework,
+  entity,
   access,
   readOnly,
   goTo,
@@ -56,11 +61,18 @@ export function ReviewStep({
   onNote: (note: string) => void;
 }) {
   const score = scoreAnswers(framework, report.answers);
-  const rating = currentRating(report, framework);
-  const calculated = currentRating({ ...report, manualBand: '' }, framework).band;
+  const rating = currentRating(report, framework, entity);
+  const calculated = currentRating({ ...report, manualBand: '' }, framework, entity).band;
   const rule = framework.bandRules[rating.band];
   const requirements = requirementsForBand(framework, rating.band);
-  const pep = Boolean(pepCategoryOf(report, framework));
+  const pep = Boolean(pepCategoryOf(report, framework, entity));
+  const forEntity = isEntityKind(report.subjectKind);
+  const entityCheck = entityCheckOf(report);
+  const ownership = entity ? beneficialOwners(entity) : null;
+  const ownersOpen = ownership?.owners.filter((o) => !identityAccounted(o.person)).length ?? 0;
+  const entityReady = Boolean(
+    entityCheck.confirmed && ownership && ownership.owners.length > 0 && ownersOpen === 0,
+  );
   const needsApproval = rating.band === 'high' || pep;
   const mayRaise = access.canApprove || settings.advisersMayRaise;
   const raises = RISK_BANDS.filter((band) => isRaise(calculated, band));
@@ -112,22 +124,49 @@ export function ReviewStep({
             }
             action={edit(0, 'risk questions')}
           />
-          <SummaryRow
-            title="Identity"
-            detail={
-              identityVerified(identity)
-                ? `${identity.documentSeen} checked by ${identity.verifiedBy || 'a person'}: photo compared, names match`
-                : 'A person has not yet confirmed the document, the photo and the names.'
-            }
-            state={
-              identityVerified(identity) ? (
-                <DsPill tone="ok">Verified</DsPill>
-              ) : (
-                <DsPill tone="warn">Not verified</DsPill>
-              )
-            }
-            action={edit(1, 'identity')}
-          />
+          {forEntity && (
+            <SummaryRow
+              title="Entity and people behind it"
+              detail={
+                !entity
+                  ? 'The company or trust record could not be found.'
+                  : [
+                      entityCheck.confirmed
+                        ? `Details confirmed against ${entityCheck.documentType} by ${entityCheck.confirmedBy || 'a person'}`
+                        : 'Details not yet confirmed against the registration document',
+                      ownership?.owners.length
+                        ? `${ownership.owners.length} beneficial ${ownership.owners.length === 1 ? 'owner' : 'owners'}${ownersOpen ? `, ${ownersOpen} with identity still open` : ', identities verified or explained'}`
+                        : 'no beneficial owner identified',
+                    ].join(' · ')
+              }
+              state={
+                entityReady ? (
+                  <DsPill tone="ok">Complete</DsPill>
+                ) : (
+                  <DsPill tone="warn">Incomplete</DsPill>
+                )
+              }
+              action={edit(1, 'the entity and the people behind it')}
+            />
+          )}
+          {!forEntity && (
+            <SummaryRow
+              title="Identity"
+              detail={
+                identityVerified(identity)
+                  ? `${identity.documentSeen} checked by ${identity.verifiedBy || 'a person'}: photo compared, names match`
+                  : 'A person has not yet confirmed the document, the photo and the names.'
+              }
+              state={
+                identityVerified(identity) ? (
+                  <DsPill tone="ok">Verified</DsPill>
+                ) : (
+                  <DsPill tone="warn">Not verified</DsPill>
+                )
+              }
+              action={edit(1, 'identity')}
+            />
+          )}
           {asksRelationship(report.subjectKind) && (
             <SummaryRow
               title="Purpose and source of funds"

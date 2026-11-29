@@ -14,6 +14,7 @@ import {
 import {
   FIC_DEADLINE_DAYS,
   addBusinessDays,
+  isEntityKind,
   type RiskReport,
 } from '../../../../../../shared/compliance';
 import { complianceApi, errorText } from '../../api';
@@ -24,14 +25,18 @@ import { LinkButton } from './shared';
 
 const DEADLINE_DAYS = FIC_DEADLINE_DAYS['Terrorist property'];
 
-const stepsFor = (deadline: string): ReadonlyArray<{ title: string; text: string }> => [
+const stepsFor = (
+  deadline: string,
+  /** "this person", or for an entity report "this company, or the person the match is about". */
+  who = 'this person',
+): ReadonlyArray<{ title: string; text: string }> => [
   {
     title: 'Do not proceed.',
-    text: 'Do not start or continue the relationship, and do not accept any new business for this person.',
+    text: `Do not start or continue the relationship, and do not accept any new business for ${who}.`,
   },
   {
     title: 'Freeze.',
-    text: 'Do not accept, pay out or move any money, policy or other property that belongs to this person or that they control.',
+    text: `Do not accept, pay out or move any money, policy or other property that belongs to ${who} or that they control.`,
   },
   {
     title: 'Report to the FIC.',
@@ -66,6 +71,9 @@ export function SanctionsStop({
       .sort()[0] ?? '';
   const steps = stepsFor(
     confirmedAt ? formatDate(addBusinessDays(confirmedAt.slice(0, 10), DEADLINE_DAYS)) : '',
+    isEntityKind(report.subjectKind)
+      ? `this ${report.subjectKind}, or for the person the match is about`
+      : undefined,
   );
 
   const reopenHit = async (hitId: string, name: string) => {
@@ -130,6 +138,11 @@ export function SanctionsStop({
           {matches.map((hit) => (
             <li key={hit.id} className="grid gap-1 px-5 py-3 text-sm">
               <p className="font-semibold text-nw-ink">{hit.entryName}</p>
+              {hit.concerns && (
+                <p className="text-[13px] text-nw-text-2">
+                  Matched with {hit.concerns.name} ({hit.concerns.role.toLowerCase()})
+                </p>
+              )}
               <p className="text-[13px] text-nw-text-3">
                 Confirmed{hit.decidedBy ? ` by ${hit.decidedBy}` : ''}
                 {hit.decidedAt ? ` on ${formatDateTime(hit.decidedAt)}` : ''}

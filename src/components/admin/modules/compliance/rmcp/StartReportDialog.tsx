@@ -4,7 +4,7 @@
  */
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -16,12 +16,19 @@ import {
 import { Input } from '../../../../ui/input';
 import { cn } from '../../../../ui/utils';
 import { DsButton, DsPill, DsSegmented, Notice } from '../../../layout/page';
-import type { RiskReport, SubjectKind } from '../../../../../shared/compliance';
+import {
+  isEntityKind,
+  type EntityKind,
+  type RiskReport,
+  type SubjectKind,
+} from '../../../../../shared/compliance';
 import { complianceApi, errorText, type NewReport } from '../api';
 import { useComplianceMutation, useReports, useRmcp } from '../hooks';
 import type { CompliancePages } from '../pages';
 import { BandPill, Field, LoadingRows } from '../parts';
-import { usePeople, type Person } from '../subjects';
+import { entityToPerson, useSubjects } from '../entities';
+import type { Person } from '../subjects';
+import { EntityDialog } from './entity/EntityDialog';
 import {
   OTHER_REASON,
   carriedAnswers,
@@ -53,10 +60,27 @@ const PICK_LIMIT = 40;
 
 const maskId = (idNumber: string) => (idNumber ? idNumber.slice(0, 6) + ' ••••' : '');
 
+/** What the picker calls each kind: the field label, the list, and its empty state. */
+const WORDS: Record<SubjectKind, { one: string; many: string; none: string }> = {
+  individual: { one: 'Client', many: 'Clients', none: 'There are no clients yet.' },
+  staff: { one: 'Staff member', many: 'Staff members', none: 'There are no staff members yet.' },
+  company: {
+    one: 'Company',
+    many: 'Companies',
+    none: 'No company is on record yet. Add one to start its report.',
+  },
+  trust: {
+    one: 'Trust',
+    many: 'Trusts',
+    none: 'No trust is on record yet. Add one to start its report.',
+  },
+};
+
 export function StartReportDialog({ open, onOpenChange, pages, preset }: StartReportDialogProps) {
   const rmcp = useRmcp();
   const reports = useReports();
-  const { people, isLoading: peopleLoading } = usePeople();
+  const { people, isLoading: peopleLoading } = useSubjects();
+  const [adding, setAdding] = useState<EntityKind | null>(null);
   const create = useComplianceMutation((input: NewReport) => complianceApi.createReport(input));
 
   const [kind, setKind] = useState<SubjectKind>(preset?.kind ?? 'individual');
@@ -70,15 +94,25 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
 
   const live = rmcp.data?.live ?? null;
   const all = useMemo(() => reports.data ?? [], [reports.data]);
-  const supported = kind === 'individual' || kind === 'staff';
+  const forEntity = isEntityKind(kind);
+  // A firm whose RMCP was approved before companies and trusts went live keeps
+  // those frameworks as drafts until it approves a version that switches them on.
+  const kindOff = Boolean(live && live.frameworks[kind]?.status !== 'live');
   const framework = picked && live ? live.frameworks[picked.kind] : null;
+  const openConfig = () => {
+    onOpenChange(false);
+    pages.openRmcp('config', 'factors');
+  };
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     return people.filter(
       (p) =>
         p.kind === kind &&
-        (!q || (p.name + ' ' + p.idNumber + ' ' + p.email).toLowerCase().includes(q)),
+        (!q ||
+          (p.name + ' ' + p.idNumber + ' ' + (p.registrationNumber ?? '') + ' ' + p.email)
+            .toLowerCase()
+            .includes(q)),
     );
   }, [people, kind, query]);
 
@@ -110,7 +144,9 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
         reason: reasonText,
         answers,
         prefilled: carried ? Object.keys(carried) : (fromProfile?.prefilled ?? []),
-        identity: identityFromProfile(picked),
+        // A company or trust has no identity document: step 2 confirms its
+        // registration details and the people behind it.
+        ...(isEntityKind(picked.kind) ? {} : { identity: identityFromProfile(picked) }),
       },
       {
         onSuccess: (report) => {
@@ -130,7 +166,7 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
         <DialogTitle>Start a risk report</DialogTitle>
         <DialogDescription className="-mt-2">
           {stage === 'who'
-            ? 'Choose who the report is for. Clients and staff each have their own questions and scoring.'
+            ? 'Choose who the report is for. Clients, staff, companies and trusts each have their own questions and scoring.'
             : 'Say why the report is being done. The reason is kept with the report.'}
         </DialogDescription>
 
@@ -169,17 +205,28 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
               className="max-w-full overflow-x-auto"
             />
 
-            {!supported ? (
+            {kindOff ? (
               <Notice
-                title={`Reports for ${kind === 'company' ? 'companies' : 'trusts'} are coming later.`}
+                kind="attention"
+                title={`Reports for ${WORDS[kind].many.toLowerCase()} are not switched on in the approved RMCP.`}
+                action={
+                  <button
+                    type="button"
+                    className="text-sm font-semibold underline"
+                    onClick={openConfig}
+                  >
+                    Open the configuration
+                  </button>
+                }
               >
-                {kind === 'company' ? 'Companies' : 'Trusts'} are not client records yet, and their
-                reports must also cover the people who own or control them. For now, start a report
-                for each of those people as a client.
+                Your approved version still holds this framework as a draft. Under Configuration,
+                choose {WORDS[kind].one} as the account type, review the questions, switch the
+                framework to live, save the draft and have the key individual approve it. Reports
+                can start as soon as that version is live.
               </Notice>
             ) : (
               <>
-                <Field label={kind === 'staff' ? 'Staff member' : 'Client'} htmlFor={formId + '-q'}>
+                <Field label={WORDS[kind].one} htmlFor={formId + '-q'}>
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-nw-text-3"
@@ -189,7 +236,11 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                       id={formId + '-q'}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search by name or ID number"
+                      placeholder={
+                        forEntity
+                          ? 'Search by name or registration number'
+                          : 'Search by name or ID number'
+                      }
                       className="pl-9"
                     />
                   </div>
@@ -199,15 +250,11 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                   <LoadingRows rows={3} label="Loading people" />
                 ) : matches.length === 0 ? (
                   <p className="rounded-md border border-nw-line px-4 py-6 text-center text-sm text-nw-text-3">
-                    {query.trim()
-                      ? 'No one matches that search.'
-                      : kind === 'staff'
-                        ? 'There are no staff members yet.'
-                        : 'There are no clients yet.'}
+                    {query.trim() ? 'No one matches that search.' : WORDS[kind].none}
                   </p>
                 ) : (
                   <ul
-                    aria-label={kind === 'staff' ? 'Staff members' : 'Clients'}
+                    aria-label={WORDS[kind].many}
                     className="max-h-72 divide-y divide-nw-line-soft overflow-y-auto rounded-md border border-nw-line"
                   >
                     {matches.slice(0, PICK_LIMIT).map((p) => {
@@ -232,7 +279,13 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                               <span className="block truncate text-[13px] text-nw-text-3">
                                 {p.kind === 'staff'
                                   ? p.roleLabel
-                                  : maskId(p.idNumber) || p.email || 'No ID number on the profile'}
+                                  : isEntityKind(p.kind)
+                                    ? [p.roleLabel, p.registrationNumber]
+                                        .filter(Boolean)
+                                        .join(' · ')
+                                    : maskId(p.idNumber) ||
+                                      p.email ||
+                                      'No ID number on the profile'}
                               </span>
                             </span>
                             <span className="flex shrink-0 flex-col items-end gap-1">
@@ -250,19 +303,35 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                     Showing the first {PICK_LIMIT} of {matches.length}. Search to narrow the list.
                   </p>
                 )}
+                {forEntity && (
+                  <div>
+                    <DsButton size="sm" onClick={() => setAdding(kind as EntityKind)}>
+                      <Plus className="size-4" aria-hidden="true" />
+                      Add a {kind}
+                    </DsButton>
+                  </div>
+                )}
               </>
             )}
 
-            <p className="text-[13px] text-nw-text-3">
-              Someone who is not on the system yet cannot be reported on: the report needs a profile
-              to live on. Add the person as a client or staff member first.{' '}
-              <Link
-                to="/admin?module=clients"
-                className="font-semibold text-nw-violet underline underline-offset-2"
-              >
-                Open Client Management
-              </Link>
-            </p>
+            {forEntity ? (
+              <p className="text-[13px] text-nw-text-3">
+                Companies and trusts are kept in Compliance, not in Client Management. The report
+                screens the {kind} and every person recorded behind it, so add those people on its
+                record before or during the report.
+              </p>
+            ) : (
+              <p className="text-[13px] text-nw-text-3">
+                Someone who is not on the system yet cannot be reported on: the report needs a
+                profile to live on. Add the person as a client or staff member first.{' '}
+                <Link
+                  to="/admin?module=clients"
+                  className="font-semibold text-nw-violet underline underline-offset-2"
+                >
+                  Open Client Management
+                </Link>
+              </p>
+            )}
           </div>
         ) : picked ? (
           <div className="grid gap-4">
@@ -279,8 +348,21 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                 Continue it rather than starting another. A person has one draft at a time.
               </Notice>
             ) : frameworkOff ? (
-              <Notice kind="attention" title="Reports for this type are not switched on yet.">
-                Its framework is still a draft in the RMCP configuration.
+              <Notice
+                kind="attention"
+                title="Reports for this type are not switched on in the approved RMCP."
+                action={
+                  <button
+                    type="button"
+                    className="text-sm font-semibold underline"
+                    onClick={openConfig}
+                  >
+                    Open the configuration
+                  </button>
+                }
+              >
+                Its framework is still a draft. Under Configuration, switch it to live, save, and
+                have the key individual approve the new version.
               </Notice>
             ) : (
               <>
@@ -343,7 +425,9 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                 )}
 
                 <p className="text-[13px] text-nw-text-3">
-                  The ID or passport number and the address are copied from the profile.
+                  {isEntityKind(picked.kind)
+                    ? 'Step 2 confirms the registration details against the document you saw, and checks the people behind it. Nothing is looked up at CIPC or the Master’s Office.'
+                    : 'The ID or passport number and the address are copied from the profile.'}
                   {fromProfile && fromProfile.prefilled.length > 0 && !(canCarry && carry)
                     ? ` ${fromProfile.prefilled.length === 1 ? 'One answer is' : fromProfile.prefilled.length + ' answers are'} filled in from the profile for you to confirm.`
                     : ''}
@@ -370,7 +454,7 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
           ) : live && stage === 'who' ? (
             <DsButton
               variant="primary"
-              disabled={!picked || !supported}
+              disabled={!picked || kindOff}
               onClick={() => setStage('why')}
             >
               Continue
@@ -387,6 +471,15 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
           ) : null}
         </DialogFooter>
       </DialogContent>
+      <EntityDialog
+        kind={adding}
+        onClose={() => setAdding(null)}
+        onCreated={(entity) => {
+          setAdding(null);
+          setQuery('');
+          setPicked(entityToPerson(entity));
+        }}
+      />
     </Dialog>
   );
 }

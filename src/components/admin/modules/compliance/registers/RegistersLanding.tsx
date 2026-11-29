@@ -92,6 +92,11 @@ export function RegistersLanding({ pages }: { pages: CompliancePages }) {
                             Built from risk reports
                           </DsPill>
                         )}
+                        {r.source === 'entities' && (
+                          <DsPill tone="info" className="max-sm:hidden">
+                            Built from company and trust records
+                          </DsPill>
+                        )}
                         {count > 0 && (
                           <DsCount attention>
                             <span className="sr-only">{r.name}: </span>

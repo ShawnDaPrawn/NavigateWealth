@@ -14,11 +14,20 @@ import {
   type ComplianceReview,
 } from '../../../shared/compliance/clientCompliance.ts';
 import {
+  entityHasForeignPep,
+  entityPepCategory,
+  entityScreeningSubjects,
+  isEntityKind,
+  isForeignPep,
+  type ComplianceEntity,
+} from '../../../shared/compliance/entities.ts';
+import {
   asksRelationship,
   currentRating,
   emptyAdverseMedia,
   emptyIdentity,
   emptySubjectRecord,
+  entityCheckOf,
   finaliseBlockers,
   nextReviewDate,
   pepCategoryOf,
@@ -29,6 +38,7 @@ import {
   sanctionsChecked,
   sanctionsConfirmed,
   type AdverseMedia,
+  type EntityCheck,
   type HitDecision,
   type IdentityCheck,
   type RelationshipDetails,
@@ -54,9 +64,13 @@ import {
   saveMeta,
   type Actor,
 } from './compliance-config-service.ts';
-import { screen } from './compliance-screening-service.ts';
+import { screen, screenParties } from './compliance-screening-service.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
-import { riskReports, subjectRecords } from './repositories/compliance-repository.ts';
+import {
+  complianceEntities,
+  riskReports,
+  subjectRecords,
+} from './repositories/compliance-repository.ts';
 
 const now = () => new Date().toISOString();
 
@@ -80,6 +94,37 @@ export async function getReport(id: string): Promise<RiskReport> {
   const report = await riskReports.get(id);
   if (!report) throw new NotFoundError('Risk report not found');
   return report;
+}
+
+/**
+ * The company or trust a report is about, as its record stands now. Null for a
+ * report about a person, and for an entity that has since been removed.
+ */
+async function entityOf(
+  report: Pick<RiskReport, 'subjectKind' | 'subjectId'>,
+): Promise<ComplianceEntity | null> {
+  if (!isEntityKind(report.subjectKind)) return null;
+  return (await complianceEntities.get(report.subjectId)) ?? null;
+}
+
+/**
+ * The answer the entity record gives to the "is anyone behind it politically
+ * exposed" question, for the adviser to confirm: the answer that is always
+ * High for a foreign exposure, the first other answer that scores for a
+ * domestic one. Nothing is filled in when nobody is marked as exposed.
+ */
+function pepAnswerFromRecord(framework: RmcpFramework, entity: ComplianceEntity): RmcpAnswers {
+  const exposed = entity.relatedPersons.filter((p) => p.pep);
+  if (!exposed.length) return {};
+  const question = framework.factors
+    .flatMap((f) => f.questions)
+    .find((q) => q.source === 'entity-pep');
+  if (!question) return {};
+  const foreign = exposed.some((p) => isForeignPep(p.pepCategory));
+  const index = question.answers.findIndex((a) =>
+    foreign ? a.alwaysHigh : a.points > 0 && !a.alwaysHigh,
+  );
+  return index >= 0 ? { [question.id]: index } : {};
 }
 
 function assertDraft(report: RiskReport): void {
@@ -109,6 +154,21 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
       'FRAMEWORK_DRAFT',
     );
   }
+  // A company or trust is named by its own record, never by the request.
+  let entity: ComplianceEntity | null = null;
+  if (isEntityKind(input.subjectKind)) {
+    entity = (await complianceEntities.get(input.subjectId)) ?? null;
+    if (!entity || entity.kind !== input.subjectKind) {
+      throw new NotFoundError('Company or trust not found');
+    }
+    if (entity.status === 'ended') {
+      throw new APIError(
+        'The relationship with this entity was declined or ended. A new report cannot be started.',
+        409,
+        'RELATIONSHIP_ENDED',
+      );
+    }
+  }
   const open = (await listReports()).find(
     (r) => r.subjectId === input.subjectId && r.status === 'draft',
   );
@@ -134,22 +194,26 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
   await saveMeta({ reportSequence: { ...meta.reportSequence, [year]: sequence } });
 
   const known = new Set(framework.factors.flatMap((f) => f.questions.map((q) => q.id)));
+  const fromRecord = entity ? pepAnswerFromRecord(framework, entity) : {};
   const answers = Object.fromEntries(
-    Object.entries(input.answers ?? {}).filter(([id]) => known.has(id)),
+    Object.entries({ ...(input.answers ?? {}), ...fromRecord }).filter(([id]) => known.has(id)),
   );
+  const prefilled = [...new Set([...(input.prefilled ?? []), ...Object.keys(fromRecord)])];
   const at = now();
   const report: RiskReport = {
     id: crypto.randomUUID(),
     number: reportNumber(Number(year), sequence),
     subjectId: input.subjectId,
     subjectKind: input.subjectKind,
-    subjectName: input.subjectName,
+    subjectName: entity?.name ?? input.subjectName,
     status: 'draft',
     step: 0,
     rmcpVersion: config.version,
     answers,
-    prefilled: (input.prefilled ?? []).filter((id) => id in answers),
-    identity: { ...emptyIdentity(), ...input.identity },
+    prefilled: prefilled.filter((id) => id in answers),
+    // A company or trust has no identity document of its own: step 2 confirms
+    // its registration details and the people behind it instead.
+    identity: entity ? emptyIdentity() : { ...emptyIdentity(), ...input.identity },
     screening: null,
     adverseMedia: emptyAdverseMedia(),
     score: null,
@@ -181,6 +245,8 @@ export interface DraftPatch {
   manualBand?: '' | RiskBand;
   note?: string;
   relationship?: Partial<RelationshipDetails>;
+  /** Company and trust reports: the details confirmed against the registration document. */
+  entity?: Partial<Pick<EntityCheck, 'confirmed' | 'documentType' | 'documentSeenOn' | 'notes'>>;
 }
 
 export async function updateDraft(
@@ -205,7 +271,11 @@ export async function updateDraft(
     });
   }
   if (patch.manualBand != null) {
-    const calculated = currentRating({ ...next, manualBand: '' }, framework).band;
+    const calculated = currentRating(
+      { ...next, manualBand: '' },
+      framework,
+      await entityOf(report),
+    ).band;
     if (patch.manualBand && !isRaise(calculated, patch.manualBand)) {
       throw new APIError(
         'A rating can be raised here. Only the key individual can lower one, when approving.',
@@ -232,6 +302,25 @@ export async function updateDraft(
     }
     next.identity = identity;
   }
+  if (patch.entity && isEntityKind(report.subjectKind)) {
+    const before = entityCheckOf(report);
+    const check: EntityCheck = { ...before, ...patch.entity };
+    if (check.confirmed && !before.confirmed) {
+      if (!check.documentType.trim()) {
+        throw new APIError('Say which registration document you checked.', 400, 'ENTITY_DOCUMENT');
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(check.documentSeenOn)) {
+        throw new APIError('Give the date you saw the document.', 400, 'ENTITY_DOCUMENT_DATE');
+      }
+      check.confirmedBy = actor.name;
+      check.confirmedAt = now();
+      next = touch(next, actor, `Entity details confirmed against: ${check.documentType}`);
+    } else if (!check.confirmed) {
+      check.confirmedBy = '';
+      check.confirmedAt = '';
+    }
+    next.entity = check;
+  }
   await riskReports.put(id, next);
   return next;
 }
@@ -243,15 +332,30 @@ export async function runScreening(
 ): Promise<{ report: RiskReport; emptyLists: string[] }> {
   const report = await getReport(id);
   assertDraft(report);
-  const outcome = await screen(subject);
+  // A company or trust is screened from its stored record: the entity under
+  // its registered and trading names, and every person behind it. What the
+  // request says about who to screen is ignored.
+  let parties: ReturnType<typeof entityScreeningSubjects> | null = null;
+  if (isEntityKind(report.subjectKind)) {
+    const entity = await entityOf(report);
+    if (!entity) throw new NotFoundError('Company or trust not found');
+    parties = entityScreeningSubjects(entity);
+  }
+  const outcome = parties ? await screenParties(parties) : await screen(subject);
   const at = now();
   const next = touch(
     {
       ...report,
-      screening: { ranAt: at, ranBy: actor.name, lists: outcome.lists, hits: outcome.hits },
+      screening: {
+        ranAt: at,
+        ranBy: actor.name,
+        lists: outcome.lists,
+        hits: outcome.hits,
+        ...(parties ? { screened: parties.map((p) => p.party) } : {}),
+      },
     },
     actor,
-    `Screened against ${outcome.lists.filter((l) => l.entries).length} lists: ${outcome.hits.length} possible ${outcome.hits.length === 1 ? 'match' : 'matches'}`,
+    `${parties ? `The entity and ${parties.length - 1} related ${parties.length === 2 ? 'person' : 'people'} screened` : 'Screened'} against ${outcome.lists.filter((l) => l.entries).length} lists: ${outcome.hits.length} possible ${outcome.hits.length === 1 ? 'match' : 'matches'}`,
   );
   await riskReports.put(id, next);
   return { report: next, emptyLists: outcome.emptyLists };
@@ -288,7 +392,7 @@ export async function decideHit(
     actor,
     decision === 'open'
       ? `Decision on “${hit.entryName}” reopened`
-      : `“${hit.entryName}” ${decision === 'cleared' ? 'ruled out' : 'confirmed as the same person'}: ${reason}`,
+      : `“${hit.entryName}” ${decision === 'cleared' ? 'ruled out' : hit.concerns ? `confirmed as ${hit.concerns.name}` : 'confirmed as the same person'}: ${reason}`,
   );
   if (sanctionsConfirmed(next)) {
     next = {
@@ -364,11 +468,12 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
   assertDraft(report);
   const config = await requireLiveConfig();
   const framework = config.frameworks[report.subjectKind];
-  const blockers = finaliseBlockers(report, framework);
+  const entity = await entityOf(report);
+  const blockers = finaliseBlockers(report, framework, entity);
   if (blockers.length) throw new APIError(blockers[0], 422, 'REPORT_INCOMPLETE');
 
-  const rating = currentRating(report, framework);
-  const pepCategory = pepCategoryOf(report, framework);
+  const rating = currentRating(report, framework, entity);
+  const pepCategory = pepCategoryOf(report, framework, entity);
   const needsApproval = rating.band === 'high' || Boolean(pepCategory);
   const at = now();
   const next: RiskReport = {
@@ -387,7 +492,7 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
   // What the report recorded about the relationship goes onto the person's
   // record first, so the frozen copy below includes it.
   const record = await recordRelationship(next, actor);
-  next.snapshot = takeSnapshot(next, framework, record, config.settings.retentionYears);
+  next.snapshot = takeSnapshot(next, framework, record, config.settings.retentionYears, entity);
   await riskReports.put(id, next);
   if (!needsApproval) await writeToProfile(next);
   return next;
@@ -442,14 +547,21 @@ function takeSnapshot(
   framework: RmcpFramework,
   record: SubjectRecord,
   retentionYears: number,
+  /** The company or trust as it stands now, frozen with the people behind it. */
+  entity: ComplianceEntity | null,
 ): ReportSnapshot {
+  // The requirements read the frozen entity, so it goes on first.
+  const frozen: RiskReport = entity
+    ? { ...report, snapshot: { ...(report.snapshot as ReportSnapshot), entity } }
+    : report;
   return {
     takenAt: now(),
     rmcpVersion: report.rmcpVersion,
     retentionYears,
     relationship: relationshipOf(report),
     closeMonitoring: record.closeMonitoring,
-    requirements: requirementRows(framework, report.band, record, report).map(
+    ...(entity ? { entity } : {}),
+    requirements: requirementRows(framework, report.band, record, frozen).map(
       ({ documents, ...row }) => ({
         ...row,
         documents: (documents ?? []).map((d) => ({ name: d.name, uploadedAt: d.uploadedAt })),
@@ -476,8 +588,11 @@ export async function approve(
   const band = input.band ?? report.band ?? 'high';
   // An answer the RMCP rates High whatever the score, or adverse media a person
   // marked relevant, cannot be approved away to a lower rating.
+  // The people behind an entity are read as they were frozen at sign-off.
+  const frozenEntity = report.snapshot?.entity ?? null;
   const locked =
     scoreAnswers(framework, report.answers).alwaysHigh.length > 0 ||
+    entityHasForeignPep(frozenEntity) ||
     report.adverseMedia.findings.some((f) => f.decision === 'relevant');
   if (locked && band !== 'high') {
     throw new APIError(
@@ -487,7 +602,9 @@ export async function approve(
     );
   }
   const floor =
-    scoreAnswers(framework, report.answers).atLeastMedium.length > 0 || pepConfirmed(report);
+    scoreAnswers(framework, report.answers).atLeastMedium.length > 0 ||
+    pepConfirmed(report) ||
+    Boolean(entityPepCategory(frozenEntity));
   if (floor && band === 'low') {
     throw new APIError(
       'The RMCP rates this person at least Medium, so the rating cannot be Low.',
@@ -517,6 +634,8 @@ export async function approve(
     framework,
     await getSubject(report.subjectId, report.subjectKind),
     (scored ?? config).settings.retentionYears,
+    // Approval does not look at the entity again: what was frozen at sign-off stands.
+    frozenEntity,
   );
   await riskReports.put(id, next);
   await writeToProfile(next);
@@ -658,6 +777,11 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
       ? await answersStillValid(last, config.frameworks[last.subjectKind])
       : {};
     if (config.frameworks[last.subjectKind].status !== 'live') continue;
+    // A company or trust that was removed, or whose relationship ended, is not reviewed.
+    if (isEntityKind(last.subjectKind)) {
+      const entity = await entityOf(last);
+      if (!entity || entity.status === 'ended') continue;
+    }
     created.push(
       await createReport(
         {

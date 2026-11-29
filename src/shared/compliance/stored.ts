@@ -76,7 +76,12 @@ export interface ComplianceOverview {
     overdue: number;
     dueSoon: number;
   };
-  ratings: { low: number; medium: number; high: number; staff: number };
+  /**
+   * `low`, `medium` and `high` count every client that holds a rating: people,
+   * companies and trusts. `entities` says how many of those are companies or
+   * trusts. Staff are counted apart.
+   */
+  ratings: { low: number; medium: number; high: number; staff: number; entities?: number };
   openAlerts: number;
   lists: Array<{ id: string; name: string; versionDate: string; entries: number; stale: boolean }>;
   registerAttention: Array<{ registerId: string; name: string; count: number }>;
