@@ -158,7 +158,8 @@ export async function updatePersonnel(
     const response = await api.put<{ data: Personnel }>(`personnel/${id}`, updates);
     return response.data;
   } catch (error) {
-    logger.error('[API] Failed to update personnel', error, { id, updates });
+    // Field names only: the values can include an ID number or date of birth.
+    logger.error('[API] Failed to update personnel', error, { id, fields: Object.keys(updates) });
     throw error;
   }
 }
@@ -649,8 +650,30 @@ export const personnelApi = {
  * from firstName/lastName if missing.
  */
 function normalisePersonnel(p: Partial<Personnel> & Record<string, unknown>): Personnel {
+  // Identity fields: trimmed text, or absent. The server leaves them out for a
+  // caller who may not see them, and that must stay "absent", not "empty".
+  const identity: Pick<Personnel, 'idNumber' | 'passportNumber' | 'dateOfBirth' | 'nationality'> =
+    {};
+  const idNumber = identityText(p.idNumber).replace(/\s+/g, '');
+  if (idNumber) identity.idNumber = idNumber;
+  const passportNumber = identityText(p.passportNumber);
+  if (passportNumber) identity.passportNumber = passportNumber;
+  // A date saved with a time keeps only its day.
+  const dateOfBirth = identityText(p.dateOfBirth).slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) identity.dateOfBirth = dateOfBirth;
+  const nationality = identityText(p.nationality);
+  if (nationality) identity.nationality = nationality;
+
+  const {
+    idNumber: _idNumber,
+    passportNumber: _passportNumber,
+    dateOfBirth: _dateOfBirth,
+    nationality: _nationality,
+    ...rest
+  } = p;
   return {
-    ...p,
+    ...rest,
+    ...identity,
     name:
       (p.name as string) ||
       `${p.firstName || ''} ${p.lastName || ''}`.trim() ||
@@ -662,3 +685,5 @@ function normalisePersonnel(p: Partial<Personnel> & Record<string, unknown>): Pe
     commissionSplit: p.commissionSplit ?? 0,
   } as Personnel;
 }
+
+const identityText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');

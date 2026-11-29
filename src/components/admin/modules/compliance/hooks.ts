@@ -98,6 +98,14 @@ export const useSubjectRecord = (id: string | null, kind: SubjectKind) =>
 export const useLists = () =>
   useQuery({ queryKey: complianceKeys.lists(), queryFn: complianceApi.lists, staleTime: STALE });
 
+/** Every pass of everyone against a list, and what the nightly job last did. */
+export const useScreeningHistory = () =>
+  useQuery({
+    queryKey: complianceKeys.screeningRuns(),
+    queryFn: () => complianceApi.screeningHistory(),
+    staleTime: STALE,
+  });
+
 export const useListEntries = (id: string | null, query: string) =>
   useQuery({
     queryKey: complianceKeys.listEntries(id ?? '', query),

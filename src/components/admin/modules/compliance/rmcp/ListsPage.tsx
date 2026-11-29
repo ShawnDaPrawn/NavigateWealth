@@ -18,8 +18,10 @@ import { usePeople } from '../subjects';
 import { ConfigCard } from './config/configParts';
 import { AlertsSection } from './lists/AlertsSection';
 import { AddListDialog, RescreenDialog } from './lists/ListDialogs';
+import { ScreeningHistory } from './lists/ScreeningHistory';
 import { UploadListDialog } from './lists/UploadListDialog';
 import { count, listAge, useScreeningSettings } from './lists/listHelpers';
+import { NIGHTLY_TIME } from './lists/nightly';
 
 export function ListsPage({ pages }: { pages: CompliancePages }) {
   const lists = useLists();
@@ -202,6 +204,8 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
         </ul>
       </section>
 
+      <ScreeningHistory lists={all} />
+
       <ConfigCard
         as="h3"
         title="Matching"
@@ -230,8 +234,9 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
             <b className="font-semibold text-nw-ink">{settings.staleDays} days</b>.
           </li>
           <li className="text-[13px] text-nw-text-3">
-            Everyone is screened again only when a person starts it, here or after an upload. It
-            does not run by itself yet.
+            After a list changes, the nightly job screens everyone against it at {NIGHTLY_TIME},
+            once the job is scheduled. A person can also start it here or after an upload. Lists are
+            still uploaded by a person.
           </li>
         </ul>
       </ConfigCard>

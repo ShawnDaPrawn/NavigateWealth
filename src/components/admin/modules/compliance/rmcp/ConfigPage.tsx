@@ -31,6 +31,7 @@ import { RequirementsSection } from './config/RequirementsSection';
 import { RolesSection } from './config/RolesSection';
 import { TestSection } from './config/TestSection';
 import { ApproveDialog, VersionStrip } from './config/VersionStrip';
+import { DownloadProgrammeButton } from './config/DownloadProgrammeButton';
 import { VersionsSection } from './config/VersionsSection';
 import { useLeaveGuard } from './config/useLeaveGuard';
 import { useRmcpDraft } from './config/useRmcpDraft';
@@ -212,9 +213,14 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
         <Notice
           title={`You are looking at version ${oldVersion} as it was approved.`}
           action={
-            <DsButton size="sm" onClick={() => setOldVersion(null)}>
-              Back to the current version
-            </DsButton>
+            <span className="flex flex-wrap items-center gap-2">
+              {shown && (
+                <DownloadProgrammeButton config={shown} versions={draft.versions} size="sm" />
+              )}
+              <DsButton size="sm" onClick={() => setOldVersion(null)}>
+                Back to the current version
+              </DsButton>
+            </span>
           }
         >
           It cannot be changed.
@@ -227,6 +233,7 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
             isDraft={isDraft}
             dirty={dirty}
             problems={problems}
+            versions={draft.versions}
             actions={stripActions}
           />
           {isDraft && saved && !access.canApprove && (
@@ -297,7 +304,12 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
               )}
 
               {section === 'programme' && (
-                <ProgrammeSection config={shown} live={viewingOld ? shown : live} onJump={jump} />
+                <ProgrammeSection
+                  config={shown}
+                  live={viewingOld ? shown : live}
+                  versions={draft.versions}
+                  onJump={jump}
+                />
               )}
               {section === 'bra' && <BusinessRiskSection {...sectionProps} />}
               {section === 'factors' && <FactorsSection key={kind} {...sectionProps} kind={kind} />}

@@ -42,6 +42,7 @@ vi.mock('../../api', async (original) => {
     complianceApi: {
       rmcp: vi.fn(),
       report: vi.fn(),
+      subject: vi.fn(),
       updateReport: vi.fn(),
       screen: vi.fn(),
       decideHit: vi.fn(),
@@ -335,7 +336,46 @@ describe('ReportWizard', () => {
       (await screen.findByRole('link', { name: /Open the staff record/ })).getAttribute('href'),
     ).toBe('/admin?module=personnel&person=s1');
     expect(screen.getByText('Paraplanner')).toBeDefined();
-    expect(screen.getByText(/Staff records do not hold an ID number/)).toBeDefined();
+    expect(screen.getByText(/The staff record has no identity details yet/)).toBeDefined();
+    expect(screen.getByText(/saved on the person’s Personnel record/)).toBeDefined();
+    expect(
+      screen.getByText(/Staff records hold no address, so the address is typed in/),
+    ).toBeDefined();
+  });
+
+  it('shows the identity details a staff record holds, and still says the address is typed in', async () => {
+    people = [
+      makePerson({
+        id: 's1',
+        kind: 'staff',
+        name: 'Sam Staff',
+        roleLabel: 'Paraplanner',
+        idNumber: '8001015009087',
+        address: '',
+      }),
+    ];
+    installServer(
+      makeReport({
+        step: 1,
+        subjectId: 's1',
+        subjectKind: 'staff',
+        subjectName: 'Sam Staff',
+        identity: { ...makeReport().identity, idNumber: '8001015009087' },
+      }),
+    );
+    renderScreen(<WizardHarness pages={makePages()} />);
+    expect(
+      ((await screen.findByLabelText('South African ID number')) as HTMLInputElement).value,
+    ).toBe('8001015009087');
+    expect(screen.getByText('8001015009087')).toBeDefined();
+    expect(screen.getByText('South African')).toBeDefined();
+    expect(screen.queryByText(/has no identity details yet/)).toBeNull();
+    expect(
+      screen.getByText(/Staff records hold no address, so the address is typed in/),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Staff records hold no address. Type it in from the document.'),
+    ).toBeDefined();
   });
 
   it('is read-only without the edit permission', async () => {

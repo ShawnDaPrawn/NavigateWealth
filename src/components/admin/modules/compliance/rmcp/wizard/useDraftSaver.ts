@@ -18,6 +18,9 @@ export function mergePatch(a: ReportPatch | null, b: ReportPatch | null): Report
   const merged: ReportPatch = { ...a, ...b };
   if (a.answers || b.answers) merged.answers = { ...a.answers, ...b.answers };
   if (a.identity || b.identity) merged.identity = { ...a.identity, ...b.identity };
+  if (a.relationship || b.relationship) {
+    merged.relationship = { ...a.relationship, ...b.relationship };
+  }
   return merged;
 }
 

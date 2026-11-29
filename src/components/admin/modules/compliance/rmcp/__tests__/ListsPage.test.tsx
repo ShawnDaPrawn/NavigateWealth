@@ -44,6 +44,9 @@ vi.mock('../../api', async (original) => {
       uploadList: vi.fn(),
       deleteList: vi.fn(),
       screenBatch: vi.fn(),
+      screeningHistory: vi.fn(),
+      startScreeningRun: vi.fn(),
+      finishScreeningRun: vi.fn(),
       decideAlert: vi.fn(),
     },
   };
@@ -122,6 +125,8 @@ beforeEach(() => {
   live.settings.listStaleDays = 90;
   live.settings.matchThreshold = 88;
   api.rmcp.mockResolvedValue(liveState({ live }));
+  api.screeningHistory.mockResolvedValue({ runs: [], nightly: null });
+  api.startScreeningRun.mockRejectedValue(new Error('history is off in these tests'));
 });
 
 describe('listHelpers', () => {

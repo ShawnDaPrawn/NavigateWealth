@@ -19,9 +19,11 @@ import {
   SUBJECT_KIND_LABELS,
   type RmcpConfig,
   type RmcpFramework,
+  type RmcpVersionSummary,
 } from '../../../../../../shared/compliance';
 import { formatDate } from '../../format';
 import { bandRange } from './configHelpers';
+import { DownloadProgrammeButton } from './DownloadProgrammeButton';
 
 function Heading({ children }: { children: ReactNode }) {
   return <h3 className="mt-6 text-base font-semibold text-nw-ink first:mt-0">{children}</h3>;
@@ -121,9 +123,12 @@ function FrameworkPart({ framework }: { framework: RmcpFramework }) {
 
 export function ProgrammeDocument({
   config,
+  versions,
   onClose,
 }: {
   config: RmcpConfig;
+  /** For the version history in the downloaded document. */
+  versions?: RmcpVersionSummary[];
   onClose: () => void;
 }) {
   const s = config.settings;
@@ -230,6 +235,7 @@ export function ProgrammeDocument({
           </p>
         </div>
         <DialogFooter>
+          <DownloadProgrammeButton config={config} versions={versions} />
           <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>

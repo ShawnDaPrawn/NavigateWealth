@@ -20,6 +20,7 @@ vi.mock('../../api', async (original) => ({
     overview: vi.fn(),
     reports: vi.fn(),
     lists: vi.fn(),
+    screeningHistory: vi.fn(),
     obligations: vi.fn(),
     saveObligation: vi.fn(),
     deleteObligation: vi.fn(),
@@ -58,6 +59,7 @@ beforeEach(() => {
   api.overview.mockResolvedValue(overviewFixture());
   api.reports.mockResolvedValue([]);
   api.lists.mockResolvedValue({ lists: [], alerts: [] });
+  api.screeningHistory.mockResolvedValue({ runs: [], nightly: null });
   api.obligations.mockResolvedValue([]);
   api.fileReviews.mockResolvedValue({ reviews: [], checks: CHECKS });
   api.saveObligation.mockImplementation(async (o) => ({ ...o, id: o.id ?? 'new' }));
@@ -228,6 +230,36 @@ describe('Overview: Today', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Obligations' }));
     expect(screen.getByTestId('location').textContent).toContain('oview=obligations');
     expect(await screen.findByText('What we owe each regulator')).toBeDefined();
+  });
+
+  it('says whether the nightly job has run, and links to Automation', async () => {
+    const pages = fakePages();
+    const first = renderScreen(<OverviewTab pages={pages} />);
+    expect(await screen.findByText(/The nightly job has not run yet\./)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Automation' }));
+    expect(pages.openRmcp).toHaveBeenCalledWith('automation');
+    first.unmount();
+
+    api.screeningHistory.mockResolvedValue({
+      runs: [],
+      nightly: {
+        startedAt: '2026-11-28T23:30:00.000Z',
+        finishedAt: '2026-11-28T23:30:04.000Z',
+        trigger: 'Scheduled',
+        errors: [],
+        summary: {
+          reviewDrafts: { created: 2, numbers: ['RR-2026-0008', 'RR-2026-0009'], note: '' },
+          rescreen: { screened: 40, alerts: 1, completed: [], remaining: [], note: '' },
+          staleLists: [],
+          digest: { sent: true, recipients: 1, note: '' },
+        },
+      },
+    });
+    renderScreen(<OverviewTab pages={fakePages()} />);
+    expect(
+      await screen.findByText(/2 review drafts started: RR-2026-0008, RR-2026-0009\./),
+    ).toBeDefined();
+    expect(screen.getByText(/40 people screened again, 1 possible match raised\./)).toBeDefined();
   });
 });
 

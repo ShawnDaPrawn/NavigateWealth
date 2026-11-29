@@ -22,6 +22,8 @@ import { Field, LoadFailed, LoadingRows, StickyFooter } from '../parts';
 import { Automatic, ConfigCard, FormSection, NotAutomatic, SwitchRow } from './config/configParts';
 import { wholeNumber } from './config/configHelpers';
 import { useLeaveGuard } from './config/useLeaveGuard';
+import { NightlyRunCard } from './lists/NightlyRun';
+import { NIGHTLY_TIME } from './lists/nightly';
 import { useRmcpDraft } from './config/useRmcpDraft';
 
 type Trigger = keyof RmcpAutomation['triggers'];
@@ -113,6 +115,8 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
         the draft is approved.
       </Notice>
 
+      <NightlyRunCard canRun={access.canApprove} />
+
       <ConfigCard
         title="Start due reviews now"
         hint="Starts a draft review report for everyone whose rating expires within the lead time below and who has no report in progress."
@@ -150,13 +154,13 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
           )}
           <p>
             <b className="font-semibold text-nw-ink">What runs when.</b> Review drafts are started
-            when someone opens the RMCP tab in Compliance, or presses this button. There is no
-            background schedule yet, so nothing happens while nobody is signed in.
+            by the nightly job at {NIGHTLY_TIME}, when someone opens the RMCP tab in Compliance, and
+            when someone presses this button.
           </p>
           <p>
-            Screening everyone against a list runs when a person starts it, after an upload or from
-            Screening lists. Lists are uploaded by a person: they are not fetched from their
-            publishers.
+            Lists are still uploaded by a person: they are not fetched from their publishers. After
+            an upload the nightly job screens everyone against the new version, or a person can
+            start it straight away from Screening lists.
           </p>
           {!live && <p className="text-nw-text-2">Reviews can start once the RMCP is approved.</p>}
         </div>
@@ -198,7 +202,7 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
             />
           </Field>
           <div>
-            <Automatic>Used each time due reviews are started</Automatic>
+            <Automatic>Used each night, and each time due reviews are started</Automatic>
           </div>
           <Field label="Screen staff members every (months)" htmlFor="auto-staff-months">
             <NumberInputField
@@ -229,8 +233,8 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
           <SwitchRow
             id="auto-rescreen"
             label="Screen every client and staff member again when any list changes"
-            hint="Today a person starts this: after an upload you are offered “Screen everyone against this list now”."
-            badge={<NotAutomatic />}
+            hint="The nightly job screens everyone against each list that changed since it was last screened. Switched off, a person starts it: after an upload you are offered “Screen everyone against this list now”."
+            badge={<Automatic>{`Nightly at ${NIGHTLY_TIME}`}</Automatic>}
             checked={a.rescreenOnListChange}
             disabled={readOnly}
             onChange={(checked) => setAutomation('rescreenOnListChange', checked)}
@@ -286,7 +290,7 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
           />
           <Field
             label="Tell the compliance officer when a report is this many days overdue"
-            hint="Between 0 and 180 days. Overdue reviews already show on the Overview."
+            hint="Between 0 and 180 days. The nightly digest already tells approvers how many reviews are overdue, whatever this number says, and overdue reviews show on the Overview."
             htmlFor="auto-escalate-days"
           >
             <NumberInputField

@@ -3,6 +3,10 @@
  * request does unbounded work. The server raises an alert for each new
  * possible match and never raises the same one twice, so it is safe to run
  * again after stopping.
+ *
+ * The run is also written to the screening history: opened before the first
+ * page and closed after the last. The history is a record of the run, not a
+ * condition of it, so screening carries on if that record cannot be written.
  */
 import { useRef, useState } from 'react';
 import { complianceApi } from '../../api';
@@ -22,6 +26,23 @@ export interface RescreenResult extends RescreenProgress {
   cancelled: boolean;
 }
 
+async function openRun(listId: string, total: number): Promise<string | undefined> {
+  try {
+    return (await complianceApi.startScreeningRun(listId, total)).id;
+  } catch {
+    return undefined;
+  }
+}
+
+async function closeRun(runId: string | undefined, cancelled: boolean): Promise<void> {
+  if (!runId) return;
+  try {
+    await complianceApi.finishScreeningRun(runId, cancelled);
+  } catch {
+    // The run stays open in the history and is shown as not finished.
+  }
+}
+
 export function useRescreen() {
   const [progress, setProgress] = useState<RescreenProgress | null>(null);
   const cancelled = useRef(false);
@@ -33,18 +54,25 @@ export function useRescreen() {
       let done = 0;
       let alerts = 0;
       setProgress({ done, total, alerts });
-      for (let at = 0; at < total && !cancelled.current; at += SCREEN_BATCH) {
-        const subjects = people.slice(at, at + SCREEN_BATCH).map((p) => ({
-          id: p.id,
-          name: p.name,
-          ...(p.dateOfBirth ? { dob: p.dateOfBirth } : {}),
-          ...(p.idNumber ? { idNumber: p.idNumber } : {}),
-        }));
-        const result = await complianceApi.screenBatch(listId, subjects);
-        done += result.screened;
-        alerts += result.alerts;
-        setProgress({ done, total, alerts });
+      const runId = await openRun(listId, total);
+      try {
+        for (let at = 0; at < total && !cancelled.current; at += SCREEN_BATCH) {
+          const subjects = people.slice(at, at + SCREEN_BATCH).map((p) => ({
+            id: p.id,
+            name: p.name,
+            ...(p.dateOfBirth ? { dob: p.dateOfBirth } : {}),
+            ...(p.idNumber ? { idNumber: p.idNumber } : {}),
+          }));
+          const result = await complianceApi.screenBatch(listId, subjects, runId);
+          done += result.screened;
+          alerts += result.alerts;
+          setProgress({ done, total, alerts });
+        }
+      } catch (error) {
+        await closeRun(runId, true);
+        throw error;
       }
+      await closeRun(runId, cancelled.current);
       return { done, total, alerts, cancelled: cancelled.current };
     },
   );

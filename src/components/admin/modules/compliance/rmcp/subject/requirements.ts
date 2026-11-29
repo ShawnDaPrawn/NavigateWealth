@@ -3,6 +3,8 @@
  * the People list, the person's record and the finalised report.
  */
 import {
+  REPORT_PROVEN_REQUIREMENTS,
+  hasRecordedStatus,
   pepConfirmed,
   requirementRows,
   type RequirementRow,
@@ -13,7 +15,7 @@ import {
 } from '../../../../../../shared/compliance';
 
 /** Requirements a report proves by itself. They cannot be recorded by hand. */
-export const PROVEN_BY_REPORT: ReadonlySet<string> = new Set(['id', 'tfs', 'pep', 'media']);
+export const PROVEN_BY_REPORT: ReadonlySet<string> = REPORT_PROVEN_REQUIREMENTS;
 
 export interface ChecklistRow extends RequirementRow {
   /** Where the status comes from: a report, the record, or a note made by hand. */
@@ -57,7 +59,10 @@ export function checklistRows(
 ): ChecklistRow[] {
   return requirementRows(framework, band, record, latest).map((row) => {
     const stored = record?.requirements[row.id];
-    if (stored) return { ...row, source: 'manual', recordedBy: stored.recordedBy };
+    // A row that only holds attached documents says nothing about the status.
+    if (stored && hasRecordedStatus(stored)) {
+      return { ...row, source: 'manual', recordedBy: stored.recordedBy };
+    }
     if (row.status !== 'todo') {
       return {
         ...row,

@@ -26,23 +26,23 @@ export interface ReportPdfOptions extends ReportModelOptions {
 }
 
 // A4 in millimetres, with the same margins on every page.
-const PAGE_W = 210;
-const PAGE_H = 297;
-const LEFT = 18;
-const RIGHT = 18;
-const WIDTH = PAGE_W - LEFT - RIGHT;
+export const PAGE_W = 210;
+export const PAGE_H = 297;
+export const LEFT = 18;
+export const RIGHT = 18;
+export const WIDTH = PAGE_W - LEFT - RIGHT;
 /** First line of content, under the running header. */
-const TOP = 32;
+export const TOP = 32;
 /** Content never goes below this; the footer sits under it. */
-const BOTTOM = 272;
-const LOGO_ASPECT = 1576 / 892;
+export const BOTTOM = 272;
+export const LOGO_ASPECT = 1576 / 892;
 
-const INK = '#0D1626';
-const TEXT = '#2F3747';
-const MUTED = '#5E6676';
-const LINE = '#E2DDD3';
-const PAPER = '#F6F4EF';
-const VIOLET = '#6D28D9';
+export const INK = '#0D1626';
+export const TEXT = '#2F3747';
+export const MUTED = '#5E6676';
+export const LINE = '#E2DDD3';
+export const PAPER = '#F6F4EF';
+export const VIOLET = '#6D28D9';
 
 const REPLACEMENTS: Record<string, string> = {
   '‘': "'",
@@ -71,8 +71,8 @@ export function pdfSafe(value: string): string {
   return out;
 }
 
-type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
-type AutoTable = (doc: jsPDF, options: UserOptions) => void;
+export type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
+export type AutoTable = (doc: jsPDF, options: UserOptions) => void;
 
 /** Build the PDF. Call `.save(reportFileName(...))` or `.output(...)` on the result. */
 export async function buildReportPdf(
@@ -110,7 +110,7 @@ export { reportFileName };
 
 // ── Layout primitives ───────────────────────────────────────────────────────
 
-class Writer {
+export class Writer {
   y = TOP;
   constructor(
     readonly doc: Doc,
@@ -600,7 +600,7 @@ function signOffPage(w: Writer, m: ReportModel) {
       r.status === 'done' ? 'Done' : r.status === 'waiting' ? 'Waiting' : 'To do',
       r.name + (r.need === 'optional' ? ' (optional)' : ''),
       r.basis,
-      r.evidenceText,
+      r.evidenceText + (r.documentsText ? `\nDocuments: ${r.documentsText}` : ''),
     ]),
     {
       0: { cellWidth: 17 },
@@ -615,6 +615,8 @@ function signOffPage(w: Writer, m: ReportModel) {
       ),
     },
   );
+
+  w.paragraph(m.requirementsNote, { size: 8, colour: MUTED });
 
   w.heading('Declaration', 46);
   w.paragraph(m.declaration, { gap: 10 });
@@ -638,6 +640,7 @@ function signOffPage(w: Writer, m: ReportModel) {
     if (notes[i].length) doc.text(notes[i], x, w.y + 13.5, { lineHeightFactor: 1.35 });
   });
   w.y += sigH + 4;
+  if (m.signOffNote) w.paragraph(m.signOffNote, { size: 9, colour: INK });
 
   w.heading('History');
   if (m.history.length) {

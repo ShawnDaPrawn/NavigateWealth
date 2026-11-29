@@ -16,11 +16,14 @@ import {
   NEED_LABELS,
   RISK_BANDS,
   RISK_BAND_LABELS,
+  asksRelationship,
   currentRating,
   identityVerified,
   isRaise,
+  needsSourceOfWealth,
   nextReviewDate,
   pepCategoryOf,
+  relationshipOf,
   requirementsForBand,
   scoreAnswers,
   type RiskBand,
@@ -63,6 +66,13 @@ export function ReviewStep({
   const raises = RISK_BANDS.filter((band) => isRaise(calculated, band));
 
   const identity = report.identity;
+  const relationship = relationshipOf(report);
+  const wealthNeeded = needsSourceOfWealth(rating.band, pep);
+  const relationshipMissing = [
+    relationship.purpose.trim() ? '' : 'purpose',
+    relationship.sourceOfFunds.trim() ? '' : 'source of funds',
+    wealthNeeded && !relationship.sourceOfWealth.trim() ? 'source of wealth' : '',
+  ].filter(Boolean);
   const screening = report.screening;
   const hits = screening?.hits ?? [];
   const openHits = hits.filter((h) => h.decision === 'open').length;
@@ -118,6 +128,32 @@ export function ReviewStep({
             }
             action={edit(1, 'identity')}
           />
+          {asksRelationship(report.subjectKind) && (
+            <SummaryRow
+              title="Purpose and source of funds"
+              detail={
+                relationshipMissing.length
+                  ? `Still to record: ${relationshipMissing.join(', ')}.`
+                  : [
+                      relationship.purpose,
+                      `funds: ${relationship.sourceOfFunds}`,
+                      relationship.sourceOfWealth ? `wealth: ${relationship.sourceOfWealth}` : '',
+                      relationship.expectedPayments,
+                      relationship.expectedValue,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
+              state={
+                relationshipMissing.length ? (
+                  <DsPill tone="warn">Incomplete</DsPill>
+                ) : (
+                  <DsPill tone="ok">Recorded</DsPill>
+                )
+              }
+              action={edit(1, 'purpose and source of funds')}
+            />
+          )}
           <SummaryRow
             title="Screening"
             detail={
@@ -292,7 +328,8 @@ export function ReviewStep({
               ))}
             </ul>
             <DsMeta className="mt-2 block">
-              Each item is tracked on the person’s compliance record.
+              Each item is tracked on the person’s compliance record. The finished report keeps a
+              copy of the list as it stands when you finalise.
             </DsMeta>
           </div>
         </DsCardBody>

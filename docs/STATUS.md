@@ -192,17 +192,84 @@ stated prerequisite has already caused a production outage once.
     been exercised against the live API from a session; it answers
     `unavailable` on any failure and the wizard offers a manual search. The ID
     number is never sent.
-  - **Nothing runs on a schedule yet.** Review drafts for expiring ratings are
-    created when someone opens the RMCP tab or presses "Start due reviews now"
-    (`POST /compliance/reports/due-reviews`). Re-screening everyone after a
-    list upload is a loop the browser drives (`POST
-/compliance/records/screening/batch`). A pg_cron job is the obvious next
-    step.
+  - **A nightly job exists; it runs only once its migration is applied
+    (2026-11-29).** `POST /compliance/jobs/nightly`
+    (`compliance-jobs-routes.ts`, cron token or an admin with Compliance
+    `approve`) starts due review drafts, screens every client and staff member
+    against each list that changed since it was last screened, checks the
+    required sanctions list is loaded and current, and emails the approvers
+    one digest (counts and report numbers only, at most once a day, only when
+    something needs attention). Each step is isolated and the outcome is a
+    heartbeat (`compliance:job:nightly`) shown under RMCP → Automation, with
+    "Run now". **Operator step:** apply
+    `supabase/migrations/20261129120000_compliance_nightly_job.sql`
+    (`compliance-nightly` at 23:30 UTC and `compliance-rescreen-continue`
+    every 5 minutes 00:00 to 03:55 UTC). Until then nothing runs overnight and
+    the page says "The nightly job has not run yet". Limits, stated plainly:
+    - Re-screening is bounded per call (`RESCREEN_PAIR_BUDGET`, about 40
+      people against a 1,000-entry list, sized from a measured 2.3 to 3 s CPU
+      per 200 people × 1,000 entries); a cursor on the run carries it on. A
+      very long commercial list is slow this way (one person per call at
+      40,000 entries or more): use "Screen everyone" in the browser for those.
+    - The job reads `user_profile:*:personal_info` and `personnel:profile:*`
+      directly (`compliance-screening-subjects.ts`), not the sign-in accounts
+      the client list starts from. Deleted, closed and declined clients are
+      left out; a profile orphaned by a removed account would still be
+      screened.
+    - A list version is screened once. Someone who becomes a client afterwards
+      is screened by their own risk report, not by a second pass.
+    - Every pass, scheduled or started in the browser, is recorded
+      (`compliance:screening-run:`, `GET /compliance/records/screening-runs`)
+      and shown under Screening lists → Screening history. Lists are still
+      uploaded by a person; nothing fetches one from its publisher.
+  - **Compliance sends email and raises tasks (`compliance-notify.ts`,
+    2026-11-29).** Approvers (staff with Compliance `approve` ticked, plus
+    super admins) are emailed and given an admin task when a report is sent
+    for approval, a concern is raised or a sanctions match is confirmed;
+    whoever sent a report for approval is emailed when it is approved or sent
+    back. A report email carries the person's name and report number only. A
+    concern or sanctions email names nobody and says nothing of what was seen
+    (FICA s29). Best-effort: a failed send never fails the request, and there
+    is no retry. Tasks are not raised twice for the same item while one is
+    open, and the approval tasks close when the report is decided. Switches
+    (Edge Function secrets, operator-set): `NW_COMPLIANCE_NOTIFY=off`,
+    `NW_COMPLIANCE_NOTIFY_TO=a@x,b@y` (replaces the email recipients; tasks
+    still go to the resolved approvers). Still not automatic: the RMCP
+    settings for profile-change triggers, the adviser task, the overdue
+    escalation days, staff re-screening months and blocking application
+    approval are recorded only, and labelled so.
   - **A confirmed sanctions match stops the report** and marks the client's
     `complianceReview`; reopening needs the `approve` capability. High ratings
     and confirmed PEPs wait for approval before they are final. Finalising
     writes the rating to the client's `complianceReview` (see the hand-over
     seam below), so the client drawer's Compliance tab and this module agree.
+  - **A client report asks why the relationship exists and where the money
+    comes from (FICA s21A).** The questions sit at the top of the wizard's
+    Identity step (staff reports do not ask them). A client report cannot be
+    finalised without a purpose and a source of funds, nor, when the rating is
+    High or the person is politically exposed, without a source of wealth.
+    These are the adviser's record of what the client said: nothing checks
+    them against a document. Finalising copies them to the person's record
+    and marks `purpose`, `sof` and (when given) `sow` done. Reports written
+    before 2026-11-29 have no `relationship` block; read it only through
+    `relationshipOf()` in `riskReport.ts`.
+  - **A finished report is frozen.** Finalising, and again approving, stores a
+    `snapshot` on the report: the requirement rows for the final rating, the
+    names of attached documents, the relationship block, the retention years
+    and the RMCP version. The report document and PDF print the snapshot.
+    Reports finalised earlier have none: they show the person's record as it
+    is today and say so on the page. There is no backfill. A stopped report
+    takes no snapshot.
+  - **Evidence documents can be attached to a requirement**
+    (`compliance-evidence-service.ts`; PDF, JPG or PNG up to 6 MB; private
+    bucket `make-91ed8379-compliance-evidence`, opened by a 10-minute signed
+    link). The bucket is created by the first upload; if that fails the upload
+    answers 500 and nothing is saved. Attaching a file to a "to do" item marks
+    it done, except items a risk report proves (`id`, `tfs`, `pep`, `media`).
+    Limits: files are not virus-scanned, there is no upload progress
+    percentage, a file whose record write fails after the upload is left
+    orphaned in the bucket, and removing a document deletes the file for good
+    (a frozen report keeps only its name).
   - **Registers:** twenty definitions in `registers.ts`. Three are derived from
     risk reports and are read-only; the rest are entered by hand. The Reports
     to the FIC register is restricted to the `approve` capability (no tipping
@@ -224,9 +291,33 @@ stated prerequisite has already caused a production outage once.
     (`compliance-http.ts`) and in the SPA: it must be ticked. It gates report
     approval, RMCP approval, reopening a sanctions stop and the Reports to the
     FIC register. An approver cannot lower a rating the RMCP locks at High.
+  - **Staff records hold identity details (2026-11-29).** Personnel ›
+    Profile has an Identity group: South African ID number (check digit
+    validated in the form and on the server), passport number, date of birth
+    and nationality, all optional. `staffToPerson` passes them to Compliance,
+    so the wizard pre-fills a staff member's identity and screening uses the
+    date of birth. They are personal information: `GET /personnel/list`
+    leaves the four fields out of other people's rows unless the caller is the
+    super admin, or has an admin or compliance role AND access to the
+    Personnel or Compliance module (`maySeeStaffIdentity`); everyone gets
+    their own. Before this the list returned whole records to every admin and
+    compliance role. Who may edit a profile is unchanged. The ID number is
+    masked when shown read-only and is not logged. Nothing checks a number
+    with Home Affairs.
+  - **The RMCP downloads as a PDF (2026-11-29).** "Download PDF" in the
+    Configuration version strip, the programme document dialog and on an old
+    version opened to read (`rmcp/config/programmePdf.ts`, built in the
+    browser from the `RmcpConfig`; nothing is stored). Only live account
+    types are written out. A version that is not approved carries "DRAFT, NOT
+    APPROVED" on every page. Its wording names a person for every duty and
+    states the automation settings as recorded, not as things the system
+    does; keep it that way when automation changes. The "lists used" line
+    names list types, not the lists actually loaded, and the reporting
+    deadlines are written in the builder, as they are in the on-screen
+    document.
   - **Not built, and the screens say so:** notifications of any kind (an
     approver sees waiting reports and raised concerns on the Overview only),
-    document upload against a requirement, client declarations pre-filling
+    client declarations pre-filling
     answers (they are shown above the questions instead), and acting on a
     confirmed re-screening alert beyond marking a client's profile.
   - **Known weak spots:** report numbers and complaint references are

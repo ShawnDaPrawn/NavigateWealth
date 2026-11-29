@@ -97,7 +97,7 @@ export function RescreenPanel({ listId, listName }: { listId: string; listName: 
           ? 'Loading clients and staff.'
           : people.length === 0
             ? 'There is nobody to screen yet.'
-            : `Checks all ${plural(people.length, 'client and staff member', 'clients and staff members')} against this list and raises a possible match for a person to decide. It runs in this window and does not start by itself.`}
+            : `Checks all ${plural(people.length, 'client and staff member', 'clients and staff members')} against this list and raises a possible match for a person to decide. It runs in this window. The nightly job does the same after a list changes, so use this when you do not want to wait.`}
       </p>
     </div>
   );

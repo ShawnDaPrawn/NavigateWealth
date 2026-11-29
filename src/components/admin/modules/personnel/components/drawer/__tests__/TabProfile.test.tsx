@@ -123,6 +123,164 @@ describe('TabProfile — access actions', () => {
   });
 });
 
+describe('TabProfile — identity details', () => {
+  const VALID_ID = '8001015009087';
+  const idInput = () => screen.getByLabelText('South African ID number') as HTMLInputElement;
+  const dobInput = () => screen.getByLabelText('Date of birth') as HTMLInputElement;
+  const submit = (container: HTMLElement) => fireEvent.submit(container.querySelector('form')!);
+
+  it('says what the details are for, and that nothing is checked with Home Affairs', () => {
+    render(<TabProfile selectedPersonnel={person()} onUpdate={vi.fn()} />);
+    expect(screen.getByText(/FIC\s+Directive 8/)).toBeDefined();
+    expect(screen.getByText(/Nothing here\s+is checked with Home Affairs/)).toBeDefined();
+  });
+
+  it('shows the saved details to someone who may edit them', () => {
+    render(
+      <TabProfile
+        selectedPersonnel={person({
+          idNumber: VALID_ID,
+          passportNumber: 'A1234567',
+          dateOfBirth: '1980-01-01',
+          nationality: 'South African',
+        })}
+        onUpdate={vi.fn()}
+      />,
+    );
+    expect(idInput().value).toBe(VALID_ID);
+    expect((screen.getByLabelText('Passport number') as HTMLInputElement).value).toBe('A1234567');
+    expect(dobInput().value).toBe('1980-01-01');
+    expect((screen.getByLabelText('Nationality') as HTMLInputElement).value).toBe('South African');
+  });
+
+  it('fills the date of birth from a valid ID number when it is empty', () => {
+    render(<TabProfile selectedPersonnel={person()} onUpdate={vi.fn()} />);
+    fireEvent.change(idInput(), { target: { value: VALID_ID } });
+    fireEvent.blur(idInput());
+    expect(dobInput().value).toBe('1980-01-01');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps a date of birth that was already entered', () => {
+    render(
+      <TabProfile selectedPersonnel={person({ dateOfBirth: '1979-12-31' })} onUpdate={vi.fn()} />,
+    );
+    fireEvent.change(idInput(), { target: { value: VALID_ID } });
+    fireEvent.blur(idInput());
+    expect(dobInput().value).toBe('1979-12-31');
+  });
+
+  it('flags an ID number that fails the check on blur, and does not fill the date', async () => {
+    render(<TabProfile selectedPersonnel={person()} onUpdate={vi.fn()} />);
+    fireEvent.change(idInput(), { target: { value: '8001015009086' } });
+    fireEvent.blur(idInput());
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'not a valid South African ID number',
+    );
+    expect(dobInput().value).toBe('');
+
+    // Clearing the field clears the error: an empty ID is allowed.
+    fireEvent.change(idInput(), { target: { value: '' } });
+    fireEvent.blur(idInput());
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('does not save an invalid ID number', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = render(<TabProfile selectedPersonnel={person()} onUpdate={onUpdate} />);
+    fireEvent.change(idInput(), { target: { value: '1234567890123' } });
+    submit(container);
+    expect((await screen.findByRole('alert')).textContent).toContain('not a valid');
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('saves the identity fields that changed, the ID without spaces', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = render(<TabProfile selectedPersonnel={person()} onUpdate={onUpdate} />);
+    fireEvent.change(idInput(), { target: { value: '800101 5009 087' } });
+    fireEvent.blur(idInput());
+    fireEvent.change(screen.getByLabelText('Nationality'), {
+      target: { value: ' South African ' },
+    });
+    submit(container);
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    const [id, payload] = onUpdate.mock.calls[0];
+    expect(id).toBe('p-naledi');
+    expect(payload).toMatchObject({
+      idNumber: VALID_ID,
+      dateOfBirth: '1980-01-01',
+      nationality: 'South African',
+    });
+    expect(payload).not.toHaveProperty('passportNumber');
+  });
+
+  it('leaves identity out of a save that did not touch it', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = render(
+      <TabProfile selectedPersonnel={person({ idNumber: VALID_ID })} onUpdate={onUpdate} />,
+    );
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Senior adviser' } });
+    submit(container);
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    const payload = onUpdate.mock.calls[0][1];
+    expect(payload.jobTitle).toBe('Senior adviser');
+    for (const field of ['idNumber', 'passportNumber', 'dateOfBirth', 'nationality']) {
+      expect(payload).not.toHaveProperty(field);
+    }
+  });
+
+  it('sends an empty string to clear a saved passport number', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = render(
+      <TabProfile selectedPersonnel={person({ passportNumber: 'A1234567' })} onUpdate={onUpdate} />,
+    );
+    fireEvent.change(screen.getByLabelText('Passport number'), { target: { value: '' } });
+    submit(container);
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(onUpdate.mock.calls[0][1].passportNumber).toBe('');
+  });
+
+  it('masks the ID and passport numbers, read-only, without the edit capability', async () => {
+    perms.canDo = () => false;
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = render(
+      <TabProfile
+        selectedPersonnel={person({
+          idNumber: VALID_ID,
+          passportNumber: 'A1234567',
+          dateOfBirth: '1980-01-01',
+          nationality: 'South African',
+        })}
+        onUpdate={onUpdate}
+      />,
+    );
+    expect(screen.queryByLabelText('South African ID number')).toBeNull();
+    expect(container.textContent).toContain('800101 ••••');
+    expect(container.textContent).not.toContain(VALID_ID);
+    expect(container.textContent).not.toContain('5009087');
+    expect(container.textContent).not.toContain('A1234567');
+    expect(container.textContent).toContain('South African');
+
+    // A save from here cannot carry identity fields.
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Adviser' } });
+    submit(container);
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(onUpdate.mock.calls[0][1]).not.toHaveProperty('idNumber');
+  });
+
+  it('is read-only for a super admin record opened by an ordinary admin', () => {
+    const { container } = render(
+      <TabProfile
+        selectedPersonnel={person({ role: 'super_admin', idNumber: VALID_ID })}
+        onUpdate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText('South African ID number')).toBeNull();
+    expect(container.textContent).not.toContain(VALID_ID);
+    expect(container.textContent).toContain('Not recorded');
+  });
+});
+
 describe('sentAgo', () => {
   const now = new Date(2026, 10, 13, 10, 0);
   it('counts calendar days', () => {

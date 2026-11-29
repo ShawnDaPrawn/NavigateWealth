@@ -25,6 +25,8 @@ import {
 import { Lock, LockOpen, KeyRound, RefreshCw, XCircle, Loader2 } from 'lucide-react';
 import { Personnel } from '../../types';
 import { updateProfileSchema } from '../../schema';
+import { INVALID_SA_ID_MESSAGE, maskIdNumber, maskPassportNumber } from '../../identity';
+import { checkSaIdNumber } from '../../../../../../shared/compliance';
 import {
   useResendPersonnelInvite,
   useCancelPersonnelInvite,
@@ -48,6 +50,19 @@ function toValidRole(role: string): PersonnelRole | undefined {
 }
 
 type ProfileFormValues = z.infer<typeof updateProfileSchema>;
+
+const IDENTITY_FIELDS = ['idNumber', 'passportNumber', 'dateOfBirth', 'nationality'] as const;
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+function ReadOnlyValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{label}</p>
+      <p className="text-sm text-muted-foreground">{value || 'Not recorded'}</p>
+    </div>
+  );
+}
 
 export interface ProfileFormState {
   dirty: boolean;
@@ -96,6 +111,10 @@ export function TabProfile({
   // self-reset, so this admin action would fail. Security settings covers it.
   const canReset =
     canDo('personnel', 'edit') && !isSelf && !targetProtected && !isPending && !isSuspended;
+  // Identity details are personal information. The people who may change a
+  // staff profile (the server agrees) get the fields; anyone else who can open
+  // this page sees them read-only, with the ID and passport numbers masked.
+  const canEditIdentity = isSelf || (canDo('personnel', 'edit') && !targetProtected);
 
   const {
     register,
@@ -103,7 +122,10 @@ export function TabProfile({
     setValue,
     reset,
     watch,
-    formState: { isDirty, isSubmitting },
+    getValues,
+    setError,
+    clearErrors,
+    formState: { isDirty, isSubmitting, errors, dirtyFields },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(updateProfileSchema),
     defaultValues: {
@@ -111,30 +133,76 @@ export function TabProfile({
       phone: selectedPersonnel.phone || '',
       jobTitle: selectedPersonnel.jobTitle || '',
       managerId: selectedPersonnel.managerId || 'none',
+      idNumber: selectedPersonnel.idNumber || '',
+      passportNumber: selectedPersonnel.passportNumber || '',
+      dateOfBirth: selectedPersonnel.dateOfBirth || '',
+      nationality: selectedPersonnel.nationality || '',
     },
   });
 
   // Reset the form when a different person opens or their saved profile
   // fields change — not on every refetch of the same record (a status change
   // after suspending must not wipe unsaved edits).
-  const { id: personId, role, phone, jobTitle, managerId } = selectedPersonnel;
+  const {
+    id: personId,
+    role,
+    phone,
+    jobTitle,
+    managerId,
+    idNumber,
+    passportNumber,
+    dateOfBirth,
+    nationality,
+  } = selectedPersonnel;
   useEffect(() => {
     reset({
       role: toValidRole(role),
       phone: phone || '',
       jobTitle: jobTitle || '',
       managerId: managerId || 'none',
+      idNumber: idNumber || '',
+      passportNumber: passportNumber || '',
+      dateOfBirth: dateOfBirth || '',
+      nationality: nationality || '',
     });
-  }, [personId, role, phone, jobTitle, managerId, reset]);
+  }, [
+    personId,
+    role,
+    phone,
+    jobTitle,
+    managerId,
+    idNumber,
+    passportNumber,
+    dateOfBirth,
+    nationality,
+    reset,
+  ]);
 
   useEffect(() => {
     onFormStateChange?.({ dirty: isDirty, saving: isSubmitting });
   }, [isDirty, isSubmitting, onFormStateChange]);
 
   const onSubmit = async (data: ProfileFormValues) => {
-    // Clean up 'none' managerId
+    // Identity details go only when this person may change them and did, so
+    // an unrelated save can never blank a value this screen was not shown.
+    const {
+      idNumber: _id,
+      passportNumber: _pp,
+      dateOfBirth: _dob,
+      nationality: _nat,
+      ...rest
+    } = data;
+    const identity: Partial<Pick<ProfileFormValues, (typeof IDENTITY_FIELDS)[number]>> = {};
+    if (canEditIdentity) {
+      for (const field of IDENTITY_FIELDS) {
+        if (dirtyFields[field]) identity[field] = (data[field] ?? '').trim();
+      }
+      if (identity.idNumber) identity.idNumber = identity.idNumber.replace(/\s+/g, '');
+    }
     const payload = {
-      ...data,
+      ...rest,
+      ...identity,
+      // Clean up 'none' managerId
       managerId: data.managerId === 'none' ? null : data.managerId,
     };
 
@@ -176,6 +244,29 @@ export function TabProfile({
       },
     );
   };
+
+  /**
+   * On leaving the ID number: say so if it is not well formed and, when it is,
+   * fill the date of birth it carries if that field is still empty. A well
+   * formed number is not a verified one: nothing here asks Home Affairs.
+   */
+  const checkIdNumber = () => {
+    const value = (getValues('idNumber') ?? '').replace(/\s+/g, '');
+    if (!value) {
+      clearErrors('idNumber');
+      return;
+    }
+    const check = checkSaIdNumber(value);
+    if (!check.valid) {
+      setError('idNumber', { type: 'validate', message: INVALID_SA_ID_MESSAGE });
+      return;
+    }
+    clearErrors('idNumber');
+    if (check.dob && !(getValues('dateOfBirth') ?? '').trim()) {
+      setValue('dateOfBirth', check.dob, { shouldDirty: true, shouldValidate: true });
+    }
+  };
+  const idNumberField = register('idNumber');
 
   const roleValue = watch('role');
   const managerValue = watch('managerId');
@@ -298,6 +389,108 @@ export function TabProfile({
               />
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Identity</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Used to screen staff against sanctions and politically exposed person lists (FIC
+            Directive 8). Someone has a South African ID number or a passport number. Nothing here
+            is checked with Home Affairs: enter the details from the person&apos;s own document.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {canEditIdentity ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="personnel-id-number">South African ID number</Label>
+                <Input
+                  id="personnel-id-number"
+                  {...idNumberField}
+                  onBlur={(event) => {
+                    void idNumberField.onBlur(event);
+                    checkIdNumber();
+                  }}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={16}
+                  placeholder="13 digits"
+                  aria-invalid={errors.idNumber ? true : undefined}
+                  aria-describedby={errors.idNumber ? 'personnel-id-number-error' : undefined}
+                />
+                {errors.idNumber?.message && (
+                  <p id="personnel-id-number-error" role="alert" className="text-xs text-red-700">
+                    {errors.idNumber.message}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="personnel-passport-number">Passport number</Label>
+                <Input
+                  id="personnel-passport-number"
+                  {...register('passportNumber')}
+                  autoComplete="off"
+                  maxLength={30}
+                  placeholder="If there is no South African ID"
+                  aria-invalid={errors.passportNumber ? true : undefined}
+                />
+                {errors.passportNumber?.message && (
+                  <p role="alert" className="text-xs text-red-700">
+                    {errors.passportNumber.message}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="personnel-date-of-birth">Date of birth</Label>
+                <Input
+                  id="personnel-date-of-birth"
+                  type="date"
+                  max={todayIso()}
+                  {...register('dateOfBirth')}
+                  aria-invalid={errors.dateOfBirth ? true : undefined}
+                />
+                {errors.dateOfBirth?.message ? (
+                  <p role="alert" className="text-xs text-red-700">
+                    {errors.dateOfBirth.message}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Filled in from a valid ID number when this is empty.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="personnel-nationality">Nationality</Label>
+                <Input
+                  id="personnel-nationality"
+                  {...register('nationality')}
+                  maxLength={80}
+                  placeholder="South African"
+                  aria-invalid={errors.nationality ? true : undefined}
+                />
+                {errors.nationality?.message && (
+                  <p role="alert" className="text-xs text-red-700">
+                    {errors.nationality.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadOnlyValue
+                label="South African ID number"
+                value={maskIdNumber(selectedPersonnel.idNumber)}
+              />
+              <ReadOnlyValue
+                label="Passport number"
+                value={maskPassportNumber(selectedPersonnel.passportNumber)}
+              />
+              <ReadOnlyValue label="Date of birth" value={selectedPersonnel.dateOfBirth ?? ''} />
+              <ReadOnlyValue label="Nationality" value={selectedPersonnel.nationality ?? ''} />
+            </div>
+          )}
         </CardContent>
       </Card>
 

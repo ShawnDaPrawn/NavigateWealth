@@ -18,7 +18,12 @@ import type {
 import type { RiskReport, SubjectRecord } from '../../../../shared/compliance/riskReport.ts';
 import type { RmcpConfig } from '../../../../shared/compliance/rmcp.ts';
 import type { ScreeningEntry } from '../../../../shared/compliance/screening.ts';
-import type { ScreeningAlert, StoredList } from '../../../../shared/compliance/stored.ts';
+import type {
+  NightlyHeartbeat,
+  RescreenRun,
+  ScreeningAlert,
+  StoredList,
+} from '../../../../shared/compliance/stored.ts';
 import { createKvRepository } from './kv-repository.ts';
 
 /** Ids: `live`, `draft`, and `v:<version>` for every version that was ever live. */
@@ -61,6 +66,32 @@ export const complianceSetup = createKvRepository<{ doneAt: string }>('complianc
 
 /** A single row, id `meta`. */
 export const complianceMeta = createKvRepository<ComplianceMeta>('compliance:meta:');
+
+/** Every pass of everyone against a list version, scheduled or started by a person. */
+export const screeningRuns = createKvRepository<RescreenRun>('compliance:screening-run:');
+
+/** What the scheduled jobs last did. Id `nightly`. */
+export const complianceJobs = createKvRepository<NightlyHeartbeat>('compliance:job:');
+
+/**
+ * What has already been notified, so a task is not raised twice for the same
+ * report, concern or match. Ids: `awaiting:<reportId>`, `concern:<entryId>`,
+ * `sanctions:<reportId or alertId>`, `digest:<YYYY-MM-DD>`.
+ */
+export interface NotifiedMarker {
+  at: string;
+  /** Approver id to the task raised for them. */
+  tasks: Record<string, string>;
+  /** Who sent a report for approval, so the outcome can go back to them. */
+  submittedBy?: string;
+}
+export const complianceNotified = createKvRepository<NotifiedMarker>('compliance:notified:');
+
+/**
+ * `security:<clientId>`, read only for its `deleted` flag: a closed client is
+ * not screened again by the nightly job.
+ */
+export const clientSecurityFlags = createKvRepository<{ deleted?: boolean }>('security:');
 
 export type {
   ListVersion,

@@ -135,10 +135,12 @@ export function staffToPerson(member: Personnel): Person {
     kind: 'staff',
     name: member.name || [member.firstName, member.lastName].filter(Boolean).join(' ') || 'Staff',
     email: member.email ?? '',
-    idNumber: '',
-    passportNumber: '',
-    dateOfBirth: '',
-    nationality: '',
+    // Kept on the staff record for FIC Directive 8 screening. Empty when
+    // nobody has entered them, or when the server withheld them.
+    idNumber: text(member.idNumber).replace(/\s+/g, ''),
+    passportNumber: text(member.passportNumber),
+    dateOfBirth: text(member.dateOfBirth).slice(0, 10),
+    nationality: text(member.nationality),
     address: '',
     city: '',
     country: '',

@@ -1,6 +1,8 @@
 /**
  * Step 2: identity. A person looks at the document and records what they saw.
  * Nothing here is checked against Home Affairs: that link is not connected.
+ * A client report also asks, first, why the relationship exists and where the
+ * money comes from.
  */
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -18,13 +20,16 @@ import {
   Notice,
 } from '../../../../layout/page';
 import {
+  asksRelationship,
   checkSaIdNumber,
   identityVerified,
   type IdentityCheck,
+  type RelationshipDetails,
 } from '../../../../../../shared/compliance';
 import { formatDate, formatDateTime } from '../../format';
 import { Facts, Field } from '../../parts';
 import { recordHref } from '../reportHelpers';
+import { RelationshipCard } from './RelationshipCard';
 import { CheckRow, LinkButton, NativeSelect, type StepProps } from './shared';
 
 const DOCUMENTS = ['Smart ID card', 'Green ID book', 'Passport', 'Driver’s licence'] as const;
@@ -61,12 +66,15 @@ function readSaId(idNumber: string) {
 
 export function IdentityStep({
   report,
+  framework,
   person,
   readOnly,
   onChange,
+  onRelationship,
 }: StepProps & {
   /** `now` saves at once: used when the person confirms or withdraws the check. */
   onChange: (patch: Partial<IdentityCheck>, now?: boolean) => void;
+  onRelationship: (patch: Partial<RelationshipDetails>) => void;
 }) {
   const identity = report.identity;
   const verified = identityVerified(identity);
@@ -95,6 +103,16 @@ export function IdentityStep({
 
   return (
     <>
+      {asksRelationship(report.subjectKind) && (
+        <RelationshipCard
+          report={report}
+          framework={framework}
+          person={person}
+          readOnly={readOnly}
+          onChange={onRelationship}
+        />
+      )}
+
       <Notice title="Identity is verified by a person.">
         You look at the original document and record what you saw. A Home Affairs photo check is not
         connected yet, so nothing on this page is checked against the population register.
@@ -136,10 +154,12 @@ export function IdentityStep({
               Enter the details from the document below.
             </p>
           )}
-          {person && isStaff && !person.idNumber && (
+          {person && isStaff && (
             <p className="mt-3 text-[13px] text-nw-text-3">
-              Staff records do not hold an ID number, date of birth or address. Enter them from the
-              document below.
+              {!person.idNumber && !person.passportNumber
+                ? 'The staff record has no identity details yet. Enter them from the document below. They can also be saved on the person’s Personnel record, so the next report starts with them. '
+                : ''}
+              Staff records hold no address, so the address is typed in below.
             </p>
           )}
         </DsCardBody>
@@ -319,7 +339,11 @@ export function IdentityStep({
         <DsCardBody className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Home address"
-            hint="Copied from the profile when the report started."
+            hint={
+              isStaff
+                ? 'Staff records hold no address. Type it in from the document.'
+                : 'Copied from the profile when the report started.'
+            }
             htmlFor="identity-address"
             className="sm:col-span-2"
           >

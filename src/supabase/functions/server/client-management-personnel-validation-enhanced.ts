@@ -14,10 +14,51 @@ import {
   NonEmptyStringSchema,
   OptionalStringSchema,
   OptionalSaPhoneSchema,
-  OptionalSaIdNumberSchema,
+  SaIdNumberSchema,
   IsoDateSchema,
   DecimalPercentageSchema,
 } from './common-schemas.ts';
+
+// ============================================================================
+// IDENTITY (staff screening, FIC Directive 8)
+// ============================================================================
+// A person has a South African ID or a passport; either may be empty, and an
+// empty string clears a value that was saved before.
+
+const StaffIdNumberSchema = z
+  .string()
+  .trim()
+  .pipe(z.union([z.literal(''), SaIdNumberSchema]));
+
+const StaffPassportNumberSchema = z
+  .string()
+  .trim()
+  .max(30, 'Passport number cannot exceed 30 characters')
+  .regex(
+    /^[A-Za-z0-9 -]*$/,
+    'Passport number can only contain letters, digits, spaces and hyphens',
+  );
+
+/** A real calendar date that is not in the future. */
+function isPastCalendarDate(value: string): boolean {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false;
+  return date.getTime() <= Date.now();
+}
+
+const StaffDateOfBirthSchema = z
+  .string()
+  .trim()
+  .pipe(
+    z.union([
+      z.literal(''),
+      IsoDateSchema.refine(isPastCalendarDate, {
+        message: 'Date of birth must be a real date that is not in the future',
+      }),
+    ]),
+  );
+
+const StaffNationalitySchema = z.string().trim().max(80, 'Nationality cannot exceed 80 characters');
 
 // ============================================================================
 // ENUMS
@@ -97,8 +138,10 @@ export const CompletePersonnelSchema = z.object({
   fscaStatus: FSCAStatusSchema.optional(),
 
   // Personal
-  dateOfBirth: IsoDateSchema.optional(),
-  idNumber: OptionalSaIdNumberSchema,
+  dateOfBirth: StaffDateOfBirthSchema.optional(),
+  idNumber: StaffIdNumberSchema.optional(),
+  passportNumber: StaffPassportNumberSchema.optional(),
+  nationality: StaffNationalitySchema.optional(),
 
   // Employment
   startDate: IsoDateSchema.optional(),

@@ -10,6 +10,7 @@ import {
   identityVerified,
   isRaise,
   pepConfirmed,
+  relationshipOf,
   sanctionsConfirmed,
   scoreAnswers,
   type BandRule,
@@ -45,7 +46,10 @@ export const REPORT_PAGE_TITLES = (staff: boolean) =>
   ] as const;
 
 export interface ReportModelOptions {
-  /** The person's standing record: evidence recorded outside this report. */
+  /**
+   * The person's standing record as it is today. Only read for a report that
+   * carries no frozen copy of its own (`report.snapshot`).
+   */
   record?: SubjectRecord | null;
   /** From the RMCP settings; FICA s23 sets the minimum at five years. */
   retentionYears?: number;
@@ -127,8 +131,21 @@ export interface ReportModel {
   competence: Array<{ check: string; basis: string; result: string; tone: CheckTone }>;
   /** Clients only: purpose of the relationship and where the money comes from. */
   relationship: Pair[];
-  requirements: Array<ChecklistRow & { evidenceText: string; tone: CheckTone }>;
+  requirements: Array<
+    ChecklistRow & {
+      evidenceText: string;
+      /** "ID_front.pdf, uploaded 12 Mar 2026". Names only, never a link. Empty when none. */
+      documentsText: string;
+      tone: CheckTone;
+    }
+  >;
   requirementsMet: { done: number; required: number };
+  /** True when the requirements and relationship come from the copy frozen at sign-off. */
+  frozen: boolean;
+  /** One line saying whether the requirements are frozen or shown as they stand today. */
+  requirementsNote: string;
+  /** "Prepared and approved by the same person." when that is so, otherwise empty. */
+  signOffNote: string;
   declaration: string;
   signatures: Array<{ name: string; line: string; note?: string }>;
   history: Array<{ at: string; what: string; by: string }>;
@@ -254,8 +271,35 @@ export function buildReportModel(
     },
   ];
 
-  const rows = checklistRows(framework, band, record, report);
+  // A report that was signed off carries its own copy of the requirements as
+  // they stood then. Older reports, and stopped ones, have none: those read the
+  // person's record as it is today, and the document says so.
+  const snapshot = report.snapshot ?? null;
+  const rows: ChecklistRow[] = snapshot
+    ? snapshot.requirements.map(({ documents: _documents, ...row }) =>
+        row.id === 'monitor' && row.status === 'todo' && snapshot.closeMonitoring
+          ? {
+              ...row,
+              status: 'done',
+              evidence: 'Closer monitoring is switched on',
+              recordedAt: snapshot.takenAt.slice(0, 10),
+              source: 'record',
+              recordedBy: '',
+            }
+          : { ...row, source: 'none', recordedBy: '' },
+      )
+    : checklistRows(framework, band, record, report);
   const rowById = new Map(rows.map((r) => [r.id, r]));
+  const documentsById = new Map<string, Array<{ name: string; uploadedAt: string }>>(
+    snapshot
+      ? snapshot.requirements.map((r) => [r.id, r.documents])
+      : rows.map((r) => [r.id, r.documents ?? []]),
+  );
+  const requirementsNote = snapshot
+    ? `Requirements, evidence and the relationship are shown as they stood on ${formatDate(snapshot.takenAt)}, when the report was ${report.approvedAt ? 'approved' : 'signed off'}. Anything added later is on the person’s record, not here.`
+    : stopped || report.status === 'draft'
+      ? 'Requirements shown as they stand today: a report that was not signed off keeps no frozen record.'
+      : 'Requirements shown as they stand today; this report predates frozen records.';
 
   const screening = report.screening;
   const openHits = screening?.hits.filter((h) => h.decision === 'open').length ?? 0;
@@ -501,19 +545,38 @@ export function buildReportModel(
     if (!row) return 'Not required for this rating';
     return row.status === 'done' ? row.evidence || 'On file' : fallback;
   };
+  // What the report itself recorded comes first. Only a report with no frozen
+  // copy falls back to the person's record as it is today.
+  const told = snapshot?.relationship ?? relationshipOf(report);
+  const today = snapshot ? null : record;
   const relationship: Pair[] = staff
     ? []
     : [
-        { label: 'Purpose of the relationship', value: record?.purpose || 'Not recorded' },
-        { label: 'Expected payments', value: record?.expectedPayments || 'Not recorded' },
-        { label: 'Expected yearly value', value: record?.expectedValue || 'Not recorded' },
-        { label: 'Source of funds', value: evidenceOf('sof', 'Not recorded') },
+        {
+          label: 'Purpose of the relationship',
+          value: told.purpose || today?.purpose || 'Not recorded',
+        },
+        {
+          label: 'Expected payments',
+          value: told.expectedPayments || today?.expectedPayments || 'Not recorded',
+        },
+        {
+          label: 'Expected yearly value',
+          value: told.expectedValue || today?.expectedValue || 'Not recorded',
+        },
+        {
+          label: 'Source of funds',
+          value: told.sourceOfFunds || evidenceOf('sof', 'Not recorded'),
+        },
         { label: 'Source of funds evidence', value: evidenceOf('sofdoc', 'Outstanding') },
+        ...(told.sourceOfWealth ? [{ label: 'Source of wealth', value: told.sourceOfWealth }] : []),
         { label: 'Source of wealth evidence', value: evidenceOf('sow', 'Outstanding') },
         { label: 'Tax residence', value: evidenceOf('tax', 'Not recorded') },
         {
           label: 'Closer monitoring',
-          value: record?.closeMonitoring ? 'Switched on' : 'Not switched on',
+          value: (snapshot ? snapshot.closeMonitoring : record?.closeMonitoring)
+            ? 'Switched on'
+            : 'Not switched on',
         },
       ];
 
@@ -526,6 +589,9 @@ export function buildReportModel(
         : r.need === 'optional' && r.status === 'todo'
           ? 'Not recorded'
           : REQUIREMENT_TEXT[r.status],
+    documentsText: (documentsById.get(r.id) ?? [])
+      .map((d) => `${d.name}, uploaded ${formatDate(d.uploadedAt)}`)
+      .join('; '),
     tone: (r.status === 'done' ? 'ok' : r.need === 'optional' ? 'na' : 'warn') as CheckTone,
   }));
   const required = rows.filter((r) => r.need === 'required');
@@ -566,7 +632,12 @@ export function buildReportModel(
     .sort((a, b) => b.at.localeCompare(a.at))
     .map((h) => ({ at: formatDateTime(h.at), what: h.what, by: h.by || 'System' }));
 
-  const years = options.retentionYears && options.retentionYears >= 5 ? options.retentionYears : 5;
+  const kept = snapshot?.retentionYears ?? options.retentionYears;
+  const years = kept && kept >= 5 ? kept : 5;
+  const signOffNote =
+    report.approvedAt && report.approvedBy && report.approvedBy === report.finalisedBy
+      ? 'Prepared and approved by the same person.'
+      : '';
   const recordKeeping = `This report, the evidence it refers to and the list versions used are kept for at least ${years} years after ${
     staff ? 'employment ends' : 'the relationship ends'
   } (FICA s23). It must not be shown to ${
@@ -623,6 +694,9 @@ export function buildReportModel(
     relationship,
     requirements,
     requirementsMet,
+    frozen: Boolean(snapshot),
+    requirementsNote,
+    signOffNote,
     declaration,
     signatures,
     history,

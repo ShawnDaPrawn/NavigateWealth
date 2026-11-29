@@ -14,6 +14,7 @@ import {
   type ComplianceReview,
 } from '../../../shared/compliance/clientCompliance.ts';
 import {
+  asksRelationship,
   currentRating,
   emptyAdverseMedia,
   emptyIdentity,
@@ -22,12 +23,16 @@ import {
   nextReviewDate,
   pepCategoryOf,
   pepConfirmed,
+  relationshipOf,
   reportNumber,
+  requirementRows,
   sanctionsChecked,
   sanctionsConfirmed,
   type AdverseMedia,
   type HitDecision,
   type IdentityCheck,
+  type RelationshipDetails,
+  type ReportSnapshot,
   type RequirementState,
   type RiskReport,
   type SubjectRecord,
@@ -175,6 +180,7 @@ export interface DraftPatch {
   identity?: Partial<IdentityCheck>;
   manualBand?: '' | RiskBand;
   note?: string;
+  relationship?: Partial<RelationshipDetails>;
 }
 
 export async function updateDraft(
@@ -193,6 +199,11 @@ export async function updateDraft(
     next.prefilled = report.prefilled.filter((q) => !(q in patch.answers!));
   }
   if (patch.note != null) next.note = patch.note;
+  if (patch.relationship && asksRelationship(report.subjectKind)) {
+    next.relationship = relationshipOf({
+      relationship: { ...relationshipOf(report), ...patch.relationship },
+    });
+  }
   if (patch.manualBand != null) {
     const calculated = currentRating({ ...next, manualBand: '' }, framework).band;
     if (patch.manualBand && !isRaise(calculated, patch.manualBand)) {
@@ -373,9 +384,78 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
     finalisedBy: actor.name,
     nextReviewOn: nextReviewDate(framework, rating.band, at),
   };
+  // What the report recorded about the relationship goes onto the person's
+  // record first, so the frozen copy below includes it.
+  const record = await recordRelationship(next, actor);
+  next.snapshot = takeSnapshot(next, framework, record, config.settings.retentionYears);
   await riskReports.put(id, next);
   if (!needsApproval) await writeToProfile(next);
   return next;
+}
+
+/**
+ * Copy the purpose, expected payments and expected value a client report
+ * recorded onto the person's standing record, and mark the requirements the
+ * report now proves. Documents already attached to them are kept.
+ */
+async function recordRelationship(report: RiskReport, actor: Actor): Promise<SubjectRecord> {
+  const record = await getSubject(report.subjectId, report.subjectKind);
+  if (!asksRelationship(report.subjectKind)) return record;
+  const relationship = relationshipOf(report);
+  const at = now();
+  const requirements = { ...record.requirements };
+  for (const [requirementId, given] of [
+    ['purpose', relationship.purpose],
+    ['sof', relationship.sourceOfFunds],
+    ['sow', relationship.sourceOfWealth],
+  ] as const) {
+    if (!given.trim()) continue;
+    const documents = requirements[requirementId]?.documents;
+    requirements[requirementId] = {
+      status: 'done',
+      evidence: `Recorded in ${report.number}`,
+      recordedBy: actor.name,
+      recordedAt: at.slice(0, 10),
+      ...(documents?.length ? { documents } : {}),
+    };
+  }
+  const next: SubjectRecord = {
+    ...record,
+    subjectKind: report.subjectKind,
+    purpose: relationship.purpose.trim() || record.purpose,
+    expectedPayments: relationship.expectedPayments.trim() || record.expectedPayments,
+    expectedValue: relationship.expectedValue.trim() || record.expectedValue,
+    requirements,
+    updatedAt: at,
+  };
+  await subjectRecords.put(report.subjectId, next);
+  return next;
+}
+
+/**
+ * The person's requirements and relationship exactly as they stand now, for
+ * the report to print from then on. Taken at sign-off and again at approval,
+ * because approval can change the rating and so what is required.
+ */
+function takeSnapshot(
+  report: RiskReport,
+  framework: RmcpFramework,
+  record: SubjectRecord,
+  retentionYears: number,
+): ReportSnapshot {
+  return {
+    takenAt: now(),
+    rmcpVersion: report.rmcpVersion,
+    retentionYears,
+    relationship: relationshipOf(report),
+    closeMonitoring: record.closeMonitoring,
+    requirements: requirementRows(framework, report.band, record, report).map(
+      ({ documents, ...row }) => ({
+        ...row,
+        documents: (documents ?? []).map((d) => ({ name: d.name, uploadedAt: d.uploadedAt })),
+      }),
+    ),
+  };
 }
 
 export async function approve(
@@ -432,6 +512,12 @@ export async function approve(
     approvalNote: input.note,
     nextReviewOn: nextReviewDate(framework, band, at),
   };
+  next.snapshot = takeSnapshot(
+    next,
+    framework,
+    await getSubject(report.subjectId, report.subjectKind),
+    (scored ?? config).settings.retentionYears,
+  );
   await riskReports.put(id, next);
   await writeToProfile(next);
   return next;
@@ -453,6 +539,8 @@ export async function sendBack(id: string, note: string, actor: Actor): Promise<
     finalisedAt: '',
     finalisedBy: '',
     nextReviewOn: '',
+    // A draft has no frozen record: the next sign-off takes a new one.
+    snapshot: undefined,
   };
   await riskReports.put(id, next);
   return next;
@@ -651,12 +739,16 @@ export async function updateSubject(
   if (patch.expectedValue != null) next.expectedValue = patch.expectedValue;
   if (patch.closeMonitoring != null) next.closeMonitoring = patch.closeMonitoring;
   if (patch.requirement) {
+    // Documents are attached through their own routes: recording a status by
+    // hand keeps them.
+    const documents = record.requirements[patch.requirement.id]?.documents;
     next.requirements = {
       ...record.requirements,
       [patch.requirement.id]: {
         ...patch.requirement.state,
         recordedBy: actor.name,
         recordedAt: patch.requirement.state.recordedAt || at.slice(0, 10),
+        documents: documents?.length ? documents : undefined,
       },
     };
   }
