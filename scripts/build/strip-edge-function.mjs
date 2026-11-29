@@ -166,11 +166,18 @@ async function main() {
         loader: extname(file) === '.tsx' ? 'tsx' : 'ts',
         format: 'esm',
         target: 'esnext',
-        // Strip types and comments only. Identifiers and syntax are left alone
-        // so a stack trace from production still names real functions.
+        // Strip types, comments and layout. Identifiers and syntax are left
+        // alone so a stack trace from production still names real functions.
+        //
+        // Whitespace went on 2026-11-29: the Compliance module took the payload
+        // to 4.01 MB and the guard below refused the deploy. Indentation and
+        // blank lines are about a fifth of what is left after types and
+        // comments, and removing them changes nothing that runs. The cost is
+        // that a production stack trace gives a column on one long line rather
+        // than a line number; the function names in it are unchanged.
         minifyIdentifiers: false,
         minifySyntax: false,
-        minifyWhitespace: false,
+        minifyWhitespace: true,
         legalComments: 'none',
         // Leave JSX exactly as written. esbuild's default would rewrite it to
         // `React.createElement(...)`, and there is no React in a Deno edge
