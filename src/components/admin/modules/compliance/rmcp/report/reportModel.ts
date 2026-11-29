@@ -73,6 +73,8 @@ export interface ReportModel {
   band: RiskBand;
   /** "High risk" */
   bandLabel: string;
+  /** The lowest rating an approver may give: what the RMCP's own rules force. Empty when none. */
+  lowestAllowed: '' | RiskBand;
   mediumFrom: number;
   highFrom: number;
   summary: string;
@@ -174,11 +176,13 @@ export function buildReportModel(
   const scoreBand = report.scoreBand ?? live.scoreBand;
   const band = report.band ?? live.band;
   const rule = framework.bandRules[band];
-  const bandLabel = `${RISK_BAND_LABELS[band]} risk`;
+  const bandLabel =
+    report.status === 'stopped' ? 'Stopped: no rating' : `${RISK_BAND_LABELS[band]} risk`;
 
   const relevantMedia = report.adverseMedia.findings.filter((f) => f.decision === 'relevant');
-  const calculated: RiskBand =
-    scored.alwaysHigh.length || relevantMedia.length ? 'high' : scoreBand;
+  // What the RMCP itself gives: the score, lifted by any answer that forces
+  // High or rules out Low. Only a difference from this is a person's change.
+  const calculated: RiskBand = relevantMedia.length ? 'high' : scored.band;
   const changed = band !== calculated;
   const changedHow = changed ? (isRaise(calculated, band) ? 'raised' : 'lowered') : '';
   const signedBy = report.finalisedBy || report.createdByName || 'the adviser';
@@ -192,6 +196,8 @@ export function buildReportModel(
     summary += ` The answers give a score of ${score} (${lower(calculated)}); the rating was ${changedHow} to ${lower(band)} by ${report.approvedBy || signedBy}.`;
   } else if (scored.alwaysHigh.length) {
     summary += ` An override applies: ${scored.alwaysHigh[0].toLowerCase()}.`;
+  } else if (scored.atLeastMedium.length && scoreBand === 'low') {
+    summary += ` The answers score ${score}, and the rating is at least medium because of: ${scored.atLeastMedium[0].toLowerCase()}.`;
   } else if (relevantMedia.length && scoreBand !== 'high') {
     summary += ' A relevant adverse media result makes the rating high.';
   }
@@ -204,7 +210,10 @@ export function buildReportModel(
   const decision: [string, string] = stopped
     ? ['Report stopped', 'A sanctions match was confirmed. See the screening results.']
     : waiting
-      ? ['Awaiting approval', `${rule.approver} must approve before the rating takes effect.`]
+      ? [
+          'Awaiting approval',
+          'The key individual or compliance officer must approve before the rating takes effect.',
+        ]
       : staff
         ? band === 'high'
           ? [
@@ -239,7 +248,9 @@ export function buildReportModel(
     {
       label: 'Next review',
       value: nextReview,
-      detail: `Every ${rule.reviewMonths} months, or sooner if the ${staff ? 'role' : 'profile'} changes.`,
+      detail: stopped
+        ? 'No review is scheduled: the report was stopped.'
+        : `Every ${rule.reviewMonths} months, or sooner if the ${staff ? 'role' : 'profile'} changes.`,
     },
   ];
 
@@ -586,6 +597,12 @@ export function buildReportModel(
     scoreBand,
     band,
     bandLabel,
+    lowestAllowed:
+      scored.alwaysHigh.length || relevantMedia.length
+        ? 'high'
+        : scored.atLeastMedium.length || pep
+          ? 'medium'
+          : '',
     mediumFrom: framework.mediumFrom,
     highFrom: framework.highFrom,
     summary,

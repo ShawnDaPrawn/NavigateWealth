@@ -21,6 +21,7 @@ import {
   finaliseBlockers,
   nextReviewDate,
   pepCategoryOf,
+  pepConfirmed,
   reportNumber,
   sanctionsChecked,
   sanctionsConfirmed,
@@ -401,6 +402,15 @@ export async function approve(
   if (locked && band !== 'high') {
     throw new APIError(
       'The RMCP rates this person High whatever the score, so the rating cannot be lowered.',
+      422,
+      'RATING_LOCKED',
+    );
+  }
+  const floor =
+    scoreAnswers(framework, report.answers).atLeastMedium.length > 0 || pepConfirmed(report);
+  if (floor && band === 'low') {
+    throw new APIError(
+      'The RMCP rates this person at least Medium, so the rating cannot be Low.',
       422,
       'RATING_LOCKED',
     );

@@ -22,6 +22,7 @@ import { DsButton } from '../../../../layout/page';
 import {
   RISK_BANDS,
   RISK_BAND_LABELS,
+  isRaise,
   type RiskBand,
   type RiskReport,
 } from '../../../../../../shared/compliance';
@@ -80,9 +81,9 @@ export function ApproveDialog({ open, onOpenChange, model }: DialogProps) {
         </DialogHeader>
         <div className="grid gap-4">
           <p className="text-sm text-nw-text-2">
-            You are approving this {model.staff ? 'appointment' : 'relationship'} as{' '}
-            {model.rule.approver.toLowerCase()}. The rating takes effect today and the next review
-            is set from today.
+            You are approving this {model.staff ? 'appointment' : 'relationship'} as the key
+            individual or compliance officer. The rating takes effect today and the next review is
+            set from today.
           </p>
           <Field
             label="Why you are satisfied"
@@ -101,14 +102,22 @@ export function ApproveDialog({ open, onOpenChange, model }: DialogProps) {
           <Field
             label="Final rating"
             htmlFor={`${id}-band`}
-            hint="Leave it as it is unless you have a reason to change it. A change is recorded in the history with your reason."
+            hint={
+              model.lowestAllowed === 'high'
+                ? 'The RMCP rates this person High whatever the score, so the rating cannot be lowered.'
+                : model.lowestAllowed === 'medium'
+                  ? 'The RMCP rates this person at least Medium, so Low is not offered. A change is recorded in the history with your reason.'
+                  : 'Leave it as it is unless you have a reason to change it. A change is recorded in the history with your reason.'
+            }
           >
             <Select value={band} onValueChange={(v) => setBand(v as RiskBand)}>
               <SelectTrigger id={`${id}-band`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {RISK_BANDS.map((b) => (
+                {RISK_BANDS.filter(
+                  (b) => !model.lowestAllowed || !isRaise(b, model.lowestAllowed),
+                ).map((b) => (
                   <SelectItem key={b} value={b}>
                     {RISK_BAND_LABELS[b]}
                     {b === model.band ? ' (as on the report)' : ''}

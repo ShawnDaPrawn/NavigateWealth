@@ -18,7 +18,7 @@ import {
   DsState,
 } from '../../../layout/page';
 import type { SubjectKind } from '../../../../../shared/compliance';
-import { useComplianceAccess, useReports, useRmcp, useSubjectRecords } from '../hooks';
+import { useComplianceAccess, useLists, useReports, useRmcp, useSubjectRecords } from '../hooks';
 import { dueText, dueTone, formatDate } from '../format';
 import type { CompliancePages } from '../pages';
 import { BandPill, LoadFailed, LoadingRows } from '../parts';
@@ -104,6 +104,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
   const { people, byId, isLoading: peopleLoading, isError: peopleFailed } = usePeople();
   const reports = useReports();
   const records = useSubjectRecords();
+  const lists = useLists();
   const rmcp = useRmcp();
   const access = useComplianceAccess();
 
@@ -123,8 +124,13 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
         records.data ?? [],
         (k: SubjectKind) => config?.frameworks[k] ?? null,
         (id: string) => (id ? (byId.get(id)?.name ?? '') : ''),
+        new Set(
+          (lists.data?.alerts ?? [])
+            .filter((a) => a.status === 'confirmed' && a.listType === 'sanctions')
+            .map((a) => a.subjectId),
+        ),
       ),
-    [people, byId, reports.data, records.data, config],
+    [people, byId, reports.data, records.data, config, lists.data],
   );
 
   const ofKind = useMemo(() => rows.filter((r) => matchesKind(r, kind)), [rows, kind]);
@@ -152,7 +158,10 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
         render: (_v, row) => (
           <div className="min-w-0">
             <div className="break-words font-medium text-nw-ink">{row.name}</div>
-            <div className="text-[13px] text-nw-text-3">{row.roleLabel}</div>
+            <div className="text-[13px] text-nw-text-3">
+              {row.roleLabel}
+              {row.adviser ? ` · Adviser: ${row.adviser}` : ''}
+            </div>
             {/* On a phone the other columns are hidden: what matters folds in here. */}
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
               <BandPill band={row.band} />
@@ -169,64 +178,47 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
                 </DsMeta>
               )}
             </div>
-            <div className="mt-1 sm:hidden">
+            <div className="mt-1">
               <Flags row={row} />
             </div>
           </div>
         ),
       },
       {
-        key: 'adviser',
-        title: 'Adviser',
-        sortable: true,
-        hideOnMobile: true,
-        render: (_v, row) => row.adviser || <DsMeta>–</DsMeta>,
-      },
-      {
         key: 'bandOrder',
         title: 'Rating',
         sortable: true,
         hideOnMobile: true,
-        render: (_v, row) => <BandPill band={row.band} />,
-      },
-      {
-        key: 'score',
-        title: 'Score',
-        sortable: true,
-        hideOnMobile: true,
-        render: (_v, row) =>
-          row.score < 0 ? <DsMeta>–</DsMeta> : <span className="font-mono">{row.score}</span>,
-      },
-      {
-        key: 'lastReport',
-        title: 'Last report',
-        sortable: true,
-        hideOnMobile: true,
-        render: (_v, row) =>
-          row.lastReport ? (
-            <span className="whitespace-nowrap">{formatDate(row.lastReport)}</span>
-          ) : (
-            <DsMeta>–</DsMeta>
-          ),
+        render: (_v, row) => (
+          <span className="flex flex-wrap items-center gap-2">
+            <BandPill band={row.band} />
+            {row.score >= 0 && (
+              <DsMeta className="whitespace-nowrap font-mono">Score {row.score}</DsMeta>
+            )}
+          </span>
+        ),
       },
       {
         key: 'nextReview',
         title: 'Next review',
         sortable: true,
         hideOnMobile: true,
-        render: (_v, row) => <NextReview row={row} />,
+        render: (_v, row) => (
+          <div>
+            <NextReview row={row} />
+            {row.lastReport && (
+              <div className="whitespace-nowrap text-[13px] text-nw-text-3">
+                Last report {formatDate(row.lastReport)}
+              </div>
+            )}
+          </div>
+        ),
       },
       {
         key: 'done',
         title: 'Due diligence',
         hideOnMobile: true,
         render: (_v, row) => <Progress done={row.done} required={row.required} />,
-      },
-      {
-        key: 'flags',
-        title: 'Flags',
-        hideOnMobile: true,
-        render: (_v, row) => <Flags row={row} />,
       },
       {
         key: 'actions',
@@ -249,7 +241,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
               </DsButton>
             );
           }
-          if (!access.canCreate || row.ended) return null;
+          if (!access.canCreate || row.ended || row.stopped) return null;
           return (
             <DsButton
               size="sm"

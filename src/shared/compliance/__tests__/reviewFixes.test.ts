@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { defaultRmcpConfig } from '../rmcpDefaults';
 import { scoreAnswers, type RmcpAnswers, type RmcpFramework } from '../rmcp';
 import { nameSimilarity, parseListFile, screenSubject } from '../screening';
-import { giftTotals, type RegisterEntry } from '../registers';
+import {
+  giftTotals,
+  parseRand,
+  registerById,
+  validateEntry,
+  type RegisterEntry,
+} from '../registers';
 import {
   currentRating,
   emptyAdverseMedia,
@@ -168,5 +174,30 @@ describe('gift totals', () => {
       entry('c', 'Given', 'R500'),
     ]);
     expect(totals).toEqual({ a: 900, b: 900, c: 500 });
+  });
+});
+
+describe('rand amounts', () => {
+  it.each([
+    ['R 1 200,50', 1200.5],
+    ['1,200.50', 1200.5],
+    ['1.200,50', 1200.5],
+    ['R1 200', 1200],
+    ['1,200', 1200],
+    ['950', 950],
+    ['12.5', 12.5],
+    ['', 0],
+  ])('reads %s as %d', (typed, amount) => {
+    expect(parseRand(typed)).toBe(amount);
+  });
+
+  it('refuses an amount with no number in it', () => {
+    const gifts = registerById('gifts')!;
+    const required = Object.fromEntries(
+      gifts.columns.filter((c) => c.required).map((c) => [c.key, '2026-03-01']),
+    );
+    const money = gifts.columns.find((c) => c.type === 'money')!;
+    expect(validateEntry(gifts, { ...required, [money.key]: 'lots' })).toContain(money.label);
+    expect(validateEntry(gifts, { ...required, [money.key]: 'R 500' })).not.toContain(money.label);
   });
 });

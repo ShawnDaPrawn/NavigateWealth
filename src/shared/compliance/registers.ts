@@ -463,9 +463,27 @@ export function entryYear(definition: RegisterDefinition, entry: RegisterEntry):
   return Number.isFinite(year) && year > 1900 ? year : new Date(entry.createdAt).getUTCFullYear();
 }
 
+/**
+ * A rand amount as a number. South Africans write the same amount as
+ * "R 1 200,50", "1,200.50" and "1200.5": the last comma or point is the
+ * decimal mark when one or two digits follow it, otherwise it groups thousands.
+ */
 export function parseRand(value: string | undefined): number {
-  const n = Number(String(value ?? '').replace(/[^0-9.]/g, ''));
-  return Number.isFinite(n) ? n : 0;
+  const raw = String(value ?? '').replace(/[^0-9.,-]/g, '');
+  const mark = Math.max(raw.lastIndexOf(','), raw.lastIndexOf('.'));
+  const decimals = mark >= 0 ? raw.length - mark - 1 : 0;
+  const digits = (s: string) => s.replace(/[^0-9]/g, '');
+  const text =
+    mark >= 0 && decimals >= 1 && decimals <= 2
+      ? `${digits(raw.slice(0, mark))}.${digits(raw.slice(mark + 1))}`
+      : digits(raw);
+  const n = Number(text);
+  return Number.isFinite(n) ? (raw.startsWith('-') ? -n : n) : 0;
+}
+
+/** Whether a typed amount has a number in it at all. */
+export function isRandAmount(value: string | undefined): boolean {
+  return /\d/.test(String(value ?? ''));
 }
 
 /**
@@ -518,7 +536,12 @@ export function validateEntry(
   values: Record<string, string>,
 ): string[] {
   return definition.columns
-    .filter((c) => c.required && !String(values[c.key] ?? '').trim())
+    .filter((c) => {
+      const value = String(values[c.key] ?? '').trim();
+      if (c.required && !value) return true;
+      // An amount that has no number in it would be stored as nought.
+      return c.type === 'money' && value !== '' && !isRandAmount(value);
+    })
     .map((c) => c.label);
 }
 

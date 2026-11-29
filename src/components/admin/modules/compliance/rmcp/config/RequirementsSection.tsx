@@ -42,7 +42,7 @@ export function RequirementsSection({ config, edit, readOnly, kind }: FrameworkS
   return (
     <ConfigCard
       title="What each rating requires"
-      hint="A report cannot be finalised until every required item is done. These also appear as the checklist on each person’s record."
+      hint="The checklist on each person’s record for their rating. A report shows which items are still outstanding; apart from identity and screening, nothing stops a report being finalised while items are open."
       actions={
         !readOnly && (
           <DsButton size="sm" onClick={() => setAdding(true)}>

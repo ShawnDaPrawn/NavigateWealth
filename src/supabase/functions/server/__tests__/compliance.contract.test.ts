@@ -324,6 +324,11 @@ describe('a risk report', () => {
       },
     });
     expect(second.status).toBe(409);
+    const low = await call(app, `/reports/${report.id}/approve`, {
+      body: { note: 'Looks fine', band: 'low' },
+    });
+    expect(low.status).toBe(422);
+    expect(low.body.error).toMatch(/at least Medium/);
     await call(app, `/reports/${report.id}/approve`, { body: { note: 'Source of wealth seen' } });
     const pep = await call(records, '/registers/pep');
     expect(pep.body.entries).toHaveLength(1);
