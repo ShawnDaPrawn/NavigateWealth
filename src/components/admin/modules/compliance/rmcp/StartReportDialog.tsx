@@ -1,5 +1,37 @@
+/**
+ * Start a risk report: choose who it is for, then say why. A person who
+ * already has a draft continues that draft: there is never a second one.
+ */
+import { useId, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { ArrowRight, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '../../../../ui/dialog';
+import { Input } from '../../../../ui/input';
+import { cn } from '../../../../ui/utils';
+import { DsButton, DsPill, DsSegmented, Notice } from '../../../layout/page';
+import type { RiskReport, SubjectKind } from '../../../../../shared/compliance';
+import { complianceApi, errorText, type NewReport } from '../api';
+import { useComplianceMutation, useReports, useRmcp } from '../hooks';
 import type { CompliancePages } from '../pages';
-import type { Person } from '../subjects';
+import { BandPill, Field, LoadingRows } from '../parts';
+import { usePeople, type Person } from '../subjects';
+import {
+  OTHER_REASON,
+  carriedAnswers,
+  draftFor,
+  identityFromProfile,
+  isReviewReason,
+  lastFinalised,
+  profileAnswers,
+  reasonsFor,
+} from './reportHelpers';
 
 export interface StartReportDialogProps {
   open: boolean;
@@ -9,7 +41,352 @@ export interface StartReportDialogProps {
   preset?: Person;
 }
 
-/** Placeholder until the screen is built. */
-export function StartReportDialog(_props: StartReportDialogProps) {
-  return null;
+const KINDS: ReadonlyArray<{ value: SubjectKind; label: string }> = [
+  { value: 'individual', label: 'Client' },
+  { value: 'staff', label: 'Staff' },
+  { value: 'company', label: 'Company' },
+  { value: 'trust', label: 'Trust' },
+];
+
+/** How many people the picker lists before asking for a search. */
+const PICK_LIMIT = 40;
+
+const maskId = (idNumber: string) => (idNumber ? idNumber.slice(0, 6) + ' ••••' : '');
+
+export function StartReportDialog({ open, onOpenChange, pages, preset }: StartReportDialogProps) {
+  const rmcp = useRmcp();
+  const reports = useReports();
+  const { people, isLoading: peopleLoading } = usePeople();
+  const create = useComplianceMutation((input: NewReport) => complianceApi.createReport(input));
+
+  const [kind, setKind] = useState<SubjectKind>(preset?.kind ?? 'individual');
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState<Person | null>(preset ?? null);
+  const [stage, setStage] = useState<'who' | 'why'>(preset ? 'why' : 'who');
+  const [reason, setReason] = useState('');
+  const [other, setOther] = useState('');
+  const [carry, setCarry] = useState(true);
+  const formId = useId();
+
+  const live = rmcp.data?.live ?? null;
+  const all = useMemo(() => reports.data ?? [], [reports.data]);
+  const supported = kind === 'individual' || kind === 'staff';
+  const framework = picked && live ? live.frameworks[picked.kind] : null;
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return people.filter(
+      (p) =>
+        p.kind === kind &&
+        (!q || (p.name + ' ' + p.idNumber + ' ' + p.email).toLowerCase().includes(q)),
+    );
+  }, [people, kind, query]);
+
+  const draft = picked ? draftFor(all, picked.id) : null;
+  const last = picked ? lastFinalised(all, picked.id) : null;
+  const reasons = picked ? reasonsFor(picked.kind, Boolean(last)) : [];
+  const chosenReason = reason || reasons[0] || '';
+  const canCarry = Boolean(
+    last && live?.automation.copyLastAnswers && isReviewReason(chosenReason),
+  );
+  const fromProfile = picked && framework ? profileAnswers(framework, picked) : null;
+  const reasonText = chosenReason === OTHER_REASON ? other.trim() : chosenReason;
+
+  const close = () => onOpenChange(false);
+  const openDraft = (report: RiskReport) => {
+    close();
+    pages.openReport(report.id);
+  };
+
+  const start = () => {
+    if (!picked || !framework || !reasonText) return;
+    const carried = canCarry && carry && last ? carriedAnswers(framework, last) : null;
+    const answers = carried ?? fromProfile?.answers ?? {};
+    create.mutate(
+      {
+        subjectId: picked.id,
+        subjectKind: picked.kind,
+        subjectName: picked.name,
+        reason: reasonText,
+        answers,
+        prefilled: carried ? Object.keys(carried) : (fromProfile?.prefilled ?? []),
+        identity: identityFromProfile(picked),
+      },
+      {
+        onSuccess: (report) => {
+          toast.success(`Report ${report.number} started for ${report.subjectName}`);
+          openDraft(report);
+        },
+        onError: (e) => toast.error(errorText(e)),
+      },
+    );
+  };
+
+  const frameworkOff = Boolean(framework && framework.status !== 'live');
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogTitle>Start a risk report</DialogTitle>
+        <DialogDescription className="-mt-2">
+          {stage === 'who'
+            ? 'Choose who the report is for. Clients and staff each have their own questions and scoring.'
+            : 'Say why the report is being done. The reason is kept with the report.'}
+        </DialogDescription>
+
+        {rmcp.isLoading || reports.isLoading ? (
+          <LoadingRows rows={4} label="Loading" />
+        ) : !live ? (
+          <Notice
+            kind="attention"
+            title="The RMCP has not been approved yet."
+            action={
+              <button
+                type="button"
+                className="text-sm font-semibold underline"
+                onClick={() => {
+                  close();
+                  pages.openRmcp('config');
+                }}
+              >
+                Open the configuration
+              </button>
+            }
+          >
+            A report is scored with the approved version, so reports can start once the key
+            individual approves the first one.
+          </Notice>
+        ) : stage === 'who' ? (
+          <div className="grid gap-4">
+            <DsSegmented
+              label="Type of person"
+              value={kind}
+              options={KINDS}
+              onChange={(next) => {
+                setKind(next);
+                setPicked(null);
+              }}
+              className="max-w-full overflow-x-auto"
+            />
+
+            {!supported ? (
+              <Notice
+                title={`Reports for ${kind === 'company' ? 'companies' : 'trusts'} are coming later.`}
+              >
+                {kind === 'company' ? 'Companies' : 'Trusts'} are not client records yet, and their
+                reports must also cover the people who own or control them. For now, start a report
+                for each of those people as a client.
+              </Notice>
+            ) : (
+              <>
+                <Field label={kind === 'staff' ? 'Staff member' : 'Client'} htmlFor={formId + '-q'}>
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-nw-text-3"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id={formId + '-q'}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search by name or ID number"
+                      className="pl-9"
+                    />
+                  </div>
+                </Field>
+
+                {peopleLoading ? (
+                  <LoadingRows rows={3} label="Loading people" />
+                ) : matches.length === 0 ? (
+                  <p className="rounded-md border border-nw-line px-4 py-6 text-center text-sm text-nw-text-3">
+                    {query.trim()
+                      ? 'No one matches that search.'
+                      : kind === 'staff'
+                        ? 'There are no staff members yet.'
+                        : 'There are no clients yet.'}
+                  </p>
+                ) : (
+                  <ul
+                    aria-label={kind === 'staff' ? 'Staff members' : 'Clients'}
+                    className="max-h-72 divide-y divide-nw-line-soft overflow-y-auto rounded-md border border-nw-line"
+                  >
+                    {matches.slice(0, PICK_LIMIT).map((p) => {
+                      const rated = lastFinalised(all, p.id);
+                      const inProgress = draftFor(all, p.id);
+                      const on = picked?.id === p.id;
+                      return (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setPicked(p)}
+                            className={cn(
+                              'flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left text-sm',
+                              on ? 'bg-nw-violet-50' : 'hover:bg-nw-paper',
+                            )}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold text-nw-ink">
+                                {p.name}
+                              </span>
+                              <span className="block truncate text-[13px] text-nw-text-3">
+                                {p.kind === 'staff'
+                                  ? p.roleLabel
+                                  : maskId(p.idNumber) || p.email || 'No ID number on the profile'}
+                              </span>
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1">
+                              {rated ? <BandPill band={rated.band} /> : <DsPill>No report</DsPill>}
+                              {inProgress && <DsPill tone="info">Draft in progress</DsPill>}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {matches.length > PICK_LIMIT && (
+                  <p className="text-[13px] text-nw-text-3">
+                    Showing the first {PICK_LIMIT} of {matches.length}. Search to narrow the list.
+                  </p>
+                )}
+              </>
+            )}
+
+            <p className="text-[13px] text-nw-text-3">
+              Someone who is not on the system yet cannot be reported on: the report needs a profile
+              to live on. Add the person as a client or staff member first.{' '}
+              <Link
+                to="/admin?module=clients"
+                className="font-semibold text-nw-violet underline underline-offset-2"
+              >
+                Open Client Management
+              </Link>
+            </p>
+          </div>
+        ) : picked ? (
+          <div className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-nw-line px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-nw-ink">{picked.name}</p>
+                <p className="truncate text-[13px] text-nw-text-3">{picked.roleLabel}</p>
+              </div>
+              {last ? <BandPill band={last.band} /> : <DsPill>No report</DsPill>}
+            </div>
+
+            {draft ? (
+              <Notice kind="attention" title={`Draft ${draft.number} is already in progress.`}>
+                Continue it rather than starting another. A person has one draft at a time.
+              </Notice>
+            ) : frameworkOff ? (
+              <Notice kind="attention" title="Reports for this type are not switched on yet.">
+                Its framework is still a draft in the RMCP configuration.
+              </Notice>
+            ) : (
+              <>
+                <fieldset className="grid gap-2">
+                  <legend className="mb-1 text-sm font-medium text-nw-ink">
+                    Why is this report being done?
+                  </legend>
+                  {reasons.map((r) => (
+                    <label
+                      key={r}
+                      className={cn(
+                        'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm',
+                        chosenReason === r
+                          ? 'border-nw-violet bg-nw-violet-50 text-nw-ink'
+                          : 'border-nw-line text-nw-text-2 hover:bg-nw-paper',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={formId + '-reason'}
+                        className="accent-nw-violet"
+                        checked={chosenReason === r}
+                        onChange={() => setReason(r)}
+                      />
+                      {r}
+                    </label>
+                  ))}
+                </fieldset>
+
+                {chosenReason === OTHER_REASON && (
+                  <Field label="Reason" htmlFor={formId + '-other'}>
+                    <Input
+                      id={formId + '-other'}
+                      value={other}
+                      maxLength={200}
+                      onChange={(e) => setOther(e.target.value)}
+                      placeholder="Say why in a few words"
+                    />
+                  </Field>
+                )}
+
+                {canCarry && last && (
+                  <label className="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm text-nw-text-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 accent-nw-violet"
+                      checked={carry}
+                      onChange={(e) => setCarry(e.target.checked)}
+                    />
+                    <span>
+                      <span className="block font-medium text-nw-ink">
+                        Carry over the answers from {last.number}
+                      </span>
+                      <span className="block text-[13px] text-nw-text-3">
+                        Each answer is marked so you can confirm or change it. Identity, screening
+                        and adverse media are always done again.
+                      </span>
+                    </span>
+                  </label>
+                )}
+
+                <p className="text-[13px] text-nw-text-3">
+                  The ID or passport number and the address are copied from the profile.
+                  {fromProfile && fromProfile.prefilled.length > 0 && !(canCarry && carry)
+                    ? ` ${fromProfile.prefilled.length === 1 ? 'One answer is' : fromProfile.prefilled.length + ' answers are'} filled in from the profile for you to confirm.`
+                    : ''}
+                </p>
+              </>
+            )}
+          </div>
+        ) : null}
+
+        <DialogFooter className="gap-2">
+          {stage === 'why' && !preset && live && (
+            <DsButton onClick={() => setStage('who')} disabled={create.isPending}>
+              Back
+            </DsButton>
+          )}
+          <DsButton onClick={close} disabled={create.isPending}>
+            Cancel
+          </DsButton>
+          {live && picked && draft ? (
+            <DsButton variant="primary" onClick={() => openDraft(draft)}>
+              Continue the draft
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </DsButton>
+          ) : live && stage === 'who' ? (
+            <DsButton
+              variant="primary"
+              disabled={!picked || !supported}
+              onClick={() => setStage('why')}
+            >
+              Continue
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </DsButton>
+          ) : live ? (
+            <DsButton
+              variant="primary"
+              disabled={!picked || !reasonText || frameworkOff || create.isPending}
+              onClick={start}
+            >
+              {create.isPending ? 'Starting…' : 'Start report'}
+            </DsButton>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
