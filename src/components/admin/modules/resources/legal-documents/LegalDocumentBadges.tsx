@@ -28,13 +28,3 @@ export function MigrationBadge({ state }: { state: 'legacy-only' | 'draft-ready'
     state === 'migrated' ? 'Migrated' : state === 'draft-ready' ? 'Draft ready' : 'Legacy only';
   return <span className={`ds-pill ${tone}`}>{label}</span>;
 }
-
-/** RE-Legal list: one pill for how the document is served and how far its migration is. */
-export function ModePill({ renderMode, draftReady }: { renderMode: string; draftReady: boolean }) {
-  if (renderMode === 'versioned_document') return <span className="ds-pill brand">Versioned</span>;
-  return draftReady ? (
-    <span className="ds-pill warn">Legacy · draft ready</span>
-  ) : (
-    <span className="ds-pill">Legacy only</span>
-  );
-}

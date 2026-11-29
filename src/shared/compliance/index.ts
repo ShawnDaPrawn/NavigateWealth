@@ -6,3 +6,9 @@
  * `clientCompliance.ts` for what moves and how.
  */
 export * from './clientCompliance';
+export * from './rmcp';
+export * from './rmcpDefaults';
+export * from './screening';
+export * from './riskReport';
+export * from './registers';
+export * from './stored';

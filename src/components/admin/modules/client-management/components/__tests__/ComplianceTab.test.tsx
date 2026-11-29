@@ -139,4 +139,12 @@ describe('ComplianceTab', () => {
     renderCompliance();
     expect(await screen.findByText("Couldn't load compliance", {}, { timeout: 5000 })).toBeTruthy();
   });
+
+  it('links to the client’s risk rating and reports in Compliance', async () => {
+    renderCompliance();
+    const link = await screen.findByRole('link', { name: /Risk rating and reports/ });
+    expect(link.getAttribute('href')).toBe(
+      '/admin?module=compliance&tab=rmcp&rview=people&subject=individual:client-1',
+    );
+  });
 });

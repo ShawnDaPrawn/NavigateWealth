@@ -6,6 +6,8 @@ import { LETTER_CSS } from '../templates/LetterheadPdfLayout';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
 import { resolveSignatories } from '../templates/LetterheadPdfLayout';
 import { resolveRecipients } from '../templates/LetterheadPdfLayout';
+import { DocumentLogo } from '../templates/DocumentLogo';
+import { FORM_DOC_CSS, FORM_PAGE_MM } from '../templates/formDocument';
 import { getBlockDefinition } from './registry';
 import { Trash2, ChevronUp, ChevronDown, Copy, GripVertical } from 'lucide-react';
 
@@ -374,6 +376,7 @@ export const FormCanvas = ({
   letterMeta,
 }: FormCanvasProps) => {
   // -- DRAG STATE --
+  const isLetterCanvas = category === 'Letters';
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   // Track if a toolbox drag is happening over the canvas
@@ -527,7 +530,9 @@ export const FormCanvas = ({
     >
       {/* Inject PDF styles for canvas WYSIWYG matching */}
       <style
-        dangerouslySetInnerHTML={{ __html: category === 'Letters' ? LETTER_CSS : BASE_PDF_CSS }}
+        dangerouslySetInnerHTML={{
+          __html: isLetterCanvas ? LETTER_CSS : BASE_PDF_CSS + FORM_DOC_CSS,
+        }}
       />
 
       {/* Keyboard shortcuts hint */}
@@ -567,14 +572,22 @@ export const FormCanvas = ({
         <div className="contents" key={page.id}>
           {/* A4 Page Container — 210mm x 297mm */}
           <div
-            className="bg-white shadow-lg relative transition-all duration-200 pdf-preview-container"
+            className={cn(
+              'bg-white shadow-lg relative transition-all duration-200 pdf-preview-container',
+              !isLetterCanvas && 'nw-form-page',
+            )}
             style={{
               width: '210mm',
               minHeight: '297mm',
-              paddingLeft: '10mm',
-              paddingRight: '10mm',
-              paddingBottom: '23mm',
-              paddingTop: pageIndex === 0 ? '5mm' : '12.5mm',
+              // A form's pages use the same margins as its printed pages.
+              paddingLeft: isLetterCanvas ? '10mm' : `${FORM_PAGE_MM.side}mm`,
+              paddingRight: isLetterCanvas ? '10mm' : `${FORM_PAGE_MM.side}mm`,
+              paddingBottom: isLetterCanvas ? '23mm' : `${FORM_PAGE_MM.contentBottom}mm`,
+              paddingTop: isLetterCanvas
+                ? pageIndex === 0
+                  ? '5mm'
+                  : '12.5mm'
+                : `${FORM_PAGE_MM.top}mm`,
               fontFamily: '"Inter", "Segoe UI", Arial, sans-serif',
               fontSize: category === 'Letters' ? '10px' : '9.5px',
               color: '#111827',
@@ -608,7 +621,7 @@ export const FormCanvas = ({
                 <div className="letterhead-block">
                   <div className="letterhead-brand">
                     <div className="letterhead-logo">
-                      Navigate <span className="lh-accent">Wealth</span>
+                      <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
                     </div>
                     <div className="letterhead-tagline">
                       Independent Financial Advisory Services
@@ -723,11 +736,19 @@ export const FormCanvas = ({
             {pageIndex > 0 && category === 'Letters' && (
               <div className="letter-continuation-header">
                 <span className="cont-brand">
-                  Navigate <span className="cont-accent">Wealth</span>
+                  <DocumentLogo heightMm={FORM_PAGE_MM.runningLogo} />
                 </span>
                 <span>
                   {docTitle} &mdash; Page {pageIndex + 1}
                 </span>
+              </div>
+            )}
+
+            {/* FORM MODE — later pages carry the running head the printed form has */}
+            {pageIndex > 0 && !isLetterCanvas && (
+              <div className="nw-running-head">
+                <DocumentLogo heightMm={FORM_PAGE_MM.runningLogo} />
+                <span className="nw-running-title">{docTitle}</span>
               </div>
             )}
 
@@ -748,12 +769,9 @@ export const FormCanvas = ({
                 {/* HEADER */}
                 <div>
                   <header className="page-header-full">
-                    <div className="header-row">
+                    <div className="header-row" style={{ alignItems: 'center' }}>
                       <div className="brand-block">
-                        <div className="logo">
-                          Navigate <span className="wealth">Wealth</span>
-                        </div>
-                        <div className="brand-subline">Independent Financial Advisory Services</div>
+                        <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
                       </div>
 
                       <div className="doc-block">

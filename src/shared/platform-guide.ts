@@ -62,7 +62,12 @@ export const PLATFORM_MODULES: PlatformModule[] = [
     name: 'Product Management',
     purpose: 'The product providers and products the firm works with.',
   },
-  { id: 'resources', name: 'Resources', purpose: 'Forms, templates and tools staff use.' },
+  {
+    id: 'resources',
+    name: 'Resources',
+    purpose:
+      'Tools staff use: document tools, calculators, the data keys that fill documents, and the corporate identity (logos, colours, email signatures). Forms and legal documents are in Compliance.',
+  },
   {
     id: 'publications',
     name: 'Publications',
@@ -82,7 +87,8 @@ export const PLATFORM_MODULES: PlatformModule[] = [
   {
     id: 'compliance',
     name: 'Compliance',
-    purpose: 'Regulatory records, registers and compliance checks.',
+    purpose:
+      'How the practice shows it follows FICA, FAIS and POPIA. Five tabs: Overview (what needs attention today, recurring obligations to each regulator, adviser file reviews); RMCP (risk reports and risk ratings for clients and staff, the people they cover, the programme’s configuration, the screening lists people are checked against, and automatic reviews); Registers (every register the practice keeps, such as complaints, conflicts of interest, gifts and breaches, each downloadable as Excel); Legal (the firm’s legal documents, with drafts, published versions and history); Form builder (the firm’s branded forms and letters, pre-filled with a client’s details). A person’s risk rating and reports open at ?module=compliance&tab=rmcp&rview=people&subject=individual:<client id> (or staff:<personnel id>).',
   },
   { id: 'reporting', name: 'Reporting', purpose: 'Practice reports and figures.' },
   { id: 'issues', name: 'Issue Manager', purpose: 'Problems reported in the platform.' },

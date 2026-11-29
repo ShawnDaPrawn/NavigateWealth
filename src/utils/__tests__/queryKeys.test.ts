@@ -366,6 +366,24 @@ describe('fna / compliance / esign / notes', () => {
   it('complianceKeys + esignKeys + noteKeys', () => {
     expect(complianceKeys.overview()).toEqual(['compliance', 'overview']);
     expect(complianceKeys.records('tab')).toEqual(['compliance', 'records', 'tab']);
+    expect(complianceKeys.rmcp()).toEqual(['compliance', 'rmcp']);
+    expect(complianceKeys.rmcpVersion('1.0')).toEqual(['compliance', 'rmcp', 'version', '1.0']);
+    expect(complianceKeys.reports()).toEqual(['compliance', 'reports']);
+    expect(complianceKeys.report('r1')).toEqual(['compliance', 'reports', 'r1']);
+    expect(complianceKeys.subjects()).toEqual(['compliance', 'subjects']);
+    expect(complianceKeys.subject('s1')).toEqual(['compliance', 'subjects', 's1']);
+    expect(complianceKeys.people()).toEqual(['compliance', 'people']);
+    expect(complianceKeys.lists()).toEqual(['compliance', 'lists']);
+    expect(complianceKeys.listEntries('l1', 'q')).toEqual([
+      'compliance',
+      'lists',
+      'l1',
+      'entries',
+      'q',
+    ]);
+    expect(complianceKeys.register('gifts')).toEqual(['compliance', 'register', 'gifts']);
+    expect(complianceKeys.obligations()).toEqual(['compliance', 'obligations']);
+    expect(complianceKeys.fileReviews()).toEqual(['compliance', 'file-reviews']);
     expect(esignKeys.envelopes()).toEqual(['esign', 'envelopes']);
     expect(esignKeys.envelope('e1')).toEqual(['esign', 'envelopes', 'e1']);
     expect(esignKeys.templates()).toEqual(['esign', 'templates']);

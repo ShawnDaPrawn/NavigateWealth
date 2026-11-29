@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import type { ClientSummary, Personnel } from '../../../types';
 const perms = vi.hoisted(() => ({ isSuperAdmin: true }));
 const reassign = vi.hoisted(() => vi.fn());
@@ -93,5 +94,27 @@ describe('staff documents and client book actions', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Thabo Mahlangu' }));
     expect(screen.getByRole('button', { name: 'Reassign 1 client' })).toBeDefined();
     expect(onReassign).not.toHaveBeenCalled();
+  });
+});
+
+describe('the staff compliance tab', () => {
+  it('links to the person’s screening record and risk reports in Compliance', () => {
+    render(
+      <MemoryRouter>
+        <TabCompliance selectedPersonnel={staff} />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole('link', { name: /Risk rating and reports/ });
+    expect(link.getAttribute('href')).toBe(
+      `/admin?module=compliance&tab=rmcp&rview=people&subject=staff:${staff.id}`,
+    );
+    expect(link.textContent).toContain('FIC Directive 8');
+  });
+
+  it('still links when it is rendered outside the admin router', () => {
+    render(<TabCompliance selectedPersonnel={staff} />);
+    expect(
+      screen.getByRole('link', { name: /Risk rating and reports/ }).getAttribute('href'),
+    ).toContain('subject=staff:');
   });
 });

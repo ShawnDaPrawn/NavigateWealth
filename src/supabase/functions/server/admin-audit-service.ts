@@ -38,6 +38,7 @@ export type AuditActionCategory =
   | 'security'
   | 'permissions'
   | 'communication'
+  | 'compliance'
   | 'system';
 
 /** Severity levels for visual treatment in the UI. */
@@ -207,6 +208,7 @@ export const AdminAuditService = {
       security: 0,
       permissions: 0,
       communication: 0,
+      compliance: 0,
       system: 0,
     };
 
