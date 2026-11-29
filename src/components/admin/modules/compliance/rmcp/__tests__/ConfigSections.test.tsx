@@ -99,9 +99,9 @@ describe('configHelpers', () => {
     expect(newId('f')).not.toBe(newId('f'));
     expect(newId('q').startsWith('q-')).toBe(true);
     const fw = draftConfig().frameworks.individual;
-    expect(bandRange(fw, 'low')).toBe('0–29');
-    expect(bandRange(fw, 'medium')).toBe('30–54');
-    expect(bandRange(fw, 'high')).toBe('55–100');
+    expect(bandRange(fw, 'low')).toBe('0–14');
+    expect(bandRange(fw, 'medium')).toBe('15–34');
+    expect(bandRange(fw, 'high')).toBe('35–100');
   });
 });
 
@@ -197,7 +197,7 @@ describe('FactorsSection', () => {
   it('shows questions with answers, points, the always High mark and the source', () => {
     host(section);
     expect(screen.getByText('Is the client a politically exposed person?')).toBeTruthy();
-    expect(screen.getByText('Always High')).toBeTruthy();
+    expect(screen.getAllByText('Always High').length).toBeTruthy();
     expect(
       screen.getByText('Filled in from: Client’s declaration: politically exposed'),
     ).toBeTruthy();
@@ -348,9 +348,9 @@ describe('RatingsSection', () => {
   it('shows the scale and each band, and changes thresholds and band rules', () => {
     host(section);
     expect(
-      screen.getByRole('img', { name: 'Low from 0, Medium from 30, High from 55' }),
+      screen.getByRole('img', { name: 'Low from 0, Medium from 15, High from 35' }),
     ).toBeTruthy();
-    expect(screen.getByText('Score 30–54')).toBeTruthy();
+    expect(screen.getByText('Score 15–34')).toBeTruthy();
 
     type(screen.getByLabelText('Medium starts at a score of'), '35');
     type(screen.getByLabelText('High starts at a score of'), '60');
@@ -461,8 +461,8 @@ describe('OverridesSection', () => {
     type(within(dialog()).getByLabelText('What happens'), 'Rated High.');
     type(within(dialog()).getByLabelText('Basis'), '');
     fireEvent.click(inDialog('Save rule'));
-    await waitFor(() => expect(individual().overrides).toHaveLength(8));
-    expect(individual().overrides[7]).toMatchObject({
+    await waitFor(() => expect(individual().overrides).toHaveLength(11));
+    expect(individual().overrides[10]).toMatchObject({
       when: 'Client refuses to explain funds',
       outcome: 'Rated High.',
       basis: 'RMCP',
@@ -502,7 +502,7 @@ describe('TestSection', () => {
   it('scores answers against the settings on screen and shows what the rating requires', () => {
     renderScreen(<TestSection config={draftConfig()} kind="individual" />);
     expect(score()).toBe('0');
-    expect(screen.getByText('0 of 12 answered')).toBeTruthy();
+    expect(screen.getByText('0 of 13 answered')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Simplified due diligence' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Clear answers' })).toBeNull();
 
@@ -511,7 +511,7 @@ describe('TestSection', () => {
       target: { value: '3' },
     });
     expect(score()).toBe('10');
-    expect(screen.getByText('1 of 12 answered')).toBeTruthy();
+    expect(screen.getByText('1 of 13 answered')).toBeTruthy();
 
     // An "always High" answer rates High whatever the total.
     fireEvent.change(screen.getByLabelText('Is the client a politically exposed person?'), {
@@ -524,7 +524,7 @@ describe('TestSection', () => {
     fireEvent.change(screen.getByLabelText('How was the client onboarded?'), {
       target: { value: '' },
     });
-    expect(screen.getByText('1 of 12 answered')).toBeTruthy();
+    expect(screen.getByText('1 of 13 answered')).toBeTruthy();
 
     click('Clear answers');
     expect(score()).toBe('0');
@@ -547,7 +547,7 @@ describe('TestSection', () => {
     expect(within(from).getAllByRole('option')).toHaveLength(2);
     fireEvent.change(from, { target: { value: 'r1' } });
     expect(score()).toBe('25');
-    expect(screen.getByText('2 of 12 answered')).toBeTruthy();
+    expect(screen.getByText('2 of 13 answered')).toBeTruthy();
     fireEvent.change(from, { target: { value: '' } });
     expect(score()).toBe('0');
   });
@@ -584,7 +584,7 @@ describe('ReportingSection', () => {
     type(screen.getByLabelText(/Flag a name as a possible match/), '90');
     type(screen.getByLabelText(/Warn when a list has not been replaced/), '30');
     type(screen.getByLabelText('Keep client records for (years)'), '7');
-    const dob = screen.getByRole('switch', { name: 'Use date of birth to rule out namesakes' });
+    const dob = screen.getByRole('switch', { name: 'Use date of birth to rank namesakes' });
     const before = current.settings.useDateOfBirth;
     fireEvent.click(dob);
     expect(current.settings).toMatchObject({

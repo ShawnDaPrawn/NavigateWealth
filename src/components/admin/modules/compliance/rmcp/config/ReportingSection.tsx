@@ -71,7 +71,7 @@ export function ReportingSection({ config, edit, readOnly }: SectionProps) {
           hint="How staff tell the compliance officer about something suspicious."
         >
           <p className="text-sm text-nw-text">
-            Concerns go to{' '}
+            Concerns appear on the Overview of{' '}
             <b className="font-semibold text-nw-ink">{s.complianceOfficer || 'nobody yet'}</b>
             {s.deputy ? (
               <>
@@ -106,8 +106,8 @@ export function ReportingSection({ config, edit, readOnly }: SectionProps) {
           </Field>
           <SwitchRow
             id="use-dob"
-            label="Use date of birth to rule out namesakes"
-            hint="A list entry born in a different year is not raised as a match."
+            label="Use date of birth to rank namesakes"
+            hint="A list entry born in a different year is still shown, lower down, for a person to rule out."
             badge={<Automatic>Applied on every screening</Automatic>}
             checked={s.useDateOfBirth}
             disabled={readOnly}

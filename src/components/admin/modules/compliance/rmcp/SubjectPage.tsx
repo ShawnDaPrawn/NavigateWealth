@@ -304,7 +304,7 @@ function Record({
           {staff
             ? 'This person should not deal with clients until screening is complete (FIC Directive 8).'
             : latest
-              ? 'New business for this client is on hold until these are done.'
+              ? 'Do not take on new business for this client until these are done. Nothing blocks it automatically.'
               : 'The relationship cannot be approved until these are done.'}
         </Notice>
       )}

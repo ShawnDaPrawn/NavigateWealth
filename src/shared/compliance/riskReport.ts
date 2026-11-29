@@ -11,6 +11,7 @@
  */
 import {
   addMonths,
+  isRaise,
   requirementsForBand,
   scoreAnswers,
   type RiskBand,
@@ -157,6 +158,11 @@ export interface RiskReport {
   approvalNote: string;
   /** YYYY-MM-DD */
   nextReviewOn: string;
+  /**
+   * Set when finalised: the person is politically exposed, by their own answer
+   * or a confirmed list match. Empty or absent means not exposed.
+   */
+  pepCategory?: string;
   history: ReportEvent[];
 }
 
@@ -196,10 +202,36 @@ export function sanctionsConfirmed(report: Pick<RiskReport, 'screening'>): boole
   );
 }
 
-export function pepConfirmed(report: Pick<RiskReport, 'screening'>): boolean {
+/**
+ * Politically exposed: a confirmed match on a list, or, once the report is
+ * finalised, the answer the adviser gave to the politically exposed question.
+ */
+export function pepConfirmed(report: Pick<RiskReport, 'screening' | 'pepCategory'>): boolean {
   return Boolean(
+    report.pepCategory ||
     report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed'),
   );
+}
+
+/** Whether screening compared the person with a list of politically exposed people. */
+export function pepListChecked(report: Pick<RiskReport, 'screening'>): boolean {
+  return Boolean(report.screening?.lists.some((l) => l.type === 'pep' && l.entries > 0));
+}
+
+/**
+ * What kind of politically exposed person this is, or '' when they are not.
+ * The adviser's answer to the question counts as much as a list match: no
+ * official list of politically exposed people exists.
+ */
+export function pepCategoryOf(
+  report: Pick<RiskReport, 'answers' | 'screening'>,
+  framework: RmcpFramework,
+): string {
+  const declared = scoreAnswers(framework, report.answers).declaredPep;
+  if (declared) return declared;
+  return report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed')
+    ? 'Confirmed match on a list of politically exposed people'
+    : '';
 }
 
 export function identityVerified(identity: IdentityCheck): boolean {
@@ -214,10 +246,13 @@ export function currentRating(
   const result = scoreAnswers(framework, report.answers);
   const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
   const calculated: RiskBand = relevantMedia ? 'high' : result.band;
+  // A rating chosen by hand can raise the calculated one, never lower it:
+  // lowering is the approver's decision, taken when they approve.
+  const manual = report.manualBand && isRaise(calculated, report.manualBand);
   return {
     score: result.total,
     scoreBand: result.scoreBand,
-    band: report.manualBand || calculated,
+    band: manual ? (report.manualBand as RiskBand) : calculated,
   };
 }
 
@@ -366,7 +401,6 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
     recordedAt: at,
   });
   const lists = report.screening?.lists ?? [];
-  const has = (type: ListType) => lists.some((l) => l.type === type);
   switch (id) {
     case 'id':
       return identityVerified(report.identity)
@@ -379,9 +413,11 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
           )
         : null;
     case 'pep':
-      return has('pep')
-        ? done(pepConfirmed(report) ? 'Politically exposed, confirmed' : 'No match')
-        : null;
+      if (pepConfirmed(report))
+        return done(`Politically exposed: ${report.pepCategory || 'confirmed match'}`);
+      return pepListChecked(report)
+        ? done('Asked in the risk questions; no match on the uploaded lists')
+        : done('Asked in the risk questions; no list of politically exposed people was uploaded');
     case 'media':
       return report.adverseMedia.status === 'done'
         ? done(

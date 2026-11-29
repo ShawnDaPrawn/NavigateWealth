@@ -9,7 +9,8 @@ import { complianceApi } from '../../api';
 import { useComplianceMutation } from '../../hooks';
 import type { Person } from '../../subjects';
 
-export const SCREEN_BATCH = 200;
+/** Small enough that one batch against a long list stays inside the server's time limit. */
+export const SCREEN_BATCH = 50;
 
 export interface RescreenProgress {
   done: number;

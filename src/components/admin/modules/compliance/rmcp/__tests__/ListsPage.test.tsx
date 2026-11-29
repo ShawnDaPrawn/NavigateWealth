@@ -374,7 +374,7 @@ describe('ListsPage: uploading and screening', () => {
     );
   });
 
-  it('screens everyone in batches of up to 200 and sums the result', async () => {
+  it('screens everyone in batches of up to 50 and sums the result', async () => {
     people = makePeople(450);
     api.uploadList.mockResolvedValue({ ...uploaded, skipped: 0 });
     api.screenBatch.mockImplementation(async (_listId, subjects) => ({
@@ -392,11 +392,9 @@ describe('ListsPage: uploading and screening', () => {
     expect(
       await screen.findByText('450 people screened against UN Security Council list.'),
     ).toBeTruthy();
-    expect(screen.getByText(/3 possible matches raised/)).toBeTruthy();
+    expect(screen.getByText(/9 possible matches raised/)).toBeTruthy();
     expect(api.screenBatch.mock.calls.map(([id, s]) => [id, s.length])).toEqual([
-      ['un', 200],
-      ['un', 200],
-      ['un', 50],
+      ...Array.from({ length: 9 }, () => ['un', 50]),
     ]);
     // Clients carry what helps rule out namesakes; staff have neither.
     expect(api.screenBatch.mock.calls[0][1][0]).toEqual({
@@ -405,7 +403,7 @@ describe('ListsPage: uploading and screening', () => {
       dob: '1980-01-01',
       idNumber: '8001015009087',
     });
-    expect(api.screenBatch.mock.calls[2][1].at(-1)).toEqual({ id: 's1', name: 'Sam Staff' });
+    expect(api.screenBatch.mock.calls.at(-1)![1].at(-1)).toEqual({ id: 's1', name: 'Sam Staff' });
   });
 
   it('shows progress, stops after the current batch and can carry on', async () => {

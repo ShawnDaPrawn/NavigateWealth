@@ -38,6 +38,10 @@ vi.mock('../personnel-permissions-service.ts', () => ({
     isSuperAdmin: () => false,
     hasCapability: async (userId: string, module: string, capability: string) =>
       module === 'compliance' && (capabilities.get(userId) ?? []).includes(capability),
+    getPermissions: async (userId: string) =>
+      capabilities.has(userId)
+        ? { modules: { compliance: { access: true, capabilities: capabilities.get(userId) } } }
+        : null,
   },
 }));
 vi.mock('../ai-usage-limit.ts', () => ({
@@ -200,12 +204,12 @@ describe('the RMCP', () => {
     await approveRmcp();
     const { body } = await call(app, '/rmcp');
     const edited = structuredClone(body.live);
-    edited.frameworks.individual.mediumFrom = 35;
+    edited.frameworks.individual.mediumFrom = 20;
     const saved = await call(app, '/rmcp/draft', { method: 'PUT', body: edited });
     expect(saved.body.draft.version).toBe('1.1');
-    expect((await call(app, '/rmcp')).body.live.frameworks.individual.mediumFrom).toBe(30);
+    expect((await call(app, '/rmcp')).body.live.frameworks.individual.mediumFrom).toBe(15);
 
-    await call(app, '/rmcp/approve', { body: { summary: 'Medium starts at 35' } });
+    await call(app, '/rmcp/approve', { body: { summary: 'Medium starts at 20' } });
     const after = (await call(app, '/rmcp')).body;
     expect(after.live.version).toBe('1.1');
     expect(after.draft).toBeNull();
@@ -215,7 +219,7 @@ describe('the RMCP', () => {
     ]);
     expect(
       (await call(app, '/rmcp/versions/1.0')).body.config.frameworks.individual.mediumFrom,
-    ).toBe(30);
+    ).toBe(15);
   });
 
   it('refuses to approve weights that do not add up', async () => {
@@ -288,6 +292,67 @@ describe('a risk report', () => {
     expect(refused.body.error).toMatch(/No sanctions list with entries was checked/);
     const profile = kvStore.get('user_profile:client-1:personal_info') as any;
     expect(profile.complianceReview).toBeUndefined();
+  });
+
+  it('sends a person the adviser answered as politically exposed for approval, and registers them', async () => {
+    kvStore.set('user_profile:client-1:personal_info', {});
+    await approveRmcp();
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const report = await startReport();
+    const { body } = await call(app, '/rmcp');
+    const q2 = body.live.frameworks.individual.factors[0].questions[1];
+    const domestic = q2.answers.findIndex(
+      (a: any) => a.label === 'Domestic politically exposed person',
+    );
+    await completeDraft(report.id, { ...(await lowestAnswers()), [q2.id]: domestic });
+    await call(app, `/reports/${report.id}/adverse-media`, {
+      body: { action: 'skip', reason: 'n/a' },
+    });
+    const sent = await call(app, `/reports/${report.id}/finalise`, { method: 'POST' });
+    expect(JSON.stringify(sent.body).slice(0, 300)).toMatch(/awaiting_approval/);
+    expect(sent.body.report).toMatchObject({
+      status: 'awaiting_approval',
+      band: 'medium',
+      pepCategory: 'Domestic politically exposed person',
+    });
+    const second = await call(app, '/reports', {
+      body: {
+        subjectId: 'client-1',
+        subjectKind: 'individual',
+        subjectName: 'Thandi Mokoena',
+        reason: 'New client',
+      },
+    });
+    expect(second.status).toBe(409);
+    await call(app, `/reports/${report.id}/approve`, { body: { note: 'Source of wealth seen' } });
+    const pep = await call(records, '/registers/pep');
+    expect(pep.body.entries).toHaveLength(1);
+  });
+
+  it('will not let an approver lower a rating the RMCP locks at High', async () => {
+    await approveRmcp();
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const report = await startReport();
+    const { body } = await call(app, '/rmcp');
+    const q2 = body.live.frameworks.individual.factors[0].questions[1];
+    const foreign = q2.answers.findIndex(
+      (a: any) => a.label === 'Foreign politically exposed person',
+    );
+    await completeDraft(report.id, { ...(await lowestAnswers()), [q2.id]: foreign });
+    await call(app, `/reports/${report.id}/adverse-media`, {
+      body: { action: 'manual', reason: 'Searched news sites, nothing found' },
+    });
+    const sent = await call(app, `/reports/${report.id}/finalise`, { method: 'POST' });
+    expect(sent.body.report.status).toBe('awaiting_approval');
+    const lowered = await call(app, `/reports/${report.id}/approve`, {
+      body: { note: 'Seems fine', band: 'medium' },
+    });
+    expect(lowered.status).toBe(422);
+    expect(lowered.body.error).toMatch(/cannot be lowered/);
+    const kept = await call(app, `/reports/${report.id}/approve`, {
+      body: { note: 'Evidence on file' },
+    });
+    expect(kept.body.report.band).toBe('high');
   });
 
   it('returns the open draft instead of starting a second one for the same person', async () => {
@@ -370,7 +435,7 @@ describe('a risk report', () => {
     const dd = await call(records, '/registers/due-diligence');
     expect(dd.body.entries[0].values).toMatchObject({
       rating: 'Medium',
-      pep: 'Politically exposed',
+      pep: expect.stringContaining('Politically exposed'),
     });
   });
 

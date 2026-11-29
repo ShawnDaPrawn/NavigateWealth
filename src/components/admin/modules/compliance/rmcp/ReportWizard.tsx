@@ -14,7 +14,7 @@ import {
   finaliseBlockers,
   identityVerified,
   isRaise,
-  pepConfirmed,
+  pepCategoryOf,
   scoreAnswers,
   type IdentityCheck,
   type RiskBand,
@@ -207,7 +207,7 @@ function WizardBody({
   const rating = currentRating(working, framework);
   const calculated = currentRating({ ...working, manualBand: '' }, framework).band;
   const blockers = finaliseBlockers(working, framework);
-  const needsApproval = rating.band === 'high' || pepConfirmed(working);
+  const needsApproval = rating.band === 'high' || Boolean(pepCategoryOf(working, framework));
 
   // A rating raised by hand that is no longer a raise (the answers caught up
   // with it, or passed it) falls away: a manual rating never lowers one here.
@@ -296,6 +296,7 @@ function WizardBody({
             <QuestionsStep
               {...stepProps}
               origin={origin}
+              declared={person?.declared}
               onAnswer={(questionId, index) => {
                 setAnswers((current) => ({ ...current, [questionId]: index }));
                 setConfirmedIds((ids) => (ids.includes(questionId) ? ids : [...ids, questionId]));

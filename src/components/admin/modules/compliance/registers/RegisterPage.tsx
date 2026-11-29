@@ -190,8 +190,8 @@ function RegisterBody({
           >
             Telling someone that a report was filed about them is a criminal offence (FICA section
             29), so these entries are hidden from everyone else and never appear on a client’s
-            profile. If you have seen something suspicious, raise a concern: it goes straight to the
-            compliance officer.
+            profile. If you have seen something suspicious, raise a concern: it appears on the
+            compliance officer’s Overview.
           </DsState>
         </DsCard>
       ) : (

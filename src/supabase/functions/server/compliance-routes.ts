@@ -63,6 +63,7 @@ const answerSchema = z.object({
   label: text(300),
   points: z.number().min(0).max(10),
   alwaysHigh: z.boolean().optional(),
+  atLeastMedium: z.boolean().optional(),
 });
 const factorSchema = z.object({
   id: text(60).min(1),

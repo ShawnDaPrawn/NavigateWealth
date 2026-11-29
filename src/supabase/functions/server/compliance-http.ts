@@ -32,7 +32,17 @@ export async function hasCapability(c: Context, capability: Capability): Promise
   const user = c.get('user') as { email?: string } | undefined;
   if (user?.email && PermissionsService.isSuperAdmin(user.email)) return true;
   const userId = (c.get('userId') as string) || '';
-  return Boolean(userId) && PermissionsService.hasCapability(userId, 'compliance', capability);
+  if (!userId) return false;
+  if (capability !== 'approve') {
+    return PermissionsService.hasCapability(userId, 'compliance', capability);
+  }
+  // Elsewhere "no capabilities ticked" means all of them, for accounts that
+  // predate capabilities. Approval is the exception: it signs off ratings and
+  // the RMCP and opens the Reports to the FIC register, so it must have been
+  // given on purpose.
+  const permissions = await PermissionsService.getPermissions(userId);
+  const module = permissions?.modules?.compliance;
+  return Boolean(module?.access && module.capabilities?.includes('approve'));
 }
 
 /**

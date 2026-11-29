@@ -35,7 +35,7 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     observation: '',
     inherent: 'low',
     controls:
-      'Risk report before onboarding; screening against the uploaded lists at every report and after every list update',
+      'Risk report before onboarding; screening against the uploaded lists at every report; everyone re-screened by the compliance officer after each list update',
     residual: 'low',
   },
   {
@@ -43,7 +43,8 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     area: 'Products and services',
     observation: '',
     inherent: 'medium',
-    controls: 'Higher score for offshore and lump sums; source of funds evidence above R1 million',
+    controls:
+      'Higher score for offshore and lump sums; source of funds confirmed with a document from a Medium rating up',
     residual: 'low',
   },
   {
@@ -59,7 +60,8 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     area: 'Geography',
     observation: '',
     inherent: 'low',
-    controls: 'Country risk question; FATF lists reviewed three times a year',
+    controls:
+      'Country risk questions; the compliance officer checks the FATF lists after each FATF plenary',
     residual: 'low',
   },
   {
@@ -67,7 +69,7 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     area: 'Staff',
     observation: '',
     inherent: 'medium',
-    controls: 'Screening before appointment and every 12 months; access tied to role',
+    controls: 'Screening before appointment and every 12 months',
     residual: 'low',
   },
   {

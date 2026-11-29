@@ -152,7 +152,7 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
                   </dl>
                   {age.urgent && (
                     <p className="text-[13px] font-medium text-red-700">
-                      Required by law and empty. Upload it before finalising any report.
+                      Required by law and empty. No report can be finalised until it is uploaded.
                     </p>
                   )}
                 </div>
@@ -223,7 +223,7 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
             <b className="font-semibold text-nw-ink">
               {settings.useDateOfBirth === false ? 'not used' : 'used'}
             </b>{' '}
-            to rule out namesakes.
+            to rank namesakes. A close name is always shown.
           </li>
           <li>
             A list is marked out of date after{' '}

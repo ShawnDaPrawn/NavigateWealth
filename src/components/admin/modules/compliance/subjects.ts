@@ -11,7 +11,11 @@ import { useQuery } from '@tanstack/react-query';
 import { clientKeys } from '../../../../utils/queryKeys';
 import { fetchClientList, type Client } from '../client-management';
 import { usePersonnel, type Personnel } from '../personnel';
-import type { SubjectKind } from '../../../../shared/compliance';
+import {
+  COMPLIANCE_DECLARATIONS_PROFILE_KEY,
+  normalizeComplianceDeclarations,
+  type SubjectKind,
+} from '../../../../shared/compliance';
 
 export interface Person {
   id: string;
@@ -34,9 +38,56 @@ export interface Person {
   /** The adviser who looks after a client, when known. */
   adviserId: string;
   proofOfAddressOnFile: boolean;
+  /**
+   * What the client declared about themselves in the portal, one plain line
+   * each, for the adviser to check their answers against. Empty for staff and
+   * for a client who has declared nothing.
+   */
+  declared?: string[];
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+function occupationOf(info: Record<string, unknown>): string {
+  const employers = Array.isArray(info.employers) ? info.employers : [];
+  const first = (employers[0] ?? {}) as Record<string, unknown>;
+  return (
+    text(first.jobTitle) ||
+    text(first.position) ||
+    text(info.selfEmployedDescription) ||
+    text(info.selfEmployedIndustry) ||
+    text(info.occupation)
+  );
+}
+
+/** The client's own declarations, in words an adviser can check an answer against. */
+function declaredLines(info: Record<string, unknown>): string[] {
+  const raw = info[COMPLIANCE_DECLARATIONS_PROFILE_KEY];
+  if (!raw || typeof raw !== 'object') return [];
+  const d = normalizeComplianceDeclarations(raw);
+  const lines: string[] = [];
+  if (d.isPep === 'yes') {
+    lines.push(
+      `Politically exposed: yes${d.pepCategory ? `, ${d.pepCategory}` : ''}${d.pepPosition ? ` (${d.pepPosition})` : ''}`,
+    );
+  } else if (d.isPepRelated === 'yes') {
+    lines.push(
+      `Politically exposed: related to or associated with one${d.pepRelatedName ? ` (${d.pepRelatedName}${d.pepRelatedPosition ? `, ${d.pepRelatedPosition}` : ''})` : ''}`,
+    );
+  } else if (d.isPep === 'no' && d.isPepRelated === 'no') {
+    lines.push('Politically exposed: no, and not related to or associated with one');
+  }
+  const funds = [...d.sourceOfFunds, d.sourceOfFundsDetails].map(text).filter(Boolean);
+  if (funds.length) lines.push(`Source of funds: ${funds.join(', ')}`);
+  const wealth = [...d.sourceOfWealth, d.sourceOfWealthDetails].map(text).filter(Boolean);
+  if (wealth.length) lines.push(`Source of wealth: ${wealth.join(', ')}`);
+  const tax = d.taxResidencies.map((t) => text(t.country)).filter(Boolean);
+  if (tax.length) lines.push(`Tax resident in: ${tax.join(', ')}`);
+  if (d.isUsPerson === 'yes') lines.push('US person: yes');
+  if (lines.length && d.confirmedAt)
+    lines.push(`Confirmed by the client on ${d.confirmedAt.slice(0, 10)}`);
+  return lines;
+}
 
 export function clientToPerson(client: Client): Person {
   const info = (client.profile?.personalInformation ?? {}) as Record<string, unknown>;
@@ -61,17 +112,20 @@ export function clientToPerson(client: Client): Person {
       text(record.email) ||
       'Unnamed client',
     email: text(record.email),
-    idNumber: text(record.idNumber) || text(info.idNumber),
+    // The client list folds a passport number, or the words "Not provided",
+    // into its own idNumber. Read the profile, where the two are separate.
+    idNumber: text(info.idNumber),
     passportNumber: text(info.passportNumber),
     dateOfBirth: text(info.dateOfBirth).slice(0, 10),
     nationality: text(info.nationality),
     address,
     city: text(info.residentialCity),
     country: text(info.residentialCountry),
-    occupation: text(info.occupation) || text(info.jobTitle),
+    occupation: occupationOf(info),
     roleLabel: 'Client',
     adviserId: text(info.adviserId) || text(record.adviserId),
     proofOfAddressOnFile: info.proofOfResidenceUploaded === true,
+    declared: declaredLines(info),
   };
 }
 
@@ -92,6 +146,7 @@ export function staffToPerson(member: Personnel): Person {
     roleLabel: member.jobTitle || 'Staff',
     adviserId: '',
     proofOfAddressOnFile: false,
+    declared: [],
   };
 }
 

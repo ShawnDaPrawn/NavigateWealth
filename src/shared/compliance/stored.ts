@@ -47,6 +47,8 @@ export interface ScreeningAlert {
   listName: string;
   listType: ListType;
   entryName: string;
+  /** Name, reference and date of birth of the list entry: what makes it one entry. */
+  entryKey?: string;
   score: number;
   details: string;
   status: 'open' | 'cleared' | 'confirmed';
@@ -78,5 +80,7 @@ export interface ComplianceOverview {
   openAlerts: number;
   lists: Array<{ id: string; name: string; versionDate: string; entries: number; stale: boolean }>;
   registerAttention: Array<{ registerId: string; name: string; count: number }>;
-  obligations: { overdue: number; upcoming: Obligation[] };
+  /** Concerns waiting to be assessed. Always 0 for anyone but the compliance officer. */
+  concernsOpen?: number;
+  obligations: { overdue: number; undated?: number; upcoming: Obligation[] };
 }

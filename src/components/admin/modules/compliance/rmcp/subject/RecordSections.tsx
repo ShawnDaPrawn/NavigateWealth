@@ -242,7 +242,7 @@ export function DeclarationsSection({
         </p>
         <p className="text-[13px] text-nw-text-3">
           The declarations are kept in one place, on the client record, so they are not copied here.
-          A risk report pre-fills its answers from them and the adviser confirms each one.
+          A risk report shows them above the risk questions, and the adviser confirms each one.
         </p>
         {href ? (
           <div>

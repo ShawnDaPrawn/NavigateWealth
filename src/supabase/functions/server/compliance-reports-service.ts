@@ -20,7 +20,7 @@ import {
   emptySubjectRecord,
   finaliseBlockers,
   nextReviewDate,
-  pepConfirmed,
+  pepCategoryOf,
   reportNumber,
   sanctionsChecked,
   sanctionsConfirmed,
@@ -34,12 +34,20 @@ import {
 import {
   isRaise,
   type RiskBand,
+  scoreAnswers,
   type RmcpAnswers,
+  type RmcpFramework,
   type SubjectKind,
 } from '../../../shared/compliance/rmcp.ts';
 import { checkSaIdNumber, type ScreeningSubject } from '../../../shared/compliance/screening.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
-import { getMeta, requireLiveConfig, saveMeta, type Actor } from './compliance-config-service.ts';
+import {
+  getMeta,
+  getVersion,
+  requireLiveConfig,
+  saveMeta,
+  type Actor,
+} from './compliance-config-service.ts';
 import { screen } from './compliance-screening-service.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { riskReports, subjectRecords } from './repositories/compliance-repository.ts';
@@ -99,6 +107,20 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
     (r) => r.subjectId === input.subjectId && r.status === 'draft',
   );
   if (open) return open;
+  const waiting = (await listReports()).find(
+    (r) =>
+      r.subjectId === input.subjectId &&
+      (r.status === 'awaiting_approval' || r.status === 'stopped'),
+  );
+  if (waiting) {
+    throw new APIError(
+      waiting.status === 'stopped'
+        ? `Report ${waiting.number} for this person was stopped on a sanctions match. It must be dealt with before another report starts.`
+        : `Report ${waiting.number} for this person is waiting for approval. Approve it or send it back first.`,
+      409,
+      'REPORT_IN_PROGRESS',
+    );
+  }
 
   const meta = await getMeta();
   const year = String(new Date().getUTCFullYear());
@@ -287,6 +309,7 @@ export async function reopenStopped(id: string, hitId: string, actor: Actor): Pr
     status: 'draft',
   };
   await riskReports.put(id, next);
+  await clearSanctionsMatch(next);
   return next;
 }
 
@@ -333,7 +356,8 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
   if (blockers.length) throw new APIError(blockers[0], 422, 'REPORT_INCOMPLETE');
 
   const rating = currentRating(report, framework);
-  const needsApproval = rating.band === 'high' || pepConfirmed(report);
+  const pepCategory = pepCategoryOf(report, framework);
+  const needsApproval = rating.band === 'high' || Boolean(pepCategory);
   const at = now();
   const next: RiskReport = {
     ...touch(report, actor, needsApproval ? 'Sent for approval' : 'Finalised'),
@@ -343,6 +367,7 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
     score: rating.score,
     scoreBand: rating.scoreBand,
     band: rating.band,
+    pepCategory,
     finalisedAt: at,
     finalisedBy: actor.name,
     nextReviewOn: nextReviewDate(framework, rating.band, at),
@@ -365,6 +390,19 @@ export async function approve(
   const config = await requireLiveConfig();
   const framework = config.frameworks[report.subjectKind];
   const band = input.band ?? report.band ?? 'high';
+  // An answer the RMCP rates High whatever the score, or adverse media a person
+  // marked relevant, cannot be approved away to a lower rating.
+  const locked =
+    scoreAnswers(framework, report.answers).alwaysHigh.length > 0 ||
+    report.adverseMedia.findings.some((f) => f.decision === 'relevant');
+  if (locked && band !== 'high') {
+    throw new APIError(
+      'The RMCP rates this person High whatever the score, so the rating cannot be lowered.',
+      422,
+      'RATING_LOCKED',
+    );
+  }
+  const samePerson = Boolean(report.finalisedBy) && report.finalisedBy === actor.name;
   const at = now();
   const next: RiskReport = {
     ...touch(
@@ -372,7 +410,7 @@ export async function approve(
       actor,
       band !== report.band
         ? `Approved, rating changed to ${band}: ${input.note}`
-        : `Approved: ${input.note}`,
+        : `Approved${samePerson ? ' by the same person who prepared the report' : ''}: ${input.note}`,
     ),
     status: 'finalised',
     band,
@@ -398,6 +436,7 @@ export async function sendBack(id: string, note: string, actor: Actor): Promise<
     score: null,
     scoreBand: null,
     band: null,
+    pepCategory: '',
     finalisedAt: '',
     finalisedBy: '',
     nextReviewOn: '',
@@ -443,7 +482,33 @@ async function writeToProfile(report: RiskReport): Promise<void> {
   await clientProfiles.put(key, { ...profile, [COMPLIANCE_REVIEW_PROFILE_KEY]: review });
 }
 
-async function markSanctionsMatch(report: RiskReport): Promise<void> {
+/** A stop that was reopened: take the "confirmed match" this report put on the profile back off. */
+async function clearSanctionsMatch(report: RiskReport): Promise<void> {
+  if (report.subjectKind !== 'individual') return;
+  const key = clientProfileId(report.subjectId);
+  const profile = await clientProfiles.get(key);
+  if (!profile) return;
+  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
+  if (current.sanctionsResult !== 'confirmed-match' || current.sanctionsReference !== report.number)
+    return;
+  await clientProfiles.put(key, {
+    ...profile,
+    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
+      ...current,
+      sanctionsResult: '',
+      sanctionsScreenedAt: '',
+      sanctionsReference: '',
+    } satisfies ComplianceReview,
+  });
+}
+
+/**
+ * Put a confirmed sanctions match on a client's profile. Used when a report
+ * stops and when a match found by re-screening is confirmed.
+ */
+export async function markSanctionsMatch(
+  report: Pick<RiskReport, 'subjectKind' | 'subjectId' | 'number'>,
+): Promise<void> {
   if (report.subjectKind !== 'individual') return;
   const key = clientProfileId(report.subjectId);
   const profile = await clientProfiles.get(key);
@@ -478,12 +543,19 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
   const latest = new Map<string, RiskReport>();
   for (const r of reports) {
     if (r.status !== 'finalised') continue;
-    if (!latest.has(r.subjectId)) latest.set(r.subjectId, r);
+    const seen = latest.get(r.subjectId);
+    if (!seen || (r.finalisedAt || '') > (seen.finalisedAt || '')) latest.set(r.subjectId, r);
   }
+  // A relationship that was declined or ended is not reviewed again.
+  const ended = new Set((await listSubjects()).filter((s) => s.endedAt).map((s) => s.subjectId));
   const drafting = new Set(reports.filter((r) => r.status !== 'finalised').map((r) => r.subjectId));
   const created: RiskReport[] = [];
   for (const last of latest.values()) {
     if (!last.nextReviewOn || last.nextReviewOn > horizon || drafting.has(last.subjectId)) continue;
+    if (ended.has(last.subjectId)) continue;
+    const carried = config.automation.copyLastAnswers
+      ? await answersStillValid(last, config.frameworks[last.subjectKind])
+      : {};
     if (config.frameworks[last.subjectKind].status !== 'live') continue;
     created.push(
       await createReport(
@@ -492,8 +564,8 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
           subjectKind: last.subjectKind,
           subjectName: last.subjectName,
           reason: `Review due ${last.nextReviewOn}`,
-          answers: config.automation.copyLastAnswers ? last.answers : {},
-          prefilled: config.automation.copyLastAnswers ? Object.keys(last.answers) : [],
+          answers: carried,
+          prefilled: Object.keys(carried),
           identity: {
             idType: last.identity.idType,
             idNumber: last.identity.idNumber,
@@ -505,6 +577,30 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
     );
   }
   return created;
+}
+
+/**
+ * The answers of an earlier report that still mean the same thing. An answer
+ * is stored as its position in the question, so it is only carried into a new
+ * report when the question's answers read the same, in the same order, as
+ * they did in the RMCP version the earlier report was scored under.
+ */
+export async function answersStillValid(
+  last: RiskReport,
+  current: RmcpFramework,
+): Promise<RmcpAnswers> {
+  const then = (await getVersion(last.rmcpVersion))?.frameworks[last.subjectKind];
+  if (!then) return {};
+  const labels = (fw: RmcpFramework) =>
+    new Map(
+      fw.factors.flatMap((f) =>
+        f.questions.map((q) => [q.id, q.answers.map((a) => a.label).join('\u0000')] as const),
+      ),
+    );
+  const [before, now] = [labels(then), labels(current)];
+  return Object.fromEntries(
+    Object.entries(last.answers).filter(([id]) => now.has(id) && now.get(id) === before.get(id)),
+  );
 }
 
 // ============================================================================

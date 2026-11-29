@@ -15,10 +15,13 @@ export function QuestionsStep({
   readOnly,
   origin,
   onAnswer,
+  declared,
 }: StepProps & {
   /** Where the pre-filled answers of this draft came from. */
   origin: PrefillOrigin;
   onAnswer: (questionId: string, index: number) => void;
+  /** What the client declared about themselves, to check the answers against. */
+  declared?: string[];
 }) {
   const score = scoreAnswers(framework, report.answers);
   const prefilled = new Set(report.prefilled);
@@ -31,6 +34,23 @@ export function QuestionsStep({
         </span>{' '}
         Choose the answer that fits best. Each answer carries the points your RMCP gives it.
       </p>
+
+      {declared && declared.length > 0 && (
+        <DsCard aria-label="What the client declared">
+          <div className="grid gap-1.5 px-5 py-4 text-sm">
+            <h2 className="text-[15px] font-semibold text-nw-ink">What the client declared</h2>
+            <p className="text-[13px] text-nw-text-3">
+              From the client’s own profile. Check your answers against it, and ask the client about
+              anything that differs from what you know.
+            </p>
+            <ul className="mt-1 grid gap-1 text-nw-text">
+              {declared.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        </DsCard>
+      )}
 
       {framework.factors.map((factor) => {
         const factorScore = score.factors.find((f) => f.id === factor.id);
@@ -127,6 +147,11 @@ function Question({
                 {answer.alwaysHigh && (
                   <DsPill tone="bad" className="ml-2">
                     Always High
+                  </DsPill>
+                )}
+                {answer.atLeastMedium && !answer.alwaysHigh && (
+                  <DsPill tone="warn" className="ml-2">
+                    At least Medium
                   </DsPill>
                 )}
               </span>

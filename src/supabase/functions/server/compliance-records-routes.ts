@@ -20,7 +20,7 @@ import {
 import { requireAdmin } from './auth-mw.ts';
 import { getConfigState, getMeta, saveMeta } from './compliance-config-service.ts';
 import { actor, audit, can, hasCapability } from './compliance-http.ts';
-import { listReports } from './compliance-reports-service.ts';
+import { listReports, listSubjects, markSanctionsMatch } from './compliance-reports-service.ts';
 import {
   addEntry,
   addFileReview,
@@ -217,6 +217,15 @@ app.post(
   asyncHandler(async (c) => {
     const input = body(c, alertSchema);
     const alert = await decideAlert(c.req.param('id')!, input.decision, input.reason, actor(c));
+    // A confirmed sanctions match shows on the client's record at once, exactly
+    // as one confirmed inside a risk report does.
+    if (input.decision === 'confirmed' && alert.listType === 'sanctions') {
+      await markSanctionsMatch({
+        subjectKind: 'individual',
+        subjectId: alert.subjectId,
+        number: `Screening alert, ${alert.listName}`,
+      });
+    }
     audit(
       c,
       'screening_alert_decided',
@@ -459,17 +468,33 @@ app.get(
   asyncHandler(async (c) => {
     const today = new Date().toISOString().slice(0, 10);
     const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-    const [{ live, draft }, reports, lists, alerts, duties] = await Promise.all([
-      getConfigState(),
-      listReports(),
-      getLists(),
-      getAlerts(),
-      listObligations(),
-    ]);
+    const [{ live, draft }, reports, lists, alerts, duties, subjects, approver] = await Promise.all(
+      [
+        getConfigState(),
+        listReports(),
+        getLists(),
+        getAlerts(),
+        listObligations(),
+        listSubjects(),
+        hasCapability(c, 'approve'),
+      ],
+    );
+    // Concerns are counted for the compliance officer only: nobody else may
+    // learn that one exists (FICA s29).
+    const concernsOpen = approver
+      ? (await listEntries('fic-reports')).filter((e) => e.values.status === 'Being assessed')
+          .length
+      : 0;
+    const ended = new Set(subjects.filter((s) => s.endedAt).map((s) => s.subjectId));
     const settings = (live ?? draft)!.settings;
     const latest = new Map<string, (typeof reports)[number]>();
-    for (const r of reports)
-      if (r.status === 'finalised' && !latest.has(r.subjectId)) latest.set(r.subjectId, r);
+    for (const r of reports) {
+      // The rating in force is the one finalised last. An ended relationship is
+      // no longer rated or reviewed.
+      if (r.status !== 'finalised' || ended.has(r.subjectId)) continue;
+      const seen = latest.get(r.subjectId);
+      if (!seen || (r.finalisedAt || '') > (seen.finalisedAt || '')) latest.set(r.subjectId, r);
+    }
     const rated = [...latest.values()];
     const stale = lists.filter((l) => {
       if (l.editable) return false;
@@ -519,8 +544,10 @@ app.get(
         stale: stale.includes(l),
       })),
       registerAttention,
+      concernsOpen,
       obligations: {
         overdue: duties.filter((o) => o.nextDue && o.nextDue < today).length,
+        undated: duties.filter((o) => !o.nextDue).length,
         upcoming: duties
           .filter((o) => o.nextDue && o.nextDue >= today)
           .sort((a, b) => a.nextDue.localeCompare(b.nextDue))

@@ -73,6 +73,7 @@ export function QuestionDialog({
         label: a.label.trim(),
         points: a.points,
         ...(a.alwaysHigh ? { alwaysHigh: true } : {}),
+        ...(a.atLeastMedium && !a.alwaysHigh ? { atLeastMedium: true } : {}),
       })),
     };
     if (form.source) saved.source = form.source;
@@ -123,7 +124,7 @@ export function QuestionDialog({
             {form.answers.map((a, i) => (
               <div
                 key={i}
-                className="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-2 rounded-md border border-nw-line-soft p-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_auto_auto_auto] sm:border-0 sm:p-0"
+                className="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-2 rounded-md border border-nw-line-soft p-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_auto_auto_auto_auto] sm:border-0 sm:p-0"
               >
                 <Input
                   value={a.label}
@@ -147,6 +148,15 @@ export function QuestionDialog({
                     aria-label={`Answer ${i + 1} always rates High`}
                   />
                   Always High
+                </label>
+                <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-nw-text sm:min-h-0">
+                  <Checkbox
+                    checked={Boolean(a.atLeastMedium) && !a.alwaysHigh}
+                    disabled={Boolean(a.alwaysHigh)}
+                    onCheckedChange={(checked) => setAnswer(i, { atLeastMedium: checked === true })}
+                    aria-label={`Answer ${i + 1} rates at least Medium`}
+                  />
+                  At least Medium
                 </label>
                 <span className="flex items-center justify-end sm:contents">
                   <MoveButtons

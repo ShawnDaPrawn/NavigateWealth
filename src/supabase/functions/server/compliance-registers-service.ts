@@ -19,7 +19,11 @@ import {
   type RegisterDefinition,
   type RegisterEntry,
 } from '../../../shared/compliance/registers.ts';
-import { pepConfirmed, type RiskReport } from '../../../shared/compliance/riskReport.ts';
+import {
+  pepConfirmed,
+  pepListChecked,
+  type RiskReport,
+} from '../../../shared/compliance/riskReport.ts';
 import { RISK_BAND_LABELS } from '../../../shared/compliance/rmcp.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getMeta, type Actor } from './compliance-config-service.ts';
@@ -70,7 +74,11 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
           identity: r.identity.verifiedAt
             ? `${r.identity.documentSeen}, ${r.identity.verifiedAt.slice(0, 10)}`
             : '',
-          pep: pepConfirmed(r) ? 'Politically exposed' : 'No match',
+          pep: pepConfirmed(r)
+            ? `Politically exposed${r.pepCategory ? `: ${r.pepCategory}` : ''}`
+            : pepListChecked(r)
+              ? 'Not exposed; no match on the uploaded lists'
+              : 'Not exposed by the risk questions; no list uploaded',
           sanctions: sanctions(r),
           report: r.number,
           nextReview: r.nextReviewOn,
@@ -81,12 +89,15 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
     return rows
       .filter((r) => pepConfirmed(r))
       .map((r) => {
-        const hit = r.screening!.hits.find(
+        // Exposed by a confirmed list match, by the adviser's answer, or both.
+        const hit = r.screening?.hits.find(
           (h) => h.listType === 'pep' && h.decision === 'confirmed',
-        )!;
+        );
         return base(r, {
           client: r.subjectName,
-          position: hit.details || hit.entryName,
+          position:
+            [r.pepCategory, hit ? hit.details || hit.entryName : ''].filter(Boolean).join(' · ') ||
+            'Politically exposed',
           approvedBy: r.approvedBy,
           report: r.number,
           since: (r.approvedAt || r.finalisedAt).slice(0, 10),

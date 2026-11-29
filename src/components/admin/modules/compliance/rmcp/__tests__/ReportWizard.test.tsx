@@ -93,8 +93,8 @@ describe('ReportWizard', () => {
     const api = installServer(makeReport({ answers: { q3: 0 }, prefilled: ['q3'] }));
     renderScreen(<WizardHarness pages={makePages()} />);
 
-    expect(await screen.findByText('1 of 12 answered.')).toBeDefined();
-    expect(scorePanel().getByText('1 of 12 questions answered')).toBeDefined();
+    expect(await screen.findByText('1 of 13 answered.')).toBeDefined();
+    expect(scorePanel().getByText('1 of 13 questions answered')).toBeDefined();
     expect(scorePanel().getByText('Low')).toBeDefined();
     expect(screen.getByText(/Counts 20% of the score/)).toBeDefined();
     // Points are shown on every answer.
@@ -106,7 +106,7 @@ describe('ReportWizard', () => {
     ).toBeDefined();
 
     fireEvent.click(screen.getByLabelText(/Self-employed professional/));
-    expect(screen.getByText('2 of 12 answered.')).toBeDefined();
+    expect(screen.getByText('2 of 13 answered.')).toBeDefined();
     expect(screen.getByText(/questions are still to answer/)).toBeDefined();
 
     // An "always High" answer says what it does and moves the rating at once.
@@ -121,7 +121,7 @@ describe('ReportWizard', () => {
     fireEvent.click(screen.getByLabelText(/Permanent resident/));
     expect(screen.queryByText(/From the profile/)).toBeNull();
 
-    await waitFor(() => expect(sent(api).answers).toEqual({ q1: 1, q2: 4, q3: 1 }));
+    await waitFor(() => expect(sent(api).answers).toEqual({ q1: 1, q2: 5, q3: 1 }));
     expect(api.updateReport.mock.calls[0][0]).toBe('r1');
     await waitFor(() => expect(screen.getByText('Saved to the draft.')).toBeDefined());
     expect(server.report.prefilled).toEqual([]);
@@ -157,7 +157,7 @@ describe('ReportWizard', () => {
 
     // A finished step in the progress row is a button.
     fireEvent.click(screen.getByRole('button', { name: /Risk questions/ }));
-    expect(screen.getByText('0 of 12 answered.')).toBeDefined();
+    expect(screen.getByText('0 of 13 answered.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     await waitFor(() => expect(server.report.step).toBe(0));
   });

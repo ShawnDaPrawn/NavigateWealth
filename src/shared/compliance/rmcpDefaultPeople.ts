@@ -8,25 +8,30 @@ import type { RmcpFramework } from './rmcp.ts';
 export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
   kind: 'individual',
   status: 'live',
-  mediumFrom: 30,
-  highFrom: 55,
+  mediumFrom: 15,
+  highFrom: 35,
   factors: [
     factor('f1', 'Client profile', 'Who the client is and what they do.', 20, [
       question('q1', 'What is the client’s occupation or main source of income?', [
         ['Salaried employee or pensioner', 0],
         ['Self-employed professional', 2],
         ['Business owner, standard sector', 4],
-        ['Cash-intensive business (retail, taxi, hospitality)', 8],
-        ['High-risk sector (mining rights, arms, gambling, crypto, scrap metal)', 10],
+        ['Cash-intensive business (retail, taxi, hospitality)', 8, 'medium'],
+        ['High-risk sector (mining rights, arms, gambling, crypto, scrap metal)', 10, 'medium'],
       ]),
       question(
         'q2',
         'Is the client a politically exposed person?',
         [
           ['No', 0],
-          ['Family member or close associate of one', 6],
-          ['Domestic politically exposed person', 7],
-          ['Prominent influential person', 7],
+          [
+            'Family member or close associate of a domestic politically exposed or prominent influential person',
+            6,
+            'medium',
+          ],
+          ['Domestic politically exposed person', 7, 'medium'],
+          ['Prominent influential person', 7, 'medium'],
+          ['Family member or close associate of a foreign politically exposed person', 10, true],
           ['Foreign politically exposed person', 10, true],
         ],
         'declaration-pep',
@@ -58,7 +63,13 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
       question('q5', 'Do funds come from, or go to, another country?', [
         ['No', 0],
         ['Yes, a low-risk country', 3],
-        ['Yes, a higher-risk country', 9],
+        ['Yes, a higher-risk country', 9, 'medium'],
+      ]),
+      question('q13', 'Which country is the client a citizen of, and where do they live?', [
+        ['South Africa', 0],
+        ['Another low-risk country', 2],
+        ['A country under increased FATF monitoring', 7, 'medium'],
+        ['A FATF high-risk (call for action) country', 10, true],
       ]),
     ]),
     factor(
@@ -75,19 +86,19 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
             ['Sale of property or investments, documented', 2],
             ['Inheritance or gift, documented', 4],
             ['Business proceeds', 5],
-            ['Cash deposits, or cannot be explained', 10],
+            ['Cash deposits, or cannot be explained', 10, true],
           ],
           'declaration-funds',
         ),
         question('q7', 'Does the client’s wealth match what you know about them?', [
           ['Yes, consistent with occupation and age', 0],
           ['Mostly, with reasonable explanation', 4],
-          ['No, wealth is unexplained', 10],
+          ['No, wealth is unexplained', 10, true],
         ]),
         question('q8', 'Who pays the premiums or contributions?', [
           ['The client', 0],
           ['Spouse or employer', 2],
-          ['An unrelated third party', 9],
+          ['An unrelated third party', 9, true],
         ]),
       ],
     ),
@@ -129,8 +140,8 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
       question('q12', 'Has the client shown any of these warning signs?', [
         ['None', 0],
         ['Unusual urgency, or little interest in costs and returns', 5],
-        ['Reluctant to give information or documents', 7],
-        ['Asked about early withdrawal, or structured amounts under reporting limits', 10],
+        ['Reluctant to give information or documents', 7, 'medium'],
+        ['Asked about early withdrawal, or structured amounts under reporting limits', 10, true],
       ]),
     ]),
   ],
@@ -139,7 +150,7 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
       dueDiligence: 'Simplified due diligence',
       reviewMonths: 36,
       approver: 'Adviser',
-      note: 'Identity verified from the original document. Address and source of funds as declared by the client.',
+      note: 'Identity is still verified and the client is still screened in full. Address and source of funds as declared by the client.',
     },
     medium: {
       dueDiligence: 'Standard due diligence',
@@ -155,7 +166,7 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
     },
   },
   requirements: [
-    requirement('id', 'Identity verified from an original document', 'FICA s21', 'rrr', true),
+    requirement('id', 'Identity verified from an identity document', 'FICA s21', 'rrr', true),
     requirement('iddoc', 'Copy of ID or passport on file', 'FICA s22', 'orr'),
     requirement('addr', 'Proof of address, less than 3 months old', 'RMCP', 'nrr'),
     requirement('purpose', 'Purpose of the relationship recorded', 'FICA s21A', 'rrr', true),
@@ -165,12 +176,7 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
     requirement('tfs', 'Sanctions screening', 'FICA s26B, s28A', 'rrr', true),
     requirement('pep', 'Politically exposed person screening', 'FICA s21F–H', 'rrr', true),
     requirement('media', 'Adverse media check', 'RMCP', 'nor'),
-    requirement(
-      'tax',
-      'Tax residence and FATCA / CRS self-certification',
-      'Tax Administration Act',
-      'rrr',
-    ),
+    requirement('tax', 'Tax residence and FATCA / CRS self-certification', 'RMCP', 'ooo'),
     requirement('approve', 'Senior management approval', 'FICA s21F–G', 'nnr'),
     requirement('monitor', 'Closer ongoing monitoring', 'FICA s21C', 'nnr'),
   ],
@@ -186,11 +192,32 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
     {
       id: 'o2',
       when: 'Confirmed sanctions match',
-      outcome: 'Not a rating. Onboarding stops, assets are frozen and a report goes to the FIC.',
+      outcome:
+        'Not a rating. The report stops. We must not deal with the person or their property, and the compliance officer must report to the FIC.',
       basis: 'FICA s26B, s28A',
       locked: true,
     },
     { id: 'o3', when: 'FATF high-risk country', outcome: 'Rated High.', basis: 'Your rule' },
+    {
+      id: 'o8',
+      when: 'Family member or close associate of a foreign politically exposed person',
+      outcome: 'Rated High, with the same treatment as the politically exposed person.',
+      basis: 'FICA s21H',
+      locked: true,
+    },
+    {
+      id: 'o9',
+      when: 'Domestic politically exposed person, prominent influential person, or their family or close associate',
+      outcome: 'Rated at least Medium, and senior management approves the relationship.',
+      basis: 'FICA s21G–H',
+      locked: true,
+    },
+    {
+      id: 'o10',
+      when: 'Unexplained cash or wealth, an unrelated third party paying, or structuring under reporting limits',
+      outcome: 'Rated High. Consider raising a concern with the compliance officer.',
+      basis: 'Your rule',
+    },
     {
       id: 'o4',
       when: 'Confirmed adverse media about financial crime',
@@ -319,7 +346,7 @@ export const STAFF_FRAMEWORK: RmcpFramework = {
     },
   },
   requirements: [
-    requirement('id', 'Identity verified from an original document', 'Directive 8', 'rrr', true),
+    requirement('id', 'Identity verified from an identity document', 'Directive 8', 'rrr', true),
     requirement('tfs', 'Sanctions screening', 'Directive 8', 'rrr', true),
     requirement('crim', 'Criminal record check', 'Directive 8; fit and proper', 'rrr', true),
     requirement('credit', 'Credit bureau check', 'Fit and proper', 'orr'),
