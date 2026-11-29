@@ -6,7 +6,41 @@
  * file. Each piece was already a self-contained function with its own props;
  * this only changes which file it lives in.
  */
-import type { LegalDocumentDetailResponse, LegalDocumentVersionResponse } from '../types';
+import type {
+  LegalDocumentDefinitionResponse,
+  LegalDocumentDetailResponse,
+  LegalDocumentVersionResponse,
+} from '../types';
+
+/** Where a document stands, in the words the list shows. */
+export function documentStatus(
+  doc: Pick<
+    LegalDocumentDefinitionResponse,
+    'status' | 'renderMode' | 'currentDraftVersionId' | 'currentPublishedVersionId'
+  >,
+): 'Published' | 'Published · unpublished changes' | 'Not published' | 'Archived' {
+  if (doc.status === 'archived') return 'Archived';
+  if (doc.status !== 'published') return 'Not published';
+  // A versioned document with a draft beside its live version has changes waiting.
+  return doc.renderMode === 'versioned_document' &&
+    doc.currentDraftVersionId &&
+    doc.currentDraftVersionId !== doc.currentPublishedVersionId
+    ? 'Published · unpublished changes'
+    : 'Published';
+}
+
+/** "2 Jan 2026": a day, for the list. */
+export function formatDay(value: string | null | undefined): string {
+  if (!value) return 'not recorded';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return 'Not set';

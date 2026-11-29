@@ -6,10 +6,11 @@
 
 import React from 'react';
 import { FileText } from 'lucide-react';
-import { BasePdfLayout } from '../../../../shared/pdf';
 import { FormBlock } from '../builder/types';
 import { DynamicFormRendererProps } from '../types';
 import { renderBlock } from './renderBlock';
+import { BlockMeasurer, FormPdfLayout, type FormMeasurement } from '../templates/FormPdfLayout';
+import { paginateBlocks } from '../templates/formDocument';
 
 /**
  * Helper function to resolve nested object paths
@@ -44,17 +45,15 @@ export const resolveNestedKey = (obj: Record<string, unknown>, path: string): un
   return current;
 };
 
-/**
- * Render page content from blocks.
- * Only section_header blocks receive the `.section` class (which carries the 6mm
- * top margin defined in BASE_PDF_CSS). All other blocks flow naturally without
- * extra margin to match the compact sizing of the consent form reference.
- */
+/** One block as it sits on the page. Section headers carry the 6mm space above them. */
+const blockClassName = (block: FormBlock) =>
+  block.type === 'section_header' ? 'nw-form-block section' : 'nw-form-block';
+
 const renderPageContent = (blocks: FormBlock[], data: Record<string, unknown>) => {
   return (
     <div>
       {blocks.map((block) => (
-        <div key={block.id} className={block.type === 'section_header' ? 'section' : undefined}>
+        <div key={block.id} className={blockClassName(block)}>
           {renderBlock(block, data, resolveNestedKey)}
         </div>
       ))}
@@ -62,39 +61,61 @@ const renderPageContent = (blocks: FormBlock[], data: Record<string, unknown>) =
   );
 };
 
+const sameMeasurement = (a: FormMeasurement | null, b: FormMeasurement) =>
+  a !== null && JSON.stringify(a) === JSON.stringify(b);
+
 /**
  * Dynamic Form Renderer Component
- * Renders forms from JSON schema with proper pagination
+ *
+ * Renders a built form on the Navigate Wealth letterhead. Pages break at the
+ * form's "page break" blocks and, once the blocks have been measured, wherever
+ * the next block would run into the footer: a block is never cut in two, and a
+ * section heading moves on with the block it introduces.
  */
 export const DynamicFormRenderer = ({
   data = {},
   blocks = [],
   formName = 'Untitled Form',
 }: DynamicFormRendererProps) => {
-  // Split blocks into pages. Declared before the early return below so the hook
-  // always runs in the same order (rules-of-hooks); guarded internally for the
-  // empty case.
+  const [measurement, setMeasurement] = React.useState<FormMeasurement | null>(null);
+  const onMeasured = React.useCallback(
+    (next: FormMeasurement) =>
+      setMeasurement((current) => (sameMeasurement(current, next) ? current : next)),
+    [],
+  );
+
+  // Declared before the early return below so the hooks always run in the
+  // same order (rules-of-hooks); guarded internally for the empty case.
   const pages = React.useMemo(() => {
-    const pagesList: React.ReactNode[] = [];
-    if (!blocks || blocks.length === 0) return pagesList;
-    let currentBlocks: FormBlock[] = [];
+    if (!blocks || blocks.length === 0) return [] as React.ReactNode[];
+    const byId = new Map(blocks.map((block) => [block.id, block]));
+    return paginateBlocks(
+      blocks.map((block) => ({
+        id: block.id,
+        type: block.type,
+        height: measurement?.heights[block.id] ?? 0,
+      })),
+      measurement?.firstCapacity ?? 0,
+      measurement?.restCapacity ?? 0,
+    ).map((ids) =>
+      renderPageContent(
+        ids.flatMap((id) => byId.get(id) ?? []),
+        data,
+      ),
+    );
+  }, [blocks, data, measurement]);
 
-    blocks.forEach((block) => {
-      if (block.type === 'page_break') {
-        pagesList.push(renderPageContent(currentBlocks, data));
-        currentBlocks = [];
-      } else {
-        currentBlocks.push(block);
-      }
-    });
-
-    // Push final page
-    if (currentBlocks.length > 0) {
-      pagesList.push(renderPageContent(currentBlocks, data));
-    }
-
-    return pagesList;
-  }, [blocks, data]);
+  const measured = React.useMemo(
+    () =>
+      (blocks || [])
+        .filter((block) => block.type !== 'page_break')
+        .map((block) => ({
+          id: block.id,
+          className: blockClassName(block),
+          node: renderBlock(block, data, resolveNestedKey),
+        })),
+    [blocks, data],
+  );
 
   // If no blocks, show empty state
   if (!blocks || blocks.length === 0) {
@@ -110,7 +131,13 @@ export const DynamicFormRenderer = ({
     );
   }
 
-  return <BasePdfLayout docTitle={formName} pages={pages} />;
+  return (
+    <FormPdfLayout
+      docTitle={formName}
+      pages={pages}
+      measure={<BlockMeasurer items={measured} docTitle={formName} onMeasured={onMeasured} />}
+    />
+  );
 };
 
 export default DynamicFormRenderer;

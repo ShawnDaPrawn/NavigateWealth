@@ -16,6 +16,7 @@
  * in the address bar (see `pages.ts`).
  */
 import { lazy, Suspense, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent } from '../../../ui/tabs';
 import {
   NavTabsList,
@@ -51,7 +52,13 @@ export function ComplianceModule() {
   const [pageTitle, setPageTitle] = useState('');
 
   const tabLabel = TABS.find((t) => t.id === tab)?.label ?? '';
-  const pageOpen = Boolean(pages.reportId || pages.subject || pages.listId || pages.registerId);
+  const [params] = useSearchParams();
+  // A form being built or a legal document being edited is a page too: those
+  // screens keep their own address parameters from their time in Resources.
+  const builderOpen =
+    (tab === 'forms' && params.has('build')) || (tab === 'legal' && params.has('legalDoc'));
+  const recordOpen = Boolean(pages.reportId || pages.subject || pages.listId || pages.registerId);
+  const pageOpen = recordOpen || builderOpen;
   const fallbackTitle = pages.reportId
     ? 'Risk report'
     : pages.subject
@@ -63,7 +70,7 @@ export function ComplianceModule() {
           : '';
 
   useBreadcrumbTrail(
-    pageOpen
+    recordOpen
       ? [{ label: tabLabel, onClick: pages.close }, { label: pageTitle || fallbackTitle }]
       : [{ label: tabLabel }],
   );

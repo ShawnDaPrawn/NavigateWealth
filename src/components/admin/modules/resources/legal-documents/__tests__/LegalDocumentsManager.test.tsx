@@ -7,9 +7,10 @@
  * eventual extraction fails CI.
  *
  * Contract pinned here:
- *   • renders the migration counters;
  *   • fetches the document list on mount via resourcesApi.getLegalDocuments();
- *   • lists each document grouped, with search;
+ *   • lists each document under its group, with status, last updated and one
+ *     action, and narrows the list by search, "Needs attention" and group;
+ *   • one line about the old format while any document still uses it;
  *   • a document opens as a page of its own (?legalDoc=<slug>), with a
  *     not-found state.
  *
@@ -20,7 +21,9 @@
  * heavy deps); sonner is stubbed.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
+import { LEGAL_MIGRATION_PRIORITY_SLUGS } from '@/shared/legal-documents-registry';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
@@ -53,6 +56,8 @@ vi.mock('sonner', () => ({
 }));
 
 import LegalDocumentsManager from '../LegalDocumentsManager';
+
+const PRIORITY_SLUG = LEGAL_MIGRATION_PRIORITY_SLUGS[0];
 
 const DOCS: LegalDocumentDefinitionResponse[] = [
   {
@@ -105,12 +110,73 @@ beforeEach(() => {
 });
 
 describe('LegalDocumentsManager', () => {
-  it('renders the migration counters', async () => {
+  it('lists documents under their group with status and when each was last updated', async () => {
     renderWithClient();
-    expect(screen.getByText('Versioned')).toBeTruthy();
-    expect(screen.getByText('Draft ready')).toBeTruthy();
-    expect(screen.getByText('Priority remaining')).toBeTruthy();
-    await waitFor(() => expect(screen.getByText('Privacy Policy')).toBeTruthy());
+    const privacy = within(await screen.findByRole('group', { name: /Privacy/ }));
+    expect(privacy.getByText('Privacy Policy')).toBeTruthy();
+    expect(privacy.getByText('How we handle personal data.')).toBeTruthy();
+    expect(privacy.getByText('Published')).toBeTruthy();
+    expect(privacy.getByText('Updated 2 Jan 2026')).toBeTruthy();
+    const notices = within(screen.getByRole('group', { name: /Legal notices/i }));
+    expect(notices.getByText('Not published')).toBeTruthy();
+    expect(notices.getByText('Old format')).toBeTruthy();
+    expect(screen.getByText('1 of 2 published')).toBeTruthy();
+    // One primary action per row.
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(2);
+  });
+
+  it('says how many documents still use the old format, and prepares priority drafts', async () => {
+    getLegalDocuments.mockResolvedValue([DOCS[0], { ...DOCS[1], slug: PRIORITY_SLUG }]);
+    migratePriorityLegalDocuments.mockResolvedValue({ migrated: ['a'], skipped: [], failed: [] });
+    renderWithClient();
+    expect(await screen.findByText('1 of 2 documents still use the old format.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare priority drafts' }));
+    await waitFor(() => expect(migratePriorityLegalDocuments).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Priority migration drafts prepared', {
+        description: '1 migrated, 0 skipped.',
+      }),
+    );
+
+    migratePriorityLegalDocuments.mockResolvedValue({ migrated: [], skipped: [], failed: ['x'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare priority drafts' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    migratePriorityLegalDocuments.mockRejectedValue(new Error('Server said no'));
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare priority drafts' }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Could not run priority migration', {
+        description: 'Server said no',
+      }),
+    );
+  });
+
+  it('says nothing about the old format once every document is versioned', async () => {
+    getLegalDocuments.mockResolvedValue([DOCS[0]]);
+    renderWithClient();
+    await screen.findByText('Privacy Policy');
+    expect(screen.queryByText(/still use the old format/)).toBeNull();
+  });
+
+  it('narrows the list to what needs attention, and by group', async () => {
+    getLegalDocuments.mockResolvedValue([
+      DOCS[0],
+      DOCS[1],
+      { ...DOCS[0], id: 'doc-3', slug: 'paia', title: 'PAIA Manual', currentDraftVersionId: 'v-9' },
+    ]);
+    renderWithClient();
+    await screen.findByText('Privacy Policy');
+    expect(screen.getByText('Published · unpublished changes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Needs attention' }));
+    expect(screen.queryByText('Privacy Policy')).toBeNull();
+    expect(screen.getByText('PAIA Manual')).toBeTruthy();
+    expect(screen.getByText('Terms of Use')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getByText('Privacy Policy')).toBeTruthy();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: '+ Group' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Legal notices/i }));
+    await waitFor(() => expect(screen.queryByText('Privacy Policy')).toBeNull());
+    expect(screen.getByText('Terms of Use')).toBeTruthy();
   });
 
   it('fetches the document list on mount and lists each document', async () => {
@@ -144,7 +210,7 @@ describe('LegalDocumentsManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Terms of Use' }));
 
     await waitFor(() => expect(getLegalDocument).toHaveBeenCalledWith('terms-of-use'));
-    expect(screen.getByRole('button', { name: /Legal documents/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Back to legal/ })).toBeTruthy();
     expect(screen.queryByText('Privacy Policy')).toBeNull();
   });
 

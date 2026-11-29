@@ -21,7 +21,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardCheck, FileText, Loader2, Save, Shield } from 'lucide-react';
+import { Link } from 'react-router';
+import { ChevronRight, ClipboardCheck, FileText, Loader2, Save, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../../../ui/button';
 import { ErrorState, useClientSubCrumbs, useUrlState } from '../../../layout/page';
@@ -72,6 +73,29 @@ const SECTIONS: Array<{
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
 const REGISTRY_ID = 'admin-client-compliance';
+
+/**
+ * The way to the client's risk rating and risk reports, which are kept in the
+ * Compliance module. A plain link: this module imports nothing from that one.
+ */
+function RiskReportsCard({ clientId }: { clientId: string }) {
+  return (
+    <Link
+      to={`/admin?module=compliance&tab=rmcp&rview=people&subject=individual:${encodeURIComponent(clientId)}`}
+      className="flex min-h-[44px] items-center gap-3 rounded-lg border border-nw-line bg-white px-4 py-3 text-sm transition-colors hover:border-nw-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+    >
+      <Shield className="h-4 w-4 shrink-0 text-nw-violet" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <b className="block font-semibold text-nw-ink">Risk rating and reports</b>
+        <span className="block text-[13px] text-nw-text-3">
+          The FICA risk rating, screening results and every risk report for this client are kept in
+          Compliance.
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-nw-text-3" aria-hidden="true" />
+    </Link>
+  );
+}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -225,6 +249,7 @@ export function ComplianceTab({ selectedClient }: ComplianceTabProps) {
       </nav>
 
       <div className="flex min-w-0 flex-col gap-4">
+        {section === 'overview' && <RiskReportsCard clientId={clientId} />}
         {section === 'overview' && (
           <ProfileSectionView
             title="Compliance overview"

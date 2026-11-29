@@ -20,4 +20,20 @@ describe('Navigate Wealth platform map for AI agents', () => {
       'https://www.navigatewealth.co/admin?module=product-management',
     );
   });
+
+  it('sends an agent to Compliance, not Resources, for forms and legal documents', () => {
+    const byId = Object.fromEntries(PLATFORM_MODULES.map((m) => [m.id, m.purpose]));
+    for (const part of [
+      'Overview',
+      'RMCP',
+      'risk reports',
+      'screening',
+      'Registers',
+      'Legal',
+      'Form builder',
+    ])
+      expect(byId.compliance).toContain(part);
+    expect(byId.resources).toContain('Forms and legal documents are in Compliance');
+    expect(byId.resources).not.toMatch(/templates/i);
+  });
 });

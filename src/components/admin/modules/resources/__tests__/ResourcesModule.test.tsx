@@ -1,100 +1,37 @@
 /**
- * ResourcesModule — Render / Characterization Test (Phase 4)
- * ===========================================================
- *
- * Locks the mount contract and the "Resources" page heading (the sidebar label) for this
- * 1,149-line Phase 6 decomposition target.
- *
- * useResources and useCurrentUserPermissions are mocked to avoid React Query
- * context requirements. The module keeps its tab, open tool and open builder
- * in the address, so it renders inside a MemoryRouter.
- * renderWithQueryClient is still required for direct useQueryClient usage.
+ * ResourcesModule: the tabs that remain (Tools, Calculators, Key manager,
+ * Corporate identity) and the redirects for links to the two tabs that moved
+ * to Compliance (forms and legal documents).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor, renderWithQueryClient } from '@/test/utils';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
+import { movedResourcesLink } from '../movedLinks';
 
-const formsFixture = [
-  {
-    id: 'form-1',
-    name: 'Client consent form',
-    category: 'Forms',
-    description: 'POPIA and FAIS consents',
-    version: '1.0',
-    lastUpdated: '1/1/2026',
-    downloads: 0,
-    size: 'Dynamic',
-    isPopular: false,
-    fields: [],
-    clientTypes: ['Universal'],
-    renderer: 'dynamic',
-    blocks: [],
-    status: 'published',
-  },
-];
-
-const resourcesState = vi.hoisted(() => ({ error: null as string | null }));
-
-vi.mock('@/components/admin/modules/resources/hooks/useResources', () => ({
-  useResources: () => ({
-    error: resourcesState.error,
-    forms: formsFixture,
-    filteredForms: [],
-    categories: [],
-    clientTypes: [],
-    loading: false,
-    filters: {},
-    createResource: vi.fn(),
-    updateResource: vi.fn(),
-    deleteResource: vi.fn(),
-    duplicateResource: vi.fn(),
-    updateFilters: vi.fn(),
-    resetFilters: vi.fn(),
-    refresh: vi.fn(),
-  }),
+vi.mock('../tools/ToolsTab', () => ({
+  ToolsTab: ({ formTemplatesClientId }: { formTemplatesClientId?: string }) => (
+    <div>Tools stub {formTemplatesClientId}</div>
+  ),
 }));
-
-vi.mock('@/components/admin/modules/personnel/hooks/usePermissions', () => ({
-  useCurrentUserPermissions: () => ({
-    canDo: vi.fn().mockReturnValue(true),
-    data: { modules: [] },
-    isLoading: false,
-  }),
+vi.mock('../calculators/CalculatorsManager', () => ({
+  CalculatorsManager: () => <div>Calculators stub</div>,
 }));
-
-vi.mock('@/utils/api', () => ({
-  api: { get: vi.fn().mockResolvedValue([]), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock('../UniversalKeyManager', () => ({
+  UniversalKeyManager: () => <div>Keys stub</div>,
 }));
-
-vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+vi.mock('../components/CorporateIdentityTab', () => ({
+  CorporateIdentityTab: () => <div>Brand stub</div>,
 }));
 
 import { ResourcesModule } from '../ResourcesModule';
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  resourcesState.error = null;
-});
-
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
-vi.mock('@/components/admin/modules/resources/builder/FormBuilder', () => ({
-  FormBuilder: ({ mode, onBack }: { mode: string; onBack: () => void }) => (
-    <div>
-      <p>Builder stub: {mode}</p>
-      <button onClick={onBack}>Leave builder</button>
-    </div>
-  ),
-}));
-
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.search}</div>;
+  return <div data-testid="location">{location.pathname + location.search}</div>;
 }
 
-function renderModule(initial = '/') {
-  return renderWithQueryClient(
+function renderModule(initial = '/admin?module=resources') {
+  return render(
     <MemoryRouter initialEntries={[initial]}>
       <ResourcesModule />
       <LocationProbe />
@@ -102,51 +39,74 @@ function renderModule(initial = '/') {
   );
 }
 
+const where = () => screen.getByTestId('location').textContent ?? '';
+
 describe('ResourcesModule', () => {
-  it('renders without throwing and shows the Resources heading', async () => {
+  it('shows the Resources heading and opens on Tools', async () => {
     renderModule();
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy();
-    });
-    expect(screen.getByRole('button', { name: /Compose letter/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Build new form/ })).toBeTruthy();
-  });
-
-  it('opens the form builder as a page in the address, and Back returns to the list', async () => {
-    renderModule();
-    fireEvent.click(screen.getByRole('button', { name: /Build new form/ }));
-
-    expect(await screen.findByText('Builder stub: form')).toBeTruthy();
-    expect(screen.getByTestId('location').textContent).toContain('build=form');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Leave builder' }));
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy(),
-    );
-    expect(screen.getByTestId('location').textContent).not.toContain('build=');
-  });
-
-  it('opens an existing form in the builder from a pasted link', async () => {
-    renderModule('/?build=form-1');
-    expect(await screen.findByText('Builder stub: form')).toBeTruthy();
-  });
-
-  it('says so when the linked form template does not exist', async () => {
-    renderModule('/?build=missing');
-    expect(await screen.findByText('Form template not found')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Back to Resources/ }));
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy(),
-    );
-  });
-
-  it('shows "Unable to load forms" when the list fails, not "No forms available"', async () => {
-    resourcesState.error = 'Request failed (400)';
-    renderModule();
-    expect(await screen.findByText('Unable to load forms')).toBeTruthy();
-    expect(screen.queryByText('No forms available')).toBeNull();
-    // Header and tabs stay.
     expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy();
+    expect(screen.getByText(/Forms and legal documents are in Compliance/)).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Tools',
+      'Calculators',
+      'Key manager',
+      'Corporate identity',
+    ]);
+    expect(await screen.findByText(/Tools stub/)).toBeTruthy();
+  });
+
+  it('keeps the open tab in the address and closes pages that belonged to the last tab', async () => {
+    renderModule('/admin?module=resources&tool=will&formTemplatesClientId=c1');
+    expect(await screen.findByText('Tools stub c1')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Calculators' }));
+    expect(await screen.findByText('Calculators stub')).toBeTruthy();
+    expect(where()).toContain('resourcesTab=calculators');
+    expect(where()).not.toContain('tool=');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tools' }));
+    await waitFor(() => expect(where()).not.toContain('resourcesTab'));
+  });
+
+  it('opens the tab named in the address, and falls back to Tools for an unknown one', async () => {
+    const first = renderModule('/admin?module=resources&resourcesTab=keys');
+    expect(await screen.findByText('Keys stub')).toBeTruthy();
+    first.unmount();
+    const second = renderModule('/admin?module=resources&resourcesTab=brand');
+    expect(await screen.findByText('Brand stub')).toBeTruthy();
+    second.unmount();
+    renderModule('/admin?module=resources&resourcesTab=nonsense');
+    expect(await screen.findByText(/Tools stub/)).toBeTruthy();
+  });
+
+  it.each([
+    ['/admin?module=resources&resourcesTab=legal-docs', '/admin?module=compliance&tab=legal'],
+    [
+      '/admin?module=resources&resourcesTab=legal-docs&legalDoc=privacy-notice&legalView=history',
+      '/admin?module=compliance&tab=legal&legalDoc=privacy-notice&legalView=history',
+    ],
+    [
+      '/admin?module=resources&legalDoc=paia-manual',
+      '/admin?module=compliance&tab=legal&legalDoc=paia-manual',
+    ],
+    ['/admin?module=resources&build=form', '/admin?module=compliance&tab=forms&build=form'],
+    ['/admin?module=resources&build=abc-123', '/admin?module=compliance&tab=forms&build=abc-123'],
+    ['/admin?module=resources&resourcesTab=forms', '/admin?module=compliance&tab=forms'],
+  ])('sends the old link %s to Compliance', async (from, to) => {
+    renderModule(from);
+    await waitFor(() => expect(where()).toBe(to));
+  });
+});
+
+describe('movedResourcesLink', () => {
+  it('leaves links that still belong to Resources alone', () => {
+    expect(movedResourcesLink(new URLSearchParams('module=resources'))).toBeNull();
+    expect(
+      movedResourcesLink(new URLSearchParams('module=resources&resourcesTab=tools&tool=will')),
+    ).toBeNull();
+  });
+
+  it('prefers Legal when a link names both', () => {
+    expect(movedResourcesLink(new URLSearchParams('legalView=live&build=form'))).toBe(
+      '/admin?module=compliance&tab=legal&legalView=live',
+    );
   });
 });
