@@ -201,6 +201,7 @@ export type AuditActionCategory =
   | 'security'
   | 'permissions'
   | 'communication'
+  | 'compliance'
   | 'system';
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';

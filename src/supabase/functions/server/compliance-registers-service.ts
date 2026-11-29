@@ -1,0 +1,280 @@
+/**
+ * Registers, obligations and file reviews.
+ *
+ * A register is either kept by hand (complaints, gifts, breaches…) or built
+ * from finalised risk reports (client due diligence, politically exposed
+ * persons, staff screening). The built ones are never stored: they are read
+ * off the reports each time, so they cannot drift from their source.
+ */
+
+import {
+  addBusinessDays,
+  DEFAULT_OBLIGATIONS,
+  entryYear,
+  FIC_DEADLINE_DAYS,
+  registerById,
+  validateEntry,
+  type FileReview,
+  type Obligation,
+  type RegisterDefinition,
+  type RegisterEntry,
+} from '../../../shared/compliance/registers.ts';
+import { pepConfirmed, type RiskReport } from '../../../shared/compliance/riskReport.ts';
+import { RISK_BAND_LABELS } from '../../../shared/compliance/rmcp.ts';
+import { APIError, NotFoundError } from './error.middleware.ts';
+import { getMeta, saveMeta, type Actor } from './compliance-config-service.ts';
+import { listReports } from './compliance-reports-service.ts';
+import { fileReviews, obligations, registerEntries } from './repositories/compliance-repository.ts';
+
+const now = () => new Date().toISOString();
+
+export function requireRegister(id: string): RegisterDefinition {
+  const definition = registerById(id);
+  if (!definition) throw new NotFoundError('Register not found');
+  return definition;
+}
+
+function derived(definition: RegisterDefinition, reports: RiskReport[]): RegisterEntry[] {
+  const latest = new Map<string, RiskReport>();
+  for (const r of reports) {
+    if (r.status !== 'finalised' || !r.band) continue;
+    if (!latest.has(r.subjectId)) latest.set(r.subjectId, r);
+  }
+  const rows = [...latest.values()];
+  const base = (r: RiskReport, values: Record<string, string>): RegisterEntry => ({
+    id: r.id,
+    registerId: definition.id,
+    values,
+    createdBy: r.createdBy,
+    createdByName: r.finalisedBy,
+    createdAt: r.finalisedAt,
+    updatedAt: r.updatedAt,
+  });
+  const sanctions = (r: RiskReport) =>
+    r.screening?.lists.some((l) => l.type === 'sanctions' && l.entries)
+      ? 'No match'
+      : 'Not screened';
+  if (definition.id === 'due-diligence') {
+    return rows
+      .filter((r) => r.subjectKind !== 'staff')
+      .map((r) =>
+        base(r, {
+          client: r.subjectName,
+          score: String(r.score ?? ''),
+          rating: RISK_BAND_LABELS[r.band!],
+          identity: r.identity.verifiedAt
+            ? `${r.identity.documentSeen}, ${r.identity.verifiedAt.slice(0, 10)}`
+            : '',
+          pep: pepConfirmed(r) ? 'Politically exposed' : 'No match',
+          sanctions: sanctions(r),
+          report: r.number,
+          nextReview: r.nextReviewOn,
+        }),
+      );
+  }
+  if (definition.id === 'pep') {
+    return rows
+      .filter((r) => pepConfirmed(r))
+      .map((r) => {
+        const hit = r.screening!.hits.find(
+          (h) => h.listType === 'pep' && h.decision === 'confirmed',
+        )!;
+        return base(r, {
+          client: r.subjectName,
+          position: hit.details || hit.entryName,
+          approvedBy: r.approvedBy,
+          report: r.number,
+          since: (r.approvedAt || r.finalisedAt).slice(0, 10),
+          nextReview: r.nextReviewOn,
+        });
+      });
+  }
+  return rows
+    .filter((r) => r.subjectKind === 'staff')
+    .map((r) =>
+      base(r, {
+        person: r.subjectName,
+        score: String(r.score ?? ''),
+        rating: RISK_BAND_LABELS[r.band!],
+        sanctions: sanctions(r),
+        report: r.number,
+        screened: r.finalisedAt.slice(0, 10),
+        nextReview: r.nextReviewOn,
+      }),
+    );
+}
+
+export async function listEntries(registerId: string): Promise<RegisterEntry[]> {
+  const definition = requireRegister(registerId);
+  if (definition.source === 'reports') return derived(definition, await listReports());
+  const rows = await registerEntries.listWithKeys(
+    `compliance register ${registerId}`,
+    `${registerId}:`,
+  );
+  return rows
+    .map((r) => r.value)
+    .sort((a, b) => {
+      const first = definition.columns.find((c) => c.type === 'date')?.key;
+      const [da, db] = [first ? a.values[first] : '', first ? b.values[first] : ''];
+      return (db ?? '').localeCompare(da ?? '') || b.createdAt.localeCompare(a.createdAt);
+    });
+}
+
+function clean(
+  definition: RegisterDefinition,
+  values: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const column of definition.columns) {
+    out[column.key] = String(values[column.key] ?? '')
+      .trim()
+      .slice(0, 4000);
+  }
+  return out;
+}
+
+function assertManual(definition: RegisterDefinition): void {
+  if (definition.source !== 'manual') {
+    throw new APIError(
+      'This register is built from risk reports and cannot be edited by hand.',
+      400,
+      'REGISTER_DERIVED',
+    );
+  }
+}
+
+export async function addEntry(
+  registerId: string,
+  values: Record<string, string>,
+  actor: Actor,
+): Promise<RegisterEntry> {
+  const definition = requireRegister(registerId);
+  assertManual(definition);
+  const cleaned = clean(definition, values);
+  const missing = validateEntry(definition, cleaned);
+  if (missing.length)
+    throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
+  if (registerId === 'complaints' && !cleaned.reference) {
+    const year = cleaned.received.slice(0, 4) || String(new Date().getUTCFullYear());
+    const count = (await listEntries(registerId)).filter(
+      (e) => entryYear(definition, e) === Number(year),
+    ).length;
+    cleaned.reference = `CP-${year}-${String(count + 1).padStart(3, '0')}`;
+  }
+  if (registerId === 'fic-reports' && !cleaned.deadline && cleaned.found) {
+    cleaned.deadline = addBusinessDays(cleaned.found, FIC_DEADLINE_DAYS[cleaned.type] ?? 15);
+  }
+  const at = now();
+  const entry: RegisterEntry = {
+    id: crypto.randomUUID(),
+    registerId,
+    values: cleaned,
+    createdBy: actor.id,
+    createdByName: actor.name,
+    createdAt: at,
+    updatedAt: at,
+  };
+  await registerEntries.put(`${registerId}:${entry.id}`, entry);
+  return entry;
+}
+
+export async function updateEntry(
+  registerId: string,
+  entryId: string,
+  values: Record<string, string>,
+): Promise<RegisterEntry> {
+  const definition = requireRegister(registerId);
+  assertManual(definition);
+  const existing = await registerEntries.get(`${registerId}:${entryId}`);
+  if (!existing) throw new NotFoundError('Entry not found');
+  const cleaned = clean(definition, { ...existing.values, ...values });
+  const missing = validateEntry(definition, cleaned);
+  if (missing.length)
+    throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
+  const next = { ...existing, values: cleaned, updatedAt: now() };
+  await registerEntries.put(`${registerId}:${entryId}`, next);
+  return next;
+}
+
+export async function removeEntry(registerId: string, entryId: string): Promise<RegisterEntry> {
+  assertManual(requireRegister(registerId));
+  const existing = await registerEntries.get(`${registerId}:${entryId}`);
+  if (!existing) throw new NotFoundError('Entry not found');
+  await registerEntries.remove(`${registerId}:${entryId}`);
+  return existing;
+}
+
+// ---------------------------------------------------------------------------
+// Obligations
+// ---------------------------------------------------------------------------
+
+export async function listObligations(): Promise<Obligation[]> {
+  const meta = await getMeta();
+  if (!meta.obligationsSeeded) {
+    await obligations.putMany(
+      DEFAULT_OBLIGATIONS.map((o) => {
+        const id = crypto.randomUUID();
+        return [id, { ...o, id, lastDone: '', evidence: '' }] as const;
+      }),
+    );
+    await saveMeta({ obligationsSeeded: true });
+  }
+  const rows = await obligations.listAll('compliance obligations: a few dozen rows');
+  return rows.sort(
+    (a, b) => a.regulator.localeCompare(b.regulator) || a.name.localeCompare(b.name),
+  );
+}
+
+export async function saveObligation(
+  input: Omit<Obligation, 'id'> & { id?: string },
+): Promise<Obligation> {
+  const id = input.id || crypto.randomUUID();
+  if (input.id && !(await obligations.get(id))) throw new NotFoundError('Obligation not found');
+  const next: Obligation = { ...input, id };
+  await obligations.put(id, next);
+  return next;
+}
+
+export async function removeObligation(id: string): Promise<void> {
+  if (!(await obligations.get(id))) throw new NotFoundError('Obligation not found');
+  await obligations.remove(id);
+}
+
+// ---------------------------------------------------------------------------
+// File reviews
+// ---------------------------------------------------------------------------
+
+export async function listFileReviews(): Promise<FileReview[]> {
+  const rows = await fileReviews.listAll('compliance file reviews');
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function addFileReview(
+  input: Pick<FileReview, 'adviser' | 'period' | 'checks' | 'files'>,
+  actor: Actor,
+): Promise<FileReview> {
+  const review: FileReview = {
+    ...input,
+    id: crypto.randomUUID(),
+    createdBy: actor.name,
+    createdAt: now(),
+  };
+  await fileReviews.put(review.id, review);
+  const findings = review.files.reduce((n, f) => n + f.failed.length, 0);
+  if (findings) {
+    await addEntry(
+      'breaches',
+      {
+        found: review.createdAt.slice(0, 10),
+        rule: 'File review',
+        what: `${findings} ${findings === 1 ? 'finding' : 'findings'} in ${review.adviser}’s files for ${review.period}`,
+        impact: `${review.files.filter((f) => f.failed.length).length} client files`,
+        fix: 'Adviser to fix and confirm',
+        reported: 'Not required',
+        status: 'Fix in progress',
+      },
+      actor,
+    );
+  }
+  return review;
+}

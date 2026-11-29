@@ -47,6 +47,7 @@ const CATEGORY_CONFIG: Record<
   security: { icon: Shield, label: 'Security', color: 'text-red-600' },
   permissions: { icon: Shield, label: 'Permissions', color: 'text-indigo-600' },
   communication: { icon: Send, label: 'Comms', color: 'text-green-600' },
+  compliance: { icon: Shield, label: 'Compliance', color: 'text-violet-600' },
   system: { icon: Server, label: 'System', color: 'text-gray-500' },
 };
 

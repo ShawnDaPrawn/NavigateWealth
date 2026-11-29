@@ -62,6 +62,7 @@ const CATEGORY_CONFIG: Record<
   security: { icon: Shield, label: 'Security', color: 'text-red-600' },
   permissions: { icon: Shield, label: 'Permissions', color: 'text-indigo-600' },
   communication: { icon: Send, label: 'Communication', color: 'text-green-600' },
+  compliance: { icon: Shield, label: 'Compliance', color: 'text-violet-600' },
   system: { icon: Server, label: 'System', color: 'text-gray-500' },
 };
 
@@ -94,6 +95,7 @@ const ALL_CATEGORIES: AuditActionCategory[] = [
   'security',
   'permissions',
   'communication',
+  'compliance',
   'system',
 ];
 

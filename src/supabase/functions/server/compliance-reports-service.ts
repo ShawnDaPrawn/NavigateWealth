@@ -1,0 +1,554 @@
+/**
+ * Risk reports: one run of the RMCP for one client or staff member.
+ *
+ * A draft can be changed freely. Finalising freezes the score and rating under
+ * the RMCP version that was live, writes the result onto the client's profile
+ * (`complianceReview`, the seam `clientCompliance.ts` describes), and from then
+ * on the report is a record. A High rating or a confirmed politically exposed
+ * person waits for the key individual (FICA s21F–21G) before it takes effect.
+ */
+
+import {
+  COMPLIANCE_REVIEW_PROFILE_KEY,
+  normalizeComplianceReview,
+  type ComplianceReview,
+} from '../../../shared/compliance/clientCompliance.ts';
+import {
+  currentRating,
+  emptyAdverseMedia,
+  emptyIdentity,
+  emptySubjectRecord,
+  finaliseBlockers,
+  nextReviewDate,
+  pepConfirmed,
+  reportNumber,
+  sanctionsConfirmed,
+  type AdverseMedia,
+  type HitDecision,
+  type IdentityCheck,
+  type RequirementState,
+  type RiskReport,
+  type SubjectRecord,
+} from '../../../shared/compliance/riskReport.ts';
+import {
+  isRaise,
+  type RiskBand,
+  type RmcpAnswers,
+  type SubjectKind,
+} from '../../../shared/compliance/rmcp.ts';
+import { checkSaIdNumber, type ScreeningSubject } from '../../../shared/compliance/screening.ts';
+import { APIError, NotFoundError } from './error.middleware.ts';
+import { getMeta, requireLiveConfig, saveMeta, type Actor } from './compliance-config-service.ts';
+import { screen } from './compliance-screening-service.ts';
+import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import { riskReports, subjectRecords } from './repositories/compliance-repository.ts';
+
+const now = () => new Date().toISOString();
+
+function touch(report: RiskReport, actor: Actor, what: string): RiskReport {
+  const at = now();
+  return {
+    ...report,
+    updatedAt: at,
+    history: [...report.history, { at, by: actor.name, what }],
+  };
+}
+
+export async function listReports(): Promise<RiskReport[]> {
+  const reports = await riskReports.listAll(
+    'compliance risk reports: the reports list and registers',
+  );
+  return reports.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getReport(id: string): Promise<RiskReport> {
+  const report = await riskReports.get(id);
+  if (!report) throw new NotFoundError('Risk report not found');
+  return report;
+}
+
+function assertDraft(report: RiskReport): void {
+  if (report.status !== 'draft') {
+    throw new APIError('This report is finalised and cannot be changed.', 409, 'REPORT_LOCKED');
+  }
+}
+
+export interface CreateReportInput {
+  subjectId: string;
+  subjectKind: SubjectKind;
+  subjectName: string;
+  reason: string;
+  /** Answers to carry over or pre-fill, with the question ids that were pre-filled. */
+  answers?: RmcpAnswers;
+  prefilled?: string[];
+  identity?: Partial<IdentityCheck>;
+}
+
+export async function createReport(input: CreateReportInput, actor: Actor): Promise<RiskReport> {
+  const config = await requireLiveConfig();
+  const framework = config.frameworks[input.subjectKind];
+  if (framework.status !== 'live') {
+    throw new APIError(
+      'Reports for this type are not switched on yet. Its framework is still a draft.',
+      409,
+      'FRAMEWORK_DRAFT',
+    );
+  }
+  const open = (await listReports()).find(
+    (r) => r.subjectId === input.subjectId && r.status === 'draft',
+  );
+  if (open) return open;
+
+  const meta = await getMeta();
+  const year = String(new Date().getUTCFullYear());
+  const sequence = (meta.reportSequence[year] ?? 0) + 1;
+  await saveMeta({ reportSequence: { ...meta.reportSequence, [year]: sequence } });
+
+  const known = new Set(framework.factors.flatMap((f) => f.questions.map((q) => q.id)));
+  const answers = Object.fromEntries(
+    Object.entries(input.answers ?? {}).filter(([id]) => known.has(id)),
+  );
+  const at = now();
+  const report: RiskReport = {
+    id: crypto.randomUUID(),
+    number: reportNumber(Number(year), sequence),
+    subjectId: input.subjectId,
+    subjectKind: input.subjectKind,
+    subjectName: input.subjectName,
+    status: 'draft',
+    step: 0,
+    rmcpVersion: config.version,
+    answers,
+    prefilled: (input.prefilled ?? []).filter((id) => id in answers),
+    identity: { ...emptyIdentity(), ...input.identity },
+    screening: null,
+    adverseMedia: emptyAdverseMedia(),
+    score: null,
+    scoreBand: null,
+    band: null,
+    manualBand: '',
+    note: '',
+    createdBy: actor.id,
+    createdByName: actor.name,
+    createdAt: at,
+    updatedAt: at,
+    reason: input.reason,
+    finalisedAt: '',
+    finalisedBy: '',
+    approvedAt: '',
+    approvedBy: '',
+    approvalNote: '',
+    nextReviewOn: '',
+    history: [{ at, by: actor.name, what: `Report started: ${input.reason || 'new report'}` }],
+  };
+  await riskReports.put(report.id, report);
+  return report;
+}
+
+export interface DraftPatch {
+  step?: number;
+  answers?: RmcpAnswers;
+  identity?: Partial<IdentityCheck>;
+  manualBand?: '' | RiskBand;
+  note?: string;
+}
+
+export async function updateDraft(
+  id: string,
+  patch: DraftPatch,
+  actor: Actor,
+): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const config = await requireLiveConfig();
+  const framework = config.frameworks[report.subjectKind];
+  let next = { ...report, updatedAt: now() };
+  if (patch.step != null) next.step = Math.max(0, Math.min(4, patch.step));
+  if (patch.answers) {
+    next.answers = { ...report.answers, ...patch.answers };
+    next.prefilled = report.prefilled.filter((q) => !(q in patch.answers!));
+  }
+  if (patch.note != null) next.note = patch.note;
+  if (patch.manualBand != null) {
+    const calculated = currentRating({ ...next, manualBand: '' }, framework).band;
+    if (patch.manualBand && !isRaise(calculated, patch.manualBand)) {
+      throw new APIError(
+        'A rating can be raised here. Only the key individual can lower one, when approving.',
+        400,
+        'RATING_NOT_RAISED',
+      );
+    }
+    next.manualBand = patch.manualBand;
+  }
+  if (patch.identity) {
+    const identity = { ...report.identity, ...patch.identity };
+    identity.idNumberValid =
+      identity.idType === 'sa-id' && identity.idNumber
+        ? checkSaIdNumber(identity.idNumber).valid
+        : null;
+    const verifying = identity.method === 'manual' && report.identity.method !== 'manual';
+    if (verifying) {
+      if (!identity.documentSeen.trim()) {
+        throw new APIError('Say which document you checked.', 400, 'IDENTITY_DOCUMENT');
+      }
+      identity.verifiedBy = actor.name;
+      identity.verifiedAt = now();
+      next = touch(next, actor, `Identity verified by hand: ${identity.documentSeen}`);
+    }
+    next.identity = identity;
+  }
+  await riskReports.put(id, next);
+  return next;
+}
+
+export async function runScreening(
+  id: string,
+  subject: ScreeningSubject,
+  actor: Actor,
+): Promise<{ report: RiskReport; emptyLists: string[] }> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const outcome = await screen(subject);
+  const at = now();
+  const next = touch(
+    {
+      ...report,
+      screening: { ranAt: at, ranBy: actor.name, lists: outcome.lists, hits: outcome.hits },
+    },
+    actor,
+    `Screened against ${outcome.lists.filter((l) => l.entries).length} lists: ${outcome.hits.length} possible ${outcome.hits.length === 1 ? 'match' : 'matches'}`,
+  );
+  await riskReports.put(id, next);
+  return { report: next, emptyLists: outcome.emptyLists };
+}
+
+export async function decideHit(
+  id: string,
+  hitId: string,
+  decision: HitDecision,
+  reason: string,
+  actor: Actor,
+): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const hit = report.screening?.hits.find((h) => h.id === hitId);
+  if (!report.screening || !hit) throw new NotFoundError('Match not found');
+  if (decision !== 'open' && !reason.trim()) {
+    throw new APIError('Give the reason for your decision.', 400, 'DECISION_REASON');
+  }
+  const at = now();
+  const hits = report.screening.hits.map((h) =>
+    h.id === hitId
+      ? {
+          ...h,
+          decision,
+          reason,
+          decidedBy: decision === 'open' ? '' : actor.name,
+          decidedAt: decision === 'open' ? '' : at,
+        }
+      : h,
+  );
+  let next = touch(
+    { ...report, screening: { ...report.screening, hits } },
+    actor,
+    decision === 'open'
+      ? `Decision on “${hit.entryName}” reopened`
+      : `“${hit.entryName}” ${decision === 'cleared' ? 'ruled out' : 'confirmed as the same person'}: ${reason}`,
+  );
+  if (sanctionsConfirmed(next)) {
+    next = {
+      ...touch(next, actor, 'Sanctions match confirmed. Report stopped.'),
+      status: 'stopped',
+    };
+    await markSanctionsMatch(next);
+  }
+  await riskReports.put(id, next);
+  return next;
+}
+
+/** A stopped report can be reopened if the confirmation was a mistake. */
+export async function reopenStopped(id: string, hitId: string, actor: Actor): Promise<RiskReport> {
+  const report = await getReport(id);
+  if (report.status !== 'stopped' || !report.screening) {
+    throw new APIError('This report is not stopped.', 409, 'REPORT_NOT_STOPPED');
+  }
+  const hits = report.screening.hits.map((h) =>
+    h.id === hitId
+      ? { ...h, decision: 'open' as const, reason: '', decidedBy: '', decidedAt: '' }
+      : h,
+  );
+  const next: RiskReport = {
+    ...touch(
+      { ...report, screening: { ...report.screening, hits } },
+      actor,
+      'Sanctions decision reopened',
+    ),
+    status: 'draft',
+  };
+  await riskReports.put(id, next);
+  return next;
+}
+
+export async function saveAdverseMedia(
+  id: string,
+  media: AdverseMedia,
+  actor: Actor,
+  what: string,
+): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const next = touch({ ...report, adverseMedia: media }, actor, what);
+  await riskReports.put(id, next);
+  return next;
+}
+
+export async function decideFinding(
+  id: string,
+  findingId: string,
+  decision: '' | 'relevant' | 'dismissed',
+  actor: Actor,
+): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const finding = report.adverseMedia.findings.find((f) => f.id === findingId);
+  if (!finding) throw new NotFoundError('Result not found');
+  const findings = report.adverseMedia.findings.map((f) =>
+    f.id === findingId ? { ...f, decision, decidedBy: decision ? actor.name : '' } : f,
+  );
+  return saveAdverseMedia(
+    id,
+    { ...report.adverseMedia, findings },
+    actor,
+    decision ? `Media result “${finding.title}” marked ${decision}` : 'Media decision reopened',
+  );
+}
+
+export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  const config = await requireLiveConfig();
+  const framework = config.frameworks[report.subjectKind];
+  const blockers = finaliseBlockers(report, framework);
+  if (blockers.length) throw new APIError(blockers[0], 422, 'REPORT_INCOMPLETE');
+
+  const rating = currentRating(report, framework);
+  const needsApproval = rating.band === 'high' || pepConfirmed(report);
+  const at = now();
+  const next: RiskReport = {
+    ...touch(report, actor, needsApproval ? 'Sent for approval' : 'Finalised'),
+    status: needsApproval ? 'awaiting_approval' : 'finalised',
+    step: 4,
+    rmcpVersion: config.version,
+    score: rating.score,
+    scoreBand: rating.scoreBand,
+    band: rating.band,
+    finalisedAt: at,
+    finalisedBy: actor.name,
+    nextReviewOn: nextReviewDate(framework, rating.band, at),
+  };
+  await riskReports.put(id, next);
+  if (!needsApproval) await writeToProfile(next);
+  return next;
+}
+
+export async function approve(
+  id: string,
+  input: { note: string; band?: RiskBand },
+  actor: Actor,
+): Promise<RiskReport> {
+  const report = await getReport(id);
+  if (report.status !== 'awaiting_approval') {
+    throw new APIError('This report is not waiting for approval.', 409, 'REPORT_NOT_WAITING');
+  }
+  if (!input.note.trim()) throw new APIError('Say why you are satisfied.', 400, 'APPROVAL_NOTE');
+  const config = await requireLiveConfig();
+  const framework = config.frameworks[report.subjectKind];
+  const band = input.band ?? report.band ?? 'high';
+  const at = now();
+  const next: RiskReport = {
+    ...touch(
+      report,
+      actor,
+      band !== report.band
+        ? `Approved, rating changed to ${band}: ${input.note}`
+        : `Approved: ${input.note}`,
+    ),
+    status: 'finalised',
+    band,
+    approvedAt: at,
+    approvedBy: actor.name,
+    approvalNote: input.note,
+    nextReviewOn: nextReviewDate(framework, band, at),
+  };
+  await riskReports.put(id, next);
+  await writeToProfile(next);
+  return next;
+}
+
+export async function sendBack(id: string, note: string, actor: Actor): Promise<RiskReport> {
+  const report = await getReport(id);
+  if (report.status !== 'awaiting_approval') {
+    throw new APIError('This report is not waiting for approval.', 409, 'REPORT_NOT_WAITING');
+  }
+  if (!note.trim()) throw new APIError('Say what needs to change.', 400, 'SEND_BACK_NOTE');
+  const next: RiskReport = {
+    ...touch(report, actor, `Sent back: ${note}`),
+    status: 'draft',
+    score: null,
+    scoreBand: null,
+    band: null,
+    finalisedAt: '',
+    finalisedBy: '',
+    nextReviewOn: '',
+  };
+  await riskReports.put(id, next);
+  return next;
+}
+
+export async function deleteDraft(id: string): Promise<RiskReport> {
+  const report = await getReport(id);
+  assertDraft(report);
+  await riskReports.remove(id);
+  return report;
+}
+
+/**
+ * Put the outcome on the client's profile, where the client drawer's Compliance
+ * tab and the rest of the app read it. Staff reports stay in this module.
+ */
+async function writeToProfile(report: RiskReport): Promise<void> {
+  if (report.subjectKind !== 'individual' || !report.band) return;
+  const key = clientProfileId(report.subjectId);
+  const profile = await clientProfiles.get(key);
+  if (!profile) return;
+  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
+  const on = (report.approvedAt || report.finalisedAt).slice(0, 10);
+  const review: ComplianceReview = {
+    ...current,
+    riskRating: report.band,
+    riskRatingReason: `Risk report ${report.number}, score ${report.score} under RMCP version ${report.rmcpVersion}`,
+    riskRatedAt: on,
+    sanctionsResult: 'clear',
+    sanctionsScreenedAt: (report.screening?.ranAt ?? '').slice(0, 10),
+    sanctionsReference: report.number,
+    lastKycReviewDate: on,
+    nextKycReviewDate: report.nextReviewOn,
+  };
+  await clientProfiles.put(key, { ...profile, [COMPLIANCE_REVIEW_PROFILE_KEY]: review });
+}
+
+async function markSanctionsMatch(report: RiskReport): Promise<void> {
+  if (report.subjectKind !== 'individual') return;
+  const key = clientProfileId(report.subjectId);
+  const profile = await clientProfiles.get(key);
+  if (!profile) return;
+  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
+  await clientProfiles.put(key, {
+    ...profile,
+    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
+      ...current,
+      sanctionsResult: 'confirmed-match',
+      sanctionsScreenedAt: now().slice(0, 10),
+      sanctionsReference: report.number,
+    } satisfies ComplianceReview,
+  });
+}
+
+// ============================================================================
+// Reviews that have come due
+// ============================================================================
+
+/**
+ * Start a draft review for everyone whose rating expires within the lead time
+ * and who has no report in progress. Safe to call often: it does nothing when
+ * there is nothing due.
+ */
+export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
+  const config = await requireLiveConfig();
+  const reports = await listReports();
+  const horizon = new Date(Date.now() + config.automation.draftLeadDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const latest = new Map<string, RiskReport>();
+  for (const r of reports) {
+    if (r.status !== 'finalised') continue;
+    if (!latest.has(r.subjectId)) latest.set(r.subjectId, r);
+  }
+  const drafting = new Set(reports.filter((r) => r.status !== 'finalised').map((r) => r.subjectId));
+  const created: RiskReport[] = [];
+  for (const last of latest.values()) {
+    if (!last.nextReviewOn || last.nextReviewOn > horizon || drafting.has(last.subjectId)) continue;
+    if (config.frameworks[last.subjectKind].status !== 'live') continue;
+    created.push(
+      await createReport(
+        {
+          subjectId: last.subjectId,
+          subjectKind: last.subjectKind,
+          subjectName: last.subjectName,
+          reason: `Review due ${last.nextReviewOn}`,
+          answers: config.automation.copyLastAnswers ? last.answers : {},
+          prefilled: config.automation.copyLastAnswers ? Object.keys(last.answers) : [],
+          identity: {
+            idType: last.identity.idType,
+            idNumber: last.identity.idNumber,
+            address: last.identity.address,
+          },
+        },
+        actor,
+      ),
+    );
+  }
+  return created;
+}
+
+// ============================================================================
+// The per-person record
+// ============================================================================
+
+export async function getSubject(subjectId: string, kind: SubjectKind): Promise<SubjectRecord> {
+  return (await subjectRecords.get(subjectId)) ?? emptySubjectRecord(subjectId, kind);
+}
+
+export async function listSubjects(): Promise<SubjectRecord[]> {
+  return subjectRecords.listAll('compliance subject records: the People list');
+}
+
+export interface SubjectPatch {
+  purpose?: string;
+  expectedPayments?: string;
+  expectedValue?: string;
+  closeMonitoring?: boolean;
+  requirement?: { id: string; state: RequirementState };
+  ended?: { reason: string };
+}
+
+export async function updateSubject(
+  subjectId: string,
+  kind: SubjectKind,
+  patch: SubjectPatch,
+  actor: Actor,
+): Promise<SubjectRecord> {
+  const record = await getSubject(subjectId, kind);
+  const at = now();
+  const next: SubjectRecord = { ...record, subjectKind: kind, updatedAt: at };
+  if (patch.purpose != null) next.purpose = patch.purpose;
+  if (patch.expectedPayments != null) next.expectedPayments = patch.expectedPayments;
+  if (patch.expectedValue != null) next.expectedValue = patch.expectedValue;
+  if (patch.closeMonitoring != null) next.closeMonitoring = patch.closeMonitoring;
+  if (patch.requirement) {
+    next.requirements = {
+      ...record.requirements,
+      [patch.requirement.id]: {
+        ...patch.requirement.state,
+        recordedBy: actor.name,
+        recordedAt: patch.requirement.state.recordedAt || at.slice(0, 10),
+      },
+    };
+  }
+  if (patch.ended) {
+    next.endedAt = at;
+    next.endedReason = patch.ended.reason;
+  }
+  await subjectRecords.put(subjectId, next);
+  return next;
+}
