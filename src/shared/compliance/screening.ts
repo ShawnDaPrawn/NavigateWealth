@@ -159,7 +159,8 @@ export interface ScreenOptions {
 
 /**
  * Compare one subject with a list. An identical ID or passport number is a
- * match at 100 whatever the name. A name that is close enough is always
+ * match at 100 whatever the name, and is never dropped by `limit`: the limit
+ * only trims name matches. A name that is close enough is always
  * returned: a different birth year lowers its score, so it sorts below likelier
  * matches, but ruling out a namesake is a person's decision, not this function's.
  */
@@ -172,10 +173,11 @@ export function screenSubject(
   const subjectId = digits(subject.idNumber);
   const subjectYear = yearOf(subject.dob);
   const matches: ScreeningMatch[] = [];
+  const identityMatches: ScreeningMatch[] = [];
   for (const entry of entries) {
     const notes: string[] = [];
     if (subjectId.length >= 6 && subjectId === digits(entry.idNumber)) {
-      matches.push({
+      identityMatches.push({
         entry,
         score: 100,
         matchedName: entry.name,
@@ -207,7 +209,20 @@ export function screenSubject(
     } else if (!entryYear) notes.push('The list gives no date of birth');
     matches.push({ entry, score, matchedName, notes });
   }
-  return matches.sort((x, y) => y.score - x.score).slice(0, options.limit ?? 10);
+  const limit = options.limit ?? 10;
+  const byName = matches.sort((x, y) => y.score - x.score);
+  const kept = byName.slice(0, limit);
+  const dropped = byName.length - kept.length;
+  if (dropped > 0 && kept.length > 0) {
+    kept[kept.length - 1] = {
+      ...kept[kept.length - 1],
+      notes: [
+        ...kept[kept.length - 1].notes,
+        `${dropped} more ${dropped === 1 ? 'entry has' : 'entries have'} a similar name and ${dropped === 1 ? 'is' : 'are'} not shown: search the list itself before ruling this person out`,
+      ],
+    };
+  }
+  return [...identityMatches, ...kept];
 }
 
 // ============================================================================

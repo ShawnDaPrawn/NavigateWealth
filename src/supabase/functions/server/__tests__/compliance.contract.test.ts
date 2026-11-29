@@ -275,6 +275,21 @@ describe('a risk report', () => {
     expect(locked.status).toBe(409);
   });
 
+  it('will not finalise, or record a sanctions clearance, when no sanctions list has entries', async () => {
+    kvStore.set('user_profile:client-1:personal_info', {});
+    await approveRmcp();
+    const report = await startReport();
+    await completeDraft(report.id, await lowestAnswers());
+    await call(app, `/reports/${report.id}/adverse-media`, {
+      body: { action: 'skip', reason: 'n/a' },
+    });
+    const refused = await call(app, `/reports/${report.id}/finalise`, { method: 'POST' });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error).toMatch(/No sanctions list with entries was checked/);
+    const profile = kvStore.get('user_profile:client-1:personal_info') as any;
+    expect(profile.complianceReview).toBeUndefined();
+  });
+
   it('returns the open draft instead of starting a second one for the same person', async () => {
     await approveRmcp();
     const first = await startReport();
@@ -285,6 +300,7 @@ describe('a risk report', () => {
   it('holds a possible match until someone decides, with a reason', async () => {
     await approveRmcp();
     await upload('pep-domestic', 'Name,Position\nThandiwe P Mokoena,Councillor\n');
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
     const report = await startReport();
     const screened = await completeDraft(report.id, await lowestAnswers());
     const [hit] = screened.body.report.screening.hits;
@@ -311,6 +327,7 @@ describe('a risk report', () => {
     kvStore.set('user_profile:client-1:personal_info', {});
     await approveRmcp();
     await upload('pep-domestic', 'Name\nThandi Mokoena\n');
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
     const report = await startReport();
     const screened = await completeDraft(report.id, await lowestAnswers());
     const [hit] = screened.body.report.screening.hits;
@@ -360,6 +377,7 @@ describe('a risk report', () => {
   it('can be sent back as a draft', async () => {
     await approveRmcp();
     await upload('pep-domestic', 'Name\nThandi Mokoena\n');
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
     const report = await startReport();
     const screened = await completeDraft(report.id, await lowestAnswers());
     await call(app, `/reports/${report.id}/hits/${screened.body.report.screening.hits[0].id}`, {
@@ -638,6 +656,27 @@ describe('registers', () => {
       status: 'Being assessed',
       deadline: '2026-12-02',
     });
+  });
+});
+
+describe('first-time set-up', () => {
+  it('does not duplicate or blank anything when the first requests arrive together', async () => {
+    await Promise.all([
+      call(records, '/overview'),
+      call(records, '/lists'),
+      call(records, '/obligations'),
+      call(records, '/overview'),
+    ]);
+    const first = await call(records, '/obligations');
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    await Promise.all([call(records, '/overview'), call(records, '/lists')]);
+    const again = await call(records, '/obligations');
+    expect(again.body.obligations).toHaveLength(first.body.obligations.length);
+    expect(new Set(again.body.obligations.map((o: any) => o.name)).size).toBe(
+      again.body.obligations.length,
+    );
+    const lists = await call(records, '/lists');
+    expect(lists.body.lists.find((l: any) => l.id === 'fic-tfs').entries).toBe(1);
   });
 });
 

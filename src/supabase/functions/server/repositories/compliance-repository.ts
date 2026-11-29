@@ -52,6 +52,13 @@ export interface ComplianceMeta {
   listsSeeded: boolean;
 }
 
+/**
+ * One row per one-off set-up step ("lists", "obligations"), written when it is
+ * done. Each step has its own row so two first requests arriving together
+ * cannot overwrite one another's flag, as they could when both lived on `meta`.
+ */
+export const complianceSetup = createKvRepository<{ doneAt: string }>('compliance:setup:');
+
 /** A single row, id `meta`. */
 export const complianceMeta = createKvRepository<ComplianceMeta>('compliance:meta:');
 

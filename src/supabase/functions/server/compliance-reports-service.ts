@@ -22,6 +22,7 @@ import {
   nextReviewDate,
   pepConfirmed,
   reportNumber,
+  sanctionsChecked,
   sanctionsConfirmed,
   type AdverseMedia,
   type HitDecision,
@@ -428,9 +429,14 @@ async function writeToProfile(report: RiskReport): Promise<void> {
     riskRating: report.band,
     riskRatingReason: `Risk report ${report.number}, score ${report.score} under RMCP version ${report.rmcpVersion}`,
     riskRatedAt: on,
-    sanctionsResult: 'clear',
-    sanctionsScreenedAt: (report.screening?.ranAt ?? '').slice(0, 10),
-    sanctionsReference: report.number,
+    // Never record a clearance that no populated sanctions list stands behind.
+    ...(sanctionsChecked(report)
+      ? {
+          sanctionsResult: 'clear' as const,
+          sanctionsScreenedAt: (report.screening?.ranAt ?? '').slice(0, 10),
+          sanctionsReference: report.number,
+        }
+      : {}),
     lastKycReviewDate: on,
     nextKycReviewDate: report.nextReviewOn,
   };

@@ -181,6 +181,14 @@ export function emptyAdverseMedia(): AdverseMedia {
   return { status: 'not_run', skipReason: '', ranAt: '', ranBy: '', findings: [], error: '' };
 }
 
+/**
+ * Whether the screening run actually compared the person with a sanctions list
+ * that has entries. A run against empty lists finds nothing and proves nothing.
+ */
+export function sanctionsChecked(report: Pick<RiskReport, 'screening'>): boolean {
+  return Boolean(report.screening?.lists.some((l) => l.type === 'sanctions' && l.entries > 0));
+}
+
 /** A confirmed match on a sanctions list ends the report: FICA s26B. */
 export function sanctionsConfirmed(report: Pick<RiskReport, 'screening'>): boolean {
   return Boolean(
@@ -226,7 +234,11 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
   }
   if (!identityVerified(report.identity)) blockers.push('Identity has not been verified.');
   if (!report.screening) blockers.push('Screening has not been run.');
-  else if (sanctionsConfirmed(report)) {
+  else if (!sanctionsChecked(report)) {
+    blockers.push(
+      'No sanctions list with entries was checked. Upload the sanctions list, then run screening again.',
+    );
+  } else if (sanctionsConfirmed(report)) {
     blockers.push('A sanctions match is confirmed. This report cannot be finalised.');
   } else if (report.screening.hits.some((h) => h.decision === 'open')) {
     blockers.push('A possible match is waiting for a decision.');
@@ -361,8 +373,10 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
         ? done(`${report.identity.documentSeen || 'Document'} checked · ${report.number}`)
         : null;
     case 'tfs':
-      return has('sanctions')
-        ? done(`No match on ${lists.filter((l) => l.type === 'sanctions').length} sanctions lists`)
+      return sanctionsChecked(report)
+        ? done(
+            `No match on ${lists.filter((l) => l.type === 'sanctions' && l.entries > 0).length} sanctions lists`,
+          )
         : null;
     case 'pep':
       return has('pep')

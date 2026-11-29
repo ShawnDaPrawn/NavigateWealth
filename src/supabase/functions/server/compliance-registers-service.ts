@@ -22,9 +22,14 @@ import {
 import { pepConfirmed, type RiskReport } from '../../../shared/compliance/riskReport.ts';
 import { RISK_BAND_LABELS } from '../../../shared/compliance/rmcp.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
-import { getMeta, saveMeta, type Actor } from './compliance-config-service.ts';
+import { getMeta, type Actor } from './compliance-config-service.ts';
 import { listReports } from './compliance-reports-service.ts';
-import { fileReviews, obligations, registerEntries } from './repositories/compliance-repository.ts';
+import {
+  complianceSetup,
+  fileReviews,
+  obligations,
+  registerEntries,
+} from './repositories/compliance-repository.ts';
 
 const now = () => new Date().toISOString();
 
@@ -209,15 +214,17 @@ export async function removeEntry(registerId: string, entryId: string): Promise<
 // ---------------------------------------------------------------------------
 
 export async function listObligations(): Promise<Obligation[]> {
-  const meta = await getMeta();
-  if (!meta.obligationsSeeded) {
+  const [meta, done] = await Promise.all([getMeta(), complianceSetup.get('obligations')]);
+  if (!meta.obligationsSeeded && !done) {
+    // Fixed ids, so two first requests arriving together write the same rows
+    // rather than two copies of the starting list.
     await obligations.putMany(
-      DEFAULT_OBLIGATIONS.map((o) => {
-        const id = crypto.randomUUID();
+      DEFAULT_OBLIGATIONS.map((o, i) => {
+        const id = `default-${i + 1}`;
         return [id, { ...o, id, lastDone: '', evidence: '' }] as const;
       }),
     );
-    await saveMeta({ obligationsSeeded: true });
+    await complianceSetup.put('obligations', { doneAt: new Date().toISOString() });
   }
   const rows = await obligations.listAll('compliance obligations: a few dozen rows');
   return rows.sort(

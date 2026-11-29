@@ -165,3 +165,22 @@ describe('checkSaIdNumber', () => {
     expect(checkSaIdNumber('12345').valid).toBe(false);
   });
 });
+
+describe('the result limit', () => {
+  it('never drops an identity number match, and says when namesakes were left out', () => {
+    const namesakes = Array.from({ length: 11 }, (_, i) => ({
+      name: 'John Smith',
+      reference: `N${i}`,
+      idNumber: i === 10 ? '8001015009087' : '',
+    }));
+    const found = screenSubject({ name: 'John Smith', idNumber: '8001015009087' }, namesakes, {
+      threshold: 85,
+      useDateOfBirth: true,
+      limit: 3,
+    });
+    expect(found[0].entry.reference).toBe('N10');
+    expect(found[0].notes).toContain('Identity number is the same');
+    expect(found).toHaveLength(4);
+    expect(found[3].notes.join(' ')).toMatch(/7 more entries have a similar name/);
+  });
+});

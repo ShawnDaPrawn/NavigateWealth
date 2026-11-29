@@ -20,8 +20,9 @@ import {
 } from '../../../shared/compliance/screening.ts';
 import type { ListResult, ScreeningHit } from '../../../shared/compliance/riskReport.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
-import { getConfigState, getMeta, saveMeta, type Actor } from './compliance-config-service.ts';
+import { getConfigState, getMeta, type Actor } from './compliance-config-service.ts';
 import {
+  complianceSetup,
   listEntryChunks,
   screeningAlerts,
   screeningLists,
@@ -98,10 +99,16 @@ function blankList(seed: (typeof STARTING_LISTS)[number]): StoredList {
 
 /** Every list, creating the ones FICA requires the first time they are asked for. */
 export async function getLists(): Promise<StoredList[]> {
-  const meta = await getMeta();
-  if (!meta.listsSeeded) {
-    await screeningLists.putMany(STARTING_LISTS.map((s) => [s.id, blankList(s)] as const));
-    await saveMeta({ listsSeeded: true });
+  const [meta, done] = await Promise.all([getMeta(), complianceSetup.get('lists')]);
+  if (!meta.listsSeeded && !done) {
+    // Only create what is missing: a list that already has an upload is never
+    // replaced by a blank one, even if two first requests arrive together.
+    const ids = STARTING_LISTS.map((s) => s.id);
+    const existing = await screeningLists.getMany(ids);
+    await screeningLists.putMany(
+      STARTING_LISTS.filter((_, i) => !existing[i]).map((s) => [s.id, blankList(s)] as const),
+    );
+    await complianceSetup.put('lists', { doneAt: new Date().toISOString() });
   }
   const lists = await screeningLists.listAll('compliance screening lists: a handful of rows');
   const order = STARTING_LISTS.map((s) => s.id);
