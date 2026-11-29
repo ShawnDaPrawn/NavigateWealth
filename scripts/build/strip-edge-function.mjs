@@ -65,10 +65,17 @@ const SKIP_DIRS = new Set(['__tests__', 'node_modules', '.git']);
 
 /**
  * Fail the deploy if the stripped payload is still this large. Supabase's hard
- * limit is 5 MB measured ~15% above raw bytes, so 4.0 MB of source leaves a
- * real margin while still catching a regression early.
+ * limit is 5 MB, measured about 15% above raw bytes, so the true ceiling is
+ * near 4.35 MB of source.
+ *
+ * Raised from 4.0 to 4.25 on 2026-11-29. The Compliance module took the
+ * payload to 4.01 MB and the old guard refused a deploy that Supabase would
+ * have accepted, leaving the SPA live against a server that did not have its
+ * routes. 4.25 MB measures about 4.9 MB: inside the limit, with little to
+ * spare. This is the last time the guard can move. The next step is to split
+ * the function (see supabase/config.toml), not to raise this again.
  */
-const MAX_PAYLOAD_MB = 4.0;
+const MAX_PAYLOAD_MB = 4.25;
 
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
@@ -166,18 +173,21 @@ async function main() {
         loader: extname(file) === '.tsx' ? 'tsx' : 'ts',
         format: 'esm',
         target: 'esnext',
-        // Strip types, comments and layout. Identifiers and syntax are left
-        // alone so a stack trace from production still names real functions.
+        // Strip types and comments only. Identifiers and syntax are left alone
+        // so a stack trace from production still names real functions.
         //
-        // Whitespace went on 2026-11-29: the Compliance module took the payload
-        // to 4.01 MB and the guard below refused the deploy. Indentation and
-        // blank lines are about a fifth of what is left after types and
-        // comments, and removing them changes nothing that runs. The cost is
-        // that a production stack trace gives a column on one long line rather
-        // than a line number; the function names in it are unchanged.
+        // Whitespace stays too, and must: `minifyWhitespace` was tried on
+        // 2026-11-29 (#582) and broke the deploy. It prints `import"./x.ts"`
+        // with no space, and the Supabase CLI finds the files to upload by
+        // scanning source for import statements. It no longer recognised
+        // them, uploaded only the two entry files, and the bundler answered
+        // "Module not found .../console-override.ts". A local Deno boot of the
+        // stripped tree passes, because Deno parses properly, so that check
+        // cannot catch this. Anything that reshapes import statements has to
+        // be proven against the CLI's own upload, not against Deno.
         minifyIdentifiers: false,
         minifySyntax: false,
-        minifyWhitespace: true,
+        minifyWhitespace: false,
         legalComments: 'none',
         // Leave JSX exactly as written. esbuild's default would rewrite it to
         // `React.createElement(...)`, and there is no React in a Deno edge
