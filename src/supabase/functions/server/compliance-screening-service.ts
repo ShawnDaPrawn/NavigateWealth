@@ -424,7 +424,13 @@ export async function screenBatch(
   // reference or date of birth as well as its name, so clearing one namesake
   // never hides a different person of the same name who is listed later.
   const keyOf = (subjectId: string, entryKey: string) => `${subjectId}|${list.id}|${entryKey}`;
-  const seen = new Set(existing.map((a) => keyOf(a.subjectId, a.entryKey || a.entryName)));
+  // Only this list's alerts count: a match cleared on another list must never
+  // hide the same person turning up on this one.
+  const seen = new Set(
+    existing
+      .filter((a) => a.listId === list.id)
+      .map((a) => keyOf(a.subjectId, a.entryKey || a.entryName)),
+  );
   const alerts: ScreeningAlert[] = [];
   for (const subject of subjects) {
     const matches = screenSubject(subject, entries, {

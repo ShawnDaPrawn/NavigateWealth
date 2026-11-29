@@ -470,6 +470,7 @@ export function parseListFile(text: string, fileName: string): ParsedList {
       const optional = {
         idNumber: text(e.idNumber),
         dob: text(e.dob),
+        nationality: text(e.nationality),
         reference: text(e.reference),
         details: text(e.details),
       };

@@ -122,12 +122,22 @@ describe('reading a list file', () => {
   it('turns odd JSON values into text so screening cannot break on them', () => {
     const parsed = parseListFile(
       JSON.stringify([
-        { name: 'John Smith', idNumber: 8001015009087, aliases: 'Johnny', extra: {} },
+        {
+          name: 'John Smith',
+          idNumber: 8001015009087,
+          aliases: 'Johnny',
+          nationality: 'South Africa',
+          extra: {},
+        },
         { name: 5 },
       ]),
       'list.json',
     );
-    expect(parsed.entries[0]).toEqual({ name: 'John Smith', idNumber: '8001015009087' });
+    expect(parsed.entries[0]).toEqual({
+      name: 'John Smith',
+      idNumber: '8001015009087',
+      nationality: 'South Africa',
+    });
     expect(() =>
       screenSubject({ name: 'John Smith' }, parsed.entries, {
         threshold: 85,

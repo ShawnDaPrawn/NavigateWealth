@@ -388,7 +388,10 @@ export async function approve(
   }
   if (!input.note.trim()) throw new APIError('Say why you are satisfied.', 400, 'APPROVAL_NOTE');
   const config = await requireLiveConfig();
-  const framework = config.frameworks[report.subjectKind];
+  // The answers are read against the RMCP version the report was scored
+  // under: a later version may have reordered or re-flagged them.
+  const scored = await getVersion(report.rmcpVersion);
+  const framework = (scored ?? config).frameworks[report.subjectKind];
   const band = input.band ?? report.band ?? 'high';
   // An answer the RMCP rates High whatever the score, or adverse media a person
   // marked relevant, cannot be approved away to a lower rating.
