@@ -207,7 +207,12 @@ stated prerequisite has already caused a production outage once.
     every 5 minutes 00:00 to 03:55 UTC, both active and owned by `postgres`.
     `pg_cron` reports `succeeded` for a request it merely queued: the
     function's own answer in `net._http_response` and the heartbeat are what
-    show it worked (`runbooks/scheduled-jobs.md`). Limits, stated plainly:
+    show it worked (`runbooks/scheduled-jobs.md`). The first scheduled run
+    (23:30 UTC, 2026-11-29) answered 200 with no errors. It created no
+    review drafts because the RMCP is not yet approved, screened nobody, and
+    flagged the FIC targeted financial sanctions list as empty in the
+    digest: until that list is uploaded and the RMCP approved, the job has
+    nothing to do. Limits, stated plainly:
     - Re-screening is bounded per call (`RESCREEN_PAIR_BUDGET`, about 40
       people against a 1,000-entry list, sized from a measured 2.3 to 3 s CPU
       per 200 people × 1,000 entries); a cursor on the run carries it on. A
