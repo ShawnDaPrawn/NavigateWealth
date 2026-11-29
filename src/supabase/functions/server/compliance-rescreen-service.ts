@@ -119,7 +119,16 @@ export async function finishManualRun(runId: string, cancelled: boolean): Promis
     throw new APIError('This screening run is already closed.', 409, 'RUN_CLOSED');
   }
   const list = await getList(run.listId).catch(() => null);
-  const complete = !cancelled && run.screened >= run.total && list?.versionKey === run.versionKey;
+  // The browser says how many people it meant to screen. That only counts as
+  // "everyone" when it is at least as many as the server can see: a browser
+  // that failed to load clients or staff would otherwise mark the list done
+  // and stop the scheduled pass from ever checking the people it left out.
+  const population = cancelled ? 0 : (await loadScreeningSubjects()).length;
+  const complete =
+    !cancelled &&
+    run.screened >= run.total &&
+    run.screened >= population &&
+    list?.versionKey === run.versionKey;
   const next: RescreenRun = {
     ...run,
     status: complete ? 'completed' : 'stopped',

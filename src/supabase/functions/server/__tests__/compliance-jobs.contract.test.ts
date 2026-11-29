@@ -542,6 +542,34 @@ describe('screening history', () => {
     expect((await nightly()).body.heartbeat.summary.rescreen.screened).toBe(0);
   });
 
+  it('does not count a browser run that covered fewer people than the server can see', async () => {
+    for (const [i, name] of ['Thandi', 'Pieter', 'Lerato'].entries()) {
+      kvStore.set(`user_profile:p-${i + 1}:personal_info`, { firstName: name, lastName: 'Nkosi' });
+    }
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const started = await call(records, '/screening/runs', {
+      body: { listId: 'fic-tfs', total: 2 },
+    });
+    const runId = started.body.run.id as string;
+    await call(records, '/screening/batch', {
+      body: {
+        listId: 'fic-tfs',
+        runId,
+        subjects: [
+          { id: 'p-1', name: 'Thandi Nkosi' },
+          { id: 'p-2', name: 'Pieter Nkosi' },
+        ],
+      },
+    });
+    const finished = await call(records, `/screening/runs/${runId}/finish`, {
+      body: { cancelled: false },
+    });
+    // The browser screened everyone it knew of, but not everyone there is.
+    expect(finished.body.run.status).toBe('stopped');
+    // So the scheduled job still screens the list.
+    expect((await nightly()).body.heartbeat.summary.rescreen.screened).toBeGreaterThanOrEqual(3);
+  });
+
   it('does not count a stopped or short run as everyone screened', async () => {
     await upload('fic-tfs', 'Name\nThandi Mokoena\n');
     const stopped = await call(records, '/screening/runs', {

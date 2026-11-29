@@ -426,6 +426,17 @@ describe('removing an evidence document', () => {
     expect(res.body.record.requirements.addr.documents ?? []).toEqual([]);
   });
 
+  it('reopens the item when the last of several files goes, whichever completed it', async () => {
+    await approveRmcp();
+    const first = (await attach('addr')).body.document;
+    const second = (await attach('addr')).body.document;
+    const afterFirst = await remove('client-1', 'addr', first.id);
+    expect(afterFirst.body.record.requirements.addr.status).toBe('done');
+    const afterSecond = await remove('client-1', 'addr', second.id);
+    expect(afterSecond.body.record.requirements.addr.status).toBe('todo');
+    expect(afterSecond.body.record.requirements.addr.evidence).toBe('');
+  });
+
   it('keeps a status that was recorded by hand', async () => {
     await approveRmcp();
     await call(app, '/subjects/client-1', {

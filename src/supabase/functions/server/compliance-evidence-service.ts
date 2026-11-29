@@ -238,7 +238,9 @@ export async function removeEvidence(
   const reopened =
     documents.length === 0 &&
     state.status === 'done' &&
-    state.evidence === attachedEvidenceText(document.name);
+    // Done because a file was attached, whichever file that was: once the last
+    // one goes, nothing supports it any more.
+    state.evidence.startsWith(attachedEvidenceText(''));
   const nextState: RequirementState = {
     ...(reopened ? { status: 'todo', evidence: '', recordedBy: '', recordedAt: '' } : state),
     documents: documents.length ? documents : undefined,
