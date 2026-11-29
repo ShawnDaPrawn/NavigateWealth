@@ -6,6 +6,7 @@ import {
   PROGRAMME_CONTENTS,
   addMonths,
   type RmcpConfig,
+  type RmcpVersionSummary,
 } from '../../../../../../shared/compliance';
 import { formatDate } from '../../format';
 import { BasisChip, CardFoot, ConfigCard } from './configParts';
@@ -31,11 +32,14 @@ const TARGETS: Record<string, ProgrammeTarget> = {
 export function ProgrammeSection({
   config,
   live,
+  versions,
   onJump,
 }: {
   config: RmcpConfig;
   /** The approved version in force, if there is one. */
   live: RmcpConfig | null;
+  /** For the version history in the downloaded document. */
+  versions?: RmcpVersionSummary[];
   onJump: (target: ProgrammeTarget) => void;
 }) {
   const [documentOpen, setDocumentOpen] = useState(false);
@@ -126,7 +130,13 @@ export function ProgrammeSection({
         </ul>
       </ConfigCard>
 
-      {documentOpen && <ProgrammeDocument config={config} onClose={() => setDocumentOpen(false)} />}
+      {documentOpen && (
+        <ProgrammeDocument
+          config={config}
+          versions={versions}
+          onClose={() => setDocumentOpen(false)}
+        />
+      )}
     </>
   );
 }

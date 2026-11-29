@@ -22,7 +22,14 @@ import {
   listVersions,
   saveDraft,
 } from './compliance-config-service.ts';
+import { evidenceUrl, removeEvidence, uploadEvidence } from './compliance-evidence-service.ts';
 import { actor, audit, can, hasCapability } from './compliance-http.ts';
+import {
+  notifyReportApproved,
+  notifyReportAwaitingApproval,
+  notifyReportSentBack,
+  notifySanctionsMatchConfirmed,
+} from './compliance-notify.ts';
 import {
   approve,
   createDueReviews,
@@ -260,6 +267,16 @@ const patchSchema = z.object({
   identity: identitySchema.optional(),
   manualBand: z.union([z.literal(''), band]).optional(),
   note: text(4000).optional(),
+  relationship: z
+    .object({
+      purpose: text(1000),
+      expectedPayments: text(200),
+      expectedValue: text(200),
+      sourceOfFunds: text(1000),
+      sourceOfWealth: text(1000),
+    })
+    .partial()
+    .optional(),
 });
 const subjectSchema = z.object({
   name: text(200).min(1),
@@ -392,6 +409,11 @@ app.post(
         { type: 'risk_report', id: report.id },
         'critical',
       );
+      await notifySanctionsMatchConfirmed({
+        kind: 'report',
+        reportId: report.id,
+        number: report.number,
+      });
     }
     return c.json({ report });
   }),
@@ -482,6 +504,9 @@ app.post(
       `Risk report ${report.number} ${report.status === 'finalised' ? 'finalised' : 'sent for approval'}`,
       { type: 'risk_report', id: report.id },
     );
+    if (report.status === 'awaiting_approval') {
+      await notifyReportAwaitingApproval(report, actor(c));
+    }
     return c.json({ report });
   }),
 );
@@ -499,6 +524,7 @@ app.post(
       { type: 'risk_report', id: report.id },
       'warning',
     );
+    await notifyReportApproved(report, actor(c));
     return c.json({ report });
   }),
 );
@@ -508,11 +534,13 @@ app.post(
   can('approve'),
   validateBody(noteSchema),
   asyncHandler(async (c) => {
-    const report = await sendBack(c.req.param('id')!, body(c, noteSchema).note, actor(c));
+    const note = body(c, noteSchema).note;
+    const report = await sendBack(c.req.param('id')!, note, actor(c));
     audit(c, 'risk_report_sent_back', `Risk report ${report.number} sent back`, {
       type: 'risk_report',
       id: report.id,
     });
+    await notifyReportSentBack(report, note, actor(c));
     return c.json({ report });
   }),
 );
@@ -596,6 +624,101 @@ app.patch(
         { type: 'compliance_subject', id: record.subjectId },
       );
     }
+    return c.json({ record });
+  }),
+);
+
+// Evidence documents against one requirement. The file goes to private
+// storage; the record keeps its entry. No path is ever taken from the caller.
+
+const evidenceFieldsSchema = z.object({
+  kind,
+  /** "false" leaves a requirement that is still to do as it is. */
+  markDone: z.enum(['true', 'false']).default('true'),
+});
+const isEvidenceFile = (value: unknown): value is File =>
+  typeof value === 'object' && value !== null && 'arrayBuffer' in value && 'name' in value;
+const approverOnly = (c: Parameters<typeof actor>[0]) =>
+  c.json(
+    {
+      error: 'Only the key individual or compliance officer can approve.',
+      code: 'FORBIDDEN_COMPLIANCE',
+    },
+    403,
+  );
+
+app.post(
+  '/subjects/:id/requirements/:requirementId/documents',
+  can('edit'),
+  asyncHandler(async (c) => {
+    const requirementId = c.req.param('requirementId')!;
+    if (requirementId === 'approve' && !(await hasCapability(c, 'approve'))) return approverOnly(c);
+    const form = await c.req.formData().catch(() => null);
+    const file = form?.get('file');
+    if (!isEvidenceFile(file))
+      return c.json({ error: 'Attach the document as the “file” field.' }, 400);
+    const fields = evidenceFieldsSchema.safeParse({
+      kind: form?.get('kind'),
+      markDone: form?.get('markDone') ?? undefined,
+    });
+    if (!fields.success) return c.json({ error: 'Say whose record this is.' }, 400);
+    const { record, document } = await uploadEvidence(
+      {
+        subjectId: c.req.param('id')!,
+        subjectKind: fields.data.kind as never,
+        requirementId,
+        file,
+        markDone: fields.data.markDone === 'true',
+      },
+      actor(c),
+    );
+    audit(
+      c,
+      'evidence_document_attached',
+      `Evidence document attached to due diligence requirement “${requirementId}”`,
+      { type: 'compliance_subject', id: record.subjectId },
+    );
+    return c.json({ record, document }, 201);
+  }),
+);
+
+app.get(
+  '/subjects/:id/requirements/:requirementId/documents/:docId/url',
+  can('view'),
+  asyncHandler(async (c) => {
+    const url = await evidenceUrl(
+      c.req.param('id')!,
+      c.req.param('requirementId')!,
+      c.req.param('docId')!,
+    );
+    audit(
+      c,
+      'evidence_document_opened',
+      `Evidence document for due diligence requirement “${c.req.param('requirementId')!}” opened`,
+      { type: 'compliance_subject', id: c.req.param('id')! },
+    );
+    return c.json({ url });
+  }),
+);
+
+app.delete(
+  '/subjects/:id/requirements/:requirementId/documents/:docId',
+  can('edit'),
+  asyncHandler(async (c) => {
+    const requirementId = c.req.param('requirementId')!;
+    if (requirementId === 'approve' && !(await hasCapability(c, 'approve'))) return approverOnly(c);
+    const { record } = await removeEvidence(
+      c.req.param('id')!,
+      requirementId,
+      c.req.param('docId')!,
+    );
+    audit(
+      c,
+      'evidence_document_removed',
+      `Evidence document removed from due diligence requirement “${requirementId}”`,
+      { type: 'compliance_subject', id: record.subjectId },
+      'warning',
+    );
     return c.json({ record });
   }),
 );

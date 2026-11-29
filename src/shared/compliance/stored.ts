@@ -84,3 +84,65 @@ export interface ComplianceOverview {
   concernsOpen?: number;
   obligations: { overdue: number; undated?: number; upcoming: Obligation[] };
 }
+
+/**
+ * One pass of everyone against one version of one screening list: started by
+ * the nightly job or by a staff member from the Screening lists page.
+ */
+export interface RescreenRun {
+  id: string;
+  listId: string;
+  listName: string;
+  /** The list version that was screened against. */
+  versionDate: string;
+  versionKey: string;
+  startedAt: string;
+  /** Empty while the run is still going. */
+  finishedAt: string;
+  /** `stopped`: a person stopped it, or it never reported that it finished. */
+  status: 'running' | 'completed' | 'stopped';
+  /** People screened so far, out of `total`. */
+  screened: number;
+  total: number;
+  /** Possible matches this run raised. */
+  alerts: number;
+  trigger: 'scheduled' | 'manual';
+  /** The staff member who started it, or "Scheduled". */
+  startedBy: string;
+  /** Scheduled runs: the id of the last person screened, so the next call carries on. */
+  cursor?: string;
+}
+
+/** What one run of the nightly job did. Counts and report numbers only. */
+export interface NightlySummary {
+  reviewDrafts: { created: number; numbers: string[]; note: string };
+  rescreen: {
+    screened: number;
+    alerts: number;
+    /** Lists whose current version was fully screened by the end of this run. */
+    completed: string[];
+    /** Lists still part-way: the next call carries on from where this stopped. */
+    remaining: Array<{ listName: string; screened: number; total: number }>;
+    /** Why nothing was screened, when the step did not run. Otherwise empty. */
+    note: string;
+  };
+  /** Required lists that are empty or older than the RMCP allows. */
+  staleLists: Array<{ name: string; state: 'empty' | 'stale'; days: number }>;
+  digest: { sent: boolean; recipients: number; note: string };
+}
+
+export interface NightlyHeartbeat {
+  startedAt: string;
+  finishedAt: string;
+  /** "Scheduled", or the staff member who pressed "Run now". */
+  trigger: string;
+  summary: NightlySummary;
+  /** One plain line per step that failed. Empty when everything ran. */
+  errors: string[];
+}
+
+export interface ScreeningHistory {
+  runs: RescreenRun[];
+  /** Null until the nightly job has run for the first time. */
+  nightly: NightlyHeartbeat | null;
+}

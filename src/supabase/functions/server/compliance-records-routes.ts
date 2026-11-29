@@ -20,6 +20,14 @@ import {
 import { requireAdmin } from './auth-mw.ts';
 import { getConfigState, getMeta, saveMeta } from './compliance-config-service.ts';
 import { actor, audit, can, hasCapability } from './compliance-http.ts';
+import { getNightlyHeartbeat } from './compliance-jobs-service.ts';
+import { notifyConcernRaised, notifySanctionsMatchConfirmed } from './compliance-notify.ts';
+import {
+  finishManualRun,
+  listRuns,
+  recordManualBatch,
+  startManualRun,
+} from './compliance-rescreen-service.ts';
 import { listReports, listSubjects, markSanctionsMatch } from './compliance-reports-service.ts';
 import {
   addEntry,
@@ -87,7 +95,14 @@ const batchSchema = z.object({
     )
     .min(1)
     .max(200),
+  /** A run started with POST /screening/runs: this page is added to its history. */
+  runId: text(80).optional(),
 });
+const runStartSchema = z.object({
+  listId: text(80).min(1),
+  total: z.number().int().min(0).max(1_000_000),
+});
+const runFinishSchema = z.object({ cancelled: z.boolean() });
 const alertSchema = z.object({
   decision: z.enum(['cleared', 'confirmed']),
   reason: text(1000).min(1, 'Give a reason'),
@@ -206,8 +221,47 @@ app.post(
   asyncHandler(async (c) => {
     const input = body(c, batchSchema);
     const result = await screenBatch(input.listId, input.subjects);
+    if (input.runId) {
+      await recordManualBatch(input.runId, input.listId, result.screened, result.alerts.length);
+    }
     return c.json({ screened: result.screened, alerts: result.alerts.length });
   }),
+);
+
+/** When everyone was last screened against each list, and what the nightly job last did. */
+app.get(
+  '/screening-runs',
+  can('view'),
+  asyncHandler(async (c) =>
+    c.json({ runs: await listRuns(), nightly: await getNightlyHeartbeat() }),
+  ),
+);
+
+/** A staff member starts screening everyone against a list: open its history row. */
+app.post(
+  '/screening/runs',
+  can('edit'),
+  validateBody(runStartSchema),
+  asyncHandler(async (c) => {
+    const input = body(c, runStartSchema);
+    const run = await startManualRun(input.listId, input.total, actor(c));
+    audit(c, 'rescreen_started', `Screening everyone against “${run.listName}” started`, {
+      type: 'screening_list',
+      id: run.listId,
+    });
+    return c.json({ run }, 201);
+  }),
+);
+
+app.post(
+  '/screening/runs/:id/finish',
+  can('edit'),
+  validateBody(runFinishSchema),
+  asyncHandler(async (c) =>
+    c.json({
+      run: await finishManualRun(c.req.param('id')!, body(c, runFinishSchema).cancelled),
+    }),
+  ),
 );
 
 app.post(
@@ -224,6 +278,11 @@ app.post(
         subjectKind: 'individual',
         subjectId: alert.subjectId,
         number: `Screening alert, ${alert.listName}`,
+      });
+      await notifySanctionsMatchConfirmed({
+        kind: 'alert',
+        alertId: alert.id,
+        listName: alert.listName,
       });
     }
     audit(
@@ -341,18 +400,26 @@ app.post(
   validateBody(concernSchema),
   asyncHandler(async (c) => {
     const input = body(c, concernSchema);
-    await addEntry(
+    const deadline = addBusinessDays(input.found, FIC_DEADLINE_DAYS[input.type]);
+    const entry = await addEntry(
       'fic-reports',
       {
         subject: input.subject,
         type: input.type,
         what: input.what,
         found: input.found,
-        deadline: addBusinessDays(input.found, FIC_DEADLINE_DAYS[input.type]),
+        deadline,
         status: 'Being assessed',
       },
       actor(c),
     );
+    // Says a concern is waiting, its type and its dates: never who or what.
+    await notifyConcernRaised({
+      entryId: entry.id,
+      type: input.type,
+      found: input.found,
+      deadline,
+    });
     audit(
       c,
       'concern_raised',

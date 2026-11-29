@@ -121,6 +121,72 @@ export interface ReportEvent {
   what: string;
 }
 
+/**
+ * FICA s21A: why the relationship exists, what the firm expects to see and
+ * where the money comes from, as the adviser recorded it on the report.
+ */
+export interface RelationshipDetails {
+  purpose: string;
+  /** How, and how often, money is expected to come in. */
+  expectedPayments: string;
+  /** Expected value over the next 12 months. */
+  expectedValue: string;
+  sourceOfFunds: string;
+  /** Asked when the rating is High or the person is politically exposed. */
+  sourceOfWealth: string;
+}
+
+export function emptyRelationship(): RelationshipDetails {
+  return {
+    purpose: '',
+    expectedPayments: '',
+    expectedValue: '',
+    sourceOfFunds: '',
+    sourceOfWealth: '',
+  };
+}
+
+/**
+ * The relationship block of a report, whatever its age. Reports written before
+ * the block existed have none: every reader goes through here.
+ */
+export function relationshipOf(report: {
+  relationship?: Partial<RelationshipDetails> | null;
+}): RelationshipDetails {
+  const empty = emptyRelationship();
+  const stored = report.relationship ?? {};
+  for (const key of Object.keys(empty) as Array<keyof RelationshipDetails>) {
+    const value = stored[key];
+    if (typeof value === 'string') empty[key] = value;
+  }
+  return empty;
+}
+
+/** Staff are screened, not onboarded: their reports do not ask about a relationship. */
+export function asksRelationship(kind: SubjectKind): boolean {
+  return kind !== 'staff';
+}
+
+/** One requirement as it stood when a report was signed off. */
+export interface SnapshotRequirement extends Omit<RequirementRow, 'documents'> {
+  /** Names only: the finished report lists documents, it does not link to them. */
+  documents: Array<{ name: string; uploadedAt: string }>;
+}
+
+/**
+ * What the person's record said when the report was finalised, and again when
+ * it was approved. The finished report prints this, not the live record, so
+ * evidence added later never appears on an earlier report.
+ */
+export interface ReportSnapshot {
+  takenAt: string;
+  rmcpVersion: string;
+  retentionYears: number;
+  relationship: RelationshipDetails;
+  closeMonitoring: boolean;
+  requirements: SnapshotRequirement[];
+}
+
 export interface RiskReport {
   id: string;
   /** "RR-2026-0042" */
@@ -163,6 +229,10 @@ export interface RiskReport {
    * or a confirmed list match. Empty or absent means not exposed.
    */
   pepCategory?: string;
+  /** Absent on reports written before it was asked. Read it with {@link relationshipOf}. */
+  relationship?: RelationshipDetails;
+  /** Absent on drafts and on reports finalised before records were frozen. */
+  snapshot?: ReportSnapshot;
   history: ReportEvent[];
 }
 
@@ -273,6 +343,17 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
       'The ID number is not a valid South African ID number. Correct it, or record a passport instead.',
     );
   }
+  const relationship = relationshipOf(report);
+  if (asksRelationship(report.subjectKind)) {
+    if (!relationship.purpose.trim()) {
+      blockers.push(
+        'The purpose of the relationship is not recorded. Add it on step 2 (Identity).',
+      );
+    }
+    if (!relationship.sourceOfFunds.trim()) {
+      blockers.push('The source of funds is not recorded. Add it on step 2 (Identity).');
+    }
+  }
   if (!report.screening) blockers.push('Screening has not been run.');
   else if (!sanctionsChecked(report)) {
     blockers.push(
@@ -297,10 +378,24 @@ export function finaliseBlockers(report: RiskReport, framework: RmcpFramework): 
   if (media.findings.some((f) => f.aiView !== 'not_adverse' && !f.decision)) {
     blockers.push('An adverse media result is waiting for a decision.');
   }
+  if (
+    asksRelationship(report.subjectKind) &&
+    needsSourceOfWealth(band, Boolean(pepCategoryOf(report, framework))) &&
+    !relationship.sourceOfWealth.trim()
+  ) {
+    blockers.push(
+      'The source of wealth is not recorded. A High rating or a politically exposed person needs it: add it on step 2 (Identity).',
+    );
+  }
   if (report.manualBand && !report.note.trim()) {
     blockers.push('Give a reason for changing the rating.');
   }
   return blockers;
+}
+
+/** FICA s21F–G: where the person's wealth comes from is asked of the riskiest relationships. */
+export function needsSourceOfWealth(band: RiskBand | null, politicallyExposed: boolean): boolean {
+  return band === 'high' || politicallyExposed;
 }
 
 export function nextReviewDate(framework: RmcpFramework, band: RiskBand, from: string): string {
@@ -318,11 +413,43 @@ export function reportNumber(year: number, sequence: number): string {
 
 export type RequirementStatus = 'done' | 'todo' | 'waiting' | 'expired';
 
+/** A file stored as evidence for one requirement. The file itself is in private storage. */
+export interface EvidenceDocument {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+  /** Where the file is stored. Never taken from a request. */
+  path: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
 export interface RequirementState {
   status: RequirementStatus;
   evidence: string;
   recordedBy: string;
   recordedAt: string;
+  documents?: EvidenceDocument[];
+}
+
+/** Requirements a report proves by itself. They cannot be recorded by hand. */
+export const REPORT_PROVEN_REQUIREMENTS: ReadonlySet<string> = new Set([
+  'id',
+  'tfs',
+  'pep',
+  'media',
+]);
+
+/**
+ * Whether what is stored for a requirement says anything about its status. A
+ * row that only holds attached documents does not: it must not hide what a
+ * report proves. A status someone recorded by hand, "to do" included, does.
+ */
+export function hasRecordedStatus(state: RequirementState | undefined | null): boolean {
+  return Boolean(
+    state && (state.status !== 'todo' || state.evidence.trim() || state.recordedBy.trim()),
+  );
 }
 
 /** Compliance facts about one client or staff member that outlive any one report. */
@@ -366,6 +493,8 @@ export interface RequirementRow {
   status: RequirementStatus;
   evidence: string;
   recordedAt: string;
+  /** Files attached as evidence, whatever the status. */
+  documents?: EvidenceDocument[];
 }
 
 /**
@@ -382,7 +511,7 @@ export function requirementRows(
   return requirementsForBand(framework, band ?? 'low').map((r) => {
     const stored = record?.requirements[r.id];
     const fromReport = latest ? evidenceFromReport(r.id, latest) : null;
-    const state = stored ?? fromReport;
+    const state = hasRecordedStatus(stored) ? stored : (fromReport ?? stored);
     return {
       id: r.id,
       name: r.name,
@@ -391,6 +520,7 @@ export function requirementRows(
       status: state?.status ?? 'todo',
       evidence: state?.evidence ?? '',
       recordedAt: state?.recordedAt ?? '',
+      ...(stored?.documents?.length ? { documents: stored.documents } : {}),
     };
   });
 }
@@ -430,6 +560,16 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
               ? 'Relevant results found'
               : 'Nothing adverse found',
           )
+        : null;
+    case 'purpose':
+      return relationshipOf(report).purpose.trim() ? done(`Recorded in ${report.number}`) : null;
+    case 'sof':
+      return relationshipOf(report).sourceOfFunds.trim()
+        ? done(`Recorded in ${report.number}`)
+        : null;
+    case 'sow':
+      return relationshipOf(report).sourceOfWealth.trim()
+        ? done(`Recorded in ${report.number}`)
         : null;
     case 'approve':
       return report.approvedAt

@@ -9,14 +9,17 @@ import { toast } from 'sonner';
 import { DsButton, DsMeta, DsSteps, Notice } from '../../../layout/page';
 import {
   REPORT_STEPS,
+  asksRelationship,
   checkSaIdNumber,
   currentRating,
   finaliseBlockers,
   identityVerified,
   isRaise,
   pepCategoryOf,
+  relationshipOf,
   scoreAnswers,
   type IdentityCheck,
+  type RelationshipDetails,
   type RiskBand,
   type RiskReport,
   type RmcpConfig,
@@ -177,6 +180,9 @@ function WizardBody({
   // pre-filled answers are confirmed one by one.
   const [origin] = useState(() => prefillOrigin(report, framework));
   const [identity, setIdentity] = useState<IdentityCheck>(report.identity);
+  const [relationship, setRelationship] = useState<RelationshipDetails>(() =>
+    relationshipOf(report),
+  );
   const [manualBand, setManualBand] = useState(report.manualBand);
   const [note, setNote] = useState(report.note);
   const [confirmed, setConfirmed] = useState(false);
@@ -198,10 +204,11 @@ function WizardBody({
         verifiedBy: report.identity.verifiedBy,
         verifiedAt: report.identity.verifiedAt,
       },
+      relationship,
       manualBand,
       note,
     };
-  }, [report, step, answers, confirmedIds, identity, manualBand, note]);
+  }, [report, step, answers, confirmedIds, identity, relationship, manualBand, note]);
 
   const score = scoreAnswers(framework, working.answers);
   const rating = currentRating(working, framework);
@@ -311,6 +318,10 @@ function WizardBody({
                 setIdentity((current) => ({ ...current, ...patch }));
                 queue({ identity: patch }, now);
               }}
+              onRelationship={(patch) => {
+                setRelationship((current) => ({ ...current, ...patch }));
+                queue({ relationship: patch });
+              }}
             />
           )}
           {step === 2 && <ScreeningStep {...stepProps} />}
@@ -379,8 +390,16 @@ function stepHint(
       return unanswered
         ? `${unanswered} ${unanswered === 1 ? 'question is' : 'questions are'} still to answer.`
         : '';
-    case 1:
+    case 1: {
+      const relationship = relationshipOf(report);
+      if (
+        asksRelationship(report.subjectKind) &&
+        !(relationship.purpose.trim() && relationship.sourceOfFunds.trim())
+      ) {
+        return 'The purpose of the relationship and the source of funds are still to record.';
+      }
       return identityVerified(report.identity) ? '' : 'Identity is not verified yet.';
+    }
     case 2:
       if (!report.screening) return 'Screening has not been run yet.';
       return report.screening.hits.some((h) => h.decision === 'open')

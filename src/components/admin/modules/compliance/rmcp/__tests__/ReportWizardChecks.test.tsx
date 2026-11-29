@@ -49,6 +49,7 @@ vi.mock('../../api', async (original) => {
     complianceApi: {
       rmcp: vi.fn(),
       report: vi.fn(),
+      subject: vi.fn(),
       updateReport: vi.fn(),
       screen: vi.fn(),
       decideHit: vi.fn(),
@@ -126,6 +127,13 @@ const complete = (over: Partial<RiskReport> = {}): RiskReport =>
     identity: verified,
     screening: run(),
     adverseMedia: media(),
+    relationship: {
+      purpose: 'Retirement planning',
+      expectedPayments: 'Monthly debit order from own account',
+      expectedValue: 'Under R250 000',
+      sourceOfFunds: 'Salary or wages',
+      sourceOfWealth: 'Earnings from employment',
+    },
     ...over,
   });
 
@@ -428,6 +436,9 @@ describe('ReportWizard: review and finalise', () => {
     expect(screen.getByText(/13 of 13 answered · score/)).toBeDefined();
     expect(screen.getByText(/Smart ID card checked by Shawn Francisco/)).toBeDefined();
     expect(screen.getByText(/Checked against 1 list · no match/)).toBeDefined();
+    expect(
+      screen.getByText(/Retirement planning · funds: Salary or wages · wealth: Earnings/),
+    ).toBeDefined();
     expect(screen.getByText('Nothing adverse found.')).toBeDefined();
     expect(screen.getByText('What a Low rating requires')).toBeDefined();
     expect(screen.getByText('Ready')).toBeDefined();
@@ -453,6 +464,15 @@ describe('ReportWizard: review and finalise', () => {
 
     expect(await screen.findByText('13 risk questions are not answered.')).toBeDefined();
     expect(screen.getByText('Identity has not been verified.')).toBeDefined();
+    expect(
+      screen.getByText(
+        'The purpose of the relationship is not recorded. Add it on step 2 (Identity).',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('The source of funds is not recorded. Add it on step 2 (Identity).'),
+    ).toBeDefined();
+    expect(screen.getByText('Still to record: purpose, source of funds.')).toBeDefined();
     expect(screen.getByText('Screening has not been run.')).toBeDefined();
     expect(screen.getByText(/things to fix before this can be finalised/)).toBeDefined();
     expect(
@@ -465,8 +485,47 @@ describe('ReportWizard: review and finalise', () => {
     fireEvent.click(screen.getByRole('button', { name: /Next: Adverse media/ }));
     fireEvent.click(screen.getByRole('button', { name: /Next: Review and finalise/ }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to step 2' }));
+    // Identity and both relationship blockers are fixed on step 2.
+    const toIdentity = await screen.findAllByRole('button', { name: 'Go to step 2' });
+    expect(toIdentity).toHaveLength(3);
+    fireEvent.click(toIdentity[1]);
     expect(await screen.findByText('Identity is verified by a person.')).toBeDefined();
+    expect(screen.getByLabelText('Purpose of the relationship')).toBeDefined();
+  });
+
+  it('will not finalise a High rating until the source of wealth is recorded', async () => {
+    installServer(
+      complete({
+        relationship: {
+          purpose: 'Retirement planning',
+          expectedPayments: '',
+          expectedValue: '',
+          sourceOfFunds: 'Salary or wages',
+          sourceOfWealth: '',
+        },
+      }),
+    );
+    renderScreen(<WizardHarness pages={makePages()} />);
+
+    expect(await screen.findByText('Ready')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Final rating'), { target: { value: 'high' } });
+    fireEvent.change(screen.getByLabelText('Reason for changing the rating'), {
+      target: { value: 'Unusual source of funds' },
+    });
+    expect(await screen.findByText(/The source of wealth is not recorded\./)).toBeDefined();
+    expect(screen.getByText('Still to record: source of wealth.')).toBeDefined();
+    expect(
+      (screen.getByRole('button', { name: 'Send for approval' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to step 2' }));
+    fireEvent.change(await screen.findByLabelText('Source of wealth'), {
+      target: { value: 'Sale of a business' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Next: Screening/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next: Adverse media/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next: Review and finalise/ }));
+    expect(await screen.findByText('Ready')).toBeDefined();
   });
 
   it('lets an adviser raise the rating with a reason, and sends a High rating for approval', async () => {

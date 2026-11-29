@@ -12,9 +12,10 @@ import {
   DialogTitle,
 } from '../../../../../ui/dialog';
 import { DsCard, DsPill } from '../../../../layout/page';
-import type { RmcpConfig } from '../../../../../../shared/compliance';
+import type { RmcpConfig, RmcpVersionSummary } from '../../../../../../shared/compliance';
 import { formatDate } from '../../format';
 import { Field } from '../../parts';
+import { DownloadProgrammeButton } from './DownloadProgrammeButton';
 
 export function VersionStrip({
   config,
@@ -22,6 +23,7 @@ export function VersionStrip({
   isDraft,
   dirty,
   problems,
+  versions,
   actions,
 }: {
   config: RmcpConfig;
@@ -30,6 +32,8 @@ export function VersionStrip({
   isDraft: boolean;
   dirty: boolean;
   problems: string[];
+  /** For the version history in the downloaded document. */
+  versions?: RmcpVersionSummary[];
   actions: ReactNode;
 }) {
   const status = !isDraft ? (
@@ -68,7 +72,10 @@ export function VersionStrip({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DownloadProgrammeButton config={config} versions={versions} />
+          {actions}
+        </div>
       </div>
     </DsCard>
   );

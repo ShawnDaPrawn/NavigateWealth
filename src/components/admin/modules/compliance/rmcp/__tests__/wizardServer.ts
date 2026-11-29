@@ -3,13 +3,21 @@
  * can be driven the way the dispatcher drives it: through the report query.
  */
 import { vi } from 'vitest';
-import { emptyAdverseMedia, type RiskReport } from '../../../../../../shared/compliance';
+import {
+  emptyAdverseMedia,
+  emptySubjectRecord,
+  relationshipOf,
+  type RiskReport,
+  type SubjectRecord,
+} from '../../../../../../shared/compliance';
 import { complianceApi, type RmcpState } from '../../api';
 import { liveConfig } from './reportFixtures';
 
-export const server: { report: RiskReport; rmcp: RmcpState } = {
+export const server: { report: RiskReport; rmcp: RmcpState; record: SubjectRecord | null } = {
   report: undefined as unknown as RiskReport,
   rmcp: { live: liveConfig(), draft: null, versions: [] },
+  /** The person's standing record. Null means an empty one. */
+  record: null,
 };
 
 /** The mocked API: every call changes `server.report` the way the real one would. */
@@ -21,7 +29,11 @@ export function installServer(report: RiskReport, rmcp?: RmcpState) {
     server.report = next;
     return Promise.resolve(next);
   };
+  server.record = null;
   api.rmcp.mockImplementation(() => Promise.resolve(server.rmcp));
+  api.subject?.mockImplementation((id, kind) =>
+    Promise.resolve({ record: server.record ?? emptySubjectRecord(id, kind), reports: [] }),
+  );
   api.report.mockImplementation(() => Promise.resolve(server.report));
   api.updateReport.mockImplementation((_id, patch) => {
     const r = server.report;
@@ -38,6 +50,9 @@ export function installServer(report: RiskReport, rmcp?: RmcpState) {
       answers: { ...r.answers, ...patch.answers },
       prefilled: r.prefilled.filter((id) => !(id in (patch.answers ?? {}))),
       identity,
+      ...(patch.relationship
+        ? { relationship: { ...relationshipOf(r), ...patch.relationship } }
+        : {}),
     });
   });
   api.screen.mockImplementation(() =>

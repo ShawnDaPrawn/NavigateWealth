@@ -94,6 +94,14 @@ export const EMAIL_KINDS = {
   birthday_digest: { label: 'Client birthdays digest', audience: 'staff' },
   tasks_digest: { label: 'Overdue tasks digest', audience: 'staff' },
   goaml_digest: { label: 'goAML screening digest', audience: 'staff' },
+
+  // ── Compliance ────────────────────────────────────────────────────────────
+  compliance_report_awaiting: { label: 'Compliance: report awaiting approval', audience: 'staff' },
+  compliance_report_sent_back: { label: 'Compliance: report sent back', audience: 'staff' },
+  compliance_report_approved: { label: 'Compliance: report approved', audience: 'staff' },
+  compliance_concern: { label: 'Compliance: concern raised', audience: 'staff' },
+  compliance_sanctions_match: { label: 'Compliance: sanctions match confirmed', audience: 'staff' },
+  compliance_digest: { label: 'Compliance nightly digest', audience: 'staff' },
 } as const satisfies Record<string, EmailKindInfo>;
 
 export type EmailKind = keyof typeof EMAIL_KINDS;

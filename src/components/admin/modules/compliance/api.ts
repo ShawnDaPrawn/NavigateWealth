@@ -6,13 +6,17 @@
 import { APIError, api } from '../../../../utils/api/client';
 import type {
   ComplianceOverview,
+  EvidenceDocument,
   FileReview,
   HitDecision,
   IdentityCheck,
   ListType,
+  NightlyHeartbeat,
   Obligation,
   RegisterEntry,
+  RelationshipDetails,
   RequirementState,
+  RescreenRun,
   RiskBand,
   RiskReport,
   RmcpAnswers,
@@ -20,6 +24,7 @@ import type {
   RmcpVersionSummary,
   ScreeningAlert,
   ScreeningEntry,
+  ScreeningHistory,
   StoredList,
   SubjectKind,
   SubjectRecord,
@@ -52,6 +57,7 @@ export interface ReportPatch {
   identity?: Partial<IdentityCheck>;
   manualBand?: '' | RiskBand;
   note?: string;
+  relationship?: Partial<RelationshipDetails>;
 }
 
 export interface ScreenWho {
@@ -90,6 +96,13 @@ export type FileReviewInput = Pick<FileReview, 'adviser' | 'period' | 'checks' |
 export type ConcernType = 'Suspicious transaction' | 'Cash over R49 999.99' | 'Terrorist property';
 
 const report = async (call: Promise<{ report: RiskReport }>) => (await call).report;
+const evidencePath = (subjectId: string, requirementId: string) =>
+  base +
+  '/subjects/' +
+  encodeURIComponent(subjectId) +
+  '/requirements/' +
+  encodeURIComponent(requirementId) +
+  '/documents';
 
 export const complianceApi = {
   overview: () => api.get<ComplianceOverview>(records + '/overview', opts),
@@ -147,6 +160,39 @@ export const complianceApi = {
     ),
   updateSubject: async (id: string, patch: SubjectPatch) =>
     (await api.patch<{ record: SubjectRecord }>(base + '/subjects/' + id, patch, opts)).record,
+  /** Store a file as evidence for one requirement. `markDone: false` leaves a "to do" item as it is. */
+  attachEvidence: (
+    id: string,
+    kind: SubjectKind,
+    requirementId: string,
+    file: File,
+    markDone = true,
+  ) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('kind', kind);
+    form.append('markDone', String(markDone));
+    return api.post<{ record: SubjectRecord; document: EvidenceDocument }>(
+      evidencePath(id, requirementId),
+      form,
+      opts,
+    );
+  },
+  /** A link to one stored document that works for ten minutes. */
+  evidenceUrl: async (id: string, requirementId: string, documentId: string) =>
+    (
+      await api.get<{ url: string }>(
+        evidencePath(id, requirementId) + '/' + encodeURIComponent(documentId) + '/url',
+        opts,
+      )
+    ).url,
+  removeEvidence: async (id: string, requirementId: string, documentId: string) =>
+    (
+      await api.delete<{ record: SubjectRecord }>(
+        evidencePath(id, requirementId) + '/' + encodeURIComponent(documentId),
+        opts,
+      )
+    ).record,
 
   // Screening lists
   lists: () => api.get<{ lists: StoredList[]; alerts: ScreeningAlert[] }>(records + '/lists', opts),
@@ -179,12 +225,28 @@ export const complianceApi = {
   screenBatch: (
     listId: string,
     subjects: Array<{ id: string; name: string; dob?: string; idNumber?: string }>,
+    runId?: string,
   ) =>
     api.post<{ screened: number; alerts: number }>(
       records + '/screening/batch',
-      { listId, subjects },
+      { listId, subjects, ...(runId ? { runId } : {}) },
       opts,
     ),
+  // Screening history and the nightly job
+  screeningHistory: () => api.get<ScreeningHistory>(records + '/screening-runs', opts),
+  startScreeningRun: async (listId: string, total: number) =>
+    (await api.post<{ run: RescreenRun }>(records + '/screening/runs', { listId, total }, opts))
+      .run,
+  finishScreeningRun: async (id: string, cancelled: boolean) =>
+    (
+      await api.post<{ run: RescreenRun }>(
+        records + '/screening/runs/' + id + '/finish',
+        { cancelled },
+        opts,
+      )
+    ).run,
+  runNightly: async () =>
+    (await api.post<{ heartbeat: NightlyHeartbeat }>(base + '/jobs/nightly', {}, opts)).heartbeat,
   decideAlert: async (id: string, decision: 'cleared' | 'confirmed', reason: string) =>
     (
       await api.post<{ alert: ScreeningAlert }>(

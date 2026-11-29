@@ -150,6 +150,11 @@ async function completeDraft(id: string, answers: Record<string, number>, name =
         photoCompared: true,
         namesMatch: true,
       },
+      relationship: {
+        purpose: 'Retirement savings',
+        sourceOfFunds: 'Salary or wages',
+        sourceOfWealth: 'Earnings from employment',
+      },
     },
   });
   return call(app, `/reports/${id}/screening`, { body: { name, dob: '1980-01-01' } });

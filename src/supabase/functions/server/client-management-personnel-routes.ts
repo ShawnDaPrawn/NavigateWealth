@@ -58,6 +58,31 @@ async function requireCapability(
   }
 }
 
+/**
+ * Who gets other people's identity fields (ID number, passport number, date of
+ * birth, nationality) from the list.
+ *
+ * The list is read all over the admin app (adviser pickers, search), by anyone
+ * with an admin, compliance or adviser role. The identity fields are for two
+ * places only: the staff profile in the Personnel module and staff screening
+ * in Compliance. So the caller needs a role that sees all staff AND access to
+ * one of those two modules; the super admin always passes. Everyone still gets
+ * their own.
+ */
+async function maySeeStaffIdentity(ctx: {
+  userId: string;
+  role: string;
+  user: { email?: string };
+}): Promise<boolean> {
+  if (ctx.user.email && PermissionsService.isSuperAdmin(ctx.user.email)) return true;
+  if (!['super_admin', 'admin', 'compliance'].includes(ctx.role)) return false;
+  const permissions = await PermissionsService.getPermissions(ctx.userId);
+  return (
+    permissions?.modules?.personnel?.access === true ||
+    permissions?.modules?.compliance?.access === true
+  );
+}
+
 // ============================================================================
 // ROOT / HEALTH
 // ============================================================================
@@ -77,6 +102,7 @@ app.get('/list', async (c) => {
       ctx.userId,
       asPersonnelRole(ctx.role),
       ctx.user.email,
+      { includeIdentity: await maySeeStaffIdentity(ctx) },
     );
     return c.json({ data: list });
   } catch (e) {

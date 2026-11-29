@@ -535,9 +535,17 @@ function SignOffSheet({ model }: { model: ReportModel }) {
           <Check key="c" tone={r.tone} />,
           r.name + (r.need === 'optional' ? ' (optional)' : ''),
           r.basis,
-          r.evidenceText,
+          r.documentsText ? (
+            <span key="e">
+              {r.evidenceText}
+              <span className="mt-0.5 block text-[#5E6676]">Documents: {r.documentsText}</span>
+            </span>
+          ) : (
+            r.evidenceText
+          ),
         ])}
       />
+      <p className="mt-2 text-[11px] leading-snug text-[#5E6676]">{m.requirementsNote}</p>
 
       <div className={KEEP}>
         <H2>Declaration</H2>
@@ -552,6 +560,9 @@ function SignOffSheet({ model }: { model: ReportModel }) {
             </div>
           ))}
         </div>
+        {m.signOffNote && (
+          <p className="mt-3 text-[11.5px] font-semibold text-[#0D1626]">{m.signOffNote}</p>
+        )}
       </div>
 
       <div>

@@ -2,6 +2,7 @@
  * The due diligence checklist for one person: every requirement their rating
  * carries, its legal basis, whether it is on file and what proves it. Items a
  * risk report proves are read from the report; the rest are recorded by hand.
+ * Any item can also hold the documents that back it up.
  */
 import { useEffect, useId, useState } from 'react';
 import { CircleAlert, CircleCheck, Clock } from 'lucide-react';
@@ -35,6 +36,7 @@ import type { ComplianceAccess } from '../../hooks';
 import { formatDate, today } from '../../format';
 import type { SubjectRef } from '../../pages';
 import { Field } from '../../parts';
+import { EvidenceDocuments } from './EvidenceDocuments';
 import type { ChecklistRow } from './requirements';
 import { STATUS_LABELS, rowAction } from './rowAction';
 import { useUpdateSubject } from './useUpdateSubject';
@@ -149,6 +151,11 @@ export function RequirementsSection({
                     {row.basis} · {row.need === 'required' ? 'Required' : 'Optional'}
                     {action.type === 'locked' ? ` · ${action.note}` : ''}
                   </DsMeta>
+                  <EvidenceDocuments
+                    subject={subject}
+                    row={row}
+                    canChange={access.canEdit && (row.id !== 'approve' || access.canApprove)}
+                  />
                 </div>
                 <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:pl-7">
                   <DsPill
@@ -294,7 +301,9 @@ function RequirementDialog({
             label={approval ? 'Why you are satisfied' : 'Evidence'}
             htmlFor={`${id}-evidence`}
             hint={
-              approval ? undefined : 'What you found or received, and where the document is kept.'
+              approval
+                ? undefined
+                : 'What you found or received. Attach the document itself from the list, after saving.'
             }
             error={
               tried && needsEvidence && !evidence.trim()

@@ -194,6 +194,22 @@ export interface Personnel {
   /** Manager's personnel ID (nullable) */
   managerId?: string | null;
 
+  // Identity (personal information, used for FIC Directive 8 staff screening).
+  // The server leaves these out of the list for anyone who may not open staff
+  // profiles or work in Compliance. Never log them.
+
+  /** South African ID number (13 digits). A person has this or a passport. */
+  idNumber?: string;
+
+  /** Passport number, for someone without a South African ID */
+  passportNumber?: string;
+
+  /** Date of birth (YYYY-MM-DD) */
+  dateOfBirth?: string;
+
+  /** Nationality */
+  nationality?: string;
+
   // Compliance Information
 
   /** FSP reference number */
@@ -293,6 +309,18 @@ export interface UpdatePersonnelInput {
 
   /** Branch location */
   branch?: string;
+
+  /** South African ID number; an empty string clears it */
+  idNumber?: string;
+
+  /** Passport number; an empty string clears it */
+  passportNumber?: string;
+
+  /** Date of birth (YYYY-MM-DD); an empty string clears it */
+  dateOfBirth?: string;
+
+  /** Nationality; an empty string clears it */
+  nationality?: string;
 
   /** Commission split percentage */
   commissionSplit?: number;

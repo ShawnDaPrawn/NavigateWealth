@@ -504,6 +504,7 @@ export const complianceKeys = {
   subject: (id: string) => [...complianceKeys.all, 'subjects', id] as const,
   people: () => [...complianceKeys.all, 'people'] as const,
   lists: () => [...complianceKeys.all, 'lists'] as const,
+  screeningRuns: () => [...complianceKeys.all, 'screening-runs'] as const,
   listEntries: (id: string, query: string) =>
     [...complianceKeys.all, 'lists', id, 'entries', query] as const,
   register: (id: string) => [...complianceKeys.all, 'register', id] as const,

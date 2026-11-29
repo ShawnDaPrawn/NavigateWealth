@@ -4,6 +4,7 @@ import {
   PersonnelProfile,
   UserRole,
   PersonnelDocument,
+  STAFF_IDENTITY_FIELDS,
 } from './client-management-personnel-types.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -23,6 +24,17 @@ function assertCanAssignRole(currentUserRole: UserRole, targetRole: UserRole): v
   if (targetRole === 'super_admin' && currentUserRole !== 'super_admin') {
     throw new Error('Cannot assign super_admin role');
   }
+}
+
+/**
+ * A staff record without its identity fields (ID number, passport number, date
+ * of birth, nationality). They are personal information kept for staff
+ * screening, so the list leaves them out unless the caller may see them.
+ */
+export function withoutStaffIdentity(profile: PersonnelProfile): PersonnelProfile {
+  const copy = { ...profile };
+  for (const field of STAFF_IDENTITY_FIELDS) delete copy[field];
+  return copy;
 }
 
 const PersonnelRepository = {
@@ -263,7 +275,31 @@ export const PersonnelService = {
    * Lists all personnel, filtering based on the viewer's role (Simulated RLS).
    * Auto-bootstraps the super admin profile if missing from KV.
    */
-  async listPersonnel(currentUserId: string, currentUserRole: UserRole, currentUserEmail?: string) {
+  async listPersonnel(
+    currentUserId: string,
+    currentUserRole: UserRole,
+    currentUserEmail?: string,
+    /**
+     * Whether the caller may see other people's identity fields. Off unless the
+     * route says so; a caller always sees their own.
+     */
+    options: { includeIdentity?: boolean } = {},
+  ) {
+    const visible = await this.listVisiblePersonnel(
+      currentUserId,
+      currentUserRole,
+      currentUserEmail,
+    );
+    if (options.includeIdentity) return visible;
+    return visible.map((p) => (p.id === currentUserId ? p : withoutStaffIdentity(p)));
+  },
+
+  /** The staff records the caller's role may see, whole. */
+  async listVisiblePersonnel(
+    currentUserId: string,
+    currentUserRole: UserRole,
+    currentUserEmail?: string,
+  ): Promise<PersonnelProfile[]> {
     const allProfiles = await PersonnelRepository.listAll();
 
     // Auto-bootstrap: if the current user is the super admin and their profile
@@ -371,6 +407,10 @@ export const PersonnelService = {
       ...updates,
       updatedAt: new Date().toISOString(),
     };
+    // An empty identity field means "cleared": keep no empty value on record.
+    for (const field of STAFF_IDENTITY_FIELDS) {
+      if (updated[field] === '') delete updated[field];
+    }
 
     await PersonnelRepository.saveProfile(updated);
     return updated;

@@ -19,6 +19,7 @@ import type { CompliancePages } from '../pages';
 import { dueText, dueTone, formatDate, plural, today } from '../format';
 import { LoadFailed, LoadingRows } from '../parts';
 import { ConcernDialog } from '../registers/ConcernDialog';
+import { NightlyStatusCard } from '../rmcp/lists/NightlyRun';
 import { buildAttention, type AttentionItem, type AttentionTarget } from './attention';
 
 const DOT: Record<AttentionItem['tone'], string> = {
@@ -276,6 +277,8 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
               </ul>
             )}
           </DsCard>
+
+          <NightlyStatusCard onOpen={() => pages.openRmcp('automation')} />
 
           <DsCard aria-label="Coming up">
             <DsCardHead

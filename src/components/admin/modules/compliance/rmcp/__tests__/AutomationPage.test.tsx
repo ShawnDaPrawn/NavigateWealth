@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
-import type { RmcpConfig } from '../../../../../../shared/compliance';
+import type { NightlyHeartbeat, RmcpConfig } from '../../../../../../shared/compliance';
 import { complianceApi, type RmcpState } from '../../api';
 import { AutomationPage } from '../AutomationPage';
 import {
@@ -28,12 +28,40 @@ vi.mock('../../api', async (original) => {
   const actual = await original<typeof import('../../api')>();
   return {
     ...actual,
-    complianceApi: { rmcp: vi.fn(), saveDraft: vi.fn(), startDueReviews: vi.fn() },
+    complianceApi: {
+      rmcp: vi.fn(),
+      saveDraft: vi.fn(),
+      startDueReviews: vi.fn(),
+      screeningHistory: vi.fn(),
+      runNightly: vi.fn(),
+    },
   };
 });
 
 const api = vi.mocked(complianceApi);
 const NOT_AUTOMATIC = 'Recorded in the RMCP; not automatic yet';
+
+function heartbeat(over: Partial<NightlyHeartbeat> = {}): NightlyHeartbeat {
+  return {
+    startedAt: '2026-11-29T10:00:00.000Z',
+    finishedAt: '2026-11-29T10:00:05.000Z',
+    trigger: 'Scheduled',
+    errors: ['Sending the digest: provider down'],
+    summary: {
+      reviewDrafts: { created: 1, numbers: ['RR-2026-0009'], note: '' },
+      rescreen: {
+        screened: 120,
+        alerts: 2,
+        completed: [],
+        remaining: [{ listName: 'Commercial PEP list', screened: 120, total: 1400 }],
+        note: '',
+      },
+      staleLists: [{ name: 'FIC sanctions list', state: 'stale', days: 120 }],
+      digest: { sent: true, recipients: 2, note: '' },
+    },
+    ...over,
+  };
+}
 
 async function setup(state: RmcpState = liveState()) {
   api.rmcp.mockResolvedValue(state);
@@ -49,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   allowed = ['view', 'create', 'edit', 'delete', 'approve'];
   api.saveDraft.mockImplementation(async (config: RmcpConfig) => config);
+  api.screeningHistory.mockResolvedValue({ runs: [], nightly: null });
 });
 
 describe('AutomationPage', () => {
@@ -82,11 +111,15 @@ describe('AutomationPage', () => {
       a.blockApprovalWithoutReport,
     );
 
-    // Honest labels: only the lead time and copying answers are acted on today.
-    expect(screen.getAllByText(NOT_AUTOMATIC)).toHaveLength(9);
-    expect(screen.getByText('Used each time due reviews are started')).toBeTruthy();
+    // Honest labels: the lead time, re-screening after a list changes and
+    // copying answers are acted on. Everything else still only records.
+    expect(screen.getAllByText(NOT_AUTOMATIC)).toHaveLength(8);
+    expect(screen.getByText('Used each night, and each time due reviews are started')).toBeTruthy();
+    expect(screen.getByText('Nightly at 01:30 South African time')).toBeTruthy();
     expect(screen.getByText('Applied when a review draft is started')).toBeTruthy();
-    expect(screen.getByText(/There is no\s+background schedule yet/)).toBeTruthy();
+    expect(screen.queryByText(/no\s+background schedule/)).toBeNull();
+    expect(screen.getByText(/by the nightly job at 01:30 South African time/)).toBeTruthy();
+    expect(screen.getByText(/Lists are still uploaded by a person/)).toBeTruthy();
     expect(
       screen.getByText(/Individual clients: Low every 36 months, Medium every 24/),
     ).toBeTruthy();
@@ -234,6 +267,76 @@ describe('AutomationPage', () => {
       'disabled',
       true,
     );
+  });
+
+  it('says the nightly job has not run, and that it needs scheduling', async () => {
+    await setup();
+    const notice = (await screen.findByText('The nightly job has not run yet.')).closest('div')!;
+    expect(notice.textContent).toContain(
+      'only runs once the operator has applied the scheduling migration',
+    );
+    expect(notice.textContent).toContain('You can run it by hand with “Run now”.');
+    expect(screen.getByText(/Runs every night at 01:30 South African time/)).toBeTruthy();
+    expect(screen.getByText(/Emails the people who approve in Compliance one digest/)).toBeTruthy();
+  });
+
+  it('shows what the last nightly run did, and any step that failed', async () => {
+    api.screeningHistory.mockResolvedValue({ runs: [], nightly: heartbeat() });
+    await setup();
+    const last = await screen.findByLabelText('Last nightly run');
+    expect(last.textContent).toContain('Last ran 29 Nov 2026');
+    expect(last.textContent).toContain('Started by: Scheduled.');
+    const lines = within(last)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(lines).toEqual([
+      '1 review draft started: RR-2026-0009.',
+      '120 people screened again, 2 possible matches raised.',
+      'Screening against Commercial PEP list is part-way: 120 of 1 400 people. It carries on by itself.',
+      'FIC sanctions list is 120 days old.',
+      'Digest emailed to 2 people.',
+    ]);
+    expect(within(last).getByRole('alert').textContent).toContain(
+      'One step failed. The other steps still ran. Sending the digest: provider down',
+    );
+    expect(screen.queryByText('The nightly job has not run yet.')).toBeNull();
+  });
+
+  it('lets an approver run the nightly job now', async () => {
+    api.runNightly.mockResolvedValue(heartbeat({ errors: [] }));
+    await setup();
+    click('Run now');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The nightly job ran'));
+    expect(api.runNightly).toHaveBeenCalledTimes(1);
+    // Everything in Compliance is read again, the heartbeat included.
+    await waitFor(() => expect(api.screeningHistory).toHaveBeenCalledTimes(2));
+
+    api.runNightly.mockResolvedValue(heartbeat());
+    click('Run now');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The nightly job ran, but a step failed. See below.',
+      ),
+    );
+    api.runNightly.mockRejectedValue(new Error('Only the key individual can do this.'));
+    click('Run now');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Only the key individual can do this.'),
+    );
+  });
+
+  it('hides “Run now” from someone who does not approve', async () => {
+    allowed = ['view', 'create', 'edit'];
+    await setup();
+    expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
+    const notice = (await screen.findByText('The nightly job has not run yet.')).closest('div')!;
+    expect(notice.textContent).not.toContain('Run now');
+  });
+
+  it('says so when the last run cannot be loaded', async () => {
+    api.screeningHistory.mockRejectedValue(new Error('offline'));
+    await setup();
+    expect(await screen.findByText('The last run could not be loaded.')).toBeTruthy();
   });
 
   it('says the settings could not be loaded and retries', async () => {
