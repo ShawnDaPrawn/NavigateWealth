@@ -8,12 +8,14 @@
 import { useEffect, useRef } from 'react';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { Notice, SegmentedList, SegmentedTrigger, useUrlState } from '../../../layout/page';
+import { isEntityKind } from '../../../../../shared/compliance';
 import { complianceApi } from '../api';
 import { useComplianceAccess, useComplianceMutation, useReport, useRmcp } from '../hooks';
 import { RMCP_VIEWS, type CompliancePages, type RmcpView } from '../pages';
 import { BackLink, LoadFailed, LoadingRows } from '../parts';
 import { AutomationPage } from './AutomationPage';
 import { ConfigPage } from './ConfigPage';
+import { EntityPage } from './EntityPage';
 import { ListDetail } from './ListDetail';
 import { ListsPage } from './ListsPage';
 import { PeopleList } from './PeopleList';
@@ -47,7 +49,13 @@ export function RmcpTab({ pages }: { pages: CompliancePages }) {
   }, [hasLive, access.canCreate, startDue]);
 
   if (pages.reportId) return <ReportPage id={pages.reportId} pages={pages} />;
-  if (pages.subject) return <SubjectPage subject={pages.subject} pages={pages} />;
+  if (pages.subject) {
+    return isEntityKind(pages.subject.kind) ? (
+      <EntityPage subject={pages.subject} pages={pages} />
+    ) : (
+      <SubjectPage subject={pages.subject} pages={pages} />
+    );
+  }
   if (pages.listId) return <ListDetail listId={pages.listId} pages={pages} />;
 
   return (

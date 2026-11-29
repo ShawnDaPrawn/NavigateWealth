@@ -66,6 +66,8 @@ const STATUS_STATS: ReadonlyArray<{ id: StatusFilter; label: string; meta: strin
 const KIND_OPTIONS = [
   { value: 'individual', label: 'Individual' },
   { value: 'staff', label: 'Staff' },
+  { value: 'company', label: 'Company' },
+  { value: 'trust', label: 'Trust' },
 ];
 
 const RATING_OPTIONS = [
@@ -356,7 +358,7 @@ function ReportRow({
             <span className="font-mono text-nw-text-2">{report.number}</span>
             {report.reason ? ' · ' + report.reason : ''}
           </span>
-          {draft && <span>{stepText(report.step)}</span>}
+          {draft && <span>{stepText(report.step, report.subjectKind)}</span>}
           <span>
             Updated {formatDate(report.updatedAt)}
             {rating.score != null ? ` · Score ${rating.score}` : ''}
@@ -373,7 +375,9 @@ function ReportRow({
       <TableCell className="hidden whitespace-normal sm:table-cell">
         <StatusPill status={report.status} />
         {draft && (
-          <span className="mt-1 block text-[13px] text-nw-text-3">{stepText(report.step)}</span>
+          <span className="mt-1 block text-[13px] text-nw-text-3">
+            {stepText(report.step, report.subjectKind)}
+          </span>
         )}
       </TableCell>
       <TableCell className="hidden sm:table-cell">

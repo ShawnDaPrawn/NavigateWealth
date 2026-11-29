@@ -153,7 +153,8 @@ describe('buildProgrammePdf', () => {
 
   it('leaves out account types that are not live', async () => {
     const config = liveConfig();
-    expect(config.frameworks.company.status).toBe('draft');
+    config.frameworks.company.status = 'draft';
+    config.frameworks.trust.status = 'draft';
     const text = textOf(await buildProgrammePdf(config));
     expect(text).toContain('How we rate individual clients');
     expect(text).toContain('How we rate staff members');

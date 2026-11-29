@@ -10,14 +10,21 @@ import { DsButton, DsMeta, DsSteps, Notice } from '../../../layout/page';
 import {
   REPORT_STEPS,
   asksRelationship,
+  beneficialOwners,
   checkSaIdNumber,
   currentRating,
+  entityCheckOf,
   finaliseBlockers,
+  identityAccounted,
   identityVerified,
+  isEntityKind,
   isRaise,
   pepCategoryOf,
   relationshipOf,
+  reportSteps,
   scoreAnswers,
+  type ComplianceEntity,
+  type EntityCheck,
   type IdentityCheck,
   type RelationshipDetails,
   type RiskBand,
@@ -31,8 +38,10 @@ import { useComplianceAccess, useReportMutation, useRmcp } from '../hooks';
 import { usePageTitle } from '../pageTitle';
 import type { CompliancePages } from '../pages';
 import { BackLink, LoadFailed, LoadingRows, StickyFooter } from '../parts';
-import { usePeople, type Person } from '../subjects';
+import { useSubjects } from '../entities';
+import type { Person } from '../subjects';
 import { KIND_LABELS, prefillOrigin } from './reportHelpers';
+import { EntityStep } from './wizard/EntityStep';
 import { IdentityStep } from './wizard/IdentityStep';
 import { MediaStep } from './wizard/MediaStep';
 import { QuestionsStep } from './wizard/QuestionsStep';
@@ -58,9 +67,12 @@ export function ReportWizard({ report, pages }: { report: RiskReport; pages: Com
   usePageTitle(report.number);
   const rmcp = useRmcp();
   const access = useComplianceAccess();
-  const { byId } = usePeople();
+  const { byId, entityById, isLoading: subjectsLoading } = useSubjects();
+  const forEntity = isEntityKind(report.subjectKind);
 
-  if (rmcp.isLoading) return <LoadingRows rows={6} label="Loading the report" />;
+  // A company or trust report reads the entity record on every step: wait for it.
+  if (rmcp.isLoading || (forEntity && subjectsLoading))
+    return <LoadingRows rows={6} label="Loading the report" />;
   if (rmcp.isError || !rmcp.data) {
     return (
       <div className="grid gap-3">
@@ -114,6 +126,7 @@ export function ReportWizard({ report, pages }: { report: RiskReport; pages: Com
       pages={pages}
       live={live}
       person={byId.get(report.subjectId) ?? null}
+      entity={forEntity ? (entityById.get(report.subjectId) ?? null) : undefined}
     />
   );
 }
@@ -158,13 +171,17 @@ function WizardBody({
   pages,
   live,
   person,
+  entity,
 }: {
   report: RiskReport;
   pages: CompliancePages;
   live: RmcpConfig;
   person: Person | null;
+  /** The company or trust record: null when it is gone, undefined for a person's report. */
+  entity?: ComplianceEntity | null;
 }) {
   const access = useComplianceAccess();
+  const steps = reportSteps(report.subjectKind);
   const readOnly = !access.canEdit;
   const framework: RmcpFramework = live.frameworks[report.subjectKind];
   const { queue, flush, state } = useDraftSaver(report.id);
@@ -183,6 +200,7 @@ function WizardBody({
   const [relationship, setRelationship] = useState<RelationshipDetails>(() =>
     relationshipOf(report),
   );
+  const [entityCheck, setEntityCheck] = useState<EntityCheck>(() => entityCheckOf(report));
   const [manualBand, setManualBand] = useState(report.manualBand);
   const [note, setNote] = useState(report.note);
   const [confirmed, setConfirmed] = useState(false);
@@ -205,16 +223,27 @@ function WizardBody({
         verifiedAt: report.identity.verifiedAt,
       },
       relationship,
+      ...(isEntityKind(report.subjectKind)
+        ? {
+            entity: {
+              ...entityCheck,
+              // Who confirmed and when is stamped by the server.
+              confirmedBy: report.entity?.confirmedBy ?? '',
+              confirmedAt: report.entity?.confirmedAt ?? '',
+            },
+          }
+        : {}),
       manualBand,
       note,
     };
-  }, [report, step, answers, confirmedIds, identity, relationship, manualBand, note]);
+  }, [report, step, answers, confirmedIds, identity, relationship, entityCheck, manualBand, note]);
 
   const score = scoreAnswers(framework, working.answers);
-  const rating = currentRating(working, framework);
-  const calculated = currentRating({ ...working, manualBand: '' }, framework).band;
-  const blockers = finaliseBlockers(working, framework);
-  const needsApproval = rating.band === 'high' || Boolean(pepCategoryOf(working, framework));
+  const rating = currentRating(working, framework, entity);
+  const calculated = currentRating({ ...working, manualBand: '' }, framework, entity).band;
+  const blockers = finaliseBlockers(working, framework, entity);
+  const needsApproval =
+    rating.band === 'high' || Boolean(pepCategoryOf(working, framework, entity));
 
   // A rating raised by hand that is no longer a raise (the answers caught up
   // with it, or passed it) falls away: a manual rating never lowers one here.
@@ -259,6 +288,7 @@ function WizardBody({
     report: working,
     framework,
     person,
+    entity,
     pages,
     access,
     readOnly,
@@ -266,7 +296,14 @@ function WizardBody({
     goTo,
   };
 
-  const hint = stepHint(step, working, score.questions - score.answered, blockers, confirmed);
+  const hint = stepHint(
+    step,
+    working,
+    score.questions - score.answered,
+    blockers,
+    confirmed,
+    entity,
+  );
   const canFinalise =
     !readOnly && access.canCreate && blockers.length === 0 && confirmed && !finalise.isPending;
 
@@ -287,15 +324,15 @@ function WizardBody({
         </Notice>
       )}
 
-      <DsSteps steps={REPORT_STEPS} current={step} onStepClick={goTo} />
+      <DsSteps steps={steps} current={step} onStepClick={goTo} />
       <p className="-mt-2 text-[13px] text-nw-text-3 sm:hidden">
-        Step {step + 1} of {REPORT_STEPS.length} ·{' '}
-        <span className="font-semibold text-nw-ink">{REPORT_STEPS[step]}</span>
+        Step {step + 1} of {steps.length} ·{' '}
+        <span className="font-semibold text-nw-ink">{steps[step]}</span>
       </p>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <aside className="sticky top-0 z-10 order-first lg:static lg:order-last lg:self-stretch">
-          <ScorePanel report={working} framework={framework} />
+          <ScorePanel report={working} framework={framework} entity={entity} />
         </aside>
 
         <div className="grid min-w-0 gap-5">
@@ -311,7 +348,20 @@ function WizardBody({
               }}
             />
           )}
-          {step === 1 && (
+          {step === 1 && isEntityKind(report.subjectKind) && (
+            <EntityStep
+              {...stepProps}
+              onChange={(patch, now) => {
+                setEntityCheck((current) => ({ ...current, ...patch }));
+                queue({ entity: patch }, now);
+              }}
+              onRelationship={(patch) => {
+                setRelationship((current) => ({ ...current, ...patch }));
+                queue({ relationship: patch });
+              }}
+            />
+          )}
+          {step === 1 && !isEntityKind(report.subjectKind) && (
             <IdentityStep
               {...stepProps}
               onChange={(patch, now) => {
@@ -356,7 +406,7 @@ function WizardBody({
             {!readOnly && <DsButton onClick={() => void leave(true)}>Save and close</DsButton>}
             {step < LAST_STEP ? (
               <DsButton variant="primary" onClick={() => goTo(step + 1)}>
-                Next: {REPORT_STEPS[step + 1]}
+                Next: {steps[step + 1]}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </DsButton>
             ) : (
@@ -384,6 +434,7 @@ function stepHint(
   unanswered: number,
   blockers: string[],
   confirmed: boolean,
+  entity?: ComplianceEntity | null,
 ): string {
   switch (step) {
     case 0:
@@ -397,6 +448,16 @@ function stepHint(
         !(relationship.purpose.trim() && relationship.sourceOfFunds.trim())
       ) {
         return 'The purpose of the relationship and the source of funds are still to record.';
+      }
+      if (isEntityKind(report.subjectKind)) {
+        if (!entityCheckOf(report).confirmed) {
+          return 'The details are not confirmed against the registration document yet.';
+        }
+        const owners = entity ? beneficialOwners(entity).owners : [];
+        if (!owners.length) return 'No beneficial owner is identified yet.';
+        return owners.some((o) => !identityAccounted(o.person))
+          ? 'A beneficial owner’s identity is neither verified nor explained.'
+          : '';
       }
       return identityVerified(report.identity) ? '' : 'Identity is not verified yet.';
     }

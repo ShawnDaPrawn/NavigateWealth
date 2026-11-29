@@ -24,10 +24,11 @@ export interface RegisterDefinition {
   name: string;
   basis: string;
   /**
-   * `manual`: staff add entries. `reports`: built from finalised risk reports
-   * and never edited by hand.
+   * `manual`: staff add entries. `reports`: built from finalised risk reports.
+   * `entities`: built from the company and trust records. The built ones are
+   * never edited by hand.
    */
-  source: 'manual' | 'reports';
+  source: 'manual' | 'reports' | 'entities';
   /** Only the compliance officer may open it (FICA s29: no tipping off). */
   restricted?: boolean;
   /** One sentence shown under the title. */
@@ -284,6 +285,7 @@ export const REGISTERS: readonly RegisterDefinition[] = [
     guidance: 'Built from finalised risk reports. Open a report to see its evidence.',
     columns: [
       text('client', 'Client'),
+      text('kind', 'Type'),
       { key: 'score', label: 'Risk score', type: 'number' },
       text('rating', 'Rating'),
       text('identity', 'Identity verified'),
@@ -302,11 +304,32 @@ export const REGISTERS: readonly RegisterDefinition[] = [
     guidance: 'Built from reports where a politically exposed person was confirmed.',
     columns: [
       text('client', 'Client'),
+      text('kind', 'Type'),
       text('position', 'Position or listing'),
       text('approvedBy', 'Approved by'),
       text('report', 'Report'),
       date('since', 'Since'),
       date('nextReview', 'Next review'),
+    ],
+  },
+  {
+    id: 'beneficial-ownership',
+    group: 'Money laundering control',
+    name: 'Beneficial ownership',
+    basis: 'FICA s21B; PCC 59; Trust Property Control Act s11A',
+    source: 'entities',
+    guidance:
+      'Built from the company and trust records as they stand today. Open an entity to change who is behind it.',
+    columns: [
+      text('entity', 'Entity'),
+      text('kind', 'Type'),
+      text('registration', 'Registration or IT number'),
+      text('owner', 'Beneficial owner'),
+      text('basis', 'Basis of ownership or control'),
+      text('percentage', 'Percentage held'),
+      text('identity', 'Identity'),
+      date('identified', 'Date identified'),
+      text('relationship', 'Relationship'),
     ],
   },
   {

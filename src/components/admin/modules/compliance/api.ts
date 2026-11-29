@@ -5,7 +5,11 @@
  */
 import { APIError, api } from '../../../../utils/api/client';
 import type {
+  BeneficialOwnership,
+  ComplianceEntity,
   ComplianceOverview,
+  EntityCheck,
+  EntityDetails,
   EvidenceDocument,
   FileReview,
   HitDecision,
@@ -14,6 +18,7 @@ import type {
   NightlyHeartbeat,
   Obligation,
   RegisterEntry,
+  RelatedPerson,
   RelationshipDetails,
   RequirementState,
   RescreenRun,
@@ -32,6 +37,7 @@ import type {
 
 const base = '/compliance';
 const records = '/compliance/records';
+const entities = '/compliance/entities';
 const opts = { retryTransientFailures: false, cache: 'no-store' } as const;
 
 export interface RmcpState {
@@ -58,7 +64,14 @@ export interface ReportPatch {
   manualBand?: '' | RiskBand;
   note?: string;
   relationship?: Partial<RelationshipDetails>;
+  /** Company and trust reports: the details confirmed against the registration document. */
+  entity?: Partial<Pick<EntityCheck, 'confirmed' | 'documentType' | 'documentSeenOn' | 'notes'>>;
 }
+
+/** A person behind a company or trust, as a form sends it. The server stamps the rest. */
+export type RelatedPersonInput = Omit<RelatedPerson, 'id' | 'addedAt' | 'verifiedBy'> & {
+  verifiedBy?: string;
+};
 
 export interface ScreenWho {
   name: string;
@@ -194,6 +207,44 @@ export const complianceApi = {
       )
     ).record,
 
+  // Companies and trusts
+  entities: async () => (await api.get<{ entities: ComplianceEntity[] }>(entities, opts)).entities,
+  entity: (id: string) =>
+    api.get<{ entity: ComplianceEntity; ownership: BeneficialOwnership }>(
+      entities + '/' + encodeURIComponent(id),
+      opts,
+    ),
+  createEntity: async (details: EntityDetails) =>
+    (await api.post<{ entity: ComplianceEntity }>(entities, details, opts)).entity,
+  updateEntity: async (id: string, details: Omit<EntityDetails, 'kind'>) =>
+    (
+      await api.put<{ entity: ComplianceEntity }>(
+        entities + '/' + encodeURIComponent(id),
+        details,
+        opts,
+      )
+    ).entity,
+  deleteEntity: (id: string) =>
+    api.delete<{ ok: true }>(entities + '/' + encodeURIComponent(id), opts),
+  saveRelatedPerson: async (entityId: string, person: RelatedPersonInput, personId?: string) => {
+    const path = entities + '/' + encodeURIComponent(entityId) + '/persons';
+    const result = personId
+      ? await api.put<{ entity: ComplianceEntity }>(
+          path + '/' + encodeURIComponent(personId),
+          person,
+          opts,
+        )
+      : await api.post<{ entity: ComplianceEntity }>(path, person, opts);
+    return result.entity;
+  },
+  removeRelatedPerson: async (entityId: string, personId: string) =>
+    (
+      await api.delete<{ entity: ComplianceEntity }>(
+        entities + '/' + encodeURIComponent(entityId) + '/persons/' + encodeURIComponent(personId),
+        opts,
+      )
+    ).entity,
+
   // Screening lists
   lists: () => api.get<{ lists: StoredList[]; alerts: ScreeningAlert[] }>(records + '/lists', opts),
   createList: async (input: { name: string; publisher: string; type: ListType }) =>
@@ -224,7 +275,14 @@ export const complianceApi = {
     ).list,
   screenBatch: (
     listId: string,
-    subjects: Array<{ id: string; name: string; dob?: string; idNumber?: string }>,
+    subjects: Array<{
+      id: string;
+      name: string;
+      aliases?: string[];
+      dob?: string;
+      idNumber?: string;
+      label?: string;
+    }>,
     runId?: string,
   ) =>
     api.post<{ screened: number; alerts: number }>(

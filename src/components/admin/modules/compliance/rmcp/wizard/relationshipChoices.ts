@@ -25,6 +25,25 @@ const withoutOther = (options: ReadonlyArray<{ value: string; label: string }>) 
   options.filter((o) => o.value !== 'other').map((o) => o.label);
 
 export const FUNDS_OPTIONS: readonly string[] = withoutOther(SOURCE_OF_FUNDS_OPTIONS);
+
+/** Where a company's or trust's money usually comes from. */
+export const ENTITY_FUNDS_OPTIONS: readonly string[] = [
+  'Trading income',
+  'Sale of business or trust assets',
+  'Capital or loans from shareholders or members',
+  'Donation or loan from the founder',
+  'Income from investments or property',
+  'Funds from a related entity or the group',
+  'Inheritance paid to the trust',
+];
+export const ENTITY_WEALTH_OPTIONS: readonly string[] = [
+  'Retained profits from trading',
+  'Capital contributed by the owners',
+  'Assets donated or sold to the trust by the founder',
+  'Sale of a business or property',
+  'Inheritance',
+  'Investment growth',
+];
 export const WEALTH_OPTIONS: readonly string[] = withoutOther(SOURCE_OF_WEALTH_OPTIONS);
 
 /**

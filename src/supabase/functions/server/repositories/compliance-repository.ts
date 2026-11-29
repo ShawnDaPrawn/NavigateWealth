@@ -15,6 +15,7 @@ import type {
   Obligation,
   RegisterEntry,
 } from '../../../../shared/compliance/registers.ts';
+import type { ComplianceEntity } from '../../../../shared/compliance/entities.ts';
 import type { RiskReport, SubjectRecord } from '../../../../shared/compliance/riskReport.ts';
 import type { RmcpConfig } from '../../../../shared/compliance/rmcp.ts';
 import type { ScreeningEntry } from '../../../../shared/compliance/screening.ts';
@@ -33,6 +34,12 @@ export const riskReports = createKvRepository<RiskReport>('compliance:report:');
 
 /** One record per client or staff member, keyed by their id. */
 export const subjectRecords = createKvRepository<SubjectRecord>('compliance:subject:');
+
+/**
+ * Companies and trusts, with the people behind them. Compliance-only records:
+ * Client Management knows natural persons only.
+ */
+export const complianceEntities = createKvRepository<ComplianceEntity>('compliance:entity:');
 
 export const screeningLists = createKvRepository<StoredList>('compliance:list:');
 

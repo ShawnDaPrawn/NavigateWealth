@@ -34,7 +34,7 @@ import { daysUntil, formatDate } from '../format';
 import { usePageTitle } from '../pageTitle';
 import type { CompliancePages } from '../pages';
 import { BackLink, BandPill, LoadFailed, LoadingRows, StatusPill } from '../parts';
-import { usePeople } from '../subjects';
+import { useSubjects } from '../entities';
 import { StartReportDialog } from './StartReportDialog';
 import { ApproveDialog, SendBackDialog } from './report/ReportDialogs';
 import { ReportSheets } from './report/ReportDocument';
@@ -75,12 +75,14 @@ type PageChoice = 0 | 1 | 2 | 3 | 'all';
 export function ReportView({ report, pages }: { report: RiskReport; pages: CompliancePages }) {
   usePageTitle(report.number);
   const access = useComplianceAccess();
-  const { byId, staffName } = usePeople();
+  const { byId, entityById, staffName } = useSubjects();
   const versioned = useRmcpVersion(report.rmcpVersion || null);
   const rmcp = useRmcp();
   const subject = useSubjectRecord(report.subjectId, report.subjectKind);
 
   const person = byId.get(report.subjectId) ?? null;
+  // Only read for a company or trust report with no frozen copy of its own.
+  const entity = entityById.get(report.subjectId) ?? null;
   // The configuration the report was scored under; the live one if that
   // version can no longer be read.
   const config = versioned.data ?? rmcp.data?.live ?? rmcp.data?.draft ?? null;
@@ -92,9 +94,14 @@ export function ReportView({ report, pages }: { report: RiskReport; pages: Compl
   const model = useMemo(
     () =>
       framework
-        ? buildReportModel(report, framework, person, { record, retentionYears, adviserName })
+        ? buildReportModel(report, framework, person, {
+            record,
+            retentionYears,
+            adviserName,
+            entity,
+          })
         : null,
-    [report, framework, person, record, retentionYears, adviserName],
+    [report, framework, person, record, retentionYears, adviserName, entity],
   );
 
   if (!model || !framework) {
@@ -133,6 +140,7 @@ export function ReportView({ report, pages }: { report: RiskReport; pages: Compl
           record,
           retentionYears,
           adviserName,
+          entity,
           logo: logo ?? undefined,
         });
         doc.save(reportFileName(model));
@@ -159,7 +167,7 @@ function ReportScreen({
   download: () => Promise<void>;
 }) {
   const { report } = model;
-  const { byId } = usePeople();
+  const { byId } = useSubjects();
   const person = byId.get(report.subjectId) ?? null;
   const [page, setPage] = useState<PageChoice>(0);
   const [printing, setPrinting] = useState(false);
@@ -345,7 +353,13 @@ function ReportScreen({
           <DsCard>
             <DsCardHead
               as="h3"
-              title={model.staff ? 'On the staff record' : 'On the client’s profile'}
+              title={
+                model.staff
+                  ? 'On the staff record'
+                  : model.entityKind
+                    ? `On the ${model.entityKind}’s record`
+                    : 'On the client’s profile'
+              }
               actions={
                 <DsButton
                   size="sm"
@@ -387,8 +401,10 @@ function ReportScreen({
               </dl>
               {!person && (
                 <p className="mt-3 text-[13px] text-nw-text-3">
-                  This person is no longer in the {model.staff ? 'staff' : 'client'} list. The
-                  report is kept as a record.
+                  {model.entityKind
+                    ? `This ${model.entityKind} is no longer on record.`
+                    : `This person is no longer in the ${model.staff ? 'staff' : 'client'} list.`}{' '}
+                  The report is kept as a record.
                 </p>
               )}
             </DsCardBody>
@@ -498,8 +514,11 @@ function StoppedPanel({ model, canApprove }: { model: ReportModel; canApprove: b
         {confirmed.map((hit) => (
           <p key={hit.id}>
             <b className="text-nw-ink">{hit.entryName}</b> on{' '}
-            {lists.get(hit.listId) ?? 'a sanctions list'} was confirmed as the same person by{' '}
-            {hit.decidedBy || 'an adviser'}
+            {lists.get(hit.listId) ?? 'a sanctions list'} was confirmed as{' '}
+            {hit.concerns
+              ? `${hit.concerns.name} (${hit.concerns.role.toLowerCase()})`
+              : 'the same person'}{' '}
+            by {hit.decidedBy || 'an adviser'}
             {hit.decidedAt ? ` on ${formatDate(hit.decidedAt)}` : ''}
             {hit.reason ? `: ${hit.reason}` : '.'}
             {canApprove && (

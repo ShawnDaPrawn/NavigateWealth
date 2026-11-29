@@ -122,8 +122,56 @@ describe('buildRegisterSheet', () => {
     expect(sheet.meta).toBe(
       'Downloaded 29 Nov 2026 · 2 entries · built from finalised risk reports',
     );
-    expect(sheet.rows[0][1]).toBe(12.5);
-    expect(sheet.rows[1][1]).toBe('n/a');
+    // Client, Type, then the score.
+    expect(sheet.columns.slice(0, 3).map((c) => c.header)).toEqual([
+      'Client',
+      'Type',
+      'Risk score',
+    ]);
+    expect(sheet.rows[0][2]).toBe(12.5);
+    expect(sheet.rows[1][2]).toBe('n/a');
+  });
+
+  it('exports the beneficial ownership register and says where it is built from', () => {
+    const register = registerById('beneficial-ownership')!;
+    expect(register.source).toBe('entities');
+    const sheet = buildRegisterSheet(
+      register,
+      [
+        entryFixture('beneficial-ownership', 'e1~p1', {
+          entity: 'Acme Trading (Pty) Ltd',
+          kind: 'Company',
+          registration: '2015/123456/07',
+          owner: 'Ayanda Zulu',
+          basis: 'Holds 60% directly',
+          percentage: '60%',
+          identity: 'Verified: Smart ID card, 2026-11-20',
+          identified: '2026-11-10',
+          relationship: 'Active',
+        }),
+      ],
+      { exportedOn: '2026-11-29' },
+    );
+    expect(sheet.meta).toBe(
+      'Downloaded 29 Nov 2026 · 1 entry · built from the company and trust records as they stood at download',
+    );
+    expect(sheet.columns.map((c) => c.header)).toEqual(
+      expect.arrayContaining([
+        'Entity',
+        'Beneficial owner',
+        'Basis of ownership or control',
+        'Percentage held',
+        'Date identified',
+      ]),
+    );
+    expect(sheet.rows[0]).toEqual(
+      expect.arrayContaining([
+        'Acme Trading (Pty) Ltd',
+        'Ayanda Zulu',
+        'Holds 60% directly',
+        '60%',
+      ]),
+    );
   });
 
   it('gives every register a sheet with a heading row even when empty', () => {
@@ -294,7 +342,7 @@ describe('register helpers', () => {
       'Privacy',
       'Practice',
     ]);
-    expect(all.reduce((n, g) => n + g.registers.length, 0)).toBe(20);
+    expect(all.reduce((n, g) => n + g.registers.length, 0)).toBe(21);
     expect(searchRegisters('FICA s28')[0].registers.map((r) => r.id)).toEqual(['fic-reports']);
     expect(searchRegisters('zzz')).toEqual([]);
   });

@@ -2,12 +2,16 @@
  * One row per person the firm must risk-rate, built in a single pass over the
  * reports and records so the People list stays quick with thousands of clients.
  */
-import type {
-  RiskBand,
-  RiskReport,
-  RmcpFramework,
-  SubjectKind,
-  SubjectRecord,
+import {
+  entityIdOfSubject,
+  isEntityKind,
+  ownershipIncomplete,
+  type ComplianceEntity,
+  type RiskBand,
+  type RiskReport,
+  type RmcpFramework,
+  type SubjectKind,
+  type SubjectRecord,
 } from '../../../../../../shared/compliance';
 import { daysUntil } from '../../format';
 import type { Person } from '../../subjects';
@@ -20,7 +24,7 @@ import {
   progress,
 } from './requirements';
 
-export type PeopleKind = 'clients' | 'staff' | 'all';
+export type PeopleKind = 'clients' | 'staff' | 'companies' | 'trusts' | 'all';
 export type PeopleFilter =
   'none' | 'low' | 'medium' | 'high' | 'overdue' | 'soon' | 'pep' | 'ended';
 
@@ -50,6 +54,10 @@ export interface PeopleRow extends Record<string, unknown> {
   /** The newest report was stopped on a confirmed sanctions match. */
   stopped: boolean;
   ended: boolean;
+  /** Companies and trusts: the registration or Master's reference number. */
+  registration: string;
+  /** Companies and trusts: the beneficial ownership picture has gaps. */
+  ownersIncomplete: boolean;
   /** Lower-case text the search box looks in. */
   haystack: string;
 }
@@ -64,6 +72,8 @@ export function buildPeopleRows(
   staffName: (id: string) => string,
   /** Ids of people with a sanctions match confirmed from a re-screening alert. */
   sanctioned: ReadonlySet<string> = new Set(),
+  /** The company and trust records behind the entity rows. */
+  entityById: ReadonlyMap<string, ComplianceEntity> = new Map(),
 ): PeopleRow[] {
   const bySubject = new Map<string, RiskReport[]>();
   for (const report of reports) {
@@ -72,6 +82,8 @@ export function buildPeopleRows(
     else bySubject.set(report.subjectId, [report]);
   }
   const recordById = new Map(records.map((r) => [r.subjectId, r]));
+  // A match confirmed on a person behind an entity counts against the entity.
+  const sanctionedIds = new Set([...sanctioned].map(entityIdOfSubject));
 
   return people.map((person) => {
     const mine = bySubject.get(person.id) ?? [];
@@ -85,12 +97,19 @@ export function buildPeopleRows(
       ? progress(checklistRows(framework, band ?? evidence?.band ?? null, record, evidence))
       : { done: 0, required: 0 };
     const adviser = person.kind === 'staff' ? '' : staffName(person.adviserId);
+    const entity = isEntityKind(person.kind) ? (entityById.get(person.id) ?? null) : null;
+    const ended = Boolean(record?.endedAt) || entity?.status === 'ended';
     return {
       id: person.id,
       kind: person.kind,
       person,
       name: person.name,
-      roleLabel: person.kind === 'staff' ? `Staff · ${person.roleLabel}` : 'Client',
+      roleLabel:
+        person.kind === 'staff'
+          ? `Staff · ${person.roleLabel}`
+          : isEntityKind(person.kind)
+            ? `${person.kind === 'trust' ? 'Trust' : 'Company'} · ${person.roleLabel}`
+            : 'Client',
       adviser,
       band,
       bandOrder: band ? BAND_ORDER[band] : 0,
@@ -103,10 +122,13 @@ export function buildPeopleRows(
       pep: isPep(latest),
       monitoring: Boolean(record?.closeMonitoring),
       stopped:
-        sanctioned.has(person.id) || (mine.length > 0 && newestFirst(mine)[0].status === 'stopped'),
-      ended: Boolean(record?.endedAt),
+        sanctionedIds.has(person.id) ||
+        (mine.length > 0 && newestFirst(mine)[0].status === 'stopped'),
+      ended,
+      registration: person.registrationNumber ?? '',
+      ownersIncomplete: Boolean(entity && !ended && ownershipIncomplete(entity)),
       haystack:
-        `${person.name} ${person.idNumber} ${person.passportNumber} ${person.email} ${adviser}`.toLowerCase(),
+        `${person.name} ${person.idNumber} ${person.passportNumber} ${person.registrationNumber ?? ''} ${entity?.tradingName ?? ''} ${person.email} ${adviser}`.toLowerCase(),
     };
   });
 }
@@ -133,5 +155,12 @@ export function matchesFilter(row: PeopleRow, filter: PeopleFilter, from?: strin
   }
 }
 
+const KIND_OF: Record<Exclude<PeopleKind, 'all'>, SubjectKind> = {
+  clients: 'individual',
+  staff: 'staff',
+  companies: 'company',
+  trusts: 'trust',
+};
+
 export const matchesKind = (row: PeopleRow, kind: PeopleKind) =>
-  kind === 'all' || (kind === 'staff' ? row.kind === 'staff' : row.kind !== 'staff');
+  kind === 'all' || row.kind === KIND_OF[kind];

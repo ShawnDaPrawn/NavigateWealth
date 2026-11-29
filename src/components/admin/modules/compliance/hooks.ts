@@ -95,6 +95,14 @@ export const useSubjectRecord = (id: string | null, kind: SubjectKind) =>
     staleTime: STALE,
   });
 
+/** Every company and trust Compliance keeps a record for. */
+export const useEntityRecords = () =>
+  useQuery({
+    queryKey: complianceKeys.entities(),
+    queryFn: () => complianceApi.entities(),
+    staleTime: STALE,
+  });
+
 export const useLists = () =>
   useQuery({ queryKey: complianceKeys.lists(), queryFn: complianceApi.lists, staleTime: STALE });
 

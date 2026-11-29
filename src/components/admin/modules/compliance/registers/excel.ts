@@ -129,7 +129,11 @@ export function buildRegisterSheet(
     basis: `${FIRM_LINE} · ${definition.basis}`,
     meta:
       `Downloaded ${exported} · ${count}${scope}` +
-      (definition.source === 'reports' ? ' · built from finalised risk reports' : ''),
+      (definition.source === 'reports'
+        ? ' · built from finalised risk reports'
+        : definition.source === 'entities'
+          ? ' · built from the company and trust records as they stood at download'
+          : ''),
     columns,
     rows,
   };

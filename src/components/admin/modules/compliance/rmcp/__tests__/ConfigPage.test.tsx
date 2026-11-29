@@ -396,7 +396,7 @@ describe('ConfigPage: sections', () => {
     expect(screen.getByRole('heading', { name: 'Version history' })).toBeTruthy();
   });
 
-  it('switches account type and marks companies and trusts as prepared for later', async () => {
+  it('switches account type, with every framework in use by default', async () => {
     setup(liveState(), '/admin?module=compliance&csec=factors');
     await screen.findByRole('heading', { name: 'Individual clients' });
     expect(screen.getByText('In use')).toBeTruthy();
@@ -408,12 +408,48 @@ describe('ConfigPage: sections', () => {
     fireEvent.click(within(types).getByRole('button', { name: 'Staff' }));
     expect(screen.getByRole('heading', { name: 'Staff members' })).toBeTruthy();
 
-    fireEvent.click(within(types).getByRole('button', { name: 'Company (later)' }));
+    fireEvent.click(within(types).getByRole('button', { name: 'Company' }));
     expect(screen.getByRole('heading', { name: 'Companies' })).toBeTruthy();
-    expect(screen.getByText('Companies: prepared for later.')).toBeTruthy();
+    expect(screen.getByText('In use')).toBeTruthy();
+    fireEvent.click(within(types).getByRole('button', { name: 'Trust' }));
+    expect(screen.getByRole('heading', { name: 'Trusts' })).toBeTruthy();
+  });
 
-    fireEvent.click(within(types).getByRole('button', { name: 'Trust (later)' }));
-    expect(screen.getByText('Trusts: prepared for later.')).toBeTruthy();
+  it('shows a framework stored as a draft, and switches it to live in the working copy', async () => {
+    // A firm whose RMCP was approved before companies and trusts went live.
+    const stored = liveConfig();
+    stored.frameworks.company.status = 'draft';
+    stored.frameworks.trust.status = 'draft';
+    api.saveDraft.mockImplementation(async (config: RmcpConfig) => ({
+      ...config,
+      status: 'draft',
+      version: '1.1',
+    }));
+    setup(liveState({ live: stored }), '/admin?module=compliance&csec=factors');
+    await screen.findByRole('heading', { name: 'Individual clients' });
+    const types = screen.getByRole('group', { name: 'Account type' });
+
+    fireEvent.click(within(types).getByRole('button', { name: 'Company (draft)' }));
+    expect(screen.getByText('Companies: this framework is a draft.')).toBeTruthy();
+    expect(screen.getByText(/Reports cannot be started for companies while/)).toBeTruthy();
+    // Read-only until the person chooses Edit.
+    expect(screen.queryByRole('button', { name: 'Switch to live' })).toBeNull();
+
+    click('Edit');
+    click('Switch to live');
+    expect(within(types).getByRole('button', { name: 'Company' })).toBeTruthy();
+    expect(screen.getByText('In use')).toBeTruthy();
+    await screen.findByText('Unsaved changes');
+
+    click('Switch back to draft');
+    expect(within(types).getByRole('button', { name: 'Company (draft)' })).toBeTruthy();
+    click('Switch to live');
+
+    click('Save draft');
+    await waitFor(() => expect(api.saveDraft).toHaveBeenCalledTimes(1));
+    const sent = api.saveDraft.mock.calls[0][0] as RmcpConfig;
+    expect(sent.frameworks.company.status).toBe('live');
+    expect(sent.frameworks.trust.status).toBe('draft');
   });
 
   it('jumps from the programme contents to the section that covers each part', async () => {

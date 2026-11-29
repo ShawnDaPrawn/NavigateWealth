@@ -3,8 +3,8 @@
  * from Personnel, in one shape. Compliance keeps no copy of either list: it
  * reads them where they live and stores only its own records against their ids.
  *
- * Companies and trusts are not client records yet, so only individuals and
- * staff appear here.
+ * Companies and trusts are not client records: Compliance keeps its own
+ * records for them (`entities.ts`), so only individuals and staff appear here.
  */
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -44,6 +44,8 @@ export interface Person {
    * for a client who has declared nothing.
    */
   declared?: string[];
+  /** Companies and trusts: the registration or Master's reference number. */
+  registrationNumber?: string;
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');

@@ -1,10 +1,10 @@
 /**
- * Everyone the firm must risk-rate: clients and staff, with the rating each
- * one holds, when it must be reviewed, and how much of the due diligence their
+ * Everyone the firm must risk-rate: clients, staff, companies and trusts, with
+ * the rating each one holds, when it must be reviewed, and how much of the due diligence their
  * rating requires is on file.
  */
 import { useMemo, useState } from 'react';
-import { Search, Users } from 'lucide-react';
+import { Plus, Search, Users } from 'lucide-react';
 import { Input } from '../../../../ui/input';
 import { DataTable, type Column } from '../../../components/DataTable';
 import {
@@ -17,13 +17,15 @@ import {
   DsStats,
   DsState,
 } from '../../../layout/page';
-import type { SubjectKind } from '../../../../../shared/compliance';
+import type { EntityKind, SubjectKind } from '../../../../../shared/compliance';
+import { useSubjects } from '../entities';
 import { useComplianceAccess, useLists, useReports, useRmcp, useSubjectRecords } from '../hooks';
 import { dueText, dueTone, formatDate } from '../format';
 import type { CompliancePages } from '../pages';
 import { BandPill, LoadFailed, LoadingRows } from '../parts';
-import { usePeople, type Person } from '../subjects';
+import type { Person } from '../subjects';
 import { StartReportDialog } from './StartReportDialog';
+import { EntityDialog } from './entity/EntityDialog';
 import {
   buildPeopleRows,
   matchesFilter,
@@ -36,8 +38,20 @@ import {
 const KINDS: ReadonlyArray<{ value: PeopleKind; label: string }> = [
   { value: 'clients', label: 'Clients' },
   { value: 'staff', label: 'Staff' },
+  { value: 'companies', label: 'Companies' },
+  { value: 'trusts', label: 'Trusts' },
   { value: 'all', label: 'All' },
 ];
+
+const EMPTY_TEXT: Record<PeopleKind, string> = {
+  clients: 'Clients appear here once they are added in Client Management.',
+  staff: 'Staff appear here once they are added in Personnel.',
+  companies:
+    'No company is on record yet. Add one here: companies are kept in Compliance, not in Client Management.',
+  trusts:
+    'No trust is on record yet. Add one here: trusts are kept in Compliance, not in Client Management.',
+  all: 'Clients, staff, companies and trusts appear here once they are added.',
+};
 
 const STATS: ReadonlyArray<{ id: PeopleFilter; label: string; meta: string }> = [
   { id: 'none', label: 'Not rated', meta: 'No finalised report yet' },
@@ -73,12 +87,22 @@ function Progress({ done, required }: { done: number; required: number }) {
 }
 
 function Flags({ row }: { row: PeopleRow }) {
-  if (!row.pep && !row.monitoring && !row.stopped && !row.ended && !row.open) return null;
+  if (
+    !row.pep &&
+    !row.monitoring &&
+    !row.stopped &&
+    !row.ended &&
+    !row.open &&
+    !row.ownersIncomplete
+  ) {
+    return null;
+  }
   return (
     <span className="flex flex-wrap gap-1">
       {row.ended && <DsPill tone="bad">Ended</DsPill>}
       {row.stopped && <DsPill tone="bad">Stopped</DsPill>}
       {row.pep && <DsPill tone="warn">PEP</DsPill>}
+      {row.ownersIncomplete && <DsPill tone="warn">Beneficial owners incomplete</DsPill>}
       {row.monitoring && <DsPill tone="info">Close monitoring</DsPill>}
       {row.open && (
         <DsPill tone="brand">
@@ -101,7 +125,14 @@ function NextReview({ row }: { row: PeopleRow }) {
 }
 
 export function PeopleList({ pages }: { pages: CompliancePages }) {
-  const { people, byId, isLoading: peopleLoading, isError: peopleFailed } = usePeople();
+  const {
+    people,
+    byId,
+    entityById,
+    isLoading: peopleLoading,
+    isError: peopleFailed,
+    entitiesFailed,
+  } = useSubjects();
   const reports = useReports();
   const records = useSubjectRecords();
   const lists = useLists();
@@ -112,6 +143,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
   const [filter, setFilter] = useState<PeopleFilter | null>(null);
   const [query, setQuery] = useState('');
   const [starting, setStarting] = useState<Person | null>(null);
+  const [adding, setAdding] = useState<EntityKind | null>(null);
 
   const config = rmcp.data?.live ?? rmcp.data?.draft ?? null;
   const live = Boolean(rmcp.data?.live);
@@ -129,8 +161,9 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
             .filter((a) => a.status === 'confirmed' && a.listType === 'sanctions')
             .map((a) => a.subjectId),
         ),
+        entityById,
       ),
-    [people, byId, reports.data, records.data, config, lists.data],
+    [people, byId, entityById, reports.data, records.data, config, lists.data],
   );
 
   const ofKind = useMemo(() => rows.filter((r) => matchesKind(r, kind)), [rows, kind]);
@@ -160,6 +193,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
             <div className="break-words font-medium text-nw-ink">{row.name}</div>
             <div className="text-[13px] text-nw-text-3">
               {row.roleLabel}
+              {row.registration ? ` · ${row.registration}` : ''}
               {row.adviser ? ` · Adviser: ${row.adviser}` : ''}
             </div>
             {/* On a phone the other columns are hidden: what matters folds in here. */}
@@ -247,7 +281,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
               size="sm"
               variant="ghost"
               className="min-h-[44px] whitespace-nowrap sm:min-h-0"
-              disabled={!live}
+              disabled={!live || rmcp.data?.live?.frameworks[row.kind]?.status !== 'live'}
               aria-label={`Start a report for ${row.name}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -261,7 +295,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
         },
       },
     ],
-    [access.canCreate, live, pages],
+    [access.canCreate, live, pages, rmcp.data],
   );
 
   if (peopleLoading || reports.isLoading || records.isLoading) {
@@ -287,7 +321,33 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
 
   return (
     <div className="grid gap-5">
-      <DsSegmented label="Who to show" value={kind} onChange={setKind} options={KINDS} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <DsSegmented
+          label="Who to show"
+          value={kind}
+          onChange={setKind}
+          options={KINDS}
+          className="max-w-full overflow-x-auto"
+        />
+        {access.canCreate && (
+          <div className="flex flex-wrap items-center gap-2">
+            <DsButton size="sm" onClick={() => setAdding('company')}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add a company
+            </DsButton>
+            <DsButton size="sm" onClick={() => setAdding('trust')}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add a trust
+            </DsButton>
+          </div>
+        )}
+      </div>
+      {entitiesFailed && (
+        <p role="alert" className="text-sm text-red-700">
+          The company and trust records could not be loaded, so they are missing from this list.
+          Reload the page to try again.
+        </p>
+      )}
 
       <DsStats>
         {STATS.map((s) => (
@@ -312,7 +372,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, ID number or email"
+              placeholder="Search name, ID or registration number, or email"
               aria-label="Search people"
               className="pl-9"
             />
@@ -334,9 +394,7 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
           </DsState>
         ) : ofKind.length === 0 ? (
           <DsState icon={<Users />} title="No one here yet">
-            {kind === 'staff'
-              ? 'Staff appear here once they are added in Personnel.'
-              : 'Clients appear here once they are added in Client Management.'}
+            {EMPTY_TEXT[kind]}
           </DsState>
         ) : shown.length === 0 ? (
           <DsState
@@ -378,6 +436,14 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
         </p>
       )}
 
+      <EntityDialog
+        kind={adding}
+        onClose={() => setAdding(null)}
+        onCreated={(entity) => {
+          setAdding(null);
+          pages.openSubject({ kind: entity.kind, id: entity.id });
+        }}
+      />
       <StartReportDialog
         open={starting !== null}
         onOpenChange={(open) => {

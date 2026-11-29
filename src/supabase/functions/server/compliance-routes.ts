@@ -22,6 +22,8 @@ import {
   listVersions,
   saveDraft,
 } from './compliance-config-service.ts';
+import { isEntityKind } from '../../../shared/compliance/entities.ts';
+import { markEntityEnded } from './compliance-entities-service.ts';
 import { evidenceUrl, removeEvidence, uploadEvidence } from './compliance-evidence-service.ts';
 import { actor, audit, can, hasCapability } from './compliance-http.ts';
 import {
@@ -274,6 +276,15 @@ const patchSchema = z.object({
       expectedValue: text(200),
       sourceOfFunds: text(1000),
       sourceOfWealth: text(1000),
+    })
+    .partial()
+    .optional(),
+  entity: z
+    .object({
+      confirmed: z.boolean(),
+      documentType: text(200),
+      documentSeenOn: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+      notes: text(1000),
     })
     .partial()
     .optional(),
@@ -609,6 +620,10 @@ app.patch(
       actor(c),
     );
     if (patch.ended) {
+      // A company or trust carries its own status: keep it in step. An id with
+      // no entity behind it (the record was removed) is left alone.
+      if (isEntityKind(subjectKind))
+        await markEntityEnded(record.subjectId, actor(c)).catch(() => {});
       audit(
         c,
         'relationship_ended',

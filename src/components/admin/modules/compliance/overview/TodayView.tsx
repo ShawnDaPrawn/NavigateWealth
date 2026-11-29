@@ -13,7 +13,7 @@ import {
   DsStats,
   DsState,
 } from '../../../layout/page';
-import { REPORT_STEPS, type ComplianceOverview } from '../../../../../shared/compliance';
+import { reportSteps, type ComplianceOverview } from '../../../../../shared/compliance';
 import { useComplianceAccess, useLists, useOverview, useReports } from '../hooks';
 import type { CompliancePages } from '../pages';
 import { dueText, dueTone, formatDate, plural, today } from '../format';
@@ -89,7 +89,13 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
         <DsStat
           label="Clients with a current rating"
           value={rated}
-          meta={plural(ov.ratings.staff, 'staff member') + ' screened'}
+          meta={
+            (ov.ratings.entities
+              ? `Includes ${plural(ov.ratings.entities, 'company or trust', 'companies and trusts')} · `
+              : '') +
+            plural(ov.ratings.staff, 'staff member') +
+            ' screened'
+          }
           onClick={() => pages.openRmcp('people')}
         />
         <DsStat
@@ -191,8 +197,10 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
                       <span className="grow">
                         <b className="text-sm text-nw-ink">{r.subjectName}</b>
                         <DsMeta className="block">
-                          {r.number} · step {Math.min(r.step + 1, REPORT_STEPS.length)} of{' '}
-                          {REPORT_STEPS.length}: {REPORT_STEPS[r.step] ?? REPORT_STEPS[0]}
+                          {r.number} · step{' '}
+                          {Math.min(r.step + 1, reportSteps(r.subjectKind).length)} of{' '}
+                          {reportSteps(r.subjectKind).length}:{' '}
+                          {reportSteps(r.subjectKind)[r.step] ?? reportSteps(r.subjectKind)[0]}
                         </DsMeta>
                       </span>
                       <DsMeta className="max-sm:hidden">Started {formatDate(r.createdAt)}</DsMeta>
@@ -402,6 +410,9 @@ function RatingsCard({ ratings }: { ratings: ComplianceOverview['ratings'] }) {
           ))}
         </dl>
         <p className="border-t border-nw-line-soft pt-3 text-[13px] text-nw-text-3">
+          {ratings.entities
+            ? `Includes ${plural(ratings.entities, 'company or trust', 'companies and trusts')}. `
+            : ''}
           {plural(ratings.staff, 'staff member')} screened under FIC Directive 8.
         </p>
       </DsCardBody>

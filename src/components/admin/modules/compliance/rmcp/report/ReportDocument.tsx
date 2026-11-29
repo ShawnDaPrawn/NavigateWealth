@@ -434,10 +434,47 @@ function ScreeningSheet({ model }: { model: ReportModel }) {
         sub="What was checked, against what, and what came back."
       />
       <div>
-        <H2>Identity</H2>
+        <H2>{m.identityTitle}</H2>
         <Pairs items={m.identity} />
         <P className="mt-2.5 text-[11px] leading-4 text-[#5E6676]">{m.identityNote}</P>
       </div>
+
+      {m.ownership && (
+        <div>
+          <H2>Ownership and control</H2>
+          <P className="mb-2">
+            <b className="text-[#0D1626]">Beneficial owners:</b> {m.ownership.basis}.
+          </P>
+          {m.ownership.rows.length > 0 ? (
+            <DocTable
+              label="Ownership and control"
+              columns="minmax(0,1.3fr) minmax(0,1fr) 70px minmax(0,1fr) minmax(0,1.2fr) minmax(0,0.9fr)"
+              head={['Person', 'Role', 'Holds', 'Beneficial owner', 'Identity', 'Screening']}
+              rows={m.ownership.rows.map((r) => [
+                <>
+                  {r.name}
+                  {r.exposure && <span className="block text-[#B45309]">{r.exposure}</span>}
+                </>,
+                r.roles,
+                r.holding || '–',
+                r.beneficialOwner || 'No',
+                toned(r.identity, r.identityTone),
+                toned(r.screening, r.screeningTone),
+              ])}
+            />
+          ) : (
+            <P>Nobody is recorded behind this entity.</P>
+          )}
+          {m.ownership.gaps.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-[11.5px] leading-4 text-[#B45309]">
+              {m.ownership.gaps.map((gap) => (
+                <li key={gap}>{gap}</li>
+              ))}
+            </ul>
+          )}
+          <P className="mt-2 text-[11px] leading-4 text-[#5E6676]">{m.ownership.note}</P>
+        </div>
+      )}
 
       <div>
         <H2>Lists screened</H2>

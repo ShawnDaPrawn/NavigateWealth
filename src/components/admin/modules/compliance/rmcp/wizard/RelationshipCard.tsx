@@ -12,6 +12,7 @@ import { Input } from '../../../../../ui/input';
 import { DsCard, DsCardBody, DsCardHead, DsMeta, DsPill } from '../../../../layout/page';
 import {
   currentRating,
+  isEntityKind,
   needsSourceOfWealth,
   pepCategoryOf,
   relationshipOf,
@@ -21,6 +22,8 @@ import { useSubjectRecord } from '../../hooks';
 import { Field } from '../../parts';
 import { PAYMENT_OPTIONS, VALUE_OPTIONS } from '../subject/relationshipOptions';
 import {
+  ENTITY_FUNDS_OPTIONS,
+  ENTITY_WEALTH_OPTIONS,
   FUNDS_OPTIONS,
   PURPOSE_OPTIONS,
   WEALTH_OPTIONS,
@@ -98,9 +101,10 @@ export function RelationshipCard({
   report,
   framework,
   person,
+  entity,
   readOnly,
   onChange,
-}: Pick<StepProps, 'report' | 'framework' | 'person' | 'readOnly'> & {
+}: Pick<StepProps, 'report' | 'framework' | 'person' | 'entity' | 'readOnly'> & {
   onChange: (patch: Partial<RelationshipDetails>) => void;
 }) {
   const relationship = relationshipOf(report);
@@ -121,9 +125,12 @@ export function RelationshipCard({
   }, [record, readOnly, relationship, onChange]);
 
   const wealthNeeded = needsSourceOfWealth(
-    currentRating(report, framework).band,
-    Boolean(pepCategoryOf(report, framework)),
+    currentRating(report, framework, entity).band,
+    Boolean(pepCategoryOf(report, framework, entity)),
   );
+  // A company or trust declares nothing in the portal, and its money comes
+  // from different places than a person's.
+  const forEntity = isEntityKind(report.subjectKind);
   const showWealth = wealthNeeded || Boolean(relationship.sourceOfWealth);
   const complete =
     Boolean(relationship.purpose.trim() && relationship.sourceOfFunds.trim()) &&
@@ -153,7 +160,7 @@ export function RelationshipCard({
           report cannot be finalised without the purpose and the source of funds.
         </p>
 
-        <div className="rounded-md border border-nw-line px-3 py-2.5">
+        <div className={forEntity ? 'hidden' : 'rounded-md border border-nw-line px-3 py-2.5'}>
           <p className="text-sm font-medium text-nw-ink">What the client declared in the portal</p>
           {declaredFunds || declaredWealth ? (
             <ul className="mt-1 grid gap-1 text-sm text-nw-text-2">
@@ -211,8 +218,12 @@ export function RelationshipCard({
             label="Source of funds"
             hint="Where the money for these products comes from, as the client tells you."
             value={relationship.sourceOfFunds}
-            options={FUNDS_OPTIONS}
-            placeholder="For example: salary, and a bonus paid each March"
+            options={forEntity ? ENTITY_FUNDS_OPTIONS : FUNDS_OPTIONS}
+            placeholder={
+              forEntity
+                ? 'For example: trading income, shown in the latest financial statements'
+                : 'For example: salary, and a bonus paid each March'
+            }
             maxLength={1000}
             disabled={readOnly}
             onChange={change('sourceOfFunds')}
@@ -249,7 +260,7 @@ export function RelationshipCard({
                   : 'How the client built up what they own. Not needed for the rating as it stands.'
               }
               value={relationship.sourceOfWealth}
-              options={WEALTH_OPTIONS}
+              options={forEntity ? ENTITY_WEALTH_OPTIONS : WEALTH_OPTIONS}
               placeholder="For example: sold a business in 2019"
               maxLength={1000}
               disabled={readOnly}

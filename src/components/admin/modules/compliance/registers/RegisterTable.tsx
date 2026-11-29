@@ -26,6 +26,8 @@ export interface RowActions {
   onDelete?: (entry: RegisterEntry) => void;
   /** Registers built from risk reports: open the report a row came from. */
   onOpenReport?: (entry: RegisterEntry) => void;
+  /** Registers built from other records: open the record a row was read from. */
+  onOpenRecord?: (entry: RegisterEntry) => void;
 }
 
 /** FIC entries not yet filed show how long is left, loudly. */
@@ -82,7 +84,9 @@ export function RegisterTable({
   actions: RowActions;
 }) {
   const [first, ...rest] = definition.columns;
-  const hasActions = Boolean(actions.onEdit || actions.onDelete || actions.onOpenReport);
+  const hasActions = Boolean(
+    actions.onEdit || actions.onDelete || actions.onOpenReport || actions.onOpenRecord,
+  );
   const label = (entry: RegisterEntry) => cellText(first, entry.values[first.key]) || 'this entry';
 
   const buttons = (entry: RegisterEntry) => (
@@ -96,6 +100,17 @@ export function RegisterTable({
           aria-label={`Open the report for ${label(entry)}`}
         >
           Open report
+        </DsButton>
+      )}
+      {actions.onOpenRecord && (
+        <DsButton
+          size="sm"
+          variant="ghost"
+          className="max-sm:min-h-[44px]"
+          onClick={() => actions.onOpenRecord?.(entry)}
+          aria-label={`Open the record of ${label(entry)}`}
+        >
+          Open record
         </DsButton>
       )}
       {actions.onEdit && (

@@ -89,8 +89,11 @@ const batchSchema = z.object({
       z.object({
         id: text(80).min(1),
         name: text(200).min(1),
+        aliases: z.array(text(200)).max(5).optional(),
         dob: text(20).optional(),
         idNumber: text(40).optional(),
+        /** How the alert names them: a person behind a company or trust, with the entity. */
+        label: text(420).optional(),
       }),
     )
     .min(1)
@@ -601,6 +604,10 @@ app.get(
         medium: rated.filter((r) => r.band === 'medium' && r.subjectKind !== 'staff').length,
         high: rated.filter((r) => r.band === 'high' && r.subjectKind !== 'staff').length,
         staff: rated.filter((r) => r.subjectKind === 'staff').length,
+        // Counted inside low, medium and high as well: this says how many of
+        // those are companies or trusts rather than people.
+        entities: rated.filter((r) => r.subjectKind === 'company' || r.subjectKind === 'trust')
+          .length,
       },
       openAlerts: alerts.filter((a) => a.status === 'open').length,
       lists: lists.map((l) => ({

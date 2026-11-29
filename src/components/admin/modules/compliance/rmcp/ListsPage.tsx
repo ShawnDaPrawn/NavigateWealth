@@ -14,7 +14,8 @@ import { formatDate } from '../format';
 import { useComplianceAccess, useComplianceMutation, useLists } from '../hooks';
 import type { CompliancePages } from '../pages';
 import { LoadFailed, LoadingRows } from '../parts';
-import { usePeople } from '../subjects';
+import { entityIdOfSubject } from '../../../../../shared/compliance';
+import { useSubjects } from '../entities';
 import { ConfigCard } from './config/configParts';
 import { AlertsSection } from './lists/AlertsSection';
 import { AddListDialog, RescreenDialog } from './lists/ListDialogs';
@@ -27,7 +28,7 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
   const lists = useLists();
   const access = useComplianceAccess();
   const settings = useScreeningSettings();
-  const { byId } = usePeople();
+  const { byId } = useSubjects();
   const [uploading, setUploading] = useState<StoredList | null>(null);
   const [screening, setScreening] = useState<StoredList | null>(null);
   const [adding, setAdding] = useState(false);
@@ -102,7 +103,8 @@ export function ListsPage({ pages }: { pages: CompliancePages }) {
         alerts={lists.data.alerts}
         pages={pages}
         canEdit={access.canEdit}
-        kindOf={(id) => byId.get(id)?.kind ?? 'individual'}
+        // An alert about a person behind a company or trust opens the entity.
+        kindOf={(id) => byId.get(entityIdOfSubject(id))?.kind ?? 'individual'}
       />
 
       <section aria-labelledby="screening-lists-title" className="grid gap-3">

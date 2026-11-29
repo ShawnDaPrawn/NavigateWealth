@@ -80,7 +80,9 @@ export function QuestionsStep({
                       ? null
                       : origin === 'last-report'
                         ? 'Carried over from the last report. Check that it is still true.'
-                        : `From the profile (${ANSWER_SOURCE_LABELS[question.source ?? '']}). Check that it is still true.`
+                        : question.source === 'entity-pep'
+                          ? 'From the record: a person behind this entity is marked as politically exposed. Check that it is still true.'
+                          : `From the profile (${ANSWER_SOURCE_LABELS[question.source ?? '']}). Check that it is still true.`
                   }
                   onAnswer={(index) => onAnswer(question.id, index)}
                 />

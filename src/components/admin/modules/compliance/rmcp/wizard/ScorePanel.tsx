@@ -12,6 +12,7 @@ import {
   currentRating,
   scoreAnswers,
   type FactorScore,
+  type ComplianceEntity,
   type RiskReport,
   type RmcpFramework,
 } from '../../../../../../shared/compliance';
@@ -72,13 +73,16 @@ export function FactorBreakdown({ factors }: { factors: FactorScore[] }) {
 export function ScorePanel({
   report,
   framework,
+  entity,
 }: {
   report: RiskReport;
   framework: RmcpFramework;
+  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
+  entity?: ComplianceEntity | null;
 }) {
   const [open, setOpen] = useState(false);
   const score = scoreAnswers(framework, report.answers);
-  const rating = currentRating(report, framework);
+  const rating = currentRating(report, framework, entity);
   const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
 
   return (

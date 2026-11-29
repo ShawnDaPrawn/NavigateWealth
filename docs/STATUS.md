@@ -173,8 +173,8 @@ stated prerequisite has already caused a production outage once.
   old Resources links redirect. What it does and, as important, does not do:
   - **The RMCP is configuration, not code.** Questions, answers, points,
     weights, rating thresholds, review intervals and the due diligence matrix
-    are editable per account type (individual, staff; company and trust are
-    prepared but there are no company or trust client records yet). A firm
+    are editable per account type (individual, staff, company, trust; see
+    "Companies and trusts" below). A firm
     starts with a seeded **draft**; no report can start until someone with the
     `approve` capability approves a version (FICA s42(2B)). Every report keeps
     the version it was scored under.
@@ -211,7 +211,8 @@ stated prerequisite has already caused a production outage once.
       per 200 people × 1,000 entries); a cursor on the run carries it on. A
       very long commercial list is slow this way (one person per call at
       40,000 entries or more): use "Screen everyone" in the browser for those.
-    - The job reads `user_profile:*:personal_info` and `personnel:profile:*`
+    - The job reads `user_profile:*:personal_info`, `personnel:profile:*`
+      and `compliance:entity:*`
       directly (`compliance-screening-subjects.ts`), not the sign-in accounts
       the client list starts from. Deleted, closed and declined clients are
       left out; a profile orphaned by a removed account would still be
@@ -315,6 +316,63 @@ stated prerequisite has already caused a production outage once.
     names list types, not the lists actually loaded, and the reporting
     deadlines are written in the builder, as they are in the on-screen
     document.
+  - **Companies and trusts are Compliance-only records (2026-11-29).** The
+    rest of the app still knows natural-person clients only: nothing was
+    added to Client Management or the client portal. A company or trust is
+    added under RMCP → People ("Add a company" / "Add a trust") or from the
+    Start a report dialog, and lives in `compliance:entity:`
+    (`compliance-entities-service.ts`, routes at `/compliance/entities`,
+    shared type and rules in `src/shared/compliance/entities.ts`). Each holds
+    its registration details and the **people behind it** (directors,
+    shareholders or members with the percentage held, anyone with control,
+    the senior managing official, signatories and whoever acts on its behalf;
+    for a trust the founder, trustees, named beneficiaries and anyone with
+    control). A related person can be linked to an existing client or staff
+    member by id.
+    - **Beneficial owners are worked out, not looked up.** `beneficialOwners`
+      applies the PCC 59 cascade at **5%** (the figure the RMCP defaults
+      already used): natural persons holding 5% or more, else those who
+      control it another way, else the senior managing official; for a trust
+      the founder, every trustee, every named beneficiary and anyone with
+      control. It flags percentages that do not add up, an owner that is a
+      company or trust with nothing recorded behind it, and nobody identified.
+      It reads only what staff typed in.
+    - **There is no CIPC and no Master's Office connection.** Registration
+      details, the beneficial ownership picture and every related person's
+      identity are confirmed by a person who read the document; the wizard,
+      the entity page and the finished report all say so. Do not add wording
+      that implies a registry check.
+    - **Reports.** The default company and trust frameworks are now `live`
+      (bands 15/35, the same floors as individuals, entity questions). Step 2
+      of the wizard is "Entity and people behind it" for these kinds.
+      Screening runs from the stored record on the server: the entity under
+      its registered and trading names and every related person in one run,
+      each hit labelled with whom it concerns; a confirmed sanctions match on
+      anyone stops the report. A politically exposed person behind the entity
+      sets `pepCategory`, a rating floor (domestic at least Medium, foreign
+      High) and the approval requirement. Extra finalise blockers: details
+      confirmed against the registration document, a beneficial owner (or the
+      senior managing official) recorded, each beneficial owner and the person
+      acting on behalf identified or a reason recorded. The finished report
+      freezes the entity and its people (`snapshot.entity`).
+    - **A firm whose RMCP was stored before this keeps its entity frameworks
+      as `draft`** until it edits and approves a version: Configuration has a
+      "Switch to live" control per account type, and the Start dialog and the
+      entity page explain this instead of offering a report. Production had no
+      stored RMCP when this shipped, so it is seeded with the live defaults.
+    - **Registers and re-screening.** The due diligence and PEP registers
+      gained a Type column. The new **Beneficial ownership** register is read
+      from the entity records as they stand today (not from reports; each
+      report keeps its own frozen copy). Entities and their unlinked related
+      persons are in the nightly and browser re-screen populations (built by
+      the shared `entityRescreenSubjects`); an alert on a related person names
+      the entity and is keyed `<entityId>~<personId>`.
+    - **Limits.** Confirming a sanctions match on a related person who is
+      also a client does not mark that client's own profile: decide it on
+      their record too. "Screen now" on the entity page raises alerts through
+      the batch route; it is not recorded as a screening run. An entity with a
+      report cannot be deleted, only ended. Adverse media searches the entity
+      name only, not each related person.
   - **Not built, and the screens say so:** notifications of any kind (an
     approver sees waiting reports and raised concerns on the Overview only),
     client declarations pre-filling

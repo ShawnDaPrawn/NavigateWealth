@@ -20,15 +20,22 @@ import {
   type RegisterEntry,
 } from '../../../shared/compliance/registers.ts';
 import {
+  beneficialOwners,
+  identityAccounted,
+  type ComplianceEntity,
+} from '../../../shared/compliance/entities.ts';
+import {
+  entityCheckOf,
   pepConfirmed,
   pepListChecked,
   type RiskReport,
 } from '../../../shared/compliance/riskReport.ts';
-import { RISK_BAND_LABELS } from '../../../shared/compliance/rmcp.ts';
+import { RISK_BAND_LABELS, type SubjectKind } from '../../../shared/compliance/rmcp.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getMeta, type Actor } from './compliance-config-service.ts';
 import { listReports } from './compliance-reports-service.ts';
 import {
+  complianceEntities,
   complianceSetup,
   fileReviews,
   obligations,
@@ -41,6 +48,72 @@ export function requireRegister(id: string): RegisterDefinition {
   const definition = registerById(id);
   if (!definition) throw new NotFoundError('Register not found');
   return definition;
+}
+
+const KIND_WORDS: Record<SubjectKind, string> = {
+  individual: 'Individual',
+  staff: 'Staff member',
+  company: 'Company',
+  trust: 'Trust',
+};
+
+/**
+ * The beneficial ownership register: one row per beneficial owner of every
+ * company and trust, read off the entity records as they stand. An entity with
+ * nobody identified still gets a row, so the gap is on the register.
+ */
+export function beneficialOwnershipRows(
+  definition: RegisterDefinition,
+  entities: readonly ComplianceEntity[],
+): RegisterEntry[] {
+  const rows: RegisterEntry[] = [];
+  for (const entity of [...entities].sort((a, b) => a.name.localeCompare(b.name))) {
+    const ownership = beneficialOwners(entity);
+    const base = (id: string, values: Record<string, string>): RegisterEntry => ({
+      id,
+      registerId: definition.id,
+      values: {
+        entity: entity.name,
+        kind: KIND_WORDS[entity.kind],
+        registration: entity.registrationNumber,
+        relationship: entity.status === 'ended' ? 'Ended' : 'Active',
+        ...values,
+      },
+      createdBy: '',
+      createdByName: entity.updatedBy,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+    });
+    if (!ownership.owners.length) {
+      rows.push(
+        base(entity.id, {
+          owner: 'None identified',
+          basis: '',
+          percentage: '',
+          identity: '',
+          identified: '',
+        }),
+      );
+      continue;
+    }
+    for (const owner of ownership.owners) {
+      const p = owner.person;
+      rows.push(
+        base(`${entity.id}~${p.id}`, {
+          owner: p.fullName,
+          basis: owner.basis,
+          percentage: owner.percentage === null ? '' : `${owner.percentage}%`,
+          identity: p.verified
+            ? `Verified: ${p.documentSeen}, ${p.verifiedOn}`
+            : identityAccounted(p)
+              ? `Not verified: ${p.notVerifiedReason}`
+              : 'Not verified',
+          identified: p.addedAt.slice(0, 10),
+        }),
+      );
+    }
+  }
+  return rows;
 }
 
 function derived(definition: RegisterDefinition, reports: RiskReport[]): RegisterEntry[] {
@@ -69,11 +142,15 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
       .map((r) =>
         base(r, {
           client: r.subjectName,
+          kind: KIND_WORDS[r.subjectKind],
           score: String(r.score ?? ''),
           rating: RISK_BAND_LABELS[r.band!],
+          // A company or trust has its registration details confirmed instead.
           identity: r.identity.verifiedAt
             ? `${r.identity.documentSeen}, ${r.identity.verifiedAt.slice(0, 10)}`
-            : '',
+            : entityCheckOf(r).confirmed
+              ? `${entityCheckOf(r).documentType}, ${entityCheckOf(r).confirmedAt.slice(0, 10)}`
+              : '',
           pep: pepConfirmed(r)
             ? `Politically exposed${r.pepCategory ? `: ${r.pepCategory}` : ''}`
             : pepListChecked(r)
@@ -95,6 +172,7 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
         );
         return base(r, {
           client: r.subjectName,
+          kind: KIND_WORDS[r.subjectKind],
           position:
             [r.pepCategory, hit ? hit.details || hit.entryName : ''].filter(Boolean).join(' · ') ||
             'Politically exposed',
@@ -123,6 +201,12 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
 export async function listEntries(registerId: string): Promise<RegisterEntry[]> {
   const definition = requireRegister(registerId);
   if (definition.source === 'reports') return derived(definition, await listReports());
+  if (definition.source === 'entities') {
+    return beneficialOwnershipRows(
+      definition,
+      (await complianceEntities.listAll('the beneficial ownership register')).filter(Boolean),
+    );
+  }
   const rows = await registerEntries.listWithKeys(
     `compliance register ${registerId}`,
     `${registerId}:`,

@@ -373,6 +373,7 @@ describe('fna / compliance / esign / notes', () => {
     expect(complianceKeys.subjects()).toEqual(['compliance', 'subjects']);
     expect(complianceKeys.subject('s1')).toEqual(['compliance', 'subjects', 's1']);
     expect(complianceKeys.people()).toEqual(['compliance', 'people']);
+    expect(complianceKeys.entities()).toEqual(['compliance', 'entities']);
     expect(complianceKeys.lists()).toEqual(['compliance', 'lists']);
     expect(complianceKeys.screeningRuns()).toEqual(['compliance', 'screening-runs']);
     expect(complianceKeys.listEntries('l1', 'q')).toEqual([
