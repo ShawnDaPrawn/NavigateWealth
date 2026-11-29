@@ -139,7 +139,7 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
       dueDiligence: 'Simplified due diligence',
       reviewMonths: 36,
       approver: 'Adviser',
-      note: 'ID verified against Home Affairs. Address and source of funds as declared by the client.',
+      note: 'Identity verified from the original document. Address and source of funds as declared by the client.',
     },
     medium: {
       dueDiligence: 'Standard due diligence',
@@ -155,7 +155,7 @@ export const INDIVIDUAL_FRAMEWORK: RmcpFramework = {
     },
   },
   requirements: [
-    requirement('id', 'Identity verified against Home Affairs', 'FICA s21', 'rrr', true),
+    requirement('id', 'Identity verified from an original document', 'FICA s21', 'rrr', true),
     requirement('iddoc', 'Copy of ID or passport on file', 'FICA s22', 'orr'),
     requirement('addr', 'Proof of address, less than 3 months old', 'RMCP', 'nrr'),
     requirement('purpose', 'Purpose of the relationship recorded', 'FICA s21A', 'rrr', true),
@@ -319,7 +319,7 @@ export const STAFF_FRAMEWORK: RmcpFramework = {
     },
   },
   requirements: [
-    requirement('id', 'Identity verified against Home Affairs', 'Directive 8', 'rrr', true),
+    requirement('id', 'Identity verified from an original document', 'Directive 8', 'rrr', true),
     requirement('tfs', 'Sanctions screening', 'Directive 8', 'rrr', true),
     requirement('crim', 'Criminal record check', 'Directive 8; fit and proper', 'rrr', true),
     requirement('credit', 'Credit bureau check', 'Fit and proper', 'orr'),

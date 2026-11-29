@@ -34,7 +34,8 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     area: 'Clients',
     observation: '',
     inherent: 'low',
-    controls: 'Risk report before onboarding; daily sanctions screening',
+    controls:
+      'Risk report before onboarding; screening against the uploaded lists at every report and after every list update',
     residual: 'low',
   },
   {
@@ -50,7 +51,7 @@ const BUSINESS_RISK: BusinessRiskRow[] = [
     area: 'How we deal with clients',
     observation: '',
     inherent: 'medium',
-    controls: 'Home Affairs photo match for every client; ID shown on camera',
+    controls: 'Photo on the identity document compared with the client; ID shown on camera',
     residual: 'low',
   },
   {

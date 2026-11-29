@@ -134,7 +134,7 @@ export const COMPANY_FRAMEWORK: RmcpFramework = {
       dueDiligence: 'Simplified due diligence',
       reviewMonths: 36,
       approver: 'Adviser',
-      note: 'ID verified against Home Affairs. Address and source of funds as declared by the client.',
+      note: 'Identity verified from the original document. Address and source of funds as declared by the client.',
     },
     medium: {
       dueDiligence: 'Standard due diligence',
@@ -338,7 +338,7 @@ export const TRUST_FRAMEWORK: RmcpFramework = {
       dueDiligence: 'Simplified due diligence',
       reviewMonths: 36,
       approver: 'Adviser',
-      note: 'ID verified against Home Affairs. Address and source of funds as declared by the client.',
+      note: 'Identity verified from the original document. Address and source of funds as declared by the client.',
     },
     medium: {
       dueDiligence: 'Standard due diligence',
