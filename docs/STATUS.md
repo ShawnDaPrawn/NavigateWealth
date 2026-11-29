@@ -160,14 +160,54 @@ stated prerequisite has already caused a production outage once.
   heartbeat skipped for up to 2 minutes, a healthy job can show a 4-minute-old
   check-in, so `SCHEDULER_STALE_AFTER_MS` is 10 minutes. Change one and
   re-derive the other or the Newsletter dashboard cries wolf.
-- **The Compliance admin module is an empty shell, on purpose.** It is being
-  rebuilt from scratch: the page (`src/components/admin/modules/compliance/`)
-  renders only a heading, and the `/compliance/*` edge API and
-  `compliance-service.ts` are removed. Records the old API wrote are still in
-  the KV store, untouched. The personnel drawer's Compliance tab and the goAML
-  digest are separate and unaffected; the client drawer's Compliance tab is
-  the client compliance record (see below). Do not restore the old module or
-  its API in passing.
+- **The Compliance admin module was rebuilt from scratch (2026-11-29, owner
+  approved a prototype first).** It lives in
+  `src/components/admin/modules/compliance/` with five tabs: Overview, RMCP,
+  Registers, Legal and Form builder. Rules and types are pure functions in
+  `src/shared/compliance/` (`rmcp.ts`, `screening.ts`, `riskReport.ts`,
+  `registers.ts`), shared by the SPA and the edge function. The API is
+  `/compliance` (`compliance-routes.ts`) and `/compliance/records`
+  (`compliance-records-routes.ts`); storage is the `compliance:*` KV namespaces
+  in `repositories/compliance-repository.ts`. Nothing reads what the removed
+  module wrote. Legal documents and the form builder moved here from Resources;
+  old Resources links redirect. What it does and, as important, does not do:
+  - **The RMCP is configuration, not code.** Questions, answers, points,
+    weights, rating thresholds, review intervals and the due diligence matrix
+    are editable per account type (individual, staff; company and trust are
+    prepared but there are no company or trust client records yet). A firm
+    starts with a seeded **draft**; no report can start until someone with the
+    `approve` capability approves a version (FICA s42(2B)). Every report keeps
+    the version it was scored under.
+  - **Identity is verified by a person.** There is no Home Affairs connection.
+    The wizard checks that a South African ID number is well formed and records
+    what the adviser looked at. Do not add wording that implies an automatic
+    Home Affairs check.
+  - **Screening is only as good as the uploaded lists.** Lists are uploaded by
+    staff (UN XML, OFAC CSV, generic CSV, JSON). Seeded lists start empty, and
+    a check against an empty list proves nothing: the UI says so. Matching is
+    Jaro-Winkler on normalised names; a date of birth only lowers a score, it
+    never hides a close name.
+  - **Adverse media is AI-assisted web search** (`compliance-adverse-media.ts`,
+    OpenAI Responses API with web search, behind `aiUsageLimit`). It has not
+    been exercised against the live API from a session; it answers
+    `unavailable` on any failure and the wizard offers a manual search. The ID
+    number is never sent.
+  - **Nothing runs on a schedule yet.** Review drafts for expiring ratings are
+    created when someone opens the RMCP tab or presses "Start due reviews now"
+    (`POST /compliance/reports/due-reviews`). Re-screening everyone after a
+    list upload is a loop the browser drives (`POST
+/compliance/records/screening/batch`). A pg_cron job is the obvious next
+    step.
+  - **A confirmed sanctions match stops the report** and marks the client's
+    `complianceReview`; reopening needs the `approve` capability. High ratings
+    and confirmed PEPs wait for approval before they are final. Finalising
+    writes the rating to the client's `complianceReview` (see the hand-over
+    seam below), so the client drawer's Compliance tab and this module agree.
+  - **Registers:** twenty definitions in `registers.ts`. Three are derived from
+    risk reports and are read-only; the rest are entered by hand. The Reports
+    to the FIC register is restricted to the `approve` capability (no tipping
+    off); any admin can raise a concern into it without being able to read it.
+    The personnel drawer's Compliance tab and the goAML digest are separate.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
@@ -290,12 +330,12 @@ stated prerequisite has already caused a production outage once.
   the stored value over, and never returns it to the client
   (`STAFF_ONLY_PROFILE_FIELDS`). Both carry `schemaVersion: 1`, and all rules
   (review intervals, indicators, what is outstanding) are pure functions in
-  `src/shared/compliance/clientCompliance.ts`, so the self-built compliance
-  engine can lift the data and rules out as they are. This is not the old
-  Compliance module, which stays an empty shell (see above). The review
-  intervals (12/24/36 months for high/medium/low) are defaults, not the RMCP;
-  the engine is expected to own them. The sanctions result is typed in by
-  staff: nothing screens automatically.
+  `src/shared/compliance/clientCompliance.ts`, so the Compliance
+  module (see above) reads and writes them as they are: finalising a risk
+  report writes the rating, review date and screening outcome into
+  `complianceReview`. The review intervals in `clientCompliance.ts` (12/24/36
+  months for high/medium/low) are only the defaults for a review typed in by
+  hand; a review that came from a risk report uses the RMCP's intervals.
 - **The profile keeps planning inputs, not goals.** The profile's Planning
   section stores `planningProfile` (retirement age and income target,
   emergency fund, investment knowledge and experience, capacity for loss) on
