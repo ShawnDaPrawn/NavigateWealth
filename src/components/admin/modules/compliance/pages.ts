@@ -111,7 +111,20 @@ export function useCompliancePages() {
       go({ oview: view === 'today' ? '' : view }, 'overview'),
     openTab: (tab: Tab) => go({}, tab),
     /** Close whichever page is open and return to the list behind it. */
-    close: () => go({}),
+    close: () =>
+      setParams((current) => {
+        const p = new URLSearchParams(current);
+        // A link can name a record without its tab. Closing it returns to the
+        // list that record belongs to, not to the Overview.
+        if (!p.get('tab')) {
+          if (p.has('register')) p.set('tab', 'registers');
+          else if (p.has('report') || p.has('subject') || p.has('list')) p.set('tab', 'rmcp');
+          if (p.has('subject') && !p.get('rview')) p.set('rview', 'people');
+          if (p.has('list') && !p.get('rview')) p.set('rview', 'lists');
+        }
+        for (const k of PAGE_PARAMS) p.delete(k);
+        return p;
+      }),
   };
 }
 
