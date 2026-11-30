@@ -32,6 +32,33 @@ export const set = async (key: string, value: any): Promise<void> => {
   }
 };
 
+/**
+ * Replace one row only when its JSON `value[field]` currently equals `equals`.
+ * One statement, so two callers racing to leave the same status cannot both win.
+ * Returns false when the row is missing or the field no longer matches.
+ */
+export const setIfFieldEquals = async (
+  key: string,
+  value: any,
+  field: string,
+  equals: string,
+): Promise<boolean> => {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) {
+    throw new Error(`setIfFieldEquals: unsafe field name ${JSON.stringify(field)}`);
+  }
+  const supabase = client();
+  const { data, error } = await supabase
+    .from('kv_store_91ed8379')
+    .update({ value })
+    .eq('key', key)
+    .eq(`value->>${field}`, equals)
+    .select('key');
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).length > 0;
+};
+
 // Get retrieves a key-value pair from the database.
 export const get = async (key: string): Promise<any> => {
   const supabase = client();

@@ -22,9 +22,10 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
   const [file, setFile] = useState<File | null>(null);
   const [versionDate, setVersionDate] = useState(today());
   const [error, setError] = useState('');
+  const [progress, setProgress] = useState('');
   const [result, setResult] = useState<ListUpload | null>(null);
   const upload = useComplianceMutation((input: { file: File; versionDate: string }) =>
-    complianceApi.uploadList(list.id, input.file, input.versionDate),
+    complianceApi.uploadList(list.id, input.file, input.versionDate, setProgress),
   );
 
   return (
@@ -76,6 +77,7 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
                 return;
               }
               setError('');
+              setProgress('Reading the file');
               upload.mutate(
                 { file, versionDate },
                 { onSuccess: setResult, onError: (err) => setError(errorText(err)) },
@@ -125,7 +127,7 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
                 Cancel
               </Button>
               <Button type="submit" disabled={upload.isPending}>
-                {upload.isPending ? 'Reading the file' : 'Replace the list'}
+                {upload.isPending ? progress || 'Reading the file' : 'Replace the list'}
               </Button>
             </DialogFooter>
           </form>

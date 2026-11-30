@@ -12,6 +12,7 @@
 
 import {
   diffEntries,
+  entryKey,
   parseListFile,
   screenSubject,
   type ListType,
@@ -25,6 +26,7 @@ import { getConfigState, getMeta, type Actor } from './compliance-config-service
 import {
   complianceSetup,
   listEntryChunks,
+  listKeyChunks,
   screeningAlerts,
   screeningLists,
   type ScreeningAlert,
@@ -34,7 +36,18 @@ import {
 const CHUNK_SIZE = 1000;
 /** `getMany` puts every key in the request URL, so chunks are read in batches. */
 const CHUNK_READ_BATCH = 50;
+/** How many chunks one `putMany` sends. Each chunk is a JSON value of its own. */
+const CHUNK_WRITE_BATCH = 10;
 export const MAX_LIST_FILE_BYTES = 40 * 1024 * 1024;
+/**
+ * Largest file the single-request upload will parse.
+ *
+ * On 2026-11-30 a 7 MB / 46,032-row CSV posted to `/lists/:id/upload` was
+ * stopped with `CPU Time exceeded`: an edge worker has 2 seconds of CPU, and
+ * that request spent it parsing the whole file and writing every chunk.
+ * Larger files go through the part upload, which keeps each request small.
+ */
+export const ONE_SHOT_MAX_BYTES = 1_500_000;
 
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
@@ -152,11 +165,18 @@ async function writeEntries(
   const previous = { chunks: list.chunks, versionKey: list.versionKey };
   const versionKey = crypto.randomUUID().slice(0, 8);
   const chunks = Math.ceil(entries.length / CHUNK_SIZE);
-  for (let i = 0; i < chunks; i++) {
-    await listEntryChunks.put(
-      `${list.id}:${versionKey}:${i}`,
-      entries.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
-    );
+  for (let start = 0; start < chunks; start += CHUNK_WRITE_BATCH) {
+    const end = Math.min(chunks, start + CHUNK_WRITE_BATCH);
+    const entryRows: Array<readonly [string, ScreeningEntry[]]> = [];
+    const keyRows: Array<readonly [string, string[]]> = [];
+    for (let i = start; i < end; i++) {
+      const slice = entries.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+      const id = `${list.id}:${versionKey}:${i}`;
+      entryRows.push([id, slice]);
+      keyRows.push([id, slice.map(entryKey)]);
+    }
+    await listEntryChunks.putMany(entryRows);
+    await listKeyChunks.putMany(keyRows);
   }
   const at = now();
   const next: StoredList = {
@@ -182,10 +202,23 @@ async function writeEntries(
   // The new chunks are in place before the pointer moves, so a reader never
   // sees a list whose entries are missing.
   await screeningLists.put(list.id, next);
-  await listEntryChunks.removeMany(
-    Array.from({ length: previous.chunks }, (_, i) => `${list.id}:${previous.versionKey}:${i}`),
-  );
+  await removeVersionChunks(list.id, previous.versionKey, previous.chunks);
   return next;
+}
+
+/** `mdel` puts every key in the request URL, so a long list is deleted in batches. */
+async function removeVersionChunks(
+  listId: string,
+  versionKey: string,
+  chunks: number,
+): Promise<void> {
+  for (let start = 0; start < chunks; start += CHUNK_READ_BATCH) {
+    const ids: string[] = [];
+    const end = Math.min(chunks, start + CHUNK_READ_BATCH);
+    for (let i = start; i < end; i++) ids.push(`${listId}:${versionKey}:${i}`);
+    await listEntryChunks.removeMany(ids);
+    await listKeyChunks.removeMany(ids);
+  }
 }
 
 export interface UploadResult {
@@ -261,9 +294,7 @@ export async function removeList(id: string): Promise<StoredList> {
       'LIST_REQUIRED',
     );
   }
-  await listEntryChunks.removeMany(
-    Array.from({ length: list.chunks }, (_, i) => `${list.id}:${list.versionKey}:${i}`),
-  );
+  await removeVersionChunks(list.id, list.versionKey, list.chunks);
   await screeningLists.remove(id);
   return list;
 }

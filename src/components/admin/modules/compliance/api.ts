@@ -4,6 +4,7 @@
  * answer is a compliance record that may have just changed.
  */
 import { APIError, api } from '../../../../utils/api/client';
+import { uploadListInParts } from './uploadListFile';
 import type {
   BeneficialOwnership,
   ComplianceEntity,
@@ -249,12 +250,12 @@ export const complianceApi = {
   lists: () => api.get<{ lists: StoredList[]; alerts: ScreeningAlert[] }>(records + '/lists', opts),
   createList: async (input: { name: string; publisher: string; type: ListType }) =>
     (await api.post<{ list: StoredList }>(records + '/lists', input, opts)).list,
-  uploadList: (id: string, file: File, versionDate: string) => {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('versionDate', versionDate);
-    return api.post<ListUpload>(records + '/lists/' + id + '/upload', form, opts);
-  },
+  uploadList: (
+    id: string,
+    file: File,
+    versionDate: string,
+    onProgress?: (message: string) => void,
+  ) => uploadListInParts(id, file, versionDate, onProgress),
   deleteList: (id: string) => api.delete<{ ok: true }>(records + '/lists/' + id, opts),
   listEntries: (id: string, query: string, limit = 50) =>
     api.get<{ list: StoredList; entries: ScreeningEntry[]; total: number }>(
