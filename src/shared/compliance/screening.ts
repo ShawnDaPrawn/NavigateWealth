@@ -490,7 +490,12 @@ function* jsonItems(body: string): Generator<unknown> {
   }
   i += 1;
   skipWs();
-  if (body[i] === ']') return;
+  if (body[i] === ']') {
+    i += 1;
+    skipWs();
+    if (i < body.length) throw new Error('The file is not valid JSON.');
+    return;
+  }
   for (;;) {
     const start = i;
     i = endOfJsonValue(body, i);
@@ -507,7 +512,12 @@ function* jsonItems(body: string): Generator<unknown> {
       skipWs();
       continue;
     }
-    if (body[i] === ']') return;
+    if (body[i] === ']') {
+      i += 1;
+      skipWs();
+      if (i < body.length) throw new Error('The file is not valid JSON.');
+      return;
+    }
     throw new Error('The file is not valid JSON.');
   }
 }

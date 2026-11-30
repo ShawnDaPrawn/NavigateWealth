@@ -61,7 +61,7 @@ export interface ListUploadSession {
   fileName: string;
   versionDate: string;
   format: 'un-xml' | 'csv' | 'ofac-csv' | 'json';
-  status: 'open' | 'committed' | 'aborted';
+  status: 'open' | 'committing' | 'committed' | 'aborted';
   actorName: string;
   createdAt: string;
   /** Entry count per part. A hole is a part that has not arrived. */

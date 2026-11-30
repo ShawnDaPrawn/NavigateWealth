@@ -119,18 +119,29 @@ async function loadSession(listId: string, uploadId: string): Promise<ListUpload
   return session;
 }
 
+const STALE = new APIError(
+  'This upload was replaced by a newer one. Start it again.',
+  409,
+  'LIST_UPLOAD_STALE',
+);
+
 async function requireCurrent(listId: string, uploadId: string): Promise<ListUploadSession> {
   const session = await loadSession(listId, uploadId);
-  if (session.published || session.status === 'committed') return session;
-  const open = await listUploadOpen.get(listId);
-  if (session.status !== 'open' || open !== uploadId) {
-    throw new APIError(
-      'This upload was replaced by a newer one. Start it again.',
-      409,
-      'LIST_UPLOAD_STALE',
-    );
+  if (session.published || session.status === 'committed' || session.status === 'committing') {
+    return session;
   }
+  const open = await listUploadOpen.get(listId);
+  if (session.status !== 'open' || open !== uploadId) throw STALE;
   return session;
+}
+
+/**
+ * Move an open upload to `next` only if the stored status is still `open`.
+ * Returns false when a commit or a cancellation already won that transition,
+ * so the caller must not delete chunks it no longer owns.
+ */
+function claimOpen(current: ListUploadSession, next: ListUploadSession): Promise<boolean> {
+  return listUploads.putIf(current.id, next, 'status', 'open');
 }
 
 function textField(value: unknown, max: number, label: string): string {
@@ -222,12 +233,17 @@ export async function beginListUpload(
   const openId = await listUploadOpen.get(listId);
   if (openId) {
     const previous = await listUploads.get(openId);
-    // Only discard a version the list does not point at. A finished upload
-    // shares its version key with the live list.
-    if (previous && !previous.published && previous.versionKey !== list.versionKey) {
-      await deleteVersion(previous.listId, previous.versionKey, previous.received.length);
-      previous.status = 'aborted';
-      await listUploads.put(previous.id, previous);
+    // Only a still-open upload can be cancelled. `putIf` is one statement, so a
+    // commit that has already moved the session to `committing` keeps its
+    // chunks and this start does not delete them out from under the pointer.
+    if (
+      previous &&
+      !previous.published &&
+      previous.status === 'open' &&
+      previous.versionKey !== list.versionKey
+    ) {
+      const won = await claimOpen(previous, { ...previous, status: 'aborted' });
+      if (won) await deleteVersion(previous.listId, previous.versionKey, previous.received.length);
     }
   }
   const versionDate = /^\d{4}-\d{2}-\d{2}$/.test(input.versionDate ?? '')
@@ -414,6 +430,12 @@ async function compare(session: ListUploadSession): Promise<ListUploadProgress |
 async function publish(session: ListUploadSession): Promise<void> {
   const list = await getList(session.listId);
   if (list.versionKey !== session.versionKey) {
+    const stored = await listUploads.get(session.id);
+    if (!stored || stored.status === 'aborted' || stored.published) throw STALE;
+    if (session.expectedEntries > 0) {
+      const first = await listEntryChunks.get(`${session.listId}:${session.versionKey}:0`);
+      if (!first?.length) throw STALE;
+    }
     const at = now();
     await screeningLists.put(list.id, {
       ...list,
@@ -485,10 +507,18 @@ export async function commitListUpload(
         'LIST_UPLOAD_INCOMPLETE',
       );
     }
-    session.sealed = true;
-    session.expectedEntries = got;
-    session.skipped = claimed.skipped;
-    await listUploads.put(session.id, session);
+    const sealed: ListUploadSession = {
+      ...session,
+      sealed: true,
+      expectedEntries: got,
+      skipped: claimed.skipped,
+      status: 'committing',
+    };
+    // One winner. A cancellation that already aborted this upload leaves the
+    // chunks it deleted unreferenced, and this commit stops before the pointer moves.
+    const won = await claimOpen(session, sealed);
+    if (!won) throw STALE;
+    Object.assign(session, sealed);
   }
 
   let justPublished = false;
@@ -531,12 +561,14 @@ export async function commitListUpload(
 
 export async function abortListUpload(listId: string, uploadId: string): Promise<void> {
   const session = await listUploads.get(uploadId);
-  if (!session || session.listId !== listId || session.published) return;
-  const list = await getList(listId).catch(() => null);
-  if (!list || session.versionKey !== list.versionKey) {
-    await deleteVersion(session.listId, session.versionKey, session.received.length);
+  if (!session || session.listId !== listId || session.published || session.status !== 'open') {
+    return;
   }
-  session.status = 'aborted';
-  await listUploads.put(session.id, session);
+  const list = await getList(listId).catch(() => null);
+  if (list && session.versionKey === list.versionKey) return;
+  const won = await claimOpen(session, { ...session, status: 'aborted' });
+  // Lost the race to a commit that is already publishing this version.
+  if (!won) return;
+  await deleteVersion(session.listId, session.versionKey, session.received.length);
   if ((await listUploadOpen.get(listId)) === uploadId) await listUploadOpen.remove(listId);
 }

@@ -313,6 +313,45 @@ describe('screening list part upload', () => {
     expect((await call('/lists/pep-domestic/entries?q=Still')).body.total).toBe(1);
   });
 
+  it('keeps a commit that has started when a newer upload begins', async () => {
+    await importFile('pep-foreign', csvOf([{ name: 'Already There', reference: 'old' }]));
+    const started = await call('/lists/pep-foreign/uploads', {
+      body: { fileName: 'race.csv', versionDate: '2026-11-26', format: 'csv' },
+    });
+    const uploadId = started.body.uploadId as string;
+    await call(`/lists/pep-foreign/uploads/${uploadId}/parts`, {
+      body: { index: 0, entries: [{ name: 'Incoming', reference: 'new' }] },
+    });
+    const sessionKey = `compliance:list-upload:${uploadId}`;
+    const session = kvStore.get(sessionKey) as { versionKey: string };
+    const chunkKey = [...kvStore.keys()].find((key) =>
+      key.startsWith(`compliance:list-entries:pep-foreign:${session.versionKey}:`),
+    );
+    expect(chunkKey).toBeTruthy();
+    // The commit has already won the open -> committing transition. A second
+    // upload must not delete those chunks and leave the pointer aimed at nothing.
+    kvStore.set(sessionKey, {
+      ...(kvStore.get(sessionKey) as object),
+      status: 'committing',
+      sealed: true,
+      expectedEntries: 1,
+      skipped: 0,
+    });
+    const newer = await call('/lists/pep-foreign/uploads', {
+      body: { fileName: 'other.csv', versionDate: '2026-11-26', format: 'csv' },
+    });
+    expect(newer.status).toBe(201);
+    expect(kvStore.has(chunkKey!)).toBe(true);
+    const committed = await call(`/lists/pep-foreign/uploads/${uploadId}/commit`, {
+      body: { entries: 1, skipped: 0 },
+    });
+    expect(committed.status).toBe(200);
+    expect(committed.body.list.entries).toBe(1);
+    expect((await call('/lists/pep-foreign/entries?q=Incoming')).body.entries[0].name).toBe(
+      'Incoming',
+    );
+  });
+
   it('rejects a part that is not a list entry', async () => {
     const started = await call('/lists/pep-foreign/uploads', {
       body: { fileName: 'bad.csv', versionDate: '2026-11-26', format: 'csv' },

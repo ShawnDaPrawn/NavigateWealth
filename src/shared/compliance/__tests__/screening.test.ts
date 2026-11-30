@@ -136,6 +136,15 @@ describe('reading list files', () => {
     expect(skipped).toBe(1);
   });
 
+  it('rejects a second JSON value after the array', () => {
+    expect(() => parseListFile('[{"name":"First"}][{"name":"Second"}]', 'x.json')).toThrow(
+      /not valid JSON/,
+    );
+    expect(() => parseListFile('[{"name":"First"}]  true', 'x.json')).toThrow(/not valid JSON/);
+    const { entries } = parseListFile('[{"name":"First"}]\n', 'x.json');
+    expect(entries).toEqual([{ name: 'First' }]);
+  });
+
   it('says what is wrong when nothing usable is found', () => {
     expect(() => parseListFile('', 'x.csv')).toThrow(/empty/);
     expect(() => parseListFile('Name\n', 'x.csv')).toThrow(/No names/);
