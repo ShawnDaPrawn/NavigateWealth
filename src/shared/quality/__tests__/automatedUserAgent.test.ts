@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAutomatedUserAgent } from '../automatedUserAgent';
+import { isAutomatedUserAgent, isLocalOriginHref } from '../automatedUserAgent';
 
 describe('isAutomatedUserAgent', () => {
   it.each([
@@ -38,4 +38,15 @@ describe('isAutomatedUserAgent', () => {
     expect(isAutomatedUserAgent(undefined)).toBe(false);
     expect(isAutomatedUserAgent(null)).toBe(false);
   });
+});
+
+describe('isLocalOriginHref', () => {
+  it.each(['http://localhost:4173/', 'http://127.0.0.1:3000/x', 'http://[::1]:3000/'])(
+    'flags %s',
+    (href) => expect(isLocalOriginHref(href)).toBe(true),
+  );
+  it.each(['https://www.navigatewealth.co/', 'not a url', '', undefined, null])(
+    'leaves %s alone',
+    (href) => expect(isLocalOriginHref(href)).toBe(false),
+  );
 });

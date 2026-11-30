@@ -14,7 +14,10 @@ import {
   checkIpOnlyRateLimit,
 } from './public-form-rate-limit.ts';
 import { buildRuntimeClientIssue, trimRuntimeIssues } from './quality-issues-runtime-client.ts';
-import { isAutomatedUserAgent } from '../../../shared/quality/automatedUserAgent.ts';
+import {
+  isAutomatedUserAgent,
+  isLocalOriginHref,
+} from '../../../shared/quality/automatedUserAgent.ts';
 
 import {
   ISSUE_WORKFLOW_KEY,
@@ -257,6 +260,12 @@ app.post(
       isAutomatedUserAgent(c.req.header('user-agent')) ||
       isAutomatedUserAgent(typeof body.userAgent === 'string' ? body.userAgent : undefined)
     ) {
+      return c.body(null, 204);
+    }
+
+    // Pages served from localhost (preview/dev/CI smoke runs) cannot reach the
+    // API from a sandbox and are never a visitor. See isLocalOriginHref.
+    if (isLocalOriginHref(typeof body.href === 'string' ? body.href : undefined)) {
       return c.body(null, 204);
     }
 

@@ -84,3 +84,21 @@ export function isAutomatedUserAgent(userAgent: string | null | undefined): bool
   if (NAMED_AGENTS.some((name) => ua.includes(name))) return true;
   return CONVENTION_PATTERNS.some((pattern) => pattern.test(userAgent));
 }
+
+/**
+ * True when a report was filed by a page served from the reporter's own machine
+ * (`vite preview` on :4173, `vite dev` on :3000, CI smoke runs). Those pages
+ * call the deployed API from a sandbox with no route out, so every call "fails
+ * to fetch" and re-opens the same issue (239 times on /publications/articles
+ * between 2026-10-09 and 2026-11-29). Production traffic never has a loopback
+ * origin, so nothing a real visitor hits is hidden.
+ */
+export function isLocalOriginHref(href: string | null | undefined): boolean {
+  if (!href) return false;
+  try {
+    const host = new URL(href).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  } catch {
+    return false;
+  }
+}
