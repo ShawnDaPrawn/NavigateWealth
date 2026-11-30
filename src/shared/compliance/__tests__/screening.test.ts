@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   checkSaIdNumber,
   diffEntries,
+  diffEntryKeys,
+  entryKey,
   nameSimilarity,
   normaliseName,
+  openListFile,
   parseCsv,
   parseListFile,
   screenSubject,
@@ -139,6 +142,39 @@ describe('reading list files', () => {
     expect(() => parseListFile('[oops', 'x.json')).toThrow(/not valid JSON/);
   });
 
+  it('reads a long file in batches that add up to the same entries', () => {
+    const lines = ['Name,Aliases,Date of birth,Reference,Details'];
+    for (let i = 0; i < 1_200; i++) {
+      lines.push(`Person ${i},"Alias ${i}; Other ${i}",1971,r${i},Office ${i}`);
+    }
+    lines.push(',missing,1971,r,x');
+    const text = lines.join('\n');
+    const whole = parseListFile(text, 'peps.csv');
+    for (const size of [1, 100, 500]) {
+      const reader = openListFile(text, 'peps.csv', size);
+      const batched: ScreeningEntry[] = [];
+      for (;;) {
+        const batch = reader.next();
+        if (!batch) break;
+        expect(batch.length).toBeLessThanOrEqual(size);
+        batched.push(...batch);
+      }
+      expect(batched).toEqual(whole.entries);
+      expect(reader).toMatchObject({
+        entries: whole.entries.length,
+        skipped: whole.skipped,
+        format: whole.format,
+      });
+    }
+    expect(whole.skipped).toBe(1);
+    expect(whole.entries[0]).toMatchObject({
+      name: 'Person 0',
+      aliases: ['Alias 0', 'Other 0'],
+      dob: '1971',
+      reference: 'r0',
+    });
+  });
+
   it('keeps quoted commas and newlines inside a cell', () => {
     expect(parseCsv('a,"b, c","d\ne"\r\n"x ""y"""')).toEqual([['a', 'b, c', 'd\ne'], ['x "y"']]);
   });
@@ -151,6 +187,39 @@ describe('diffEntries', () => {
     const diff = diffEntries(before, after);
     expect(diff.added).toEqual([{ name: 'C Three' }]);
     expect(diff.removed).toBe(1);
+  });
+
+  it('counts repeated keys per entry, including when the keys are split into buckets', () => {
+    const before = [
+      { name: 'A One', reference: '1' },
+      { name: 'A One', reference: '1' },
+      { name: 'B' },
+    ];
+    const after = [{ name: 'a one', reference: '1' }, { name: 'C' }, { name: 'C' }];
+    const direct = diffEntryKeys(before.map(entryKey), after.map(entryKey));
+    expect(direct).toEqual({
+      added: diffEntries(before, after).added.length,
+      removed: diffEntries(before, after).removed,
+    });
+    const bucketOf = (key: string, buckets: number) => {
+      let hash = 2166136261;
+      for (let i = 0; i < key.length; i++) {
+        hash ^= key.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return (hash >>> 0) % buckets;
+    };
+    let added = 0;
+    let removed = 0;
+    for (let bucket = 0; bucket < 8; bucket++) {
+      const part = diffEntryKeys(
+        before.map(entryKey).filter((key) => bucketOf(key, 8) === bucket),
+        after.map(entryKey).filter((key) => bucketOf(key, 8) === bucket),
+      );
+      added += part.added;
+      removed += part.removed;
+    }
+    expect({ added, removed }).toEqual(direct);
   });
 });
 

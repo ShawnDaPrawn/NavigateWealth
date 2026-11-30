@@ -46,6 +46,50 @@ export const screeningLists = createKvRepository<StoredList>('compliance:list:')
 /** Keyed `<listId>:<versionKey>:<chunk>`. */
 export const listEntryChunks = createKvRepository<ScreeningEntry[]>('compliance:list-entries:');
 
+/**
+ * The comparison key of each entry in the matching chunk (`normalised name|reference`).
+ * Kept beside the entries so a later upload can count additions and removals
+ * without parsing every entry in one request.
+ */
+export const listKeyChunks = createKvRepository<string[]>('compliance:list-keys:');
+
+/** One in-flight part upload. The id is the upload id. */
+export interface ListUploadSession {
+  id: string;
+  listId: string;
+  versionKey: string;
+  fileName: string;
+  versionDate: string;
+  format: 'un-xml' | 'csv' | 'ofac-csv' | 'json';
+  status: 'open' | 'committed' | 'aborted';
+  actorName: string;
+  createdAt: string;
+  /** Entry count per part. A hole is a part that has not arrived. */
+  received: Array<number | null>;
+  /** Set once the parts agree with the caller's total, so a retry cannot move it. */
+  sealed: boolean;
+  expectedEntries: number;
+  skipped: number;
+  oldVersionKey: string;
+  oldChunks: number;
+  oldEntries: number;
+  /** How many old chunks already have key chunks. */
+  oldKeysReady: number;
+  /** -1 until the bucket count starts. */
+  nextBucket: number;
+  added: number;
+  removed: number;
+  /** The list pointer now names `versionKey`. */
+  published: boolean;
+  /** Old chunks deleted after the pointer moved. */
+  cleaned: number;
+}
+
+export const listUploads = createKvRepository<ListUploadSession>('compliance:list-upload:');
+
+/** The upload id currently accepted for a list. A newer upload replaces it. */
+export const listUploadOpen = createKvRepository<string>('compliance:list-upload-open:');
+
 /** Possible matches found when a list changed, waiting for a decision. */
 export const screeningAlerts = createKvRepository<ScreeningAlert>('compliance:alert:');
 

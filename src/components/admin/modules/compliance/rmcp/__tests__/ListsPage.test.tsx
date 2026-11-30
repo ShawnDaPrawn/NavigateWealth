@@ -359,7 +359,7 @@ describe('ListsPage: uploading and screening', () => {
     type(within(dialog()).getByLabelText('Date the list was published'), '2026-11-25');
     click('Replace the list');
     await screen.findByRole('heading', { name: 'UN Security Council list replaced' });
-    expect(api.uploadList).toHaveBeenCalledWith('un', file, '2026-11-25');
+    expect(api.uploadList).toHaveBeenCalledWith('un', file, '2026-11-25', expect.any(Function));
     expect(within(dialog()).getByText('UN consolidated list (XML)')).toBeTruthy();
     expect(within(dialog()).getByText('1 300')).toBeTruthy();
     expect(within(dialog()).getByText('70')).toBeTruthy();

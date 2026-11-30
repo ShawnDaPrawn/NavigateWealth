@@ -17,6 +17,10 @@ import {
   GIFT_LIMIT_RAND,
   REGISTERS,
 } from '../../../shared/compliance/registers.ts';
+import {
+  LIST_UPLOAD_PART_ENTRIES,
+  MAX_LIST_ENTRIES,
+} from '../../../shared/compliance/screening.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { getConfigState, getMeta, saveMeta } from './compliance-config-service.ts';
 import { actor, audit, can, hasCapability } from './compliance-http.ts';
@@ -42,6 +46,12 @@ import {
   updateEntry,
 } from './compliance-registers-service.ts';
 import {
+  abortListUpload,
+  beginListUpload,
+  commitListUpload,
+  putListUploadPart,
+} from './compliance-list-upload.ts';
+import {
   addListEntry,
   createList,
   decideAlert,
@@ -49,6 +59,7 @@ import {
   getList,
   getLists,
   MAX_LIST_FILE_BYTES,
+  ONE_SHOT_MAX_BYTES,
   removeList,
   removeListEntry,
   replaceListFromFile,
@@ -131,16 +142,26 @@ app.post(
   }),
 );
 
+const TOO_LARGE_FOR_ONE_REQUEST = {
+  error: 'This file is too large to read in one step. Refresh the page, then upload it again.',
+  code: 'LIST_FILE_USE_PARTS',
+};
+
 app.post(
   '/lists/:id/upload',
   can('edit'),
   asyncHandler(async (c) => {
+    // Reject before parsing the body. Reading a multi-megabyte multipart body
+    // is itself enough CPU to trip the worker limit.
+    const declared = Number(c.req.header('content-length') ?? 0);
+    if (declared > ONE_SHOT_MAX_BYTES + 256 * 1024) return c.json(TOO_LARGE_FOR_ONE_REQUEST, 413);
     const form = await c.req.formData().catch(() => null);
     const file = form?.get('file');
     if (!isUploadedFile(file))
       return c.json({ error: 'Attach the list as the “file” field.' }, 400);
     if (file.size > MAX_LIST_FILE_BYTES)
       return c.json({ error: 'The file is larger than 40 MB.' }, 413);
+    if (file.size > ONE_SHOT_MAX_BYTES) return c.json(TOO_LARGE_FOR_ONE_REQUEST, 413);
     const versionDate = String(form?.get('versionDate') ?? '').slice(0, 10);
     const result = await replaceListFromFile(
       c.req.param('id')!,
@@ -157,6 +178,89 @@ app.post(
     );
     const { addedEntries: _addedEntries, ...summary } = result;
     return c.json(summary);
+  }),
+);
+
+const uploadBeginSchema = z.object({
+  fileName: text(200).optional(),
+  versionDate: text(10).optional(),
+  format: z.enum(['un-xml', 'csv', 'ofac-csv', 'json']),
+});
+const uploadPartSchema = z.object({
+  index: z.number().int().min(0).max(1_999),
+  entries: z.array(z.unknown()).min(1).max(LIST_UPLOAD_PART_ENTRIES),
+});
+const uploadCommitSchema = z.object({
+  entries: z.number().int().min(1).max(MAX_LIST_ENTRIES),
+  skipped: z.number().int().min(0).max(2_000_000),
+});
+
+app.post(
+  '/lists/:id/uploads',
+  can('edit'),
+  validateBody(uploadBeginSchema),
+  asyncHandler(async (c) => {
+    const started = await beginListUpload(c.req.param('id')!, body(c, uploadBeginSchema), actor(c));
+    return c.json(started, 201);
+  }),
+);
+
+app.post(
+  '/lists/:id/uploads/:uploadId/parts',
+  can('edit'),
+  validateBody(uploadPartSchema),
+  asyncHandler(async (c) => {
+    const part = body(c, uploadPartSchema);
+    const saved = await putListUploadPart(
+      c.req.param('id')!,
+      c.req.param('uploadId')!,
+      part.index,
+      part.entries,
+    );
+    return c.json(saved);
+  }),
+);
+
+app.post(
+  '/lists/:id/uploads/:uploadId/commit',
+  can('edit'),
+  validateBody(uploadCommitSchema),
+  asyncHandler(async (c) => {
+    const outcome = await commitListUpload(
+      c.req.param('id')!,
+      c.req.param('uploadId')!,
+      body(c, uploadCommitSchema),
+    );
+    if (outcome.justPublished) {
+      const list = 'list' in outcome ? outcome.list : await getList(c.req.param('id')!);
+      audit(
+        c,
+        'screening_list_replaced',
+        `Screening list “${list.name}” replaced: ${list.entries} entries, ${outcome.added} added, ${outcome.removed} removed`,
+        { type: 'screening_list', id: list.id },
+        'warning',
+      );
+    }
+    if ('pending' in outcome && outcome.pending) {
+      const {
+        justPublished: _justPublished,
+        added: _added,
+        removed: _removed,
+        ...progress
+      } = outcome;
+      return c.json(progress);
+    }
+    const { justPublished: _justPublished, ...summary } = outcome;
+    return c.json(summary);
+  }),
+);
+
+app.delete(
+  '/lists/:id/uploads/:uploadId',
+  can('edit'),
+  asyncHandler(async (c) => {
+    await abortListUpload(c.req.param('id')!, c.req.param('uploadId')!);
+    return c.json({ ok: true });
   }),
 );
 
