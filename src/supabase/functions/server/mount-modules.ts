@@ -98,6 +98,8 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/linkedin', () => import('./linkedin-routes.ts'));
   lazy(app, '/net-worth-snapshots', () => import('./net-worth-snapshot-routes.ts'));
   lazy(app, '/vasco', () => import('./vasco-routes.ts'));
+  // More specific first: the scheduled job must not fall into the admin-only router.
+  lazy(app, '/ai-management/jobs', () => import('./ai-management-jobs-routes.ts'));
   lazy(app, '/ai-management', () => import('./ai-management-routes.ts'));
   lazy(app, '/openclaw', () => import('./openclaw-routes.ts'));
   lazy(app, '/prefill', () => import('./form-prefill-routes.ts'));

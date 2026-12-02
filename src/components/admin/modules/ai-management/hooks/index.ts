@@ -18,6 +18,8 @@ export {
   useCreateKBEntry,
   useUpdateKBEntry,
   useDeleteKBEntry,
+  useRefreshKBLink,
+  useCreateKBEntryInParts,
 } from './useKnowledgeBase';
 
 export {

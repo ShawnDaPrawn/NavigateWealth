@@ -479,3 +479,261 @@ describe('index documents written before per-source rows', () => {
     expect((await getIndexStatus()).articles.map((a) => a.articleId)).toEqual(['art-tfsa']);
   });
 });
+
+// ============================================================================
+// 2026-12-02: the one-shot rebuild ran out of CPU (546 WORKER_RESOURCE_LIMIT)
+// ============================================================================
+
+const { rebuildIndexStep } = await import('../vasco-rag-service.ts');
+
+function embeddingCalls(): number {
+  return fetchMock.mock.calls.length;
+}
+
+describe('rebuild in bounded steps', () => {
+  function seedArticles(n: number) {
+    for (let i = 0; i < n; i++) {
+      const id = `art-${String(i).padStart(2, '0')}`;
+      kvStore.set(`article:${id}`, article({ id, slug: id, title: `TFSA guide ${i}` }));
+    }
+  }
+
+  it('stops at its chunk budget, says how much is left, and finishes on later calls', async () => {
+    seedArticles(5);
+
+    const first = await rebuildIndexStep({ chunkBudget: 2 });
+    expect(first).toMatchObject({ done: false, reembedded: 2, remaining: 3 });
+    // Not finished, so it is not recorded as a full rebuild.
+    expect((await getIndexStatus()).lastFullIndex).toBeNull();
+
+    const second = await rebuildIndexStep({ chunkBudget: 2 });
+    expect(second).toMatchObject({ done: false, reembedded: 2, unchanged: 2, remaining: 1 });
+
+    const third = await rebuildIndexStep({ chunkBudget: 2 });
+    expect(third).toMatchObject({ done: true, reembedded: 1, unchanged: 4, remaining: 0 });
+    expect(third.articlesIndexed).toBe(5);
+    expect((await getIndexStatus()).lastFullIndex).not.toBeNull();
+  });
+
+  it('always makes progress, even when one source is bigger than the whole budget', async () => {
+    seedArticles(2);
+    const r = await rebuildIndexStep({ chunkBudget: 0 });
+    expect(r.reembedded).toBe(1);
+    expect(r.remaining).toBe(1);
+  });
+
+  it('does not re-embed a source whose text has not changed', async () => {
+    seedArticles(3);
+    seedKbEntries([kbEntry()]);
+    await rebuildIndexStep();
+    const callsAfterFirst = embeddingCalls();
+
+    const again = await rebuildIndexStep();
+    expect(again).toMatchObject({ done: true, reembedded: 0, unchanged: 4 });
+    expect(embeddingCalls()).toBe(callsAfterFirst);
+  });
+
+  it('re-embeds only the source that changed', async () => {
+    seedArticles(3);
+    await rebuildIndexStep();
+    kvStore.set(
+      'article:art-01',
+      article({ id: 'art-01', slug: 'art-01', title: 'TFSA guide 1', excerpt: 'Edited' }),
+    );
+    const r = await rebuildIndexStep();
+    expect(r).toMatchObject({ reembedded: 1, unchanged: 2 });
+  });
+
+  it('a scope or priority change reaches retrieval without an embedding call', async () => {
+    await syncKnowledgeEntry(kbEntry());
+    const calls = embeddingCalls();
+
+    const scoped = kbEntry({ agentScope: ['advice-engine'], priority: 10 });
+    await syncKnowledgeEntry(scoped);
+    expect(embeddingCalls()).toBe(calls);
+    expect(kvStore.get('vasco:src:kb:kb_1')).toMatchObject({
+      agentScope: ['advice-engine'],
+      priority: 10,
+    });
+    // retrieveContext embeds the query itself; the source was not re-embedded.
+    expect(await retrieveContext('retirement', { agentId: 'vasco-public' })).toEqual([]);
+    expect(await retrieveContext('retirement', { agentId: 'advice-engine' })).toHaveLength(1);
+  });
+
+  it('rows indexed before content hashes existed are re-embedded once, then left alone', async () => {
+    kvStore.set('article:art-tfsa', article());
+    await syncArticle(article());
+    const row = kvStore.get('vasco:src:art-tfsa') as Record<string, unknown>;
+    delete row.contentHash;
+    kvStore.set('vasco:src:art-tfsa', row);
+
+    expect(await rebuildIndexStep()).toMatchObject({ reembedded: 1 });
+    expect(await rebuildIndexStep()).toMatchObject({ reembedded: 0, unchanged: 1 });
+  });
+
+  it('a source named in `skip` is neither retried nor removed', async () => {
+    kvStore.set('article:ok', article({ id: 'ok', slug: 'ok' }));
+    await syncArticle(article({ id: 'ok', slug: 'ok' }));
+    kvStore.set('article:ok', article({ id: 'ok', slug: 'ok', excerpt: 'changed' }));
+    const calls = embeddingCalls();
+
+    const r = await rebuildIndexStep({ skip: ['ok'] });
+    expect(r).toMatchObject({ done: true, reembedded: 0, removed: 0, articlesIndexed: 1 });
+    expect(embeddingCalls()).toBe(calls);
+    expect(kvStore.has('vasco:src:ok')).toBe(true);
+  });
+
+  it('reports failed sources by key so the next step can skip them', async () => {
+    seedKbEntries([kbEntry()]);
+    embeddingsDown();
+    const r = await rebuildIndexStep();
+    expect(r.failedKeys).toEqual(['kb:kb_1']);
+    expect(r.errors[0]).toContain('Retirement annuity contribution rule');
+    expect(r.done).toBe(true);
+  });
+
+  it('writes chunks in batches instead of one request per row', async () => {
+    const { mset, set } = (await import('../kv_store.tsx')) as unknown as {
+      mset: ReturnType<typeof vi.fn>;
+      set: ReturnType<typeof vi.fn>;
+    };
+    mset.mockClear();
+    set.mockClear();
+    const longText = Array.from({ length: 80 }, (_, i) =>
+      `Paragraph ${i} about retirement. `.repeat(12),
+    ).join('\n\n');
+    await syncKnowledgeEntry(
+      kbEntry({ type: 'reference', question: undefined, answer: undefined, content: longText }),
+    );
+    const chunkCount = (kvStore.get('vasco:src:kb:kb_1') as { chunkCount: number }).chunkCount;
+    expect(chunkCount).toBeGreaterThan(10);
+    // Two batched writes (vectors + text), not two per chunk.
+    expect(mset).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('long sources: adviser references and linked pages', () => {
+  const longText = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      `Section ${i}. Estate duty is levied at 20% up to R30 million. `.repeat(10),
+    ).join('\n\n');
+
+  it('keeps far more passages for a reference document than for an ordinary entry', async () => {
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_ref',
+        type: 'reference',
+        question: undefined,
+        answer: undefined,
+        content: longText(150),
+      }),
+    );
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_art',
+        type: 'article',
+        question: undefined,
+        answer: undefined,
+        content: longText(150),
+      }),
+    );
+    const ref = kvStore.get('vasco:src:kb:kb_ref') as { chunkCount: number };
+    const plain = kvStore.get('vasco:src:kb:kb_art') as { chunkCount: number };
+    expect(ref.chunkCount).toBeGreaterThan(40);
+    expect(plain.chunkCount).toBe(40);
+  });
+
+  it('retrieves from every passage of a long source, past the first batch of keys', async () => {
+    const text =
+      longText(300) + '\n\nFinal section. The medical scheme fees tax credit applies here.';
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_ref',
+        type: 'reference',
+        question: undefined,
+        answer: undefined,
+        content: text,
+      }),
+    );
+    const { chunkCount } = kvStore.get('vasco:src:kb:kb_ref') as { chunkCount: number };
+    expect(chunkCount).toBeGreaterThan(100);
+    const hits = await retrieveContext('medical scheme');
+    expect(hits[0]?.text).toContain('medical scheme fees tax credit');
+  });
+
+  it('a linked page carries its address into what retrieval returns', async () => {
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_link',
+        type: 'link',
+        title: 'SARS rates of tax',
+        question: undefined,
+        answer: undefined,
+        content: 'Retirement fund lump sum tax table. '.repeat(10),
+        sourceUrl: 'https://www.sars.gov.za/tax-rates/',
+      }),
+    );
+    const [hit] = await retrieveContext('retirement lump sum');
+    expect(hit).toMatchObject({
+      sourceType: 'kb',
+      sourceUrl: 'https://www.sars.gov.za/tax-rates/',
+    });
+    expect(hit.text).toContain('Source: https://www.sars.gov.za/tax-rates/');
+  });
+});
+
+describe('review follow-ups (PR #589)', () => {
+  it('a step stops after its time budget even when every attempt fails', async () => {
+    for (const id of ['a1', 'a2', 'a3']) {
+      kvStore.set(`article:${id}`, article({ id, slug: id }));
+    }
+    embeddingsDown();
+    const r = await rebuildIndexStep({ timeBudgetMs: -1 });
+    // One attempt, then the (already spent) time budget stops the step.
+    expect(r.failedKeys).toHaveLength(1);
+    expect(r.remaining).toBe(2);
+    expect(r.done).toBe(false);
+
+    const next = await rebuildIndexStep({ timeBudgetMs: -1, skip: r.failedKeys });
+    expect(next.failedKeys).toHaveLength(1);
+    expect(next.failedKeys).not.toEqual(r.failedKeys);
+  });
+
+  it('the largest entry the server accepts is indexed completely, even split at paragraphs', async () => {
+    // ~998-character paragraphs make the chunker advance ~800 characters a chunk.
+    const para = 'Estate duty applies to the dutiable amount. '.repeat(22).slice(0, 998);
+    const paras = Array.from({ length: 601 }, () => para);
+    paras[paras.length - 1] = 'Final section: the medical scheme fees tax credit is reviewed here.';
+    const text = paras.join('\n\n');
+    expect(text.length).toBeLessThan(650_000);
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_big',
+        type: 'reference',
+        question: undefined,
+        answer: undefined,
+        content: text,
+      }),
+    );
+    const [hit] = await retrieveContext('medical scheme');
+    expect(hit?.text).toContain('Final section');
+  });
+
+  it('refuses, rather than silently truncates, a long source that cannot fit', async () => {
+    const text = Array.from({ length: 1100 }, (_, i) => `Section ${i}. ` + 'x'.repeat(900)).join(
+      '\n\n',
+    );
+    await expect(
+      syncKnowledgeEntry(
+        kbEntry({
+          id: 'kb_huge',
+          type: 'reference',
+          question: undefined,
+          answer: undefined,
+          content: text,
+        }),
+      ),
+    ).rejects.toThrow('too long to index completely');
+    expect(kvStore.has('vasco:src:kb:kb_huge')).toBe(false);
+  });
+});

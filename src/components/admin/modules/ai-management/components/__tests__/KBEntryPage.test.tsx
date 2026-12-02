@@ -152,4 +152,87 @@ describe('KBEntryPage', () => {
     expect(screen.getByText('Add the answer Vasco should give')).toBeDefined();
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it('a linked web page asks for its address and schedule, not its text, and sends no content', async () => {
+    const link: KBEntry = {
+      ...existing,
+      type: 'link',
+      status: 'active',
+      title: 'SARS income tax tables',
+      content: 'Taxable income (R) | Rates of tax (R)\n1 – 237 100 | 18% of taxable income',
+      agentScope: 'all',
+      sourceUrl: 'https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/',
+      refreshIntervalDays: 30,
+      lastFetchedAt: '2026-12-01T08:00:00.000Z',
+      fetchStatus: 'ok',
+    };
+    const onSubmit = vi.fn();
+    render(<KBEntryPage onClose={vi.fn()} entry={link} onSubmit={onSubmit} isSubmitting={false} />);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Web address') as HTMLInputElement).value).toBe(link.sourceUrl),
+    );
+    expect(screen.queryByLabelText('Content')).toBeNull();
+    expect(screen.getByText(/^Last read/)).toBeDefined();
+    expect(screen.getByText(/Text the assistants use/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const sent = onSubmit.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      type: 'link',
+      sourceUrl: link.sourceUrl,
+      refreshIntervalDays: 30,
+    });
+    // The page text belongs to the server's fetch, never to the form.
+    expect(sent).not.toHaveProperty('content');
+  });
+
+  it('will not save a linked page without a proper web address', async () => {
+    const link: KBEntry = { ...existing, type: 'link', sourceUrl: 'https://example.com/page' };
+    const onSubmit = vi.fn();
+    render(<KBEntryPage onClose={vi.fn()} entry={link} onSubmit={onSubmit} isSubmitting={false} />);
+
+    const address = await screen.findByLabelText('Web address');
+    fireEvent.change(address, { target: { value: 'sars tax tables' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Add the full web address, starting with https://')).toBeDefined(),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('an adviser reference reads an uploaded text file into the entry and records its name', async () => {
+    const ref: KBEntry = {
+      ...existing,
+      type: 'reference',
+      content: 'Old text',
+      agentScope: ['advice-engine'],
+    };
+    const onSubmit = vi.fn();
+    render(<KBEntryPage onClose={vi.fn()} entry={ref} onSubmit={onSubmit} isSubmitting={false} />);
+
+    await screen.findByLabelText('Document text');
+    const handbook =
+      'Chapter 1. Retirement funding.\n\n' +
+      'Section 10C exempts non-deductible contributions. '.repeat(3);
+    const file = new File([handbook], 'Tax Handbook 2026.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('Upload a document'), { target: { files: [file] } });
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Document text') as HTMLTextAreaElement).value).toContain(
+        'Section 10C exempts',
+      ),
+    );
+    expect(screen.getByText('From Tax Handbook 2026.txt')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      type: 'reference',
+      sourceFileName: 'Tax Handbook 2026.txt',
+      agentScope: ['advice-engine'],
+    });
+  });
 });

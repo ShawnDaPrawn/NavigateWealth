@@ -229,6 +229,9 @@ function buildRagContext(contexts: RetrievedContext[]): {
 
   const contextParts = contexts.map((ctx) => {
     if (ctx.sourceType === 'kb') {
+      // A linked page (e.g. the SARS tax tables) may be named by its address.
+      if (ctx.sourceUrl)
+        return `[Official source: "${ctx.articleTitle}" (${ctx.sourceUrl})]\n${ctx.text}`;
       return `[Knowledge base: "${ctx.articleTitle}"]\n${ctx.text}`;
     }
     if (!seen.has(ctx.articleSlug)) {

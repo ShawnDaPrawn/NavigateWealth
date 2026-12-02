@@ -30,6 +30,11 @@ import {
   Tag,
   Bot,
   Star,
+  BookOpen,
+  Globe,
+  RefreshCw,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { Input } from '../../../../ui/input';
 import { Badge } from '../../../../ui/badge';
@@ -69,16 +74,20 @@ import {
   useDeleteKBEntry,
   useRagIndexStatus,
   useTriggerReindex,
+  useRefreshKBLink,
+  useCreateKBEntryInParts,
 } from '../hooks';
+
 import {
   KB_ENTRY_TYPE_CONFIG,
   KB_STATUS_CONFIG,
   KB_DEFAULT_CATEGORIES,
   KB_IMPORTANCE_OPTIONS,
+  KB_MAX_LONG_CONTENT_CHARS,
   importanceFromPriority,
   KB_ENTRY_PARAM,
 } from '../constants';
-import { formatDate } from '../format';
+import { formatDate, formatDateTime } from '../format';
 import { KBEntryPage } from './KBEntryPage';
 import { KnowledgeSourcesPanel } from './KnowledgeSourcesPanel';
 import type {
@@ -96,6 +105,8 @@ const TYPE_ICON_MAP: Record<string, React.ElementType> = {
   Code,
   Shield,
   MessageCircleQuestion,
+  BookOpen,
+  Globe,
 };
 function resolveTypeIcon(slug: string): React.ElementType {
   return TYPE_ICON_MAP[slug] || FileText;
@@ -121,6 +132,9 @@ export function KnowledgeBase() {
   const createEntry = useCreateKBEntry();
   const updateEntry = useUpdateKBEntry();
   const deleteEntry = useDeleteKBEntry();
+  const refreshLink = useRefreshKBLink();
+  const createInParts = useCreateKBEntryInParts();
+  const savingParts = createInParts.progress;
 
   // The entry form is a page with its own address (?entry=new or ?entry=<id>)
   const [openForm, setOpenForm] = useState<OpenForm | null>(null);
@@ -243,11 +257,16 @@ export function KnowledgeBase() {
           { id: editingEntry.id, input: data as UpdateKBEntryInput },
           { onSuccess: closeForm },
         );
+      } else if (
+        data.type === 'reference' &&
+        (data.content?.length ?? 0) > KB_MAX_LONG_CONTENT_CHARS
+      ) {
+        createInParts.mutate(data as CreateKBEntryInput, { onSuccess: closeForm });
       } else {
         createEntry.mutate(data as CreateKBEntryInput, { onSuccess: closeForm });
       }
     },
-    [editingEntry, updateEntry, createEntry, closeForm],
+    [editingEntry, updateEntry, createEntry, closeForm, createInParts],
   );
 
   const handleStatusChange = useCallback(
@@ -270,7 +289,12 @@ export function KnowledgeBase() {
         entry={editingEntry}
         onClose={closeForm}
         onSubmit={handleFormSubmit}
-        isSubmitting={createEntry.isPending || updateEntry.isPending}
+        isSubmitting={createEntry.isPending || updateEntry.isPending || createInParts.isPending}
+        submittingLabel={
+          savingParts
+            ? `Saving part ${Math.min(savingParts.done + 1, savingParts.total)} of ${savingParts.total}…`
+            : undefined
+        }
       />
     );
   }
@@ -282,6 +306,7 @@ export function KnowledgeBase() {
         isLoading={indexLoading}
         onRebuild={() => rebuild.mutate()}
         isRebuilding={rebuild.isPending}
+        progress={rebuild.progress}
       />
 
       {/* Toolbar */}
@@ -291,8 +316,9 @@ export function KnowledgeBase() {
             <h2 className="text-base font-semibold text-gray-900">Knowledge base entries</h2>
             <p className="text-xs text-gray-500">
               Facts you want Vasco to know that are not in a published article: fees, office hours,
-              product rules, house views. Switch an entry to Live and Vasco can use it straight
-              away.
+              product rules, house views. Adviser handbooks go in as Adviser reference; pages on
+              other sites (like the SARS tax tables) as Linked web page, kept up to date for you.
+              Switch an entry to Live and it is used straight away.
             </p>
           </div>
           <Button
@@ -413,6 +439,8 @@ export function KnowledgeBase() {
                 onDelete={setDeleteConfirm}
                 onStatusChange={handleStatusChange}
                 onPreview={setPreviewEntry}
+                onRefresh={(e) => refreshLink.mutate(e.id)}
+                isRefreshing={refreshLink.isPending && refreshLink.variables === entry.id}
                 isUpdating={updateEntry.isPending}
               />
             ))}
@@ -453,6 +481,8 @@ function EntryCard({
   onDelete,
   onStatusChange,
   onPreview,
+  onRefresh,
+  isRefreshing,
   isUpdating,
 }: {
   entry: KBEntry;
@@ -460,6 +490,8 @@ function EntryCard({
   onDelete: (entry: KBEntry) => void;
   onStatusChange: (entry: KBEntry, status: KBEntryStatus) => void;
   onPreview: (entry: KBEntry) => void;
+  onRefresh: (entry: KBEntry) => void;
+  isRefreshing: boolean;
   isUpdating: boolean;
 }) {
   const typeCfg = KB_ENTRY_TYPE_CONFIG[entry.type];
@@ -469,6 +501,8 @@ function EntryCard({
   const importanceCfg = KB_IMPORTANCE_OPTIONS.find((o) => o.id === importance);
   const isLive = entry.status === 'active';
   const scopedTo = entry.agentScope === 'all' ? null : (entry.agentScope as string[]);
+  const isLink = entry.type === 'link';
+  const linkHost = isLink && entry.sourceUrl ? safeHostname(entry.sourceUrl) : null;
 
   return (
     <div
@@ -496,9 +530,39 @@ function EntryCard({
             </Badge>
           </div>
 
-          <p className="text-xs text-gray-500 line-clamp-2 mb-2">
-            {entry.type === 'qa' ? entry.question || entry.content : entry.content}
-          </p>
+          {isLink && entry.sourceUrl ? (
+            <div className="mb-2 space-y-1">
+              <a
+                href={entry.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-purple-700 hover:underline break-all"
+              >
+                {linkHost ?? entry.sourceUrl}
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+              {entry.fetchStatus === 'error' ? (
+                <p className="text-xs text-amber-700 inline-flex items-start gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                  Last check failed
+                  {entry.lastFetchedAt ? ` ${formatDateTime(entry.lastFetchedAt)}` : ''}:{' '}
+                  {(entry.fetchError ?? 'unknown error').replace(/\.$/, '')}. The previous copy is
+                  still in use.
+                </p>
+              ) : entry.lastFetchedAt ? (
+                <p className="text-xs text-gray-500">
+                  Read {formatDateTime(entry.lastFetchedAt)}
+                  {entry.refreshIntervalDays
+                    ? ` · checked again every ${entry.refreshIntervalDays === 1 ? 'day' : `${entry.refreshIntervalDays} days`}`
+                    : ' · checked only when you refresh'}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 line-clamp-2 mb-2">
+              {entry.type === 'qa' ? entry.question || entry.content : entry.content}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1">
@@ -566,6 +630,16 @@ function EntryCard({
             <DropdownMenuItem onClick={() => onPreview(entry)} className="gap-2">
               <Eye className="h-3.5 w-3.5" /> Preview
             </DropdownMenuItem>
+            {isLink && (
+              <DropdownMenuItem
+                onClick={() => onRefresh(entry)}
+                disabled={isRefreshing}
+                className="gap-2"
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')} /> Refresh
+                now
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {entry.status === 'archived' ? (
               <DropdownMenuItem
@@ -594,6 +668,14 @@ function EntryCard({
       </div>
     </div>
   );
+}
+
+function safeHostname(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
 }
 
 // ── Preview Modal ──────────────────────────────────────────────────────────
@@ -637,8 +719,12 @@ function PreviewModal({ entry, onClose }: { entry: KBEntry; onClose: () => void 
                   <p className="text-xs font-semibold text-gray-500 mb-1">
                     {entry.type === 'qa' ? 'Extra context' : 'Content'}
                   </p>
-                  <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
-                    <p className="text-sm text-gray-800 whitespace-pre-wrap">{entry.content}</p>
+                  <div className="bg-gray-50 rounded-lg p-3 border border-gray-100 max-h-[40vh] overflow-y-auto">
+                    <p className="text-sm text-gray-800 whitespace-pre-wrap">
+                      {entry.content.length > 20000
+                        ? `${entry.content.slice(0, 20000)}\n\n… ${(entry.content.length - 20000).toLocaleString('en-ZA')} more characters`
+                        : entry.content}
+                    </p>
                   </div>
                 </div>
               )}
