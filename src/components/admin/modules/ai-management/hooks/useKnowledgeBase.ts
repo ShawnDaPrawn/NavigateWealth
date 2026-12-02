@@ -151,6 +151,12 @@ export function useRefreshKBLink() {
         toast.error(
           `${title} could not be refreshed: ${reason}. The previous copy is still in use.`,
         );
+      } else if (result.index && !result.index.indexed) {
+        toast.error(
+          `${title} was fetched, but the assistants could not be given the new text${
+            result.index.error ? `: ${result.index.error}` : ''
+          }. They still use the previous copy; it will be retried tomorrow, or use "Rebuild index" now.`,
+        );
       } else if (result.refresh.changed) {
         toast.success(`${title} refreshed — the page had changed and the new text is in use`);
       } else {

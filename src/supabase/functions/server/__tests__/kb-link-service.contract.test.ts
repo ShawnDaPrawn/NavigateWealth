@@ -164,6 +164,28 @@ describe('refreshLinkEntry', () => {
   });
 });
 
+describe('a refresh whose new text cannot be indexed', () => {
+  it('is reported, and recorded so it is retried tomorrow rather than in a month', async () => {
+    const entry = await linkEntry();
+    pageHtml = tablesPage('19%');
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: { body?: string }) =>
+      String(url).includes('api.openai.com')
+        ? new Response('down', { status: 503 })
+        : original(url, init),
+    );
+
+    const r = await refreshLinkEntry(entry);
+    fetchMock.mockImplementation(original);
+
+    expect(r.ok).toBe(true);
+    expect(r.index).toMatchObject({ indexed: false });
+    expect(r.entry.fetchStatus).toBe('error');
+    expect(r.entry.fetchError).toMatch(/^Fetched, but could not be indexed/);
+    expect(isRefreshDue(r.entry, Date.now() + 25 * 60 * 60 * 1000)).toBe(true);
+  });
+});
+
 describe('refreshDueLinks — the scheduled job', () => {
   it('refreshes only due entries, a bounded number per call, and says how many are left', async () => {
     for (let i = 0; i < 3; i++) await linkEntry({ title: `due ${i}` });

@@ -92,6 +92,21 @@ export async function refreshLinkEntry(entry: kbService.KBEntry): Promise<LinkRe
     if (!updated) return { entry, ok: false, changed: false, error: 'Entry not found' };
     // Unchanged text is a hash comparison inside the sync, not an embedding call.
     const index = updated.status === 'active' ? await syncQuietly(updated) : undefined;
+    if (index && !index.indexed) {
+      // The new text is saved but the assistants still have the old passages.
+      // Recording it as a failure shows the admin and retries it tomorrow,
+      // rather than calling it current until the next full interval.
+      const marked = await kbService.updateEntry(
+        entry.id,
+        {},
+        {
+          fetchStatus: 'error',
+          fetchError: `Fetched, but could not be indexed${index.error ? `: ${index.error}` : ''}`,
+        },
+      );
+      log.warn('Linked page fetched but not indexed', { id: entry.id, error: index.error });
+      return { entry: marked ?? updated, ok: true, changed, index };
+    }
     log.info('Linked page refreshed', { id: entry.id, changed });
     return { entry: updated, ok: true, changed, index };
   } catch (err) {

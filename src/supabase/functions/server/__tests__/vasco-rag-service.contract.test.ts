@@ -681,3 +681,59 @@ describe('long sources: adviser references and linked pages', () => {
     expect(hit.text).toContain('Source: https://www.sars.gov.za/tax-rates/');
   });
 });
+
+describe('review follow-ups (PR #589)', () => {
+  it('a step stops after its time budget even when every attempt fails', async () => {
+    for (const id of ['a1', 'a2', 'a3']) {
+      kvStore.set(`article:${id}`, article({ id, slug: id }));
+    }
+    embeddingsDown();
+    const r = await rebuildIndexStep({ timeBudgetMs: -1 });
+    // One attempt, then the (already spent) time budget stops the step.
+    expect(r.failedKeys).toHaveLength(1);
+    expect(r.remaining).toBe(2);
+    expect(r.done).toBe(false);
+
+    const next = await rebuildIndexStep({ timeBudgetMs: -1, skip: r.failedKeys });
+    expect(next.failedKeys).toHaveLength(1);
+    expect(next.failedKeys).not.toEqual(r.failedKeys);
+  });
+
+  it('the largest entry the server accepts is indexed completely, even split at paragraphs', async () => {
+    // ~998-character paragraphs make the chunker advance ~800 characters a chunk.
+    const para = 'Estate duty applies to the dutiable amount. '.repeat(22).slice(0, 998);
+    const paras = Array.from({ length: 601 }, () => para);
+    paras[paras.length - 1] = 'Final section: the medical scheme fees tax credit is reviewed here.';
+    const text = paras.join('\n\n');
+    expect(text.length).toBeLessThan(650_000);
+    await syncKnowledgeEntry(
+      kbEntry({
+        id: 'kb_big',
+        type: 'reference',
+        question: undefined,
+        answer: undefined,
+        content: text,
+      }),
+    );
+    const [hit] = await retrieveContext('medical scheme');
+    expect(hit?.text).toContain('Final section');
+  });
+
+  it('refuses, rather than silently truncates, a long source that cannot fit', async () => {
+    const text = Array.from({ length: 1100 }, (_, i) => `Section ${i}. ` + 'x'.repeat(900)).join(
+      '\n\n',
+    );
+    await expect(
+      syncKnowledgeEntry(
+        kbEntry({
+          id: 'kb_huge',
+          type: 'reference',
+          question: undefined,
+          answer: undefined,
+          content: text,
+        }),
+      ),
+    ).rejects.toThrow('too long to index completely');
+    expect(kvStore.has('vasco:src:kb:kb_huge')).toBe(false);
+  });
+});

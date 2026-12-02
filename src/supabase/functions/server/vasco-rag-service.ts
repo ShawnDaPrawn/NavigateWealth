@@ -252,10 +252,14 @@ const MAX_CHUNKS_PER_ARTICLE = 10;
 const MAX_CHUNKS_PER_KB_ENTRY = 40;
 /**
  * Adviser reference documents (handbooks) and linked web pages are long by
- * nature. 400 chunks is roughly 650,000 characters — a couple of hundred
- * pages. The admin UI splits a longer upload into parts.
+ * nature; one entry may hold 650,000 characters and the admin UI splits a
+ * longer upload into parts. Chunking can advance as little as
+ * CHUNK_SIZE / 2 − CHUNK_OVERLAP (700 characters) per chunk when it breaks at
+ * paragraphs, so the largest accepted entry needs up to ~930 chunks. 1,000
+ * covers it, and a long source that would still be cut short is refused
+ * rather than silently truncated (see upsertSource).
  */
-const MAX_CHUNKS_PER_LONG_SOURCE = 400;
+const MAX_CHUNKS_PER_LONG_SOURCE = 1000;
 /** Embeddings requested per OpenAI call. */
 const EMBEDDING_BATCH = 96;
 /** KV rows written / read / deleted per request. `mget`/`mdel` put keys in the URL. */
@@ -641,7 +645,15 @@ async function upsertSource(
     return { chunkCount: previous.chunkCount, embedded: false };
   }
 
-  const chunks = chunkText(text, maxChunks);
+  const all = chunkText(text, Number.POSITIVE_INFINITY);
+  if (all.length > maxChunks && maxChunks === MAX_CHUNKS_PER_LONG_SOURCE) {
+    // A handbook part or a linked page indexed without its last sections
+    // would look complete and then be hash-skipped forever.
+    throw new Error(
+      `"${meta.title}" is too long to index completely (${all.length} passages, the most is ${maxChunks}). Split it into smaller parts.`,
+    );
+  }
+  const chunks = all.slice(0, maxChunks);
 
   if (chunks.length === 0) {
     if (previous) await removeSource(previous);
@@ -829,6 +841,8 @@ export async function rebuildIndexStep(
   let removed = 0;
   let remaining = 0;
   let embeddedChunks = 0;
+  /** Sources this step tried to embed, successfully or not. */
+  let attempted = 0;
   let stopped = false;
   const indexedNow = new Map<string, { sourceType: RagSourceType; chunkCount: number }>();
 
@@ -860,9 +874,14 @@ export async function rebuildIndexStep(
       }
     }
 
-    if (!stopped && embeddedChunks > 0) {
+    // After the first attempt — success or failure — respect both budgets. A
+    // provider outage must not turn one step into an attempt at every source.
+    if (!stopped && attempted > 0) {
       const estimate = estimateChunks(source.text, source.maxChunks);
-      if (embeddedChunks + estimate > chunkBudget || Date.now() - startTime > timeBudgetMs) {
+      if (
+        (embeddedChunks > 0 && embeddedChunks + estimate > chunkBudget) ||
+        Date.now() - startTime > timeBudgetMs
+      ) {
         stopped = true;
       }
     }
@@ -877,6 +896,7 @@ export async function rebuildIndexStep(
       continue;
     }
 
+    attempted++;
     try {
       const { chunkCount, embedded } = await upsertSource(
         source.meta,

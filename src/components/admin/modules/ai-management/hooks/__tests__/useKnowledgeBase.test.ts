@@ -528,6 +528,26 @@ describe('useCreateKBEntryInParts', () => {
 });
 
 describe('useRefreshKBLink', () => {
+  it('says so when the page was fetched but could not be indexed', async () => {
+    const { toast } = await import('sonner');
+    let captured: Record<string, unknown> = {};
+    mockUseMutation.mockImplementationOnce((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+    renderHook(() => useRefreshKBLink());
+
+    (captured.onSuccess as (r: unknown) => void)({
+      entry: { id: 'kb-l', title: 'SARS tables' },
+      refresh: { ok: true, changed: true },
+      index: { indexed: false, chunkCount: 0, error: 'Embedding generation failed: 503' },
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('could not be given the new text: Embedding generation failed: 503'),
+    );
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringContaining('new text is in use'));
+  });
+
   it('says when a refresh failed and that the old copy is still used', async () => {
     const { toast } = await import('sonner');
     let captured: Record<string, unknown> = {};
