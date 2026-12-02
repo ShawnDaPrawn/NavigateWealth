@@ -476,6 +476,89 @@
         margin-top: 9mm;
       }
 
+      /* Optional photographs (slots cover.photo and feature.photo). An empty
+         slot collapses, so an issue without images keeps the original design. */
+      .cover-photo {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 92mm;
+        bottom: 0;
+        margin: 0;
+        overflow: hidden;
+      }
+      .cover-photo:empty {
+        display: none;
+      }
+      .cover-photo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .cover-photo img {
+        -webkit-mask-image: linear-gradient(
+          180deg,
+          transparent 0%,
+          #000 24%,
+          #000 68%,
+          transparent 96%
+        );
+        mask-image: linear-gradient(180deg, transparent 0%, #000 24%, #000 68%, transparent 96%);
+      }
+      .cover-photo::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          rgba(13, 22, 38, 0.9) 0%,
+          rgba(13, 22, 38, 0.6) 42%,
+          rgba(13, 22, 38, 0.1) 78%
+        );
+      }
+      .cover-photo figcaption,
+      .feature-photo figcaption {
+        position: absolute;
+        z-index: 1;
+        font-size: 5.6pt;
+        letter-spacing: 0.04em;
+        color: rgba(255, 255, 255, 0.72);
+      }
+      .cover-photo figcaption {
+        right: var(--px);
+        top: 3mm;
+      }
+      .cover:has(.cover-photo:not(:empty)) .rings {
+        display: none;
+      }
+      .cover > :not(.cover-photo):not(.grid-bg):not(.rings) {
+        position: relative;
+        z-index: 1;
+      }
+      .feature-photo {
+        position: relative;
+        margin: 6mm 0 0;
+        height: 64mm;
+        border-radius: 2mm;
+        overflow: hidden;
+        background: var(--ink);
+      }
+      .feature-photo:empty {
+        display: none;
+      }
+      .feature-photo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .feature-photo figcaption {
+        right: 3mm;
+        bottom: 2.4mm;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+      }
+
       /* ════════════════ 2. Letter + contents ════════════════ */
       .letter-grid {
         margin-top: 9mm;
@@ -1512,6 +1595,7 @@
     <!-- ═══════════════════════════ 1 · COVER ═══════════════════════════ -->
     <section class="page dark cover" aria-label="Cover">
       <div class="grid-bg"></div>
+      <figure class="cover-photo" data-field="cover.photo"></figure>
 
       <svg class="rings" viewBox="0 0 400 400" aria-hidden="true">
         <g fill="none" stroke="#ffffff">
@@ -2043,6 +2127,8 @@
           <span data-field="feature.readtime">7 minute read</span>
         </div>
       </div>
+
+      <figure class="feature-photo" data-field="feature.photo"></figure>
 
       <figure class="timeline" data-field="feature.timeline">
         <div class="label">The window, week by week · 1 December to 28 February</div>

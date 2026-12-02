@@ -319,6 +319,66 @@ tightest. Two layout traps:
   are not slots, alone. Promise nothing about the practice's process: no
   meeting lengths, no fees and no free reviews.
 
+## Step 5b — Photographs
+
+The template has two optional photo slots:
+
+- `cover.photo` is full-bleed behind the cover story, faded into the navy.
+- `feature.photo` is a 64 mm band on page 4, above the feature. When you use
+  it, set `feature.timeline` to `null`. The two do not both fit.
+
+Generate each one with Higgsfield. A run costs API credits, so run it once per
+image:
+
+```bash
+npm run newsletter:image -- --aspect 4:3 \
+  --prompt "<prompt>" --out tmp/newsletter/images/<YYYY-MM>-cover.jpg
+npm run newsletter:image -- --aspect 16:9 \
+  --prompt "<prompt>" --out tmp/newsletter/images/<YYYY-MM>-feature.jpg
+```
+
+Then put the image in the slot:
+
+```html
+<img src="../../tmp/newsletter/images/<YYYY-MM>-cover.jpg" alt="<what it shows>" />
+<figcaption>AI-generated image</figcaption>
+```
+
+**What to ask for.** Realistic editorial photography in natural light that
+serves the issue's thesis as a picture, not as a literal illustration of money:
+
+- a yacht holding its course, a road across the Karoo, a farmer reading the
+  weather, hands working through papers at a kitchen table;
+- South African settings where a place is shown: the Highveld, the Cape coast,
+  the Karoo, a Pretoria or Johannesburg street, a South African home;
+- for the cover, ask for a composition with open, darker space in the left
+  third, where the headline sits.
+
+**What never to ask for, and to reject if it appears:**
+
+- text, numbers, logos, brand names, flags, or screens and charts showing figures;
+- banknotes or coins;
+- recognisable real people, or politicians;
+- anyone presented as a client, an adviser or a member of staff.
+
+People may appear only as anonymous figures: from behind, at a distance, or as
+hands. Do not show close-up faces. Nothing may suggest a promised outcome or a
+lifestyle the reader is being sold.
+
+**Check before you use it.** Open the downloaded file and look at it. Reject it
+if it shows anything on the never list, distorted hands or objects, or does not
+fit the story. You may regenerate once with a sharper prompt. After that, use
+the image you have if it passes, or go without.
+
+**When it fails.** If the script exits with an error (for example
+`not_enough_credits`, a refused prompt, or a blocked download), set the slot to
+`""` and carry on: the slot collapses and the page keeps its design. Restore
+`feature.timeline` if you had set it to `null`. Do not retry in a loop. Say
+what happened in the report.
+
+The images are compressed to about 300 KB each. If the final PDF is over
+4 MB, drop the feature photo first.
+
 ## Step 6 — Render and proof
 
 ```bash
@@ -422,6 +482,8 @@ Your final message is what the owner reads. Keep it scannable:
   (the brief, an event, the season, the articles).
 - **What fed it:** the articles used, by title, and the key facts with their sources.
 - **Left out:** anything you could not source, and what replaced it.
+- **Images:** what each one shows and the prompt that made it, or why the issue
+  went without (for example, credits).
 - **For next month:** one or two angles you would consider, with a line each,
   so the owner can set `next_issue`.
 
