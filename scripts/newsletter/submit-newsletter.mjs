@@ -3,13 +3,15 @@
  *
  *   NEWSLETTER_INTAKE_TOKEN=… npm run newsletter:submit -- \
  *     --pdf tmp/newsletter/the-wealth-compass-2026-12.pdf --issue 2026-12 \
- *     --title "…" --description "…" [--dry-run] [--submitted-by claude-routine]
+ *     --title "…" --description "…" [--key 2026-12-v2] [--dry-run] [--submitted-by claude-routine]
  *
  * Posts to the HTTPS intake endpoint described in
  * docs/runbooks/newsletter-intake.md ("Path 1"). Nothing reaches subscribers:
  * the result is a draft awaiting an admin's approval, and one review email.
  * The issue month is the idempotency key, so a second run for the same month
- * returns the earlier draft instead of creating another.
+ * returns the earlier draft instead of creating another. When a month's key is
+ * already used by a draft that was deleted or rejected, pass --key with a new
+ * key (e.g. 2026-11-v2); the issue still files under --issue.
  *
  * Without --dry-run it validates first (dryRun=true) and only then submits.
  * The token is read from NEWSLETTER_INTAKE_TOKEN and handed to curl on stdin,
@@ -34,6 +36,7 @@ const pdf = valueOf('--pdf');
 const issue = valueOf('--issue');
 const title = valueOf('--title');
 const description = valueOf('--description');
+const key = valueOf('--key') ?? issue;
 const submittedBy = valueOf('--submitted-by') ?? 'claude-routine';
 const dryRunOnly = args.includes('--dry-run');
 const token = process.env.NEWSLETTER_INTAKE_TOKEN;
@@ -43,6 +46,7 @@ if (!pdf) missing.push('--pdf');
 if (!issue || !/^\d{4}-(0[1-9]|1[0-2])$/.test(issue)) missing.push('--issue YYYY-MM');
 if (!title || title.length > 150) missing.push('--title (1–150 characters)');
 if (!description || description.length > 1000) missing.push('--description (1–1000 characters)');
+if (!/^[A-Za-z0-9._-]{1,64}$/.test(key ?? '')) missing.push('--key (1–64 of A-Za-z0-9._-)');
 if (!token) missing.push('NEWSLETTER_INTAKE_TOKEN in the environment');
 if (missing.length) {
   console.error(`Missing or invalid: ${missing.join(', ')}`);
@@ -72,7 +76,7 @@ function post(dryRun) {
     '--form-string',
     `description=${description}`,
     '--form-string',
-    `idempotencyKey=${issue}`,
+    `idempotencyKey=${key}`,
     '--form-string',
     `issueMonth=${issue}`,
     '--form-string',
