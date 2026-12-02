@@ -54,12 +54,32 @@ if (!prompt || !out) {
   process.exit(2);
 }
 
-/** curl through the sandbox proxy; returns { status, body }. */
-function curl(curlArgs, { binaryTo } = {}) {
-  const auth = process.env.HIGGSFIELD_KEY
-    ? ['-H', `Authorization: Key ${process.env.HIGGSFIELD_KEY}`]
-    : [];
-  const all = ['-sS', '--max-time', '120', ...auth, ...curlArgs, '-w', '\n%{http_code}'];
+/**
+ * curl through the sandbox proxy; returns { status, body }.
+ *
+ * The key is attached only when the URL's origin is the Higgsfield API itself.
+ * Image downloads and any other host get no credential, so a storage or CDN
+ * host never sees the key. Redirects are not followed for API calls, so curl
+ * cannot carry the header to another host either.
+ */
+function curl(url, curlArgs = [], { binaryTo, follow = false } = {}) {
+  const toApi = new URL(url).origin === API;
+  const auth =
+    toApi && process.env.HIGGSFIELD_KEY
+      ? ['-H', `Authorization: Key ${process.env.HIGGSFIELD_KEY}`]
+      : [];
+  const redirects = follow && !toApi ? ['-L'] : [];
+  const all = [
+    '-sS',
+    '--max-time',
+    '120',
+    ...auth,
+    ...redirects,
+    ...curlArgs,
+    url,
+    '-w',
+    '\n%{http_code}',
+  ];
   if (binaryTo) all.splice(all.indexOf('-w'), 0, '-o', binaryTo);
   return new Promise((resolve, reject) => {
     execFile('curl', all, { maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -99,10 +119,9 @@ const body = { prompt, aspect_ratio: aspect };
 if (model.includes('/v2/')) body.quality = quality;
 else body.resolution = '1080p';
 
-const submit = await curl([
+const submit = await curl(`${API}/${model}`, [
   '-X',
   'POST',
-  `${API}/${model}`,
   '-H',
   'Content-Type: application/json',
   '--data-binary',
@@ -131,7 +150,7 @@ while (!TERMINAL.has(String(result?.status ?? '').toLowerCase())) {
     process.exit(1);
   }
   await delay(POLL_EVERY_MS);
-  const poll = await curl([statusUrl]);
+  const poll = await curl(statusUrl);
   if (poll.status >= 300) {
     console.error(`Status check failed (HTTP ${poll.status}): ${JSON.stringify(poll.body)}`);
     process.exit(1);
@@ -152,7 +171,7 @@ if (!imageUrl) {
 
 await mkdir(path.dirname(path.resolve(out)), { recursive: true });
 const raw = `${path.resolve(out)}.download`;
-const download = await curl(['-L', imageUrl], { binaryTo: raw });
+const download = await curl(imageUrl, [], { binaryTo: raw, follow: true });
 if (download.status >= 300) {
   await rm(raw, { force: true });
   console.error(
