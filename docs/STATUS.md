@@ -86,6 +86,30 @@ stated prerequisite has already caused a production outage once.
 
 ## Standing constraints
 
+- **The knowledge index rebuilds in steps; do not make it one request again.**
+  Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,
+  2,066 KV writes, one at a time) in one request, and every press of "Rebuild
+  index" died after about a minute with `546 WORKER_RESOURCE_LIMIT` / "CPU
+  Time exceeded". Now each request does a bounded step (`rebuildIndexStep` in
+  `vasco-rag-service.ts`: about 150 chunks or 25 s, writes batched) and the
+  admin UI calls again while `done` is false. Every source row carries a hash
+  of its text, so an unchanged source costs a hash, not an embedding call — a
+  rebuild with nothing new is one quick step. `indexAllArticles()` (no budget)
+  remains for tests only.
+  The same change added two Knowledge formats. **Adviser reference** holds long
+  material (handbooks) up to about 650,000 characters per entry; the browser
+  extracts a PDF's text and splits a longer upload into numbered parts. It is
+  scoped to the AI Intelligence assistant (`advice-engine`) by default, and
+  that assistant now retrieves from the index (it did not before). **Linked web
+  page** stores an address (e.g. the SARS tax tables); the server fetches it on
+  save, on "Refresh now", and from the `kb-link-refresh` cron job (jobid 41,
+  `10,40 0-1 * * *` UTC, migration `20261202113850_kb_link_refresh_job.sql`)
+  when the entry's own interval has elapsed. A failed fetch keeps the last good
+  copy. Fetches are limited to public http(s) hosts (no private or link-local
+  IP literals, redirects re-checked); a hostname that resolves to a private
+  address is not caught, which is acceptable only because creating a link is
+  admin-only.
+
 - **Signup creates an UNVERIFIED account, on purpose.**
   `auth-signup.ts` passes `email_confirm: false`, so Supabase refuses
   `signInWithPassword` until the emailed link is clicked. This previously read

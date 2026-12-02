@@ -18,7 +18,7 @@
  * Admin Routes:
  *   GET  /vasco/config       — Get full feature flag config
  *   PUT  /vasco/config       — Toggle feature flag
- *   POST /vasco/index        — Trigger article indexing for RAG
+ *   POST /vasco/index        — One step of a knowledge index rebuild (call until done)
  *   GET  /vasco/index        — Get current index status
  *   DELETE /vasco/index      — Clear the article index
  *   GET  /vasco/analytics    — Get analytics summary (last 7 days)
@@ -42,7 +42,7 @@ import {
 } from './vasco-service.ts';
 import { evaluateVascoPublicGuardrails } from './vasco-guardrails.ts';
 import {
-  indexAllArticles,
+  rebuildIndexStep,
   getIndexStatus,
   clearArticleIndex,
 } from './vasco-rag-service.ts';
@@ -353,12 +353,27 @@ app.put('/config', requireAdmin, asyncHandler(async (c) => {
 }));
 
 // ============================================================================
-// ADMIN: Trigger article indexing (RAG)
+// ADMIN: Rebuild the knowledge index, one bounded step per request
 // ============================================================================
 
+/**
+ * Does a bounded slice of the rebuild and says whether there is more
+ * (`done: false`); the admin UI calls again until there is not. One request
+ * cannot do the whole rebuild: on 2026-12-02 it ran out of CPU every time
+ * (546 WORKER_RESOURCE_LIMIT). Body: `{ skip?: string[] }` — the `failedKeys`
+ * of earlier steps, so a source that keeps failing is not retried forever.
+ */
 app.post('/index', requireAdmin, asyncHandler(async (c) => {
-  log.info('Knowledge index rebuild triggered by admin');
-  const result = await indexAllArticles();
+  const body = (await c.req.json().catch(() => ({}))) as { skip?: unknown };
+  const skip = Array.isArray(body.skip)
+    ? body.skip.filter((k): k is string => typeof k === 'string').slice(0, 1000)
+    : [];
+  const result = await rebuildIndexStep({ skip });
+  log.info('Knowledge index rebuild step run by admin', {
+    done: result.done,
+    remaining: result.remaining,
+    reembedded: result.reembedded,
+  });
   return c.json({ success: true, ...result });
 }));
 

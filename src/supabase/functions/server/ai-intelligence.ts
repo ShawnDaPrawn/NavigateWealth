@@ -23,6 +23,7 @@ import { aiUsageLimit } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { retrieveContext, type RetrievedContext } from './vasco-rag-service.ts';
 import {
   OPENAI_PRIMARY_MODEL,
   applyChatTokenLimit,
@@ -57,6 +58,38 @@ type PlatformContext = Awaited<ReturnType<typeof getPlatformContext>>;
 
 const app = new Hono();
 const log = createModuleLogger('ai-intelligence');
+
+/**
+ * This assistant's id in AI Management. Knowledge entries scoped to it —
+ * adviser reference material such as the Financial Planning Handbook — reach
+ * this assistant and no client-facing one.
+ */
+export const INTELLIGENCE_AGENT_ID = 'advice-engine';
+
+/**
+ * Reference passages for the adviser's question: published articles, live
+ * knowledge entries open to all assistants, and those scoped to this one.
+ * Retrieval failing never fails the chat.
+ */
+async function referenceMaterialFor(question: string): Promise<string> {
+  let passages: RetrievedContext[] = [];
+  try {
+    passages = await retrieveContext(question, { agentId: INTELLIGENCE_AGENT_ID });
+  } catch (err) {
+    log.warn('Knowledge retrieval failed (continuing without it)', { error: getErrMsg(err) });
+  }
+  if (passages.length === 0) return '';
+  const parts = passages.map((p) => {
+    const label =
+      p.sourceType === 'article'
+        ? `Article: "${p.articleTitle}"`
+        : p.sourceUrl
+          ? `Linked source: "${p.articleTitle}" (${p.sourceUrl})`
+          : `Knowledge base: "${p.articleTitle}"`;
+    return `[${label}]\n${p.text}`;
+  });
+  return `\n\n## Reference Material\nPassages from Navigate Wealth's knowledge base (handbooks, linked official sources, house rules and published articles) that match the adviser's question. Prefer them over general knowledge, name the source you relied on, and say so if they do not settle the question.\n\n${parts.join('\n\n---\n\n')}`;
+}
 
 // Root handlers
 app.get('/', (c) => c.json({ service: 'ai-intelligence', status: 'active' }));
@@ -786,8 +819,9 @@ app.post('/chat', requireAdmin, aiUsageLimit({ surface: 'ai-intelligence' }), as
       }
     }
 
-    // Build system prompt with context
-    const systemPrompt = buildSystemPrompt(clientContext, platformContext);
+    // Build system prompt with context, plus matching reference material
+    const systemPrompt =
+      buildSystemPrompt(clientContext, platformContext) + (await referenceMaterialFor(message));
 
     // Prepare messages for OpenAI
     const messages = [...(conversationHistory || []), { role: 'user', content: message }];

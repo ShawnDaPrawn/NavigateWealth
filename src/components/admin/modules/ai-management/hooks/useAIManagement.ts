@@ -5,6 +5,7 @@
  * Hooks are narrowly scoped and named after intent.
  */
 
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { aiManagementKeys } from './queryKeys';
 import {
@@ -16,7 +17,7 @@ import {
   ragIndexApi,
 } from '../api';
 import { QUERY_STALE_TIME, ANALYTICS_STALE_TIME } from '../constants';
-import type { HandoffStatus } from '../types';
+import type { HandoffStatus, RebuildProgress } from '../types';
 import { toast } from 'sonner';
 
 // ============================================================================
@@ -131,17 +132,25 @@ export function useRagIndexStatus() {
   });
 }
 
+/**
+ * Rebuild the knowledge index. The server works in bounded steps, so this
+ * runs several requests; `progress` reports how far it has got.
+ */
 export function useTriggerReindex() {
   const queryClient = useQueryClient();
+  const [progress, setProgress] = useState<RebuildProgress | null>(null);
 
-  return useMutation({
-    mutationFn: () => ragIndexApi.triggerReindex(),
+  const mutation = useMutation({
+    mutationFn: () => {
+      setProgress(null);
+      return ragIndexApi.triggerReindex(setProgress);
+    },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: aiManagementKeys.ragIndex() });
       const kbCount = result.kbEntriesIndexed ?? 0;
       const seconds = ((result.durationMs ?? 0) / 1000).toFixed(1);
       toast.success(
-        `Rebuilt Vasco's knowledge: ${result.articlesIndexed} articles and ${kbCount} entries (${result.totalChunks} chunks) in ${seconds}s`,
+        `Vasco's knowledge is up to date: ${result.articlesIndexed} articles and ${kbCount} entries (${result.totalChunks} chunks), checked in ${seconds}s`,
       );
       if (result.errors && result.errors.length > 0) {
         toast.error(
@@ -150,7 +159,14 @@ export function useTriggerReindex() {
       }
     },
     onError: () => {
-      toast.error('Failed to trigger re-indexing');
+      // Whatever finished before the failure is kept; the counts show it.
+      queryClient.invalidateQueries({ queryKey: aiManagementKeys.ragIndex() });
+      toast.error(
+        'The rebuild stopped part-way. What was done is kept — press Rebuild to carry on.',
+      );
     },
+    onSettled: () => setProgress(null),
   });
+
+  return Object.assign(mutation, { progress });
 }

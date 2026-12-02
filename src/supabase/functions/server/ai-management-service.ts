@@ -131,7 +131,7 @@ const DEFAULT_AGENTS: AIAgentConfig[] = [
     frequencyPenalty: 0.0,
     contexts: ['admin'],
     features: {
-      ragEnabled: false,
+      ragEnabled: true,
       feedbackEnabled: false,
       handoffEnabled: false,
       streamingEnabled: true,

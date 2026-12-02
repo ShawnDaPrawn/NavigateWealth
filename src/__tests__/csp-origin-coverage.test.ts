@@ -75,6 +75,10 @@ const NOT_FETCHED: Record<string, string> = {
   'react.dev': 'React error-code docs link, text in an issue hint',
   'app.local': 'placeholder base for new URL() parsing of relative paths',
 
+  // AI Management → Knowledge: the example address in the "Linked web page"
+  // field. The server fetches linked pages; the browser never does.
+  'www.sars.gov.za': 'form placeholder for a linked knowledge page, fetched server-side',
+
   // Password Manager → AI agents: the OAuth callback addresses Claude and
   // ChatGPT register, pre-filled in a form and sent to our own server, which
   // later redirects the browser there after consent. Never fetched.
