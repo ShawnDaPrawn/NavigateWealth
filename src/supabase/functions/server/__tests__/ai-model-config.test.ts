@@ -5,6 +5,7 @@ import {
   callResponses,
   isResponsesOnlyModel,
   isSubqModel,
+  SUBQ_REASONING_TOKEN_ALLOWANCE,
   resolveFeatureModel,
   resolvePreferredModel,
   resetAvailableModelsCache,
@@ -306,8 +307,7 @@ describe('SubQ provider', () => {
     expect(calls[0].auth).toBe('Bearer subq-key');
     expect(calls[0].body).toMatchObject({
       model: 'subq-savant-1.4',
-      temperature: 0.2,
-      max_tokens: 500,
+      max_tokens: 500 + SUBQ_REASONING_TOKEN_ALLOWANCE,
       messages: [
         { role: 'system', content: 'sys' },
         { role: 'user', content: 'hi' },
@@ -317,6 +317,35 @@ describe('SubQ provider', () => {
         json_schema: { name: 'thing', schema: { type: 'object' }, strict: true },
       },
     });
+  });
+
+  it('never sends a temperature to SubQ, which rejects any value but 1', async () => {
+    // Live API: 400 "Unsupported value: 'temperature' must be 1". With it in the
+    // body every SubQ call failed over to OpenAI, so SubQ never answered.
+    env = { OPENAI_API_KEY: 'openai-key', SUBQ_API_KEY: 'subq-key' };
+    routes = [
+      ['api.subq.ai', () => chatOk('x')],
+      ['api.openai.com', () => chatOk('from openai')],
+    ];
+    setup();
+
+    await ask('subq-savant-1.4');
+
+    expect(calls[0].body).not.toHaveProperty('temperature');
+  });
+
+  it('still sends the temperature on the OpenAI fallback after SubQ fails', async () => {
+    env = { OPENAI_API_KEY: 'openai-key', SUBQ_API_KEY: 'subq-key' };
+    routes = [
+      ['api.subq.ai', () => httpError(503)],
+      ['api.openai.com', () => chatOk('from openai')],
+    ];
+    setup();
+
+    await ask('subq-savant-1.4');
+
+    // The OpenAI fallback gets the caller's cap as-is, without SubQ's allowance.
+    expect(calls[1].body).toMatchObject({ model: 'gpt-4o', temperature: 0.2, max_tokens: 500 });
   });
 
   it('honours SUBQ_BASE_URL, with or without a trailing slash', async () => {

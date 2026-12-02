@@ -284,6 +284,18 @@ export function getOpenAIKey(): string {
  */
 export const SUBQ_DEFAULT_MODEL = 'subq-savant-1.4';
 
+/**
+ * Extra `max_tokens` headroom on every SubQ request, for its hidden reasoning.
+ *
+ * SubQ counts reasoning tokens against `max_tokens`, and our callers size
+ * `maxOutputTokens` for the visible answer alone. Measured live: with
+ * `max_tokens: 300` on a one-line JSON answer, 1 call in 10 spent the whole
+ * budget reasoning and came back `finish_reason: "length"` with null content,
+ * which fails over to OpenAI. Billing is per token used, so the allowance only
+ * costs anything when the model actually needs it.
+ */
+export const SUBQ_REASONING_TOKEN_ALLOWANCE = 8000;
+
 /** Base URL of SubQ's OpenAI-compatible API (env-overridable). */
 export function getSubqBaseUrl(): string {
   return (readEnv('SUBQ_BASE_URL') || 'https://api.subq.ai/v1').replace(/\/+$/, '');
@@ -440,9 +452,18 @@ function buildChatBody(options: CallResponsesOptions, model: string): Record<str
   const body: Record<string, unknown> = {
     model,
     messages: options.messages.map(toChatMessage),
-    temperature: options.temperature ?? 0.7,
   };
-  applyChatTokenLimit(body, model, options.maxOutputTokens ?? 2000);
+  // SubQ rejects any temperature but 1 ("Unsupported value: 'temperature' must
+  // be 1"), found by a live call after the first release. Sending one made
+  // every SubQ request fail and silently fall back to OpenAI, so a feature
+  // switched to SubQ never actually used it. Omit it and take SubQ's default.
+  if (!isSubqModel(model)) body.temperature = options.temperature ?? 0.7;
+  const outputTokens = options.maxOutputTokens ?? 2000;
+  if (isSubqModel(model)) {
+    body.max_tokens = outputTokens + SUBQ_REASONING_TOKEN_ALLOWANCE;
+  } else {
+    applyChatTokenLimit(body, model, outputTokens);
+  }
   if (options.jsonSchema) {
     body.response_format = {
       type: 'json_schema',
