@@ -327,8 +327,10 @@ The template has two optional photo slots:
 - `feature.photo` is a 64 mm band on page 4, above the feature. When you use
   it, set `feature.timeline` to `null`. The two do not both fit.
 
-Generate each one with Higgsfield. A run costs API credits, so run it once per
-image:
+Generate each one with `newsletter:image`. By default (`--provider auto`) it
+tries Higgsfield first and falls back to OpenAI's GPT Image if Higgsfield
+refuses, for example for lack of credits. The output line says which provider
+made the image. Every run costs credits or money, so run it once per image:
 
 ```bash
 npm run newsletter:image -- --aspect 4:3 \
