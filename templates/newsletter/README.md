@@ -64,15 +64,15 @@ The other settings in the row:
 
 ## The issue, page by page
 
-| Page | Section           | Slots                                                               |
-| ---- | ----------------- | ------------------------------------------------------------------- |
-| 1    | Cover             | `issue.*`, `cover.*`, `toc.1`–`toc.4`                               |
-| 2    | From the founder  | `letter.*`, `contents`, `numbers`, `num.source`, `practice`         |
-| 3    | Markets in review | `markets.*`, the `chart` data, `chart.title`, `chart.sub`           |
-| 4–5  | Cover story       | `feature.*`: the feature, pull quote, checklist and explainer panel |
-| 6    | The planning desk | `desk.*`, `stats`, `diary`, `desk.note`                             |
-| 7    | You asked         | `qa.*`, `word`, `reading`                                           |
-| 8    | Talk to us        | `back.*`. The contact details and disclosure are fixed, not slots   |
+| Page | Section           | Slots                                                                                           |
+| ---- | ----------------- | ----------------------------------------------------------------------------------------------- |
+| 1    | Cover             | `issue.*`, `cover.*` (including `cover.photo`), `toc.1`–`toc.4`                                 |
+| 2    | From the founder  | `letter.*`, `contents`, `numbers`, `num.source`, `practice`                                     |
+| 3    | Markets in review | `markets.*`, the `chart` data, `chart.title`, `chart.sub`                                       |
+| 4–5  | Cover story       | `feature.*` (including `feature.photo`): the feature, pull quote, checklist and explainer panel |
+| 6    | The planning desk | `desk.*`, `stats`, `diary`, `desk.note`                                                         |
+| 7    | You asked         | `qa.*`, `word`, `reading`                                                                       |
+| 8    | Talk to us        | `back.*`. The contact details and disclosure are fixed, not slots                               |
 
 ## The content file
 
@@ -91,6 +91,30 @@ figure in it is illustrative. It shows the markup each slot expects.
   `"chart": null` removes the chart card.
 - `meta` holds `issue_month`, `title`, `description`, the editorial notes and
   the sources. It is not printed. While `sample` is `true`, a final render is refused.
+
+## Photographs
+
+`cover.photo` (full-bleed behind the cover story) and `feature.photo` (a band
+on page 4 that takes the timeline's place) are optional. An empty slot
+collapses, so an issue without images keeps the original design. Each holds an
+`<img>` pointing at a file under `tmp/newsletter/images/` and a
+`<figcaption>AI-generated image</figcaption>` credit.
+
+Images are generated with Higgsfield:
+
+```bash
+npm run newsletter:image -- --aspect 4:3 --prompt "…" --out tmp/newsletter/images/2027-01-cover.jpg
+```
+
+The script submits the prompt to Higgsfield's API (Soul v2 by default), waits
+for the result, and saves a compressed JPEG. The API key is a network secret on
+the cloud environment, added to requests to `api.higgsfield.ai` by the
+sandbox proxy; the script never sees it. Each image spends Higgsfield **API**
+credits. These are separate from the Higgsfield app subscription's credits:
+when they run out, the script stops with `not_enough_credits` and the issue
+goes out without photos. The skill's image rules (no text, logos, money or
+identifiable people; anonymous figures only) are in Step 5b of
+`newsletter-monthly-generate`.
 
 ## Rendering and handing over
 
