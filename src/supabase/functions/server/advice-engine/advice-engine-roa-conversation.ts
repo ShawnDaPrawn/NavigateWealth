@@ -33,12 +33,21 @@ import { bytesToBase64 } from './advice-engine-roa-utils.ts';
 import {
   callResponses,
   parseJsonResponse,
+  resolveFeatureModel,
   type AiContentBlock,
   type AiMessage,
 } from '../ai-model-config.ts';
 import { BrandService } from '../brand-service.ts';
 
 const log = createModuleLogger('advice-engine-roa-conversation');
+
+/**
+ * Per-feature model override for the RoA module conversation. Unset, the
+ * conversation uses `OPENAI_PRIMARY_MODEL` as before. Set it to a SubQ id
+ * (e.g. `subq-savant-1.4`) to move just this feature to SubQ. Safe because
+ * `callResponses` falls back to OpenAI when the primary attempt fails.
+ */
+export const ROA_MODEL_ENV = 'OPENAI_ROA_MODEL';
 
 /** Total inline attachment bytes (base64-decoded) allowed per model turn. */
 const MAX_ATTACHMENT_BYTES_PER_TURN = 12 * 1024 * 1024;
@@ -583,6 +592,7 @@ export class AdviceEngineRoAConversationService {
     try {
       const result = await callResponses({
         messages,
+        model: resolveFeatureModel(ROA_MODEL_ENV),
         maxOutputTokens: 4000,
         temperature: 0.5,
         jsonSchema: this.buildTurnSchema(contract),
