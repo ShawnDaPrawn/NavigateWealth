@@ -7,6 +7,8 @@ import {
   useCreateKBEntry,
   useUpdateKBEntry,
   useDeleteKBEntry,
+  useCreateKBEntryInParts,
+  useRefreshKBLink,
 } from '../useKnowledgeBase';
 
 // ============================================================================
@@ -36,6 +38,7 @@ const mockGetEntry = vi.fn();
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockRemove = vi.fn();
+const mockRefresh = vi.fn();
 
 vi.mock('../../api', () => ({
   kbApi: {
@@ -45,6 +48,7 @@ vi.mock('../../api', () => ({
     create: (...args: unknown[]) => mockCreate(...args),
     update: (...args: unknown[]) => mockUpdate(...args),
     remove: (...args: unknown[]) => mockRemove(...args),
+    refresh: (...args: unknown[]) => mockRefresh(...args),
   },
 }));
 
@@ -305,9 +309,10 @@ describe('useCreateKBEntry', () => {
 
     renderHook(() => useCreateKBEntry());
 
-    (captured.onError as () => void)();
+    (captured.onError as (e: unknown) => void)(new Error('The site answered 404.'));
 
-    expect(toast.error).toHaveBeenCalledWith('Failed to create knowledge base entry');
+    // The server's reason (e.g. why a linked page could not be read) is shown.
+    expect(toast.error).toHaveBeenCalledWith('Could not create the entry: The site answered 404.');
   });
 });
 
@@ -385,9 +390,9 @@ describe('useUpdateKBEntry', () => {
 
     renderHook(() => useUpdateKBEntry());
 
-    (captured.onError as () => void)();
+    (captured.onError as (e: unknown) => void)(new Error('content is too long'));
 
-    expect(toast.error).toHaveBeenCalledWith('Failed to update knowledge base entry');
+    expect(toast.error).toHaveBeenCalledWith('Could not save the entry: content is too long');
   });
 });
 
@@ -458,5 +463,89 @@ describe('useDeleteKBEntry', () => {
     (captured.onError as () => void)();
 
     expect(toast.error).toHaveBeenCalledWith('Failed to delete knowledge base entry');
+  });
+});
+
+// ============================================================================
+// useCreateKBEntryInParts — a handbook longer than one entry holds
+// ============================================================================
+
+describe('useCreateKBEntryInParts', () => {
+  const input = {
+    title: 'Financial Planning Handbook',
+    type: 'reference' as const,
+    content: ('Chapter text. '.repeat(1000) + '\n\n').repeat(100),
+    category: 'Financial Planning',
+    tags: [],
+    agentScope: ['advice-engine'],
+    priority: 5,
+    status: 'active' as const,
+  };
+
+  it('saves numbered parts, each within the entry limit, in order', async () => {
+    let captured: Record<string, unknown> = {};
+    mockUseMutation.mockImplementationOnce((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+    renderHook(() => useCreateKBEntryInParts());
+    mockCreate.mockImplementation(async (i: { title: string }) => ({
+      entry: { ...i, id: 'x', status: 'active' },
+      index: { indexed: true, chunkCount: 1 },
+    }));
+
+    const result = await (captured.mutationFn as (i: typeof input) => Promise<{ parts: number }>)(
+      input,
+    );
+
+    expect(result.parts).toBe(3);
+    expect(mockCreate.mock.calls.map(([i]) => i.title)).toEqual([
+      'Financial Planning Handbook (part 1 of 3)',
+      'Financial Planning Handbook (part 2 of 3)',
+      'Financial Planning Handbook (part 3 of 3)',
+    ]);
+    for (const [i] of mockCreate.mock.calls) {
+      expect(i.content.length).toBeLessThanOrEqual(650_000);
+      expect(i.agentScope).toEqual(['advice-engine']);
+    }
+  });
+
+  it('says how many parts were saved when one fails', async () => {
+    let captured: Record<string, unknown> = {};
+    mockUseMutation.mockImplementationOnce((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+    renderHook(() => useCreateKBEntryInParts());
+    mockCreate
+      .mockResolvedValueOnce({ entry: { id: 'a', status: 'active' } })
+      .mockRejectedValueOnce(new Error('network down'));
+
+    await expect(
+      (captured.mutationFn as (i: typeof input) => Promise<unknown>)(input),
+    ).rejects.toThrow('Saved 1 of 3 parts, then failed: network down');
+  });
+});
+
+describe('useRefreshKBLink', () => {
+  it('says when a refresh failed and that the old copy is still used', async () => {
+    const { toast } = await import('sonner');
+    let captured: Record<string, unknown> = {};
+    mockUseMutation.mockImplementationOnce((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+    renderHook(() => useRefreshKBLink());
+
+    (captured.onSuccess as (r: unknown) => void)({
+      entry: { id: 'kb-l', title: 'SARS tables' },
+      refresh: { ok: false, changed: false, error: 'The site answered 503.' },
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('The site answered 503. The previous copy is still in use.'),
+    );
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['ai-management', 'kb-entries'],
+    });
   });
 });

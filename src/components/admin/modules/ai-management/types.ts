@@ -182,6 +182,26 @@ export interface IndexResult {
   durationMs: number;
 }
 
+/**
+ * One step of a rebuild, as POST /vasco/index answers it. The server does a
+ * bounded amount of work per request; `done: false` means call again.
+ */
+export interface IndexStepResult extends IndexResult {
+  done: boolean;
+  remaining: number;
+  reembedded: number;
+  unchanged: number;
+  removed: number;
+  failedKeys: string[];
+}
+
+/** Progress of a multi-step rebuild, for the Knowledge tab. */
+export interface RebuildProgress {
+  step: number;
+  reembedded: number;
+  remaining: number;
+}
+
 /** Outcome of syncing one KB entry into the index, returned on every KB write. */
 export interface KBIndexOutcome {
   indexed: boolean;
@@ -228,8 +248,15 @@ export interface HandoffFilters {
 // KNOWLEDGE BASE (Phase 2)
 // ============================================================================
 
-/** Content entry type — what kind of content is stored */
-export type KBEntryType = 'qa' | 'article' | 'snippet' | 'faq' | 'policy';
+/**
+ * Content entry type — what kind of content is stored.
+ * `reference`: long adviser material (handbooks), usually uploaded from a PDF.
+ * `link`: a page on another site that the server fetches and keeps current.
+ */
+export type KBEntryType = 'qa' | 'article' | 'snippet' | 'faq' | 'policy' | 'reference' | 'link';
+
+/** Outcome of the last fetch of a linked page. */
+export type KBFetchStatus = 'ok' | 'error';
 
 /** Content lifecycle status */
 export type KBEntryStatus = 'draft' | 'active' | 'archived';
@@ -257,10 +284,28 @@ export interface KBEntry {
   agentScope: KBAgentScope;
   /** Priority weighting for RAG retrieval (higher = more likely to surface) */
   priority: number;
+  /** Linked web page: the address its content is fetched from */
+  sourceUrl?: string;
+  /** Linked web page: re-fetch after this many days (0 = only on request) */
+  refreshIntervalDays?: number;
+  /** Linked web page: when it was last fetched (successfully or not) */
+  lastFetchedAt?: string;
+  fetchStatus?: KBFetchStatus;
+  fetchError?: string;
+  fetchedContentType?: string;
+  /** Reference document: the file its text was taken from */
+  sourceFileName?: string;
   /** Metadata for display */
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What POST /ai-management/kb/:id/refresh answers. */
+export interface KBRefreshResult {
+  entry: KBEntry;
+  refresh: { ok: boolean; changed: boolean; error?: string };
+  index?: KBIndexOutcome;
 }
 
 /** Input for creating a new KB entry */
@@ -275,6 +320,9 @@ export interface CreateKBEntryInput {
   agentScope: KBAgentScope;
   priority: number;
   status?: KBEntryStatus;
+  sourceUrl?: string;
+  refreshIntervalDays?: number;
+  sourceFileName?: string;
 }
 
 /** What the server returns after creating or updating an entry. */
@@ -296,6 +344,9 @@ export interface UpdateKBEntryInput {
   agentScope?: KBAgentScope;
   priority?: number;
   status?: KBEntryStatus;
+  sourceUrl?: string;
+  refreshIntervalDays?: number;
+  sourceFileName?: string;
 }
 
 /** Filters for knowledge base listing */

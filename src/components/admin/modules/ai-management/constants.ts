@@ -36,6 +36,7 @@ export const ENDPOINTS = {
   // Knowledge Base (Phase 2)
   KB_LIST: '/ai-management/kb',
   KB_DETAIL: (id: string) => `/ai-management/kb/${id}`,
+  KB_REFRESH: (id: string) => `/ai-management/kb/${id}/refresh`,
   KB_STATS: '/ai-management/kb/stats',
   // Prompt Studio (Phase 3)
   PROMPT_BUNDLE: (agentId: string, context: string) =>
@@ -211,7 +212,7 @@ export const DEFAULT_AGENTS: AIAgentConfig[] = [
     frequencyPenalty: 0.0,
     contexts: ['admin'],
     features: {
-      ragEnabled: false,
+      ragEnabled: true,
       feedbackEnabled: false,
       handoffEnabled: false,
       streamingEnabled: true,
@@ -403,7 +404,46 @@ export const KB_ENTRY_TYPE_CONFIG: Record<
     badgeClass: 'bg-amber-100 text-amber-700',
     description: 'Policy or compliance content — regulatory information',
   },
+  reference: {
+    label: 'Adviser reference',
+    icon: 'BookOpen',
+    badgeClass: 'bg-indigo-100 text-indigo-700',
+    description:
+      'Handbooks and technical material for advisers — e.g. the Financial Planning or Tax Handbook. Upload a PDF.',
+  },
+  link: {
+    label: 'Linked web page',
+    icon: 'Globe',
+    badgeClass: 'bg-sky-100 text-sky-700',
+    description:
+      'A page on another site, e.g. the SARS tax tables. Fetched and kept up to date automatically.',
+  },
 } as const;
+
+/**
+ * The assistant adviser reference material is meant for. Handbooks are
+ * licensed for advisers and written for them; they are not public answers.
+ */
+export const ADVISER_ASSISTANT_ID = 'advice-engine';
+
+/** How often a linked web page is re-fetched. */
+export const KB_REFRESH_INTERVAL_OPTIONS = [
+  { days: 1, label: 'Every day' },
+  { days: 7, label: 'Every week' },
+  { days: 30, label: 'Every month' },
+  { days: 90, label: 'Every 3 months' },
+  { days: 365, label: 'Every year' },
+  { days: 0, label: 'Only when I press Refresh' },
+] as const;
+
+/**
+ * Most characters one entry can hold — the server's limit for reference
+ * documents and linked pages (about 650,000; a couple of hundred pages). A
+ * longer upload is saved as several parts.
+ */
+export const KB_MAX_LONG_CONTENT_CHARS = 650_000;
+/** The server's limit for every other format. */
+export const KB_MAX_CONTENT_CHARS = 100_000;
 
 export const KB_STATUS_CONFIG: Record<
   KBEntryStatus,

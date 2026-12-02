@@ -11,13 +11,15 @@ import { BookOpen, FileText, RefreshCw, Loader2, CheckCircle2, AlertTriangle } f
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
 import { formatDateTime, plural } from '../format';
-import type { KnowledgeIndexStatus } from '../types';
+import type { KnowledgeIndexStatus, RebuildProgress } from '../types';
 
 interface KnowledgeSourcesPanelProps {
   status: KnowledgeIndexStatus | null | undefined;
   isLoading: boolean;
   onRebuild: () => void;
   isRebuilding: boolean;
+  /** How far a running rebuild has got (it runs in several steps). */
+  progress?: RebuildProgress | null;
 }
 
 type Health = 'loading' | 'unavailable' | 'empty' | 'not-built' | 'out-of-date' | 'up-to-date';
@@ -72,6 +74,7 @@ export function KnowledgeSourcesPanel({
   isLoading,
   onRebuild,
   isRebuilding,
+  progress,
 }: KnowledgeSourcesPanelProps) {
   const health = assess(status, isLoading);
   const waiting = (status?.pendingArticles ?? 0) + (status?.pendingKbEntries ?? 0);
@@ -145,10 +148,16 @@ export function KnowledgeSourcesPanel({
             )}
             {isRebuilding ? 'Rebuilding…' : 'Rebuild index'}
           </Button>
-          <span className="text-[11px] text-gray-400">
-            {status?.lastUpdated
-              ? `Last updated ${formatDateTime(status.lastUpdated)}`
-              : 'Never indexed'}
+          <span className="text-[11px] text-gray-400" aria-live="polite">
+            {isRebuilding
+              ? progress
+                ? `${plural(progress.reembedded, 'source')} indexed${
+                    progress.remaining > 0 ? `, ${progress.remaining} to go` : ''
+                  }…`
+                : 'Checking every source…'
+              : status?.lastUpdated
+                ? `Last updated ${formatDateTime(status.lastUpdated)}`
+                : 'Never indexed'}
           </span>
         </div>
       </div>
@@ -175,9 +184,10 @@ export function KnowledgeSourcesPanel({
       )}
 
       <p className="text-xs text-gray-500">
-        Rebuilding re-reads every published article and live entry. Use it if the counts above
-        disagree, after bulk changes, or if a save reported that indexing failed. It takes about a
-        second per source.
+        Rebuilding checks every published article and live entry and re-indexes only what changed,
+        so it is quick when little has. Use it if the counts above disagree, after bulk changes, or
+        if a save reported that indexing failed. A first rebuild of a large index runs in several
+        rounds — keep this page open until it finishes.
       </p>
     </section>
   );

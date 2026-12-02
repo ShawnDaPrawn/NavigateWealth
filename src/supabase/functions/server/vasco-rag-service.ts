@@ -38,6 +38,17 @@
  * written BEFORE anything old is removed, so an embedding outage during an
  * edit leaves the previous version retrievable rather than leaving a hole.
  *
+ * Unchanged sources are not re-embedded. Every source row carries a hash of
+ * the text it was embedded from; a sync or rebuild that finds the same hash
+ * only refreshes the row's metadata (scope, priority, category).
+ *
+ * Why the rebuild is a series of steps: on 2026-12-02 every "Rebuild index"
+ * press died with 546 WORKER_RESOURCE_LIMIT ("CPU Time exceeded") after about
+ * a minute. One request re-embedded all 215 sources and wrote 2,066 KV rows
+ * one at a time; an Edge Function request has about two seconds of CPU. A
+ * step now does a bounded amount of embedding (writes batched), reports what
+ * is left, and the admin UI calls again until nothing is.
+ *
  * Memory Optimisation:
  *   - 256-dim embeddings (not 1536) → ~1 KB per vector instead of ~6 KB
  *   - Embeddings and text split across two KV entries → retrieval loads only vectors
@@ -79,6 +90,8 @@ interface StoredChunk {
   articleSlug: string;
   chunkIndex: number;
   text: string;
+  /** Linked web pages only. */
+  sourceUrl?: string;
 }
 
 /** Stored in vasco:src:* — one row per indexed source. */
@@ -90,11 +103,15 @@ interface IndexedSource {
   slug: string;
   chunkCount: number;
   indexedAt: string;
+  /** Hash of the text the chunks were embedded from. Absent on rows written before 2026-12. */
+  contentHash?: string;
   // KB entries only
   type?: KBEntry['type'];
   category?: string;
   agentScope?: 'all' | string[];
   priority?: number;
+  /** Linked web pages only: where the text came from. */
+  sourceUrl?: string;
 }
 
 export interface IndexedArticleMeta {
@@ -139,6 +156,8 @@ export interface RetrievedContext {
   score: number;
   sourceType: RagSourceType;
   sourceId: string;
+  /** Set for a KB entry that links to a page on another site. */
+  sourceUrl?: string;
 }
 
 export interface IndexResult {
@@ -147,6 +166,34 @@ export interface IndexResult {
   totalChunks: number;
   errors: string[];
   durationMs: number;
+}
+
+export interface RebuildStepOptions {
+  /**
+   * Source keys that already failed earlier in this rebuild. They are left as
+   * they are (not retried, not removed) so a source that keeps failing cannot
+   * keep the rebuild going forever.
+   */
+  skip?: string[];
+  /** Stop starting new sources once this many chunks were embedded in this call. */
+  chunkBudget?: number;
+  /** Stop starting new sources after this much wall time (ms). */
+  timeBudgetMs?: number;
+}
+
+/** One step of a rebuild. `done: false` means call again. */
+export interface RebuildStepResult extends IndexResult {
+  done: boolean;
+  /** Sources still waiting to be (re-)embedded after this step. */
+  remaining: number;
+  /** Sources (re-)embedded in this step. */
+  reembedded: number;
+  /** Sources found already up to date in this step. */
+  unchanged: number;
+  /** Stale sources removed in this step. */
+  removed: number;
+  /** Keys of the sources that failed in this step; send them back as `skip`. */
+  failedKeys: string[];
 }
 
 export interface SourceSyncResult {
@@ -200,8 +247,24 @@ const EMBEDDING_DIMENSIONS = 256;
 const CHUNK_SIZE = 1800;
 /** Overlap between chunks for context continuity */
 const CHUNK_OVERLAP = 200;
-/** Maximum chunks to store per source */
+/** Maximum chunks to store for an article or an ordinary KB entry. */
 const MAX_CHUNKS_PER_ARTICLE = 10;
+const MAX_CHUNKS_PER_KB_ENTRY = 40;
+/**
+ * Adviser reference documents (handbooks) and linked web pages are long by
+ * nature. 400 chunks is roughly 650,000 characters — a couple of hundred
+ * pages. The admin UI splits a longer upload into parts.
+ */
+const MAX_CHUNKS_PER_LONG_SOURCE = 400;
+/** Embeddings requested per OpenAI call. */
+const EMBEDDING_BATCH = 96;
+/** KV rows written / read / deleted per request. `mget`/`mdel` put keys in the URL. */
+const KV_BATCH = 100;
+/** Default budget for one rebuild step — far inside one request's CPU allowance. */
+const DEFAULT_STEP_CHUNK_BUDGET = 150;
+const DEFAULT_STEP_TIME_BUDGET_MS = 25_000;
+/** Bump when chunking changes, so every source is re-embedded once. */
+const CHUNKING_VERSION = 'c1';
 /** Top-K chunks to retrieve at query time */
 const TOP_K = 4;
 /** Minimum similarity score to include in context */
@@ -255,7 +318,7 @@ function stripHtml(html: string): string {
 // CHUNKING
 // ============================================================================
 
-function chunkText(text: string): string[] {
+function chunkText(text: string, maxChunks = MAX_CHUNKS_PER_ARTICLE): string[] {
   if (text.length <= CHUNK_SIZE) {
     return [text.trim()].filter(Boolean);
   }
@@ -288,7 +351,31 @@ function chunkText(text: string): string[] {
     start = nextStart > start ? nextStart : end;
   }
 
-  return chunks.slice(0, MAX_CHUNKS_PER_ARTICLE);
+  return chunks.slice(0, maxChunks);
+}
+
+/** How many chunks a KB entry of this type may keep. */
+function maxChunksForEntry(type: KBEntry['type'] | undefined): number {
+  return type === 'reference' || type === 'link'
+    ? MAX_CHUNKS_PER_LONG_SOURCE
+    : MAX_CHUNKS_PER_KB_ENTRY;
+}
+
+/** Cheap upper bound on the chunks a text will produce, for step budgeting. */
+function estimateChunks(text: string, maxChunks: number): number {
+  return Math.min(maxChunks, Math.max(1, Math.ceil(text.length / (CHUNK_SIZE - CHUNK_OVERLAP))));
+}
+
+async function hashText(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function inBatches<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 /** The text Vasco should be able to retrieve for an article. */
@@ -305,6 +392,7 @@ function articleToText(article: ArticleRecord): string | null {
  */
 export function knowledgeEntryToText(entry: KBEntry): string {
   const parts: string[] = [entry.title];
+  if (entry.type === 'link' && entry.sourceUrl) parts.push(`Source: ${entry.sourceUrl}`);
   if (entry.question || entry.answer) {
     parts.push(
       [
@@ -323,7 +411,15 @@ export function knowledgeEntryToText(entry: KBEntry): string {
 // EMBEDDING GENERATION (256-dim)
 // ============================================================================
 
+/** Embed any number of texts, EMBEDDING_BATCH per API call, in order. */
 async function generateEmbeddings(texts: string[]): Promise<number[][]> {
+  if (texts.length <= EMBEDDING_BATCH) return await embedBatch(texts);
+  const out: number[][] = [];
+  for (const batch of inBatches(texts, EMBEDDING_BATCH)) out.push(...(await embedBatch(batch)));
+  return out;
+}
+
+async function embedBatch(texts: string[]): Promise<number[][]> {
   const openaiKey = Deno.env.get('OPENAI_API_KEY');
   if (!openaiKey) throw new Error('OPENAI_API_KEY not configured');
 
@@ -500,10 +596,9 @@ async function deleteChunkRange(
   if (to <= from) return;
   const base = sourceKey(sourceType, sourceId);
   const ids = Array.from({ length: to - from }, (_, i) => `${base}:${from + i}`);
-  await Promise.all([
-    ...ids.map((id) => embRepo.remove(id)),
-    ...ids.map((id) => chunkRepo.remove(id)),
-  ]);
+  for (const batch of inBatches(ids, KV_BATCH)) {
+    await Promise.all([embRepo.removeMany(batch), chunkRepo.removeMany(batch)]);
+  }
 }
 
 /**
@@ -520,48 +615,66 @@ async function removeSource(source: IndexedSource): Promise<void> {
  * WITHOUT a window in which nothing is retrievable:
  *
  *   1. embed (the call most likely to fail — nothing has changed yet if it does)
- *   2. write the new chunks over slots 0..n-1
+ *   2. write the new chunks over slots 0..n-1 (batched)
  *   3. delete old slots beyond n, if the source shrank
  *   4. write the source row
  *
- * Returns the number of chunks written; 0 means there was nothing worth
- * indexing and the source was removed instead.
+ * A source whose text hashes the same as what is indexed is not re-embedded;
+ * its row is rewritten only if its metadata (scope, priority…) changed.
+ *
+ * Returns the number of chunks indexed (0 means there was nothing worth
+ * indexing and the source was removed instead) and whether embedding ran.
  */
 async function upsertSource(
-  meta: Omit<IndexedSource, 'chunkCount' | 'indexedAt'>,
+  meta: Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'>,
   text: string,
-): Promise<number> {
+  maxChunks: number,
+): Promise<{ chunkCount: number; embedded: boolean }> {
   const previous = await findSource(meta.sourceType, meta.sourceId);
-  const chunks = chunkText(text);
+  const contentHash = await sourceHash(meta, text, maxChunks);
+  const base = sourceKey(meta.sourceType, meta.sourceId);
+
+  if (previous && previous.contentHash === contentHash && previous.chunkCount > 0) {
+    if (metaChanged(previous, meta)) {
+      await srcRepo.put(base, { ...previous, ...meta, contentHash });
+    }
+    return { chunkCount: previous.chunkCount, embedded: false };
+  }
+
+  const chunks = chunkText(text, maxChunks);
 
   if (chunks.length === 0) {
     if (previous) await removeSource(previous);
-    return 0;
+    return { chunkCount: 0, embedded: false };
   }
 
-  // One embeddings API call per source. Throws → nothing below has run.
+  // Throws → nothing below has run.
   const embeddings = await generateEmbeddings(chunks);
-  const base = sourceKey(meta.sourceType, meta.sourceId);
 
-  for (let i = 0; i < chunks.length; i++) {
-    const embData: StoredEmbedding = {
+  const rows = chunks.map((chunk, i) => ({
+    id: `${base}:${i}`,
+    emb: {
       sourceType: meta.sourceType,
       articleId: meta.sourceId,
       chunkIndex: i,
       embedding: embeddings[i],
-    };
-    const chunkData: StoredChunk = {
+    } satisfies StoredEmbedding,
+    chunk: {
       sourceType: meta.sourceType,
       articleId: meta.sourceId,
       articleTitle: meta.title,
       articleSlug: meta.slug,
       chunkIndex: i,
-      text: chunks[i],
-    };
-    // Independent writes — fire in parallel
+      text: chunk,
+      ...(meta.sourceUrl ? { sourceUrl: meta.sourceUrl } : {}),
+    } satisfies StoredChunk,
+  }));
+  // One request per batch rather than two per chunk: the per-request CPU is
+  // what killed the old one-shot rebuild.
+  for (const batch of inBatches(rows, KV_BATCH)) {
     await Promise.all([
-      embRepo.put(`${base}:${i}`, embData),
-      chunkRepo.put(`${base}:${i}`, chunkData),
+      embRepo.putMany(batch.map((r) => [r.id, r.emb] as const)),
+      chunkRepo.putMany(batch.map((r) => [r.id, r.chunk] as const)),
     ]);
   }
 
@@ -576,13 +689,39 @@ async function upsertSource(
     ...meta,
     chunkCount: chunks.length,
     indexedAt: new Date().toISOString(),
+    contentHash,
   });
   await dropLegacyEntry(meta.sourceType, meta.sourceId);
 
-  return chunks.length;
+  return { chunkCount: chunks.length, embedded: true };
 }
 
-function knowledgeSourceMeta(entry: KBEntry): Omit<IndexedSource, 'chunkCount' | 'indexedAt'> {
+/** Everything that changes the stored chunks, so the same hash means the same chunks. */
+async function sourceHash(
+  meta: Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'>,
+  text: string,
+  maxChunks: number,
+): Promise<string> {
+  return await hashText(
+    [CHUNKING_VERSION, maxChunks, meta.title, meta.slug, meta.sourceUrl ?? '', text].join('\u0000'),
+  );
+}
+
+function metaChanged(
+  previous: IndexedSource,
+  meta: Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'>,
+): boolean {
+  return (
+    previous.type !== meta.type ||
+    previous.category !== meta.category ||
+    previous.priority !== meta.priority ||
+    JSON.stringify(previous.agentScope ?? null) !== JSON.stringify(meta.agentScope ?? null)
+  );
+}
+
+function knowledgeSourceMeta(
+  entry: KBEntry,
+): Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'> {
   return {
     sourceType: 'kb',
     sourceId: entry.id,
@@ -592,12 +731,13 @@ function knowledgeSourceMeta(entry: KBEntry): Omit<IndexedSource, 'chunkCount' |
     category: entry.category,
     agentScope: entry.agentScope ?? 'all',
     priority: entry.priority ?? DEFAULT_PRIORITY,
+    ...(entry.type === 'link' && entry.sourceUrl ? { sourceUrl: entry.sourceUrl } : {}),
   };
 }
 
 function articleSourceMeta(
   article: ArticleRecord,
-): Omit<IndexedSource, 'chunkCount' | 'indexedAt'> {
+): Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'> {
   return {
     sourceType: 'article',
     sourceId: article.id,
@@ -607,101 +747,234 @@ function articleSourceMeta(
 }
 
 // ============================================================================
-// FULL REBUILD
+// FULL REBUILD — in bounded steps
 // ============================================================================
 
+interface WantedSource {
+  key: string;
+  label: string;
+  meta: Omit<IndexedSource, 'chunkCount' | 'indexedAt' | 'contentHash'>;
+  text: string;
+  maxChunks: number;
+}
+
+/** Every source that should be in the index right now, in a stable order. */
+async function listWantedSources(reason: string): Promise<WantedSource[]> {
+  const [allArticles, allEntries] = await Promise.all([
+    articleRepo.listAll(reason),
+    getAllEntries(),
+  ]);
+  const wanted: WantedSource[] = [];
+
+  const published = allArticles
+    .filter((a) => a.status === 'published')
+    .sort((a, b) => a.id.localeCompare(b.id));
+  for (const article of published) {
+    const text = articleToText(article);
+    if (!text) continue;
+    wanted.push({
+      key: sourceKey('article', article.id),
+      label: `article "${article.title || article.id}"`,
+      meta: articleSourceMeta(article),
+      text,
+      maxChunks: MAX_CHUNKS_PER_ARTICLE,
+    });
+  }
+
+  const live = allEntries
+    .filter((e) => e.status === 'active')
+    .sort((a, b) => a.id.localeCompare(b.id));
+  for (const entry of live) {
+    wanted.push({
+      key: sourceKey('kb', entry.id),
+      label: `knowledge entry "${entry.title || entry.id}"`,
+      meta: knowledgeSourceMeta(entry),
+      text: knowledgeEntryToText(entry),
+      maxChunks: maxChunksForEntry(entry.type),
+    });
+  }
+  return wanted;
+}
+
 /**
- * Bring the whole index in line with reality: every published article and
- * every live KB entry is (re-)indexed, and anything indexed that is no longer
- * published / live is removed. Each source is replaced non-destructively, so a
- * rebuild that fails part-way leaves the previous versions in place rather
- * than a half-empty index. Processes sources one-at-a-time to keep memory
- * bounded.
+ * One bounded step of bringing the whole index in line with reality: every
+ * published article and every live KB entry is indexed, and anything indexed
+ * that is no longer published / live is removed.
  *
- * The name predates KB entries joining the index; it is what the admin route,
- * the frontend and the tests call, so it stays.
+ * Sources whose text is unchanged since they were indexed cost a hash and
+ * nothing else. The rest are embedded in order until the step's budget is
+ * spent (at least one per step, so a step always makes progress); the caller
+ * calls again while `done` is false. Each source is replaced
+ * non-destructively, so stopping anywhere leaves the previous versions in
+ * place rather than a half-empty index.
  */
-export async function indexAllArticles(): Promise<IndexResult> {
+export async function rebuildIndexStep(
+  options: RebuildStepOptions = {},
+): Promise<RebuildStepResult> {
   const startTime = Date.now();
+  const chunkBudget = options.chunkBudget ?? DEFAULT_STEP_CHUNK_BUDGET;
+  const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_STEP_TIME_BUDGET_MS;
+  const skip = new Set(options.skip ?? []);
   const errors: string[] = [];
+  const failedKeys: string[] = [];
+
+  const [wanted, { sources }] = await Promise.all([
+    listWantedSources('vasco index rebuild'),
+    loadSources('vasco index rebuild'),
+  ]);
+  const indexedByKey = new Map(sources.map((s) => [sourceKey(s.sourceType, s.sourceId), s]));
+
+  let reembedded = 0;
+  let unchanged = 0;
+  let removed = 0;
+  let remaining = 0;
+  let embeddedChunks = 0;
+  let stopped = false;
+  const indexedNow = new Map<string, { sourceType: RagSourceType; chunkCount: number }>();
+
+  for (const source of wanted) {
+    const previous = indexedByKey.get(source.key);
+    if (skip.has(source.key)) {
+      if (previous) {
+        indexedNow.set(source.key, {
+          sourceType: previous.sourceType,
+          chunkCount: previous.chunkCount,
+        });
+      }
+      continue;
+    }
+
+    // Up to date already? A hash, no embedding.
+    if (previous && previous.chunkCount > 0 && previous.contentHash) {
+      const hash = await sourceHash(source.meta, source.text, source.maxChunks);
+      if (hash === previous.contentHash) {
+        if (metaChanged(previous, source.meta)) {
+          await srcRepo.put(source.key, { ...previous, ...source.meta, contentHash: hash });
+        }
+        unchanged++;
+        indexedNow.set(source.key, {
+          sourceType: previous.sourceType,
+          chunkCount: previous.chunkCount,
+        });
+        continue;
+      }
+    }
+
+    if (!stopped && embeddedChunks > 0) {
+      const estimate = estimateChunks(source.text, source.maxChunks);
+      if (embeddedChunks + estimate > chunkBudget || Date.now() - startTime > timeBudgetMs) {
+        stopped = true;
+      }
+    }
+    if (stopped) {
+      remaining++;
+      if (previous) {
+        indexedNow.set(source.key, {
+          sourceType: previous.sourceType,
+          chunkCount: previous.chunkCount,
+        });
+      }
+      continue;
+    }
+
+    try {
+      const { chunkCount, embedded } = await upsertSource(
+        source.meta,
+        source.text,
+        source.maxChunks,
+      );
+      if (embedded) {
+        reembedded++;
+        embeddedChunks += chunkCount;
+        log.info(`Indexed ${source.label}: ${chunkCount} chunks`);
+      } else {
+        unchanged++;
+      }
+      if (chunkCount > 0) {
+        indexedNow.set(source.key, { sourceType: source.meta.sourceType, chunkCount });
+      }
+    } catch (err) {
+      const msg = `Failed to index ${source.label}: ${getErrMsg(err)}`;
+      errors.push(msg);
+      failedKeys.push(source.key);
+      log.error(msg);
+      // Keep whatever was indexed for it before.
+      if (previous) {
+        indexedNow.set(source.key, {
+          sourceType: previous.sourceType,
+          chunkCount: previous.chunkCount,
+        });
+      }
+    }
+  }
+
+  // ── Remove what is no longer wanted ─────────────────────────────────────
+  const wantedKeys = new Set(wanted.map((w) => w.key));
+  for (const source of sources) {
+    const key = sourceKey(source.sourceType, source.sourceId);
+    if (!wantedKeys.has(key)) {
+      await removeSource(source);
+      removed++;
+      log.info(`Removed stale ${source.sourceType} "${source.title}" from index`);
+    }
+  }
+
+  const done = remaining === 0;
+  await touchIndex(done ? new Date().toISOString() : undefined);
+
   let articlesIndexed = 0;
   let kbEntriesIndexed = 0;
   let totalChunks = 0;
-  const wanted = new Set<string>();
-
-  try {
-    // ── Articles ──────────────────────────────────────────────────────────
-    const allArticles = await articleRepo.listAll('vasco full re-index');
-    const publishedArticles = allArticles.filter((a) => a.status === 'published');
-
-    log.info(`Starting knowledge indexing: ${publishedArticles.length} published articles`);
-
-    for (const article of publishedArticles) {
-      try {
-        const text = articleToText(article);
-        if (!text) {
-          log.warn(`Skipping article ${article.id}: body too short`);
-          continue;
-        }
-        const chunkCount = await upsertSource(articleSourceMeta(article), text);
-        if (chunkCount === 0) continue;
-        wanted.add(sourceKey('article', article.id));
-        articlesIndexed++;
-        totalChunks += chunkCount;
-        log.info(`Indexed article "${article.title}": ${chunkCount} chunks`);
-      } catch (err) {
-        const msg = `Failed to index article "${article.title || article.id}": ${getErrMsg(err)}`;
-        errors.push(msg);
-        log.error(msg);
-        // Keep whatever was indexed for it before — do not remove it below.
-        wanted.add(sourceKey('article', article.id));
-      }
-    }
-
-    // ── Knowledge base entries ────────────────────────────────────────────
-    const liveEntries = (await getAllEntries()).filter((e) => e.status === 'active');
-    log.info(`Indexing ${liveEntries.length} live knowledge base entries`);
-
-    for (const entry of liveEntries) {
-      try {
-        const chunkCount = await upsertSource(
-          knowledgeSourceMeta(entry),
-          knowledgeEntryToText(entry),
-        );
-        if (chunkCount === 0) continue;
-        wanted.add(sourceKey('kb', entry.id));
-        kbEntriesIndexed++;
-        totalChunks += chunkCount;
-        log.info(`Indexed knowledge entry "${entry.title}": ${chunkCount} chunks`);
-      } catch (err) {
-        const msg = `Failed to index knowledge entry "${entry.title || entry.id}": ${getErrMsg(err)}`;
-        errors.push(msg);
-        log.error(msg);
-        wanted.add(sourceKey('kb', entry.id));
-      }
-    }
-
-    // ── Remove what is no longer wanted ───────────────────────────────────
-    const { sources } = await loadSources('vasco full re-index cleanup');
-    for (const source of sources) {
-      if (!wanted.has(sourceKey(source.sourceType, source.sourceId))) {
-        await removeSource(source);
-        log.info(`Removed stale ${source.sourceType} "${source.title}" from index`);
-      }
-    }
-
-    await touchIndex(new Date().toISOString());
-
-    const durationMs = Date.now() - startTime;
-    log.info(
-      `Indexing complete: ${articlesIndexed} articles, ${kbEntriesIndexed} KB entries, ${totalChunks} chunks in ${durationMs}ms`,
-    );
-
-    return { articlesIndexed, kbEntriesIndexed, totalChunks, errors, durationMs };
-  } catch (err) {
-    log.error('Fatal indexing error', err);
-    throw err;
+  for (const s of indexedNow.values()) {
+    if (s.sourceType === 'article') articlesIndexed++;
+    else kbEntriesIndexed++;
+    totalChunks += s.chunkCount;
   }
+
+  const durationMs = Date.now() - startTime;
+  log.info('Index rebuild step', {
+    done,
+    reembedded,
+    unchanged,
+    removed,
+    remaining,
+    failed: failedKeys.length,
+    embeddedChunks,
+    durationMs,
+  });
+
+  return {
+    done,
+    remaining,
+    reembedded,
+    unchanged,
+    removed,
+    failedKeys,
+    articlesIndexed,
+    kbEntriesIndexed,
+    totalChunks,
+    errors,
+    durationMs,
+  };
+}
+
+/**
+ * The whole rebuild in one call, with no budget. For tests and scripts only:
+ * in an Edge Function request use `rebuildIndexStep` — a large index does not
+ * fit in one request's CPU allowance, which is exactly how this used to fail.
+ */
+export async function indexAllArticles(): Promise<IndexResult> {
+  const r = await rebuildIndexStep({
+    chunkBudget: Number.POSITIVE_INFINITY,
+    timeBudgetMs: Number.POSITIVE_INFINITY,
+  });
+  return {
+    articlesIndexed: r.articlesIndexed,
+    kbEntriesIndexed: r.kbEntriesIndexed,
+    totalChunks: r.totalChunks,
+    errors: r.errors,
+    durationMs: r.durationMs,
+  };
 }
 
 export async function getArticleIndex(): Promise<ArticleIndex | null> {
@@ -804,10 +1077,14 @@ export async function syncKnowledgeEntry(entry: KBEntry): Promise<SourceSyncResu
     return { indexed: false, chunkCount: 0 };
   }
 
-  const chunkCount = await upsertSource(knowledgeSourceMeta(entry), knowledgeEntryToText(entry));
-  await touchIndex();
+  const { chunkCount, embedded } = await upsertSource(
+    knowledgeSourceMeta(entry),
+    knowledgeEntryToText(entry),
+    maxChunksForEntry(entry.type),
+  );
+  if (embedded) await touchIndex();
 
-  log.info('Knowledge entry synced to index', { id: entry.id, chunkCount });
+  log.info('Knowledge entry synced to index', { id: entry.id, chunkCount, embedded });
   return { indexed: chunkCount > 0, chunkCount };
 }
 
@@ -831,10 +1108,14 @@ export async function syncArticle(article: ArticleRecord): Promise<SourceSyncRes
     return { indexed: false, chunkCount: 0 };
   }
 
-  const chunkCount = await upsertSource(articleSourceMeta(article), text);
-  await touchIndex();
+  const { chunkCount, embedded } = await upsertSource(
+    articleSourceMeta(article),
+    text,
+    MAX_CHUNKS_PER_ARTICLE,
+  );
+  if (embedded) await touchIndex();
 
-  log.info('Article synced to index', { id: article.id, chunkCount });
+  log.info('Article synced to index', { id: article.id, chunkCount, embedded });
   return { indexed: chunkCount > 0, chunkCount };
 }
 
@@ -914,7 +1195,10 @@ export async function retrieveContext(
     for (const source of sources) {
       const base = sourceKey(source.sourceType, source.sourceId);
       const ids = Array.from({ length: source.chunkCount }, (_, i) => `${base}:${i}`);
-      const embeddings = await embRepo.getMany(ids);
+      const embeddings: (StoredEmbedding | null)[] = [];
+      for (const batch of inBatches(ids, KV_BATCH)) {
+        embeddings.push(...(await embRepo.getMany(batch)));
+      }
 
       for (let i = 0; i < embeddings.length; i++) {
         const emb = embeddings[i];
@@ -955,6 +1239,7 @@ export async function retrieveContext(
         score: topK[i].score,
         sourceType: topK[i].source.sourceType,
         sourceId: topK[i].source.sourceId,
+        ...(chunk.sourceUrl ? { sourceUrl: chunk.sourceUrl } : {}),
       });
     }
 

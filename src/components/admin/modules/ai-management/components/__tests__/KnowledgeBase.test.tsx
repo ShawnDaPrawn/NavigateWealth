@@ -25,6 +25,7 @@ const hooks = vi.hoisted(() => ({
   indexStatus: null as KnowledgeIndexStatus | null,
   updateMutate: vi.fn(),
   rebuildMutate: vi.fn(),
+  refreshMutate: vi.fn(),
   toastError: vi.fn(),
 }));
 
@@ -37,6 +38,8 @@ vi.mock('../../hooks', () => ({
   useCreateKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateKBEntry: () => ({ mutate: hooks.updateMutate, isPending: false }),
   useDeleteKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
+  useRefreshKBLink: () => ({ mutate: hooks.refreshMutate, isPending: false }),
+  useCreateKBEntryInParts: () => ({ mutate: vi.fn(), isPending: false, progress: null }),
   useAgents: () => ({ data: [], isLoading: false }),
 }));
 
@@ -95,10 +98,51 @@ beforeEach(() => {
   hooks.indexStatus = status();
   hooks.updateMutate.mockReset();
   hooks.rebuildMutate.mockReset();
+  hooks.refreshMutate.mockReset();
   hooks.toastError.mockReset();
 });
 
 describe('KnowledgeBase (Knowledge tab)', () => {
+  it('shows a linked page by its site, says when its last check failed, and refreshes it', () => {
+    hooks.entries = [
+      entry({
+        id: 'kb-link',
+        title: 'SARS income tax tables',
+        type: 'link',
+        question: undefined,
+        answer: undefined,
+        content: 'Taxable income | Rates of tax',
+        sourceUrl: 'https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/',
+        refreshIntervalDays: 30,
+        lastFetchedAt: '2026-12-01T08:00:00.000Z',
+        fetchStatus: 'error',
+        fetchError: 'The site answered 503.',
+      }),
+    ];
+    renderKB();
+
+    const site = screen.getByRole('link', { name: /sars\.gov\.za/ });
+    expect(site.getAttribute('href')).toContain('rates-of-tax-for-individuals');
+    expect(site.getAttribute('target')).toBe('_blank');
+    const failure = screen.getByText(/The previous copy is still in use/);
+    expect(failure.textContent).toContain('Last check failed');
+    expect(failure.textContent).toContain('The site answered 503.');
+
+    const menu = screen.getByRole('button', { name: /more actions for sars income tax tables/i });
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /refresh now/i }));
+    expect(hooks.refreshMutate).toHaveBeenCalledWith('kb-link');
+  });
+
+  it('offers no refresh for an entry that is not a linked page', () => {
+    hooks.entries = [entry()];
+    renderKB();
+    const menu = screen.getByRole('button', { name: /more actions for tfsa annual limit/i });
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(screen.getByRole('menuitem', { name: /preview/i })).toBeDefined();
+    expect(screen.queryByRole('menuitem', { name: /refresh now/i })).toBeNull();
+  });
+
   it('leads with what Vasco can draw on and offers a rebuild', () => {
     renderKB();
     expect(screen.getByText('What Vasco can draw on')).toBeDefined();
