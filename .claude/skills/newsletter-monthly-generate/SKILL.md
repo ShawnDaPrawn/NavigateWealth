@@ -219,21 +219,33 @@ sample's lengths, so treat them as limits:
 | `cover.headline` / `feature.headline`           | ≤ 9 words, same line on both                        |
 | `cover.dek`                                     | ≤ 35 words                                          |
 | `letter.headline`, `letter.dek`                 | ≤ 7 words; ≤ 30 words                               |
-| `letter.body`                                   | 4 paragraphs, 320–360 words                         |
+| `letter.body`                                   | 4 paragraphs, 200–230 words                         |
 | `numbers`                                       | exactly 6 figures, each with its month-to-date move |
 | `markets.headline`, `markets.dek`               | ≤ 9 words; ≤ 28 words                               |
 | `markets.local.body`, `markets.global.body`     | ≤ 45 words each                                     |
 | `markets.means`                                 | ≤ 60 words                                          |
 | `markets.table`                                 | ≤ 6 rows                                            |
 | `feature.dek`                                   | ≤ 45 words                                          |
-| `feature.body.1`                                | ~430 words, 2 numbered subheads                     |
-| `feature.body.2`                                | ~380 words around the pull quote, 2 subheads        |
-| `feature.checklist`                             | 7 items, ≤ 14 words each                            |
-| `desk.1`–`desk.3`                               | ≤ 9-word headline, 45–55 words each                 |
+| `feature.body.1`                                | 300–330 words, 2 numbered subheads                  |
+| `feature.body.2`                                | 260–290 words, 2 subheads, the pull quote inside    |
+| `feature.checklist`                             | 7 items, each line ≤ 36 characters                  |
+| `desk.1`–`desk.3`                               | ≤ 9-word headline, 35–45 words each                 |
 | `stats`                                         | 3 figures, ≤ 30 words of explanation each           |
 | `diary`                                         | exactly 4 dated entries                             |
 | `qa.items`                                      | 3 or 4 questions, answers 50–85 words               |
 | `word`                                          | the term, a type line, ≤ 45-word definition         |
+
+These limits were measured on the sample, which exactly fills its pages, and
+page 5 (the feature's second page, checklist and explainer panel) is the
+tightest. Two layout traps:
+
+- `feature.body.2` contains the pull quote. Keep the
+  `<blockquote class="pull" data-field="feature.pull">…</blockquote>` element
+  inside it, where you want the quote, and set `feature.pull` to the same text.
+- Join numbers with a non-breaking space (`R46 000`), or a line can
+  break in the middle of an amount. In the explainer panel, keep the large
+  figures to four characters or so (`1/3`, `40%`) and put rand amounts in the
+  labels.
 
 **Section by section.**
 
@@ -281,7 +293,11 @@ sample's lengths, so treat them as limits:
   advice is needed. `feature.figure` is an explainer panel: a split,
   a timeline or a comparison that makes the idea visible. Rewrite it for this
   story, or set it to `null` if a panel would only repeat the text. The
-  checklist is practical and specific to the story.
+  checklist is practical and specific to the story. `feature.timeline`, the
+  dark figure on page 4, is a dated timeline. Rewrite it when the story has
+  a sequence of dates, or set it to `null`. `feature.cta`, the "Next step"
+  box beside the checklist, follows the same rule as the back page: no claims
+  about the practice's process.
 - **Planning desk** (`desk.*`, `stats`, `diary`, `desk.note`): three briefs
   in different advice areas, each pointing to an action. `stats` holds three
   sourced figures that matter to planning right now. `diary` holds four verified
@@ -298,8 +314,10 @@ sample's lengths, so treat them as limits:
 - **From the practice** (`practice`): only facts the brief's
   `practice_notes` gives you, or standing facts from `src/config/companyFacts.ts`
   (office hours, the client portal, Ask Vasco). Never invent news.
-- **Back page** (`back.*`): a call to action tied to the thesis. Leave the
-  contact details and disclosure, which are not slots, alone.
+- **Back page** (`back.kicker`, `back.headline`, `back.body`): a call to
+  action tied to the thesis. Leave the contact details and disclosure, which
+  are not slots, alone. Promise nothing about the practice's process: no
+  meeting lengths, no fees and no free reviews.
 
 ## Step 6 — Render and proof
 
@@ -362,7 +380,11 @@ NEWSLETTER_INTAKE_TOKEN='<token>' npm run newsletter:submit -- \
 The script runs a dry run first, then submits. `201` means the draft exists
 and the admin has been emailed. `200` with `duplicate: true` means this
 month's key was already used: report it and stop. Any other result: report the
-response body as it is. Do not retry with a different key.
+response body as it is. Do not retry with a different key, with one
+exception. If this month's key is held by a draft that has since been deleted
+(Step 1 found no campaign for the month, but the submit returns
+`duplicate: true`), submit again with `--key <YYYY-MM>-v2`. The issue still
+files under `--issue`. Say so in the report.
 
 If the endpoint cannot be reached at all (the request fails before any HTTP
 status comes back), do not try another path. Report it, and leave the PDF and
