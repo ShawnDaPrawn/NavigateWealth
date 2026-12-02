@@ -197,7 +197,12 @@ describe('the enumeration itself still works', () => {
   it('excludes the Deno server tree, which CSP does not govern', () => {
     // api.openai.com and friends live there. If they turn up here, the walk has
     // started reporting origins that no browser will ever request.
-    for (const serverOnly of ['api.openai.com', 'api.sendgrid.com', 'api.twilio.com']) {
+    for (const serverOnly of [
+      'api.openai.com',
+      'api.subq.ai',
+      'api.sendgrid.com',
+      'api.twilio.com',
+    ]) {
       expect(ORIGINS.has(serverOnly), `${serverOnly} is server-side only`).toBe(false);
     }
   });

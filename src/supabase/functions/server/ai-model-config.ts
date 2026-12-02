@@ -259,6 +259,48 @@ export function getOpenAIKey(): string {
 }
 
 // ---------------------------------------------------------------------------
+// SubQ (Subquadratic) — an opt-in second provider
+// ---------------------------------------------------------------------------
+
+/**
+ * SubQ serves an OpenAI-compatible Chat Completions API: the same request and
+ * response shapes, a different base URL and key. So it is not a second client,
+ * just a second destination for the Chat Completions body built below.
+ *
+ * HOW A FEATURE OPTS IN
+ * ---------------------
+ * By model id. Any id that starts with `subq-` (e.g. `subq-savant-1.4`) is sent
+ * to SubQ instead of OpenAI. That reuses the per-feature model vars that
+ * already exist (`OPENAI_SUMMARY_MODEL`, `OPENAI_ROA_MODEL`), so moving one
+ * feature to SubQ is setting one secret, and moving it back is clearing it.
+ *
+ * WHY ONLY THROUGH `callResponses`
+ * --------------------------------
+ * The same reason as `resolveFeatureModel`: `callResponses` falls back to
+ * `OPENAI_FALLBACK_MODEL` on OpenAI when the primary attempt fails. A missing
+ * `SUBQ_API_KEY`, a SubQ outage or a rejected request therefore costs one
+ * failed request and an OpenAI answer — never a dead feature. The bare Chat
+ * Completions callers elsewhere have no such net and must not be pointed here.
+ */
+export const SUBQ_DEFAULT_MODEL = 'subq-savant-1.4';
+
+/** Base URL of SubQ's OpenAI-compatible API (env-overridable). */
+export function getSubqBaseUrl(): string {
+  return (readEnv('SUBQ_BASE_URL') || 'https://api.subq.ai/v1').replace(/\/+$/, '');
+}
+
+/** True when this model id should be served by SubQ rather than OpenAI. */
+export function isSubqModel(model: string): boolean {
+  return /^subq-/i.test(model);
+}
+
+export function getSubqKey(): string {
+  const key = readEnv('SUBQ_API_KEY');
+  if (!key) throw new Error('SUBQ_API_KEY not configured on server');
+  return key;
+}
+
+// ---------------------------------------------------------------------------
 // Normalised message format (provider-agnostic; converted per API below)
 // ---------------------------------------------------------------------------
 
@@ -393,21 +435,67 @@ export class AiCallError extends Error {
   }
 }
 
-/**
- * Call the OpenAI Responses API with the primary model, transparently falling
- * back to Chat Completions on the fallback model. Returns the model's text
- * output. Supports inline file/image attachments and Structured Outputs.
- *
- * Throws {@link AiCallError} when the fallback request itself fails, so the
- * caller can record the model that produced the failure rather than the one it
- * asked for.
- */
-export async function callResponses(options: CallResponsesOptions): Promise<CallResponsesResult> {
-  const apiKey = getOpenAIKey();
-  const model = options.model || OPENAI_PRIMARY_MODEL;
-  const fallbackModel = options.fallbackModel || OPENAI_FALLBACK_MODEL;
+/** Build a Chat Completions request body; the shape OpenAI and SubQ share. */
+function buildChatBody(options: CallResponsesOptions, model: string): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model,
+    messages: options.messages.map(toChatMessage),
+    temperature: options.temperature ?? 0.7,
+  };
+  applyChatTokenLimit(body, model, options.maxOutputTokens ?? 2000);
+  if (options.jsonSchema) {
+    body.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: options.jsonSchema.name,
+        schema: options.jsonSchema.schema,
+        strict: options.jsonSchema.strict ?? true,
+      },
+    };
+  }
+  return body;
+}
 
-  // ── Attempt 1: Responses API (primary model) ──────────────────────────
+/**
+ * Primary attempt on SubQ. Returns null on ANY failure — including a missing
+ * key — so the caller falls through to the OpenAI fallback exactly as it does
+ * when the OpenAI primary attempt fails.
+ */
+async function trySubq(
+  options: CallResponsesOptions,
+  model: string,
+): Promise<CallResponsesResult | null> {
+  try {
+    const res = await fetch(`${getSubqBaseUrl()}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSubqKey()}` },
+      body: JSON.stringify(buildChatBody(options, model)),
+    });
+    if (!res.ok) {
+      const errBody = await res.text();
+      log.warn('SubQ request failed — falling back to OpenAI', {
+        model,
+        status: res.status,
+        body: errBody.substring(0, 400),
+      });
+      return null;
+    }
+    const json = await res.json();
+    const text = json?.choices?.[0]?.message?.content || '';
+    if (text) return { text, model, raw: json };
+    log.warn('SubQ returned OK but no content — falling back to OpenAI', { model });
+  } catch (err) {
+    log.warn('SubQ error — falling back to OpenAI', { model, error: getErrMsg(err) });
+  }
+  return null;
+}
+
+/** Primary attempt on the OpenAI Responses API. Returns null on any failure. */
+async function tryOpenAIResponses(
+  options: CallResponsesOptions,
+  model: string,
+  apiKey: string,
+): Promise<CallResponsesResult | null> {
   try {
     const body: Record<string, unknown> = {
       model,
@@ -449,24 +537,35 @@ export async function callResponses(options: CallResponsesOptions): Promise<Call
   } catch (err) {
     log.warn('Responses API error — falling back to Chat Completions', { error: getErrMsg(err) });
   }
+  return null;
+}
 
-  // ── Attempt 2: Chat Completions API (fallback model) ──────────────────
-  const chatBody: Record<string, unknown> = {
-    model: fallbackModel,
-    messages: options.messages.map(toChatMessage),
-    temperature: options.temperature ?? 0.7,
-  };
-  applyChatTokenLimit(chatBody, fallbackModel, options.maxOutputTokens ?? 2000);
-  if (options.jsonSchema) {
-    chatBody.response_format = {
-      type: 'json_schema',
-      json_schema: {
-        name: options.jsonSchema.name,
-        schema: options.jsonSchema.schema,
-        strict: options.jsonSchema.strict ?? true,
-      },
-    };
-  }
+/**
+ * Call the primary model, transparently falling back to OpenAI Chat
+ * Completions on the fallback model. Returns the model's text output. Supports
+ * inline file/image attachments and Structured Outputs.
+ *
+ * The primary attempt goes to SubQ when the model id is a SubQ id (see
+ * {@link isSubqModel}), and to the OpenAI Responses API otherwise. The fallback
+ * is always OpenAI.
+ *
+ * Throws {@link AiCallError} when the fallback request itself fails, so the
+ * caller can record the model that produced the failure rather than the one it
+ * asked for.
+ */
+export async function callResponses(options: CallResponsesOptions): Promise<CallResponsesResult> {
+  const apiKey = getOpenAIKey();
+  const model = options.model || OPENAI_PRIMARY_MODEL;
+  const fallbackModel = options.fallbackModel || OPENAI_FALLBACK_MODEL;
+
+  // ── Attempt 1: primary model (SubQ or the OpenAI Responses API) ─────
+  const primary = isSubqModel(model)
+    ? await trySubq(options, model)
+    : await tryOpenAIResponses(options, model, apiKey);
+  if (primary) return primary;
+
+  // ── Attempt 2: OpenAI Chat Completions (fallback model) ───────────────
+  const chatBody = buildChatBody(options, fallbackModel);
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
