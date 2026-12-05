@@ -37,6 +37,15 @@ waiting is not an option here, and documents the two that are easy to misread
 
 <!-- Docs conventions: docs/README.md. Status is rewritten, never appended to. -->
 
+## Design and compliance
+
+Delete the lines that do not apply; say "none" if nothing here does.
+
+- [ ] A changed admin screen was checked at 360px and 390px wide (`docs/GUIDELINES.md` §8.6)
+- [ ] The house design rules hold: no side panels, no filler text, white text on violet (`docs/GUIDELINES.md` §8.5)
+- [ ] No consent, disclosure or legal wording changed without sign-off, and the approver is named above (`docs/GUIDELINES.md` §23.1)
+- [ ] Nothing new reaches an AI model or an outside agent that did not before (`docs/GUIDELINES.md` §24)
+
 ## Risk
 
 <!-- What could this break, and what would the first symptom be? "Nothing" is a

@@ -8,17 +8,23 @@ Before proposing any large change, read:
 docs/STATUS.md
 ```
 
-That file is the status ledger for:
+That file is the current state of `main`: what runs, what is deliberately the
+way it is, and what is still open on an operator's desk.
 
-- what is actually landed on clean `main`
-- what was only proposed/stashed by Claude
-- what remains operational versus engineering work
-- known incidents and the lessons from them
-- what future agents should do next
+Then, for the work in front of you:
 
-Do not assume Claude's broad production-readiness update is landed just
-because this repository contains a roadmap document. The roadmap explicitly
-separates `current main` from `proposed/stashed`.
+| Before you...                                          | Read                                        |
+| ------------------------------------------------------ | ------------------------------------------- |
+| Write or restructure code                              | `docs/GUIDELINES.md`                        |
+| Build or change an admin screen                        | `docs/GUIDELINES.md` §8, above all §8.5–8.6 |
+| Add a table, a migration or a stored key               | `docs/GUIDELINES.md` §21                    |
+| Touch consent, disclosures, legal or marketing wording | `docs/GUIDELINES.md` §23                    |
+| Change what an AI model or an outside agent can reach  | `docs/GUIDELINES.md` §24                    |
+| Send an email or issue a document                      | `docs/GUIDELINES.md` §25                    |
+| Work in an area that has broken before                 | `docs/INCIDENTS.md`                         |
+
+A document can be out of date. If one disagrees with the repository, check the
+repository and correct the document.
 
 If the user asks any version of:
 
@@ -192,19 +198,58 @@ When a change is ready to ship, do **all** of the following **in the same turn**
    draft).
 
 3. **Arm auto-merge — do not poll.** Enable GitHub auto-merge (squash) on the PR
-   via the GitHub MCP `enable_pr_auto_merge` tool. GitHub then merges to `main`
-   **automatically** the moment `Quality Check` goes green. You never sit and
+   with whichever GitHub tool the session has. GitHub then merges to `main`
+   **automatically** once everything `main` requires is true. You never sit and
    wait on CI.
 
-4. **Report the PR URL and that auto-merge is armed**, then end the turn.
+   The one exception: when the owner asks for a pull request **to review**, do
+   not arm auto-merge. Say that it is open and waiting for them.
+
+4. **Clear everything else that blocks the merge.** Green checks are not the
+   only requirement. `main` is protected, and a PR merges only when **all** of
+   these hold:
+   - both required checks pass: `quality-check` and `e2e-smoke`;
+   - the branch is **up to date with `main`**. If `main` has moved, update the
+     branch, or auto-merge waits for ever;
+   - **every review conversation is resolved.** The automated Codex reviewer
+     often comments on a PR. One unresolved comment blocks the merge however
+     green the checks are, and auto-merge gives no warning. Read each comment.
+     Fix what is real and say why the rest is not, then resolve the
+     conversation. If the session cannot resolve it, tell the owner exactly
+     which PR needs "Resolve conversation" clicked.
+
+   This is not hypothetical. On 2026-11-14 three redesign PRs (#496, #500,
+   #501) sat unmerged behind unresolved review comments while the owner was
+   told the redesign was live. See `docs/INCIDENTS.md`.
+
+5. **Report what is true, in these words.** Give the PR URL and one of:
+   - **"Merged"** — only after you have seen it on `main`
+     (`git fetch origin main` and find the commit, or the PR shows as merged);
+   - **"Auto-merge armed, not merged yet"** — nothing known is blocking it;
+   - **"Blocked"** — and name what blocks it.
+
+   Never say "live", "landed", "deployed" or "done" for a change you have not
+   seen on `main`. Having pushed it, or having armed auto-merge, is not
+   evidence. If the session can schedule a follow-up check, schedule one and
+   report the result.
 
 **NEVER end a turn with "waiting for the quality check" and an open loop.** The
-only two acceptable end states are:
+only acceptable end states are:
 
-- ✅ verified locally + pushed + auto-merge armed (steps 1–4 done), or
-- ❌ a named gate failed / could not run — state which one and what is blocking.
+- ✅ verified locally + pushed + auto-merge armed + nothing else blocking
+  (steps 1–5 done), or
+- ✅ merged, and seen on `main`, or
+- ❌ a named gate failed, could not run, or a named thing blocks the merge —
+  state which one.
 
-The user must never have to ask "did it merge yet?"
+The user must never have to ask "did it merge yet?", and must never be told it
+did when it had not.
+
+**Before starting work, check for an open PR that already does it.** Several
+sessions can work on this repository at once. On 2026-11-14 two sessions
+combined the same branches minutes apart: #504 merged, and #505 had to be
+closed as a duplicate. List the open PRs first, and build on one that exists
+rather than duplicating it.
 
 ---
 
@@ -355,10 +400,15 @@ Session handling in `src/components/auth/AuthContext.tsx` and
 - `tsconfig.json` is at the project root.
 - Path alias `@` maps to `./src` in Vite and TypeScript config.
 - ESLint config lives at `eslint.config.mjs`; `npm run lint` gates CI at
-  0 errors (warnings are an accepted baseline).
+  0 errors and at the warning count in
+  `quality/baselines/eslint-warning-baseline`, which is 0. A new warning fails
+  CI even though the command exits 0.
 - The historical `resolveNestedKey.test.tsx` suite issue is fixed — the file
   uses real Vitest `describe`/`it` and the full suite exits 0.
-- Architecture guidelines live in `docs/GUIDELINES.md`.
+- The rules live in `docs/GUIDELINES.md`: architecture, the admin's design and
+  house rules, phone-width behaviour, the data layer, compliance, AI and
+  agents, and email. Its section numbers are cited across the source and are
+  permanent; never renumber them.
 - Status lives in `docs/STATUS.md`; the plan lives in `docs/ROADMAP.md`.
 - `docs/README.md` indexes every document and states the docs conventions.
 - Do not require the Playwright/UI-inspection path by default for routine
