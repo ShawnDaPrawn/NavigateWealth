@@ -60,17 +60,46 @@ beforeEach(() => {
   toast.error.mockReset();
 });
 
-describe('PromptStudio (Prompts tab)', () => {
-  it('only offers the assistants that actually read their prompt from here', () => {
+describe('PromptStudio (Instructions tab)', () => {
+  it('offers house instructions for each of the three places Vasco works', () => {
     render(<PromptStudio />, { wrapper });
-    expect(screen.getByText('Vasco on the public website')).toBeDefined();
-    expect(screen.getByText(/cannot be edited here yet/)).toBeDefined();
+    const places = screen.getAllByRole('radio').map((radio) => radio.textContent);
+    expect(places).toEqual([
+      'Vasco on the website',
+      'Vasco in the client portal',
+      'Vasco for the team',
+    ]);
+    expect(
+      screen.getByRole('radio', { name: 'Vasco on the website' }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it('says what an edit here cannot change', () => {
+    render(<PromptStudio />, { wrapper });
+    expect(screen.getByText(/are\s+built in and stay in force/)).toBeDefined();
+  });
+
+  it("switching place shows that place and starts it from the server's own default", () => {
+    render(<PromptStudio />, { wrapper });
+    fireEvent.click(screen.getByRole('radio', { name: 'Vasco for the team' }));
+    expect(
+      screen.getByRole('radio', { name: 'Vasco for the team' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(screen.getByText(/The practice co-pilot in the admin panel/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Start from the built-in default/ }));
+    expect(hooks.seed).toHaveBeenCalledTimes(1);
+    expect(hooks.seed.mock.calls[0][0]).toMatchObject({
+      agentId: 'advice-engine',
+      context: 'admin',
+      seedPrompt: expect.stringContaining('a sharp colleague'),
+    });
   });
 
   it('with nothing published, shows one way in: start from the default', () => {
     render(<PromptStudio />, { wrapper });
     expect(screen.getByText('Using the built-in default')).toBeDefined();
-    expect(screen.getByText('No custom instructions yet')).toBeDefined();
+    expect(screen.getByText('No house instructions yet')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /start from the built-in default/i }));
     expect(hooks.seed).toHaveBeenCalledWith(
@@ -88,7 +117,7 @@ describe('PromptStudio (Prompts tab)', () => {
     };
     render(<PromptStudio />, { wrapper });
 
-    expect(screen.getByText('Custom prompt live')).toBeDefined();
+    expect(screen.getByText('House instructions live')).toBeDefined();
     expect(screen.getByText(/Published .* by admin@example.co.za/)).toBeDefined();
     expect(
       (screen.getByRole('button', { name: /save draft/i }) as HTMLButtonElement).disabled,

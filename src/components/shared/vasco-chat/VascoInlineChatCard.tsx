@@ -18,6 +18,8 @@ export interface VascoInlineChatCardProps {
   error: string | null;
   isLoading: boolean;
   streamingContent: string;
+  /** What Vasco is looking up right now, from the stream's status events. */
+  streamingStatus?: string;
   apiKeyWarning?: React.ReactNode;
   onInputChange: (value: string) => void;
   onSendMessage: () => void;
@@ -52,6 +54,7 @@ export function VascoInlineChatCard({
   error,
   isLoading,
   streamingContent,
+  streamingStatus,
   apiKeyWarning,
   onInputChange,
   onSendMessage,
@@ -172,8 +175,10 @@ export function VascoInlineChatCard({
               />
             ))}
 
-            {isLoading && streamingContent && <VascoStreamingBubble content={streamingContent} />}
-            {isLoading && !streamingContent && <VascoTypingIndicator />}
+            {isLoading && streamingContent && (
+              <VascoStreamingBubble content={streamingContent} status={streamingStatus} />
+            )}
+            {isLoading && !streamingContent && <VascoTypingIndicator label={streamingStatus} />}
           </div>
         </div>
 

@@ -30,9 +30,7 @@ const { authUsers, chat, metered } = vi.hoisted(() => {
     authUsers: new Map<string, Record<string, unknown>>(),
     chat: {
       buildAdvisorSseResponse: vi.fn(async () => new Response('data: hi\n\n', { status: 200 })),
-      callOpenAI: vi.fn(async () => ({ content: 'A considered answer.', citations: [] })),
-      getUserContext: vi.fn(async () => 'context'),
-      buildRuntimeContextPrompt: vi.fn(() => 'runtime prompt'),
+      answerAdvisorMessage: vi.fn(async () => 'A considered answer.'),
     },
     /** The `userId` the limiter saw on each metered request. */
     metered: [] as Array<string | undefined>,
@@ -75,9 +73,7 @@ vi.mock('../prompt-service.ts', () => ({
   getActivePrompt: vi.fn(async () => null),
 }));
 vi.mock('../ai-advisor-chat.ts', () => ({
-  ADVISOR_AGENT_ID: 'vasco',
-  ADVISOR_CONTEXT: 'portal',
-  DEFAULT_PORTAL_PROMPT: 'You are Vasco.',
+  ADVISOR_AGENT_ID: 'vasco-authenticated',
   ...chat,
 }));
 

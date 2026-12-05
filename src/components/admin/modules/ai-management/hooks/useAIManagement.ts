@@ -15,6 +15,7 @@ import {
   feedbackApi,
   handoffApi,
   ragIndexApi,
+  surfacesApi,
 } from '../api';
 import { QUERY_STALE_TIME, ANALYTICS_STALE_TIME } from '../constants';
 import type { HandoffStatus, RebuildProgress } from '../types';
@@ -38,6 +39,18 @@ export function useAgent(id: string) {
     queryFn: () => agentApi.getAgent(id),
     staleTime: QUERY_STALE_TIME,
     enabled: !!id,
+  });
+}
+
+// ============================================================================
+// SURFACES — where Vasco works
+// ============================================================================
+
+export function useVascoSurfaces() {
+  return useQuery({
+    queryKey: aiManagementKeys.surfaces(),
+    queryFn: () => surfacesApi.getOverview(),
+    staleTime: QUERY_STALE_TIME,
   });
 }
 

@@ -19,7 +19,23 @@ vi.mock('../api', async (importOriginal) => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+vi.mock('../components/BookInsights', () => ({
+  BookInsights: () => <div data-testid="book-insights">Book figures</div>,
+}));
+
+vi.mock('../components/BookOpportunities', () => ({
+  BookOpportunities: () => <div data-testid="book-opportunities">Reasons to call</div>,
+}));
+
+import { MemoryRouter } from 'react-router';
 import { ReportingModule } from '../ReportingModule';
+
+const renderModule = (path = '/admin?module=reporting') =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <ReportingModule />
+    </MemoryRouter>,
+  );
 
 beforeEach(() => {
   perms.canCreate = true;
@@ -27,7 +43,7 @@ beforeEach(() => {
 
 describe('ReportingModule', () => {
   it('renders the Reporting heading, its description and the report count', () => {
-    render(<ReportingModule />);
+    renderModule();
     expect(screen.getByRole('heading', { level: 1, name: 'Reporting' })).toBeDefined();
     expect(
       screen.getByText('Generate insights and export data with custom reports.'),
@@ -46,7 +62,7 @@ describe('ReportingModule', () => {
       createdBy: 'u',
       createdAt: '2026-11-13T00:00:00Z',
     });
-    render(<ReportingModule />);
+    renderModule();
     fireEvent.click(screen.getByRole('button', { name: /New report/ }));
     fireEvent.change(screen.getByLabelText('Report name'), { target: { value: 'Adviser book' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create report' }));
@@ -76,24 +92,24 @@ describe('ReportingModule', () => {
         createdAt: '2026-11-13T00:00:00Z',
       },
     ]);
-    render(<ReportingModule />);
+    renderModule();
     expect(await screen.findByText('Consent check')).toBeDefined();
     expect(screen.getByText('POPIA / FAIS compliance audit · 2 columns')).toBeDefined();
     cleanup();
 
     defs.list.mockRejectedValueOnce(new Error('down'));
-    render(<ReportingModule />);
+    renderModule();
     expect(await screen.findByText("Couldn't load your saved reports.")).toBeDefined();
   });
 
   it('hides New report from people who cannot create reports', () => {
     perms.canCreate = false;
-    render(<ReportingModule />);
+    renderModule();
     expect(screen.queryByRole('button', { name: /New report/ })).toBeNull();
   });
 
   it('opens a report’s settings in a centred dialog', async () => {
-    render(<ReportingModule />);
+    renderModule();
     fireEvent.click(screen.getByRole('button', { name: 'Settings for Applications Pipeline' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Applications Pipeline')).toBeDefined();
@@ -101,9 +117,37 @@ describe('ReportingModule', () => {
   });
 
   it('says so when a search matches no report', () => {
-    render(<ReportingModule />);
+    renderModule();
     fireEvent.change(screen.getByLabelText('Search reports'), { target: { value: 'payroll' } });
     expect(screen.getByText('No reports found')).toBeDefined();
     expect(screen.getByText('Try another search.')).toBeDefined();
+  });
+
+  it('opens Book insights on its own tab, without the report tools', async () => {
+    renderModule();
+    expect(screen.queryByTestId('book-insights')).toBeNull();
+    const tab = screen.getByRole('tab', { name: 'Book insights' });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    expect(await screen.findByTestId('book-insights')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /New report/ })).toBeNull();
+  });
+
+  it('opens straight on Book insights from a link', () => {
+    renderModule('/admin?module=reporting&view=book');
+    expect(screen.getByTestId('book-insights')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Book insights' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('opens Opportunities from a link, on its own tab', () => {
+    renderModule('/admin?module=reporting&view=opportunities');
+    expect(screen.getByTestId('book-opportunities')).toBeDefined();
+    expect(screen.queryByTestId('book-insights')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Opportunities' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: /New report/ })).toBeNull();
   });
 });

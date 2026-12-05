@@ -62,6 +62,12 @@ export interface ChatHistoryProps {
   /** Loading state */
   isLoading?: boolean;
 
+  /** The answer so far, while it is being written */
+  streamingContent?: string;
+
+  /** What Vasco is looking up right now */
+  streamingStatus?: string;
+
   /** Error message */
   error?: string | null;
 

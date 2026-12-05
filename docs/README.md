@@ -28,6 +28,7 @@ that change only when the design changes.
 - [`provider-integration-reassessment.md`](architecture/provider-integration-reassessment.md) — why portal automation works only for Allan Gray, and the proposed rebuild (a proposal, with its open questions listed; not a decision record)
 - [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — the OpenClaw gateway contract and capability model
 - [`fna-wizards.md`](architecture/fna-wizards.md) — the shared shell, four-step flow and client-key rules every FNA and INA wizard follows
+- [`ask-vasco.md`](architecture/ask-vasco.md) — the one engine behind Ask Vasco on the website, in the client portal and for the team: what each place may read, how the model is chosen, the three knowledge libraries, and the book figures it shares with Reporting
 
 **`runbooks/`** — how to operate, verify or repair something that is running.
 Written for someone acting under time pressure.

@@ -58,3 +58,98 @@ export type ReportFormat = 'xlsx' | 'csv' | 'pdf' | 'json';
 export interface ReportDefinition extends Report {
   format: ReportFormat;
 }
+
+// ============================================================================
+// BOOK INSIGHTS — the practice's book, totalled and broken down
+// ============================================================================
+
+export type BookScope = 'all' | 'clients' | 'applicants';
+
+export type BookMeasure =
+  | 'assetsUnderManagement'
+  | 'retirementAssets'
+  | 'investmentAssets'
+  | 'lifeCover'
+  | 'disabilityCover'
+  | 'severeIllnessCover'
+  | 'incomeProtection'
+  | 'monthlyPremiums'
+  | 'monthlyContributions';
+
+export type BookDimension =
+  | 'ageBand'
+  | 'gender'
+  | 'maritalStatus'
+  | 'province'
+  | 'employmentStatus'
+  | 'incomeBand'
+  | 'relationship'
+  | 'adviser';
+
+/** One row of a breakdown, or the totals row. Amounts are in rand. */
+export interface BookGroup {
+  label: string;
+  people: number;
+  /** People in the group with at least one live policy. */
+  withPolicies: number;
+  policies: number;
+  measures: Record<BookMeasure, number>;
+}
+
+/** One day's totals, recorded the first time the figures are read that day. */
+export interface BookDailySnapshot {
+  date: string;
+  recordedAt: string;
+  people: number;
+  clients: number;
+  applicants: number;
+  measures: Partial<Record<BookMeasure, number>>;
+}
+
+/** One person a screen flags. */
+export interface BookOpportunityPerson {
+  clientId: string;
+  name: string;
+  adviser: string;
+  /** A rand figure for the conversation; 0 when the screen only counts people. */
+  size: number;
+  detail: string;
+}
+
+/**
+ * One screen over the book: people whose record gives an adviser a reason to
+ * call. A screen describes the record; it is not a needs analysis.
+ */
+export interface BookOpportunity {
+  id: string;
+  title: string;
+  conversation: string;
+  /** What `size` adds up, or null when the screen only counts people. */
+  sizeLabel: string | null;
+  people: number;
+  size: number;
+  /** People who could not be checked because a detail is missing. */
+  notAssessed: number;
+  /** The missing detail, e.g. "a date of birth". */
+  needs: string | null;
+  clients: BookOpportunityPerson[];
+}
+
+/** `GET /reporting/book-insights`. Vasco's book figures are the same calculation. */
+export interface BookInsightsReport {
+  generatedAt: string;
+  scope: BookScope;
+  totals: BookGroup;
+  /** Head counts across the whole book, whatever the scope. */
+  counts: { people: number; clients: number; applicants: number };
+  breakdowns: Record<BookDimension, BookGroup[]>;
+  /** People in scope with each dimension recorded. */
+  completeness: Record<BookDimension, number>;
+  history: BookDailySnapshot[];
+  /** The conversations worth having, across the whole book whatever the scope. */
+  opportunities: BookOpportunity[];
+  labels: {
+    measures: Record<BookMeasure, string>;
+    dimensions: Record<BookDimension, string>;
+  };
+}

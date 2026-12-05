@@ -60,7 +60,12 @@ import {
   extractDocumentText,
   splitIntoParts,
 } from '../extractDocumentText';
-import { useAgents } from '../hooks';
+import {
+  VASCO_LIBRARIES,
+  libraryOfScope,
+  scopeOfLibrary,
+  type VascoLibrary,
+} from '../../../../../shared/vasco-libraries';
 import type {
   KBEntry,
   KBEntryType,
@@ -162,7 +167,6 @@ export function KBEntryPage({
   submittingLabel,
 }: KBEntryPageProps) {
   const isEditing = !!entry;
-  const { data: agents } = useAgents();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const {
@@ -178,7 +182,7 @@ export function KBEntryPage({
   useEffect(() => {
     if (entry) {
       reset(toFormValues(entry));
-      setMoreOpen(entry.tags.length > 0 || entry.agentScope !== 'all');
+      setMoreOpen(entry.tags.length > 0);
     } else {
       reset(EMPTY);
       setMoreOpen(false);
@@ -205,8 +209,27 @@ export function KBEntryPage({
   const [reading, setReading] = useState<{ page: number; pages: number } | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
 
-  // Adviser reference material is for the adviser assistant unless the admin
-  // says otherwise; a new entry switched to that format starts scoped to it.
+  // The library is a reading of the entry's scope, so an entry saved before
+  // libraries existed shows in the one its scope already puts it in.
+  const scopeIds =
+    watchScope === 'all'
+      ? ('all' as const)
+      : watchScope
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean);
+  const selectedLibrary = libraryOfScope(scopeIds);
+  const canonicalScope = scopeOfLibrary(selectedLibrary);
+  const hasCustomScope =
+    (scopeIds === 'all' ? 'all' : [...scopeIds].sort().join(',')) !==
+    (canonicalScope === 'all' ? 'all' : [...canonicalScope].sort().join(','));
+  const chooseLibrary = (library: VascoLibrary) => {
+    const scope = scopeOfLibrary(library);
+    setValue('agentScope', scope === 'all' ? 'all' : scope.join(', '));
+  };
+
+  // Adviser reference material is for the team unless the admin says
+  // otherwise; a new entry switched to that format starts in Team only.
   const changeType = (type: KBEntryType) => {
     setValue('type', type);
     if (!isEditing && type === 'reference' && watchScope === 'all') {
@@ -704,6 +727,45 @@ export function KBEntryPage({
           </div>
         </fieldset>
 
+        {/* Library: who may be told this */}
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-gray-900">Who may be told this</legend>
+          <div role="radiogroup" aria-label="Library" className="grid gap-2 sm:grid-cols-3">
+            {VASCO_LIBRARIES.map((library) => {
+              const selected = library.id === selectedLibrary;
+              return (
+                <button
+                  key={library.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => chooseLibrary(library.id)}
+                  className={cn(
+                    'rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400',
+                    selected
+                      ? 'border-purple-300 bg-purple-50'
+                      : 'border-gray-200 bg-white hover:bg-gray-50',
+                  )}
+                >
+                  <span className="block text-sm font-medium text-gray-900">{library.name}</span>
+                  <span className="block text-[11px] font-medium text-purple-700">
+                    {library.audience}
+                  </span>
+                  <span className="mt-1 block text-[11px] text-gray-500">
+                    {library.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {hasCustomScope && (
+            <p className="text-xs text-amber-700">
+              This entry was limited to a custom set of assistants. It keeps that until you choose a
+              library here.
+            </p>
+          )}
+        </fieldset>
+
         {/* More options */}
         <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
           <CollapsibleTrigger asChild>
@@ -715,7 +777,7 @@ export function KBEntryPage({
                 className={cn('h-4 w-4 transition-transform', moreOpen && 'rotate-180')}
               />
               More options
-              <span className="text-xs text-gray-400 font-normal">tags, which assistants</span>
+              <span className="text-xs text-gray-400 font-normal">tags</span>
             </button>
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-4 pt-3">
@@ -724,60 +786,6 @@ export function KBEntryPage({
               <Input id="kb-tags" {...register('tags')} placeholder="tax, savings, limits" />
               <p className="text-xs text-gray-500">
                 Comma-separated. Only used for searching this list.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Which assistants may use it</Label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setValue('agentScope', 'all')}
-                  aria-pressed={watchScope === 'all'}
-                  className={cn(
-                    'text-xs px-2.5 py-1 rounded-full border transition-colors',
-                    watchScope === 'all'
-                      ? 'bg-purple-100 border-purple-300 text-purple-700'
-                      : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100',
-                  )}
-                >
-                  All assistants
-                </button>
-                {agents?.map((agent) => {
-                  const selectedIds =
-                    watchScope === 'all'
-                      ? []
-                      : watchScope
-                          .split(',')
-                          .map((s) => s.trim())
-                          .filter(Boolean);
-                  const isSelected = selectedIds.includes(agent.id);
-                  return (
-                    <button
-                      key={agent.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        const updated = isSelected
-                          ? selectedIds.filter((id) => id !== agent.id)
-                          : [...selectedIds, agent.id];
-                        setValue('agentScope', updated.length === 0 ? 'all' : updated.join(', '));
-                      }}
-                      className={cn(
-                        'text-xs px-2.5 py-1 rounded-full border transition-colors',
-                        isSelected
-                          ? 'bg-purple-100 border-purple-300 text-purple-700'
-                          : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100',
-                      )}
-                    >
-                      {agent.name}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-gray-500">
-                Leave on "All assistants" unless the entry is only appropriate for, say, logged-in
-                clients. Licensed adviser material (handbooks) should stay with AI Intelligence.
               </p>
             </div>
           </CollapsibleContent>

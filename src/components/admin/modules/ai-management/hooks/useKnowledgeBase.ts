@@ -13,10 +13,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { aiManagementKeys } from './queryKeys';
 import { kbApi } from '../api';
 import { QUERY_STALE_TIME } from '../constants';
-import type { CreateKBEntryInput, KBSaveResult, UpdateKBEntryInput } from '../types';
+import type { CreateKBEntryInput, KBEntryStatus, KBSaveResult, UpdateKBEntryInput } from '../types';
 import { toast } from 'sonner';
 import { getErrorMessage } from '../../../../../utils/errorUtils';
 import { splitIntoParts } from '../extractDocumentText';
+import { entriesForDocument, parseMarkdownDocument } from '../markdownImport';
+import { VASCO_LIBRARIES, type VascoLibrary } from '../../../../../shared/vasco-libraries';
 
 // ============================================================================
 // READ — Entries List & Stats
@@ -223,6 +225,99 @@ export function useCreateKBEntryInParts() {
       queryClient.invalidateQueries({ queryKey: aiManagementKeys.kbEntries() });
       queryClient.invalidateQueries({ queryKey: aiManagementKeys.kbStats() });
       queryClient.invalidateQueries({ queryKey: aiManagementKeys.ragIndex() });
+    },
+  });
+
+  return Object.assign(mutation, { progress });
+}
+
+// ============================================================================
+// UPLOAD — your own Markdown, into a library
+// ============================================================================
+
+export interface LibraryUploadInput {
+  files: File[];
+  library: VascoLibrary;
+  status: KBEntryStatus;
+}
+
+export interface LibraryUploadResult {
+  library: VascoLibrary;
+  status: KBEntryStatus;
+  /** Documents saved in full. */
+  saved: string[];
+  /** Documents that could not be read or saved, with the reason. */
+  failed: Array<{ fileName: string; reason: string }>;
+  /** Live entries that were saved but could not be added to the index. */
+  notIndexed: number;
+}
+
+/**
+ * Upload Markdown files into one of the three libraries: one entry per file,
+ * saved one at a time so each is indexed within its own request. A file that
+ * fails does not stop the rest; the result says which, and why.
+ */
+export function useUploadToLibrary() {
+  const queryClient = useQueryClient();
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async ({
+      files,
+      library,
+      status,
+    }: LibraryUploadInput): Promise<LibraryUploadResult> => {
+      const result: LibraryUploadResult = { library, status, saved: [], failed: [], notIndexed: 0 };
+      setProgress({ done: 0, total: files.length });
+
+      for (const [index, file] of files.entries()) {
+        try {
+          const document = parseMarkdownDocument(file.name, await file.text());
+          if (document.content.length < 20) throw new Error('The file has no text in it');
+          for (const entry of entriesForDocument(document, library, status)) {
+            const saved = await kbApi.create(entry);
+            if (saved.entry.status === 'active' && saved.index && !saved.index.indexed) {
+              result.notIndexed++;
+            }
+          }
+          result.saved.push(document.title);
+        } catch (error) {
+          result.failed.push({ fileName: file.name, reason: getErrorMessage(error) });
+        }
+        setProgress({ done: index + 1, total: files.length });
+      }
+      return result;
+    },
+    onSuccess: (result) => {
+      const libraryName =
+        VASCO_LIBRARIES.find((library) => library.id === result.library)?.name ?? 'the';
+      const count = result.saved.length;
+      if (count > 0) {
+        const documents = `${count} ${count === 1 ? 'document' : 'documents'}`;
+        toast.success(
+          result.status === 'active'
+            ? `${documents} added to the ${libraryName} library — Vasco can use ${count === 1 ? 'it' : 'them'} now`
+            : `${documents} saved to the ${libraryName} library as ${count === 1 ? 'a draft' : 'drafts'}`,
+        );
+      }
+      if (result.notIndexed > 0) {
+        toast.error(
+          `${result.notIndexed} saved ${result.notIndexed === 1 ? 'entry' : 'entries'} could not be added to Vasco's knowledge. Use "Rebuild index" to retry.`,
+        );
+      }
+      for (const failure of result.failed) {
+        toast.error(`"${failure.fileName}" was not added: ${failure.reason}`);
+      }
+    },
+    onError: (error) => {
+      toast.error(`The upload stopped: ${getErrorMessage(error)}`);
+    },
+    onSettled: () => {
+      setProgress(null);
+      queryClient.invalidateQueries({ queryKey: aiManagementKeys.kbEntries() });
+      queryClient.invalidateQueries({ queryKey: aiManagementKeys.kbStats() });
+      queryClient.invalidateQueries({ queryKey: aiManagementKeys.ragIndex() });
+      queryClient.invalidateQueries({ queryKey: aiManagementKeys.surfaces() });
     },
   });
 

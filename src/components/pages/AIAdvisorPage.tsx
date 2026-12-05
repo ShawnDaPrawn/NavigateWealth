@@ -1,9 +1,13 @@
 /**
  * AIAdvisorPage — Logged-in "Ask Vasco" Portal Chat
  *
- * Full-page AI chat experience for authenticated users.
- * Uses the shared vasco-chat component library and SSE streaming
- * via the `/ai-advisor/chat/stream` endpoint.
+ * The client's own financial navigator: everything Navigate Wealth holds for
+ * them, one question away. Vasco reads the client's record a section at a time
+ * as a question needs it (see `vasco-surfaces.ts` on the server); this page is
+ * the conversation, the saved sessions, and the promise of what to ask.
+ *
+ * Uses the shared vasco-chat component library and SSE streaming via the
+ * `/ai-advisor/chat/stream` endpoint.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,15 +15,15 @@ import { useAuth } from '../auth/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Dialog, DialogContent } from '../ui/dialog';
-import { Badge } from '../ui/badge';
 import {
-  Bot,
   Sparkles,
   Zap,
   AlertCircle,
+  BookOpen,
   ChevronRight,
+  ClipboardList,
+  Compass,
   Shield,
-  Briefcase,
   TrendingUp,
   FileText,
 } from 'lucide-react';
@@ -37,28 +41,37 @@ import type {
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'assistant',
-  content: `Hello! I'm **Vasco**, your AI Financial Navigator.
+  content: `Hello, I'm **Vasco**, your financial navigator.
 
-I have access to your profile, policy information, portfolio overview, FNA information, communication history, and document history so I can help you understand your finances with richer context.
+Your whole financial life with Navigate Wealth is one question away. I read your own record before I answer, so you get your figures rather than a textbook definition, and your adviser is behind me for anything that needs a decision.
 
-**I can help with:**
-- Understanding your current policies and cover
-- Explaining what is reflected in your profile and portfolio overview
-- Drawing on available FNA insights and recent document history
-- Retirement planning and savings strategies
-- Tax-efficient investment approaches
-- Estate planning concepts
-- General financial education
+**Ask me things like:**
+- Am I covered if I can't work, and for how much?
+- Am I on track for retirement at the rate I'm saving?
+- What did my last needs analysis recommend, and what is still outstanding?
+- What does this policy actually do, and who is the beneficiary?
 
-Ask me anything to get started!`,
+Where would you like to start?`,
   timestamp: new Date(),
 };
 
+/** Questions that only make sense because Vasco can read the client's own record. */
 const SUGGESTED_PROMPTS = [
-  'How much should I save for retirement?',
-  'Explain tax-free savings accounts',
-  'Difference between RA and Pension',
-  'How does estate duty work?',
+  'Give me a summary of everything I have with Navigate Wealth',
+  'Would my family be financially secure if I died tomorrow?',
+  'What would I receive each month if I could not work?',
+  'Am I on track for retirement?',
+  'Where are the gaps in my cover?',
+  'What should I raise with my adviser at our next review?',
+];
+
+/** What Vasco reads on the client's behalf, shown so the client knows what to ask about. */
+const VASCO_READS = [
+  { name: 'Your policies and cover', icon: Shield },
+  { name: 'Your investments and retirement savings', icon: TrendingUp },
+  { name: 'Your needs analyses and risk profile', icon: ClipboardList },
+  { name: 'Your documents and messages', icon: FileText },
+  { name: 'Navigate Wealth planning guides', icon: BookOpen },
 ];
 
 function isWelcomeMessage(message: ChatMessage) {
@@ -130,7 +143,7 @@ export function AIAdvisorPage() {
     void getToken();
   }, [user]);
 
-  const { streamingContent, isStreaming, sendStream } = useVascoStream({
+  const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/ai-advisor/chat/stream',
     authToken: authToken || undefined,
   });
@@ -315,7 +328,7 @@ export function AIAdvisorPage() {
     <Alert className="border-amber-200 bg-amber-50">
       <AlertCircle className="h-4 w-4 text-amber-600" />
       <AlertDescription className="text-sm text-amber-900">
-        The AI advisor is temporarily unavailable. Please try again later, or contact us directly.
+        Vasco is temporarily unavailable. Please try again later, or contact us directly.
       </AlertDescription>
     </Alert>
   ) : null;
@@ -324,7 +337,7 @@ export function AIAdvisorPage() {
     <div className="min-h-screen bg-[#f8f9fb]">
       <PortalPageHeader
         title="Ask Vasco"
-        subtitle="Your AI-powered financial navigator — personalised insights for your financial journey"
+        subtitle="Your whole financial life, one question away — with your adviser behind it"
         icon={Sparkles}
         compact
       />
@@ -335,28 +348,28 @@ export function AIAdvisorPage() {
             <Card className="border-gray-200 bg-gradient-to-br from-purple-50 to-white shadow-sm">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <Bot className="h-4 w-4 text-[#6d28d9]" />
-                  About Vasco
+                  <Compass className="h-4 w-4 text-[#6d28d9]" />
+                  One place to ask
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm leading-relaxed text-gray-600">
-                  Vasco is trained on South African financial regulations and Navigate Wealth&apos;s
-                  planning philosophy. He has access to your full logged-in client context,
-                  including profile details, policies, portfolio overview, FNA information,
-                  communication history, and document history.
+                  Vasco reads your own record before answering, so you get your figures, joined up
+                  across cover, savings and planning, in plain language.
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="secondary" className="border-gray-200 bg-white/50 text-gray-600">
-                    24/7 Support
-                  </Badge>
-                  <Badge variant="secondary" className="border-gray-200 bg-white/50 text-gray-600">
-                    Secure
-                  </Badge>
-                  <Badge variant="secondary" className="border-gray-200 bg-white/50 text-gray-600">
-                    GPT-4o
-                  </Badge>
-                </div>
+                <ul className="space-y-3">
+                  {VASCO_READS.map((item) => (
+                    <li key={item.name} className="flex items-center gap-3 text-sm text-gray-600">
+                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-white">
+                        <item.icon className="h-4 w-4 text-[#6d28d9]" />
+                      </div>
+                      <span>{item.name}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs leading-relaxed text-gray-500">
+                  Your ID number, tax number and bank details are never shown to Vasco.
+                </p>
               </CardContent>
             </Card>
 
@@ -364,7 +377,7 @@ export function AIAdvisorPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Zap className="h-4 w-4 text-amber-500" />
-                  Suggested Topics
+                  Start with a question
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -374,51 +387,27 @@ export function AIAdvisorPage() {
                       key={prompt}
                       onClick={() => void handleSendMessage(prompt)}
                       disabled={isStreaming}
-                      className="group flex w-full items-center justify-between rounded-lg border border-transparent bg-gray-50 p-2.5 text-left text-xs text-gray-600 transition-colors hover:border-purple-100 hover:bg-purple-50 hover:text-[#6d28d9]"
+                      className="group flex w-full items-center justify-between gap-2 rounded-lg border border-transparent bg-gray-50 p-2.5 text-left text-xs text-gray-600 transition-colors hover:border-purple-100 hover:bg-purple-50 hover:text-[#6d28d9]"
                     >
                       {prompt}
-                      <ChevronRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                      <ChevronRight className="h-3 w-3 flex-shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
                     </button>
                   ))}
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="border-gray-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Briefcase className="h-4 w-4 text-blue-500" />
-                  Capabilities
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {[
-                  { name: 'Retirement Planning', icon: TrendingUp },
-                  { name: 'Tax Efficiency', icon: FileText },
-                  { name: 'Risk Management', icon: Shield },
-                ].map((capability) => (
-                  <div
-                    key={capability.name}
-                    className="flex items-center gap-3 text-sm text-gray-600"
-                  >
-                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-gray-50">
-                      <capability.icon className="h-4 w-4 text-gray-500" />
-                    </div>
-                    <span>{capability.name}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
               <div className="mb-2 flex gap-2">
                 <AlertCircle className="h-4 w-4 flex-shrink-0 text-gray-400" />
-                <h4 className="text-xs font-semibold text-gray-700">Disclaimer</h4>
+                <h4 className="text-xs font-semibold text-gray-700">
+                  Your adviser decides with you
+                </h4>
               </div>
               <p className="text-[11px] leading-relaxed text-gray-500">
-                Vasco provides general financial information only. Nothing in this conversation
-                constitutes formal financial advice, a recommendation, or an offer to buy or sell
-                any financial product.
+                Vasco explains and analyses what Navigate Wealth holds for you. It does not give
+                financial advice: any decision to buy, change or cancel a product is one to make
+                with your Navigate Wealth adviser.
               </p>
             </div>
           </div>
@@ -429,13 +418,14 @@ export function AIAdvisorPage() {
               sessionSubtitle={
                 activeSession
                   ? `Updated ${formatTimestamp(activeSession.updatedAt)}`
-                  : 'AI Financial Navigator'
+                  : 'Your financial navigator'
               }
               messages={messages}
               input={input}
               error={error}
               isLoading={isStreaming}
               streamingContent={streamingContent}
+              streamingStatus={streamingStatus}
               apiKeyWarning={apiKeyWarningBanner}
               onInputChange={setInput}
               onSendMessage={() => void handleSendMessage()}
@@ -445,10 +435,10 @@ export function AIAdvisorPage() {
               disableActions={isStreaming}
               disableClear={!activeSession}
               isWelcomeMessage={isWelcomeMessage}
-              inputPlaceholder="Ask Vasco about your financial goals..."
+              inputPlaceholder="Ask about your cover, your savings or your plan..."
               inputFooter={
                 <p className="text-center text-[10px] text-gray-400">
-                  Vasco provides general financial information only — not personal financial advice.
+                  Vasco explains your record and your options. Decisions are made with your adviser.
                 </p>
               }
             />
@@ -462,7 +452,7 @@ export function AIAdvisorPage() {
           hideCloseButton
         >
           <VascoSessionWorkspace
-            title="AI Advisor"
+            title="Ask Vasco"
             subtitle="Switch between Ask Vasco chats, start a new thread, or clear the current conversation."
             sessions={sessions}
             activeSessionId={activeSessionId}
@@ -470,11 +460,12 @@ export function AIAdvisorPage() {
             input={input}
             isLoading={isStreaming}
             streamingContent={streamingContent}
+            streamingStatus={streamingStatus}
             error={error}
             apiKeyWarning={apiKeyWarningBanner}
             footer={
               <p className="text-center text-[10px] text-gray-400">
-                Vasco provides general financial information only — not personal financial advice.
+                Vasco explains your record and your options. Decisions are made with your adviser.
               </p>
             }
             emptyRailLabel="No saved Ask Vasco chats yet. Start a new chat to begin."

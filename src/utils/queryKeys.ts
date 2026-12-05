@@ -49,6 +49,7 @@ export const aiManagementKeys = {
   agents: () => [...aiManagementKeys.all, 'agents'] as const,
   agent: (id: string) => [...aiManagementKeys.all, 'agent', id] as const,
   vascoConfig: () => [...aiManagementKeys.all, 'vasco-config'] as const,
+  surfaces: () => [...aiManagementKeys.all, 'surfaces'] as const,
   analytics: () => [...aiManagementKeys.all, 'analytics'] as const,
   feedback: () => [...aiManagementKeys.all, 'feedback'] as const,
   handoffs: (status?: string) => [...aiManagementKeys.all, 'handoffs', status ?? 'all'] as const,
@@ -57,6 +58,15 @@ export const aiManagementKeys = {
   kbEntries: () => [...aiManagementKeys.all, 'kb-entries'] as const,
   kbEntry: (id: string) => [...aiManagementKeys.all, 'kb-entry', id] as const,
   kbStats: () => [...aiManagementKeys.all, 'kb-stats'] as const,
+} as const;
+
+// ============================================================================
+// REPORTING
+// ============================================================================
+
+export const reportingKeys = {
+  all: ['reporting'] as const,
+  bookInsights: (scope: string) => [...reportingKeys.all, 'book-insights', scope] as const,
 } as const;
 
 // ============================================================================
