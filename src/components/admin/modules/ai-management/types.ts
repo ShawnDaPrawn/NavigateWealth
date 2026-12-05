@@ -367,3 +367,36 @@ export interface KBStats {
   byType: Record<KBEntryType, number>;
   categories: string[];
 }
+
+// ============================================================================
+// SURFACES — the three places Vasco works
+// ============================================================================
+
+export type VascoSurfaceId = 'public' | 'portal' | 'team';
+export type VascoLibraryId = 'general' | 'advanced' | 'team';
+
+export interface VascoSurfaceInfo {
+  id: VascoSurfaceId;
+  /** The id knowledge scope and house instructions are stored under. */
+  agentId: string;
+  name: string;
+  audience: string;
+  /** The value proposition for the person using it. */
+  promise: string;
+  /** What Vasco can look up there, in plain words. */
+  reads: string[];
+  /** The knowledge libraries that reach it. */
+  libraries: VascoLibraryId[];
+  /** The Edge Function secret that pins this surface to one model. */
+  modelSetting: string;
+  /** The model in use right now; null when it could not be worked out. */
+  model: string | null;
+}
+
+export interface VascoSurfacesOverview {
+  /** False when no OpenAI key is set, so no surface can answer. */
+  configured: boolean;
+  surfaces: VascoSurfaceInfo[];
+  /** Live knowledge entries in each library. */
+  libraries: Record<VascoLibraryId, number>;
+}

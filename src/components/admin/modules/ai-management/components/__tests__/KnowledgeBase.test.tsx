@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { KBEntry, KnowledgeIndexStatus } from '../../types';
@@ -26,6 +26,7 @@ const hooks = vi.hoisted(() => ({
   updateMutate: vi.fn(),
   rebuildMutate: vi.fn(),
   refreshMutate: vi.fn(),
+  uploadMutate: vi.fn(),
   toastError: vi.fn(),
 }));
 
@@ -40,7 +41,7 @@ vi.mock('../../hooks', () => ({
   useDeleteKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshKBLink: () => ({ mutate: hooks.refreshMutate, isPending: false }),
   useCreateKBEntryInParts: () => ({ mutate: vi.fn(), isPending: false, progress: null }),
-  useAgents: () => ({ data: [], isLoading: false }),
+  useUploadToLibrary: () => ({ mutate: hooks.uploadMutate, isPending: false, progress: null }),
 }));
 
 vi.mock('../KBEntryPage', () => ({
@@ -99,6 +100,7 @@ beforeEach(() => {
   hooks.updateMutate.mockReset();
   hooks.rebuildMutate.mockReset();
   hooks.refreshMutate.mockReset();
+  hooks.uploadMutate.mockReset();
   hooks.toastError.mockReset();
 });
 
@@ -216,11 +218,76 @@ describe('KnowledgeBase (Knowledge tab)', () => {
     expect(screen.queryByText('TFSA annual limit')).toBeNull();
   });
 
-  it('flags high importance and restricted assistants on the card', () => {
-    hooks.entries = [entry({ priority: 10, agentScope: ['vasco-authenticated'] })];
+  it('flags high importance and names the library on the card', () => {
+    hooks.entries = [entry({ priority: 10, agentScope: ['vasco-authenticated', 'advice-engine'] })];
     renderKB();
     expect(screen.getByText(/Essential importance/)).toBeDefined();
-    expect(screen.getByText(/Only 1 assistant/)).toBeDefined();
+    const card = screen.getByText('TFSA annual limit').closest('div');
+    expect(within(card as HTMLElement).getByText('Advanced')).toBeDefined();
+  });
+
+  it('shows the three libraries with who each reaches and how much is live', () => {
+    hooks.entries = [
+      entry({ id: 'a', title: 'Fees', agentScope: 'all' }),
+      entry({ id: 'b', title: 'Draft fees', agentScope: 'all', status: 'draft' }),
+      entry({
+        id: 'c',
+        title: 'Estate strategy',
+        agentScope: ['vasco-authenticated', 'advice-engine'],
+      }),
+      entry({ id: 'd', title: 'Onboarding steps', agentScope: ['advice-engine'] }),
+    ];
+    renderKB();
+    const general = screen.getByRole('button', { name: /^General/ });
+    expect(general.textContent).toContain('1 live · 1 not live');
+    expect(general.textContent).toContain('Website, client portal and team');
+    expect(screen.getByRole('button', { name: /^Advanced/ }).textContent).toContain('1 live');
+    expect(screen.getByRole('button', { name: /^Team only/ }).textContent).toContain('Team');
+  });
+
+  it('choosing a library shows only what is in it, keeps it in the address, and clears again', () => {
+    hooks.entries = [
+      entry({ id: 'a', title: 'Fees', agentScope: 'all' }),
+      entry({ id: 'd', title: 'Onboarding steps', agentScope: ['advice-engine'] }),
+    ];
+    renderKB();
+    fireEvent.click(screen.getByRole('button', { name: /^Team only/ }));
+
+    expect(screen.getByText('Onboarding steps')).toBeDefined();
+    expect(screen.queryByText('Fees')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Team only library' })).toBeDefined();
+    expect(screen.getByTestId('search').textContent).toContain('library=team');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Team only/ }));
+    expect(screen.getByText('Fees')).toBeDefined();
+    expect(screen.getByTestId('search').textContent).not.toContain('library=');
+  });
+
+  it('uploads Markdown into the library being viewed', () => {
+    renderKB('/admin?module=ai-management&tab=knowledge&library=advanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Upload Markdown' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog)
+        .getByRole('radio', { name: /^Advanced/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+
+    const file = new File(['# Retirement annuities\n\nHouse view.'], 'ra.md', {
+      type: 'text/markdown',
+    });
+    fireEvent.change(within(dialog).getByLabelText('Markdown files'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload 1 file to Advanced' }));
+
+    expect(hooks.uploadMutate).toHaveBeenCalledTimes(1);
+    expect(hooks.uploadMutate.mock.calls[0][0]).toEqual({
+      files: [file],
+      library: 'advanced',
+      status: 'active',
+    });
   });
 
   it('keeps the status filter in the address', () => {

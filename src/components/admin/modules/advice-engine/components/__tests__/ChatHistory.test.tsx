@@ -52,4 +52,45 @@ describe('ChatHistory', () => {
     render(<ChatHistory messages={[]} error="Something went wrong" />);
     expect(screen.getByText('Something went wrong')).toBeDefined();
   });
+
+  it('says what Vasco is looking up before the answer starts', () => {
+    render(
+      <ChatHistory
+        messages={mockMessages}
+        isLoading={true}
+        streamingStatus="Working out the book figures"
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('Working out the book figures…');
+  });
+
+  it('shows the answer as it is written, in place of the waiting dots', () => {
+    render(
+      <ChatHistory
+        messages={mockMessages}
+        isLoading={true}
+        streamingContent="Life cover across the book is"
+      />,
+    );
+    expect(screen.getByText('Life cover across the book is')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toBe('Vasco is responding…');
+  });
+
+  it('names a lookup made part-way through an answer', () => {
+    render(
+      <ChatHistory
+        messages={mockMessages}
+        isLoading={true}
+        streamingContent="Looking at Thandi next."
+        streamingStatus="Reading the client's record"
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toBe("Reading the client's record…");
+  });
+
+  it('shows neither once the answer has landed', () => {
+    render(<ChatHistory messages={mockMessages} streamingContent="left over" />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('left over')).toBeNull();
+  });
 });

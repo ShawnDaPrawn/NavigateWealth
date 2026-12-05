@@ -30,6 +30,7 @@ import type {
   KBStats,
   PromptContext,
   PromptVersion,
+  VascoSurfacesOverview,
 } from './types';
 
 // ============================================================================
@@ -67,6 +68,17 @@ export const agentApi = {
       });
       return DEFAULT_AGENTS.find((a) => a.id === id) || null;
     }
+  },
+};
+
+// ============================================================================
+// SURFACES — where Vasco works
+// ============================================================================
+
+export const surfacesApi = {
+  /** The three places Vasco works: what each reads, its libraries and its model. */
+  async getOverview(): Promise<VascoSurfacesOverview> {
+    return await api.get<VascoSurfacesOverview>(ENDPOINTS.SURFACES);
   },
 };
 

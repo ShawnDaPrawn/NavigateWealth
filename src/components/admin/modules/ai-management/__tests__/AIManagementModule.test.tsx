@@ -68,7 +68,7 @@ describe('AIManagementModule', () => {
     pickTab('Knowledge');
     expect(screen.getByText('knowledge-content')).toBeDefined();
     expect(screen.getByTestId('search').textContent).toContain('tab=knowledge');
-    pickTab('Prompts');
+    pickTab('Instructions');
     expect(screen.getByText('prompts-content')).toBeDefined();
     pickTab('Feedback');
     expect(screen.getByText('feedback-content')).toBeDefined();
@@ -83,7 +83,9 @@ describe('AIManagementModule', () => {
   it('opens the tab named in the address', () => {
     renderModule('/admin?module=ai-management&tab=prompts');
     expect(screen.getByText('prompts-content')).toBeDefined();
-    expect(screen.getByRole('tab', { name: 'Prompts' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Instructions' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
   });
 
   it('lets the Overview tab navigate to another tab', () => {
@@ -110,7 +112,7 @@ describe('AIManagementModule', () => {
         </MemoryRouter>
       </BreadcrumbContext.Provider>,
     );
-    expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Prompts' }]);
+    expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Instructions' }]);
     unmount();
 
     render(

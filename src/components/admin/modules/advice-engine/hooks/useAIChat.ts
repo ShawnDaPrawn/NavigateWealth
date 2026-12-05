@@ -1,8 +1,10 @@
 /**
  * useAIChat Hook
  *
- * Main hook for AI chat functionality.
- * Manages messages, sending, history, and API key status.
+ * The team's conversation with Vasco: messages, sending, history, and whether
+ * the service is configured. Answers arrive as a stream, with a status line
+ * while Vasco looks something up (the book figures, a client's record, the
+ * to-do list).
  *
  * @module advice-engine/hooks/useAIChat
  */
@@ -11,7 +13,10 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { aiIntelligenceApi } from '../api';
+import { ENDPOINTS } from '../constants';
 import { buildConversationHistory } from '../utils';
+import { api } from '../../../../../utils/api';
+import { useVascoStream } from '../../../../shared/vasco-chat/useVascoStream';
 import { adviceEngineKeys } from './queryKeys';
 import type { Message, UseAIChatOptions, UseAIChatReturn } from '../types';
 
@@ -20,14 +25,14 @@ import type { Message, UseAIChatOptions, UseAIChatReturn } from '../types';
  */
 const WELCOME_MESSAGE: Message = {
   role: 'assistant',
-  content: `👋 **Welcome to Ask Vasco**
+  content: `**Welcome to Ask Vasco, your practice co-pilot.**
 
-I can help with **Client Intelligence**, **Platform Operations**, and **Advisory Support**.
+The book, your day and every client are one question away. I look things up across the platform, so you don't have to open five modules to get an answer.
 
-**Quick Start:**
-1. Select a client (optional)
-2. Ask a question
-3. Get actionable insights`,
+- **The book**: assets under management, life, disability and severe illness cover, by age, gender, province, adviser and more
+- **Your day**: tasks, calendar, reminders and website leads waiting for a call
+- **Any client**: name them, or pin one above, and I read their record
+- **How to**: where something lives in the platform, and our own reference material`,
   timestamp: new Date(),
 };
 
@@ -50,7 +55,7 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
     initialMessages = [],
     autoLoadHistory = true,
     defaultClientId,
-    maxHistoryLength = 10,
+    maxHistoryLength = 20,
   } = options;
 
   // State
@@ -61,6 +66,9 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
   // Refs
   const hasLoadedHistory = useRef(false);
   const queryClient = useQueryClient();
+  const { streamingContent, streamingStatus, sendStream } = useVascoStream({
+    endpoint: ENDPOINTS.AI_CHAT_STREAM,
+  });
 
   // Initialize with initial messages if provided
   useEffect(() => {
@@ -137,15 +145,23 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
 
   const sendMessageMutation = useMutation({
     mutationFn: async ({ content, clientId }: { content: string; clientId?: string }) => {
-      const conversationHistory = buildConversationHistory(messages, maxHistoryLength);
+      // The greeting is this screen's, not part of what was said.
+      const conversationHistory = buildConversationHistory(
+        messages.filter((message) => message !== WELCOME_MESSAGE),
+        maxHistoryLength,
+      );
 
-      const response = await aiIntelligenceApi.sendMessage({
-        message: content,
-        clientId: clientId || defaultClientId || null,
-        conversationHistory: conversationHistory.messages,
-      });
+      const token = await api.getAccessToken();
+      const result = await sendStream(
+        [...conversationHistory.messages, { role: 'user', content }],
+        null,
+        {
+          authToken: token ?? undefined,
+          extraBody: { clientId: clientId || defaultClientId || null },
+        },
+      );
 
-      return { response, clientId };
+      return { response: { reply: result.content }, clientId };
     },
     onMutate: async ({ content, clientId }) => {
       // Clear error
@@ -171,11 +187,6 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
         content: data.response.reply,
         timestamp: new Date(),
         clientId: data.clientId,
-        metadata: {
-          tokens: data.response.tokensUsed,
-          model: data.response.model,
-          processingTime: data.response.processingTime,
-        },
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -186,6 +197,7 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
     onError: (error: Error, _variables, context) => {
       // Check if this is a rate limit error (429)
       const is429RateLimit =
+        (error as { status?: number }).status === 429 ||
         error.message.includes('rate limit') ||
         error.message.includes('429') ||
         error.message.includes('quota');
@@ -267,6 +279,8 @@ export function useAIChat(options: UseAIChatOptions = {}): UseAIChatReturn {
   return {
     messages,
     isLoading: sendMessageMutation.isPending,
+    streamingContent,
+    streamingStatus,
     error,
     sendMessage,
     clearChat,

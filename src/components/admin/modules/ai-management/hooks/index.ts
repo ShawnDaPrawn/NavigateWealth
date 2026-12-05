@@ -1,6 +1,7 @@
 export {
   useAgents,
   useAgent,
+  useVascoSurfaces,
   useVascoConfig,
   useToggleVasco,
   useAnalyticsSummary,
@@ -20,7 +21,9 @@ export {
   useDeleteKBEntry,
   useRefreshKBLink,
   useCreateKBEntryInParts,
+  useUploadToLibrary,
 } from './useKnowledgeBase';
+export type { LibraryUploadInput, LibraryUploadResult } from './useKnowledgeBase';
 
 export {
   usePromptBundle,

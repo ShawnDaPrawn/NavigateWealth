@@ -190,7 +190,7 @@ export function NavigatorAskVascoPage() {
   childModalOpenRef.current = childModalOpen;
 
   const extraBody = useMemo(() => ({ visitorId }), [visitorId]);
-  const { streamingContent, isStreaming, sendStream } = useVascoStream({
+  const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/vasco/chat/stream',
     extraBody,
   });
@@ -539,7 +539,7 @@ export function NavigatorAskVascoPage() {
                     />
                   )}
                   {isLast && isStreaming && !exchange.answer && !streamingContent && (
-                    <VascoThinking />
+                    <VascoThinking label={streamingStatus} />
                   )}
                   {isLast && isStreaming && !exchange.answer && streamingContent && (
                     <VascoStreaming content={streamingContent} />
