@@ -158,6 +158,9 @@ export const advisorKeys = {
   sessions: (userId: string | undefined) => [...advisorKeys.all, 'sessions', userId] as const,
   session: (userId: string | undefined, sessionId: string | null) =>
     [...advisorKeys.all, 'session', userId, sessionId] as const,
+  /** Answers the client has sent to their adviser from one chat. */
+  adviserRequests: (userId: string | undefined, sessionId: string | null) =>
+    [...advisorKeys.all, 'adviser-requests', userId, sessionId] as const,
   /** Admin client drawer — same KV history as the client's portal Ask Vasco */
   adminClientHistory: (clientUserId: string) =>
     [...advisorKeys.all, 'admin-client-history', clientUserId] as const,
