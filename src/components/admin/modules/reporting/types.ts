@@ -106,6 +106,35 @@ export interface BookDailySnapshot {
   measures: Partial<Record<BookMeasure, number>>;
 }
 
+/** One person a screen flags. */
+export interface BookOpportunityPerson {
+  clientId: string;
+  name: string;
+  adviser: string;
+  /** A rand figure for the conversation; 0 when the screen only counts people. */
+  size: number;
+  detail: string;
+}
+
+/**
+ * One screen over the book: people whose record gives an adviser a reason to
+ * call. A screen describes the record; it is not a needs analysis.
+ */
+export interface BookOpportunity {
+  id: string;
+  title: string;
+  conversation: string;
+  /** What `size` adds up, or null when the screen only counts people. */
+  sizeLabel: string | null;
+  people: number;
+  size: number;
+  /** People who could not be checked because a detail is missing. */
+  notAssessed: number;
+  /** The missing detail, e.g. "a date of birth". */
+  needs: string | null;
+  clients: BookOpportunityPerson[];
+}
+
 /** `GET /reporting/book-insights`. Vasco's book figures are the same calculation. */
 export interface BookInsightsReport {
   generatedAt: string;
@@ -117,6 +146,8 @@ export interface BookInsightsReport {
   /** People in scope with each dimension recorded. */
   completeness: Record<BookDimension, number>;
   history: BookDailySnapshot[];
+  /** The conversations worth having, across the whole book whatever the scope. */
+  opportunities: BookOpportunity[];
   labels: {
     measures: Record<BookMeasure, string>;
     dimensions: Record<BookDimension, string>;

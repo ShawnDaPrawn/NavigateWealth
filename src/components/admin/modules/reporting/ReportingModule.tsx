@@ -22,6 +22,7 @@ import { ReportRunsList } from './components/ReportRunsList';
 import { ReportDialog } from './components/ReportDialog';
 import { CreateReportDialog, type NewReportDefinition } from './components/CreateReportDialog';
 import { BookInsights } from './components/BookInsights';
+import { BookOpportunities } from './components/BookOpportunities';
 import { reportDefinitionsApi } from './api';
 import { definitionToReport } from './reportSources';
 
@@ -86,8 +87,11 @@ const DEFAULT_REPORTS: Report[] = [
   },
 ];
 
-/** Reporting has two views: reports to export, and the book's figures on screen. */
-const REPORTING_VIEWS = ['reports', 'book'] as const;
+/**
+ * Reporting has three views: reports to export, the book's figures on screen,
+ * and the clients those figures say are worth a call.
+ */
+const REPORTING_VIEWS = ['reports', 'book', 'opportunities'] as const;
 type ReportingView = (typeof REPORTING_VIEWS)[number];
 
 export function ReportingModule() {
@@ -164,9 +168,11 @@ export function ReportingModule() {
   useBreadcrumbTrail(
     view === 'book'
       ? [{ label: 'Book insights' }]
-      : reportDialogOpen && selectedReport
-        ? [{ label: selectedReport.name }]
-        : [],
+      : view === 'opportunities'
+        ? [{ label: 'Opportunities' }]
+        : reportDialogOpen && selectedReport
+          ? [{ label: selectedReport.name }]
+          : [],
   );
 
   /**
@@ -285,6 +291,12 @@ export function ReportingModule() {
           >
             Book insights
           </NavTabsTrigger>
+          <NavTabsTrigger
+            value="opportunities"
+            title="Clients whose record gives an adviser a reason to call"
+          >
+            Opportunities
+          </NavTabsTrigger>
         </NavTabsList>
 
         <TabsContent value="reports" className="space-y-6">
@@ -316,6 +328,10 @@ export function ReportingModule() {
 
         <TabsContent value="book">
           <BookInsights />
+        </TabsContent>
+
+        <TabsContent value="opportunities">
+          <BookOpportunities />
         </TabsContent>
       </Tabs>
 

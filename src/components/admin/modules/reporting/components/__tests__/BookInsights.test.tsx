@@ -121,6 +121,7 @@ function report(over: Partial<BookInsightsReport> = {}): BookInsightsReport {
       ageBand: 7,
     },
     history: [],
+    opportunities: [],
     labels: { measures: MEASURE_LABELS, dimensions: DIMENSION_LABELS },
     ...over,
   };

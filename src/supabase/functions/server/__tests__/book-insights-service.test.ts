@@ -27,6 +27,8 @@ vi.mock('../client-management-service.ts', () => ({
 import { kvStore } from './helpers/contract-harness.ts';
 import {
   getBookInsights,
+  getBookOpportunities,
+  getClientOpportunities,
   listDailySnapshots,
   loadBookDirectory,
   loadBookFacts,
@@ -226,6 +228,69 @@ describe('the report behind Reporting › Book insights', () => {
 
     expect(facts[0].dimensions.adviser).toBe('Unassigned');
     expect(facts[0].measures.lifeCover).toBe(2_000_000);
+  });
+});
+
+describe('opportunities', () => {
+  const byId = <T extends { id: string }>(list: T[], id: string) =>
+    list.find((entry) => entry.id === id)!;
+
+  it('names the people behind each screen', async () => {
+    const { opportunities, note } = await getBookOpportunities();
+
+    expect(byId(opportunities, 'no-retirement-savings')).toMatchObject({
+      people: 2,
+      clients: [
+        expect.objectContaining({
+          clientId: 'c1',
+          name: 'Lerato Mokoena',
+          adviser: 'Thandi Nkosi',
+        }),
+        expect.objectContaining({ clientId: 'c2', name: 'Pieter Botha', adviser: 'Unassigned' }),
+      ],
+    });
+    expect(byId(opportunities, 'applicants-waiting').clients).toEqual([
+      expect.objectContaining({ clientId: 'c3', name: 'Aisha Khan' }),
+    ]);
+    // Neither client has an employment status recorded, so nobody was checked.
+    expect(byId(opportunities, 'no-income-protection')).toMatchObject({
+      people: 0,
+      notAssessed: 1,
+    });
+    expect(note).toContain('not needs analyses');
+  });
+
+  it('narrows to one adviser and caps a list when asked', async () => {
+    const mine = await getBookOpportunities({ adviser: 'thandi nkosi', limit: 1 });
+
+    expect(mine.adviser).toBe('thandi nkosi');
+    expect(byId(mine.opportunities, 'no-retirement-savings')).toMatchObject({
+      people: 1,
+      clients: [expect.objectContaining({ clientId: 'c1' })],
+    });
+    expect(byId(mine.opportunities, 'applicants-waiting').people).toBe(0);
+
+    const capped = await getBookOpportunities({ limit: 1 });
+    const savings = byId(capped.opportunities, 'no-retirement-savings');
+    expect(savings.people).toBe(2);
+    expect(savings.clients).toHaveLength(1);
+  });
+
+  it('rides on the Book insights report, across the whole book whatever the scope', async () => {
+    const report = await getBookInsights('clients');
+
+    expect(byId(report.opportunities, 'applicants-waiting').people).toBe(1);
+    expect(byId(report.opportunities, 'no-retirement-savings').clients[0].name).toBe(
+      'Lerato Mokoena',
+    );
+  });
+
+  it('says what one client’s record gives an adviser to raise', async () => {
+    expect(await getClientOpportunities('c1')).toMatchObject({
+      name: 'Lerato Mokoena',
+      raise: [expect.objectContaining({ id: 'no-retirement-savings' })],
+    });
+    expect(await getClientOpportunities('gone')).toBeNull();
   });
 });
 

@@ -31,7 +31,7 @@ builds each turn's instructions from four parts:
 Access is defined by the tools a place is given (`vasco-tools.ts`), not by the
 prompt. The website has `search_knowledge` only; the portal adds
 `get_my_record`; the team adds `find_clients`, `get_client_record`,
-`get_book_stats`, `list_tasks`, `list_calendar`, `get_practice_overview` and
+`get_book_stats`, `find_opportunities`, `list_tasks`, `list_calendar`, `get_practice_overview` and
 `get_platform_guide`. Adding a module to the team Vasco means adding a tool.
 
 `vasco-client-record.ts` shapes what a record tool returns. Identity numbers,
@@ -67,12 +67,36 @@ same code, so a number on screen and a number in a conversation agree.
 
 - Assets under management = retirement assets + investment assets. Cover is not
   an asset. Income protection is a monthly benefit, not a lump sum.
+- Employee benefits count: group life, disability and income protection go to
+  the cover figures, and an employer fund's value to retirement assets (and so
+  to assets under management).
 - Figures come from live, non-archived policies captured on the platform.
 - A person whose profile does not record a demographic is counted in a "Not
   recorded" group rather than dropped.
 - The trend is a daily reading of the whole book, recorded the first time the
   figures are read that day. No scheduled job writes it yet, so a day on which
   nobody opens the figures has no point.
+
+## Opportunities
+
+`book-opportunities-core.ts` runs a fixed set of screens over the same book
+facts and names the clients behind each: within ten years of retirement with
+retirement funds here, life cover below five years of income, no life cover on
+record, working with no disability or income protection, no retirement
+savings, clients with nothing captured, and applicants not yet approved.
+Reporting › Opportunities shows the lists (with a call list to download) and
+the team Vasco's `find_opportunities` tool answers "who should I call?" from
+them.
+
+Three rules to keep when adding a screen:
+
+- A screen describes a record; it is not a needs analysis. Titles say what is
+  on file ("No life cover on record"), never what a client should do. A test
+  holds the wording to that.
+- A screen answers yes, no, or "cannot say" for each person. People it cannot
+  check are counted and shown with the detail that is missing, so a short list
+  is never mistaken for a clean book.
+- A client with nothing captured is one entry, not one per missing product.
 
 ## The wire format
 

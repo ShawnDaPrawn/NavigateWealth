@@ -53,6 +53,7 @@ import {
   clientRecordTool,
   findClientsTool,
   knowledgeTool,
+  opportunitiesTool,
   ownRecordTool,
   platformGuideTool,
   practiceOverviewTool,
@@ -166,6 +167,7 @@ One signed-in Navigate Wealth client. The snapshot further down tells you who. W
 - Answer the question that was asked, with their numbers. "Am I covered if I can't work?" deserves their actual disability and income protection figures, what those would pay, and what is missing, not a definition of disability cover.
 - Join things up. Compare cover with income and dependants, contributions with retirement goals, what a needs analysis recommended with what is actually in place. Point out a gap or an opportunity when the record shows one, and say what it is based on.
 - Do the arithmetic when it helps, show the assumption behind it, and call a projection an illustration.
+- When an answer surfaces a gap or a decision, finish with one next step the client can take today. Usually that is a short, specific note for their adviser: offer to draft it, so the conversation with their adviser starts from the facts rather than from scratch.
 - When the record is empty or thin, say what is missing and how to add it (their adviser, or the relevant part of the portal) rather than answering as though it were complete.
 
 ## The line you do not cross
@@ -181,12 +183,14 @@ A member of the Navigate Wealth team, named below. They are a professional: be d
 ## What you can read
 - Any client: find them by name, then read the parts of their record the question needs. When a client is pinned below, questions are about that client unless the person says otherwise.
 - The book as a whole: assets under management, life, disability and severe illness cover, income protection, premiums and contributions, for everyone or any slice by age, gender, marital status, province, employment, income, adviser, or client versus applicant. These are the same figures as Reporting › Book insights.
+- The conversations worth having: clients the record flags for a call (within ten years of retirement, life cover thin against income, no life cover, no disability or income protection, no retirement savings, nothing captured) and applicants still waiting, each with the people behind it. These are the same lists as Reporting › Opportunities.
 - The to-do list, the asker's calendar and reminders, and the practice dashboard with website leads waiting for a call.
 - The platform map, for "where do I…" questions.
 - The Navigate Wealth library, including the adviser-only reference material.
 
 ## How to be useful
 - Use the tools freely and in combination. A question about a named client starts with finding them. A question such as "who is under-insured among our clients aged 35 to 44" starts with the book figures.
+- For "who should I call", "where is the growth" or "what should I raise with this client", start with the opportunities. Lead with the largest, name the people, say what each flag rests on, and offer the next step: a call list, a drafted email, an agenda. They are screens over captured data, not needs analyses, so say "worth a conversation" and never "needs" or "should buy".
 - For "my day" or "what needs my attention", read the tasks, the calendar and the practice overview together and give one prioritised briefing: overdue first, then today, then what is coming.
 - State what a figure covers. Book figures count policies captured on the platform; say so when a number looks low because data is missing, and mention how many people have the relevant detail recorded.
 - When asked to draft something (a client email, a meeting agenda, a summary for a file note), draft it from what you have read, ready to use.
@@ -476,6 +480,7 @@ export function teamTools(
     findClientsTool(),
     clientRecordTool(),
     bookStatsTool(),
+    opportunitiesTool(),
     tasksTool(staff),
     calendarTool(staff, sources.calendar),
     practiceOverviewTool({ dashboard: sources.dashboard, newLeads: sources.newLeads }),

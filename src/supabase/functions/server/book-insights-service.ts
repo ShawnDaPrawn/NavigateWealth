@@ -41,6 +41,13 @@ import {
   type BookPerson,
   type BookScope,
 } from './book-insights-core.ts';
+import {
+  OPPORTUNITY_NOTE,
+  findOpportunities,
+  opportunitiesFor,
+  type Opportunity,
+  type OpportunityPerson,
+} from './book-opportunities-core.ts';
 
 const log = createModuleLogger('book-insights');
 
@@ -253,6 +260,8 @@ export interface BookInsightsReport {
   /** People in scope with each dimension recorded. */
   completeness: Record<BookDimension, number>;
   history: BookDailySnapshot[];
+  /** The conversations worth having, across the whole book whatever the scope. */
+  opportunities: NamedOpportunity[];
   labels: {
     measures: typeof BOOK_MEASURE_LABELS;
     dimensions: typeof BOOK_DIMENSION_LABELS;
@@ -261,7 +270,7 @@ export interface BookInsightsReport {
 
 /** Everything the Reporting › Book insights page shows, in one read. */
 export async function getBookInsights(scope: BookScope = 'all'): Promise<BookInsightsReport> {
-  const facts = await loadBookFacts();
+  const { facts, directory } = await loadBook();
   const scoped = facts.filter((fact) => inScope(fact, scope));
 
   // Recording must never fail the report it rides on.
@@ -287,7 +296,73 @@ export async function getBookInsights(scope: BookScope = 'all'): Promise<BookIns
     ) as Record<BookDimension, BookGroup[]>,
     completeness: completeness(scoped),
     history,
+    opportunities: nameOpportunities(findOpportunities(facts), directory, OPPORTUNITY_LIST_CAP),
     labels: { measures: BOOK_MEASURE_LABELS, dimensions: BOOK_DIMENSION_LABELS },
+  };
+}
+
+// ============================================================================
+// OPPORTUNITIES — the conversations worth having
+// ============================================================================
+
+export interface NamedOpportunityPerson extends OpportunityPerson {
+  name: string;
+}
+
+export interface NamedOpportunity extends Omit<Opportunity, 'clients'> {
+  /** The people it applies to, largest first, up to the limit asked for. */
+  clients: NamedOpportunityPerson[];
+}
+
+export interface BookOpportunitiesAnswer {
+  adviser: string | null;
+  opportunities: NamedOpportunity[];
+  note: string;
+}
+
+/** Enough for the whole of a practice's book; a guard, not a page size. */
+const OPPORTUNITY_LIST_CAP = 500;
+
+function nameOpportunities(
+  opportunities: readonly Opportunity[],
+  directory: readonly BookDirectoryEntry[],
+  limit: number,
+): NamedOpportunity[] {
+  const names = new Map(directory.map((entry) => [entry.id, entry.name]));
+  return opportunities.map((opportunity) => ({
+    ...opportunity,
+    clients: opportunity.clients.slice(0, limit).map((client) => ({
+      ...client,
+      name: names.get(client.clientId) || 'Unnamed client',
+    })),
+  }));
+}
+
+/** Who is worth a call, and why: every screen run across the book. */
+export async function getBookOpportunities(
+  options: { adviser?: string | null; limit?: number } = {},
+): Promise<BookOpportunitiesAnswer> {
+  const { facts, directory } = await loadBook();
+  const adviser = options.adviser?.trim() || null;
+  const limit = Math.min(Math.max(options.limit ?? OPPORTUNITY_LIST_CAP, 1), OPPORTUNITY_LIST_CAP);
+  return {
+    adviser,
+    opportunities: nameOpportunities(findOpportunities(facts, { adviser }), directory, limit),
+    note: OPPORTUNITY_NOTE,
+  };
+}
+
+/** What one client's record gives an adviser to raise. Null when not on the book. */
+export async function getClientOpportunities(
+  clientId: string,
+): Promise<{ clientId: string; name: string; raise: ReturnType<typeof opportunitiesFor> } | null> {
+  const { facts, directory } = await loadBook();
+  const fact = facts.find((entry) => entry.clientId === clientId);
+  if (!fact) return null;
+  return {
+    clientId,
+    name: directory.find((entry) => entry.id === clientId)?.name || 'Unnamed client',
+    raise: opportunitiesFor(fact),
   };
 }
 
@@ -326,6 +401,7 @@ export async function queryBook(query: BookQuery = {}): Promise<BookQueryAnswer>
     recordedFor: dimension ? completeness(facts)[dimension] : null,
     note:
       'Amounts are in rand. Assets under management = retirement assets + investment assets. ' +
+      'Cover and funds held through an employer (employee benefits) are included. ' +
       'Income protection is a monthly benefit. Figures come from live, non-archived policies ' +
       'captured on the platform; a person with no policies captured contributes nothing.',
   };

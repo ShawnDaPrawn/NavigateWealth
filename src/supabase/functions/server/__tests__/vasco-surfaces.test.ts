@@ -107,6 +107,7 @@ describe('what each surface can read', () => {
       'find_clients',
       'get_client_record',
       'get_book_stats',
+      'find_opportunities',
       'list_tasks',
       'list_calendar',
       'get_practice_overview',
@@ -393,6 +394,7 @@ describe('the description AI Management shows', () => {
     expect(surfaces[0].reads).toEqual(['Knowledge library and published articles']);
     expect(surfaces[1].reads).toContain("This client's own record");
     expect(surfaces[2].reads).toContain('Book insights (assets, cover and demographics)');
-    expect(surfaces[2].reads).toHaveLength(8);
+    expect(surfaces[2].reads).toContain('Opportunities (who is worth a call, and why)');
+    expect(surfaces[2].reads).toHaveLength(9);
   });
 });

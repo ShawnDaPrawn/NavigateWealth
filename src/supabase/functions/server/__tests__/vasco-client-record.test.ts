@@ -182,6 +182,20 @@ describe('sections', () => {
     expect(none.needs_analyses).toMatchObject({ analyses: [], note: expect.any(String) });
   });
 
+  it('includes documents uploaded through the tax and estate planning modules', async () => {
+    kvStore.set(`doc:${CLIENT}:1`, { name: 'Will.pdf', uploadDate: '2026-10-01' });
+    kvStore.set(`tax_doc:${CLIENT}:t1`, { name: 'IRP5 2026.pdf', uploadDate: '2026-08-01' });
+    kvStore.set(`estate_doc:${CLIENT}:e1`, { name: 'Trust deed.pdf', uploadDate: '2026-07-01' });
+    kvStore.set('tax_doc:someone-else:t9', { name: 'Not theirs.pdf' });
+
+    const record = await loadClientRecord(CLIENT, ['documents']);
+    const names = (record.documents as { onFile: Array<{ name: string }> }).onFile.map(
+      (document) => document.name,
+    );
+
+    expect(names.sort()).toEqual(['IRP5 2026.pdf', 'Trust deed.pdf', 'Will.pdf']);
+  });
+
   it('reads documents, signatures, messages, beneficiaries and the risk profile', async () => {
     kvStore.set(`doc:${CLIENT}:1`, { name: 'Will.pdf', uploadDate: '2026-10-01' });
     kvStore.set(`document:${CLIENT}:2`, { name: 'Old statement.pdf', uploadDate: '2025-01-01' });

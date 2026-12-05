@@ -416,9 +416,9 @@ export function BookInsights() {
         <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>
           Assets under management are retirement assets plus investment assets; cover is not an
-          asset and is shown on its own. Income protection is a monthly benefit, not a lump sum. All
-          figures come from the policies captured on the platform, and Ask Vasco answers book
-          questions from this same calculation.
+          asset and is shown on its own. Income protection is a monthly benefit, not a lump sum.
+          Cover and funds held through an employer are included. All figures come from the policies
+          captured on the platform, and Ask Vasco answers book questions from this same calculation.
         </span>
       </p>
     </div>

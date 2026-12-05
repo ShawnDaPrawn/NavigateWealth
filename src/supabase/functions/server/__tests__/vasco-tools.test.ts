@@ -33,6 +33,51 @@ const book = vi.hoisted(() => ({
     { id: 'c3', name: '', email: 'pieter@example.co.za', relationship: 'Client' },
   ]),
   queryBook: vi.fn(async (query: unknown) => ({ asked: query })),
+  getBookOpportunities: vi.fn(async (options: { adviser?: string | null }) => ({
+    adviser: options.adviser ?? null,
+    opportunities: [
+      {
+        id: 'approaching-retirement',
+        title: 'Within ten years of retirement, with retirement funds here',
+        conversation: 'Why it matters.',
+        sizeLabel: 'Retirement assets',
+        people: 7,
+        size: 21_000_000,
+        notAssessed: 2,
+        needs: 'a date of birth',
+        clients: Array.from({ length: 7 }, (_, index) => ({
+          clientId: `c${index + 1}`,
+          name: `Client ${index + 1}`,
+          adviser: 'Thandi Nkosi',
+          size: 3_000_000,
+          detail: 'Age 58 · R 3 m in retirement funds',
+        })),
+      },
+      {
+        id: 'no-life-cover',
+        title: 'No life cover on record',
+        conversation: 'Why it matters.',
+        sizeLabel: null,
+        people: 0,
+        size: 0,
+        notAssessed: 0,
+        needs: 'a date of birth',
+        clients: [],
+      },
+    ],
+    note: 'Screens, not needs analyses.',
+  })),
+  getClientOpportunities: vi.fn(async (clientId: string) =>
+    clientId === 'c1'
+      ? {
+          clientId,
+          name: 'Lerato Mokoena',
+          raise: [{ id: 'no-life-cover', title: 'No life cover on record', detail: 'Age 41' }],
+        }
+      : clientId === 'c3'
+        ? { clientId, name: 'Pieter', raise: [] }
+        : null,
+  ),
 }));
 vi.mock('../book-insights-service.ts', () => book);
 
@@ -43,6 +88,7 @@ import {
   clientRecordTool,
   findClientsTool,
   knowledgeTool,
+  opportunitiesTool,
   ownRecordTool,
   platformGuideTool,
   practiceOverviewTool,
@@ -59,6 +105,8 @@ beforeEach(() => {
   rag.retrieveContext.mockResolvedValue([]);
   record.loadClientRecord.mockClear();
   book.queryBook.mockClear();
+  book.getBookOpportunities.mockClear();
+  book.getClientOpportunities.mockClear();
 });
 
 describe('every tool', () => {
@@ -68,6 +116,7 @@ describe('every tool', () => {
     findClientsTool(),
     clientRecordTool(),
     bookStatsTool(),
+    opportunitiesTool(),
     tasksTool(STAFF),
     calendarTool(STAFF, async () => ({ getEvents: async () => [], getReminders: async () => [] })),
     practiceOverviewTool({ dashboard: async () => ({}), newLeads: async () => [] }),
@@ -235,6 +284,80 @@ describe('get_book_stats', () => {
     const { description } = bookStatsTool();
     expect(description).toContain('Assets under management');
     expect(description).toContain('ageBand (Age)');
+  });
+});
+
+describe('find_opportunities', () => {
+  type Summary = {
+    opportunities: Array<{ id: string; people: number; clients: unknown[]; notListed: number }>;
+    nothingFlagged: boolean;
+    whereToSeeThemAll: string;
+  };
+
+  it('summarises every screen that flags someone, with the first few people', async () => {
+    const answer = (await opportunitiesTool().run({
+      opportunity: null,
+      adviser: null,
+      clientId: null,
+    })) as Summary;
+
+    expect(answer.opportunities.map((opportunity) => opportunity.id)).toEqual([
+      'approaching-retirement',
+    ]);
+    expect(answer.opportunities[0]).toMatchObject({ people: 7, notListed: 2 });
+    expect(answer.opportunities[0].clients).toHaveLength(5);
+    expect(answer.nothingFlagged).toBe(false);
+    expect(answer.whereToSeeThemAll).toBe('Reporting › Opportunities');
+  });
+
+  it('lists one screen in full when asked for it, even when nobody is flagged', async () => {
+    const full = (await opportunitiesTool().run({
+      opportunity: 'approaching-retirement',
+      adviser: null,
+      clientId: null,
+    })) as Summary;
+    expect(full.opportunities[0].clients).toHaveLength(7);
+    expect(full.opportunities[0].notListed).toBe(0);
+
+    const none = (await opportunitiesTool().run({
+      opportunity: 'no-life-cover',
+      adviser: null,
+      clientId: null,
+    })) as Summary;
+    expect(none.opportunities).toHaveLength(1);
+    expect(none.nothingFlagged).toBe(true);
+  });
+
+  it('passes an adviser through, and ignores a screen that does not exist', async () => {
+    const answer = (await opportunitiesTool().run({
+      opportunity: 'made-up',
+      adviser: ' Thandi Nkosi ',
+      clientId: null,
+    })) as Summary;
+    expect(book.getBookOpportunities).toHaveBeenCalledWith({ adviser: 'Thandi Nkosi' });
+    expect(answer.opportunities).toHaveLength(1);
+  });
+
+  it('says what to raise with one client, and is plain when there is nothing or nobody', async () => {
+    const tool = opportunitiesTool();
+    expect(await tool.run({ opportunity: null, adviser: null, clientId: 'c1' })).toMatchObject({
+      name: 'Lerato Mokoena',
+      raise: [{ id: 'no-life-cover' }],
+      note: expect.stringContaining('reasons to ask'),
+    });
+    expect(await tool.run({ opportunity: null, adviser: null, clientId: 'c3' })).toMatchObject({
+      raise: [],
+      note: expect.stringContaining('None of the screens'),
+    });
+    expect(await tool.run({ opportunity: null, adviser: null, clientId: 'nobody' })).toMatchObject({
+      error: expect.stringContaining('not on the book'),
+    });
+    expect(book.getBookOpportunities).not.toHaveBeenCalled();
+  });
+
+  it('tells the model which screens exist', () => {
+    expect(opportunitiesTool().description).toContain('approaching-retirement');
+    expect(opportunitiesTool().description).toContain('not needs analyses');
   });
 });
 

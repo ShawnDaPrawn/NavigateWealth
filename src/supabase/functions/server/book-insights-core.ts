@@ -140,6 +140,11 @@ export function policyAmountsByKey(
 const RISK = new Set(['risk_planning']);
 const RETIREMENT = new Set(['retirement_planning', 'retirement_pre', 'retirement_post']);
 const INVESTMENT = new Set(['investments', 'investments_voluntary', 'investments_guaranteed']);
+const EMPLOYEE_BENEFITS = new Set([
+  'employee_benefits',
+  'employee_benefits_risk',
+  'employee_benefits_retirement',
+]);
 
 /** The first of `keys` that holds a positive amount. */
 function firstOf(amounts: Record<string, number>, keys: readonly string[]): number {
@@ -160,6 +165,10 @@ function emptyMeasures(): Record<BookMeasure, number> {
  * practice looks after: a retirement fund value (or living-annuity capital)
  * plus an investment's current value. Cover amounts are not assets and are
  * reported on their own.
+ *
+ * Employee benefits count: group life, disability and income protection go to
+ * the cover measures, and an employer fund's value to retirement assets (and
+ * so to assets under management).
  */
 export function measuresFromPolicies(
   policies: readonly KvPolicy[],
@@ -191,6 +200,19 @@ export function measuresFromPolicies(
         'invest_guaranteed_capital',
       ]);
       measures.monthlyContributions += amounts.invest_monthly_contribution ?? 0;
+    } else if (EMPLOYEE_BENEFITS.has(policy.categoryId)) {
+      // Cover and a fund held through an employer are still the client's cover
+      // and the client's retirement money. Leaving them out would report a
+      // person with group life cover as having none.
+      measures.lifeCover += amounts.eb_group_life_cover ?? 0;
+      measures.disabilityCover += amounts.eb_group_disability ?? 0;
+      measures.incomeProtection += amounts.eb_group_ip_monthly ?? 0;
+      measures.retirementAssets += amounts.eb_pension_fund_value ?? 0;
+      measures.monthlyPremiums +=
+        (amounts.eb_monthly_premium ?? 0) + (amounts.eb_risk_monthly_premium ?? 0);
+      measures.monthlyContributions +=
+        (amounts.eb_retirement_contribution_employee ?? 0) +
+        (amounts.eb_retirement_contribution_employer ?? 0);
     } else if (policy.categoryId === 'medical_aid') {
       measures.monthlyPremiums += amounts.medical_aid_monthly_premium ?? 0;
     }
@@ -355,6 +377,10 @@ export interface BookPerson {
 /** One person reduced to what the book figures need. Carries no name. */
 export interface BookFact {
   clientId: string;
+  /** Whole years, or null when no usable date of birth is recorded. */
+  age: number | null;
+  /** Gross monthly income in rand; 0 when none is recorded. */
+  monthlyIncome: number;
   dimensions: Record<BookDimension, string>;
   measures: Record<BookMeasure, number>;
   policyCount: number;
@@ -390,16 +416,20 @@ export function buildBookFact(
   const profile: Profile = person.profile ?? {};
   const adviserId = field(profile, 'adviserId');
   const live = policies.filter((policy) => policy && !policy.archived);
+  const age = ageFromDateOfBirth(field(profile, 'dateOfBirth'), options.now);
+  const income = monthlyIncome(profile);
 
   return {
     clientId: person.id,
+    age,
+    monthlyIncome: income,
     dimensions: {
-      ageBand: ageBand(ageFromDateOfBirth(field(profile, 'dateOfBirth'), options.now)),
+      ageBand: ageBand(age),
       gender: normaliseGender(field(profile, 'gender')),
       maritalStatus: normaliseMaritalStatus(field(profile, 'maritalStatus')),
       province: normaliseProvince(text(profile.residentialProvince)),
       employmentStatus: normaliseEmployment(text(profile.employmentStatus)),
-      incomeBand: incomeBand(monthlyIncome(profile)),
+      incomeBand: incomeBand(income),
       relationship: relationshipOf(person),
       adviser: adviserId ? (options.adviserNames?.get(adviserId) ?? 'Unassigned') : 'Unassigned',
     },

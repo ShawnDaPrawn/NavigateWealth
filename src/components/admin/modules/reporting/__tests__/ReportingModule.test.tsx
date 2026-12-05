@@ -23,6 +23,10 @@ vi.mock('../components/BookInsights', () => ({
   BookInsights: () => <div data-testid="book-insights">Book figures</div>,
 }));
 
+vi.mock('../components/BookOpportunities', () => ({
+  BookOpportunities: () => <div data-testid="book-opportunities">Reasons to call</div>,
+}));
+
 import { MemoryRouter } from 'react-router';
 import { ReportingModule } from '../ReportingModule';
 
@@ -135,5 +139,15 @@ describe('ReportingModule', () => {
     expect(screen.getByRole('tab', { name: 'Book insights' }).getAttribute('aria-selected')).toBe(
       'true',
     );
+  });
+
+  it('opens Opportunities from a link, on its own tab', () => {
+    renderModule('/admin?module=reporting&view=opportunities');
+    expect(screen.getByTestId('book-opportunities')).toBeDefined();
+    expect(screen.queryByTestId('book-insights')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Opportunities' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: /New report/ })).toBeNull();
   });
 });

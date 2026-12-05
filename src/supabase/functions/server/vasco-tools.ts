@@ -24,7 +24,13 @@ import {
   loadClientRecord,
   type ClientRecordSection,
 } from './vasco-client-record.ts';
-import { loadBookDirectory, queryBook } from './book-insights-service.ts';
+import {
+  getBookOpportunities,
+  getClientOpportunities,
+  loadBookDirectory,
+  queryBook,
+} from './book-insights-service.ts';
+import { OPPORTUNITY_IDS, OPPORTUNITY_RULES } from './book-opportunities-core.ts';
 import {
   BOOK_DIMENSIONS,
   BOOK_DIMENSION_LABELS,
@@ -269,6 +275,77 @@ export function bookStatsTool(): VascoTool {
         ? (args.groupBy as BookDimension)
         : null;
       return queryBook({ scope, groupBy, filters: readFilters(args) });
+    },
+  };
+}
+
+/** How many people a list carries: a summary of every screen, or one in depth. */
+const OPPORTUNITY_SUMMARY_PEOPLE = 5;
+const OPPORTUNITY_DETAIL_PEOPLE = 40;
+
+/**
+ * Where the next piece of work is: the clients whose record gives an adviser
+ * a reason to call. The screens are the same ones Reporting › Opportunities
+ * shows.
+ */
+export function opportunitiesTool(): VascoTool {
+  const screens = OPPORTUNITY_RULES.map((rule) => `${rule.id} (${rule.title})`).join('; ');
+  return {
+    name: 'find_opportunities',
+    description: `The conversations worth having across the book: clients, by name, whose record gives an adviser a reason to call, and applicants still waiting. Use it for "who should I call", "where is the growth", "who is under-insured", "who is close to retirement", and before a client review. Screens: ${screens}. With no arguments it returns every screen with its head count, any rand size and the first few people. Pass opportunity for the full list behind one screen, adviser to keep one adviser's people, or clientId for what to raise with one client. These are screens over captured data, not needs analyses.`,
+    parameters: objectSchema({
+      opportunity: nullableEnum(
+        OPPORTUNITY_IDS,
+        'One screen to list in full, or null for a summary of all of them.',
+      ),
+      adviser: {
+        type: ['string', 'null'],
+        description:
+          'Keep only this adviser\'s people: the adviser\'s full name as the book lists it. For "my clients", pass the name of the person asking. If that flags nobody, no clients are assigned to them: say so and offer the whole book. Null for everyone.',
+      },
+      clientId: {
+        type: ['string', 'null'],
+        description:
+          'A clientId from find_clients, to get what this one client’s record gives an adviser to raise. Null otherwise.',
+      },
+    }),
+    status: 'Looking for conversations worth having',
+    label: 'Opportunities (who is worth a call, and why)',
+    run: async (args) => {
+      const clientId = stringArg(args, 'clientId');
+      if (clientId) {
+        const client = await getClientOpportunities(clientId);
+        return client
+          ? {
+              ...client,
+              note:
+                client.raise.length === 0
+                  ? 'None of the screens flag this client. Read their record for anything a screen would miss.'
+                  : 'Screens over captured data: reasons to ask, not conclusions.',
+            }
+          : { error: 'That client is not on the book. Find them by name first.' };
+      }
+
+      const wanted = (OPPORTUNITY_IDS as readonly string[]).includes(String(args.opportunity))
+        ? String(args.opportunity)
+        : null;
+      const answer = await getBookOpportunities({ adviser: stringArg(args, 'adviser') || null });
+      const shown = wanted
+        ? answer.opportunities.filter((opportunity) => opportunity.id === wanted)
+        : answer.opportunities.filter((opportunity) => opportunity.people > 0);
+      const perList = wanted ? OPPORTUNITY_DETAIL_PEOPLE : OPPORTUNITY_SUMMARY_PEOPLE;
+
+      return {
+        adviser: answer.adviser,
+        opportunities: shown.map((opportunity) => ({
+          ...opportunity,
+          clients: opportunity.clients.slice(0, perList),
+          notListed: Math.max(opportunity.people - perList, 0),
+        })),
+        nothingFlagged: shown.every((opportunity) => opportunity.people === 0),
+        whereToSeeThemAll: 'Reporting › Opportunities',
+        note: answer.note,
+      };
     },
   };
 }

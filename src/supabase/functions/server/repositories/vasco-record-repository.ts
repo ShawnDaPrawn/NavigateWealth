@@ -53,6 +53,9 @@ const needsAnalysisRepos = Object.fromEntries(
 const communicationLog = createKvRepository<Row>('communication_log:');
 const clientDocuments = createKvRepository<Row>('doc:');
 const clientDocumentsLegacy = createKvRepository<Row>('document:');
+// The tax and estate planning modules keep their uploads in their own namespaces.
+const taxPlanningDocuments = createKvRepository<Row>('tax_doc:');
+const estatePlanningDocuments = createKvRepository<Row>('estate_doc:');
 const esignByClient = createKvRepository<Row>('esign:client:');
 const clientFacets = createKvRepository<Row>('client:');
 
@@ -71,13 +74,14 @@ export function listCommunications(clientId: string): Promise<Row[]> {
   return rowsFor(communicationLog, `${clientId}:`, 'Vasco reads communication history');
 }
 
-/** Documents on one client's file. */
+/** Documents on one client's file, including tax and estate planning uploads. */
 export async function listDocuments(clientId: string): Promise<Row[]> {
-  const [current, legacy] = await Promise.all([
-    rowsFor(clientDocuments, `${clientId}:`, 'Vasco reads document history'),
-    rowsFor(clientDocumentsLegacy, `${clientId}:`, 'Vasco reads document history'),
-  ]);
-  return [...current, ...legacy];
+  const groups = await Promise.all(
+    [clientDocuments, clientDocumentsLegacy, taxPlanningDocuments, estatePlanningDocuments].map(
+      (repo) => rowsFor(repo, `${clientId}:`, 'Vasco reads document history'),
+    ),
+  );
+  return groups.flat();
 }
 
 /** Documents sent to one client for signature. */

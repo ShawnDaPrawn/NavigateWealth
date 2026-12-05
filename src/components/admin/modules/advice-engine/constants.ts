@@ -43,6 +43,7 @@ export const ROA_CONVERSATION_ENDPOINTS = {
  */
 export const VASCO_TEAM_STARTERS = [
   'What needs my attention today?',
+  'Who should I call this week, and why?',
   'Give me the book at a glance',
   'Life and disability cover by age band for our clients',
   'Which tasks are overdue?',
@@ -52,7 +53,7 @@ export const VASCO_TEAM_STARTERS = [
 
 export const VASCO_CLIENT_STARTERS = [
   'Summarise everything this client has with us',
-  'Where are the gaps in their cover?',
+  'What should I raise with this client?',
   'Prepare me for their next review',
   'Draft a follow-up email to this client',
 ] as const;

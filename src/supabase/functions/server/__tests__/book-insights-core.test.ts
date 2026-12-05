@@ -54,6 +54,27 @@ const FIELDS = new Map<string, readonly SchemaField[]>([
   ],
   ['investments_guaranteed', [field('g_1', 'invest_guaranteed_capital')]],
   ['medical_aid', [field('m_1', 'medical_aid_monthly_premium')]],
+  [
+    'employee_benefits',
+    [field('eb_4', 'eb_group_life_cover'), field('eb_5', 'eb_monthly_premium')],
+  ],
+  [
+    'employee_benefits_risk',
+    [
+      field('ebr_1', 'eb_group_life_cover'),
+      field('ebr_2', 'eb_group_disability'),
+      field('ebr_3', 'eb_group_ip_monthly'),
+      field('ebr_4', 'eb_risk_monthly_premium'),
+    ],
+  ],
+  [
+    'employee_benefits_retirement',
+    [
+      field('ebt_1', 'eb_pension_fund_value'),
+      field('ebt_2', 'eb_retirement_contribution_employee'),
+      field('ebt_3', 'eb_retirement_contribution_employer'),
+    ],
+  ],
 ]);
 
 const policy = (categoryId: string, data: Record<string, unknown>, archived = false) =>
@@ -143,6 +164,34 @@ describe('one person’s measures', () => {
       monthlyContributions: 4_000,
       // Assets under management are retirement plus investment values. Cover is not an asset.
       assetsUnderManagement: 2_350_000,
+    });
+  });
+
+  it('counts cover and funds held through an employer', () => {
+    const measures = measuresFromPolicies(
+      [
+        policy('employee_benefits', { eb_4: 500_000, eb_5: 300 }),
+        policy('employee_benefits_risk', {
+          ebr_1: 2_000_000,
+          ebr_2: 1_500_000,
+          ebr_3: 25_000,
+          ebr_4: 900,
+        }),
+        policy('employee_benefits_retirement', { ebt_1: 750_000, ebt_2: 2_000, ebt_3: 2_500 }),
+      ],
+      FIELDS,
+    );
+
+    expect(measures).toMatchObject({
+      // A person with group life cover is not a person without life cover.
+      lifeCover: 2_500_000,
+      disabilityCover: 1_500_000,
+      incomeProtection: 25_000,
+      monthlyPremiums: 1_200,
+      // An employer fund is the client's retirement money.
+      retirementAssets: 750_000,
+      monthlyContributions: 4_500,
+      assetsUnderManagement: 750_000,
     });
   });
 
