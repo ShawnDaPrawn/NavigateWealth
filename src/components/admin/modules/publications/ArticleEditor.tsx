@@ -155,7 +155,7 @@ export function ArticleEditor({
   const [scheduledDate, setScheduledDate] = useState('');
 
   // Notification toggle for publish
-  const [notifySubscribers, setNotifySubscribers] = useState(true);
+  const [notifySubscribers, setNotifySubscribers] = useState(false);
 
   // Notification toggle for scheduled publish
   const [notifyOnScheduledPublish, setNotifyOnScheduledPublish] = useState(true);
@@ -306,6 +306,8 @@ export function ArticleEditor({
     }
     setPublishJob(null);
     setPublishCampaign(null);
+    // Emailing subscribers is opt-in: the box starts unticked every time.
+    setNotifySubscribers(false);
     setShowPublishDialog(true);
   };
 
@@ -320,20 +322,6 @@ export function ArticleEditor({
   );
   const publishInFlight = publishCampaignInFlight || publishJobInFlight;
   const publishDialogBusy = isProcessing || isPublishingNow || publishInFlight;
-
-  // Escape key handler for the custom publish dialog
-  useEffect(() => {
-    if (!showPublishDialog || publishDialogBusy) return;
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowPublishDialog(false);
-    };
-    document.addEventListener('keydown', handleEscape);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
-    };
-  }, [showPublishDialog, publishDialogBusy]);
 
   useEffect(() => {
     if (!publishCampaign?.id || !showPublishDialog) return;
