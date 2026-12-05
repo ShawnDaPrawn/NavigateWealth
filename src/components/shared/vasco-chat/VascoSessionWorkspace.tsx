@@ -18,6 +18,8 @@ export interface VascoSessionWorkspaceProps {
   input: string;
   isLoading: boolean;
   streamingContent: string;
+  /** What Vasco is looking up right now, from the stream's status events. */
+  streamingStatus?: string;
   error?: string | null;
   apiKeyWarning?: React.ReactNode;
   footer?: React.ReactNode;
@@ -55,6 +57,7 @@ export function VascoSessionWorkspace({
   input,
   isLoading,
   streamingContent,
+  streamingStatus,
   error,
   apiKeyWarning,
   footer,
@@ -238,8 +241,10 @@ export function VascoSessionWorkspace({
                 />
               ))}
 
-              {isLoading && streamingContent && <VascoStreamingBubble content={streamingContent} />}
-              {isLoading && !streamingContent && <VascoTypingIndicator />}
+              {isLoading && streamingContent && (
+                <VascoStreamingBubble content={streamingContent} status={streamingStatus} />
+              )}
+              {isLoading && !streamingContent && <VascoTypingIndicator label={streamingStatus} />}
             </div>
           </div>
 

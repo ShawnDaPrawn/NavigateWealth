@@ -273,7 +273,7 @@ function LegacyAskVascoPage() {
   childModalOpenRef.current = childModalOpen;
   const vascoExtraBody = useMemo(() => ({ visitorId }), [visitorId]);
 
-  const { streamingContent, isStreaming, sendStream } = useVascoStream({
+  const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/vasco/chat/stream',
     extraBody: vascoExtraBody,
   });
@@ -734,6 +734,7 @@ function LegacyAskVascoPage() {
                   error={error}
                   isLoading={isStreaming}
                   streamingContent={streamingContent}
+                  streamingStatus={streamingStatus}
                   onInputChange={setInput}
                   onSendMessage={() => void sendMessage()}
                   onClear={() => setShowClearConfirm(true)}

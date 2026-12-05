@@ -32,6 +32,9 @@ import { removeKnowledgeEntryFromIndex, syncKnowledgeEntry } from './vasco-rag-s
 import { fetchErrorMessage, fetchForEntry, refreshLinkEntry } from './kb-link-service.ts';
 import { validateLinkUrl } from './kb-link-fetcher.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { resolvePreferredModel } from './ai-model-config.ts';
+import { SURFACE_MODEL, describeSurfaces } from './vasco-surfaces.ts';
+import { libraryOfScope } from '../../../shared/vasco-libraries.ts';
 
 const app = new Hono();
 const log = createModuleLogger('ai-management-routes');
@@ -165,6 +168,45 @@ app.get(
     }
 
     return c.json({ agent });
+  }),
+);
+
+// ============================================================================
+// SURFACES — the three places Vasco appears
+// ============================================================================
+
+/**
+ * GET /surfaces — what each Vasco surface is, what it can read, the model it
+ * is actually answering with, and how much material each library holds.
+ *
+ * The model is resolved the same way a conversation resolves it, so what this
+ * shows is what a person would get, not a label typed into a config.
+ */
+app.get(
+  '/surfaces',
+  asyncHandler(async (c) => {
+    const descriptions = describeSurfaces();
+    const [models, entries] = await Promise.all([
+      Promise.all(
+        descriptions.map((surface) =>
+          resolvePreferredModel(SURFACE_MODEL[surface.id].preferences, surface.modelSetting).catch(
+            () => null,
+          ),
+        ),
+      ),
+      kbService.getAllEntries().catch(() => []),
+    ]);
+
+    const libraries = { general: 0, advanced: 0, team: 0 };
+    for (const entry of entries) {
+      if (entry.status === 'active') libraries[libraryOfScope(entry.agentScope)] += 1;
+    }
+
+    return c.json({
+      configured: !!Deno.env.get('OPENAI_API_KEY'),
+      surfaces: descriptions.map((surface, index) => ({ ...surface, model: models[index] })),
+      libraries,
+    });
   }),
 );
 

@@ -32,20 +32,16 @@ interface AskVascoPortalTabProps {
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'assistant',
-  content: `Hello! I'm **Vasco**, your AI Financial Navigator.
+  content: `This is the client's own **Vasco**, opened from their profile.
 
-I have access to your profile, policy information, portfolio overview, FNA information, communication history, and document history so I can help you understand your finances with richer context.
+It reads this client's record as a question needs it: policies and cover, investments and retirement savings, needs analyses, risk profile, documents and messages. Ask what the client could ask, or ask about the client.
 
-**I can help with:**
-- Understanding your current policies and cover
-- Explaining what is reflected in your profile and portfolio overview
-- Drawing on available FNA insights and recent document history
-- Retirement planning and savings strategies
-- Tax-efficient investment approaches
-- Estate planning concepts
-- General financial education
+**For example:**
+- Summarise everything this client has with us
+- Where are the gaps between their needs analysis and the cover in place?
+- What should we raise at their next review?
 
-Ask me anything to get started!`,
+Conversations here are the same ones the client sees in their portal.`,
   timestamp: new Date(),
 };
 
@@ -95,6 +91,7 @@ function InlineChatCard({
   error,
   isStreaming,
   streamingContent,
+  streamingStatus,
   apiKeyWarning,
   onInputChange,
   onSendMessage,
@@ -111,6 +108,7 @@ function InlineChatCard({
   error: string | null;
   isStreaming: boolean;
   streamingContent: string;
+  streamingStatus: string;
   apiKeyWarning: React.ReactNode;
   onInputChange: (value: string) => void;
   onSendMessage: () => void;
@@ -220,8 +218,10 @@ function InlineChatCard({
               isWelcome={index === 0 && isWelcomeMessage(message)}
             />
           ))}
-          {isStreaming && streamingContent && <VascoStreamingBubble content={streamingContent} />}
-          {isStreaming && !streamingContent && <VascoTypingIndicator />}
+          {isStreaming && streamingContent && (
+            <VascoStreamingBubble content={streamingContent} status={streamingStatus} />
+          )}
+          {isStreaming && !streamingContent && <VascoTypingIndicator label={streamingStatus} />}
         </div>
       </div>
 
@@ -231,7 +231,7 @@ function InlineChatCard({
         onSubmit={onSendMessage}
         isLoading={isStreaming}
         error={error}
-        placeholder="Reply as Vasco in this client's thread..."
+        placeholder="Ask Vasco about this client..."
         footer={
           <p className="text-center text-[10px] text-gray-400">
             Same conversation as the client portal. Clearing or deleting here changes the client
@@ -290,7 +290,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
     setShowDeleteConfirm(false);
   }, [selectedClient.id]);
 
-  const { streamingContent, isStreaming, sendStream } = useVascoStream({
+  const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/ai-advisor/admin/chat/stream',
     authToken: authToken || undefined,
     extraBody: { clientUserId: selectedClient.id },
@@ -545,8 +545,8 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
         <CardHeader className="pb-2">
           <CardTitle className="text-lg">Ask Vasco</CardTitle>
           <p className="text-sm text-muted-foreground">
-            The client&apos;s own Vasco conversations from their portal. You can read them and reply
-            as Vasco.
+            The client&apos;s own Vasco, with their conversations from the portal. Ask anything the
+            client could, or ask about them.
           </p>
         </CardHeader>
         <CardContent className="grid gap-4 lg:grid-cols-[240px_1fr]">
@@ -610,6 +610,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             error={error}
             isStreaming={isStreaming}
             streamingContent={streamingContent}
+            streamingStatus={streamingStatus}
             apiKeyWarning={apiKeyWarningBanner}
             onInputChange={setInput}
             onSendMessage={() => void handleSendMessage()}
@@ -628,7 +629,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
           hideCloseButton
         >
           <VascoSessionWorkspace
-            title="AI Advisor"
+            title="Ask Vasco"
             subtitle={`Manage ${clientLabel}'s Ask Vasco chats, start new threads, or clean up the current conversation.`}
             sessions={sessions}
             activeSessionId={activeSessionId}
@@ -636,6 +637,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             input={input}
             isLoading={isStreaming}
             streamingContent={streamingContent}
+            streamingStatus={streamingStatus}
             error={error}
             apiKeyWarning={apiKeyWarningBanner}
             contextBanner={

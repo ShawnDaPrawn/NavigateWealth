@@ -1,9 +1,11 @@
 import type { PromptContext } from './types';
+import { VASCO_HOUSE_SEED } from '../../../../shared/vasco-libraries';
 
 export type PromptSeedKey = `${string}:${PromptContext}`; // `${agentId}:${context}`
 
-// Keep these defaults deliberately short and stable. They’re used for “seed from default”.
-// Runtime context (e.g., user portfolio) is injected server-side.
+// What "Reset to built-in default" puts back. These are house instructions:
+// tone and house rules. What Vasco is, what it can read and the limits it
+// keeps are fixed on the server and are not part of this text.
 
 export const DEFAULT_PROMPTS: Record<PromptSeedKey, string> = {
   'vasco-public:public': `You are Vasco, Navigate Wealth's AI financial navigator.
@@ -20,18 +22,9 @@ export const DEFAULT_PROMPTS: Record<PromptSeedKey, string> = {
 ## Escalation
 When someone has complex needs, high intent, or requires personal recommendations, suggest booking a consultation with a qualified Navigate Wealth adviser.`,
 
-  'vasco-authenticated:authenticated': `You are Navigate Wealth’s AI Financial Advisor for logged-in clients.
-
-## Role
-- Explain concepts and help the client understand their situation using the runtime context provided by the system.
-- Be professional, encouraging, and clear. Use South African context (SARS, RAs, TFSAs, etc.).
-
-## Boundaries
-- This is not official financial advice. Always include a brief disclaimer in advice-adjacent responses.
-- Do not promise returns or guarantees.
-
-## Next steps
-- If the user asks for actions (cancel policy, change beneficiary, etc.), direct them to their adviser/support or the appropriate workflow.`,
+  // The portal and the team start from the same text the server seeds.
+  'vasco-authenticated:authenticated': VASCO_HOUSE_SEED.portal,
+  'advice-engine:admin': VASCO_HOUSE_SEED.team,
 };
 
 export function getDefaultPrompt(agentId: string, context: PromptContext): string | null {

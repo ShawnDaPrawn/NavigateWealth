@@ -11,13 +11,15 @@ import { ChatHistory, ChatInput, ClientSelector, ApiKeyWarning } from './';
 
 // Utils
 import { copyToClipboard } from '../utils';
+import { VASCO_CLIENT_STARTERS, VASCO_TEAM_STARTERS } from '../constants';
 import { DsButton, ErrorState } from '../../../layout/page';
 
 /**
- * Ask Vasco Interface Component
+ * Ask Vasco for the team: the practice co-pilot.
  *
- * Main interface for AI-powered advisory assistance.
- * Uses modular hooks and components for clean architecture.
+ * One conversation that can read the book, the asker's day and any client.
+ * Pinning a client is optional: Vasco finds a client named in a question on
+ * its own, and pinning one simply makes every question about them.
  *
  * @example
  * <AskAIInterface />
@@ -35,6 +37,8 @@ export function AskAIInterface() {
   const {
     messages,
     isLoading,
+    streamingContent,
+    streamingStatus,
     error: chatError,
     sendMessage,
     clearChat,
@@ -44,7 +48,7 @@ export function AskAIInterface() {
     retryLoad,
   } = useAIChat({
     autoLoadHistory: true,
-    maxHistoryLength: 10,
+    maxHistoryLength: 20,
   });
 
   // Client search hook
@@ -58,13 +62,16 @@ export function AskAIInterface() {
   /**
    * Handle message submission
    */
-  const handleSubmit = async () => {
-    if (!input.trim() || isLoading) return;
+  const handleSubmit = async (preset?: string) => {
+    const question = preset ?? input;
+    if (!question.trim() || isLoading) return;
 
     try {
-      await sendMessage(input, selectedClient?.user_id);
-      setInput(''); // Clear input on success
+      // Clear the box as the question goes, so the answer streams under an empty input.
+      if (!preset) setInput('');
+      await sendMessage(question, selectedClient?.user_id);
     } catch (error) {
+      if (!preset) setInput(question);
       console.error('Failed to send message:', error);
       toast.error('Failed to send message');
     }
@@ -96,6 +103,10 @@ export function AskAIInterface() {
     }
   };
 
+  // Starters show until the conversation has begun (the greeting is message one).
+  const starters = selectedClient ? VASCO_CLIENT_STARTERS : VASCO_TEAM_STARTERS;
+  const showStarters = isConfigured && !isLoading && messages.length <= 1;
+
   // ============================================================================
   // Render
   // ============================================================================
@@ -126,10 +137,12 @@ export function AskAIInterface() {
               isSearching={isSearching}
               selectedClient={selectedClient}
               onSelectClient={selectClient}
-              placeholder="Client context: none"
+              placeholder="Pin a client (optional)"
             />
             <span className="ds-meta hidden lg:inline">
-              Pick a client so Vasco answers with their profile, policies and FNAs
+              {selectedClient
+                ? 'Every question is about this client until you clear them'
+                : 'Ask about the book, your day or any client by name'}
             </span>
           </div>
           <DsButton
@@ -153,22 +166,45 @@ export function AskAIInterface() {
             <ChatHistory
               messages={messages}
               isLoading={isLoading}
+              streamingContent={streamingContent}
+              streamingStatus={streamingStatus}
               error={chatError}
               onCopy={handleCopy}
               autoScroll={true}
             />
           </div>
 
+          {showStarters && (
+            <div
+              className="flex flex-none flex-wrap gap-2 px-4 pb-3"
+              role="group"
+              aria-label="Suggested questions"
+            >
+              {starters.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  onClick={() => void handleSubmit(starter)}
+                  className="rounded-full border border-nw-line bg-white px-3 py-1.5 text-xs text-nw-ink transition-colors hover:border-nw-violet hover:text-nw-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Input Area */}
           <div className="flex-none border-t border-nw-line bg-white px-3.5 py-3">
             <ChatInput
               value={input}
               onChange={setInput}
-              onSubmit={handleSubmit}
+              onSubmit={() => void handleSubmit()}
               isLoading={isLoading}
               disabled={!isConfigured}
               placeholder={
-                isConfigured ? 'Type your message...' : 'API key required to send messages'
+                isConfigured
+                  ? 'Ask about the book, your day or a client...'
+                  : 'API key required to send messages'
               }
               maxLength={4000}
             />

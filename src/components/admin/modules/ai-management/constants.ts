@@ -38,6 +38,8 @@ export const ENDPOINTS = {
   KB_DETAIL: (id: string) => `/ai-management/kb/${id}`,
   KB_REFRESH: (id: string) => `/ai-management/kb/${id}/refresh`,
   KB_STATS: '/ai-management/kb/stats',
+  // The three places Vasco works: what each reads, its model, its libraries
+  SURFACES: '/ai-management/surfaces',
   // Prompt Studio (Phase 3)
   PROMPT_BUNDLE: (agentId: string, context: string) =>
     `/ai-management/prompts/${agentId}/${context}`,
@@ -283,29 +285,28 @@ export const ANALYTICS_STALE_TIME = 5 * 60 * 1000; // 5 minutes
 // ============================================================================
 
 /**
- * Five tabs, one job each. The previous seven overlapped (Dashboard and Agents
- * rendered the same screen; Analytics repeated the Dashboard's numbers) and
- * named things by mechanism ("RAG", "Handoffs") rather than by what an admin
- * is trying to do.
+ * Five tabs, one job each, named for what an admin is trying to do. Vasco is
+ * one assistant working in three places (website, client portal, team); the
+ * tabs are the three things that shape it there, and the two queues it fills.
  */
 export const TAB_CONFIG = [
   {
     id: 'overview' as const,
     label: 'Overview',
     icon: 'LayoutDashboard',
-    description: 'Switch Vasco on or off and see how it is being used',
+    description: 'Where Vasco works, what it can read there, and how it is being used',
   },
   {
     id: 'knowledge' as const,
     label: 'Knowledge',
     icon: 'BookOpen',
-    description: 'What Vasco can draw on when it answers',
+    description: 'Your own material: the General, Advanced and Team-only libraries',
   },
   {
     id: 'prompts' as const,
-    label: 'Prompts',
+    label: 'Instructions',
     icon: 'MessageSquareText',
-    description: 'The instructions that shape how each assistant answers',
+    description: 'The house tone and rules Vasco follows in each place',
   },
   {
     id: 'feedback' as const,
@@ -332,14 +333,13 @@ export const AGENT_CONTEXT_LABELS: Record<string, string> = {
 };
 
 // ============================================================================
-// PROMPT STUDIO — assistants whose prompt is actually read from Prompt Studio
+// HOUSE INSTRUCTIONS — one set for each place Vasco works
 // ============================================================================
 
 /**
- * Only the two Vasco assistants load their system prompt from the KV-backed
- * prompt store (`vasco-service.ts`, `ai-advisor-chat.ts`). The other
- * registered agents use prompts fixed in code, so offering to edit them here
- * would be a lie. Add an entry when an agent starts calling `getActivePrompt`.
+ * The three surfaces, each with house instructions an admin can edit. All
+ * three are read by the server on every message (`vasco-surfaces.ts`), layered
+ * under the fixed brief for that surface.
  */
 export const PROMPT_AGENTS: ReadonlyArray<{
   id: string;
@@ -350,14 +350,21 @@ export const PROMPT_AGENTS: ReadonlyArray<{
   {
     id: 'vasco-public',
     context: 'public',
-    label: 'Vasco on the public website',
-    description: 'Talks to anonymous visitors. General education and lead capture only.',
+    label: 'Vasco on the website',
+    description: 'Talks to anonymous visitors. General information and a route to an adviser.',
   },
   {
     id: 'vasco-authenticated',
     context: 'authenticated',
     label: 'Vasco in the client portal',
-    description: 'Talks to logged-in clients with their profile, policies and FNAs in context.',
+    description:
+      "Talks to one signed-in client about their own record, and to staff on that client's Vasco tab.",
+  },
+  {
+    id: 'advice-engine',
+    context: 'admin',
+    label: 'Vasco for the team',
+    description: 'The practice co-pilot in the admin panel: the book, the day and every client.',
   },
 ];
 
@@ -515,6 +522,11 @@ export const KB_DEFAULT_CATEGORIES = [
 // ============================================================================
 // ADDRESS BAR
 // ============================================================================
+
+/** Files the Knowledge tab's "Upload Markdown" accepts. */
+export const LIBRARY_UPLOAD_ACCEPT = '.md,.markdown,.txt,text/markdown,text/plain';
+/** Most files one upload takes, so a mis-drag cannot start hundreds of saves. */
+export const LIBRARY_UPLOAD_MAX_FILES = 25;
 
 /** The address parameter naming the knowledge entry being edited ('new' when creating). */
 export const KB_ENTRY_PARAM = 'entry';

@@ -2,15 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { KBEntry } from '../../types';
 
-vi.mock('../../hooks', () => ({
-  useAgents: () => ({
-    data: [
-      { id: 'vasco-public', name: 'Vasco (Public)' },
-      { id: 'vasco-authenticated', name: 'Vasco (Portal)' },
-    ],
-  }),
-}));
-
 import { KBEntryPage } from '../KBEntryPage';
 
 const existing: KBEntry = {
@@ -99,10 +90,15 @@ describe('KBEntryPage', () => {
     expect(onSubmit.mock.calls[0][0].priority).toBe(10);
   });
 
-  it('loads an existing entry, including importance and assistant scope, and opens More options', async () => {
+  it('loads an existing entry with its importance, tags and the library its scope puts it in', async () => {
     const onSubmit = vi.fn();
     render(
-      <KBEntryPage onClose={vi.fn()} entry={existing} onSubmit={onSubmit} isSubmitting={false} />,
+      <KBEntryPage
+        onClose={vi.fn()}
+        entry={{ ...existing, agentScope: ['vasco-authenticated', 'advice-engine'] }}
+        onSubmit={onSubmit}
+        isSubmitting={false}
+      />,
     );
 
     await waitFor(() =>
@@ -110,11 +106,9 @@ describe('KBEntryPage', () => {
     );
     expect(screen.getByRole('radio', { name: /^High/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /^Draft/ }).getAttribute('aria-checked')).toBe('true');
-
-    // Scoped entries reveal the assistants section automatically.
-    expect(
-      screen.getByRole('button', { name: 'Vasco (Portal)' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(screen.getByRole('radio', { name: /^Advanced/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     expect((screen.getByLabelText('Tags') as HTMLInputElement).value).toBe('hours');
 
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
@@ -123,21 +117,49 @@ describe('KBEntryPage', () => {
       title: 'Office hours',
       status: 'draft',
       priority: 8,
-      agentScope: ['vasco-authenticated'],
+      agentScope: ['vasco-authenticated', 'advice-engine'],
       tags: ['hours'],
     });
   });
 
-  it('deselecting the last assistant falls back to all assistants', async () => {
-    render(
-      <KBEntryPage onClose={vi.fn()} entry={existing} onSubmit={vi.fn()} isSubmitting={false} />,
+  it('a new entry starts in General, and choosing a library sets who may be told it', async () => {
+    const onSubmit = vi.fn();
+    render(<KBEntryPage onClose={vi.fn()} entry={null} onSubmit={onSubmit} isSubmitting={false} />);
+    expect(screen.getByRole('radio', { name: /^General/ }).getAttribute('aria-checked')).toBe(
+      'true',
     );
-    await waitFor(() => screen.getByRole('button', { name: 'Vasco (Portal)' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vasco (Portal)' }));
-    expect(
-      screen.getByRole('button', { name: 'All assistants' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /^Team only/ }));
+    expect(screen.getByRole('radio', { name: /^Team only/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Onboarding steps' } });
+    fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'Step one, FICA.' } });
+    fireEvent.click(screen.getByRole('button', { name: /save and make live/i }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ agentScope: ['advice-engine'] });
+  });
+
+  it('keeps an older custom scope until a library is chosen, and says so', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <KBEntryPage onClose={vi.fn()} entry={existing} onSubmit={onSubmit} isSubmitting={false} />,
+    );
+    // Portal only: the widest reader is a client, so it reads as Advanced.
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /^Advanced/ }).getAttribute('aria-checked')).toBe(
+        'true',
+      ),
+    );
+    expect(screen.getByText(/limited to a custom set of assistants/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ agentScope: ['vasco-authenticated'] });
+
+    fireEvent.click(screen.getByRole('radio', { name: /^General/ }));
+    expect(screen.queryByText(/limited to a custom set of assistants/)).toBeNull();
   });
 
   it('shows a Q&A form with its own validation when the format is Q&A', async () => {

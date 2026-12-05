@@ -19,11 +19,12 @@ describe('Vasco public route guardrail wiring', () => {
   });
 
   it('passes a safety identifier into public OpenAI calls', () => {
-    const serviceSource = readFileSync(
-      resolve(process.cwd(), 'src/supabase/functions/server/vasco-service.ts'),
-      'utf8',
-    );
+    const read = (file: string) =>
+      readFileSync(resolve(process.cwd(), 'src/supabase/functions/server', file), 'utf8');
 
-    expect(serviceSource).toContain('safety_identifier: request.safetyIdentifier');
+    // The route's identifier reaches the surface, and the engine puts it on the request.
+    expect(read('vasco-service.ts')).toContain('safetyIdentifier: request.safetyIdentifier');
+    expect(read('vasco-surfaces.ts')).toContain('safetyIdentifier: input.safetyIdentifier');
+    expect(read('vasco-engine.ts')).toContain('body.safety_identifier = request.safetyIdentifier');
   });
 });

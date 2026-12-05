@@ -29,9 +29,7 @@ const { authUsers, chat, inserts } = vi.hoisted(() => {
     inserts: [] as Array<{ table: string; row: Record<string, unknown> }>,
     chat: {
       buildAdvisorSseResponse: vi.fn(async () => new Response('data: hi\n\n', { status: 200 })),
-      callOpenAI: vi.fn(async () => 'A considered answer.'),
-      getUserContext: vi.fn(async () => 'context'),
-      buildRuntimeContextPrompt: vi.fn(() => 'runtime prompt'),
+      answerAdvisorMessage: vi.fn(async () => 'A considered answer.'),
     },
   };
 });
@@ -77,9 +75,7 @@ vi.mock('../prompt-service.ts', () => ({
   getActivePrompt: vi.fn(async () => 'Stored base prompt.'),
 }));
 vi.mock('../ai-advisor-chat.ts', () => ({
-  ADVISOR_AGENT_ID: 'vasco',
-  ADVISOR_CONTEXT: 'portal',
-  DEFAULT_PORTAL_PROMPT: 'You are Vasco.',
+  ADVISOR_AGENT_ID: 'vasco-authenticated',
   ...chat,
 }));
 
@@ -132,7 +128,7 @@ describe('POST /chat', () => {
 
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe('Message required');
-    expect(chat.callOpenAI).not.toHaveBeenCalled();
+    expect(chat.answerAdvisorMessage).not.toHaveBeenCalled();
   });
 
   it('answers, and records both turns against the authenticated user', async () => {
@@ -143,10 +139,8 @@ describe('POST /chat', () => {
     });
 
     expect(await json(res)).toEqual({ message: 'A considered answer.' });
-    expect(chat.callOpenAI).toHaveBeenCalledWith(
-      [{ role: 'user', content: 'Should I move my RA offshore?' }],
-      expect.stringContaining('Stored base prompt.'),
-    );
+    // Asked as the caller from the verified token, about the caller's own record.
+    expect(chat.answerAdvisorMessage).toHaveBeenCalledWith(CLIENT, 'Should I move my RA offshore?');
     // Both halves of the exchange are stored, keyed to the caller from the
     // verified token rather than anything in the body.
     expect(inserts).toHaveLength(2);
@@ -225,22 +219,36 @@ describe('POST /chat', () => {
     }
   });
 
-  it('builds the system prompt from the stored base plus the runtime context', async () => {
-    await call('/chat', {
+  it('refuses a message that is not text', async () => {
+    const res = await call('/chat', {
+      method: 'POST',
+      auth: asUser(CLIENT, 'client'),
+      body: JSON.stringify({ message: { $ne: null } }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(chat.answerAdvisorMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers a turn the model could not start with the engine's own status", async () => {
+    const { VascoEngineError } = await import('../vasco-engine.ts');
+    chat.answerAdvisorMessage.mockRejectedValueOnce(
+      new VascoEngineError('Vasco is very busy right now. Please try again in a minute.', 429),
+    );
+
+    const res = await call('/chat', {
       method: 'POST',
       auth: asUser(CLIENT, 'client'),
       body: JSON.stringify({ message: 'hello' }),
     });
 
-    // The latest question rides along so the knowledge index can be searched for it.
-    expect(chat.getUserContext).toHaveBeenCalledWith(CLIENT, 'hello');
-    const systemPrompt = chat.callOpenAI.mock.calls[0][1] as string;
-    expect(systemPrompt).toContain('Stored base prompt.');
-    expect(systemPrompt).toContain('runtime prompt');
+    expect(res.status).toBe(429);
+    expect((await json(res)).error).toContain('very busy');
+    expect(inserts).toHaveLength(0);
   });
 
   it('reports a model failure as a 500 and stores nothing', async () => {
-    chat.callOpenAI.mockRejectedValueOnce(new Error('model unavailable'));
+    chat.answerAdvisorMessage.mockRejectedValueOnce(new Error('model unavailable'));
 
     const res = await call('/chat', {
       method: 'POST',
@@ -463,6 +471,9 @@ describe('POST /admin/chat/stream', () => {
       // 4th arg: the request Origin, forwarded for allow-listed CORS on the
       // stream (cors-origin.ts). No Origin header is sent here.
       undefined,
+      // 5th arg: Vasco is told a staff member is asking, so it speaks about
+      // the client rather than to them.
+      { openedByStaff: true },
     );
   });
 
