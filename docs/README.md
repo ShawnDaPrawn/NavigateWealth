@@ -9,7 +9,7 @@ not linked from this page, it should either be linked or be deleted.
 | ----------------------------------------------------- | -------------------------------- |
 | What the system is and what state it is in            | [`STATUS.md`](STATUS.md)         |
 | What to build or fix next                             | [`ROADMAP.md`](ROADMAP.md)       |
-| How code must be structured                           | [`GUIDELINES.md`](GUIDELINES.md) |
+| The rules: code, design, data, compliance, AI         | [`GUIDELINES.md`](GUIDELINES.md) |
 | What has gone wrong before, and why                   | [`INCIDENTS.md`](INCIDENTS.md)   |
 | How a subsystem works                                 | [`architecture/`](architecture/) |
 | How to operate or fix something running in production | [`runbooks/`](runbooks/)         |

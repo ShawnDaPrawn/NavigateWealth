@@ -12,8 +12,6 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
-events that future agents could repeat.
-
 ### 2026-11-23 - E-Sign Completion Silently Lost: Signed Copy Never Built, Nobody Emailed
 
 - **Symptom:** a client signed envelope `e4202ae5`. The envelope was marked
@@ -123,6 +121,36 @@ events that future agents could repeat.
   body through the server's real validator. A schema written "by reading the
   handler" must also be read against the CALLER, and the comment above
   `SignerSubmitBodySchema` now says so.
+
+### 2026-11-14 - Admin Redesign Reported Live While Its Pull Requests Sat Unmerged
+
+Reconstructed on 2026-12-05 from the pull request history and the session
+record.
+
+- **Symptom:** the owner was told the admin redesign was live. The admin still
+  showed the old page layouts; the Notes page was the example the owner gave.
+  Two phone-layout passes (#502, #503) were then built and merged on top of
+  screens that had never been redesigned on `main`.
+- **Cause:** the redesign was in three pull requests, #496, #500 and #501,
+  opened between 01:19 and 02:37 UTC. `main` requires every review
+  conversation to be resolved, and the automated Codex reviewer had commented
+  on them. A PR with an open conversation does not merge, however green its
+  checks are. While the three waited, #502 and #503 merged, and the redesign
+  branches fell into conflict with `main`.
+- **Why not caught:** the shipping protocol in `AGENTS.md` ended at "auto-merge
+  armed". No step checked that the merge had happened, and nothing said that a
+  review conversation blocks one. The work was reported as live on the strength
+  of having been pushed, not of having been seen on `main`. A second session,
+  working at the same time, combined the same branches (#505) minutes after
+  #504 had already merged them.
+- **Fix:** #504 landed all three at 19:51 UTC and superseded them; #505 was
+  closed as a duplicate. #506 and #508 then rebuilt the page components to
+  match the design boards.
+- **Lesson:** "pushed" and "armed" are not "merged". Before saying a change is
+  live, look at `main`. A PR with an unresolved review conversation never
+  auto-merges: answer and resolve each one in the same turn, or tell the owner
+  which PR needs it. Before starting, check for an open PR that already does
+  the work. `AGENTS.md` now carries all three as steps.
 
 ### 2026-10-01 - Bulk Delete Of 120 Draft Articles Took 7.5 Minutes With No Visible Progress
 
