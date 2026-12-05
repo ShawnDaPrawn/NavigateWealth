@@ -4,11 +4,13 @@
  * Handles the full lifecycle of sending a message to a streaming endpoint:
  *   1. POST the messages array to the endpoint
  *   2. Read SSE chunks and accumulate the response
- *   3. Parse the `done` event for session ID and citations
- *   4. Handle errors gracefully
+ *   3. Surface `status` events — what Vasco is looking up before it answers
+ *   4. Parse the `done` event for session ID and citations
+ *   5. Turn an `error` event into a thrown VascoStreamError
  *
- * Works with both `/vasco/chat/stream` (public) and
- * `/ai-advisor/chat/stream` (authenticated).
+ * Works with every Vasco surface: `/vasco/chat/stream` (website),
+ * `/ai-advisor/chat/stream` (client portal) and `/ai-intelligence/chat/stream`
+ * (team).
  *
  * @module shared/vasco-chat/useVascoStream
  */
@@ -43,15 +45,27 @@ export class VascoStreamError extends Error {
   limitReached?: boolean;
 }
 
+export interface VascoStreamCallOverrides {
+  authToken?: string;
+  extraBody?: Record<string, unknown>;
+}
+
 export interface UseVascoStreamReturn {
   /** Current accumulated streaming content (empty when idle) */
   streamingContent: string;
+  /**
+   * What Vasco is doing right now, in the server's words ("Reading your
+   * policies"). Empty when idle and once the answer starts arriving.
+   */
+  streamingStatus: string;
   /** Whether a stream is currently in progress */
   isStreaming: boolean;
   /** Send a message and stream the response */
   sendStream: (
     chatHistory: Array<{ role: string; content: string }>,
     sessionId: string | null,
+    /** For this call only: a token fetched just now, or body fields that vary per message. */
+    overrides?: VascoStreamCallOverrides,
   ) => Promise<StreamResult>;
   /** Abort an in-progress stream */
   abort: () => void;
@@ -63,6 +77,7 @@ export function useVascoStream({
   extraBody,
 }: UseVascoStreamOptions): UseVascoStreamReturn {
   const [streamingContent, setStreamingContent] = useState('');
+  const [streamingStatus, setStreamingStatus] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -71,12 +86,14 @@ export function useVascoStream({
     abortRef.current = null;
     setIsStreaming(false);
     setStreamingContent('');
+    setStreamingStatus('');
   }, []);
 
   const sendStream = useCallback(
     async (
       chatHistory: Array<{ role: string; content: string }>,
       sessionId: string | null,
+      overrides?: VascoStreamCallOverrides,
     ): Promise<StreamResult> => {
       // Abort any in-progress stream
       abortRef.current?.abort();
@@ -85,8 +102,9 @@ export function useVascoStream({
 
       setIsStreaming(true);
       setStreamingContent('');
+      setStreamingStatus('');
 
-      const token = authToken || publicAnonKey;
+      const token = overrides?.authToken || authToken || publicAnonKey;
 
       const response = await fetch(`${BASE_URL}${endpoint}`, {
         method: 'POST',
@@ -98,6 +116,7 @@ export function useVascoStream({
           messages: chatHistory,
           sessionId,
           ...(extraBody ?? {}),
+          ...(overrides?.extraBody ?? {}),
         }),
         signal: controller.signal,
       });
@@ -156,28 +175,48 @@ export function useVascoStream({
             const trimmed = line.trim();
             if (!trimmed || !trimmed.startsWith('data: ')) continue;
 
+            let data: {
+              type?: string;
+              content?: string;
+              label?: string;
+              message?: string;
+              sessionId?: string | null;
+              citations?: VascoCitation[];
+              artifacts?: unknown;
+            };
             try {
-              const data = JSON.parse(trimmed.slice(6));
-
-              if (data.type === 'chunk' && data.content) {
-                accumulatedContent += data.content;
-                setStreamingContent(accumulatedContent);
-              } else if (data.type === 'done') {
-                receivedSessionId = data.sessionId || receivedSessionId;
-                receivedCitations = data.citations || [];
-                receivedArtifacts = Array.isArray(data.artifacts) ? data.artifacts : [];
-              } else if (data.type === 'error') {
-                throw new Error(data.message || 'Stream error');
-              }
-            } catch (parseErr) {
-              if (parseErr instanceof Error && parseErr.message === 'Stream error') throw parseErr;
+              data = JSON.parse(trimmed.slice(6));
+            } catch {
               // Skip malformed SSE lines
+              continue;
+            }
+
+            if (data.type === 'chunk' && data.content) {
+              accumulatedContent += data.content;
+              setStreamingContent(accumulatedContent);
+              setStreamingStatus('');
+            } else if (data.type === 'status' && typeof data.label === 'string') {
+              setStreamingStatus(data.label);
+            } else if (data.type === 'done') {
+              receivedSessionId = data.sessionId || receivedSessionId;
+              receivedCitations = data.citations || [];
+              receivedArtifacts = Array.isArray(data.artifacts)
+                ? (data.artifacts as VascoChatArtifact[])
+                : [];
+            } else if (data.type === 'error') {
+              // The server gave up part-way. Say so, instead of presenting
+              // whatever arrived before it as a finished answer.
+              throw new VascoStreamError(
+                data.message ||
+                  'I apologise, but I encountered a temporary issue. Please try again.',
+              );
             }
           }
         }
       } finally {
         setIsStreaming(false);
         setStreamingContent('');
+        setStreamingStatus('');
         abortRef.current = null;
       }
 
@@ -194,5 +233,5 @@ export function useVascoStream({
     [endpoint, authToken, extraBody],
   );
 
-  return { streamingContent, isStreaming, sendStream, abort };
+  return { streamingContent, streamingStatus, isStreaming, sendStream, abort };
 }

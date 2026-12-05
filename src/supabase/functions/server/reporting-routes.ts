@@ -10,7 +10,8 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
 import { ReportingService } from './reporting-service.ts';
 import { z } from 'npm:zod@4.6.5';
-import { validateBody, body } from './validate.ts';
+import { validateBody, validateQuery, body, query } from './validate.ts';
+import { getBookInsights } from './book-insights-service.ts';
 import {
   REPORT_CATEGORIES,
   REPORT_DATA_SOURCES,
@@ -42,6 +43,31 @@ app.get(
   asyncHandler(async (c) => {
     const stats = await service.getDashboardReport();
     return c.json(stats);
+  }),
+);
+
+// ============================================================================
+// BOOK INSIGHTS (Reporting › Book insights)
+// ============================================================================
+
+const BookInsightsQuerySchema = z.object({
+  scope: z.enum(['all', 'clients', 'applicants']).default('all'),
+});
+
+/**
+ * GET /reporting/book-insights?scope=all|clients|applicants
+ *
+ * The book in figures: assets under management, cover and premiums, in total
+ * and broken down by every demographic dimension, with the daily history.
+ * Vasco's book figures come from the same calculation.
+ */
+app.get(
+  '/book-insights',
+  requireAdmin,
+  validateQuery(BookInsightsQuerySchema),
+  asyncHandler(async (c) => {
+    const { scope } = query(c, BookInsightsQuerySchema);
+    return c.json(await getBookInsights(scope));
   }),
 );
 

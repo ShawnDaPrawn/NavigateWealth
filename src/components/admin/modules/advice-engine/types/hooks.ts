@@ -40,6 +40,12 @@ export interface UseAIChatReturn {
   /** Loading/sending state */
   isLoading: boolean;
 
+  /** The answer so far, while it is being written. Empty otherwise. */
+  streamingContent: string;
+
+  /** What Vasco is looking up right now ("Working out the book figures"). */
+  streamingStatus: string;
+
   /** Error message */
   error: string | null;
 

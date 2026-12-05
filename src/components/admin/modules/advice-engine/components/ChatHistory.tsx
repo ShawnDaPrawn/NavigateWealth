@@ -10,6 +10,7 @@
 import { useRef, useEffect } from 'react';
 import { Bot } from 'lucide-react';
 import { ChatMessage } from './ChatMessage';
+import { MessageRenderer } from '../../../../shared/MessageRenderer';
 import { WelcomeMessage } from './WelcomeMessage';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import type { ChatHistoryProps } from '../types';
@@ -29,6 +30,8 @@ import type { ChatHistoryProps } from '../types';
 export function ChatHistory({
   messages,
   isLoading = false,
+  streamingContent = '',
+  streamingStatus = '',
   error = null,
   onCopy,
   autoScroll = true,
@@ -46,7 +49,7 @@ export function ChatHistory({
         behavior: 'smooth',
       });
     }
-  }, [messages, autoScroll]);
+  }, [messages, autoScroll, streamingContent, streamingStatus]);
 
   return (
     <div
@@ -86,13 +89,32 @@ export function ChatHistory({
         />
       ))}
 
-      {/* Loading Indicator for New Message */}
-      {isLoading && messages.length > 0 && (
+      {/* The answer as it is written */}
+      {isLoading && streamingContent && (
+        <div className="mb-4 flex justify-start gap-3">
+          <div className="flex max-w-[72%] flex-col items-start gap-1">
+            <div className="max-w-full rounded-[14px] rounded-bl-[4px] border border-nw-line bg-white px-3.5 py-2.5 text-[13.5px] leading-5 text-nw-ink">
+              <div className="markdown-content leading-relaxed">
+                <MessageRenderer content={streamingContent} />
+              </div>
+            </div>
+            <span className="px-1 text-[10px] text-muted-foreground" role="status">
+              {streamingStatus ? `${streamingStatus}…` : 'Vasco is responding…'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Before the answer starts: what Vasco is looking up */}
+      {isLoading && !streamingContent && messages.length > 0 && (
         <div className="flex gap-4 mb-6">
           <div className="h-9 w-9 rounded-full bg-gradient-to-br from-violet-600 to-indigo-700 flex items-center justify-center flex-shrink-0 shadow-sm mt-1">
             <Bot className="h-5 w-5 text-white animate-pulse" />
           </div>
-          <div className="bg-white border border-gray-100 rounded-2xl rounded-tl-sm px-5 py-4 shadow-sm flex items-center gap-1.5">
+          <div
+            className="bg-white border border-gray-100 rounded-2xl rounded-tl-sm px-5 py-4 shadow-sm flex items-center gap-1.5"
+            role="status"
+          >
             <span
               className="w-2 h-2 bg-violet-400 rounded-full animate-bounce"
               style={{ animationDelay: '0ms' }}
@@ -105,6 +127,11 @@ export function ChatHistory({
               className="w-2 h-2 bg-violet-400 rounded-full animate-bounce"
               style={{ animationDelay: '300ms' }}
             />
+            {streamingStatus ? (
+              <span className="ml-2 text-xs text-muted-foreground">{streamingStatus}…</span>
+            ) : (
+              <span className="sr-only">Vasco is thinking</span>
+            )}
           </div>
         </div>
       )}

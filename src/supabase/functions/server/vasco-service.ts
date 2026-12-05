@@ -8,21 +8,15 @@
  *
  * This service handles:
  * - Feature flag management (enable/disable from admin dashboard)
- * - Chat orchestration with OpenAI + RAG context injection
- * - Rate limiting for public endpoints
- * - System prompt management
+ * - Chat on the website surface, through the shared Vasco engine
+ * - The house instructions Prompt Studio is seeded with for the website
+ * - Saved website conversations
  */
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { retrieveContext, type RetrievedContext } from './vasco-rag-service.ts';
-import { ensureSeeded, getActivePrompt, type PromptContext } from './prompt-service.ts';
-import { VASCO_PUBLIC_LIMITS } from './vasco-guardrails.ts';
-import {
-  OPENAI_PRIMARY_MODEL,
-  applyChatTokenLimit,
-  isResponsesOnlyModel,
-} from './ai-model-config.ts';
+import { collectVascoTurn, openVascoTurn, vascoSseStream } from './vasco-engine.ts';
+import { preparePublicTurn } from './vasco-surfaces.ts';
 
 const log = createModuleLogger('vasco');
 
@@ -89,12 +83,6 @@ const FEATURE_FLAG_KEY = 'platform:feature_flags:vasco_public';
 // second rate limiter that no request reaches is not a safety net, it is a
 // thing that will one day be wired up by mistake and disagree with the real one.
 
-/** Max conversation history sent to OpenAI (last N messages) */
-const MAX_CONTEXT_MESSAGES = VASCO_PUBLIC_LIMITS.maxSubmittedMessages;
-
-/** Max tokens per response */
-const MAX_RESPONSE_TOKENS = VASCO_PUBLIC_LIMITS.maxResponseTokens;
-
 // ============================================================================
 // SYSTEM PROMPT
 // ============================================================================
@@ -160,9 +148,6 @@ Navigate Wealth provides personalised Financial Needs Analyses (FNAs) across all
 ## Compliance Reminder
 Every response you give falls under general financial information, not personal financial advice as defined by FAIS. When in doubt, err on the side of suggesting professional consultation.`;
 
-const VASCO_PROMPT_AGENT_ID = 'vasco-public';
-const VASCO_PROMPT_CONTEXT: PromptContext = 'public';
-
 // ============================================================================
 // SERVICE METHODS
 // ============================================================================
@@ -208,140 +193,31 @@ export async function updateVascoConfig(enabled: boolean, updatedBy: string): Pr
 }
 
 /**
- * Build a RAG context injection message from retrieved chunks.
- *
- * Two kinds of source come back from the index: published articles, which the
- * visitor can be linked to, and knowledge base entries written by admins,
- * which are internal and get no citation. Returns the system message text and
- * deduplicated article citations.
+ * Open a turn on the website surface: the brief, the house instructions an
+ * admin set in AI Management, library passages matching the question, and the
+ * library search tool.
  */
-function buildRagContext(contexts: RetrievedContext[]): {
-  contextMessage: string | null;
-  citations: VascoCitation[];
-} {
-  if (contexts.length === 0) {
-    return { contextMessage: null, citations: [] };
-  }
-
-  // Deduplicate citations by slug
-  const seen = new Set<string>();
-  const citations: VascoCitation[] = [];
-
-  const contextParts = contexts.map((ctx) => {
-    if (ctx.sourceType === 'kb') {
-      // A linked page (e.g. the SARS tax tables) may be named by its address.
-      if (ctx.sourceUrl)
-        return `[Official source: "${ctx.articleTitle}" (${ctx.sourceUrl})]\n${ctx.text}`;
-      return `[Knowledge base: "${ctx.articleTitle}"]\n${ctx.text}`;
-    }
-    if (!seen.has(ctx.articleSlug)) {
-      seen.add(ctx.articleSlug);
-      citations.push({
-        title: ctx.articleTitle,
-        slug: ctx.articleSlug,
-        url: `/resources/article/${ctx.articleSlug}`,
-      });
-    }
-    return `[Article: "${ctx.articleTitle}"]\n${ctx.text}`;
+async function openPublicTurn(request: VascoChatRequest) {
+  const prepared = await preparePublicTurn({
+    messages: request.messages
+      .filter((message) => message.role === 'user' || message.role === 'assistant')
+      .map((message) => ({ role: message.role as 'user' | 'assistant', content: message.content })),
+    houseSeed: VASCO_SYSTEM_PROMPT,
+    safetyIdentifier: request.safetyIdentifier,
   });
-
-  const contextMessage = `ARTICLE_CONTEXT (from Navigate Wealth's published articles and internal knowledge base — use naturally if relevant to the user's question. Knowledge base entries are verified Navigate Wealth information and take precedence over general knowledge; do not cite them as articles):\n\n${contextParts.join('\n\n---\n\n')}`;
-
-  return { contextMessage, citations };
+  return { turn: await openVascoTurn(prepared.request), citations: prepared.citations };
 }
 
 /**
- * Send a message to Vasco and get a response.
- * Integrates RAG context from indexed articles when available.
+ * Send a message to Vasco and get the whole answer back.
  */
 export async function chat(request: VascoChatRequest): Promise<VascoChatResponse> {
-  const openaiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!openaiKey) {
-    throw new Error('OpenAI API key not configured');
-  }
-
-  // Phase 3: KV-backed prompt (with hardcoded fallback)
-  await ensureSeeded(VASCO_PROMPT_AGENT_ID, VASCO_PROMPT_CONTEXT, VASCO_SYSTEM_PROMPT);
-  const activePrompt =
-    (await getActivePrompt(VASCO_PROMPT_AGENT_ID, VASCO_PROMPT_CONTEXT)) ?? VASCO_SYSTEM_PROMPT;
-
-  // Build message history with system prompt
-  const messages: VascoChatMessage[] = [{ role: 'system', content: activePrompt }];
-
-  // Add conversation history (limited to last N messages)
-  const history = request.messages.slice(-MAX_CONTEXT_MESSAGES);
-  for (const msg of history) {
-    messages.push({ role: msg.role, content: msg.content });
-  }
-
-  // Extract the latest user message for RAG retrieval
-  const lastUserMessage = [...request.messages].reverse().find((m) => m.role === 'user');
-
-  let citations: VascoCitation[] = [];
-
-  if (lastUserMessage) {
-    try {
-      // Retrieve relevant article + knowledge base chunks
-      const ragContexts = await retrieveContext(lastUserMessage.content, {
-        agentId: VASCO_PROMPT_AGENT_ID,
-      });
-
-      if (ragContexts.length > 0) {
-        const { contextMessage, citations: ragCitations } = buildRagContext(ragContexts);
-        citations = ragCitations;
-
-        if (contextMessage) {
-          // Insert RAG context as a system message before the latest user message
-          // Position it just before the last message for recency bias
-          messages.splice(messages.length - 1, 0, {
-            role: 'system',
-            content: contextMessage,
-          });
-        }
-      }
-    } catch (err) {
-      // RAG failure is non-fatal — just proceed without context
-      log.error('RAG context retrieval failed (non-fatal)', err);
-    }
-  }
-
-  // Call OpenAI
-  const body: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
-    messages,
-    presence_penalty: 0.1,
-    frequency_penalty: 0.1,
-    safety_identifier: request.safetyIdentifier,
-  };
-  if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) body.temperature = 0.7;
-  applyChatTokenLimit(body, OPENAI_PRIMARY_MODEL, MAX_RESPONSE_TOKENS);
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${openaiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    log.error('OpenAI API error', { status: response.status, body: errorText });
-    throw new Error(`AI service temporarily unavailable. Please try again shortly.`);
-  }
-
-  const data = await response.json();
-  const reply = data.choices?.[0]?.message?.content;
-
-  if (!reply) {
+  const { turn, citations } = await openPublicTurn(request);
+  const result = await collectVascoTurn(turn);
+  if (!result.text) {
     throw new Error('No response received from AI service');
   }
-
-  // Generate or use existing session ID
-  const sessionId = request.sessionId || crypto.randomUUID();
-
-  return { reply, sessionId, citations };
+  return { reply: result.text, sessionId: request.sessionId || crypto.randomUUID(), citations };
 }
 
 // ============================================================================
@@ -349,139 +225,15 @@ export async function chat(request: VascoChatRequest): Promise<VascoChatResponse
 // ============================================================================
 
 /**
- * Stream a chat response from Vasco via SSE.
- * Returns a ReadableStream that emits SSE-formatted chunks.
- * The final chunk includes citations as a JSON event.
+ * Stream an answer from Vasco as server-sent events. The final event carries
+ * the session id and the published articles the answer could draw on.
  */
 export async function chatStream(
   request: VascoChatRequest,
 ): Promise<{ stream: ReadableStream; sessionId: string; citations: VascoCitation[] }> {
-  const openaiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!openaiKey) {
-    throw new Error('OpenAI API key not configured');
-  }
-
-  // Phase 3: KV-backed prompt (with hardcoded fallback)
-  await ensureSeeded(VASCO_PROMPT_AGENT_ID, VASCO_PROMPT_CONTEXT, VASCO_SYSTEM_PROMPT);
-  const activePrompt =
-    (await getActivePrompt(VASCO_PROMPT_AGENT_ID, VASCO_PROMPT_CONTEXT)) ?? VASCO_SYSTEM_PROMPT;
-
-  // Build message history with system prompt
-  const messages: VascoChatMessage[] = [{ role: 'system', content: activePrompt }];
-
-  const history = request.messages.slice(-MAX_CONTEXT_MESSAGES);
-  for (const msg of history) {
-    messages.push({ role: msg.role, content: msg.content });
-  }
-
-  // RAG retrieval
-  const lastUserMessage = [...request.messages].reverse().find((m) => m.role === 'user');
-
-  let citations: VascoCitation[] = [];
-
-  if (lastUserMessage) {
-    try {
-      const ragContexts = await retrieveContext(lastUserMessage.content, {
-        agentId: VASCO_PROMPT_AGENT_ID,
-      });
-      if (ragContexts.length > 0) {
-        const { contextMessage, citations: ragCitations } = buildRagContext(ragContexts);
-        citations = ragCitations;
-        if (contextMessage) {
-          messages.splice(messages.length - 1, 0, {
-            role: 'system',
-            content: contextMessage,
-          });
-        }
-      }
-    } catch (err) {
-      log.error('RAG context retrieval failed (non-fatal)', err);
-    }
-  }
-
+  const { turn, citations } = await openPublicTurn(request);
   const sessionId = request.sessionId || crypto.randomUUID();
-
-  // Call OpenAI with streaming enabled
-  const body: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
-    messages,
-    presence_penalty: 0.1,
-    frequency_penalty: 0.1,
-    safety_identifier: request.safetyIdentifier,
-    stream: true,
-  };
-  if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) body.temperature = 0.7;
-  applyChatTokenLimit(body, OPENAI_PRIMARY_MODEL, MAX_RESPONSE_TOKENS);
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${openaiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    log.error('OpenAI API error (stream)', { status: response.status, body: errorText });
-    throw new Error('AI service temporarily unavailable. Please try again shortly.');
-  }
-
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
-    async start(controller) {
-      let buffer = '';
-
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || !trimmed.startsWith('data: ')) continue;
-            const data = trimmed.slice(6);
-            if (data === '[DONE]') continue;
-
-            try {
-              const parsed = JSON.parse(data);
-              const content = parsed.choices?.[0]?.delta?.content;
-              if (content) {
-                controller.enqueue(
-                  encoder.encode(`data: ${JSON.stringify({ type: 'chunk', content })}\n\n`),
-                );
-              }
-            } catch {
-              // Skip malformed chunks
-            }
-          }
-        }
-
-        // Send citations and session info as final event
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ type: 'done', sessionId, citations })}\n\n`),
-        );
-        controller.close();
-      } catch (err) {
-        log.error('Stream processing error', err);
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({ type: 'error', message: 'Stream interrupted' })}\n\n`,
-          ),
-        );
-        controller.close();
-      }
-    },
-  });
-
+  const stream = vascoSseStream(turn, { onDone: () => ({ sessionId, citations }) });
   return { stream, sessionId, citations };
 }
 

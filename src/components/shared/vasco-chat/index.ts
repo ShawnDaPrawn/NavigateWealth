@@ -11,6 +11,7 @@ export { VascoAvatar } from './VascoAvatar';
 export { VascoChatMessage } from './VascoChatMessage';
 export type { VascoChatMessageProps } from './VascoChatMessage';
 export { VascoTypingIndicator } from './VascoTypingIndicator';
+export type { VascoTypingIndicatorProps } from './VascoTypingIndicator';
 export { VascoStreamingBubble } from './VascoStreamingBubble';
 export type { VascoStreamingBubbleProps } from './VascoStreamingBubble';
 export { VascoChatInput } from './VascoChatInput';
@@ -20,7 +21,12 @@ export { VascoSessionWorkspace } from './VascoSessionWorkspace';
 export { VascoInlineChatCard } from './VascoInlineChatCard';
 export type { VascoInlineChatCardProps } from './VascoInlineChatCard';
 export { useVascoStream, VascoStreamError } from './useVascoStream';
-export type { UseVascoStreamOptions, UseVascoStreamReturn, StreamResult } from './useVascoStream';
+export type {
+  UseVascoStreamOptions,
+  UseVascoStreamReturn,
+  StreamResult,
+  VascoStreamCallOverrides,
+} from './useVascoStream';
 export type {
   VascoChatMessage as VascoChatMessageType,
   VascoCitation,

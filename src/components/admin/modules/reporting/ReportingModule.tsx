@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../../ui/button';
 import { Plus } from 'lucide-react';
-import { Notice, PageHeader, useBreadcrumbTrail, useConfirm } from '../../layout/page';
+import {
+  NavTabsList,
+  NavTabsTrigger,
+  Notice,
+  PageHeader,
+  useBreadcrumbTrail,
+  useConfirm,
+  useUrlState,
+} from '../../layout/page';
+import { Tabs, TabsContent } from '../../../ui/tabs';
 import { toast } from 'sonner';
 
 // Import types
@@ -12,6 +21,7 @@ import { ReportsTable } from './components/ReportsTable';
 import { ReportRunsList } from './components/ReportRunsList';
 import { ReportDialog } from './components/ReportDialog';
 import { CreateReportDialog, type NewReportDefinition } from './components/CreateReportDialog';
+import { BookInsights } from './components/BookInsights';
 import { reportDefinitionsApi } from './api';
 import { definitionToReport } from './reportSources';
 
@@ -76,7 +86,13 @@ const DEFAULT_REPORTS: Report[] = [
   },
 ];
 
+/** Reporting has two views: reports to export, and the book's figures on screen. */
+const REPORTING_VIEWS = ['reports', 'book'] as const;
+type ReportingView = (typeof REPORTING_VIEWS)[number];
+
 export function ReportingModule() {
+  const [view, setView] = useUrlState<ReportingView>('view', 'reports', REPORTING_VIEWS);
+
   // State management
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -143,8 +159,15 @@ export function ReportingModule() {
 
   const canCreate = canDo('reporting', 'create');
 
-  // Top-bar breadcrumb: Reporting / <report> while its settings are open.
-  useBreadcrumbTrail(reportDialogOpen && selectedReport ? [{ label: selectedReport.name }] : []);
+  // Top-bar breadcrumb: Reporting / <report> while its settings are open,
+  // Reporting / Book insights on that view.
+  useBreadcrumbTrail(
+    view === 'book'
+      ? [{ label: 'Book insights' }]
+      : reportDialogOpen && selectedReport
+        ? [{ label: selectedReport.name }]
+        : [],
+  );
 
   /**
    * Execute a report with progress tracking
@@ -237,9 +260,8 @@ export function ReportingModule() {
         title="Reporting"
         description="Generate insights and export data with custom reports."
         actions={
-          // "New report" is not switched on yet: it stays visible but off, and
-          // only for people allowed to create reports.
-          canCreate ? (
+          // Only for people allowed to create reports, and only where reports are listed.
+          canCreate && view === 'reports' ? (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               New report
@@ -248,30 +270,54 @@ export function ReportingModule() {
         }
       />
 
-      {definitionsError && (
-        <Notice
-          kind="error"
-          title="Couldn't load your saved reports."
-          action={
-            <Button variant="outline" size="sm" onClick={() => void loadDefinitions()}>
-              Try again
-            </Button>
-          }
-        >
-          The built-in reports below still work.
-        </Notice>
-      )}
+      <Tabs
+        value={view}
+        onValueChange={(value) => setView(value as ReportingView)}
+        className="gap-6"
+      >
+        <NavTabsList aria-label="Reporting views">
+          <NavTabsTrigger value="reports" title="Reports you can run and export">
+            Reports
+          </NavTabsTrigger>
+          <NavTabsTrigger
+            value="book"
+            title="Assets under management, cover and premiums, by demographic"
+          >
+            Book insights
+          </NavTabsTrigger>
+        </NavTabsList>
 
-      {/* Reports Table */}
-      <ReportsTable
-        reports={reports}
-        runningReports={runningReports}
-        onRunReport={runReport}
-        onOpenSettings={openReportDialog}
-      />
+        <TabsContent value="reports" className="space-y-6">
+          {definitionsError && (
+            <Notice
+              kind="error"
+              title="Couldn't load your saved reports."
+              action={
+                <Button variant="outline" size="sm" onClick={() => void loadDefinitions()}>
+                  Try again
+                </Button>
+              }
+            >
+              The built-in reports below still work.
+            </Notice>
+          )}
 
-      {/* Recent report runs: under the table, once something has run */}
-      <ReportRunsList runs={reportRuns} reports={reports} />
+          {/* Reports Table */}
+          <ReportsTable
+            reports={reports}
+            runningReports={runningReports}
+            onRunReport={runReport}
+            onOpenSettings={openReportDialog}
+          />
+
+          {/* Recent report runs: under the table, once something has run */}
+          <ReportRunsList runs={reportRuns} reports={reports} />
+        </TabsContent>
+
+        <TabsContent value="book">
+          <BookInsights />
+        </TabsContent>
+      </Tabs>
 
       {/* Report Configuration Dialog */}
       <ReportDialog
