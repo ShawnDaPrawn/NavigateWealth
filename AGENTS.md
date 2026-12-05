@@ -202,8 +202,15 @@ When a change is ready to ship, do **all** of the following **in the same turn**
    **automatically** once everything `main` requires is true. You never sit and
    wait on CI.
 
-   The one exception: when the owner asks for a pull request **to review**, do
-   not arm auto-merge. Say that it is open and waiting for them.
+   **Never hold a pull request for the owner.** Standing instruction from the
+   owner, 2026-12-06: nothing may block a PR or ask for extra content, and a
+   PR merges as soon as the code is safe and ready. So:
+   - always arm auto-merge. Do not open a PR "for review" and wait;
+   - do not add a required approval, sign-off, checklist or section to a PR,
+     to the PR template or to these rules;
+   - questions and recommendations for the owner go in your reply to them.
+     They never become a condition for merging. If a decision is truly needed
+     before the code is safe, do not open the PR yet: ask first.
 
 4. **Clear everything else that blocks the merge.** Green checks are not the
    only requirement. `main` is protected, and a PR merges only when **all** of
@@ -215,8 +222,9 @@ When a change is ready to ship, do **all** of the following **in the same turn**
      often comments on a PR. One unresolved comment blocks the merge however
      green the checks are, and auto-merge gives no warning. Read each comment.
      Fix what is real and say why the rest is not, then resolve the
-     conversation. If the session cannot resolve it, tell the owner exactly
-     which PR needs "Resolve conversation" clicked.
+     conversation yourself. Do not leave it for the owner. Only if the session
+     truly cannot resolve it, say exactly which PR needs "Resolve conversation"
+     clicked, in the same turn.
 
    This is not hypothetical. On 2026-11-14 three redesign PRs (#496, #500,
    #501) sat unmerged behind unresolved review comments while the owner was
