@@ -12,7 +12,13 @@ import {
   fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
+  searchIssueEvents,
 } from './api';
+import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue';
+import {
+  eventSearchTerms,
+  type IssueEventMatches,
+} from '../../../../shared/quality/issueEventSearch';
 
 const STALE_TIME = 60 * 1000;
 
@@ -70,4 +76,49 @@ export function useRemoveInboundFilter() {
     mutationFn: deleteInboundFilter,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qualityIssueKeys.filters() }),
   });
+}
+
+const SEARCH_SETTLE_MS = 300;
+
+export interface IssueEventSearch {
+  /**
+   * The issues whose events match what is in the search box now. Absent while
+   * the search is too short to run, still being typed, loading, or failed.
+   */
+  matches?: IssueEventMatches;
+  /**
+   * More issues matched than one search can name, so an issue that is not in
+   * `matches` may still have a matching event.
+   */
+  truncated: boolean;
+  /** A search is on its way: the list may still gain issues. */
+  isSearching: boolean;
+  /** The search failed. The list still shows what matches on the issue itself. */
+  isError: boolean;
+}
+
+/**
+ * Searches the events of every issue for what is typed in the list's search
+ * box, once typing has paused. The answer is only handed back while it is the
+ * answer to the search on screen, so the list never shows matches for words
+ * that have since been changed.
+ */
+export function useIssueEventSearch(search: string): IssueEventSearch {
+  const typed = eventSearchTerms(search).join(' ');
+  const settled = eventSearchTerms(useDebouncedValue(search, SEARCH_SETTLE_MS)).join(' ');
+  const query = useQuery({
+    queryKey: qualityIssueKeys.eventSearch(settled),
+    queryFn: () => searchIssueEvents(settled),
+    staleTime: STALE_TIME,
+    enabled: settled !== '',
+  });
+
+  if (typed === '') return { truncated: false, isSearching: false, isError: false };
+  const current = typed === settled;
+  return {
+    matches: current ? query.data?.matches : undefined,
+    truncated: current && query.data?.truncated === true,
+    isSearching: !current || query.isLoading,
+    isError: current && query.isError,
+  };
 }

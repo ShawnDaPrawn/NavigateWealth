@@ -17,6 +17,10 @@ import {
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
 import { asIssueEventPage, type IssueEventPage } from '../../../../shared/quality/issueEvents';
 import {
+  asIssueEventMatches,
+  type IssueEventSearchResult,
+} from '../../../../shared/quality/issueEventSearch';
+import {
   asInboundFilters,
   type InboundFilter,
   type InboundFilterInput,
@@ -79,6 +83,23 @@ export async function fetchIssueInsights(fingerprint: string): Promise<IssueInsi
     `/quality-issues/insights?fingerprint=${encodeURIComponent(fingerprint)}`,
   );
   return asIssueInsights(response.insights);
+}
+
+/**
+ * The issues with an event that contains every word of `query`, keyed by
+ * fingerprint, and whether more matched than could be named. Sent in the
+ * body: a search can be a user id or a request id, and neither belongs in an
+ * address.
+ */
+export async function searchIssueEvents(query: string): Promise<IssueEventSearchResult> {
+  const response = await api.post<{ success: boolean; matches: unknown; truncated?: unknown }>(
+    '/quality-issues/events/search',
+    { query },
+  );
+  return {
+    matches: asIssueEventMatches(response.matches),
+    truncated: response.truncated === true,
+  };
 }
 
 /** One page of an issue's events, newest first. `before` reads the next, older page. */

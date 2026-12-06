@@ -26,6 +26,7 @@ import type {
   IssueOverview,
   IssueOverviewEntry,
 } from '../../../../../shared/quality/issueInsights';
+import type { IssueEventMatches } from '../../../../../shared/quality/issueEventSearch';
 import type { QualityIssue } from '../types';
 import { IssueSignalBadges, PriorityBadge, WorkflowBadge } from './IssueBadges';
 import { IssueSparkline } from './IssueSparkline';
@@ -46,10 +47,13 @@ function describeIssueContext(issue: QualityIssue, area?: string) {
 function IssueRow({
   issue,
   activity,
+  matchingEvents,
   onSelect,
 }: {
   issue: QualityIssue;
   activity?: IssueOverviewEntry;
+  /** How many of its events the search found. Absent when none, or no search. */
+  matchingEvents?: number;
   onSelect: () => void;
 }) {
   const labels = describeStoredIssue(issue);
@@ -80,6 +84,13 @@ function IssueRow({
         {activity?.culprit ? (
           <p className="mt-1 text-xs wrap-anywhere text-gray-500">
             <code>{activity.culprit}</code>
+          </p>
+        ) : null}
+        {matchingEvents ? (
+          <p className="mt-1 text-xs text-purple-700">
+            {matchingEvents === 1
+              ? '1 event matches your search'
+              : `${matchingEvents.toLocaleString('en-ZA')} events match your search`}
           </p>
         ) : null}
         {/* On a phone the other columns are hidden; their essentials sit here. */}
@@ -137,11 +148,14 @@ function IssueRow({
 export function IssueTable({
   issues,
   overview,
+  eventMatches,
   onSelect,
 }: {
   issues: QualityIssue[];
   /** Recent events per fingerprint. Absent while loading, or if the count failed. */
   overview?: IssueOverview;
+  /** What the search found in the events, per fingerprint. Absent with no search. */
+  eventMatches?: IssueEventMatches;
   onSelect: (fingerprint: string) => void;
 }) {
   return (
@@ -164,6 +178,7 @@ export function IssueTable({
             key={issue.id}
             issue={issue}
             activity={overview?.[issue.fingerprint]}
+            matchingEvents={eventMatches?.[issue.fingerprint]?.events}
             onSelect={() => onSelect(issue.fingerprint)}
           />
         ))}

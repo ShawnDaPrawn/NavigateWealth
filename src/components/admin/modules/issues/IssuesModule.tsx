@@ -8,6 +8,7 @@ import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { cn } from '../../../ui/utils';
 import { useSearchInputAutofillGuard } from '../../../../shared/forms/useSearchInputAutofillGuard';
+import { MAX_EVENT_SEARCH_MATCHES } from '../../../../shared/quality/issueEventSearch';
 import {
   QUALITY_ISSUE_PRIORITIES,
   QUALITY_ISSUE_SOURCES,
@@ -19,7 +20,7 @@ import {
   runQualityIssueAutomation,
   updateQualityIssueWorkflow,
 } from './api';
-import { useIssueOverview } from './hooks';
+import { useIssueEventSearch, useIssueOverview } from './hooks';
 import {
   issueViewConfig,
   mergeWorkflowIntoSnapshot,
@@ -111,6 +112,9 @@ export function IssuesModule() {
   // How often each issue has happened lately. A separate request: the list
   // does not wait for it, and shows no activity column entries if it fails.
   const { data: overview } = useIssueOverview(!!snapshot);
+  // The search box also searches the events of every issue, on the server.
+  const eventSearch = useIssueEventSearch(search);
+  const eventMatches = eventSearch.matches;
 
   async function loadIssues() {
     try {
@@ -142,16 +146,16 @@ export function IssuesModule() {
     [issues, view],
   );
   const visibleIssues = useMemo(
-    () => sortIssuesByUrgency(filterIssues(issuesInView, filters)),
-    [filters, issuesInView],
+    () => sortIssuesByUrgency(filterIssues(issuesInView, filters, undefined, eventMatches)),
+    [filters, issuesInView, eventMatches],
   );
   const sourceCounts = useMemo(
-    () => countIssuesBy(filterIssues(issuesInView, filters, 'source'), 'source'),
-    [filters, issuesInView],
+    () => countIssuesBy(filterIssues(issuesInView, filters, 'source', eventMatches), 'source'),
+    [filters, issuesInView, eventMatches],
   );
   const priorityCounts = useMemo(
-    () => countIssuesBy(filterIssues(issuesInView, filters, 'priority'), 'priority'),
-    [filters, issuesInView],
+    () => countIssuesBy(filterIssues(issuesInView, filters, 'priority', eventMatches), 'priority'),
+    [filters, issuesInView, eventMatches],
   );
   const selectedIssue = useMemo(
     () => issues.find((issue) => issue.fingerprint === selectedFingerprint) ?? null,
@@ -350,8 +354,8 @@ export function IssuesModule() {
                     />
                     <Input
                       {...searchInputGuard}
-                      aria-label="Search issues"
-                      placeholder="Search issues…"
+                      aria-label="Search issues and their events"
+                      placeholder="Search issues and events…"
                       value={filters.search}
                       onChange={(event) => setSearch(event.target.value)}
                       className="pl-9"
@@ -416,23 +420,45 @@ export function IssuesModule() {
                 </div>
               </div>
 
+              {eventSearch.isSearching || eventSearch.isError || eventSearch.truncated ? (
+                <p
+                  role="status"
+                  className="border-b border-gray-100 px-6 py-2 text-xs text-gray-600"
+                >
+                  {eventSearch.isSearching
+                    ? 'Searching events…'
+                    : eventSearch.isError
+                      ? 'The events could not be searched. These are the issues whose own text matches.'
+                      : `This search matches more issues than one search can show. The ${MAX_EVENT_SEARCH_MATCHES} with the newest matching events are included; add a word to narrow it.`}
+                </p>
+              ) : null}
+
               {visibleIssues.length > 0 ? (
                 <IssueTable
                   issues={visibleIssues}
                   overview={overview}
+                  eventMatches={eventMatches}
                   onSelect={setSelectedFingerprint}
                 />
-              ) : (
+              ) : eventSearch.isSearching ? null : (
                 <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
                   {filtersActive ? (
                     <>
                       <SearchX className="h-10 w-10 text-gray-300" aria-hidden="true" />
                       <h3 className="mt-4 text-base font-semibold text-gray-900">
-                        No issues match your filters
+                        {eventSearch.truncated
+                          ? 'No issue shown here matches'
+                          : 'No issues match your filters'}
                       </h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Try a different search, or clear the filters to see every{' '}
-                        {viewConfig.label.toLowerCase()} issue.
+                        {eventSearch.truncated ? (
+                          'An older issue in this view may still match: the search was cut short. Add a word to narrow it.'
+                        ) : (
+                          <>
+                            Try a different search, or clear the filters to see every{' '}
+                            {viewConfig.label.toLowerCase()} issue.
+                          </>
+                        )}
                       </p>
                       <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
                         Clear filters

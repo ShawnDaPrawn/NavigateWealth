@@ -73,6 +73,7 @@ import {
   fetchIssueOverview,
   fetchQualityIssuesSnapshot,
   runQualityIssueAutomation,
+  searchIssueEvents,
   updateQualityIssueWorkflow,
 } from '../api';
 
@@ -211,6 +212,34 @@ describe('fetchIssueEvents', () => {
     expect(mockApiGet).toHaveBeenLastCalledWith(
       '/quality-issues/events?fingerprint=fp%201&before=2026-12-06T10%3A00%3A00.000000%2B00%3A00_7',
     );
+  });
+});
+
+describe('searchIssueEvents', () => {
+  it('sends the search in the body, never in the address', async () => {
+    mockApiPost.mockResolvedValue({
+      success: true,
+      terms: ['11111111-1111-4111-8111-111111111111'],
+      matches: { 'fp-1': { events: 2, lastAt: '2026-12-06T10:00:00Z' }, 'fp-2': { events: 0 } },
+    });
+
+    const found = await searchIssueEvents('11111111-1111-4111-8111-111111111111');
+
+    expect(mockApiPost).toHaveBeenCalledWith('/quality-issues/events/search', {
+      query: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(found).toEqual({
+      matches: { 'fp-1': { events: 2, lastAt: '2026-12-06T10:00:00Z' } },
+      truncated: false,
+    });
+  });
+
+  it('reads whether the answer was cut short, and nothing else as a yes', async () => {
+    mockApiPost.mockResolvedValue({ success: true, matches: {}, truncated: true });
+    expect((await searchIssueEvents('safari')).truncated).toBe(true);
+
+    mockApiPost.mockResolvedValue({ success: true, matches: {}, truncated: 'yes' });
+    expect((await searchIssueEvents('safari')).truncated).toBe(false);
   });
 });
 

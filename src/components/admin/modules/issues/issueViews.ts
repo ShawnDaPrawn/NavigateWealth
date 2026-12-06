@@ -10,6 +10,7 @@ import {
   isQualityIssueSettled,
 } from '../../../../shared/quality/qualityIssues';
 import { describeStoredIssue } from '../../../../shared/quality/issueLabels';
+import type { IssueEventMatches } from '../../../../shared/quality/issueEventSearch';
 import type { QualityIssue, QualityIssuePriority, QualityIssueSource } from './types';
 
 export type IssueView = 'unresolved' | 'unassigned' | 'overdue' | 'resolved' | 'ignored';
@@ -90,11 +91,15 @@ export function matchesIssueSearch(issue: QualityIssue, query: string): boolean 
  * which is how each dropdown counts its own options: the count beside
  * "Browser" answers "how many would I see if I picked it", given everything
  * else that is set.
+ *
+ * `eventMatches` is the answer of the search across events: an issue passes
+ * the search if its own text matches or one of its events does.
  */
 export function filterIssues(
   issues: QualityIssue[],
   filters: IssueFilters,
   ignore?: 'source' | 'priority',
+  eventMatches?: IssueEventMatches,
 ): QualityIssue[] {
   return issues.filter(
     (issue) =>
@@ -102,7 +107,7 @@ export function filterIssues(
       (ignore === 'priority' ||
         filters.priority === 'all' ||
         issue.priority === filters.priority) &&
-      matchesIssueSearch(issue, filters.search),
+      (matchesIssueSearch(issue, filters.search) || !!eventMatches?.[issue.fingerprint]),
   );
 }
 
