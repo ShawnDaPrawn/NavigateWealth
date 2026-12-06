@@ -305,6 +305,21 @@ function commitTime(): string {
 }
 const BUILD_TIME = BUILD_ID === 'local' ? '' : commitTime();
 
+/**
+ * Source maps, for readable stack traces on the Issues screen
+ * (src/supabase/functions/server/quality-issue-sourcemaps.ts).
+ *
+ * ONLY where something keeps them private. On Vercel, middleware.ts answers
+ * 404 for every `.map` that does not carry a grant from the Edge Function.
+ * Any other place a `dist/` ends up (a preview server, a mobile app shell,
+ * another static host) has no such gate and would hand the maps to anyone, so
+ * a build elsewhere writes none unless NW_SOURCEMAPS=true says the host is
+ * covered. 'hidden' leaves no pointer in the chunk, so browsers never ask.
+ */
+const SOURCE_MAPS =
+  process.env.NW_SOURCEMAPS === 'true' ||
+  (process.env.VERCEL === '1' && process.env.NW_SOURCEMAPS !== 'false');
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), figmaAssetResolver(), connectionHints()],
   define: {
@@ -320,9 +335,15 @@ export default defineConfig({
   build: {
     target: 'esnext',
     outDir: 'dist',
+    sourcemap: SOURCE_MAPS ? 'hidden' : false,
     rollupOptions: {
       output: {
         manualChunks: getManualChunk,
+        // File names and positions only. The source text stays in the
+        // repository; the Issues screen links to it by commit.
+        sourcemapExcludeSources: true,
+        // `../../src/x.tsx` (relative to dist/assets) -> `src/x.tsx`.
+        sourcemapPathTransform: (relativePath) => relativePath.replace(/^(\.\.\/)+/, ''),
       },
     },
   },
