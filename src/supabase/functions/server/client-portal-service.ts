@@ -22,6 +22,10 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import {
+  derivePolicyBudgetExpenses,
+  type KnownBudgetExpense,
+} from '../../../shared/budget/knownBudgetExpenses.ts';
 
 const log = createModuleLogger('client-portal');
 
@@ -141,6 +145,14 @@ export interface PortfolioSummary {
   recentDocuments: PortfolioDocument[];
   upcomingEvents: PortfolioEvent[];
   productHoldings: ProductHolding[];
+  /**
+   * Premiums and contributions the client pays each month, for their budget.
+   * Derived here with the rules the admin budget uses, because the client's
+   * own profile page does not hold the policy register. `productHoldings`
+   * cannot stand in: its `premium` is matched loosely and can be a living
+   * annuity's income, and its bucket hides which products are excluded.
+   */
+  policyBudgetExpenses: KnownBudgetExpense[];
   adviserDetails: AdviserDetails;
 }
 
@@ -897,6 +909,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   }
 
   const productHoldings: ProductHolding[] = extractProductHoldings(policiesArray);
+  const policyBudgetExpenses = derivePolicyBudgetExpenses(policiesArray);
 
   // ── Adviser Details ────────────────────────────────
   const adviserDetails: AdviserDetails = await resolveAdviserDetails(profile, clientId);
@@ -918,6 +931,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     recentDocuments,
     upcomingEvents,
     productHoldings,
+    policyBudgetExpenses,
     adviserDetails,
   };
 }

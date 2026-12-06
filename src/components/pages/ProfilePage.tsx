@@ -435,6 +435,7 @@ export function ProfilePage() {
                 netIncome={pm.profileData.netIncome}
                 grossIncome={pm.profileData.grossIncome}
                 onEmptyStateAction={() => handleSectionChange('personal')}
+                policyExpenses={portfolioSummaryQuery.data?.policyBudgetExpenses}
                 profileData={pm.profileData as unknown as Record<string, unknown>}
                 handleInputChange={
                   pm.handleInputChange as unknown as (field: string, value: unknown) => void

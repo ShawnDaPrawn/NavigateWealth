@@ -8,6 +8,7 @@
 
 import { projectId, publicAnonKey } from '../../../utils/supabase/info';
 import { getSupabaseClient } from '../../../utils/supabase/client';
+import type { KnownBudgetExpense } from '../../../shared/budget/knownBudgetExpenses';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/client-portal`;
 const CALENDAR_API = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/calendar`;
@@ -141,6 +142,12 @@ export interface PortfolioSummary {
   recentDocuments: PortfolioDocument[];
   upcomingEvents: PortfolioEvent[];
   productHoldings: ProductHolding[];
+  /**
+   * The client's monthly premiums and contributions, derived on the server
+   * for the budget. Optional: a response cached from before the field existed
+   * has none, and the budget then shows liability repayments alone.
+   */
+  policyBudgetExpenses?: KnownBudgetExpense[];
   adviserDetails: AdviserDetails;
 }
 

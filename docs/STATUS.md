@@ -887,6 +887,17 @@ is work not yet done, not budget.
 
 ## Known debt, tracked not blocking
 
+- **The Estate Planning FNA cannot be given an asset's base cost.** Its
+  Estate records step reads the client's Assets & liabilities and policy
+  register (`estate-client-records.ts`). Assets & liabilities holds a value
+  and no base cost, and the wizard has no field for one, so every property,
+  investment and business interest arrives with no gain and adds no CGT on
+  death. The results say so in an advisory note that names the assets
+  (`assetsWithUnknownGain` in `estate-planning-fna/utils.tsx`); the figure
+  itself stays nil. Closing this needs an owner decision on where an adviser
+  captures base cost: on the asset in Assets & liabilities, or as an editable
+  record in the wizard's Step 1.
+
 - **Legal PDFs use the Navigator layout (2026-11-23); the download is still
   an image of each page.** The owner approved a redesign from a mock-up of
   the Privacy Notice: a dark ink cover with the official reversed logo, the
