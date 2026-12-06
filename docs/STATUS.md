@@ -997,27 +997,61 @@ is work not yet done, not budget.
   history is a separate decision — it means a `git filter-repo` rewrite and a
   one-time re-clone for every collaborator, and it has not been done.
 
-- **Error monitoring is in-house, and still single-row for signed-in
-  reports.** The admin Issues module is the app's "Sentry": the browser
-  reporter (`utils/quality/runtimeIssueReporter.ts`) captures crashes, handled
-  errors (`logger.error` and any `Error` given to `console.error`), gateway 5xx
-  and network failures, with breadcrumbs, and reports signed-out errors through
-  a rate-limited public route; the root observer in `create-app.ts` records
-  every 5xx the function answers with, thrown or hand-built. Labels come from
-  `shared/quality/issueLabels.ts`. Reports that cannot lead to a fix are named
-  in `shared/quality/runtimeNoise.ts` (stale chunks, scripts an in-app browser
+- **Error monitoring is in-house.** The admin Issues module is the app's
+  "Sentry": the browser reporter (`utils/quality/runtimeIssueReporter.ts`)
+  captures crashes, handled errors (`logger.error` and any `Error` given to
+  `console.error`), gateway 5xx and network failures, with breadcrumbs, and
+  reports signed-out errors through a rate-limited public route; the root
+  observer in `create-app.ts` records every 5xx the function answers with,
+  thrown or hand-built. Labels come from `shared/quality/issueLabels.ts`.
+  Reports that cannot lead to a fix are named in
+  `shared/quality/runtimeNoise.ts` (stale chunks, scripts an in-app browser
   injects, network failures nobody confirmed) and are refused by the reporter
   and by both ingest routes. A network failure is filed only when the tab was
   visible and staying for the whole request and the backend answers a probe;
   an attempt the API client will retry is never filed. A to-do the Issue
   Manager makes is open only while an unresolved issue links to it: resolving
   the issue, or the finding leaving the feed, archives it, and a recurrence
-  reopens the same one (`quality-issues-automation.ts`). Not done: source maps (production stacks are
-  minified, so the area comes from the chunk name and URL, not the source
-  line), and the signed-in and server rows are still one KV array each — a
-  read-modify-write that can drop an increment across isolates (A17). Moving
-  them to per-fingerprint rows, as the public and CSP rows already are, is the
-  next step.
+  reopens the same one (`quality-issues-automation.ts`).
+
+  Since 2026-12-06 (A17 closed):
+  - **One row per issue.** Signed-in reports live under
+    `quality_issues:runtime_client_user:<fingerprint>` and server errors under
+    `quality_issues:runtime_server_issue:<fingerprint>`, as the public and CSP
+    rows already did. The old shared arrays (`quality_issues:runtime_client`,
+    `quality_issues:runtime_server`) are still read, so an issue that has not
+    recurred since the move is not lost, and its count is carried over the
+    first time it does.
+  - **Every occurrence is a row** in `public.quality_issue_events` (migration
+    `20261206120846`): message, stack, release, page, browser family, the
+    signed-in user's id (never an email, never the raw user agent),
+    breadcrumbs and the server request ids involved. Written through
+    `record_quality_issue_event`, which stops at 120 events an hour per issue
+    so a loop cannot fill the table; the issue's own counter keeps counting.
+    A pg_cron job (`quality-issue-events-retention`, 02:17 UTC) deletes events
+    older than 90 days. `quality-issue-events.ts` is the only writer.
+  - **Reports name their release.** The browser sends the commit it was built
+    from (`VITE_NW_BUILD_ID`), and each issue keeps its sightings per release.
+    `quality-issues-releases.ts` keeps a register of releases and when each
+    was first named by a source that can be trusted: the CI feed on `main`,
+    or a signed-in report. A signed-out report is counted against the release
+    it names but cannot register one.
+  - **A resolved issue reopens only when the release with the fix, or a later
+    one, hits it.** A tab left open on an older build no longer reopens it. An
+    issue resolved before the register existed, or one with no release on it
+    (server errors, CI findings), keeps the old rule: seen after it was
+    resolved. Resolving through the route stores the release; a resolution
+    written straight to the workflow row is given the newest release
+    registered by then, worked out on read and never written back.
+    `resolvedInNextRelease` on a workflow update holds the issue closed until
+    a release is registered after it.
+  - **Browser and server reports are linked by request id.** The browser
+    keeps the `x-request-id` of each 5xx from the last 30 seconds and sends
+    them with its next report; the server event carries its own id.
+
+  Not done: source maps (production stacks are minified, so the area comes
+  from the chunk name and URL, not the source line), and the Issues screen
+  does not yet show events, releases or linked requests.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

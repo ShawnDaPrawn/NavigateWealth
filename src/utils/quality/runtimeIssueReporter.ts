@@ -148,9 +148,42 @@ export function getBreadcrumbs(): string[] {
   return [...breadcrumbs];
 }
 
+// ----------------------------------------------------------------------------
+// Failed requests
+// ----------------------------------------------------------------------------
+
+/**
+ * The server stamps every response with `x-request-id` and files its own issue
+ * for a 5xx under that id. The browser usually fails a moment later for the
+ * same reason ("could not load clients"). Sending the ids of the requests that
+ * just failed lets the Issues screen put the two side by side.
+ */
+const FAILED_REQUEST_WINDOW_MS = 30_000;
+const MAX_FAILED_REQUESTS = 5;
+const failedRequests: Array<{ id: string; at: number }> = [];
+
+function noteFailedRequest(requestId: string | null): void {
+  if (!requestId) return;
+  failedRequests.push({ id: requestId.slice(0, 80), at: Date.now() });
+  if (failedRequests.length > MAX_FAILED_REQUESTS) failedRequests.shift();
+}
+
+/** Ids of the requests that failed in the last half minute, oldest first. */
+export function getRecentFailedRequestIds(): string[] {
+  const cutoff = Date.now() - FAILED_REQUEST_WINDOW_MS;
+  return failedRequests.filter((entry) => entry.at >= cutoff).map((entry) => entry.id);
+}
+
+/** The build this bundle came from; 'local' outside a deploy. */
+function currentRelease(): string | undefined {
+  const buildId = import.meta.env.VITE_NW_BUILD_ID;
+  return typeof buildId === 'string' && buildId && buildId !== 'local' ? buildId : undefined;
+}
+
 /** Test seam. */
 export function __resetRuntimeIssueReporterForTests(): void {
   breadcrumbs.length = 0;
+  failedRequests.length = 0;
   recentlySent.clear();
   windowStartedAt = 0;
   sentInWindow = 0;
@@ -246,6 +279,8 @@ export async function reportRuntimeClientIssue(issue: RuntimeClientIssueInput): 
         href: truncate(window.location.href, 500),
         userAgent: truncate(window.navigator.userAgent, 500),
         breadcrumbs: getBreadcrumbs(),
+        release: currentRelease(),
+        requestIds: getRecentFailedRequestIds(),
         reporterVersion: RUNTIME_REPORTER_VERSION,
       }),
       keepalive: true,
@@ -417,7 +452,9 @@ function instrumentFetch(): void {
       addBreadcrumb(`api ${method} ${path} → ${response.status}`);
       // A 5xx WITHOUT our request id was produced by the platform in front of
       // the function (crash, timeout, out of memory) — the server never saw it.
-      const fromOurFunction = response.headers.get('x-request-id') !== null;
+      const requestId = response.headers.get('x-request-id');
+      const fromOurFunction = requestId !== null;
+      if (response.status >= 500) noteFailedRequest(requestId);
       if (response.status >= 500 && !fromOurFunction) {
         void reportRuntimeClientIssue({
           kind: 'api-failure',

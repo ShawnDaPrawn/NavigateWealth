@@ -114,8 +114,10 @@ These survived the P0/P1 push and are the only items below that outrank
   1,085 B-trees). See `supabase/migrations/README.md` for what remains open.
 - **A10.** Deprecated `SUPER_ADMIN_EMAIL` const: still present with production
   call sites, including the recovery-route lockout.
-- **A17.** Error-path recorder is an awaited non-atomic KV read-modify-write
-  on every 500. (**A18 closed 2026-08-24** — see §5.4.)
+- **A17. Closed 2026-12-06.** The error-path recorder left the request path
+  in WS0 (0.8); the signed-in and server issue rows are now one row per
+  fingerprint, and every occurrence is also a row in
+  `public.quality_issue_events`. (**A18 closed 2026-08-24** — see §5.4.)
 
 ---
 

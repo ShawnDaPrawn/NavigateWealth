@@ -27,13 +27,38 @@ import type { KvTask, RawKvTask } from './tasks-types.ts';
  */
 const taskRepo = createKvRepository<RawKvTask>('task:');
 
+/**
+ * `currentRelease` is the newest registered release, handed in by the route
+ * when someone resolves an issue on the screen: it is recorded as the build
+ * the fix is in, so an older build still running in someone's tab cannot
+ * reopen the issue. See quality-issues-releases.ts.
+ */
 export function mergeWorkflowState(
   existing: QualityIssueWorkflowState | undefined,
   update: QualityIssueWorkflowUpdate,
   actorLabel: string,
+  currentRelease?: { release: string; registeredAt: string },
 ): QualityIssueWorkflowState {
   const now = new Date().toISOString();
   const nextStatus = update.status || existing?.status || 'open';
+  // Resolving now, as opposed to editing a note on something already resolved.
+  const resolvingNow = nextStatus === 'resolved' && !existing?.resolvedAt;
+  const inNextRelease =
+    nextStatus !== 'resolved'
+      ? undefined
+      : update.resolvedInNextRelease === undefined
+        ? existing?.resolvedInNextRelease
+        : update.resolvedInNextRelease || undefined;
+  // Which build the fix is in. Left alone unless this call resolves the issue
+  // or changes "in the next release".
+  const pinRelease =
+    nextStatus === 'resolved' && !inNextRelease
+      ? resolvingNow || update.resolvedInNextRelease === false
+        ? currentRelease
+        : existing?.fixRegisteredAt
+          ? { release: existing.resolvedInRelease ?? '', registeredAt: existing.fixRegisteredAt }
+          : undefined
+      : undefined;
 
   return {
     fingerprint: update.fingerprint,
@@ -63,12 +88,22 @@ export function mergeWorkflowState(
     reopenedAt: existing?.reopenedAt,
     reopenedFromResolvedAt: existing?.reopenedFromResolvedAt,
     regressionCount: existing?.regressionCount,
+    resolvedInRelease: pinRelease?.release || undefined,
+    fixRegisteredAt: pinRelease?.registeredAt,
+    resolvedInNextRelease: inNextRelease,
   };
 }
 
+/**
+ * `judgedBy` is the same workflow map with each resolution's fix release
+ * worked out (`withFixReleases`). The recurrence test reads that; what is
+ * stored is built from `workflowState`, so a worked-out value is never written
+ * back as if someone had chosen it.
+ */
 export function reopenRecurringWorkflows(
   issues: QualityIssue[],
   workflowState: Record<string, QualityIssueWorkflowState>,
+  judgedBy: Record<string, QualityIssueWorkflowState> = workflowState,
 ): { workflowState: Record<string, QualityIssueWorkflowState>; changed: boolean } {
   const now = new Date().toISOString();
   let changed = false;
@@ -76,7 +111,7 @@ export function reopenRecurringWorkflows(
 
   for (const issue of issues) {
     const workflow = nextWorkflowState[issue.fingerprint];
-    if (!hasQualityIssueRecurredAfterResolution(issue, workflow)) {
+    if (!workflow || !hasQualityIssueRecurredAfterResolution(issue, judgedBy[issue.fingerprint])) {
       continue;
     }
 
@@ -89,6 +124,9 @@ export function reopenRecurringWorkflows(
       reopenedAt: issue.lastSeenAt,
       reopenedFromResolvedAt: workflow.resolvedAt,
       regressionCount: (workflow.regressionCount || 0) + 1,
+      resolvedInRelease: undefined,
+      fixRegisteredAt: undefined,
+      resolvedInNextRelease: undefined,
       workflowUpdatedAt: now,
       workflowUpdatedBy: 'quality-feed',
     };

@@ -33,6 +33,7 @@ vi.mock('../../network/connectivity', async (importOriginal) => ({
 import {
   __resetRuntimeIssueReporterForTests,
   addBreadcrumb,
+  getRecentFailedRequestIds,
   installRuntimeIssueCapture,
   markErrorReported,
   reportHandledError,
@@ -464,6 +465,74 @@ describe('installRuntimeIssueCapture', () => {
     const crumbs = (reports[0].breadcrumbs as string[]).join('\n');
     expect(crumbs).toContain('api GET /esign/verify → 200');
     expect(crumbs).not.toContain('secret-token-value');
+  });
+
+  describe('release and failed requests', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('names the build the bundle came from', async () => {
+      vi.stubEnv('VITE_NW_BUILD_ID', '8f78319c9f13e0d137304dd2df458ccf328a1987');
+      logger.error('Failed to save note', new Error('constraint violated'));
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0].release).toBe('8f78319c9f13e0d137304dd2df458ccf328a1987');
+    });
+
+    it('names no build outside a deploy', async () => {
+      vi.stubEnv('VITE_NW_BUILD_ID', 'local');
+      logger.error('Failed to save note', new Error('constraint violated'));
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0].release).toBeUndefined();
+    });
+
+    it('sends the id of the server request that just failed', async () => {
+      upstream.mockImplementationOnce(
+        async () =>
+          new Response('{"error":"boom"}', {
+            status: 500,
+            headers: { 'x-request-id': 'req-abc-12345678' },
+          }),
+      );
+      await window.fetch(`${API}/clients`);
+      // The server files its own issue for that 500. The browser's report is
+      // the screen failing a moment later, and it names the request.
+      logger.error('Failed to load clients', new Error('Request failed with status 500'));
+
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0].kind).toBe('handled-error');
+      expect(reports[0].requestIds).toEqual(['req-abc-12345678']);
+      expect(getRecentFailedRequestIds()).toEqual(['req-abc-12345678']);
+    });
+
+    it('does not send the id of a request that succeeded', async () => {
+      upstream.mockImplementationOnce(
+        async () =>
+          new Response('{}', { status: 200, headers: { 'x-request-id': 'req-fine-1234' } }),
+      );
+      await window.fetch(`${API}/clients`);
+      logger.error('Failed to save note', new Error('constraint violated'));
+
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0].requestIds).toEqual([]);
+    });
+
+    it('forgets a failed request after half a minute, and keeps only the last five', async () => {
+      const failWith = (id: string) =>
+        upstream.mockImplementationOnce(
+          async () => new Response('', { status: 503, headers: { 'x-request-id': id } }),
+        );
+      for (let i = 1; i <= 7; i += 1) {
+        failWith(`req-number-${i}`);
+        await window.fetch(`${API}/thing-${i}`);
+      }
+      expect(getRecentFailedRequestIds()).toEqual([3, 4, 5, 6, 7].map((i) => `req-number-${i}`));
+
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+      expect(getRecentFailedRequestIds()).toEqual([]);
+      clock.mockRestore();
+    });
   });
 
   it('forwards logger.error to the dashboard', async () => {

@@ -23,6 +23,8 @@ import {
   LATEST_SNAPSHOT_KEY,
   RUNTIME_CLIENT_ISSUES_KEY,
   RUNTIME_CLIENT_PUBLIC_KEY_PREFIX,
+  RUNTIME_CLIENT_USER_KEY_PREFIX,
+  mergeLegacyIssueList,
   CSP_VIOLATION_KEY_PREFIX,
   SECURITY_FEED_ISSUES_KEY,
   normalizeAutomationRun,
@@ -30,12 +32,19 @@ import {
   normalizeWorkflowMap,
 } from './quality-issues-normalize.ts';
 import { reopenRecurringWorkflows, runIssueAutomation } from './quality-issues-automation.ts';
+import {
+  loadReleaseRegister,
+  withFixReleases,
+  withRegisteredReleases,
+  type ReleaseRegister,
+} from './quality-issues-releases.ts';
 
 const log = createModuleLogger('quality-issues');
 
 /** See the note in csp-report-routes.ts: this namespace goes through the repository. */
 const cspViolationsRepo = createKvRepository<QualityIssue>(CSP_VIOLATION_KEY_PREFIX);
 const publicRuntimeRepo = createKvRepository<QualityIssue>(RUNTIME_CLIENT_PUBLIC_KEY_PREFIX);
+const userRuntimeRepo = createKvRepository<QualityIssue>(RUNTIME_CLIENT_USER_KEY_PREFIX);
 
 export async function loadQualityIssueState(): Promise<{
   baseSnapshot: QualityIssueSnapshot;
@@ -43,9 +52,13 @@ export async function loadQualityIssueState(): Promise<{
   baseSecurityFeedIssues: QualityIssue[];
   workflowState: Record<string, QualityIssueWorkflowState>;
   automation?: QualityIssueAutomationRun;
+  releaseRegister: ReleaseRegister;
 }> {
   const snapshot = (await kv.get(LATEST_SNAPSHOT_KEY)) as QualityIssueSnapshot | null;
-  const runtimeIssues = (await kv.get(RUNTIME_CLIENT_ISSUES_KEY)) as QualityIssue[] | null;
+  const runtimeIssues = mergeLegacyIssueList(
+    await userRuntimeRepo.listAll('quality dashboard snapshot'),
+    (await kv.get(RUNTIME_CLIENT_ISSUES_KEY)) as QualityIssue[] | null,
+  );
   const securityFeedIssues = (await kv.get(SECURITY_FEED_ISSUES_KEY)) as QualityIssue[] | null;
   // CSP violations live one row per fingerprint (an unauthenticated endpoint
   // feeds them, and a shared array loses reports when a burst arrives) but
@@ -62,7 +75,7 @@ export async function loadQualityIssueState(): Promise<{
   return {
     baseSnapshot: snapshot || createEmptyQualityIssueSnapshot(),
     baseRuntimeIssues: [
-      ...(Array.isArray(runtimeIssues) ? runtimeIssues : []),
+      ...runtimeIssues,
       ...runtimeServerIssues,
       ...(Array.isArray(publicRuntimeIssues) ? publicRuntimeIssues.filter(Boolean) : []),
     ],
@@ -72,6 +85,7 @@ export async function loadQualityIssueState(): Promise<{
     ],
     workflowState: normalizeWorkflowMap(await kv.get(ISSUE_WORKFLOW_KEY)),
     automation: normalizeAutomationRun(await kv.get(AUTOMATION_STATE_KEY)),
+    releaseRegister: await loadReleaseRegister(),
   };
 }
 
@@ -83,14 +97,20 @@ export async function buildCurrentSnapshot(
   state: Awaited<ReturnType<typeof loadQualityIssueState>>;
 }> {
   const loadedState = state || (await loadQualityIssueState());
+  const register = loadedState.releaseRegister;
   let workflowState = loadedState.workflowState;
   let combinedSnapshot = combineSnapshots(
     loadedState.baseSnapshot,
     loadedState.baseRuntimeIssues,
     loadedState.baseSecurityFeedIssues,
     workflowState,
+    register,
   );
-  const recurrence = reopenRecurringWorkflows(combinedSnapshot.issues, workflowState);
+  const recurrence = reopenRecurringWorkflows(
+    combinedSnapshot.issues,
+    workflowState,
+    withFixReleases(workflowState, register),
+  );
 
   if (recurrence.changed) {
     workflowState = recurrence.workflowState;
@@ -100,6 +120,7 @@ export async function buildCurrentSnapshot(
       loadedState.baseRuntimeIssues,
       loadedState.baseSecurityFeedIssues,
       workflowState,
+      register,
     );
 
     log.warn('Resolved quality issues reopened after recurrence', {
@@ -136,6 +157,7 @@ export async function runAutomationOnCurrentState(actorLabel: string): Promise<{
     current.state.baseRuntimeIssues,
     current.state.baseSecurityFeedIssues,
     result.workflowState,
+    current.state.releaseRegister,
   );
 
   return {
@@ -149,8 +171,11 @@ export function combineSnapshots(
   runtimeIssues: QualityIssue[],
   securityFeedIssues: QualityIssue[],
   workflowState: Record<string, QualityIssueWorkflowState>,
+  releaseRegister: ReleaseRegister = {},
 ): QualityIssueSnapshot {
   const now = new Date().toISOString();
+  // Each resolution's fix release, worked out for this read only.
+  const judgedBy = withFixReleases(workflowState, releaseRegister);
   const ciIssues = Array.isArray(ciSnapshot.issues)
     ? ciSnapshot.issues.map((issue, index) =>
         normalizeIssue(issue as unknown as Record<string, unknown>, index, now),
@@ -166,7 +191,12 @@ export function combineSnapshots(
     ...ciIssues,
     ...normalizedRuntimeIssues,
     ...normalizedSecurityIssues,
-  ]).map((issue) => applyQualityIssueWorkflow(issue, workflowState[issue.fingerprint]));
+  ]).map((issue) =>
+    applyQualityIssueWorkflow(
+      withRegisteredReleases(issue, releaseRegister),
+      judgedBy[issue.fingerprint],
+    ),
+  );
 
   return {
     ...ciSnapshot,

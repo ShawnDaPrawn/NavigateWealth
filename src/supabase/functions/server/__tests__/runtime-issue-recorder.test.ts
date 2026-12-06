@@ -2,15 +2,19 @@
  * Runtime-issue recorder — SECURITY-AUDIT A17 regression guard
  * ============================================================
  *
- * `recordRuntimeServerIssue` is a read-modify-write over ONE KV row, and
- * `kv.set` is a bare upsert: no compare-and-set, no row lock. It sits on the
- * error path of every route behind the 77 lazy mounts, and it was awaited
- * before the response went out. Two consequences, both worst during exactly the
- * incident the dashboard exists to surface:
+ * `recordRuntimeServerIssue` is a read-modify-write, and `kv.set` is a bare
+ * upsert: no compare-and-set, no row lock. It sits on the error path of every
+ * route behind the 77 lazy mounts, and it was awaited before the response went
+ * out. Two consequences, both worst during exactly the incident the dashboard
+ * exists to surface:
  *
  *   - concurrent 500s read the same snapshot, so occurrence counts under-report;
  *   - every 500 paid two serialised round-trips to the same Supabase project
  *     that is already degraded, so the error path amplified its own load.
+ *
+ * Since 2026-12-06 each issue has a row of its own (two different failures can
+ * no longer overwrite each other) and every occurrence is also written to the
+ * events table, which is the record the counter summarises.
  *
  * Run: npx vitest run src/supabase/functions/server/__tests__/runtime-issue-recorder.test.ts
  */
@@ -32,11 +36,24 @@ vi.mock('../kv_store.tsx', () => ({
   set: vi.fn(async (key: string, value: unknown) => {
     store.set(key, value);
   }),
-  del: vi.fn(),
-  getByPrefix: vi.fn(async () => []),
+  del: vi.fn(async (key: string) => {
+    store.delete(key);
+  }),
+  getByPrefix: vi.fn(async (prefix: string) =>
+    [...store.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value),
+  ),
   mget: vi.fn(),
   mset: vi.fn(),
-  mdel: vi.fn(),
+  mdel: vi.fn(async (keys: string[]) => {
+    keys.forEach((key) => store.delete(key));
+  }),
+}));
+
+const recordedEvents: Array<Record<string, unknown>> = [];
+vi.mock('../quality-issue-events.ts', () => ({
+  recordQualityIssueEvent: vi.fn(async (event: Record<string, unknown>) => {
+    recordedEvents.push(event);
+  }),
 }));
 
 import {
@@ -49,6 +66,7 @@ const anError = (name: string) => Object.assign(new Error(`${name} failed`), { n
 
 beforeEach(() => {
   store.clear();
+  recordedEvents.length = 0;
   gateGet = null;
 });
 
@@ -87,6 +105,62 @@ describe('concurrent writes in one isolate', () => {
 
     const issues = await getRuntimeServerIssues();
     expect(issues.some((i) => i.ruleId === 'LaterError')).toBe(true);
+  });
+});
+
+describe('one row per issue, and one event per occurrence', () => {
+  it('stores each issue under its own key, never in the shared array', async () => {
+    await recordRuntimeServerIssue({ error: anError('AError'), path: '/a', statusCode: 500 });
+    await recordRuntimeServerIssue({ error: anError('BError'), path: '/b', statusCode: 500 });
+
+    expect(store.has('quality_issues:runtime_server')).toBe(false);
+    const rowKeys = [...store.keys()].filter((key) =>
+      key.startsWith('quality_issues:runtime_server_issue:'),
+    );
+    expect(rowKeys).toHaveLength(2);
+  });
+
+  it('carries the count over from the shared array the issue used to live in', async () => {
+    await recordRuntimeServerIssue({ error: anError('OldError'), path: '/old', statusCode: 500 });
+    const [row] = await getRuntimeServerIssues();
+    // Put it back where issues lived before the move, as production still has them.
+    store.clear();
+    store.set('quality_issues:runtime_server', [
+      { ...row, occurrences: 41, firstSeenAt: '2026-11-01T00:00:00.000Z' },
+    ]);
+
+    await recordRuntimeServerIssue({ error: anError('OldError'), path: '/old', statusCode: 500 });
+
+    const issues = await getRuntimeServerIssues();
+    expect(issues).toHaveLength(1);
+    expect(issues[0].occurrences).toBe(42);
+    expect(issues[0].firstSeenAt).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('writes an event for every occurrence, with the request id and who hit it', async () => {
+    const input = {
+      error: anError('BoomError'),
+      path: '/make-server-91ed8379/tasks',
+      method: 'GET',
+      statusCode: 500,
+      requestId: 'req-12345678',
+      userId: 'user-1',
+    };
+    await recordRuntimeServerIssue(input);
+    await recordRuntimeServerIssue({ ...input, requestId: 'req-87654321' });
+
+    expect(recordedEvents).toHaveLength(2);
+    expect(recordedEvents[0]).toMatchObject({
+      source: 'runtime-server',
+      kind: 'server-exception',
+      errorName: 'BoomError',
+      method: 'GET',
+      statusCode: 500,
+      userId: 'user-1',
+      requestIds: ['req-12345678'],
+    });
+    expect(recordedEvents[1].requestIds).toEqual(['req-87654321']);
+    expect(recordedEvents[0].fingerprint).toBe(recordedEvents[1].fingerprint);
   });
 });
 
