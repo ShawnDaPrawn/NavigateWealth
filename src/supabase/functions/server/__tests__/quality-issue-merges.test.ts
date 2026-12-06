@@ -179,6 +179,33 @@ describe('GET / with merged issues', () => {
     });
   });
 
+  it('keeps the group under the primary, with its status and owner, after the primary has aged out', async () => {
+    // Only the merged issue is still stored. Its events are counted under
+    // CHROME in the database, so that is the row the list must show.
+    kvStore.set(RUNTIME_CLIENT_ISSUES_KEY, [
+      runtimeIssue(SAFARI, { occurrences: 6, lastSeenAt: '2026-12-06T10:00:00.000Z' }),
+    ]);
+    kvStore.set(ISSUE_WORKFLOW_KEY, {
+      [CHROME]: { fingerprint: CHROME, status: 'acknowledged', ownerName: 'Thandi' },
+    });
+    table.state.results.push(rows({ [SAFARI]: CHROME }));
+
+    const res = await app.request('/', asAdmin);
+    const body = (await res.json()) as {
+      snapshot: { issues: Array<Record<string, unknown>> };
+    };
+
+    expect(body.snapshot.issues).toHaveLength(1);
+    expect(body.snapshot.issues[0]).toMatchObject({
+      fingerprint: CHROME,
+      title: `Title of ${SAFARI}`,
+      occurrences: 6,
+      status: 'acknowledged',
+      ownerName: 'Thandi',
+      mergedIssues: [expect.objectContaining({ fingerprint: SAFARI })],
+    });
+  });
+
   it('still loads the list, unmerged, when the merges cannot be read', async () => {
     seedIssues();
     table.state.results.push({ data: null, error: { message: 'timeout' } });

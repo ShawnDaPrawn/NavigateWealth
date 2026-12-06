@@ -1160,8 +1160,14 @@ is work not yet done, not budget.
     notes; an issue's page reads the events of both; and the three database
     functions that count events count a merged issue under the one it was
     merged into (the search does so from migration `20261206231043`, which
-    joins this with the readable-frame search above). If the table cannot be
-    read the list still loads, unmerged.
+    joins this with the readable-frame search above). A merged issue is
+    always shown under the fingerprint it was merged into, which is where
+    the database counts its events, so a row and its activity are found
+    under one name: if the issue merged into has left the stored list (the
+    stores keep the most recent issues), the group is still one row under
+    that fingerprint, with its status and owner, saying what the most
+    recently seen merged issue says. If the table cannot be read the list
+    still loads, unmerged.
 
   Not done: the screen has no way to merge or unmerge yet, so the table is
   empty and every list and count is what it was.

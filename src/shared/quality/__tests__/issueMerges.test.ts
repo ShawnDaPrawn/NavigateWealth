@@ -6,7 +6,9 @@
  * 1. Pointers never chain: merging into a merged issue goes to its primary,
  *    and what was merged into the issue being merged moves with it.
  * 2. Folding adds the counts up and loses no sighting, release or person.
- * 3. A pointer to an issue that is not on the list never hides the alias.
+ * 3. A merged issue is always shown under the fingerprint it was merged into,
+ *    which is where the database counts its events, even when the issue it
+ *    was merged into has left the list.
  *
  * Run: npx vitest run src/shared/quality/__tests__/issueMerges.test.ts
  */
@@ -241,20 +243,88 @@ describe('foldMergedIssues', () => {
     ]);
   });
 
-  it('shows an alias as itself when its primary is not on the list', () => {
-    const issues = [issue('a'), issue('b')];
-    const folded = foldMergedIssues(issues, { a: 'aged-out' });
-    expect(folded.map((item) => item.fingerprint)).toEqual(['a', 'b']);
-    expect(folded[0].mergedIssues).toBeUndefined();
+  it('keeps a merged issue under the issue it was merged into when that one has left the list', () => {
+    // The database counts a's events under 'aged-out' whether or not that
+    // issue is still stored. The list has to name the row the same way, or
+    // the row loses its activity and every search match.
+    const folded = foldMergedIssues(
+      [
+        issue('b', { lastSeenAt: '2026-12-01T00:00:00.000Z' }),
+        issue('a', {
+          title: 'Safari wording',
+          occurrences: 6,
+          lastSeenAt: '2026-12-05T00:00:00.000Z',
+        }),
+      ],
+      { a: 'aged-out' },
+    );
+
+    expect(folded.map((item) => item.fingerprint)).toEqual(['aged-out', 'b']);
+    expect(folded[0]).toMatchObject({
+      fingerprint: 'aged-out',
+      title: 'Safari wording',
+      message: 'Message of a',
+      occurrences: 6,
+      lastSeenAt: '2026-12-05T00:00:00.000Z',
+    });
+    // Still listed as merged, so it can be unmerged.
+    expect(folded[0].mergedIssues).toEqual([
+      expect.objectContaining({ fingerprint: 'a', title: 'Safari wording', occurrences: 6 }),
+    ]);
   });
 
-  it('does not follow a chain, should one ever be stored', () => {
-    // a → p and p → root: p is folded into root, and a stays visible rather
-    // than vanishing under an issue that is itself hidden.
+  it('shows one row for several merged issues whose primary has left the list', () => {
+    const [row, ...rest] = foldMergedIssues(
+      [
+        issue('a', {
+          occurrences: 2,
+          firstSeenAt: '2026-11-20T00:00:00.000Z',
+          lastSeenAt: '2026-12-03T00:00:00.000Z',
+        }),
+        issue('c', {
+          title: 'Newest wording',
+          occurrences: 5,
+          lastSeenAt: '2026-12-06T00:00:00.000Z',
+        }),
+      ],
+      { a: 'aged-out', c: 'aged-out' },
+    );
+
+    expect(rest).toEqual([]);
+    // The face of the one seen most recently; every sighting counted once.
+    expect(row).toMatchObject({
+      fingerprint: 'aged-out',
+      title: 'Newest wording',
+      occurrences: 7,
+      firstSeenAt: '2026-11-20T00:00:00.000Z',
+      lastSeenAt: '2026-12-06T00:00:00.000Z',
+    });
+    expect((row.mergedIssues ?? []).map((part) => part.fingerprint)).toEqual(['c', 'a']);
+  });
+
+  it('counts a person once across merged issues whose primary has left the list', () => {
+    const [row] = foldMergedIssues(
+      [
+        issue('a', { affectedUsers: 2, affectedUserIds: ['u1', 'u2'] }),
+        issue('c', { affectedUsers: 2, affectedUserIds: ['u2', 'u3'] }),
+      ],
+      { a: 'aged-out', c: 'aged-out' },
+    );
+    expect(row.affectedUsers).toBe(3);
+  });
+
+  it('groups one level, exactly as the database does, should a chain ever be stored', () => {
+    // a → p and p → root. The database counts a's events under p and p's
+    // under root, so the list shows the same two rows: root holding p, and a
+    // under p's name.
     const folded = foldMergedIssues([issue('root'), issue('p'), issue('a')], {
       a: 'p',
       p: 'root',
     });
-    expect(folded.map((item) => item.fingerprint).sort()).toEqual(['a', 'root']);
+    expect(folded.map((item) => item.fingerprint).sort()).toEqual(['p', 'root']);
+    const byFingerprint = Object.fromEntries(folded.map((item) => [item.fingerprint, item]));
+    expect(byFingerprint.root.mergedIssues?.map((part) => part.fingerprint)).toEqual(['p']);
+    expect(byFingerprint.p.mergedIssues?.map((part) => part.fingerprint)).toEqual(['a']);
+    expect(byFingerprint.p.title).toBe('Title of a');
   });
 });
