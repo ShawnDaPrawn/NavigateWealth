@@ -120,6 +120,12 @@ jobs:
       - name: Build the web app
         env:
           SEO_REQUIRE_ARTICLES: 'false'
+          # This runner has 7 GB of memory, so Node caps its heap near 2 GB,
+          # and the Vite build needs more: without this it dies with "heap out
+          # of memory" after transforming the modules. The Linux runners have
+          # 16 GB and a 4 GB cap already, which is why the Android job and
+          # quality-check.yml need no setting.
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run build
 
       - name: Copy the web app into the iOS project
