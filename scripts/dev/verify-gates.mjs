@@ -182,8 +182,10 @@ export const GATES = [
     command: 'npm audit --json',
     baseline: 'npm-audit-baseline',
     ciResults: ['quality-npm-audit.count'],
-    evaluate: ({ output, floor }) => {
-      const found = parseAuditHighCritical(output);
+    // The report is read from stdout alone, as CI does (`> report.json`): an
+    // npm warning on stderr must not make a clean report unreadable.
+    evaluate: ({ stdout, output, floor }) => {
+      const found = parseAuditHighCritical(stdout ?? output);
       if (found === null) {
         return { status: COULD_NOT_RUN, detail: 'no readable audit report (network?)' };
       }

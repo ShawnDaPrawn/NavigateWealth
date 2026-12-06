@@ -86,18 +86,30 @@ function logFileFor(gate) {
 
 function runCommand(gate) {
   return new Promise((resolve) => {
+    // Both streams, interleaved, for the log and for the tools that print their
+    // summary on either. stdout is also kept by itself: `npm audit --json`
+    // writes its report there, and an npm warning on stderr in the middle of
+    // it would make the JSON unreadable.
     const chunks = [];
+    const stdoutChunks = [];
     const child = spawn(gate.command, {
       cwd: ROOT,
       shell: true,
       // Plain output so the summary lines parse, as CI does with NO_COLOR.
       env: { ...process.env, NO_COLOR: '1', ...gate.env },
     });
-    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    child.stdout.on('data', (chunk) => {
+      chunks.push(chunk);
+      stdoutChunks.push(chunk);
+    });
     child.stderr.on('data', (chunk) => chunks.push(chunk));
-    child.on('error', (error) => resolve({ exitCode: 127, output: String(error) }));
+    child.on('error', (error) => resolve({ exitCode: 127, output: String(error), stdout: '' }));
     child.on('close', (code) =>
-      resolve({ exitCode: code ?? 1, output: Buffer.concat(chunks).toString('utf8') }),
+      resolve({
+        exitCode: code ?? 1,
+        output: Buffer.concat(chunks).toString('utf8'),
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+      }),
     );
   });
 }

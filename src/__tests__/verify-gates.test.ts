@@ -31,6 +31,7 @@ import {
 interface GateRun {
   exitCode: number;
   output: string;
+  stdout?: string;
   floor?: number;
 }
 interface Gate {
@@ -105,6 +106,18 @@ describe('verify: reading each tool the way CI reads it', () => {
     const audit = gate('audit');
     expect(audit.evaluate({ exitCode: 1, output: report, floor: 13 }).status).toBe(PASS);
     expect(audit.evaluate({ exitCode: 1, output: report, floor: 12 }).status).toBe(FAIL);
+  });
+
+  it('reads the audit report from stdout, so an npm warning on stderr cannot spoil it', () => {
+    const report = JSON.stringify({ metadata: { vulnerabilities: { high: 0, critical: 0 } } });
+    const mixed = `npm warn Unknown env config "http-proxy".\n${report}`;
+    expect(parseAuditHighCritical(mixed)).toBeNull();
+    expect(
+      gate('audit').evaluate({ exitCode: 0, output: mixed, stdout: report, floor: 0 }),
+    ).toEqual({
+      status: PASS,
+      detail: '0 high+critical (floor 0)',
+    });
   });
 
   it('never reports an unreadable audit or a missing dist/ as a pass', () => {
