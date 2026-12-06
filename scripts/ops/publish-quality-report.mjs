@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const now = new Date().toISOString();
@@ -522,6 +523,22 @@ function collectAuditIssues() {
   });
 }
 
+/** When the commit being checked was made, or undefined without git. */
+function commitTime() {
+  try {
+    const printed = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    })
+      .toString()
+      .trim();
+    const time = new Date(printed);
+    return Number.isFinite(time.getTime()) ? time.toISOString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const issues = [...collectBuildIssues(), ...collectTestIssues(), ...collectAuditIssues()];
 
 const payload = {
@@ -533,6 +550,8 @@ const payload = {
       : undefined,
   branch: process.env.GITHUB_REF_NAME,
   commitSha: process.env.GITHUB_SHA,
+  // The Issues screen orders releases by this (quality-issues-releases.ts).
+  committedAt: commitTime(),
   issues,
   // Not stored by the ingest route; kept so the CI artifact and log show what
   // was deliberately left out, and why.

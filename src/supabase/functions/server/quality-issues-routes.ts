@@ -113,7 +113,9 @@ app.post(
     await kv.set(LATEST_SNAPSHOT_KEY, snapshot);
     // The feed is trusted and names the commit it checked. On main that is the
     // commit Vercel is building, so it joins the release register.
-    if (snapshot.branch === 'main') await registerRelease(snapshot.commitSha);
+    if (snapshot.branch === 'main') {
+      await registerRelease(snapshot.commitSha, snapshot.committedAt);
+    }
     let automation: QualityIssueAutomationRun | undefined;
 
     try {
@@ -240,8 +242,9 @@ app.post(
     await userRuntimeRepo.put(probe.fingerprint, nextIssue);
     if (!stored) await trimRuntimeRows(userRuntimeRepo, MAX_RUNTIME_ISSUES);
 
-    // A signed-in report is trusted to say which build is out there.
-    await registerRelease(release);
+    // A signed-in report is trusted to say which build is out there, and when
+    // that build's commit was made.
+    await registerRelease(release, body.releasedAt);
     await scheduleQualityIssueEvent(event);
 
     log.warn('Runtime client issue ingested', {

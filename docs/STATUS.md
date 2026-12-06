@@ -1032,10 +1032,13 @@ is work not yet done, not budget.
     older than 90 days. `quality-issue-events.ts` is the only writer.
   - **Reports name their release.** The browser sends the commit it was built
     from (`VITE_NW_BUILD_ID`), and each issue keeps its sightings per release.
-    `quality-issues-releases.ts` keeps a register of releases and when each
-    was first named by a source that can be trusted: the CI feed on `main`,
-    or a signed-in report. A signed-out report is counted against the release
-    it names but cannot register one.
+    `quality-issues-releases.ts` keeps a register of releases, each filed
+    at the time its commit was made (the build and the CI feed both read it
+    from git), so releases are ordered as the commits are and a late report
+    from an old build cannot look like the newest. A release enters the
+    register only when a source that can be trusted names it: the CI feed on
+    `main`, or a signed-in report. A signed-out report is counted against the
+    release it names but cannot register one.
   - **A resolved issue reopens only when the release with the fix, or a later
     one, hits it.** A tab left open on an older build no longer reopens it. An
     issue resolved before the register existed, or one with no release on it

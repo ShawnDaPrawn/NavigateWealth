@@ -296,6 +296,11 @@ export function normalizeSnapshot(rawSnapshot: Record<string, unknown>): Quality
     runUrl: typeof rawSnapshot.runUrl === 'string' ? rawSnapshot.runUrl : undefined,
     branch: typeof rawSnapshot.branch === 'string' ? rawSnapshot.branch : undefined,
     commitSha: typeof rawSnapshot.commitSha === 'string' ? rawSnapshot.commitSha : undefined,
+    committedAt:
+      typeof rawSnapshot.committedAt === 'string' &&
+      Number.isFinite(Date.parse(rawSnapshot.committedAt))
+        ? rawSnapshot.committedAt
+        : undefined,
     issues,
     summary: summarizeQualityIssues(issues),
   };

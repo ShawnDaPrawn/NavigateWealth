@@ -180,6 +180,12 @@ function currentRelease(): string | undefined {
   return typeof buildId === 'string' && buildId && buildId !== 'local' ? buildId : undefined;
 }
 
+/** When that build's commit was made, so the server can order releases. */
+function currentReleaseTime(): string | undefined {
+  const builtAt = import.meta.env.VITE_NW_BUILD_TIME;
+  return currentRelease() && typeof builtAt === 'string' && builtAt ? builtAt : undefined;
+}
+
 /** Test seam. */
 export function __resetRuntimeIssueReporterForTests(): void {
   breadcrumbs.length = 0;
@@ -280,6 +286,7 @@ export async function reportRuntimeClientIssue(issue: RuntimeClientIssueInput): 
         userAgent: truncate(window.navigator.userAgent, 500),
         breadcrumbs: getBreadcrumbs(),
         release: currentRelease(),
+        releasedAt: currentReleaseTime(),
         requestIds: getRecentFailedRequestIds(),
         reporterVersion: RUNTIME_REPORTER_VERSION,
       }),

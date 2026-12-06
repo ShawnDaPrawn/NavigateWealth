@@ -86,8 +86,9 @@ export interface QualityIssueReleaseSighting {
   lastSeenAt: string;
   occurrences: number;
   /**
-   * When the release was first registered (see quality-issues-releases.ts).
-   * Filled in by the server on read; absent for a release it does not know.
+   * When the release's commit was made, from the release register (see
+   * quality-issues-releases.ts). Filled in by the server on read; absent for
+   * a release it does not know.
    */
   registeredAt?: string;
 }
@@ -177,6 +178,8 @@ export interface QualityIssueSnapshot {
   runUrl?: string;
   branch?: string;
   commitSha?: string;
+  /** When `commitSha` was committed (ISO). Orders the release register. */
+  committedAt?: string;
   issues: QualityIssue[];
   summary: QualityIssueSummary;
   automation?: QualityIssueAutomationRun;

@@ -98,13 +98,59 @@ describe('normalizeRelease', () => {
 });
 
 describe('the register', () => {
-  it('keeps the time a release was first registered', async () => {
+  it('keeps the first commit time a release was registered with', async () => {
     await registerRelease(OLD, '2026-12-01T08:00:00.000Z');
-    await registerRelease(OLD, '2026-12-09T08:00:00.000Z');
+    await registerRelease(OLD, '2026-12-02T08:00:00.000Z');
     __resetReleaseRegisterForTests();
-    await registerRelease(OLD, '2026-12-10T08:00:00.000Z');
+    await registerRelease(OLD, '2026-12-03T08:00:00.000Z');
 
     expect(await loadReleaseRegister()).toEqual({ [OLD]: '2026-12-01T08:00:00.000Z' });
+  });
+
+  it('never lets a late report from an old build look like the newest release', async () => {
+    // The fix shipped on the 3rd. A tab still on the build from the 1st is the
+    // first thing to report after that.
+    await registerRelease(FIX, REGISTER[FIX], Date.parse('2026-12-03T08:05:00.000Z'));
+    await registerRelease(OLD, REGISTER[OLD], Date.parse('2026-12-09T08:00:00.000Z'));
+
+    const register = await loadReleaseRegister();
+    expect(register[OLD]).toBe(REGISTER[OLD]);
+    expect(newestRelease(register)?.release).toBe(FIX);
+  });
+
+  it('files a release now when its commit time is missing, malformed or in the future', async () => {
+    const now = Date.parse('2026-12-06T12:00:00.000Z');
+    await registerRelease('1111111a', undefined, now);
+    await registerRelease('2222222b', 'last tuesday', now);
+    await registerRelease('3333333c', '2031-01-01T00:00:00.000Z', now);
+    await registerRelease('4444444d', '2026-12-06T12:03:00.000Z', now); // clock skew
+
+    expect(await loadReleaseRegister()).toEqual({
+      '1111111a': '2026-12-06T12:00:00.000Z',
+      '2222222b': '2026-12-06T12:00:00.000Z',
+      '3333333c': '2026-12-06T12:00:00.000Z',
+      '4444444d': '2026-12-06T12:03:00.000Z',
+    });
+  });
+
+  it('keeps the sixty newest, and does not let an older release back in', async () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n, 8)).toISOString();
+    const name = (n: number) => `${String(n).padStart(4, '0')}abcd`;
+    const now = Date.parse('2026-12-06T12:00:00.000Z');
+    for (let n = 1; n <= 61; n += 1) await registerRelease(name(n), day(n), now);
+
+    let register = await loadReleaseRegister();
+    expect(Object.keys(register)).toHaveLength(60);
+    expect(register[name(1)]).toBeUndefined();
+
+    // A fresh isolate, and a tab still on the first build reports again.
+    __resetReleaseRegisterForTests();
+    await registerRelease(name(1), day(1), now);
+
+    register = await loadReleaseRegister();
+    expect(register[name(1)]).toBeUndefined();
+    expect(Object.keys(register)).toHaveLength(60);
+    expect(newestRelease(register)?.release).toBe(name(61));
   });
 
   it('names the newest release', async () => {

@@ -398,6 +398,39 @@ describe('releases', () => {
     expect(releaseRegister()).toEqual({ [RELEASE]: registeredAt });
   });
 
+  it('files a release at the time its commit was made, not when it was first reported', async () => {
+    await postSignedIn(crash({ release: RELEASE, releasedAt: '2026-12-01T08:00:00.000Z' }));
+    expect(releaseRegister()).toEqual({ [RELEASE]: '2026-12-01T08:00:00.000Z' });
+  });
+
+  it('does not believe a commit time in the future', async () => {
+    const before = Date.now();
+    await postSignedIn(crash({ release: RELEASE, releasedAt: '2099-01-01T00:00:00.000Z' }));
+    const filedAt = Date.parse(releaseRegister()[RELEASE]);
+    expect(filedAt).toBeGreaterThanOrEqual(before);
+    expect(filedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('registers the commit the CI feed checked on main, and no other branch', async () => {
+    const ingest = (branch: string, commitSha: string) =>
+      app.request('/ingest-ci-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test' },
+        body: JSON.stringify({
+          branch,
+          commitSha,
+          committedAt: '2026-12-02T09:30:00.000Z',
+          issues: [],
+        }),
+      });
+
+    expect((await ingest('some-feature', 'aaaaaaa1aaaaaaa1')).status).toBe(200);
+    expect(releaseRegister()).toEqual({});
+
+    expect((await ingest('main', RELEASE)).status).toBe(200);
+    expect(releaseRegister()).toEqual({ [RELEASE]: '2026-12-02T09:30:00.000Z' });
+  });
+
   it('does not let a signed-out report register a release', async () => {
     await postPublic({ ...crash({ release: RELEASE }), href: 'https://www.navigatewealth.co/' });
 

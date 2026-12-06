@@ -15,9 +15,18 @@
  * simply unknown: its sightings are counted, and they start to matter the
  * moment it is registered, because the rule is evaluated on read.
  *
- * The order is the order of registration. That is a few minutes behind the
- * real deploy, which only matters to an issue resolved in exactly that gap;
- * the screen offers "fixed in the next release" for that.
+ * THE ORDER IS THE ORDER OF THE COMMITS, not of the reports. Each release is
+ * stored with the time its commit was made, which the build and the CI feed
+ * both read from git for the same commit. Ordering by when a release was
+ * first REPORTED would be wrong in the case this exists for: a tab left open
+ * on an old build can be the first to report after a quiet week, and would
+ * then look like the newest release. A claimed time in the future is not
+ * believed; the release is filed at the time it was named instead.
+ *
+ * Only the newest 60 releases are kept. An older one that reports again is
+ * older than all of them, so it is not let back in, and its sightings stay
+ * what they were: sightings in a build nobody can place, which cannot reopen
+ * an issue whose fix release is known.
  *
  * One small row (`quality_issues:releases`), read with the rest of the Issues
  * state. Writes are rare (once per deploy), so the read-modify-write here is
@@ -30,7 +39,7 @@ import type {
   QualityIssueWorkflowState,
 } from '../../../shared/quality/qualityIssues.ts';
 
-/** release → when it was first registered (ISO). */
+/** release → when its commit was made (ISO). */
 export type ReleaseRegister = Record<string, string>;
 
 const REGISTER_ID = 'releases';
@@ -72,24 +81,38 @@ export async function loadReleaseRegister(): Promise<ReleaseRegister> {
 /** Releases this isolate already knows are registered, to skip the read. */
 const knownReleases = new Set<string>();
 
+/** A claimed commit time is believed unless it is missing, malformed or ahead of the clock. */
+const FUTURE_TOLERANCE_MS = 5 * 60_000;
+
+function releaseTime(claimed: unknown, now: number): string {
+  const time = typeof claimed === 'string' ? Date.parse(claimed) : Number.NaN;
+  return new Date(
+    Number.isFinite(time) && time <= now + FUTURE_TOLERANCE_MS ? time : now,
+  ).toISOString();
+}
+
 /**
- * Register a release named by a trusted source. Never throws: a report must
- * not fail because the register could not be written.
+ * Register a release named by a trusted source, at the time its commit was
+ * made. Never throws: a report must not fail because the register could not
+ * be written.
  */
 export async function registerRelease(
   value: unknown,
-  now = new Date().toISOString(),
+  committedAt?: unknown,
+  now = Date.now(),
 ): Promise<void> {
   const release = normalizeRelease(value);
   if (!release || knownReleases.has(release)) return;
   try {
     const register = await loadReleaseRegister();
     if (!register[release]) {
-      register[release] = now;
-      const newest = Object.entries(register)
+      const kept = Object.entries({ ...register, [release]: releaseTime(committedAt, now) })
         .sort((a, b) => b[1].localeCompare(a[1]))
         .slice(0, MAX_REGISTERED_RELEASES);
-      await registerRepo.put(REGISTER_ID, Object.fromEntries(newest));
+      // Older than everything kept: not a release this register can place.
+      if (kept.some(([name]) => name === release)) {
+        await registerRepo.put(REGISTER_ID, Object.fromEntries(kept));
+      }
     }
     knownReleases.add(release);
   } catch {
@@ -102,7 +125,7 @@ export function __resetReleaseRegisterForTests(): void {
   knownReleases.clear();
 }
 
-/** The most recently registered release, or undefined when there is none. */
+/** The newest release by commit time, or undefined when there is none. */
 export function newestRelease(
   register: ReleaseRegister,
 ): { release: string; registeredAt: string } | undefined {

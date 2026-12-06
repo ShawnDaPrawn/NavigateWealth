@@ -479,11 +479,20 @@ describe('installRuntimeIssueCapture', () => {
       expect(reports[0].release).toBe('8f78319c9f13e0d137304dd2df458ccf328a1987');
     });
 
+    it('says when that build was committed, so releases can be put in order', async () => {
+      vi.stubEnv('VITE_NW_BUILD_ID', '8f78319c9f13e0d137304dd2df458ccf328a1987');
+      vi.stubEnv('VITE_NW_BUILD_TIME', '2026-12-06T10:15:00.000Z');
+      logger.error('Failed to save note', new Error('constraint violated'));
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0].releasedAt).toBe('2026-12-06T10:15:00.000Z');
+    });
+
     it('names no build outside a deploy', async () => {
       vi.stubEnv('VITE_NW_BUILD_ID', 'local');
       logger.error('Failed to save note', new Error('constraint violated'));
       await vi.waitFor(() => expect(reports).toHaveLength(1));
       expect(reports[0].release).toBeUndefined();
+      expect(reports[0].releasedAt).toBeUndefined();
     });
 
     it('sends the id of the server request that just failed', async () => {
