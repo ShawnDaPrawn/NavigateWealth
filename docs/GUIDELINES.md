@@ -1,6 +1,6 @@
 # Engineering Guidelines
 
-Navigate Wealth — engineering, architecture, design and compliance rules (v7)
+Navigate Wealth — engineering, architecture, design and compliance rules (v7.1)
 
 > **What this is.** The _rules_: how code, UI, data and architecture must be
 > structured. When in doubt about **how to do something**, read this file.
@@ -1076,6 +1076,14 @@ that runs it end to end.
 **A capability is wired the day it is written.** A mechanism is not done until
 something calls it and a test fails when it is removed.
 
+**A screen is opened before it ships.** **Reviewed.** A change to a screen, or
+to a flow that crosses the browser and the server, is opened once in a real
+browser before the pull request. Whatever that finds gets a test before it is
+fixed, so it stays found. In November 2026 a module rebuild merged, and the
+fixes from its review and from a browser walkthrough followed as two more pull
+requests (#578, #579, #580); the walkthrough belonged before the first merge.
+If a session cannot open the screen, the pull request says so.
+
 Levels: unit tests for utilities and business logic, integration tests for
 hooks, API layers and routes, end-to-end tests for critical workflows
 (`e2e/`).
@@ -1105,11 +1113,13 @@ proper fix would be, and a searchable tag:
 
 ## 17. Enforcement and process
 
-Standards that nothing enforces decay. The gates are listed in
-[`../AGENTS.md`](../AGENTS.md) and run in
-`.github/workflows/quality-check.yml`. `main` requires `quality-check` and
-`e2e-smoke` to pass, the branch to be up to date, and every review conversation
-to be resolved.
+Standards that nothing enforces decay. The gates run in
+`.github/workflows/quality-check.yml`, and locally as one command,
+`npm run verify`, which reads each result the way the workflow does
+([`runbooks/shipping.md`](runbooks/shipping.md)). A test fails when the
+workflow enforces a result that `verify` does not cover. `main` requires
+`quality-check` and `e2e-smoke` to pass, the branch to be up to date, and every
+review conversation to be resolved.
 
 - **Nothing waits on a person.** No rule in this document adds a manual
   approval, a sign-off or a required section to a pull request. A change that
@@ -1120,6 +1130,16 @@ to be resolved.
 - When debt is fixed, the baseline is lowered in the same pull request.
 - Tooling changes (hooks, CI checks, formatter sweeps) ship separately from
   runtime fixes. A tooling change has blocked a hotfix before.
+- **Large work is sliced before it is written.** Work likely to pass about
+  1,000 changed lines is split into slices. Each slice is one pull request,
+  works end to end by itself, and merges before the next starts. The author
+  states the slices, and how each will be known to work in production, before
+  writing code.
+- **Review comes before the merge.** A correctness review and the browser
+  check (§15) are part of the pull request that adds the work. A follow-up
+  "fixes from review" pull request means the first merged too early.
+- **Open work is finished before new work starts.** A pull request older than
+  7 days is merged or closed, with the reason, before its author opens another.
 
 The pull request checklist is `.github/pull_request_template.md`.
 
@@ -1144,6 +1164,8 @@ A change is complete only when:
 15. **It is on `main` and deployed, and that was checked.** A change that is
     pushed, or has auto-merge armed, is not done. See the shipping protocol in
     [`../AGENTS.md`](../AGENTS.md).
+16. It shipped as one slice (§17), and what the review and the browser check
+    (§15) found was fixed before the merge.
 
 ## 19. Central key registries
 
@@ -1604,6 +1626,14 @@ rule. The goal is shared understanding and long-term safety, not blind
 compliance.
 
 ## Changelog
+
+### v7 → v7.1 (2026-12)
+
+| Section | Change                                                                                                                             |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds.             |
+| §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests. |
+| §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                 |
 
 ### v6 → v7 (2026-12)
 
