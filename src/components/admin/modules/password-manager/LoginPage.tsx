@@ -170,6 +170,11 @@ export function LoginPage({
               <ChoiceList
                 label="AI use"
                 value={login.aiUse}
+                // Held until the saved login is back: its revision changes with
+                // every save, and a second click sent with the old one is
+                // refused as "This credential changed" (ten times in one
+                // sitting on 2026-11-26).
+                disabled={setAi.isPending || logins.isFetching}
                 onChange={(v) =>
                   setAi.mutate(v, {
                     onSuccess: () => toast.success('AI access: ' + aiUseLabels[v]),

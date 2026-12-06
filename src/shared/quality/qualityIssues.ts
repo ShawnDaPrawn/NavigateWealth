@@ -33,6 +33,8 @@ export interface QualityIssueAutomationRun {
   criticalAlerts: number;
   tasksCreated: number;
   tasksLinked: number;
+  /** To-dos archived because their issue was resolved or left the feed. */
+  tasksArchived?: number;
   alerts: QualityIssueAlert[];
 }
 

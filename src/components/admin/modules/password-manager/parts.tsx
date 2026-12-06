@@ -80,11 +80,14 @@ export function ChoiceList<T extends string>({
   onChange,
   options,
   label,
+  disabled = false,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: { value: T; label: string; help: string }[];
   label: string;
+  /** While a choice is being saved; a second change would be sent with a stale revision. */
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -92,6 +95,7 @@ export function ChoiceList<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(v) => onChange(v as T)}
+      disabled={disabled}
       className="grid gap-2"
     >
       {options.map((o) => (
@@ -99,7 +103,8 @@ export function ChoiceList<T extends string>({
           key={o.value}
           htmlFor={id + o.value}
           className={cn(
-            'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 transition-colors',
+            'flex items-start gap-3 rounded-md border px-3 py-2.5 transition-colors',
+            disabled ? 'cursor-progress' : 'cursor-pointer',
             value === o.value ? 'border-nw-violet bg-nw-violet-50' : 'border-nw-line bg-white',
           )}
         >

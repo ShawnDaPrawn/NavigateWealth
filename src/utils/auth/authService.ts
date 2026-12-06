@@ -185,8 +185,12 @@ export async function authenticateWithPassword(
       refreshToken: result.session.refresh_token,
     };
   } catch (error) {
-    console.error('❌ Exception in signIn:', error);
+    // A wrong password, a rate limit and an unreachable login service are
+    // answers the form shows the user, not failures of the app. Logging them
+    // as errors filed "Invalid credentials" on the Issues screen for every
+    // mistyped password.
     if (error instanceof AuthError) throw error;
+    console.error('❌ Exception in signIn:', error);
     throw parseAuthError(error);
   }
 }
