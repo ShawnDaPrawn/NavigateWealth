@@ -39,6 +39,8 @@ export const qualityIssueKeys = {
   insights: (fingerprint: string) => [...qualityIssueKeys.all, 'insights', fingerprint] as const,
   events: (fingerprint: string) => [...qualityIssueKeys.all, 'events', fingerprint] as const,
   filters: () => [...qualityIssueKeys.all, 'filters'] as const,
+  /** `terms` is the cleaned search (eventSearchTerms, joined), so "Safari " and "safari" share an answer. */
+  eventSearch: (terms: string) => [...qualityIssueKeys.all, 'event-search', terms] as const,
 } as const;
 
 export const dashboardKeys = {

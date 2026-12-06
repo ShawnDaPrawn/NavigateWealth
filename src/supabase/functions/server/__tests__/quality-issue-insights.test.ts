@@ -1,6 +1,6 @@
 /**
- * Reads of the events table for the Issues screen, and the two routes that
- * serve them.
+ * Reads of the events table for the Issues screen, and the routes that serve
+ * them.
  *
  * WHAT MATTERS HERE
  * 1. Only an admin can read either route.
@@ -70,6 +70,7 @@ const {
   listIssueEvents,
   loadIssueInsights,
   loadIssueOverview,
+  searchIssueEvents,
 } = await import('../quality-issue-insights.ts');
 
 const asAdmin = { headers: { 'x-test-role': 'admin' } };
@@ -358,5 +359,76 @@ describe('GET /events', () => {
     expect(table.state.calls[0].some(([method]) => method === 'or')).toBe(false);
     const body = (await res.json()) as { events: Array<{ id: string }> };
     expect(body.events.map((event) => event.id)).toEqual(['1']);
+  });
+});
+
+describe('searchIssueEvents', () => {
+  it('asks the database with the terms and a bound, and keys the answer by issue', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { fingerprint: 'fp-a', events: 3, last_at: '2026-12-06T10:00:00+00:00' },
+        { fingerprint: 'fp-b', events: 1, last_at: '2026-12-05T10:00:00+00:00' },
+        { fingerprint: null, events: 9 },
+      ],
+      error: null,
+    });
+
+    expect(await searchIssueEvents(['safari', 'req-123'])).toEqual({
+      'fp-a': { events: 3, lastAt: '2026-12-06T10:00:00+00:00' },
+      'fp-b': { events: 1, lastAt: '2026-12-05T10:00:00+00:00' },
+    });
+    expect(rpc).toHaveBeenCalledWith('search_quality_issue_events', {
+      p_terms: ['safari', 'req-123'],
+      p_limit: 200,
+    });
+  });
+
+  it('does not ask at all with nothing to search for', async () => {
+    expect(await searchIssueEvents([])).toEqual({});
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('fails loudly when the search fails', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'timeout' } });
+    await expect(searchIssueEvents(['safari'])).rejects.toThrow(/timeout/);
+  });
+});
+
+describe('POST /events/search', () => {
+  const search = (body: unknown, headers: Record<string, string> = asAdmin.headers) =>
+    app.request('/events/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+
+  it('is for admins only', async () => {
+    const res = await search({ query: 'safari' }, {});
+    expect(res.status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('searches for the words of the query and says which it used', async () => {
+    rpc.mockResolvedValue({ data: [{ fingerprint: 'fp-a', events: 2 }], error: null });
+
+    const res = await search({ query: ' Safari on iOS ' });
+
+    expect(await res.json()).toEqual({
+      success: true,
+      terms: ['safari', 'ios'],
+      matches: { 'fp-a': { events: 2 } },
+    });
+    expect(rpc).toHaveBeenCalledWith('search_quality_issue_events', {
+      p_terms: ['safari', 'ios'],
+      p_limit: 200,
+    });
+  });
+
+  it('answers with nothing, and asks nothing, for a body it cannot use', async () => {
+    for (const body of ['not json', { query: 42 }, { query: 'a b' }, {}]) {
+      const res = await search(body);
+      expect(await res.json()).toEqual({ success: true, terms: [], matches: {} });
+    }
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

@@ -45,12 +45,14 @@ import {
   removeInboundFilter,
 } from './quality-issue-filters.ts';
 import { cleanInboundFilterInput } from '../../../shared/quality/inboundFilters.ts';
+import { eventSearchTerms } from '../../../shared/quality/issueEventSearch.ts';
 import { UUID_REGEX } from './shared-validation-utils.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
 import {
   cleanEventCursor,
   cleanFingerprint,
   listIssueEvents,
+  searchIssueEvents,
   loadIssueInsights,
   loadIssueOverview,
 } from './quality-issue-insights.ts';
@@ -117,6 +119,22 @@ app.get(
       return c.json({ success: false, error: 'A valid issue fingerprint is required' }, 400);
     }
     return c.json({ success: true, insights: await loadIssueInsights(fingerprint) });
+  }),
+);
+
+/**
+ * Which issues have an event that contains every word of the search. A POST,
+ * so what was typed (it can be a user id) stays out of the address and the
+ * request log. `terms` says what was searched for after the short words were
+ * left out.
+ */
+app.post(
+  '/events/search',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { query?: unknown } | null;
+    const terms = eventSearchTerms(body?.query);
+    return c.json({ success: true, terms, matches: await searchIssueEvents(terms) });
   }),
 );
 

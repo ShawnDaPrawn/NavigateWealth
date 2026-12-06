@@ -1,7 +1,7 @@
 /**
  * Reads of the events table for the Issues screen: how often each issue has
- * happened lately (the list), the full picture of one issue, and its events
- * one at a time (its page).
+ * happened lately (the list), the full picture of one issue, its events one
+ * at a time (its page), and a search across the events of every issue.
  *
  * The counting is done in the database (`quality_issue_overview`,
  * `quality_issue_insights`, migration quality_issue_insights), so nothing here
@@ -19,6 +19,11 @@ import {
   type IssueEventPage,
   type LinkedIssueEvent,
 } from '../../../shared/quality/issueEvents.ts';
+import {
+  MAX_EVENT_SEARCH_MATCHES,
+  asIssueEventMatches,
+  type IssueEventMatches,
+} from '../../../shared/quality/issueEventSearch.ts';
 import { getClient } from './quality-issue-events.ts';
 
 /** A fingerprint is at most 160 characters when the server writes one. */
@@ -48,6 +53,27 @@ export async function loadIssueInsights(fingerprint: string): Promise<IssueInsig
   return asIssueInsights(
     await callReadFunction('quality_issue_insights', { p_fingerprint: fingerprint }),
   );
+}
+
+/**
+ * The issues that have an event containing every term, with how many of
+ * their events match. The database does the matching
+ * (`search_quality_issue_events`, migration `20261206201718`). No terms, no
+ * search: an empty answer without a call.
+ */
+export async function searchIssueEvents(terms: string[]): Promise<IssueEventMatches> {
+  if (terms.length === 0) return {};
+  const rows = await callReadFunction('search_quality_issue_events', {
+    p_terms: terms,
+    p_limit: MAX_EVENT_SEARCH_MATCHES,
+  });
+  const matches: Record<string, unknown> = {};
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (row && typeof row.fingerprint === 'string') {
+      matches[row.fingerprint] = { events: row.events, lastAt: row.last_at };
+    }
+  }
+  return asIssueEventMatches(matches);
 }
 
 /** How many events one page holds. The screen shows one at a time. */

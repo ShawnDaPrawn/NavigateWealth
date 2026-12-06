@@ -140,6 +140,21 @@ describe('filterIssues', () => {
     expect(hasActiveIssueFilters(filters)).toBe(true);
   });
 
+  it('lets an issue through when one of its events matches the search', () => {
+    const filters = { ...EMPTY_ISSUE_FILTERS, search: 'safari' };
+    expect(filterIssues(issues, filters)).toEqual([]);
+    expect(
+      filterIssues(issues, filters, undefined, { [serverLow.fingerprint]: { events: 2 } }),
+    ).toEqual([serverLow]);
+  });
+
+  it('still applies the dropdowns to an issue found through its events', () => {
+    const filters = { search: 'safari', source: 'runtime-client', priority: 'all' } as const;
+    expect(
+      filterIssues(issues, filters, undefined, { [serverLow.fingerprint]: { events: 2 } }),
+    ).toEqual([]);
+  });
+
   it('can leave one dropdown out, so each dropdown counts its own options', () => {
     const filters = { search: '', source: 'runtime-server', priority: 'high' } as const;
     expect(countIssuesBy(filterIssues(issues, filters, 'source'), 'source')).toEqual({

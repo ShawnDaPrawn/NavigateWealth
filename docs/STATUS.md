@@ -1129,8 +1129,23 @@ is work not yet done, not budget.
     rule is added, not with it, so two admins adding at once can leave 26;
     every rule that exists is read, applied and shown, and the cap only
     decides whether another can be added.
+  - **The list's search reaches the events.** The search box on the Issues
+    list still matches what an issue says about itself, at once and in the
+    browser. Once typing pauses it also asks the server which issues have an
+    event that contains every word: in the message, the line of code, the
+    release, the page, the request (method, path, status), the browser,
+    system and device, a user id, a request id or the stack. Those issues
+    join the list with "3 events match your search". Words under three
+    characters are left out and five words are used at most. The matching is
+    done in the database (`search_quality_issue_events`, migration
+    `20261206201718`) as plain text, so nothing typed is read as a pattern;
+    it reads the whole events table, which the 90-day retention and the
+    hourly cap keep small. Served by `POST /quality-issues/events/search`
+    (admins only); the search travels in the body because it can be a user
+    id. If the search fails the list says so and keeps the issues whose own
+    text matches.
 
-  Not done: search across events, or merging.
+  Not done: merging issues that are the same fault.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see
