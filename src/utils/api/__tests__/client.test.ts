@@ -70,6 +70,30 @@ describe('APIClient retry behavior', () => {
     }
   });
 
+  // Safari and Firefox word the same failure differently. Retrying only
+  // Chromium's wording left them with one attempt that the reporter had been
+  // told would be retried, so the failure was neither retried nor reported.
+  it.each(['Load failed', 'NetworkError when attempting to fetch resource.'])(
+    'retries a network failure worded "%s" as it does Chromium\'s',
+    async (message) => {
+      vi.useFakeTimers();
+      try {
+        const fetchMock = vi.fn(async () => {
+          throw new TypeError(message);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const request = api.get('/tasks/stats').catch((error: unknown) => error);
+        await vi.runAllTimersAsync();
+
+        expect(await request).toMatchObject({ code: 'NETWORK_ERROR' });
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('marks a request with retries disabled as the only attempt', async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       expect(isRetriedByCaller(init)).toBe(false);

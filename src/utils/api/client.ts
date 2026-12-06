@@ -11,6 +11,7 @@
 import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
 import { setRetriedByCaller } from '../quality/fetchRetryOwnership';
+import { isNetworkFailure } from '../network/connectivity';
 
 /**
  * Custom event dispatched when the API client detects the auth session is
@@ -338,7 +339,12 @@ class APIClient {
       } catch (error) {
         // If it's a network error (TypeError) and we haven't exhausted retries, wait and retry
         // Don't retry if it's an APIError (already processed response) unless it's a transient server error
-        const isNetworkError = error instanceof TypeError && error.message === 'Failed to fetch';
+        // Each browser words this differently ("Failed to fetch", "Load failed",
+        // "NetworkError when attempting to fetch resource."), and all of them
+        // are retried. Matching Chromium's wording alone left Safari and
+        // Firefox with one attempt, while the issue reporter was still told
+        // that attempt would be retried.
+        const isNetworkError = error instanceof TypeError && isNetworkFailure(error);
         const isServerBusy =
           error instanceof APIError &&
           (error.statusCode === 500 ||

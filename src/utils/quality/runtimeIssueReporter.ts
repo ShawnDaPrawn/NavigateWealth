@@ -31,7 +31,7 @@ import { createClient } from '../supabase/client';
 import { setLoggerErrorSink } from '../logger';
 import { isAutomatedUserAgent } from '../../shared/quality/automatedUserAgent';
 import { RUNTIME_REPORTER_VERSION, runtimeReportNoise } from '../../shared/quality/runtimeNoise';
-import { checkConnectivityNow } from '../network/connectivity';
+import { checkConnectivityNow, isNetworkFailure } from '../network/connectivity';
 import { isRetriedByCaller } from './fetchRetryOwnership';
 
 const API_BASE = `${supabaseUrl}/functions/v1/make-server-91ed8379`;
@@ -437,7 +437,11 @@ function instrumentFetch(): void {
         // either way, so the same TypeError does not come back as a handled
         // error when the caller logs it.
         markErrorReported(error);
-        if (!isRetriedByCaller(init)) {
+        // The caller retries only a network-level TypeError, so its mark
+        // counts only for one; any other rejection is the last word.
+        const retried =
+          isRetriedByCaller(init) && error instanceof TypeError && isNetworkFailure(error);
+        if (!retried) {
           void reportConfirmedNetworkFailure({ method, path, error, startedAt });
         }
       }

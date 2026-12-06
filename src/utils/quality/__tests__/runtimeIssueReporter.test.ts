@@ -23,7 +23,8 @@ vi.mock('../../supabase/info', () => ({
 // before it files a network failure. The answer is the test's to give.
 const connectivity = vi.hoisted(() => ({ checkNow: vi.fn<() => Promise<boolean>>() }));
 
-vi.mock('../../network/connectivity', () => ({
+vi.mock('../../network/connectivity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../network/connectivity')>()),
   checkConnectivityNow: () => connectivity.checkNow(),
 }));
 
@@ -398,6 +399,16 @@ describe('installRuntimeIssueCapture', () => {
 
       setRetriedByCaller(init, false);
       upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`, init)).rejects.toThrow();
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+    });
+
+    it('judges a marked attempt that failed in a way the caller does not retry', async () => {
+      const init: RequestInit = { method: 'GET' };
+      setRetriedByCaller(init, true);
+      upstream.mockImplementationOnce(async () => {
+        throw new Error('socket closed');
+      });
       await expect(window.fetch(`${API}/clients`, init)).rejects.toThrow();
       await vi.waitFor(() => expect(reports).toHaveLength(1));
     });
