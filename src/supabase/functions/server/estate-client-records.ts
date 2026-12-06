@@ -170,7 +170,9 @@ export function estateAssetsFromProfile(rows: unknown): EstateRecordAsset[] {
       liquidity: liquidityOf(type, subType),
       // Assets held in a trust or company are not the client's to bequeath.
       includeInEstate: ownership !== 'trust' && ownership !== 'company',
-      purchasePrice: 0,
+      // Base cost from Assets & liabilities, where captured; the calculator
+      // takes the gain as value less base cost.
+      purchasePrice: amount(row.purchasePrice),
       unrealisedGain: 0,
       bondedAmount: 0,
       hasBuyAndSellAgreement: false,

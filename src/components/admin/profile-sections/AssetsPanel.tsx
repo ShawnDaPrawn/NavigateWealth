@@ -41,6 +41,17 @@ import {
 import { getAssetTypeLabel } from '../../../shared/formatting';
 import type { Asset } from '../../../shared/types';
 
+/**
+ * Asset types that can grow in value and attract capital gains tax on death,
+ * so they take a purchase price (base cost). Vehicles and collectibles are
+ * personal-use assets, and cash and retirement savings carry no gain.
+ */
+const GAIN_ASSET_TYPES = new Set(['Property', 'Investment', 'Business Interest']);
+
+function canCarryGain(type: string): boolean {
+  return GAIN_ASSET_TYPES.has(type);
+}
+
 interface AssetsPanelProps {
   assets: Asset[];
   derivedPolicyAssets: DerivedPolicyAsset[];
@@ -160,6 +171,9 @@ export function AssetsPanel({
                 const details = [
                   asset.ownershipType ? `${asset.ownershipType} owner` : '',
                   asset.provider,
+                  canCarryGain(asset.type) && asset.purchasePrice
+                    ? `Bought for ${formatCurrency(asset.purchasePrice)}`
+                    : '',
                 ]
                   .filter(Boolean)
                   .join(' · ');
@@ -335,6 +349,27 @@ export function AssetsPanel({
                       </SelectContent>
                     </Select>
                   </div>
+                  {canCarryGain(asset.type) && (
+                    <div className="sm:col-span-2">
+                      <Label htmlFor={`asset-base-cost-${asset.id}`}>Purchase price (R)</Label>
+                      <CurrencyInputField
+                        id={`asset-base-cost-${asset.id}`}
+                        value={asset.purchasePrice}
+                        onValueChange={(v) =>
+                          updateAsset(asset.id, { purchasePrice: v && v > 0 ? v : undefined })
+                        }
+                        aria-describedby={`asset-base-cost-hint-${asset.id}`}
+                        className="mt-1.5"
+                      />
+                      <p
+                        id={`asset-base-cost-hint-${asset.id}`}
+                        className="mt-1.5 text-xs text-nw-muted"
+                      >
+                        What was paid, plus the cost of any improvements. The estate plan uses it
+                        for capital gains tax.
+                      </p>
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <Label htmlFor={`provider-${asset.id}`}>Linked Provider or Institution</Label>
                     <Input
