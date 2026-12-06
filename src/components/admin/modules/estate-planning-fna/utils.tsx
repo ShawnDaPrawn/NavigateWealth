@@ -138,6 +138,26 @@ export function assetGainOnDeath(asset: EstatePlanningInputs['assets'][number]):
   return gain * (asset.ownershipPercentage / 100);
 }
 
+/**
+ * Estate assets that could carry a gain, with neither a gain nor a base cost
+ * recorded. `assetGainOnDeath` has to read these as no gain, so CGT on death
+ * leaves them out. Records drawn from the client's Assets & liabilities come
+ * through like this: that form holds a value and no base cost. Cash cannot
+ * carry a gain, so it is not listed.
+ */
+export function assetsWithUnknownGain(
+  assets: EstatePlanningInputs['assets'],
+): EstatePlanningInputs['assets'] {
+  return assets.filter((asset) => {
+    if (!asset.includeInEstate || !(Number(asset.currentValue) > 0)) return false;
+    if (asset.type === 'retirement' || asset.type === 'personal') return false;
+    if (asset.type === 'financial' && (asset.subType === 'endowment' || asset.subType === 'cash')) {
+      return false;
+    }
+    return !(Number(asset.unrealisedGain) || 0) && !(Number(asset.purchasePrice) > 0);
+  });
+}
+
 /** A policy on the client's life that is deemed property but paid outside the estate. */
 function isNominatedDeemedPolicy(policy: EstatePlanningInputs['lifePolicies'][number]): boolean {
   return (
@@ -995,6 +1015,16 @@ function describeAssumptions(
   if (a.predeceasedSpouseUnusedAbatement > 0 && status !== 'widowed') {
     advisoryNotes.push(
       "A ported abatement is applied, but the client is not recorded as widowed. It only applies to the estate of a surviving spouse of a previous marriage; confirm with the predeceased spouse's estate records.",
+    );
+  }
+
+  const unknownGain = assetsWithUnknownGain(inputs.assets);
+  if (unknownGain.length > 0) {
+    const names = unknownGain.slice(0, 3).map((asset) => asset.description || 'Unnamed asset');
+    const more = unknownGain.length - names.length;
+    const list = more > 0 ? `${names.join(', ')} and ${more} more` : names.join(', ');
+    advisoryNotes.push(
+      `No base cost or gain is recorded for ${list}, so no CGT on death is included for ${unknownGain.length === 1 ? 'it' : 'them'}. If ${unknownGain.length === 1 ? 'it has' : 'they have'} grown in value, the CGT and the cash the estate needs are understated. Obtain the base cost and work out the CGT before relying on these figures.`,
     );
   }
 

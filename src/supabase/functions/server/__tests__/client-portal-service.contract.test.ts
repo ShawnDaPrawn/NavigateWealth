@@ -366,6 +366,89 @@ describe('product holdings — Post-Retirement (Fixed Annuity)', () => {
   });
 });
 
+// ============================================================================
+// THE CLIENT'S BUDGET
+//
+// A client's own profile page cannot derive policy premiums: it does not hold
+// the policy register. The summary sends them, worked out with the rules the
+// admin budget uses, so an adviser and their client see the same budget.
+// ============================================================================
+
+describe('policy budget expenses', () => {
+  it('lists what the client pays each month, and leaves out what they do not', async () => {
+    seedProfile();
+    kvStore.set(`policies:client:${CLIENT}`, [
+      {
+        id: 'life-1',
+        categoryId: 'risk_planning',
+        providerName: 'Sanlam',
+        data: { rp_1: 'SL-77', rp_6: 1_250 },
+      },
+      {
+        id: 'ra-1',
+        categoryId: 'retirement_pre',
+        providerName: 'Allan Gray',
+        data: { ret_pre_1: 'AG-9', ret_pre_6: 3_000 },
+      },
+      // A living annuity pays the client: its income is not a cost.
+      {
+        id: 'la-1',
+        categoryId: 'retirement_post',
+        providerName: 'Ninety One',
+        data: { ret_post_1: 'LA-1', monthly_income: 18_000 },
+      },
+      // Deducted by the employer before net pay, which the budget starts from.
+      {
+        id: 'eb-1',
+        categoryId: 'employee_benefits_risk',
+        providerName: 'Momentum',
+        data: { eb_risk_5: 900 },
+      },
+      {
+        id: 'old-1',
+        categoryId: 'medical_aid',
+        providerName: 'Discovery',
+        archived: true,
+        data: { ma_6: 4_200 },
+      },
+    ]);
+
+    const { policyBudgetExpenses } = await getPortfolioSummary(CLIENT);
+
+    expect(policyBudgetExpenses).toEqual([
+      {
+        id: 'policy-expense:ra-1',
+        description: 'Allan Gray',
+        detail: 'Retirement contribution · AG-9',
+        amount: 3_000,
+        category: 'savings',
+        source: 'policy',
+      },
+      {
+        id: 'policy-expense:life-1',
+        description: 'Sanlam',
+        detail: 'Life cover premium · SL-77',
+        amount: 1_250,
+        category: 'needs',
+        source: 'policy',
+      },
+    ]);
+  });
+
+  it('is an empty list, never missing, for a client with no policies', async () => {
+    expect((await getPortfolioSummary(CLIENT)).policyBudgetExpenses).toEqual([]);
+  });
+
+  it('reads the register in the wrapped shape too', async () => {
+    seedProfile();
+    kvStore.set(`policies:client:${CLIENT}`, {
+      policies: [{ id: 'm-1', categoryId: 'medical_aid', data: { ma_6: '4,200.00' } }],
+    });
+    const [expense] = (await getPortfolioSummary(CLIENT)).policyBudgetExpenses;
+    expect(expense).toMatchObject({ amount: 4_200, category: 'needs', description: 'Policy' });
+  });
+});
+
 describe('financial score', () => {
   it('is zero when no pillar has been assessed', async () => {
     seedProfile();
