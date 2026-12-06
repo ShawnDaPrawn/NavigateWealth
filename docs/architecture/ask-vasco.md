@@ -98,6 +98,48 @@ Three rules to keep when adding a screen:
   is never mistaken for a clean book.
 - A client with nothing captured is one entry, not one per missing product.
 
+## Asking the adviser
+
+Vasco explains and a person advises, so each answer in the client portal has a
+button under it: "Ask my adviser to look at this". It is the one place Ask
+Vasco writes anything, and it writes because a client pressed a button. No tool
+reaches it, so the model cannot send a request on its own; its brief tells it
+the button exists and that it must never claim to have contacted anyone.
+
+`POST /ai-advisor/adviser-requests` (`vasco-adviser-request.ts`) turns one
+press into:
+
+- a task on the To-Do board (high priority, due in two working days, tagged
+  `ask-vasco`), with the client's question, Vasco's answer and the client's
+  note, assigned to the client's adviser when one is assigned and active;
+- an email to that adviser, or to the practice mailbox when nobody is
+  assigned, with replies going to the client.
+
+Rules to keep when changing it:
+
+- The client is the signed-in user. The request names a chat and an answer,
+  never a client.
+- The answer quoted is the server's stored copy. The browser sends the answer
+  only so the server can find it, and words that are not in the stored chat
+  are refused. A client cannot put words in Vasco's mouth on an adviser's desk.
+- The email carries the client's name, question and note. Vasco's answer has
+  their figures in it and stays in the task and the client's record, which
+  check who is reading.
+- The same answer raises one task however often it is sent, and a client can
+  send five in a day (`src/shared/vasco-adviser-request.ts`). Both hold when
+  requests arrive together, from two tabs or a double tap, because each is one
+  conditional write and not a read followed by a write: the request's key names
+  the answer (`ai_advisor:{clientId}:adviser_request:{sessionId}:{digest}`) and
+  is inserted only if absent, and the day's count is a small ledger
+  (`…:adviser_request_ledger`) replaced only if nobody else has replaced it
+  since. Do not turn either back into "list, check, then write".
+- A failed email does not fail the request. The task is the record.
+
+The portal marks answers already sent by a fingerprint of the answer text
+(`answerDigest`), read from `GET /ai-advisor/adviser-requests`, so an answer
+sent last week still reads as sent. The button is not shown in the copy of the
+conversation staff open from a client's profile.
+
 ## The wire format
 
 Every place streams server-sent events to the browser, read by
