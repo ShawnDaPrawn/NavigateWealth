@@ -73,6 +73,7 @@ vi.mock('../email-service.ts', () => ({
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
+import * as kv from '../kv_store.tsx';
 import { PROFILE_KEY } from '../ai-advisor-shared.ts';
 import { appendAdvisorSessionMessages, ensureAdvisorSession } from '../ai-advisor-store.ts';
 import {
@@ -537,20 +538,90 @@ describe('how often', () => {
     seedClient(CLIENT);
     const sessionId = await seedChat(CLIENT);
     const old = new Date(Date.now() - 25 * 3_600_000).toISOString();
-    for (let i = 0; i < ADVISER_REQUESTS_PER_DAY; i += 1) {
-      kvStore.set(`ai_advisor:${CLIENT}:adviser_request:old-${i}`, {
-        id: `old-${i}`,
-        clientId: CLIENT,
-        sessionId: 'an-older-chat',
-        answerDigest: `d-${i}`,
-        createdAt: old,
-        sentTo: ADVISER_TEAM_LABEL,
-      });
-    }
+    kvStore.set(`ai_advisor:${CLIENT}:adviser_request_ledger`, {
+      rev: 'earlier',
+      sentAt: Array.from({ length: ADVISER_REQUESTS_PER_DAY }, () => old),
+    });
 
     const res = await send(auth, { sessionId, answer: ANSWER });
 
     expect(res.status).toBe(201);
+  });
+});
+
+/**
+ * Two tabs, or a double tap on a slow connection. The requests interleave at
+ * every await, so each reads the store before the other has written to it: a
+ * check that reads first and writes afterwards lets both through.
+ */
+describe('when requests arrive together', () => {
+  it('raises one task and one email for the same answer sent twice at once', async () => {
+    const auth = asUser(CLIENT);
+    seedClient(CLIENT);
+    const sessionId = await seedChat(CLIENT);
+
+    const responses = await Promise.all([
+      send(auth, { sessionId, answer: ANSWER }),
+      send(auth, { sessionId, answer: ANSWER }),
+      send(auth, { sessionId, answer: ANSWER }),
+    ]);
+
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 200, 201]);
+    expect(tasksOnBoard()).toHaveLength(1);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    const bodies = await Promise.all(responses.map(json));
+    const ids = new Set(bodies.map((body) => (body.request as { id: string }).id));
+    expect(ids.size).toBe(1);
+  });
+
+  it(`holds the ceiling at ${ADVISER_REQUESTS_PER_DAY} when more than that arrive at once`, async () => {
+    const auth = asUser(CLIENT);
+    seedClient(CLIENT);
+    const count = ADVISER_REQUESTS_PER_DAY + 3;
+    const exchanges = Array.from({ length: count }, (_, i): [string, string] => [
+      `Question ${i}?`,
+      `Answer ${i}.`,
+    ]);
+    const sessionId = await seedChat(CLIENT, exchanges);
+
+    const responses = await Promise.all(
+      exchanges.map(([, answer]) => send(auth, { sessionId, answer })),
+    );
+
+    const statuses = responses.map((res) => res.status);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(ADVISER_REQUESTS_PER_DAY);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(3);
+    expect(tasksOnBoard()).toHaveLength(ADVISER_REQUESTS_PER_DAY);
+    expect(email.sendEmail).toHaveBeenCalledTimes(ADVISER_REQUESTS_PER_DAY);
+  });
+});
+
+describe('when the task cannot be raised', () => {
+  it('fails the request and leaves the answer unsent, so the client can try again', async () => {
+    const auth = asUser(CLIENT);
+    seedClient(CLIENT);
+    const sessionId = await seedChat(CLIENT);
+    const write = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key: string, value: unknown) => {
+      if (key.startsWith('task:')) throw new Error('database unavailable');
+      return write(key, value);
+    });
+
+    const failed = await send(auth, { sessionId, answer: ANSWER });
+    vi.mocked(kv.set).mockImplementation(write);
+
+    expect(failed.status).toBe(500);
+    expect(tasksOnBoard()).toHaveLength(0);
+    expect(email.sendEmail).not.toHaveBeenCalled();
+    const listed = await json(
+      await call(`/adviser-requests?sessionId=${sessionId}`, { method: 'GET', auth }),
+    );
+    expect(listed.requests).toEqual([]);
+
+    const retried = await send(auth, { sessionId, answer: ANSWER });
+
+    expect(retried.status).toBe(201);
+    expect(tasksOnBoard()).toHaveLength(1);
   });
 });
 

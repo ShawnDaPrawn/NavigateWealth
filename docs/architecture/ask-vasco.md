@@ -126,7 +126,13 @@ Rules to keep when changing it:
   their figures in it and stays in the task and the client's record, which
   check who is reading.
 - The same answer raises one task however often it is sent, and a client can
-  send five in a day (`src/shared/vasco-adviser-request.ts`).
+  send five in a day (`src/shared/vasco-adviser-request.ts`). Both hold when
+  requests arrive together, from two tabs or a double tap, because each is one
+  conditional write and not a read followed by a write: the request's key names
+  the answer (`ai_advisor:{clientId}:adviser_request:{sessionId}:{digest}`) and
+  is inserted only if absent, and the day's count is a small ledger
+  (`…:adviser_request_ledger`) replaced only if nobody else has replaced it
+  since. Do not turn either back into "list, check, then write".
 - A failed email does not fail the request. The task is the record.
 
 The portal marks answers already sent by a fingerprint of the answer text

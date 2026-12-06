@@ -53,6 +53,15 @@ export function makeKvMock() {
       kvStore.set(key, clone(value));
       return true;
     }),
+    /**
+     * Faithful to `kv_store.tsx`: the check and the write are one step, with no
+     * await between them, as the primary key makes them in Postgres.
+     */
+    setIfAbsent: vi.fn(async (key: string, value: unknown) => {
+      if (kvStore.has(key)) return false;
+      kvStore.set(key, clone(value));
+      return true;
+    }),
     del: vi.fn(async (key: string) => {
       kvStore.delete(key);
     }),

@@ -316,15 +316,14 @@ export async function listAdviserRequests(
   clientId: string,
   sessionId?: string | null,
 ): Promise<AdviserRequestSummary[]> {
-  const all = await adviserRequests.listForClient(clientId);
-  return all.filter((record) => !sessionId || record.sessionId === sessionId).map(summaryOf);
+  return (await adviserRequests.list(clientId, sessionId)).map(summaryOf);
 }
 
 /**
  * Send one of Vasco's answers to the client's adviser.
  *
  * Sending the same answer twice returns the first request rather than raising
- * a second task. A failed email does not fail the request: the task is the
+ * a second task, including when the two arrive at the same moment. A failed email does not fail the request: the task is the
  * record, and it is on the board either way.
  */
 export async function requestAdviserLook(
@@ -335,15 +334,8 @@ export async function requestAdviserLook(
   if (!exchange) return { ok: false, reason: 'answer-not-found' };
 
   const digest = answerDigest(exchange.answer);
-  const earlier = await adviserRequests.listForClient(input.clientId);
-  const same = earlier.find(
-    (record) => record.sessionId === input.sessionId && record.answerDigest === digest,
-  );
+  const same = await adviserRequests.find(input.clientId, input.sessionId, digest);
   if (same) return { ok: true, request: summaryOf(same), alreadySent: true };
-
-  const dayAgo = now.getTime() - DAY_MS;
-  const today = earlier.filter((record) => new Date(record.createdAt).getTime() > dayAgo);
-  if (today.length >= ADVISER_REQUESTS_PER_DAY) return { ok: false, reason: 'daily-limit' };
 
   const [recipient, clientName] = await Promise.all([
     recipientFor(input.clientId),
@@ -352,45 +344,18 @@ export async function requestAdviserLook(
   const note = input.note?.trim() || null;
   const at = now.toISOString();
 
-  const board = await tasks.listAll('ask vasco adviser request: next task sort order');
-  const sortOrder =
-    board
-      .filter((task) => task && task.status === 'new')
-      .reduce((max, task) => Math.max(max, Number(task.sort_order ?? task.sortOrder ?? 0)), -1) + 1;
+  // Both checks are a single write each, never a read followed by a write.
+  // Two tabs sending together would otherwise both read "not sent yet" and
+  // "four so far today", and each raise its own task and email.
+  //
+  // The ceiling first: a request the day has no room for claims nothing.
+  if (!(await adviserRequests.reserve(input.clientId, now, ADVISER_REQUESTS_PER_DAY))) {
+    return { ok: false, reason: 'daily-limit' };
+  }
 
+  // Then the answer. Its key is the claim, so of two requests for it arriving
+  // together one holds it and the other is answered as a repeat.
   const taskId = crypto.randomUUID();
-  const task: KvTask = {
-    id: taskId,
-    title: exchange.question
-      ? `${clientName} would like you to look at: ${shorten(exchange.question, TITLE_QUESTION_MAX)}`
-      : `${clientName} would like you to look at an answer from Ask Vasco`,
-    description: describeRequest({
-      clientName,
-      clientId: input.clientId,
-      at: now,
-      question: exchange.question,
-      answer: exchange.answer,
-      note,
-      assigned: Boolean(recipient.id),
-    }),
-    status: 'new',
-    priority: 'high',
-    due_date: workingDaysAfter(now, WORKING_DAYS_TO_REPLY),
-    is_template: false,
-    assignee_initials: recipient.id ? initials(recipient.name) : null,
-    assignee_id: recipient.id,
-    created_by: ADVISER_REQUEST_TASK_AUTHOR,
-    created_at: at,
-    updated_at: at,
-    completed_at: null,
-    sort_order: sortOrder,
-    reminder_frequency: null,
-    last_reminder_sent: null,
-    tags: [...ADVISER_REQUEST_TASK_TAGS],
-    category: 'client',
-  };
-  await tasks.put(taskId, { ...task });
-
   const record: AdviserRequestRecord = {
     id: crypto.randomUUID(),
     clientId: input.clientId,
@@ -405,7 +370,61 @@ export async function requestAdviserLook(
     emailed: false,
     createdAt: at,
   };
-  await adviserRequests.put(record);
+  if (!(await adviserRequests.claim(record))) {
+    const winner = await adviserRequests.find(input.clientId, input.sessionId, digest);
+    return { ok: true, request: summaryOf(winner ?? record), alreadySent: true };
+  }
+
+  try {
+    const board = await tasks.listAll('ask vasco adviser request: next task sort order');
+    const sortOrder =
+      board
+        .filter((task) => task && task.status === 'new')
+        .reduce((max, task) => Math.max(max, Number(task.sort_order ?? task.sortOrder ?? 0)), -1) +
+      1;
+
+    const task: KvTask = {
+      id: taskId,
+      title: exchange.question
+        ? `${clientName} would like you to look at: ${shorten(exchange.question, TITLE_QUESTION_MAX)}`
+        : `${clientName} would like you to look at an answer from Ask Vasco`,
+      description: describeRequest({
+        clientName,
+        clientId: input.clientId,
+        at: now,
+        question: exchange.question,
+        answer: exchange.answer,
+        note,
+        assigned: Boolean(recipient.id),
+      }),
+      status: 'new',
+      priority: 'high',
+      due_date: workingDaysAfter(now, WORKING_DAYS_TO_REPLY),
+      is_template: false,
+      assignee_initials: recipient.id ? initials(recipient.name) : null,
+      assignee_id: recipient.id,
+      created_by: ADVISER_REQUEST_TASK_AUTHOR,
+      created_at: at,
+      updated_at: at,
+      completed_at: null,
+      sort_order: sortOrder,
+      reminder_frequency: null,
+      last_reminder_sent: null,
+      tags: [...ADVISER_REQUEST_TASK_TAGS],
+      category: 'client',
+    };
+    await tasks.put(taskId, { ...task });
+  } catch (error) {
+    // No task was raised, so the answer must not stay marked as sent: the
+    // client would be told a person is coming back to them and nobody would.
+    await adviserRequests.release(record).catch((releaseError) =>
+      log.error('Could not release an adviser request that raised nothing', {
+        requestId: record.id,
+        error: getErrMsg(releaseError),
+      }),
+    );
+    throw error;
+  }
 
   try {
     const emailed = await emailRequest({
