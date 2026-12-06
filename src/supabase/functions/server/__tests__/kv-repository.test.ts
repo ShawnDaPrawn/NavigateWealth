@@ -36,6 +36,12 @@ vi.mock('../kv_store.tsx', () => ({
     calls.push(`set:${k}`);
     store.set(k, v);
   }),
+  setIfAbsent: vi.fn(async (k: string, v: unknown) => {
+    calls.push(`setIfAbsent:${k}`);
+    if (store.has(k)) return false;
+    store.set(k, v);
+    return true;
+  }),
   del: vi.fn(async (k: string) => {
     calls.push(`del:${k}`);
     store.delete(k);
@@ -95,6 +101,14 @@ describe('basic typed access', () => {
 
   it('returns null rather than undefined for a missing id', async () => {
     await expect(repo.get('nope')).resolves.toBeNull();
+  });
+
+  it('putIfAbsent writes a new id and leaves an existing one alone', async () => {
+    expect(await repo.putIfAbsent('a', { id: 'a', name: 'First' })).toBe(true);
+    expect(await repo.putIfAbsent('a', { id: 'a', name: 'Second' })).toBe(false);
+
+    expect(await repo.get('a')).toEqual({ id: 'a', name: 'First' });
+    expect(calls.filter((call) => call === 'setIfAbsent:widgets:a')).toHaveLength(2);
   });
 
   it('removes by id', async () => {

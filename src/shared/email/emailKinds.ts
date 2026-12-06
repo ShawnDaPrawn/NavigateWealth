@@ -89,6 +89,9 @@ export const EMAIL_KINDS = {
   quote_ack: { label: 'Quote request acknowledgement', audience: 'public' },
   quote_alert: { label: 'Quote request alert', audience: 'staff' },
 
+  // ── Ask Vasco ─────────────────────────────────────────────────────────────
+  adviser_request_alert: { label: 'Ask Vasco: client asks their adviser', audience: 'staff' },
+
   // ── Staff digests ─────────────────────────────────────────────────────────
   calendar_digest: { label: 'Daily calendar digest', audience: 'staff' },
   birthday_digest: { label: 'Client birthdays digest', audience: 'staff' },

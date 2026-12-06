@@ -36,6 +36,8 @@ export interface VascoInlineChatCardProps {
   inputDisabled?: boolean;
   isWelcomeMessage?: (message: ChatMessage) => boolean;
   onFeedback?: (messageIndex: number, rating: 'positive' | 'negative') => void;
+  /** What to show under an answer (see VascoChatMessage `footer`). */
+  renderMessageFooter?: (message: ChatMessage, index: number) => React.ReactNode;
   headerExtra?: React.ReactNode;
   inputPlaceholder?: string;
   inputFooter?: React.ReactNode;
@@ -70,6 +72,7 @@ export function VascoInlineChatCard({
   inputDisabled = false,
   isWelcomeMessage,
   onFeedback,
+  renderMessageFooter,
   headerExtra,
   inputPlaceholder = 'Ask Vasco about your financial goals...',
   inputFooter,
@@ -172,6 +175,7 @@ export function VascoInlineChatCard({
                     ? (rating) => onFeedback(index, rating)
                     : undefined
                 }
+                footer={renderMessageFooter?.(message, index)}
               />
             ))}
 

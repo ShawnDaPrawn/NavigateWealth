@@ -433,6 +433,10 @@ export function normalizeAutomationRun(rawValue: unknown): QualityIssueAutomatio
       typeof record.tasksCreated === 'number' ? Math.max(0, Math.floor(record.tasksCreated)) : 0,
     tasksLinked:
       typeof record.tasksLinked === 'number' ? Math.max(0, Math.floor(record.tasksLinked)) : 0,
+    tasksArchived:
+      typeof record.tasksArchived === 'number'
+        ? Math.max(0, Math.floor(record.tasksArchived))
+        : undefined,
     alerts,
   };
 }
