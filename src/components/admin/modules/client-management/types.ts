@@ -11,6 +11,12 @@ export type {
 } from '../../../../shared/types';
 import type { BaseClient, RiskAssessment } from '../../../../shared/types';
 import type {
+  EmployerBenefits,
+  OccupationalDuties,
+  ProfileExtensionFields,
+} from '../../../../shared/client-profile';
+import type { ComplianceReview } from '../../../../shared/compliance';
+import type {
   ClientDirectoryEntry,
   ClientDirectoryResponse,
 } from '../../../../shared/types/client-directory';
@@ -155,6 +161,16 @@ export interface Employer {
   jobTitle: string;
   employerName: string;
   industry: string;
+  /** Group benefits through this employer. Absent on records saved before 2026-11. */
+  benefits?: EmployerBenefits;
+  /**
+   * The client's main employer. Kept first in the list; see
+   * shared/client-profile/employerRole.ts. Absent on records saved before
+   * 2026-11, where the first employer is the primary one.
+   */
+  isPrimary?: boolean;
+  /** Share of working time on admin, travel, supervision and manual duties (percent, sums to 100). */
+  occupationalDuties?: OccupationalDuties;
 }
 
 export interface ChronicCondition {
@@ -173,7 +189,14 @@ export interface BudgetExpense {
   category: 'needs' | 'wants' | 'savings';
 }
 
-export interface ProfileData {
+/**
+ * The client's profile record as the admin viewer edits it. Fields added in
+ * 2026-11 come from `ProfileExtensionFields` (shared with the client portal);
+ * `complianceReview` is the staff-only half of the compliance record and is
+ * never sent to the client.
+ */
+export interface ProfileData extends ProfileExtensionFields {
+  complianceReview: ComplianceReview;
   title: string;
   firstName: string;
   middleName: string;

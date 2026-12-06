@@ -5,7 +5,11 @@
  * costs are zero unless a test is about them, so the arithmetic stays visible.
  */
 import { describe, expect, it } from 'vitest';
-import { EstatePlanningCalculationService, calculateEstateDutyTiers } from '../utils';
+import {
+  EstatePlanningCalculationService,
+  assetsWithUnknownGain,
+  calculateEstateDutyTiers,
+} from '../utils';
 import type { EstatePlanningAsset, EstatePlanningInputs, LifePolicy } from '../types';
 
 const calc = (inputs: EstatePlanningInputs) =>
@@ -390,5 +394,55 @@ describe('assumptions and advisory notes', () => {
       'accrual',
     );
     expect(calc(makeInputs()).advisoryNotes).toEqual([]);
+  });
+
+  it('says so when an asset has no base cost, instead of passing nil CGT off as worked out', () => {
+    // What the Estate records step delivers from Assets & liabilities: a value,
+    // with purchasePrice and unrealisedGain both 0.
+    const fromProfile = (description: string, extra: Partial<EstatePlanningAsset> = {}) => ({
+      ...residence(4_000_000, 0),
+      id: description,
+      description,
+      purchasePrice: 0,
+      unrealisedGain: 0,
+      ...extra,
+    });
+    const results = calc(
+      makeInputs({
+        assets: [fromProfile('Home in Durbanville'), fromProfile('Flat', { subType: 'rental' })],
+      }),
+    );
+    expect(results.deathBalanceSheet.cgtOnDeath.estimatedCGT).toBe(0);
+    const note = (results.advisoryNotes ?? []).find((item) => item.includes('No base cost'));
+    expect(note).toContain('Home in Durbanville, Flat');
+    expect(note).toContain('no CGT on death is included for them');
+  });
+
+  it('does not raise the base-cost note where no gain is possible or one is recorded', () => {
+    const silent: EstatePlanningAsset[] = [
+      // A recorded gain, and a recorded base cost.
+      residence(4_000_000, 1_000_000),
+      financial(500_000, { purchasePrice: 400_000 }),
+      // Cash, retirement funds, personal-use assets and endowments carry no CGT.
+      financial(100_000, {}, 'cash'),
+      financial(100_000, {}, 'endowment'),
+      financial(100_000, { type: 'retirement' }, 'ra'),
+      financial(100_000, { type: 'personal' }, 'vehicle'),
+      // Held in a trust: not in the estate.
+      financial(900_000, { includeInEstate: false }),
+    ];
+    expect(assetsWithUnknownGain(silent)).toEqual([]);
+    const notes = calc(makeInputs({ assets: silent })).advisoryNotes ?? [];
+    expect(notes.some((item) => item.includes('No base cost'))).toBe(false);
+  });
+
+  it('names three assets and counts the rest', () => {
+    const assets = [1, 2, 3, 4, 5].map((n) =>
+      financial(100_000 * n, { id: `a${n}`, description: `Fund ${n}` }),
+    );
+    const note = (calc(makeInputs({ assets })).advisoryNotes ?? []).find((item) =>
+      item.includes('No base cost'),
+    );
+    expect(note).toContain('Fund 1, Fund 2, Fund 3 and 2 more');
   });
 });

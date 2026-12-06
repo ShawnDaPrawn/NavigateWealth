@@ -20,7 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../../ui/select';
-import { Shield, Upload, FileText, ExternalLink } from 'lucide-react';
+import { Link, useInRouterContext } from 'react-router';
+import { ChevronRight, Shield, Upload, FileText, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { FormErrorBanner } from '../../../../layout/page';
 import { Personnel, type PersonnelDocument } from '../../types';
@@ -30,6 +31,41 @@ import { personnelApi, type ComplianceDocumentType } from '../../api';
 
 interface TabComplianceProps {
   selectedPersonnel: Personnel;
+}
+
+/**
+ * The way to this person's screening record and risk reports, which are kept
+ * in the Compliance module. A plain link: this module imports nothing from
+ * that one.
+ */
+function RiskReportsCard({ personnelId }: { personnelId: string }) {
+  const inRouter = useInRouterContext();
+  const href = `/admin?module=compliance&tab=rmcp&rview=people&subject=staff:${encodeURIComponent(personnelId)}`;
+  const className =
+    'mb-4 flex min-h-[44px] items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm transition-colors hover:border-purple-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/60';
+  const body = (
+    <>
+      <Shield className="h-4 w-4 shrink-0 text-purple-600" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <b className="block font-semibold">Risk rating and reports</b>
+        <span className="block text-[13px] text-muted-foreground">
+          Staff are screened under FIC Directive 8 when they join and from time to time after. The
+          screening results and risk reports for this person are kept in Compliance.
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </>
+  );
+  // Rendered on its own (outside the admin shell) there is no router to link through.
+  return inRouter ? (
+    <Link to={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <a href={href} className={className}>
+      {body}
+    </a>
+  );
 }
 
 /**
@@ -58,6 +94,7 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
 
   return (
     <>
+      <RiskReportsCard personnelId={selectedPersonnel.id} />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">

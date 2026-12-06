@@ -18,6 +18,8 @@ export interface VascoInlineChatCardProps {
   error: string | null;
   isLoading: boolean;
   streamingContent: string;
+  /** What Vasco is looking up right now, from the stream's status events. */
+  streamingStatus?: string;
   apiKeyWarning?: React.ReactNode;
   onInputChange: (value: string) => void;
   onSendMessage: () => void;
@@ -34,6 +36,8 @@ export interface VascoInlineChatCardProps {
   inputDisabled?: boolean;
   isWelcomeMessage?: (message: ChatMessage) => boolean;
   onFeedback?: (messageIndex: number, rating: 'positive' | 'negative') => void;
+  /** What to show under an answer (see VascoChatMessage `footer`). */
+  renderMessageFooter?: (message: ChatMessage, index: number) => React.ReactNode;
   headerExtra?: React.ReactNode;
   inputPlaceholder?: string;
   inputFooter?: React.ReactNode;
@@ -52,6 +56,7 @@ export function VascoInlineChatCard({
   error,
   isLoading,
   streamingContent,
+  streamingStatus,
   apiKeyWarning,
   onInputChange,
   onSendMessage,
@@ -67,6 +72,7 @@ export function VascoInlineChatCard({
   inputDisabled = false,
   isWelcomeMessage,
   onFeedback,
+  renderMessageFooter,
   headerExtra,
   inputPlaceholder = 'Ask Vasco about your financial goals...',
   inputFooter,
@@ -169,11 +175,14 @@ export function VascoInlineChatCard({
                     ? (rating) => onFeedback(index, rating)
                     : undefined
                 }
+                footer={renderMessageFooter?.(message, index)}
               />
             ))}
 
-            {isLoading && streamingContent && <VascoStreamingBubble content={streamingContent} />}
-            {isLoading && !streamingContent && <VascoTypingIndicator />}
+            {isLoading && streamingContent && (
+              <VascoStreamingBubble content={streamingContent} status={streamingStatus} />
+            )}
+            {isLoading && !streamingContent && <VascoTypingIndicator label={streamingStatus} />}
           </div>
         </div>
 

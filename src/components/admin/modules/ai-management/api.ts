@@ -20,6 +20,9 @@ import type {
   HandoffStatus,
   KnowledgeIndexStatus,
   IndexResult,
+  IndexStepResult,
+  RebuildProgress,
+  KBRefreshResult,
   KBEntry,
   KBSaveResult,
   CreateKBEntryInput,
@@ -27,6 +30,7 @@ import type {
   KBStats,
   PromptContext,
   PromptVersion,
+  VascoSurfacesOverview,
 } from './types';
 
 // ============================================================================
@@ -64,6 +68,17 @@ export const agentApi = {
       });
       return DEFAULT_AGENTS.find((a) => a.id === id) || null;
     }
+  },
+};
+
+// ============================================================================
+// SURFACES — where Vasco works
+// ============================================================================
+
+export const surfacesApi = {
+  /** The three places Vasco works: what each reads, its libraries and its model. */
+  async getOverview(): Promise<VascoSurfacesOverview> {
+    return await api.get<VascoSurfacesOverview>(ENDPOINTS.SURFACES);
   },
 };
 
@@ -199,11 +214,48 @@ export const ragIndexApi = {
   },
 
   /**
-   * Rebuild the whole index: every published article and every live KB entry.
+   * One bounded step of a rebuild. The server does as much as fits in one
+   * request and answers `done: false` while work is left.
    */
-  async triggerReindex(): Promise<IndexResult> {
-    const response = await api.post<IndexResult>(ENDPOINTS.RAG_INDEX, {});
-    return response;
+  async rebuildStep(skip: string[] = []): Promise<IndexStepResult> {
+    return await api.post<IndexStepResult>(ENDPOINTS.RAG_INDEX, { skip });
+  },
+
+  /**
+   * Rebuild the whole index — every published article and every live KB
+   * entry — by calling `rebuildStep` until the server says it is done.
+   * Unchanged sources are not re-embedded, so a rebuild with nothing new is
+   * one quick step. Sources that fail are reported once and not retried.
+   */
+  async triggerReindex(onProgress?: (progress: RebuildProgress) => void): Promise<IndexResult> {
+    const startedAt = Date.now();
+    const skip: string[] = [];
+    const errors: string[] = [];
+    let reembedded = 0;
+    let last: IndexStepResult | null = null;
+
+    // Far more steps than any real index needs; a guard against a server that
+    // never reports progress, not a budget.
+    for (let step = 1; step <= 200; step++) {
+      const r = await ragIndexApi.rebuildStep([...skip]);
+      last = r;
+      reembedded += r.reembedded ?? 0;
+      errors.push(...(r.errors ?? []));
+      skip.push(...(r.failedKeys ?? []));
+      onProgress?.({ step, reembedded, remaining: r.remaining ?? 0 });
+      // A server without steps answers once, with no `done` field.
+      if (r.done !== false) break;
+      // No progress at all in a step means something is wrong; stop rather than spin.
+      if ((r.reembedded ?? 0) === 0 && (r.failedKeys ?? []).length === 0) break;
+    }
+
+    return {
+      articlesIndexed: last?.articlesIndexed ?? 0,
+      kbEntriesIndexed: last?.kbEntriesIndexed ?? 0,
+      totalChunks: last?.totalChunks ?? 0,
+      errors,
+      durationMs: Date.now() - startedAt,
+    };
   },
 
   /**
@@ -268,6 +320,14 @@ export const kbApi = {
   async update(id: string, input: UpdateKBEntryInput): Promise<KBSaveResult> {
     const response = await api.put<KBSaveResult>(ENDPOINTS.KB_DETAIL(id), input);
     return { entry: response.entry, index: response.index };
+  },
+
+  /**
+   * Re-fetch a linked web page now. A failed fetch comes back as
+   * `refresh.ok: false` with the previous copy still in use.
+   */
+  async refresh(id: string): Promise<KBRefreshResult> {
+    return await api.post<KBRefreshResult>(ENDPOINTS.KB_REFRESH(id), {});
   },
 
   /**

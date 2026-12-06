@@ -16,6 +16,8 @@
 
 import { ReactNode } from 'react';
 import { BASE_PDF_CSS } from '../../../../shared/pdf';
+import { DocumentLogo } from './DocumentLogo';
+import { FORM_PAGE_MM } from './formDocument';
 
 // ============================================================================
 // LETTER-SPECIFIC CSS (layered on top of BASE_PDF_CSS)
@@ -423,7 +425,7 @@ const LetterPage = ({
             <div className="letterhead-block">
               <div className="letterhead-brand">
                 <div className="letterhead-logo">
-                  Navigate <span className="lh-accent">Wealth</span>
+                  <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
                 </div>
                 <div className="letterhead-tagline">Independent Financial Advisory Services</div>
                 <div className="letterhead-fsp">
@@ -496,7 +498,7 @@ const LetterPage = ({
         {!isFirstPage && (
           <div className="letter-continuation-header">
             <span className="cont-brand">
-              Navigate <span className="cont-accent">Wealth</span>
+              <DocumentLogo heightMm={FORM_PAGE_MM.runningLogo} />
             </span>
             <span>
               {meta.reference ? `Ref: ${meta.reference}` : meta.subject || ''} &mdash; Page{' '}

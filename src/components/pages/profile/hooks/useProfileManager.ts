@@ -32,6 +32,11 @@ import type {
 } from '../types';
 import { getInitialProfileData } from '../profileDefaults';
 import {
+  employersOccupationalDutiesError,
+  normalizeProfileExtensionFields,
+  withPrimaryEmployer,
+} from '../../../../shared/client-profile';
+import {
   createBankAccount,
   createFamilyMember,
   createAsset,
@@ -176,6 +181,8 @@ export interface ProfileManagerState {
   selfEmployedInEditMode: boolean;
   addEmployer: () => void;
   updateEmployer: (id: string, updates: Partial<Employer>) => void;
+  /** Make `id` the primary employer; every other becomes secondary. */
+  setPrimaryEmployer: (id: string) => void;
   saveEmployer: (id: string) => void;
   editEmployer: (id: string) => void;
   cancelEditEmployer: (id: string) => void;
@@ -311,6 +318,10 @@ export function useProfileManager({
     isItemEmpty: isEmployerEmpty,
   });
 
+  const setPrimaryEmployer = useCallback((id: string) => {
+    setProfileData((prev) => ({ ...prev, employers: withPrimaryEmployer(prev.employers, id) }));
+  }, []);
+
   // ══════════════════════════════════════════════════════════════════
   // Data Loading
   // ══════════════════════════════════════════════════════════════════
@@ -361,6 +372,7 @@ export function useProfileManager({
               passportNumber: result.data.passportNumber || '',
               employmentCountry: result.data.employmentCountry || '',
               workPermitNumber: result.data.workPermitNumber || '',
+              ...normalizeProfileExtensionFields(result.data as unknown as Record<string, unknown>),
             };
 
             setProfileData(mergedData);
@@ -446,6 +458,12 @@ export function useProfileManager({
       return false;
     }
 
+    const dutiesError = employersOccupationalDutiesError(profileData.employers);
+    if (dutiesError) {
+      toast.error(dutiesError);
+      return false;
+    }
+
     setIsLoading(true);
     try {
       const session = await getSession();
@@ -498,7 +516,14 @@ export function useProfileManager({
         return true;
       }
 
-      await api.post('/profile/personal-info', { key: profileKey, data: cleanPatchData });
+      // `merge`: this is a patch of the changed fields only. Without it the
+      // server reads a patch of more than five fields as a whole record and
+      // drops everything else.
+      await api.post('/profile/personal-info', {
+        key: profileKey,
+        data: cleanPatchData,
+        mode: 'merge',
+      });
 
       updateUser({
         firstName: profileData.firstName,
@@ -710,6 +735,7 @@ export function useProfileManager({
     selfEmployedInEditMode,
     addEmployer: employerCrud.add,
     updateEmployer: employerCrud.update,
+    setPrimaryEmployer,
     saveEmployer: employerCrud.save,
     editEmployer: employerCrud.edit,
     cancelEditEmployer: employerCrud.cancelEdit,

@@ -27,6 +27,15 @@ export interface PersonnelProfile {
   branch?: string;
   managerId?: string | null; // Reporting line (null: none)
 
+  // Identity (personal information: used for FIC Directive 8 staff screening).
+  // Never logged, never in an audit summary; see STAFF_IDENTITY_FIELDS.
+  /** South African ID number (13 digits). A person has this or a passport. */
+  idNumber?: string;
+  passportNumber?: string;
+  /** YYYY-MM-DD */
+  dateOfBirth?: string;
+  nationality?: string;
+
   // Compliance & Regulatory
   fspReference?: string;
   fscaStatus?: FSCAStatus;
@@ -64,3 +73,14 @@ export interface CreatePersonnelPayload {
   commissionSplit?: number;
   fscaStatus?: FSCAStatus;
 }
+
+/**
+ * The identity fields on a staff record. The list endpoint leaves them out for
+ * a caller who may not open staff profiles or work in Compliance.
+ */
+export const STAFF_IDENTITY_FIELDS = [
+  'idNumber',
+  'passportNumber',
+  'dateOfBirth',
+  'nationality',
+] as const satisfies readonly (keyof PersonnelProfile)[];

@@ -495,15 +495,17 @@ answers the question.
 The tables above are a point-in-time audit. Jobs created afterwards are listed
 here so the next audit starts from a complete set.
 
-| job                                     | schedule (UTC) | target path                                          | setup SQL                                          |
-| --------------------------------------- | -------------- | ---------------------------------------------------- | -------------------------------------------------- |
-| `client-document-summaries-weekly-scan` | `0 4 * * 6`    | `/client-document-summaries/maintenance/weekly-scan` | `supabase/cron/client-document-summaries-jobs.sql` |
-| `newsletter-studio-process-campaigns`   | `*/2 * * * *`  | `/newsletter-studio/cron/process`                    | `supabase/cron/newsletter-studio-jobs.sql`         |
-| `db-maintenance-purge-cron-history`     | `0 2 * * *`    | SQL only: 7-day retention on `cron.job_run_details`  | migration `20260913181044`                         |
-| `db-maintenance-vacuum-system-tables`   | `20 2 * * *`   | SQL only: `vacuum (analyze)` on the two tables below | migration `20260913181044`                         |
-| `policy-document-intake-sweep`          | `*/2 * * * *`  | `/policy-document-intake/process`, only when due     | migration `policy_document_intake`                 |
-| `client-totals-refresh-sweep`           | `*/2 * * * *`  | `/client-totals-refresh/process`, only when takeable | migration `client_totals_refresh`                  |
-| `kv-cleanup-nightly`                    | `30 23 * * *`  | `/kv-cleanup/cron`                                   | `supabase/cron/kv-cleanup-jobs.sql`                |
+| job                                     | schedule (UTC)  | target path                                          | setup SQL                                            |
+| --------------------------------------- | --------------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| `client-document-summaries-weekly-scan` | `0 4 * * 6`     | `/client-document-summaries/maintenance/weekly-scan` | `supabase/cron/client-document-summaries-jobs.sql`   |
+| `newsletter-studio-process-campaigns`   | `*/2 * * * *`   | `/newsletter-studio/cron/process`                    | `supabase/cron/newsletter-studio-jobs.sql`           |
+| `db-maintenance-purge-cron-history`     | `0 2 * * *`     | SQL only: 7-day retention on `cron.job_run_details`  | migration `20260913181044`                           |
+| `db-maintenance-vacuum-system-tables`   | `20 2 * * *`    | SQL only: `vacuum (analyze)` on the two tables below | migration `20260913181044`                           |
+| `policy-document-intake-sweep`          | `*/2 * * * *`   | `/policy-document-intake/process`, only when due     | migration `policy_document_intake`                   |
+| `client-totals-refresh-sweep`           | `*/2 * * * *`   | `/client-totals-refresh/process`, only when takeable | migration `client_totals_refresh`                    |
+| `kv-cleanup-nightly`                    | `30 23 * * *`   | `/kv-cleanup/cron`                                   | `supabase/cron/kv-cleanup-jobs.sql`                  |
+| `compliance-nightly`                    | `30 23 * * *`   | `/compliance/jobs/nightly`                           | migration `compliance_nightly_job` (not applied yet) |
+| `compliance-rescreen-continue`          | `*/5 0-3 * * *` | `/compliance/jobs/rescreen`                          | migration `compliance_nightly_job` (not applied yet) |
 
 Saturday 06:00 SAST. It writes the AI summaries that the client Documents tab
 renders as its activity timeline, for every document batch uploaded in the last
@@ -579,6 +581,57 @@ read it differently from the HTTP jobs above:
 - Its token is the shared `navigatewealth_cron_auth_token` from Vault, read at
   call time, like every other job here. A missing secret makes `kick()` return
   null with a warning instead of calling out.
+
+### `compliance-nightly` and `compliance-rescreen-continue` (migration `compliance_nightly_job`, to apply)
+
+**Not scheduled until the migration is applied.** Until then nothing in
+Compliance runs overnight, and RMCP → Automation says "The nightly job has not
+run yet".
+
+`compliance-nightly` (01:30 SAST) calls `POST /compliance/jobs/nightly`, which
+does four things in order, each on its own so one failure does not stop the
+rest: starts a draft review for every rating that expires within the RMCP's
+lead time; screens every client and staff member against each screening list
+that changed since it was last screened; checks the required sanctions list is
+loaded and not older than the RMCP allows; and emails the Compliance approvers
+one digest, only when something needs attention and at most once a day.
+
+Name matching is CPU work and one request has about two seconds of it
+(measured: 200 people against 1,000 entries cost 2.3 to 3 s), so a call screens
+a bounded slice (`RESCREEN_PAIR_BUDGET` in `compliance-rescreen-service.ts`,
+about 40 people against a 1,000-entry list) and saves a cursor on the run.
+`compliance-rescreen-continue` calls `POST /compliance/jobs/rescreen` every 5
+minutes from 02:00 to 05:55 SAST to carry on; with nothing left it does no
+screening and sends nothing. A pass too long for one night carries on the next.
+
+How to check it ran:
+
+- Query A: both jobs listed and `active`.
+- Query C (or `net._http_response`): `POST /compliance/jobs/nightly` answered
+  200 at 23:30 UTC. A 401 means the cron token; a 403 cannot happen on the
+  schedule's path.
+- The heartbeat, which is the job's own account of the run:
+
+  ```sql
+  select value->>'finishedAt' as finished, value->>'trigger' as trigger,
+         value->'errors' as errors, value->'summary' as summary
+    from kv_store_91ed8379 where key = 'compliance:job:nightly';
+  ```
+
+  `errors` is one line per step that failed. The same row is shown under
+  Compliance → RMCP → Automation ("Last ran …"), where an approver can also
+  press "Run now".
+
+- Screening runs: `compliance:screening-run:*`, shown under RMCP → Screening
+  lists → Screening history. A list whose current version has a `completed`
+  run is skipped; a `running` scheduled run carries its `cursor`.
+
+Email switches (Edge Function secrets, both optional):
+`NW_COMPLIANCE_NOTIFY=off` stops every Compliance email and task;
+`NW_COMPLIANCE_NOTIFY_TO=a@x,b@y` sends the approver emails (digest included)
+to those addresses instead of the staff resolved from permissions. With
+neither set, approvers are the staff with Compliance `approve` ticked, plus
+super admins.
 
 ### `client-totals-refresh-sweep` (installed by migration `client_totals_refresh`)
 

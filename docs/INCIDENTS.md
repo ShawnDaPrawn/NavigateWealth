@@ -12,7 +12,45 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
-events that future agents could repeat.
+### 2026-12-06 - The Issues Screen Kept Refilling With Reports Nobody Could Fix, And 112 Issue To-Dos Never Closed
+
+- **Symptom:** 155 stored issues and 112 open issue to-dos on the task board,
+  for 6 findings that were open. A daily routine resolved the same kinds of
+  report as noise, they came back after the next deploy, and each return opened
+  or refreshed a to-do. Two real bugs sat among them unfixed.
+- **Cause 1, stale chunks:** the crash paths drop a stale-chunk error and
+  reload. The error boundary returned early for one without marking it, React
+  then logged the caught error, and the `console.error` capture filed it as a
+  handled error. 27 of the rows from three weeks were that.
+- **Cause 2, "Failed to fetch":** a tab that reloads, navigates away, closes or
+  sleeps cancels its requests, and `fetch` rejects each with the same error as
+  an outage. The reporter filed every one, and filed each failed attempt of a
+  request the API client then retried successfully. 32 rows; the edge logs
+  showed the requests had never arrived.
+- **Cause 3, expected answers logged as errors:** a wrong password, an article
+  address that does not exist (crawlers guess slugs) and a second click sent
+  with a stale revision in the password vault.
+- **Cause 4, to-dos:** the automation opened a to-do per alert and nothing
+  closed one. Resolving an issue left its to-do behind.
+- **The real bugs:** E-sign "Save fields" answered 400 on the second save of
+  any session (the route returns `value: null`, the schema refused null) and
+  when the last field was deleted (the schema refused an empty list). PR #511
+  had diagnosed the first on 2026-11-15 and never merged. Six npm audit
+  findings were one `glob` advisory reached through `exceljs`, each published
+  as "upgrade to 0.3.0", which is the `exceljs` version npm would downgrade to.
+- **Why not caught:** each report was triaged alone, and closing it was the
+  action. Nobody counted how many times the same kind had been closed.
+- **Fix:** `src/shared/quality/runtimeNoise.ts` names the reports that cannot
+  lead to a fix; the reporter and both ingest routes read it, so a bundle
+  cached before the change cannot reopen them. A network failure is filed only
+  when the tab was visible and staying for the whole request and the backend
+  answers a probe. A to-do the Issue Manager made is open only while an
+  unresolved issue links to it.
+- **Lesson:** when the same kind of report is closed twice, fix the reporter
+  or the code, not the report. An issue closed "as noise" with no change behind
+  it will be back.
+
+---
 
 ### 2026-11-23 - E-Sign Completion Silently Lost: Signed Copy Never Built, Nobody Emailed
 
@@ -123,6 +161,36 @@ events that future agents could repeat.
   body through the server's real validator. A schema written "by reading the
   handler" must also be read against the CALLER, and the comment above
   `SignerSubmitBodySchema` now says so.
+
+### 2026-11-14 - Admin Redesign Reported Live While Its Pull Requests Sat Unmerged
+
+Reconstructed on 2026-12-05 from the pull request history and the session
+record.
+
+- **Symptom:** the owner was told the admin redesign was live. The admin still
+  showed the old page layouts; the Notes page was the example the owner gave.
+  Two phone-layout passes (#502, #503) were then built and merged on top of
+  screens that had never been redesigned on `main`.
+- **Cause:** the redesign was in three pull requests, #496, #500 and #501,
+  opened between 01:19 and 02:37 UTC. `main` requires every review
+  conversation to be resolved, and the automated Codex reviewer had commented
+  on them. A PR with an open conversation does not merge, however green its
+  checks are. While the three waited, #502 and #503 merged, and the redesign
+  branches fell into conflict with `main`.
+- **Why not caught:** the shipping protocol in `AGENTS.md` ended at "auto-merge
+  armed". No step checked that the merge had happened, and nothing said that a
+  review conversation blocks one. The work was reported as live on the strength
+  of having been pushed, not of having been seen on `main`. A second session,
+  working at the same time, combined the same branches (#505) minutes after
+  #504 had already merged them.
+- **Fix:** #504 landed all three at 19:51 UTC and superseded them; #505 was
+  closed as a duplicate. #506 and #508 then rebuilt the page components to
+  match the design boards.
+- **Lesson:** "pushed" and "armed" are not "merged". Before saying a change is
+  live, look at `main`. A PR with an unresolved review conversation never
+  auto-merges: answer and resolve each one in the same turn, or tell the owner
+  which PR needs it. Before starting, check for an open PR that already does
+  the work. `AGENTS.md` now carries all three as steps.
 
 ### 2026-10-01 - Bulk Delete Of 120 Draft Articles Took 7.5 Minutes With No Visible Progress
 

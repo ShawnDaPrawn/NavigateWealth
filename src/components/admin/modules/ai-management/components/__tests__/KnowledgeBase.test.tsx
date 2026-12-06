@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { KBEntry, KnowledgeIndexStatus } from '../../types';
@@ -25,6 +25,8 @@ const hooks = vi.hoisted(() => ({
   indexStatus: null as KnowledgeIndexStatus | null,
   updateMutate: vi.fn(),
   rebuildMutate: vi.fn(),
+  refreshMutate: vi.fn(),
+  uploadMutate: vi.fn(),
   toastError: vi.fn(),
 }));
 
@@ -37,7 +39,9 @@ vi.mock('../../hooks', () => ({
   useCreateKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateKBEntry: () => ({ mutate: hooks.updateMutate, isPending: false }),
   useDeleteKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
-  useAgents: () => ({ data: [], isLoading: false }),
+  useRefreshKBLink: () => ({ mutate: hooks.refreshMutate, isPending: false }),
+  useCreateKBEntryInParts: () => ({ mutate: vi.fn(), isPending: false, progress: null }),
+  useUploadToLibrary: () => ({ mutate: hooks.uploadMutate, isPending: false, progress: null }),
 }));
 
 vi.mock('../KBEntryPage', () => ({
@@ -95,10 +99,52 @@ beforeEach(() => {
   hooks.indexStatus = status();
   hooks.updateMutate.mockReset();
   hooks.rebuildMutate.mockReset();
+  hooks.refreshMutate.mockReset();
+  hooks.uploadMutate.mockReset();
   hooks.toastError.mockReset();
 });
 
 describe('KnowledgeBase (Knowledge tab)', () => {
+  it('shows a linked page by its site, says when its last check failed, and refreshes it', () => {
+    hooks.entries = [
+      entry({
+        id: 'kb-link',
+        title: 'SARS income tax tables',
+        type: 'link',
+        question: undefined,
+        answer: undefined,
+        content: 'Taxable income | Rates of tax',
+        sourceUrl: 'https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/',
+        refreshIntervalDays: 30,
+        lastFetchedAt: '2026-12-01T08:00:00.000Z',
+        fetchStatus: 'error',
+        fetchError: 'The site answered 503.',
+      }),
+    ];
+    renderKB();
+
+    const site = screen.getByRole('link', { name: /sars\.gov\.za/ });
+    expect(site.getAttribute('href')).toContain('rates-of-tax-for-individuals');
+    expect(site.getAttribute('target')).toBe('_blank');
+    const failure = screen.getByText(/The previous copy is still in use/);
+    expect(failure.textContent).toContain('Last check failed');
+    expect(failure.textContent).toContain('The site answered 503.');
+
+    const menu = screen.getByRole('button', { name: /more actions for sars income tax tables/i });
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /refresh now/i }));
+    expect(hooks.refreshMutate).toHaveBeenCalledWith('kb-link');
+  });
+
+  it('offers no refresh for an entry that is not a linked page', () => {
+    hooks.entries = [entry()];
+    renderKB();
+    const menu = screen.getByRole('button', { name: /more actions for tfsa annual limit/i });
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(screen.getByRole('menuitem', { name: /preview/i })).toBeDefined();
+    expect(screen.queryByRole('menuitem', { name: /refresh now/i })).toBeNull();
+  });
+
   it('leads with what Vasco can draw on and offers a rebuild', () => {
     renderKB();
     expect(screen.getByText('What Vasco can draw on')).toBeDefined();
@@ -172,11 +218,76 @@ describe('KnowledgeBase (Knowledge tab)', () => {
     expect(screen.queryByText('TFSA annual limit')).toBeNull();
   });
 
-  it('flags high importance and restricted assistants on the card', () => {
-    hooks.entries = [entry({ priority: 10, agentScope: ['vasco-authenticated'] })];
+  it('flags high importance and names the library on the card', () => {
+    hooks.entries = [entry({ priority: 10, agentScope: ['vasco-authenticated', 'advice-engine'] })];
     renderKB();
     expect(screen.getByText(/Essential importance/)).toBeDefined();
-    expect(screen.getByText(/Only 1 assistant/)).toBeDefined();
+    const card = screen.getByText('TFSA annual limit').closest('div');
+    expect(within(card as HTMLElement).getByText('Advanced')).toBeDefined();
+  });
+
+  it('shows the three libraries with who each reaches and how much is live', () => {
+    hooks.entries = [
+      entry({ id: 'a', title: 'Fees', agentScope: 'all' }),
+      entry({ id: 'b', title: 'Draft fees', agentScope: 'all', status: 'draft' }),
+      entry({
+        id: 'c',
+        title: 'Estate strategy',
+        agentScope: ['vasco-authenticated', 'advice-engine'],
+      }),
+      entry({ id: 'd', title: 'Onboarding steps', agentScope: ['advice-engine'] }),
+    ];
+    renderKB();
+    const general = screen.getByRole('button', { name: /^General/ });
+    expect(general.textContent).toContain('1 live · 1 not live');
+    expect(general.textContent).toContain('Website, client portal and team');
+    expect(screen.getByRole('button', { name: /^Advanced/ }).textContent).toContain('1 live');
+    expect(screen.getByRole('button', { name: /^Team only/ }).textContent).toContain('Team');
+  });
+
+  it('choosing a library shows only what is in it, keeps it in the address, and clears again', () => {
+    hooks.entries = [
+      entry({ id: 'a', title: 'Fees', agentScope: 'all' }),
+      entry({ id: 'd', title: 'Onboarding steps', agentScope: ['advice-engine'] }),
+    ];
+    renderKB();
+    fireEvent.click(screen.getByRole('button', { name: /^Team only/ }));
+
+    expect(screen.getByText('Onboarding steps')).toBeDefined();
+    expect(screen.queryByText('Fees')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Team only library' })).toBeDefined();
+    expect(screen.getByTestId('search').textContent).toContain('library=team');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Team only/ }));
+    expect(screen.getByText('Fees')).toBeDefined();
+    expect(screen.getByTestId('search').textContent).not.toContain('library=');
+  });
+
+  it('uploads Markdown into the library being viewed', () => {
+    renderKB('/admin?module=ai-management&tab=knowledge&library=advanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Upload Markdown' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog)
+        .getByRole('radio', { name: /^Advanced/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+
+    const file = new File(['# Retirement annuities\n\nHouse view.'], 'ra.md', {
+      type: 'text/markdown',
+    });
+    fireEvent.change(within(dialog).getByLabelText('Markdown files'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload 1 file to Advanced' }));
+
+    expect(hooks.uploadMutate).toHaveBeenCalledTimes(1);
+    expect(hooks.uploadMutate.mock.calls[0][0]).toEqual({
+      files: [file],
+      library: 'advanced',
+      status: 'active',
+    });
   });
 
   it('keeps the status filter in the address', () => {

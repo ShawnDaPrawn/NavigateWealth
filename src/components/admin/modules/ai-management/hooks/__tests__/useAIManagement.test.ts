@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import {
   useAgents,
   useAgent,
@@ -555,6 +555,42 @@ describe('useTriggerReindex', () => {
 
     (captured.onError as () => void)();
 
-    expect(toast.error).toHaveBeenCalledWith('Failed to trigger re-indexing');
+    // A failed step keeps what earlier steps did, and the message says so.
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('stopped part-way'));
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['ai-management', 'rag-index'],
+    });
+  });
+
+  it('reports progress from each rebuild step and clears it when the rebuild settles', async () => {
+    let captured: Record<string, unknown> = {};
+    mockUseMutation.mockImplementation((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+
+    const { result } = renderHook(() => useTriggerReindex());
+    expect(result.current.progress).toBeNull();
+
+    mockTriggerReindex.mockImplementation(
+      async (onProgress: (p: { step: number; reembedded: number; remaining: number }) => void) => {
+        onProgress({ step: 1, reembedded: 40, remaining: 175 });
+        return {
+          articlesIndexed: 1,
+          kbEntriesIndexed: 0,
+          totalChunks: 1,
+          errors: [],
+          durationMs: 1,
+        };
+      },
+    );
+    await act(async () => {
+      await (captured.mutationFn as () => Promise<unknown>)();
+    });
+    expect(result.current.progress).toEqual({ step: 1, reembedded: 40, remaining: 175 });
+
+    act(() => (captured.onSettled as () => void)());
+    expect(result.current.progress).toBeNull();
+    mockUseMutation.mockReset();
   });
 });

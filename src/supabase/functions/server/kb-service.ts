@@ -19,8 +19,38 @@ const log = createModuleLogger('kb-service');
 // TYPES
 // ============================================================================
 
-export type KBEntryType = 'qa' | 'article' | 'snippet' | 'faq' | 'policy';
+/**
+ * `reference` — long adviser material (the Financial Planning Handbook, the
+ *   Tax Handbook…), usually uploaded from a PDF and scoped to the adviser
+ *   assistant rather than the public one.
+ * `link` — a page on another site (e.g. the SARS income tax tables). The
+ *   server fetches it, keeps the text in `content`, and re-fetches it on a
+ *   schedule (`refreshIntervalDays`), so nobody has to re-upload it each year.
+ */
+export type KBEntryType = 'qa' | 'article' | 'snippet' | 'faq' | 'policy' | 'reference' | 'link';
 export type KBEntryStatus = 'draft' | 'active' | 'archived';
+
+export const KB_ENTRY_TYPES: readonly KBEntryType[] = [
+  'qa',
+  'article',
+  'snippet',
+  'faq',
+  'policy',
+  'reference',
+  'link',
+];
+
+/** Outcome of the last fetch of a linked page. */
+export type KBFetchStatus = 'ok' | 'error';
+
+/** Fields the server owns on a `link` entry; never taken from a request body. */
+export interface KBLinkState {
+  lastFetchedAt?: string;
+  fetchStatus?: KBFetchStatus;
+  fetchError?: string;
+  /** Content type the page was served with (text/html, application/pdf…). */
+  fetchedContentType?: string;
+}
 
 export interface KBEntry {
   id: string;
@@ -34,9 +64,19 @@ export interface KBEntry {
   tags: string[];
   agentScope: 'all' | string[];
   priority: number;
+  /** `link` entries: the page the content is fetched from. */
+  sourceUrl?: string;
+  /** `link` entries: re-fetch after this many days (0 = only when asked). */
+  refreshIntervalDays?: number;
+  /** `reference` entries: the file the text was extracted from, for display. */
+  sourceFileName?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  lastFetchedAt?: string;
+  fetchStatus?: KBFetchStatus;
+  fetchError?: string;
+  fetchedContentType?: string;
 }
 
 export interface CreateKBInput {
@@ -50,6 +90,9 @@ export interface CreateKBInput {
   agentScope: 'all' | string[];
   priority: number;
   status?: KBEntryStatus;
+  sourceUrl?: string;
+  refreshIntervalDays?: number;
+  sourceFileName?: string;
 }
 
 export interface UpdateKBInput {
@@ -63,6 +106,9 @@ export interface UpdateKBInput {
   agentScope?: 'all' | string[];
   priority?: number;
   status?: KBEntryStatus;
+  sourceUrl?: string;
+  refreshIntervalDays?: number;
+  sourceFileName?: string;
 }
 
 interface KBIndex {
@@ -136,7 +182,7 @@ export async function getStats(): Promise<KBStats> {
     active: 0,
     draft: 0,
     archived: 0,
-    byType: { qa: 0, article: 0, snippet: 0, faq: 0, policy: 0 },
+    byType: { qa: 0, article: 0, snippet: 0, faq: 0, policy: 0, reference: 0, link: 0 },
     categories: [],
   };
 
@@ -171,7 +217,11 @@ export async function getEntry(id: string): Promise<KBEntry | null> {
 /**
  * Create a new KB entry.
  */
-export async function createEntry(input: CreateKBInput, userId: string): Promise<KBEntry> {
+export async function createEntry(
+  input: CreateKBInput,
+  userId: string,
+  linkState?: KBLinkState,
+): Promise<KBEntry> {
   const id = generateId();
   const now = new Date().toISOString();
 
@@ -187,6 +237,12 @@ export async function createEntry(input: CreateKBInput, userId: string): Promise
     tags: input.tags || [],
     agentScope: input.agentScope || 'all',
     priority: input.priority ?? 5,
+    ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}),
+    ...(input.refreshIntervalDays !== undefined
+      ? { refreshIntervalDays: input.refreshIntervalDays }
+      : {}),
+    ...(input.sourceFileName ? { sourceFileName: input.sourceFileName } : {}),
+    ...(linkState ?? {}),
     createdBy: userId,
     createdAt: now,
     updatedAt: now,
@@ -205,13 +261,18 @@ export async function createEntry(input: CreateKBInput, userId: string): Promise
 /**
  * Update an existing KB entry.
  */
-export async function updateEntry(id: string, input: UpdateKBInput): Promise<KBEntry | null> {
+export async function updateEntry(
+  id: string,
+  input: UpdateKBInput,
+  linkState?: KBLinkState,
+): Promise<KBEntry | null> {
   const existing = await getEntry(id);
   if (!existing) return null;
 
   const updated: KBEntry = {
     ...existing,
     ...Object.fromEntries(Object.entries(input).filter(([_, v]) => v !== undefined)),
+    ...(linkState ?? {}),
     id: existing.id, // Ensure ID cannot be changed
     createdBy: existing.createdBy,
     createdAt: existing.createdAt,

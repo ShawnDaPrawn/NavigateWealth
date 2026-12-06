@@ -2,8 +2,12 @@
  * KnowledgeBase — the Knowledge tab.
  *
  * Top: is what I see actually reaching Vasco? (KnowledgeSourcesPanel)
- * Below: the entries themselves, with one primary action (New entry), one
- * primary per-row control (the Live switch) and everything else behind a menu.
+ * Then the three libraries, which decide who may be told a thing: General
+ * (everyone), Advanced (clients and the team), Team only. Choosing one filters
+ * the entries below and is where an upload goes by default.
+ * Below: the entries themselves, with two ways in (Upload Markdown, New
+ * entry), one primary per-row control (the Live switch) and everything else
+ * behind a menu.
  *
  * Guidelines: §7, §8.3
  */
@@ -28,8 +32,14 @@ import {
   Eye,
   Inbox,
   Tag,
-  Bot,
   Star,
+  Upload,
+  Users,
+  BookOpen,
+  Globe,
+  RefreshCw,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { Input } from '../../../../ui/input';
 import { Badge } from '../../../../ui/badge';
@@ -69,18 +79,29 @@ import {
   useDeleteKBEntry,
   useRagIndexStatus,
   useTriggerReindex,
+  useRefreshKBLink,
+  useCreateKBEntryInParts,
+  useUploadToLibrary,
 } from '../hooks';
+import {
+  VASCO_LIBRARIES,
+  libraryOfScope,
+  type VascoLibrary,
+} from '../../../../../shared/vasco-libraries';
+
 import {
   KB_ENTRY_TYPE_CONFIG,
   KB_STATUS_CONFIG,
   KB_DEFAULT_CATEGORIES,
   KB_IMPORTANCE_OPTIONS,
+  KB_MAX_LONG_CONTENT_CHARS,
   importanceFromPriority,
   KB_ENTRY_PARAM,
 } from '../constants';
-import { formatDate } from '../format';
+import { formatDate, formatDateTime } from '../format';
 import { KBEntryPage } from './KBEntryPage';
 import { KnowledgeSourcesPanel } from './KnowledgeSourcesPanel';
+import { LibraryUploadDialog } from './LibraryUploadDialog';
 import type {
   KBEntry,
   KBEntryType,
@@ -96,6 +117,8 @@ const TYPE_ICON_MAP: Record<string, React.ElementType> = {
   Code,
   Shield,
   MessageCircleQuestion,
+  BookOpen,
+  Globe,
 };
 function resolveTypeIcon(slug: string): React.ElementType {
   return TYPE_ICON_MAP[slug] || FileText;
@@ -111,6 +134,13 @@ const STATUS_FILTERS: Array<{ id: StatusFilter; label: string }> = [
 const STATUS_FILTER_IDS = STATUS_FILTERS.map((f) => f.id);
 const TYPE_FILTER_IDS = ['all', ...Object.keys(KB_ENTRY_TYPE_CONFIG)] as Array<KBEntryType | 'all'>;
 
+type LibraryFilter = VascoLibrary | 'all';
+const LIBRARY_FILTER_IDS: LibraryFilter[] = ['all', ...VASCO_LIBRARIES.map((l) => l.id)];
+const LIBRARY_NAME = Object.fromEntries(VASCO_LIBRARIES.map((l) => [l.id, l.name])) as Record<
+  VascoLibrary,
+  string
+>;
+
 /** The entry form open on the page: a new entry, or the entry being edited. */
 type OpenForm = { mode: 'new' } | { mode: 'edit'; entry: KBEntry };
 
@@ -121,6 +151,11 @@ export function KnowledgeBase() {
   const createEntry = useCreateKBEntry();
   const updateEntry = useUpdateKBEntry();
   const deleteEntry = useDeleteKBEntry();
+  const refreshLink = useRefreshKBLink();
+  const createInParts = useCreateKBEntryInParts();
+  const savingParts = createInParts.progress;
+  const upload = useUploadToLibrary();
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   // The entry form is a page with its own address (?entry=new or ?entry=<id>)
   const [openForm, setOpenForm] = useState<OpenForm | null>(null);
@@ -140,6 +175,11 @@ export function KnowledgeBase() {
     'format',
     'all',
     TYPE_FILTER_IDS,
+  );
+  const [libraryFilter, setLibraryFilter] = useUrlState<LibraryFilter>(
+    'library',
+    'all',
+    LIBRARY_FILTER_IDS,
   );
 
   const categories = useMemo(() => {
@@ -163,6 +203,21 @@ export function KnowledgeBase() {
     return c;
   }, [entries]);
 
+  // How much each library holds, and how much of that is live.
+  const libraryCounts = useMemo(() => {
+    const c: Record<VascoLibrary, { total: number; live: number }> = {
+      general: { total: 0, live: 0 },
+      advanced: { total: 0, live: 0 },
+      team: { total: 0, live: 0 },
+    };
+    for (const e of entries ?? []) {
+      const library = c[libraryOfScope(e.agentScope)];
+      library.total++;
+      if (e.status === 'active') library.live++;
+    }
+    return c;
+  }, [entries]);
+
   const filtered = useMemo(() => {
     if (!entries) return [];
     const lower = search.trim().toLowerCase();
@@ -171,6 +226,9 @@ export function KnowledgeBase() {
         if (statusFilter !== 'all' && entry.status !== statusFilter) return false;
         if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
         if (categoryFilter !== 'all' && entry.category !== categoryFilter) return false;
+        if (libraryFilter !== 'all' && libraryOfScope(entry.agentScope) !== libraryFilter) {
+          return false;
+        }
         if (lower) {
           return (
             entry.title.toLowerCase().includes(lower) ||
@@ -184,13 +242,14 @@ export function KnowledgeBase() {
         return true;
       })
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [entries, search, statusFilter, typeFilter, categoryFilter]);
+  }, [entries, search, statusFilter, typeFilter, categoryFilter, libraryFilter]);
 
   const isFiltered =
     search.trim() !== '' ||
     statusFilter !== 'all' ||
     typeFilter !== 'all' ||
-    categoryFilter !== 'all';
+    categoryFilter !== 'all' ||
+    libraryFilter !== 'all';
 
   const clearFilters = () => {
     setSearch('');
@@ -201,6 +260,7 @@ export function KnowledgeBase() {
         params.delete('status');
         params.delete('format');
         params.delete('category');
+        params.delete('library');
         return params;
       },
       { replace: true },
@@ -243,11 +303,16 @@ export function KnowledgeBase() {
           { id: editingEntry.id, input: data as UpdateKBEntryInput },
           { onSuccess: closeForm },
         );
+      } else if (
+        data.type === 'reference' &&
+        (data.content?.length ?? 0) > KB_MAX_LONG_CONTENT_CHARS
+      ) {
+        createInParts.mutate(data as CreateKBEntryInput, { onSuccess: closeForm });
       } else {
         createEntry.mutate(data as CreateKBEntryInput, { onSuccess: closeForm });
       }
     },
-    [editingEntry, updateEntry, createEntry, closeForm],
+    [editingEntry, updateEntry, createEntry, closeForm, createInParts],
   );
 
   const handleStatusChange = useCallback(
@@ -270,7 +335,12 @@ export function KnowledgeBase() {
         entry={editingEntry}
         onClose={closeForm}
         onSubmit={handleFormSubmit}
-        isSubmitting={createEntry.isPending || updateEntry.isPending}
+        isSubmitting={createEntry.isPending || updateEntry.isPending || createInParts.isPending}
+        submittingLabel={
+          savingParts
+            ? `Saving part ${Math.min(savingParts.done + 1, savingParts.total)} of ${savingParts.total}…`
+            : undefined
+        }
       />
     );
   }
@@ -282,26 +352,80 @@ export function KnowledgeBase() {
         isLoading={indexLoading}
         onRebuild={() => rebuild.mutate()}
         isRebuilding={rebuild.isPending}
+        progress={rebuild.progress}
       />
+
+      {/* Libraries: who may be told what */}
+      <section className="space-y-3" aria-labelledby="kb-libraries-heading">
+        <div>
+          <h2 id="kb-libraries-heading" className="text-base font-semibold text-gray-900">
+            Your libraries
+          </h2>
+          <p className="text-xs text-gray-500">
+            Everything you add goes into one of three libraries, and the library decides who Vasco
+            may tell. Client figures are not kept here: Vasco reads those from the platform itself.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {VASCO_LIBRARIES.map((library) => {
+            const selected = libraryFilter === library.id;
+            const count = libraryCounts[library.id];
+            return (
+              <button
+                key={library.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setLibraryFilter(selected ? 'all' : library.id)}
+                className={cn(
+                  'rounded-xl border bg-white p-4 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400',
+                  selected ? 'border-purple-400 ring-1 ring-purple-300' : 'border-gray-100',
+                  !selected && 'hover:border-purple-200',
+                )}
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-semibold text-gray-900">{library.name}</span>
+                  <span className="text-xs tabular-nums text-gray-500">
+                    {count.live} live
+                    {count.total > count.live ? ` · ${count.total - count.live} not live` : ''}
+                  </span>
+                </span>
+                <span className="mt-1 flex items-center gap-1 text-xs font-medium text-purple-700">
+                  <Users className="h-3 w-3" aria-hidden="true" />
+                  {library.audience}
+                </span>
+                <span className="mt-1.5 block text-xs text-gray-500">{library.description}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Toolbar */}
       <section className="space-y-3" aria-label="Knowledge base entries">
         <div className="flex flex-col lg:flex-row lg:items-center gap-3">
           <div>
-            <h2 className="text-base font-semibold text-gray-900">Knowledge base entries</h2>
+            <h2 className="text-base font-semibold text-gray-900">
+              {libraryFilter === 'all'
+                ? 'Everything you have added'
+                : `${LIBRARY_NAME[libraryFilter]} library`}
+            </h2>
             <p className="text-xs text-gray-500">
-              Facts you want Vasco to know that are not in a published article: fees, office hours,
-              product rules, house views. Switch an entry to Live and Vasco can use it straight
+              Upload your own Markdown, or write an entry here: house views, planning guides, fees,
+              product rules. Pages on other sites (like the SARS tax tables) go in as Linked web
+              page and are kept up to date for you. Switch an entry to Live and it is used straight
               away.
             </p>
           </div>
-          <Button
-            onClick={handleCreate}
-            className="gap-2 bg-purple-600 hover:bg-purple-700 lg:ml-auto shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            New entry
-          </Button>
+          <div className="flex shrink-0 flex-wrap gap-2 lg:ml-auto">
+            <Button variant="outline" onClick={() => setUploadOpen(true)} className="gap-2">
+              <Upload className="h-4 w-4" />
+              Upload Markdown
+            </Button>
+            <Button onClick={handleCreate} className="gap-2 bg-purple-600 hover:bg-purple-700">
+              <Plus className="h-4 w-4" />
+              New entry
+            </Button>
+          </div>
         </div>
 
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3 flex flex-col lg:flex-row gap-3">
@@ -389,7 +513,7 @@ export function KnowledgeBase() {
             </p>
             <p className="text-xs text-gray-500 mb-4 max-w-md mx-auto">
               {entries?.length === 0
-                ? 'Add the facts you want Vasco to know. Anything you mark Live is used in answers immediately; published articles are already covered.'
+                ? 'Upload your own Markdown or add an entry. Anything you mark Live is used in answers immediately; published articles are already covered.'
                 : 'Try a different search or clear the filters.'}
             </p>
             {entries?.length === 0 ? (
@@ -413,6 +537,8 @@ export function KnowledgeBase() {
                 onDelete={setDeleteConfirm}
                 onStatusChange={handleStatusChange}
                 onPreview={setPreviewEntry}
+                onRefresh={(e) => refreshLink.mutate(e.id)}
+                isRefreshing={refreshLink.isPending && refreshLink.variables === entry.id}
                 isUpdating={updateEntry.isPending}
               />
             ))}
@@ -442,6 +568,17 @@ export function KnowledgeBase() {
 
       {/* Preview Modal */}
       {previewEntry && <PreviewModal entry={previewEntry} onClose={() => setPreviewEntry(null)} />}
+
+      {uploadOpen && (
+        <LibraryUploadDialog
+          open
+          initialLibrary={libraryFilter === 'all' ? 'general' : libraryFilter}
+          onClose={() => setUploadOpen(false)}
+          onUpload={(input) => upload.mutate(input, { onSuccess: () => setUploadOpen(false) })}
+          isUploading={upload.isPending}
+          progress={upload.progress}
+        />
+      )}
     </div>
   );
 }
@@ -453,6 +590,8 @@ function EntryCard({
   onDelete,
   onStatusChange,
   onPreview,
+  onRefresh,
+  isRefreshing,
   isUpdating,
 }: {
   entry: KBEntry;
@@ -460,6 +599,8 @@ function EntryCard({
   onDelete: (entry: KBEntry) => void;
   onStatusChange: (entry: KBEntry, status: KBEntryStatus) => void;
   onPreview: (entry: KBEntry) => void;
+  onRefresh: (entry: KBEntry) => void;
+  isRefreshing: boolean;
   isUpdating: boolean;
 }) {
   const typeCfg = KB_ENTRY_TYPE_CONFIG[entry.type];
@@ -468,7 +609,9 @@ function EntryCard({
   const importance = importanceFromPriority(entry.priority);
   const importanceCfg = KB_IMPORTANCE_OPTIONS.find((o) => o.id === importance);
   const isLive = entry.status === 'active';
-  const scopedTo = entry.agentScope === 'all' ? null : (entry.agentScope as string[]);
+  const library = libraryOfScope(entry.agentScope);
+  const isLink = entry.type === 'link';
+  const linkHost = isLink && entry.sourceUrl ? safeHostname(entry.sourceUrl) : null;
 
   return (
     <div
@@ -494,11 +637,54 @@ function EntryCard({
             <Badge variant="outline" className="text-[10px] shrink-0 text-gray-600">
               {typeCfg.label}
             </Badge>
+            <Badge
+              variant="outline"
+              className={cn(
+                'text-[10px] shrink-0',
+                library === 'general'
+                  ? 'border-green-200 text-green-700'
+                  : library === 'advanced'
+                    ? 'border-blue-200 text-blue-700'
+                    : 'border-amber-200 text-amber-800',
+              )}
+            >
+              {LIBRARY_NAME[library]}
+            </Badge>
           </div>
 
-          <p className="text-xs text-gray-500 line-clamp-2 mb-2">
-            {entry.type === 'qa' ? entry.question || entry.content : entry.content}
-          </p>
+          {isLink && entry.sourceUrl ? (
+            <div className="mb-2 space-y-1">
+              <a
+                href={entry.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-purple-700 hover:underline break-all"
+              >
+                {linkHost ?? entry.sourceUrl}
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+              {entry.fetchStatus === 'error' ? (
+                <p className="text-xs text-amber-700 inline-flex items-start gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                  Last check failed
+                  {entry.lastFetchedAt ? ` ${formatDateTime(entry.lastFetchedAt)}` : ''}:{' '}
+                  {(entry.fetchError ?? 'unknown error').replace(/\.$/, '')}. The previous copy is
+                  still in use.
+                </p>
+              ) : entry.lastFetchedAt ? (
+                <p className="text-xs text-gray-500">
+                  Read {formatDateTime(entry.lastFetchedAt)}
+                  {entry.refreshIntervalDays
+                    ? ` · checked again every ${entry.refreshIntervalDays === 1 ? 'day' : `${entry.refreshIntervalDays} days`}`
+                    : ' · checked only when you refresh'}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 line-clamp-2 mb-2">
+              {entry.type === 'qa' ? entry.question || entry.content : entry.content}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1">
@@ -510,12 +696,6 @@ function EntryCard({
               <span className="inline-flex items-center gap-1 text-amber-700">
                 <Star className="h-3 w-3" />
                 {importanceCfg.label} importance
-              </span>
-            )}
-            {scopedTo && (
-              <span className="inline-flex items-center gap-1">
-                <Bot className="h-3 w-3" />
-                Only {scopedTo.length} {scopedTo.length === 1 ? 'assistant' : 'assistants'}
               </span>
             )}
             {entry.tags.length > 0 && (
@@ -566,6 +746,16 @@ function EntryCard({
             <DropdownMenuItem onClick={() => onPreview(entry)} className="gap-2">
               <Eye className="h-3.5 w-3.5" /> Preview
             </DropdownMenuItem>
+            {isLink && (
+              <DropdownMenuItem
+                onClick={() => onRefresh(entry)}
+                disabled={isRefreshing}
+                className="gap-2"
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')} /> Refresh
+                now
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {entry.status === 'archived' ? (
               <DropdownMenuItem
@@ -594,6 +784,14 @@ function EntryCard({
       </div>
     </div>
   );
+}
+
+function safeHostname(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
 }
 
 // ── Preview Modal ──────────────────────────────────────────────────────────
@@ -637,8 +835,12 @@ function PreviewModal({ entry, onClose }: { entry: KBEntry; onClose: () => void 
                   <p className="text-xs font-semibold text-gray-500 mb-1">
                     {entry.type === 'qa' ? 'Extra context' : 'Content'}
                   </p>
-                  <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
-                    <p className="text-sm text-gray-800 whitespace-pre-wrap">{entry.content}</p>
+                  <div className="bg-gray-50 rounded-lg p-3 border border-gray-100 max-h-[40vh] overflow-y-auto">
+                    <p className="text-sm text-gray-800 whitespace-pre-wrap">
+                      {entry.content.length > 20000
+                        ? `${entry.content.slice(0, 20000)}\n\n… ${(entry.content.length - 20000).toLocaleString('en-ZA')} more characters`
+                        : entry.content}
+                    </p>
                   </div>
                 </div>
               )}
@@ -656,10 +858,8 @@ function PreviewModal({ entry, onClose }: { entry: KBEntry; onClose: () => void 
                   <dd className="inline">{entry.tags.join(', ') || 'None'}</dd>
                 </div>
                 <div>
-                  <dt className="font-medium inline">Assistants:</dt>{' '}
-                  <dd className="inline">
-                    {entry.agentScope === 'all' ? 'All' : (entry.agentScope as string[]).join(', ')}
-                  </dd>
+                  <dt className="font-medium inline">Library:</dt>{' '}
+                  <dd className="inline">{LIBRARY_NAME[libraryOfScope(entry.agentScope)]}</dd>
                 </div>
                 <div>
                   <dt className="font-medium inline">Created:</dt>{' '}

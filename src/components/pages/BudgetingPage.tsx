@@ -12,7 +12,7 @@ import { formatCurrency } from '../../utils/currencyFormatter';
 import {
   deriveLiabilityBudgetExpenses,
   type KnownBudgetExpense,
-} from '../../utils/knownBudgetExpenses';
+} from '../../shared/budget/knownBudgetExpenses';
 import { EmptyState } from './profile/EmptyState';
 import { emptyStateConfigs } from './profile/emptyStateConfigs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -58,7 +58,7 @@ interface BudgetingPageProps {
   handleInputChange?: (field: string, value: unknown) => void;
   /**
    * Premiums and contributions on the client's policies
-   * (utils/knownBudgetExpenses). Shown read-only and counted in the budget.
+   * (shared/budget/knownBudgetExpenses). Shown read-only and counted in the budget.
    */
   policyExpenses?: KnownBudgetExpense[];
 }

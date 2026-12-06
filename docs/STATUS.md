@@ -31,6 +31,7 @@ repeating the number, because a repeated number is a number that will be stale.
 | Email design       | Every platform email is wrapped in one layout, `src/shared/email/emailLayout.ts`, in the Navigator design: paper canvas, an ink-topped white card, a serif headline, violet only on the button, and the ink footer band the website ends on, carrying the FSP and registration line. It has its own dark palette for clients that honour `prefers-color-scheme` (Apple Mail, iOS, Outlook for Mac) and for Outlook.com's dark-mode attributes, and in dark mode it also remaps the inline colours email bodies commonly use (grey panels, amber and green notices). No images and no web fonts: the wordmark is live text, so blocked images and Gmail's inversion cannot break it. The Edge Function sends it (`createEmailTemplate` in `email-core.ts`) and the admin Communication previews (template editor, compose, review) render the same function, with a Light / Dark switch, so the preview cannot drift from what is sent. `src/shared/email/**` is in the deploy workflow's paths, so a change there alone redeploys the function. The footer prints the admin's Global Footer settings (none are saved yet, so the defaults show); the four e-sign emails in `esign-email-templates.ts` are built synchronously and still print the defaults.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Email delivery log | Every email the platform sends goes through `sendEmail()` (`email-core.ts`), and every attempt — accepted, rejected, or never started — is now written to `public.email_delivery_log` (migration `20261123205911`) under a kind from the catalogue in `src/shared/email/emailKinds.ts`. `kind` is a required field of `sendEmail`, so an untagged send does not type-check under `deno check`. Bulk sends carry a `batchId` (`newsletter:<campaign>`, `publication:<article>`). Sensitive kinds (sign-in codes, e-sign codes, email-change codes, password resets) are stored without a preview and under their type label instead of their subject (the sign-in code email carries the code in its subject), and links are stripped from every preview. The Communication Centre History reads campaigns and the log together through `GET /communication/history/unified` (`communication-history-unified.ts`): one row per send, an email-type filter, and a recipients list with each outcome. The client profile's communication history shows that client's logged emails as read-only "Automated" rows: rows attributed to them through `client_id` (migration `20261123221000`; the birthday greeting passes it), plus unattributed rows sent to their own sign-in address, so a linked client on a shared mailbox sees their own emails and not the household's. Publication and newsletter sends were backfilled from their KV tracking records (4,301 rows); every other kind starts from the day this shipped. "Sent" means the provider accepted the message, not that it reached the inbox: bounces after acceptance are not yet fed back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Admin design       | The admin wears the website's Navigator design (2026-11-22), matching the admin design canvases. `AdminLayout` puts `nw-admin-theme` on `<html>` while it is mounted, and `src/styles/admin-navigator.css` (loaded with the admin chunk only) hangs every rule off that class. It redefines Tailwind's colour scale (warm neutrals and navy ink, one violet, the website's status colours) and the shared components' theme variables, then gives Button, Input, Switch, Badge, Tabs, Card and Table the website's look by `data-slot`; a rule only overrides a component default that is still on the element, so colours a screen passes in are kept. `admin-ds.css` (the `ds-` classes) and the `--nw-*` tokens in `globals.css` are the Navigator values. Form controls (inputs, selects, textareas, checkboxes, radios, switch tracks) are outlined in the design system's `nw-control-border` (#8c8577, 3.66:1, WCAG 1.4.11), not the 1.6:1 hairline; Newsreader is for page and dialog titles only (section and card titles stay Inter, so a page never mixes the two at one rank). Client documents previewed and exported from the admin (`.pdf-page`, `.letter-page`, `[data-pdf-export-root]` and the other PDF roots) get the previous palette, font and corners back, so exported PDFs are unchanged. `AdminLayout.theme.test.tsx` pins the scoping.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Ask Vasco          | One engine on the OpenAI Responses API (`vasco-engine.ts`), working in three places: the website (general information), the client portal (the client's own record plus general and advanced planning material) and the team's Ask Vasco in the admin (any client, book figures, tasks, calendar, practice overview, platform guide). What a place may read is set by the tools it is given, not by its prompt. The model is chosen from what the `OPENAI_API_KEY` account can serve, newest first, and can be pinned per place. Bespoke material is uploaded as Markdown into three libraries (General, Advanced, Team only) in AI Management. Book figures (assets under management, cover, by demographic) are one calculation shared by Reporting › Book insights and Vasco. Reporting › Opportunities and Vasco's "who should I call?" share a second one: screens over the book that name the clients worth a call and why (near retirement, thin or no life cover, no income protection, no retirement savings, nothing captured, applicants waiting). They describe the record and are not needs analyses. In the portal, each answer has an "Ask my adviser to look at this" button: a press puts a task on the To-Do board with the question, Vasco's answer and the client's note, and emails the client's adviser, or the practice mailbox when no adviser is assigned (on 2026-12-05 an active adviser could be found for 4 of 201 client profiles, so most requests arrive unassigned at the practice mailbox until advisers are assigned in Personnel › Client book). Not built yet: adviser and staff access to the team Vasco (platform admins only today), tools for the remaining modules, and a scheduled job for the daily book reading (it is recorded when the figures are first read each day). See [`architecture/ask-vasco.md`](architecture/ask-vasco.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Architecture write-ups for individual subsystems are in
 [`architecture/`](architecture/). Operational procedures are in
@@ -51,7 +52,7 @@ tests, coverage floors, and the production build. `e2e-smoke` is a required
 check as well. The gates run as three parallel jobs (`static-checks`,
 `vitest`, `backend-coverage`) and the required `quality-check` job collects
 their results and decides; a superseded PR run is cancelled. Both required
-checks take their Node version from `.nvmrc` (20). Vercel builds production on
+checks take their Node version from `.nvmrc` (22). Vercel builds production on
 its own project setting (24.x), which `.nvmrc` does not change.
 
 Several gates are **ratchets** rather than pass/fail rules: a committed number
@@ -60,13 +61,21 @@ moves the wrong way. The numbers themselves live in
 [`quality/baselines/`](../quality/baselines/README.md) — read them there, and
 lower them as debt is burned down. Do not restate them here.
 
+**`npm run verify` runs every one of them locally**, in one command, and reads
+each result the way the workflow does: an exit code where CI reads an exit
+code, a count against its baseline where CI reads a count. A test
+(`src/__tests__/verify-gates.test.ts`) fails when the workflow enforces a
+result that `verify` does not cover.
+[`runbooks/shipping.md`](runbooks/shipping.md) has the detail and the traps.
+
 Two constraints on the gates that are easy to trip over:
 
-- **`npm run typecheck:deno` needs network access to `jsr.io`** to resolve
-  `@supabase/supabase-js` types. In restricted sandboxes that block it
-  (`403 host_not_allowed`) the check reports spurious `TS7006` implicit-`any`
-  errors. CI is authoritative for this gate; say so rather than committing
-  unverified Edge Function changes.
+- **`npm run typecheck:deno` needs Deno and network access to `jsr.io`** to
+  resolve `@supabase/supabase-js` types. With both, the local result matches
+  CI: a clean tree read 0 errors in a cloud session on 2026-12-06. Where the
+  network blocks `jsr.io` (`403 host_not_allowed`) the check reports dozens of
+  spurious `TS7006` implicit-`any` errors and, worse, checks query rows as
+  `any`, so that result is not valid. The runbook says what to do then.
 - **`tsconfig.typecheck.json` deliberately excludes the Edge Function source.**
   It runs under Deno with `jsr:`/`npm:` imports and Deno globals, and must be
   checked with `deno check`, not `tsc`.
@@ -85,6 +94,30 @@ stated prerequisite has already caused a production outage once.
 | `middleware.ts`                                | Kept free of imports from the SPA source tree.                                                                                                                                                                                                           | Importing SPA modules breaks the Vercel Edge build.                                                                                                                                                                                                   | Nothing — this is a permanent constraint of the Edge runtime.                                                                                                  |
 
 ## Standing constraints
+
+- **The knowledge index rebuilds in steps; do not make it one request again.**
+  Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,
+  2,066 KV writes, one at a time) in one request, and every press of "Rebuild
+  index" died after about a minute with `546 WORKER_RESOURCE_LIMIT` / "CPU
+  Time exceeded". Now each request does a bounded step (`rebuildIndexStep` in
+  `vasco-rag-service.ts`: about 150 chunks or 25 s, writes batched) and the
+  admin UI calls again while `done` is false. Every source row carries a hash
+  of its text, so an unchanged source costs a hash, not an embedding call — a
+  rebuild with nothing new is one quick step. `indexAllArticles()` (no budget)
+  remains for tests only.
+  The same change added two Knowledge formats. **Adviser reference** holds long
+  material (handbooks) up to about 650,000 characters per entry; the browser
+  extracts a PDF's text and splits a longer upload into numbered parts. It is
+  scoped to the AI Intelligence assistant (`advice-engine`) by default, and
+  that assistant now retrieves from the index (it did not before). **Linked web
+  page** stores an address (e.g. the SARS tax tables); the server fetches it on
+  save, on "Refresh now", and from the `kb-link-refresh` cron job (jobid 41,
+  `10,40 0-1 * * *` UTC, migration `20261202113850_kb_link_refresh_job.sql`)
+  when the entry's own interval has elapsed. A failed fetch keeps the last good
+  copy. Fetches are limited to public http(s) hosts (no private or link-local
+  IP literals, redirects re-checked); a hostname that resolves to a private
+  address is not caught, which is acceptable only because creating a link is
+  admin-only.
 
 - **Signup creates an UNVERIFIED account, on purpose.**
   `auth-signup.ts` passes `email_confirm: false`, so Supabase refuses
@@ -160,13 +193,244 @@ stated prerequisite has already caused a production outage once.
   heartbeat skipped for up to 2 minutes, a healthy job can show a 4-minute-old
   check-in, so `SCHEDULER_STALE_AFTER_MS` is 10 minutes. Change one and
   re-derive the other or the Newsletter dashboard cries wolf.
-- **The Compliance admin module is an empty shell, on purpose.** It is being
-  rebuilt from scratch: the page (`src/components/admin/modules/compliance/`)
-  renders only a heading, and the `/compliance/*` edge API and
-  `compliance-service.ts` are removed. Records the old API wrote are still in
-  the KV store, untouched. The client and personnel drawers' Compliance tabs,
-  Honeycomb and the goAML digest are separate and unaffected. Do not restore
-  the old module or its API in passing.
+- **The Compliance admin module was rebuilt from scratch (2026-11-29, owner
+  approved a prototype first).** It lives in
+  `src/components/admin/modules/compliance/` with five tabs: Overview, RMCP,
+  Registers, Legal and Form builder. Rules and types are pure functions in
+  `src/shared/compliance/` (`rmcp.ts`, `screening.ts`, `riskReport.ts`,
+  `registers.ts`), shared by the SPA and the edge function. The API is
+  `/compliance` (`compliance-routes.ts`) and `/compliance/records`
+  (`compliance-records-routes.ts`); storage is the `compliance:*` KV namespaces
+  in `repositories/compliance-repository.ts`. Nothing reads what the removed
+  module wrote. Legal documents and the form builder moved here from Resources;
+  old Resources links redirect. What it does and, as important, does not do:
+  - **The RMCP is configuration, not code.** Questions, answers, points,
+    weights, rating thresholds, review intervals and the due diligence matrix
+    are editable per account type (individual, staff, company, trust; see
+    "Companies and trusts" below). A firm
+    starts with a seeded **draft**; no report can start until someone with the
+    `approve` capability approves a version (FICA s42(2B)). Every report keeps
+    the version it was scored under.
+  - **Identity is verified by a person.** There is no Home Affairs connection.
+    The wizard checks that a South African ID number is well formed and records
+    what the adviser looked at. Do not add wording that implies an automatic
+    Home Affairs check.
+  - **Screening is only as good as the uploaded lists.** Lists are uploaded by
+    staff (UN XML, OFAC CSV, generic CSV, JSON). Seeded lists start empty, and
+    a check against an empty list proves nothing: the UI says so. Matching is
+    Jaro-Winkler on normalised names; a date of birth only lowers a score, it
+    never hides a close name.
+  - **Adverse media is AI-assisted web search** (`compliance-adverse-media.ts`,
+    OpenAI Responses API with web search, behind `aiUsageLimit`). It has not
+    been exercised against the live API from a session; it answers
+    `unavailable` on any failure and the wizard offers a manual search. The ID
+    number is never sent.
+  - **A nightly job runs (scheduled 2026-11-29).** `POST /compliance/jobs/nightly`
+    (`compliance-jobs-routes.ts`, cron token or an admin with Compliance
+    `approve`) starts due review drafts, screens every client and staff member
+    against each list that changed since it was last screened, checks the
+    required sanctions list is loaded and current, and emails the approvers
+    one digest (counts and report numbers only, at most once a day, only when
+    something needs attention). Each step is isolated and the outcome is a
+    heartbeat (`compliance:job:nightly`) shown under RMCP → Automation, with
+    "Run now". The schedule is
+    `supabase/migrations/20261129230456_compliance_nightly_job.sql`, applied
+    to production on 2026-11-29 via `apply_migration`: `compliance-nightly`
+    (jobid 39) at 23:30 UTC and `compliance-rescreen-continue` (jobid 40)
+    every 5 minutes 00:00 to 03:55 UTC, both active and owned by `postgres`.
+    `pg_cron` reports `succeeded` for a request it merely queued: the
+    function's own answer in `net._http_response` and the heartbeat are what
+    show it worked (`runbooks/scheduled-jobs.md`). The first scheduled run
+    (23:30 UTC, 2026-11-29) answered 200 with no errors. It created no
+    review drafts because the RMCP is not yet approved, screened nobody, and
+    flagged the FIC targeted financial sanctions list as empty in the
+    digest: until that list is uploaded and the RMCP approved, the job has
+    nothing to do. Limits, stated plainly:
+    - Re-screening is bounded per call (`RESCREEN_PAIR_BUDGET`, about 40
+      people against a 1,000-entry list, sized from a measured 2.3 to 3 s CPU
+      per 200 people × 1,000 entries); a cursor on the run carries it on. A
+      very long commercial list is slow this way (one person per call at
+      40,000 entries or more): use "Screen everyone" in the browser for those.
+    - The job reads `user_profile:*:personal_info`, `personnel:profile:*`
+      and `compliance:entity:*`
+      directly (`compliance-screening-subjects.ts`), not the sign-in accounts
+      the client list starts from. Deleted, closed and declined clients are
+      left out; a profile orphaned by a removed account would still be
+      screened.
+    - A list version is screened once. Someone who becomes a client afterwards
+      is screened by their own risk report, not by a second pass.
+    - Every pass, scheduled or started in the browser, is recorded
+      (`compliance:screening-run:`, `GET /compliance/records/screening-runs`)
+      and shown under Screening lists → Screening history. Lists are still
+      uploaded by a person; nothing fetches one from its publisher.
+  - **Compliance sends email and raises tasks (`compliance-notify.ts`,
+    2026-11-29).** Approvers (staff with Compliance `approve` ticked, plus
+    super admins) are emailed and given an admin task when a report is sent
+    for approval, a concern is raised or a sanctions match is confirmed;
+    whoever sent a report for approval is emailed when it is approved or sent
+    back. A report email carries the person's name and report number only. A
+    concern or sanctions email names nobody and says nothing of what was seen
+    (FICA s29). Best-effort: a failed send never fails the request, and there
+    is no retry. Tasks are not raised twice for the same item while one is
+    open, and the approval tasks close when the report is decided. Switches
+    (Edge Function secrets, operator-set): `NW_COMPLIANCE_NOTIFY=off`,
+    `NW_COMPLIANCE_NOTIFY_TO=a@x,b@y` (replaces the email recipients; tasks
+    still go to the resolved approvers). Still not automatic: the RMCP
+    settings for profile-change triggers, the adviser task, the overdue
+    escalation days, staff re-screening months and blocking application
+    approval are recorded only, and labelled so.
+  - **A confirmed sanctions match stops the report** and marks the client's
+    `complianceReview`; reopening needs the `approve` capability. High ratings
+    and confirmed PEPs wait for approval before they are final. Finalising
+    writes the rating to the client's `complianceReview` (see the hand-over
+    seam below), so the client drawer's Compliance tab and this module agree.
+  - **A client report asks why the relationship exists and where the money
+    comes from (FICA s21A).** The questions sit at the top of the wizard's
+    Identity step (staff reports do not ask them). A client report cannot be
+    finalised without a purpose and a source of funds, nor, when the rating is
+    High or the person is politically exposed, without a source of wealth.
+    These are the adviser's record of what the client said: nothing checks
+    them against a document. Finalising copies them to the person's record
+    and marks `purpose`, `sof` and (when given) `sow` done. Reports written
+    before 2026-11-29 have no `relationship` block; read it only through
+    `relationshipOf()` in `riskReport.ts`.
+  - **A finished report is frozen.** Finalising, and again approving, stores a
+    `snapshot` on the report: the requirement rows for the final rating, the
+    names of attached documents, the relationship block, the retention years
+    and the RMCP version. The report document and PDF print the snapshot.
+    Reports finalised earlier have none: they show the person's record as it
+    is today and say so on the page. There is no backfill. A stopped report
+    takes no snapshot.
+  - **Evidence documents can be attached to a requirement**
+    (`compliance-evidence-service.ts`; PDF, JPG or PNG up to 6 MB; private
+    bucket `make-91ed8379-compliance-evidence`, opened by a 10-minute signed
+    link). The bucket is created by the first upload; if that fails the upload
+    answers 500 and nothing is saved. Attaching a file to a "to do" item marks
+    it done, except items a risk report proves (`id`, `tfs`, `pep`, `media`).
+    Limits: files are not virus-scanned, there is no upload progress
+    percentage, a file whose record write fails after the upload is left
+    orphaned in the bucket, and removing a document deletes the file for good
+    (a frozen report keeps only its name).
+  - **Registers:** twenty definitions in `registers.ts`. Three are derived from
+    risk reports and are read-only; the rest are entered by hand. The Reports
+    to the FIC register is restricted to the `approve` capability (no tipping
+    off); any admin can raise a concern into it without being able to read it.
+    - **Rating floors.** An answer can be marked "always High" or "at least
+      Medium" (`atLeastMedium`), because the weighted score alone rated obvious
+      red flags Low. The seeded individual framework uses them for politically
+      exposed people and their families, unexplained cash or wealth, third-party
+      payers, structuring and high-risk countries. A firm whose draft was seeded
+      before 2026-11-29 keeps the old numbers until it edits them.
+  - **Politically exposed is one fact.** `pepCategory` is set on the report
+    when it is finalised, from the adviser's answer to the politically exposed
+    question or from a confirmed list match. Either sends the report for
+    approval and puts it in the PEP register. Only the targeted financial
+    sanctions list is required by law; no official list of politically exposed
+    people exists, so those lists are optional.
+  - **Approval is explicit.** Elsewhere an account with no capabilities ticked
+    has all of them. Compliance's `approve` is the exception, on the server
+    (`compliance-http.ts`) and in the SPA: it must be ticked. It gates report
+    approval, RMCP approval, reopening a sanctions stop and the Reports to the
+    FIC register. An approver cannot lower a rating the RMCP locks at High.
+  - **Staff records hold identity details (2026-11-29).** Personnel ›
+    Profile has an Identity group: South African ID number (check digit
+    validated in the form and on the server), passport number, date of birth
+    and nationality, all optional. `staffToPerson` passes them to Compliance,
+    so the wizard pre-fills a staff member's identity and screening uses the
+    date of birth. They are personal information: `GET /personnel/list`
+    leaves the four fields out of other people's rows unless the caller is the
+    super admin, or has an admin or compliance role AND access to the
+    Personnel or Compliance module (`maySeeStaffIdentity`); everyone gets
+    their own. Before this the list returned whole records to every admin and
+    compliance role. Who may edit a profile is unchanged. The ID number is
+    masked when shown read-only and is not logged. Nothing checks a number
+    with Home Affairs.
+  - **The RMCP downloads as a PDF (2026-11-29).** "Download PDF" in the
+    Configuration version strip, the programme document dialog and on an old
+    version opened to read (`rmcp/config/programmePdf.ts`, built in the
+    browser from the `RmcpConfig`; nothing is stored). Only live account
+    types are written out. A version that is not approved carries "DRAFT, NOT
+    APPROVED" on every page. Its wording names a person for every duty and
+    states the automation settings as recorded, not as things the system
+    does; keep it that way when automation changes. The "lists used" line
+    names list types, not the lists actually loaded, and the reporting
+    deadlines are written in the builder, as they are in the on-screen
+    document.
+  - **Companies and trusts are Compliance-only records (2026-11-29).** The
+    rest of the app still knows natural-person clients only: nothing was
+    added to Client Management or the client portal. A company or trust is
+    added under RMCP → People ("Add a company" / "Add a trust") or from the
+    Start a report dialog, and lives in `compliance:entity:`
+    (`compliance-entities-service.ts`, routes at `/compliance/entities`,
+    shared type and rules in `src/shared/compliance/entities.ts`). Each holds
+    its registration details and the **people behind it** (directors,
+    shareholders or members with the percentage held, anyone with control,
+    the senior managing official, signatories and whoever acts on its behalf;
+    for a trust the founder, trustees, named beneficiaries and anyone with
+    control). A related person can be linked to an existing client or staff
+    member by id.
+    - **Beneficial owners are worked out, not looked up.** `beneficialOwners`
+      applies the PCC 59 cascade at **5%** (the figure the RMCP defaults
+      already used): natural persons holding 5% or more, else those who
+      control it another way, else the senior managing official; for a trust
+      the founder, every trustee, every named beneficiary and anyone with
+      control. It flags percentages that do not add up, an owner that is a
+      company or trust with nothing recorded behind it, and nobody identified.
+      It reads only what staff typed in.
+    - **There is no CIPC and no Master's Office connection.** Registration
+      details, the beneficial ownership picture and every related person's
+      identity are confirmed by a person who read the document; the wizard,
+      the entity page and the finished report all say so. Do not add wording
+      that implies a registry check.
+    - **Reports.** The default company and trust frameworks are now `live`
+      (bands 15/35, the same floors as individuals, entity questions). Step 2
+      of the wizard is "Entity and people behind it" for these kinds.
+      Screening runs from the stored record on the server: the entity under
+      its registered and trading names and every related person in one run,
+      each hit labelled with whom it concerns; a confirmed sanctions match on
+      anyone stops the report. A politically exposed person behind the entity
+      sets `pepCategory`, a rating floor (domestic at least Medium, foreign
+      High) and the approval requirement. Extra finalise blockers: details
+      confirmed against the registration document, a beneficial owner (or the
+      senior managing official) recorded, each beneficial owner and the person
+      acting on behalf identified or a reason recorded. The finished report
+      freezes the entity and its people (`snapshot.entity`).
+    - **A firm whose RMCP was stored before this keeps its entity frameworks
+      as `draft`** until it edits and approves a version: Configuration has a
+      "Switch to live" control per account type, and the Start dialog and the
+      entity page explain this instead of offering a report. Production had no
+      stored RMCP when this shipped, so it is seeded with the live defaults.
+    - **Registers and re-screening.** The due diligence and PEP registers
+      gained a Type column. The new **Beneficial ownership** register is read
+      from the entity records as they stand today (not from reports; each
+      report keeps its own frozen copy). Entities and their unlinked related
+      persons are in the nightly and browser re-screen populations (built by
+      the shared `entityRescreenSubjects`); an alert on a related person names
+      the entity and is keyed `<entityId>~<personId>`.
+    - **Limits.** Confirming a sanctions match on a related person who is
+      also a client does not mark that client's own profile: decide it on
+      their record too. "Screen now" on the entity page raises alerts through
+      the batch route; it is not recorded as a screening run. An entity with a
+      report cannot be deleted, only ended. Adverse media searches the entity
+      name only, not each related person.
+  - **Not built, and the screens say so:** client declarations pre-filling
+    answers (they are shown above the questions instead), and acting on a
+    confirmed re-screening alert beyond marking a client's profile.
+  - **Known weak spots:** report numbers and complaint references are
+    read-modify-write and can repeat under concurrency; `listAll` scans are
+    unbounded; re-screening a large list is CPU-heavy per batch; FIC deadlines
+    skip weekends but not public holidays (they err early).
+    The personnel drawer's Compliance tab and the goAML digest are separate.
+- **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
+  solution."** The client drawer's Compliance tab used to run Honeycomb checks
+  (registration, identity, CDD, financial intelligence, corporate, sanctions,
+  address, Beeswax risk assessments, dossier export). All of it is removed:
+  the panels, `RiskAssessmentPanel`, the `/integrations/honeycomb` routes and
+  the server `honeycomb/` folder, plus a fake "sanctions screening" hook that
+  reported "No matches found" after a timer without checking anything.
+  Records those checks wrote are still in the KV store, unread. The
+  `HONEYCOMB_API_KEY` secret is no longer read and can be deleted by the
+  operator. Do not bring Honeycomb back in passing.
 - **Policy details have two write paths, on purpose.** The native path, the
   portal worker and the Review tab's template upload, stages a run that an
   adviser publishes. The portfolio table, the Integrations **Portfolio** tab's
@@ -213,6 +477,17 @@ stated prerequisite has already caused a production outage once.
   "View" to routes that do not exist, so their published FNAs answered 404.
   The rules, and the tests that hold them, are in
   [`architecture/fna-wizards.md`](architecture/fna-wizards.md).
+- **Investments have one goals model: "Goals", which is the Investment INA.**
+  Advisers and clients see the investment analysis as "Goals" / "Investment
+  Goals" (a goals analysis of discretionary needs, not a full FNA); the code,
+  routes and KV keys keep the `investment-ina` name. The standalone Goal
+  Planner (the old "Goals" dialog, `/goals` routes, `client_goals:` KV) was
+  retired on 2026-11-24 because it kept a second list of goals with different
+  maths. The "linked goal" marks on investment policies now come from the
+  latest published goals analysis (`goalLinksByPolicyId`). Do not reintroduce
+  a second goal store. The one planner goal left in production
+  (`client_goals:8c4158a6-…`, "Education Fund") was not migrated; the KV row
+  is kept, unread, until an adviser re-captures it in Goals.
 - **The public site states only checkable facts about the firm.** In October
   2026 a directory listing was declined because the About, Press and Careers
   pages carried unbacked, contradictory figures (55+/25+/15+ years, 200+ vs
@@ -246,6 +521,41 @@ stated prerequisite has already caused a production outage once.
 - **Tooling changes ship separately from runtime fixes.** New hooks, required
   scripts, CI checks and formatter sweeps change how every future change is
   made, and have blocked a hotfix before.
+- **A profile patch must say `mode: 'merge'` (2026-11-24).**
+  `POST /profile/personal-info` guesses "whole record" for any payload of more than
+  five keys, or one carrying first name, last name and email together, and a
+  whole-record save deletes the stored record first. The portal sends only
+  the fields that changed, so a save of six address fields used to erase the
+  rest of the client's profile. The portal (`useProfileManager`) and
+  `updateUserProfile` now send `mode: 'merge'`; `mode: 'replace'` forces a
+  whole-record save; no mode keeps the old guess for callers that send the
+  whole record (the admin viewer, the first-login terms gate). Pinned by the
+  "save mode" block of `client-management-profile-routes.contract.test.ts`.
+  Any new caller that sends part of a record must send `merge`.
+- **The client compliance record is a hand-over seam (2026-11-24).** The
+  client fills it in from the portal (Profile → "Compliance & Consent"); staff
+  see and edit it in the client drawer's **Compliance tab** (Overview, Client
+  declarations, Compliance review), not under Personal details. It stores two keys on `user_profile:{id}:personal_info`:
+  `complianceDeclarations` (PEP, source of funds and wealth, tax residency,
+  FATCA, consents — the client and staff edit it) and `complianceReview`
+  (risk rating, sanctions screening, KYC review dates — staff only). The
+  edge function strips `complianceReview` from the client's own saves, carries
+  the stored value over, and never returns it to the client
+  (`STAFF_ONLY_PROFILE_FIELDS`). Both carry `schemaVersion: 1`, and all rules
+  (review intervals, indicators, what is outstanding) are pure functions in
+  `src/shared/compliance/clientCompliance.ts`, so the Compliance
+  module (see above) reads and writes them as they are: finalising a risk
+  report writes the rating, review date and screening outcome into
+  `complianceReview`. The review intervals in `clientCompliance.ts` (12/24/36
+  months for high/medium/low) are only the defaults for a review typed in by
+  hand; a review that came from a risk report uses the RMCP's intervals.
+- **The profile keeps planning inputs, not goals.** The profile's Planning
+  section stores `planningProfile` (retirement age and income target,
+  emergency fund, investment knowledge and experience, capacity for loss) on
+  the profile record. It deliberately keeps no goals list, because Goals (the
+  Investment INA) is the single goal store (see above). It shows the goals the
+  client wrote on the application (`_applicationMeta.financialGoals`) and
+  points to Goals. No FNA wizard reads `planningProfile` yet.
 
 ## Open operator items
 
@@ -264,13 +574,23 @@ but cannot complete them.
 | Social automation — cron jobs           | Open until `supabase/cron/social-automation-jobs.sql` is run after the `/social-assets` Edge Function deploys, and query C shows both paths answering 200.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `runbooks/social-automation.md`                                    |
 | Social automation — X channel in Buffer | Open until the X account is connected in Buffer (third channel slot). The scheduling routine skips X until then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `runbooks/social-automation.md`                                    |
 | Social automation — Routines            | Open until the two weekly Routines (Sat 04:00 UTC generate, Sun 14:00 UTC schedule; connectors Buffer + Supabase) exist on the Claude and/or ChatGPT side. The playbooks they read are seeded by the migration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `runbooks/social-automation.md`                                    |
-| Newsletter intake — Routine             | Open until the monthly routine exists. Owner's choice: a **ChatGPT** scheduled task on the HTTPS path (`POST /newsletter-intake/submit`, header `x-nw-newsletter-intake-token`, token in Vault as `navigatewealth_newsletter_intake_token`). Migrations `20260916211847` and `20260916212029` are applied; until the routine runs, admins upload the PDF by hand, which works today.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `runbooks/newsletter-intake.md`                                    |
-| Password manager — two-factor           | The redesigned vault (Settings → Password manager) opens only for a session that has just passed two-factor and locks after 15 idle minutes. Since 2026-11-24 super admins skip the code and the idle lock and open it directly; since every vault route requires super admin, the code step is now dormant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `runbooks/password-manager.md`                                     |
-| Password manager — browser host         | Open until `scripts/vault-browser-host.mjs` runs somewhere with HTTPS and the Edge Function secrets `NW_BROWSER_HOST_URL` and `NW_BROWSER_HOST_TOKEN` are set. Until then skills answer “browser host not configured”; automated (broker-reporting) workflows, search, reveal and approvals all work.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `runbooks/password-manager.md`                                     |
-| Newsletter website archive              | Live. Published newsletters appear at Resources → Newsletters and at `/resources/newsletter/<slug>`. The public bucket `make-91ed8379-newsletters-public` is created lazily on the first publish — no operator step. Two public read routes were added, so `quality/baselines/route-auth-baseline` rose 129 → 131.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `runbooks/newsletter-intake.md`                                    |
-| Agent updates — profile totals          | Live and verified (2026-10-01). Migrations `client_totals_refresh` (`20261001105937`) and `client_totals_refresh_claims` (`20261001122441`) applied; the worker deployed with #399. Owner decision: an external agent's update applies automatically and the client's profile follows. A write straight into the database (the update bot, through the connector) marks the client's totals stale and a worker recalculates them within seconds, one client at a time under a claim, storing them only while the policies it totalled are unchanged. A failure is recorded and retried after a back-off, never reported done. The one-off recalculation of all 4 clients with policies ran at 13:18 UTC, right after the deploy, with no failures; AGRA678002's profile now reads 569,366.18, matching the policy. If a client stays stale or shows a `last_error`, start with the runbook.                                                   | `runbooks/client-totals-refresh.md`                                |
+| Password Manager — AI bridge            | Rebuilt 2026-11-24 as a sidebar module (Practice → Password Manager) around services, logins and plain-English skills, exposed to outside agents (Claude, ChatGPT) over MCP at `/mcp/password-vault`. Navigate Wealth is a built-in service whose logins carry the platform map. Open until the owner adds the Navigate Wealth platform account agents sign in with, writes the first skills and connects the first agent. Super admins open it without two-factor; the code step in `vault-unlock.ts` is dormant. The broker-operations backend (`broker-ops-*.ts`) no longer has a screen and holds no data: remove it or give it one.                                                                                                                                                                                                                                                                                                      | `runbooks/password-manager.md`                                     |
 | Policy document intake — agents         | Live (2026-10-01). Migration `policy_document_intake` was run by the owner in the SQL editor, because the connector's approval prompt for SQL containing DELETE kept timing out, and recorded as `20261001120000`. That approval was for the install only. An agent that can make an HTTPS request uploads the PDF whole to `POST /policy-document-intake/upload` with its own agent token (a super admin issues one in the Portfolio tab), and it is normally stored in the same request. An agent with only the connector uses `policy_document_intake_submit(…)`, or `put_part` then submit; base64 rarely fits one statement, which is how the update bot was left with three short pieces under `agra678002-statement-2026-10-01`. Those are not a whole file: the worker refuses a PDF with no `%%EOF`, and an upload under that key clears them and submits its own file whole. Open until the first real hand-over reads `processed`. | `runbooks/policy-document-intake.md`                               |
+| SubQ — second AI provider               | Built, off by default, and verified live on 2026-12-02 (structured JSON and PDF input both answered by SubQ). SubQ accepts no `temperature` but 1 and counts reasoning against `max_tokens`, so its requests omit the first and add headroom to the second. `callResponses` sends any model id starting `subq-` (e.g. `subq-savant-1.4`) to SubQ's OpenAI-compatible API and falls back to OpenAI on any failure, a missing key included. Two features can opt in, one secret each: the client document summariser (`OPENAI_SUMMARY_MODEL`) and the RoA module conversation (`OPENAI_ROA_MODEL`). Open until the owner saves `SUBQ_API_KEY` as an Edge Function secret and sets one of those to a SubQ id. Clearing it rolls back. Nothing else reaches SubQ: the bare Chat Completions callers have no fallback and must stay on OpenAI.                                                                                                     | `ai-model-config.ts`                                               |
 | Portfolio table — external agent        | Live and deployed. Each outside agent gets its own token: a super admin issues it under Integrations → Portfolio → Endpoint for external agents → Agent tokens, and the agent's name is recorded on every write it makes (a name in the body cannot change it). The original shared Vault token was carried over as the agent `shared` (migration `portfolio_agent_tokens`, applied). Open until the owner issues each bot (Grok/ChatGPT) its own token, sees its first dry run answer 200, and revokes `shared`. Run every bot every few hours, not every few minutes: the known debt below says why.                                                                                                                                                                                                                                                                                                                                        | `runbooks/portfolio-table.md`                                      |
+
+### In place, and changed only by an operator
+
+Nothing here is waiting to be done. These are recorded because an agent cannot
+change them: each lives in a dashboard, a secret or a routine outside the
+repository.
+
+| Item                             | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Detail                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Newsletter intake — Routine      | Live from 2026-11-28. A Claude routine, "The Wealth Compass — monthly newsletter", runs on the 27th of each month at 07:41 SAST with the `newsletter-monthly-generate` skill. It researches the month, writes the issue into the newsletter template, renders it and submits it on the HTTPS path (`npm run newsletter:submit`, token from Vault `navigatewealth_newsletter_intake_token`). The result is a draft awaiting admin approval. It steers by the KV row `editorial_brief:newsletter` and stops if the month already has an issue. The September to November 2026 issues came from an earlier routine, which the owner is switching off. Admins can still upload a PDF by hand.                                                                                                                                                                                                   | `runbooks/newsletter-intake.md`     |
+| Newsletter website archive       | Live. Published newsletters appear at Resources → Newsletters and at `/resources/newsletter/<slug>`. The public bucket `make-91ed8379-newsletters-public` is created lazily on the first publish — no operator step. Two public read routes were added, so `quality/baselines/route-auth-baseline` rose 129 → 131.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `runbooks/newsletter-intake.md`     |
+| Agent updates — profile totals   | Live and verified (2026-10-01). Migrations `client_totals_refresh` (`20261001105937`) and `client_totals_refresh_claims` (`20261001122441`) applied; the worker deployed with #399. Owner decision: an external agent's update applies automatically and the client's profile follows. A write straight into the database (the update bot, through the connector) marks the client's totals stale and a worker recalculates them within seconds, one client at a time under a claim, storing them only while the policies it totalled are unchanged. A failure is recorded and retried after a back-off, never reported done. The one-off recalculation of all 4 clients with policies ran at 13:18 UTC, right after the deploy, with no failures; AGRA678002's profile now reads 569,366.18, matching the policy. If a client stays stale or shows a `last_error`, start with the runbook. | `runbooks/client-totals-refresh.md` |
+| Ask Vasco — OpenAI key and model | Vasco uses the `OPENAI_API_KEY` Edge Function secret. Replacing the key is a dashboard action (Project → Edge Functions → Secrets); nothing in the code names a key. Vasco then picks the newest model that key can serve, shown per place in AI Management › Overview. To hold a place on a cheaper or specific model, set `OPENAI_VASCO_PUBLIC_MODEL`, `OPENAI_VASCO_PORTAL_MODEL` or `OPENAI_VASCO_TEAM_MODEL`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Open security follow-ups
 
@@ -279,18 +599,19 @@ migrations. These follow-ups from the same audit were **not**, and are recorded
 here so the archive banner is not mistaken for an all-clear. Detail and finding
 IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 
-| Finding        | What is still open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| H-5 (rotation) | **Owner action.** When no platform signing certificate is provisioned in the environment, `esign-pdf-protect.ts` falls back to storing the private key and its passphrase in KV — application-readable storage. The code logs a warning when it takes that path. Provision the certificate and rotate the key to close it.                                                                                                                                                                                                                          |
-| H-3 / H-4      | **Closed.** The limiter is atomic (RPC, migration 20260821210412) and fails closed, and OTP brute-force is bounded by `esign-rate-limit.ts`. The remaining half — that the login and password-reset limits sat BESIDE the auth path rather than in it, so a caller could skip them entirely — is closed by `POST /auth/login` and `POST /auth/password-reset`.                                                                                                                                                                                      |
-| H-6 / H-9      | **Closed.** Download, audit, document and certificate reads use `requireOwnedEnvelope` (S6); the attachment LIST (`GET /esign/envelopes/:id/attachments`) was the last one that authenticated and then ignored the answer, and now checks envelope ownership too.                                                                                                                                                                                                                                                                                   |
-| H-11           | **Closed.** Content-type-aware body ceiling in `create-app.ts` (2 MB JSON / 55 MB upload, with a named exception for transcription's base64 audio), enforced ahead of every route.                                                                                                                                                                                                                                                                                                                                                                  |
-| M-7            | XSS sink hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| M-12           | Idempotency body caching                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| —              | `POST /requests/:id/submit` has never existed server-side; the client-facing request completion flow 404s on submit. Needs a product decision, not just a fix.                                                                                                                                                                                                                                                                                                                                                                                      |
-| GHSA-86w9      | **Accepted by the owner, 2026-10-02.** `node-forge` (via `@signpdf/signer-p12`) has a high advisory in RSA signature _verification_, no fixed release; `esign-pdf-protect.ts` only signs, so it is unreachable. `npm-audit-baseline` was 0 → 2; **floor back to 0 on 2026-11-13** now that `node-forge` 1.4.3 is locked and `npm audit` reports no high/critical (#472, #411). Still open: the edge import `esign-pdf-protect.ts` pins `npm:node-forge@1.4.0`; move it to 1.4.3 only with a Deno signing check, since it runs the e-signature path. |
-| GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                          |
-| GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages); back to 0 when a fixed picomatch lands and the lockfile resolves to it.                                                                                                                                                                     |
+| Finding        | What is still open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H-5 (rotation) | **Owner action.** When no platform signing certificate is provisioned in the environment, `esign-pdf-protect.ts` falls back to storing the private key and its passphrase in KV — application-readable storage. The code logs a warning when it takes that path. Provision the certificate and rotate the key to close it.                                                                                                                                                                                                                                                                                                               |
+| H-3 / H-4      | **Closed.** The limiter is atomic (RPC, migration 20260821210412) and fails closed, and OTP brute-force is bounded by `esign-rate-limit.ts`. The remaining half — that the login and password-reset limits sat BESIDE the auth path rather than in it, so a caller could skip them entirely — is closed by `POST /auth/login` and `POST /auth/password-reset`.                                                                                                                                                                                                                                                                           |
+| H-6 / H-9      | **Closed.** Download, audit, document and certificate reads use `requireOwnedEnvelope` (S6); the attachment LIST (`GET /esign/envelopes/:id/attachments`) was the last one that authenticated and then ignored the answer, and now checks envelope ownership too.                                                                                                                                                                                                                                                                                                                                                                        |
+| H-11           | **Closed.** Content-type-aware body ceiling in `create-app.ts` (2 MB JSON / 55 MB upload, with a named exception for transcription's base64 audio), enforced ahead of every route.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| M-7            | XSS sink hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| M-12           | Idempotency body caching                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| —              | `POST /requests/:id/submit` has never existed server-side; the client-facing request completion flow 404s on submit. Needs a product decision, not just a fix.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| GHSA-86w9      | **Accepted by the owner, 2026-10-02.** `node-forge` (via `@signpdf/signer-p12`) has a high advisory in RSA signature _verification_, no fixed release; `esign-pdf-protect.ts` only signs, so it is unreachable. `npm-audit-baseline` was 0 → 2; **floor back to 0 on 2026-11-13** now that `node-forge` 1.4.3 is locked and `npm audit` reports no high/critical (#472, #411). Still open: the edge import `esign-pdf-protect.ts` pins `npm:node-forge@1.4.0`; move it to 1.4.3 only with a Deno signing check, since it runs the e-signature path.                                                                                      |
+| GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                                                                                                               |
+| GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages). **Floor back to 0 on 2026-12-06:** `npm audit` no longer reports it for the locked picomatch 4.0.4, and reports nothing else at any severity once the `glob` override below is in.                                                                                                                                               |
+| GHSA-c6wh      | **Fixed, 2026-12-06.** `glob` <=14.0.5 ignores an absolute `ignore` pattern when the working directory's path contains braces. It reached the tree only through `exceljs` 4.4.0 (its `archiver` and `unzipper` dependencies; `exceljs` has had no release since 2023) and was reported as six moderate findings. The browser loads `exceljs`'s prebuilt bundle and never runs that code; only the unit tests load the Node build. `package.json` `overrides` now pins `glob` to `^14.0.7` for the whole tree, where `exceljs` is its only user. If another package ever needs an older `glob`, scope the override rather than remove it. |
 
 ### Closed by the September 2026 auth review
 
@@ -335,8 +656,8 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   triggering the platform-sealed completion. Nothing called them; they are
   deleted, with their dead SPA wrappers.
 - **Staff-only routers any client could use.** Honeycomb KYC/AML (paid checks
-  and the raw `/proxy` under the firm's API key, plus every client's results),
-  website submissions (every lead, plus firm-branded `/invite` email to any
+  and the raw `/proxy` under the firm's API key, plus every client's results;
+  since removed altogether), website submissions (every lead, plus firm-branded `/invite` email to any
   address), newsletter subscriber admin, policy extraction (other clients'
   extracted policies, paid bulk re-extraction) and saved retirement scenarios
   were `requireAuth`. All are `requireAdmin`; every caller is in the admin
@@ -556,15 +877,26 @@ decision, the decision, the compensating control, and the residual risk. Never
 report one of these as merely "unchecked", and never quietly recategorise it as
 done.
 
-| Item                   | Decision                                 | Compensating control                                                                                                                                                                         | Residual risk                                                                                                                                      |
-| ---------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Staging project        | Not affordable                           | Vercel previews; `quality-check` and `e2e-smoke` both required                                                                                                                               | Migrations reach production with no prior run                                                                                                      |
-| Point-in-Time Recovery | Declined at ~$100/mo for 7-day retention | Supabase daily backup (7-day), plus a weekly off-vendor dump that is restore-verified and a weekly Storage archive, both copied into an Object Lock bucket an account takeover cannot delete | RPO up to 24 hours: a failure at 23:00 can lose that day's work. The compensating controls raise the disaster floor; they do not narrow the window |
+| Item                   | Decision                                 | Compensating control                                                                                                                                                                                                                                                | Residual risk                                                                                                                                      |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staging project        | Not affordable                           | Vercel previews; `quality-check` and `e2e-smoke` both required                                                                                                                                                                                                      | Migrations reach production with no prior run                                                                                                      |
+| Point-in-Time Recovery | Declined at ~$100/mo for 7-day retention | Supabase daily backup (7-day). A weekly off-vendor dump with a restore check, a weekly Storage archive and an Object Lock copy are built but **have never run**: every leg is skipped until its secrets are set (see "Backup secrets and first verified run" above) | RPO up to 24 hours: a failure at 23:00 can lose that day's work. The compensating controls raise the disaster floor; they do not narrow the window |
 
 Everything else is achievable at no additional cost, so anything else still open
 is work not yet done, not budget.
 
 ## Known debt, tracked not blocking
+
+- **The Estate Planning FNA cannot be given an asset's base cost.** Its
+  Estate records step reads the client's Assets & liabilities and policy
+  register (`estate-client-records.ts`). Assets & liabilities holds a value
+  and no base cost, and the wizard has no field for one, so every property,
+  investment and business interest arrives with no gain and adds no CGT on
+  death. The results say so in an advisory note that names the assets
+  (`assetsWithUnknownGain` in `estate-planning-fna/utils.tsx`); the figure
+  itself stays nil. Closing this needs an owner decision on where an adviser
+  captures base cost: on the asset in Assets & liabilities, or as an editable
+  record in the wizard's Step 1.
 
 - **Legal PDFs use the Navigator layout (2026-11-23); the download is still
   an image of each page.** The owner approved a redesign from a mock-up of
@@ -617,8 +949,8 @@ is work not yet done, not budget.
   `/publications/press/{config,stats}` are no longer read and can be removed.
 
 - **The Edge Function source is still mostly flat** (440+ files in one
-  directory), organised by filename prefix. `advice-engine/`, `honeycomb/` and
-  `social/` were the first prefixes moved into folders (2026-10-08), alongside
+  directory), organised by filename prefix. `advice-engine/`, `honeycomb/` (since
+  removed) and `social/` were the first prefixes moved into folders (2026-10-08), alongside
   the older `locked/`, `quote-verticals/` and `repositories/`. Split one prefix
   per PR, lowest fan-in first; `esign-*`, `integrations-*` and `client-*` have
   the most inbound imports and test paths and are the expensive ones. See
@@ -672,7 +1004,15 @@ is work not yet done, not budget.
   and network failures, with breadcrumbs, and reports signed-out errors through
   a rate-limited public route; the root observer in `create-app.ts` records
   every 5xx the function answers with, thrown or hand-built. Labels come from
-  `shared/quality/issueLabels.ts`. Not done: source maps (production stacks are
+  `shared/quality/issueLabels.ts`. Reports that cannot lead to a fix are named
+  in `shared/quality/runtimeNoise.ts` (stale chunks, scripts an in-app browser
+  injects, network failures nobody confirmed) and are refused by the reporter
+  and by both ingest routes. A network failure is filed only when the tab was
+  visible and staying for the whole request and the backend answers a probe;
+  an attempt the API client will retry is never filed. A to-do the Issue
+  Manager makes is open only while an unresolved issue links to it: resolving
+  the issue, or the finding leaving the feed, archives it, and a recurrence
+  reopens the same one (`quality-issues-automation.ts`). Not done: source maps (production stacks are
   minified, so the area comes from the chunk name and URL, not the source
   line), and the signed-in and server rows are still one KV array each — a
   read-modify-write that can drop an increment across isolates (A17). Moving

@@ -1,0 +1,421 @@
+/**
+ * A client's record, as Vasco reads it.
+ *
+ * The portal assistant used to paste a client's entire record — profile,
+ * every policy, every needs analysis, every message and document — into the
+ * prompt of every message, as raw stored JSON. Three things were wrong with
+ * that. It was large, so answers were slow and each one paid for data the
+ * question never touched. Policy figures were keyed by schema field id
+ * (`rp_2: 1500000`), which the model had to guess the meaning of. And it sent
+ * identity numbers and bank details to the model, which no financial question
+ * needs.
+ *
+ * Here the record is split into sections Vasco asks for by name, policies are
+ * read through their product schema so every figure carries its label, and
+ * identifiers are left out.
+ */
+
+import { createModuleLogger } from './stderr-logger.ts';
+import { getErrMsg } from './shared-logger-utils.ts';
+import type { KvPolicy } from './integrations-types.ts';
+import {
+  clientPolicies,
+  clientProfiles,
+  profileId,
+} from './repositories/integration-book-repository.ts';
+import {
+  NEEDS_ANALYSIS_AREAS,
+  clientKeysId,
+  getRiskProfile,
+  listBeneficiaries,
+  listCommunications,
+  listDocuments,
+  listNeedsAnalyses,
+  listSignatureRequests,
+  profileFacets,
+  type NeedsAnalysisArea,
+} from './repositories/vasco-record-repository.ts';
+import { loadSchemaFields } from './book-insights-service.ts';
+import { ageFromDateOfBirth, measuresFromPolicies, toAmount } from './book-insights-core.ts';
+import { getPortfolioSummary } from './client-portal-service.ts';
+
+const log = createModuleLogger('vasco-client-record');
+
+export const CLIENT_RECORD_SECTIONS = [
+  'profile',
+  'policies',
+  'portfolio',
+  'needs_analyses',
+  'documents',
+  'communications',
+  'beneficiaries',
+  'risk_profile',
+] as const;
+
+export type ClientRecordSection = (typeof CLIENT_RECORD_SECTIONS)[number];
+
+export const CLIENT_RECORD_SECTION_HELP: Record<ClientRecordSection, string> = {
+  profile: 'personal details, family, employment, income, assets and liabilities',
+  policies: 'every policy and product with its provider, cover amounts, values and premiums',
+  portfolio: 'the dashboard summary: wealth, cover and planning status per area',
+  needs_analyses: 'the latest financial needs analysis per planning area, with its results',
+  documents: 'documents on file and documents sent for signature',
+  communications: 'recent messages sent to the client',
+  beneficiaries: 'nominated beneficiaries',
+  risk_profile: 'the investment risk profile',
+};
+
+type Row = Record<string, unknown>;
+
+// ============================================================================
+// COMPACTING
+// ============================================================================
+
+/**
+ * Left out of everything Vasco reads. Identity and banking identifiers, and
+ * platform bookkeeping that says nothing about a person's finances.
+ */
+const WITHHELD =
+  /^(idNumber|passportNumber|taxNumber|workPermitNumber|identityDocuments|bankAccounts|accountNumber|password|token|signature|signatureData|_applicationMeta|metadata|extraction|extractionHistory|lastFieldMappingsSnapshot|integrationSyncHistory|document|lockedFields)$/i;
+
+const MAX_STRING = 600;
+const MAX_DEPTH = 6;
+
+/** Drop empty values, withheld keys and oversized strings; keep the shape. */
+export function compact(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    return trimmed.length > MAX_STRING ? `${trimmed.slice(0, MAX_STRING)}…` : trimmed;
+  }
+  if (typeof value !== 'object') return value;
+  if (depth >= MAX_DEPTH) return undefined;
+
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => compact(item, depth + 1))
+      .filter((item) => item !== undefined);
+    return items.length > 0 ? items : undefined;
+  }
+
+  const out: Row = {};
+  for (const [key, child] of Object.entries(value as Row)) {
+    if (WITHHELD.test(key)) continue;
+    const kept = compact(child, depth + 1);
+    if (kept !== undefined) out[key] = kept;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Each section's serialised ceiling, so one lookup cannot crowd out the rest. */
+const SECTION_MAX_CHARS = 14_000;
+
+/** Trim a list from its tail until it serialises within the ceiling. */
+function fitList(
+  items: unknown[],
+  maxChars = SECTION_MAX_CHARS,
+): { items: unknown[]; omitted: number } {
+  const kept = [...items];
+  while (kept.length > 1 && JSON.stringify(kept).length > maxChars) kept.pop();
+  return { items: kept, omitted: items.length - kept.length };
+}
+
+function timestampOf(row: unknown): number {
+  if (!row || typeof row !== 'object') return 0;
+  const record = row as Row;
+  for (const key of [
+    'updatedAt',
+    'updated_at',
+    'createdAt',
+    'created_at',
+    'sentAt',
+    'sent_at',
+    'uploadDate',
+    'uploadedAt',
+    'date',
+    'timestamp',
+  ]) {
+    const value = record[key];
+    if (typeof value === 'string') {
+      const time = new Date(value).getTime();
+      if (Number.isFinite(time)) return time;
+    }
+  }
+  return 0;
+}
+
+function newestFirst<T>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => timestampOf(b) - timestampOf(a));
+}
+
+// ============================================================================
+// SECTIONS
+// ============================================================================
+
+const CATEGORY_LABELS: Record<string, string> = {
+  risk_planning: 'Risk cover',
+  medical_aid: 'Medical aid',
+  retirement_planning: 'Retirement',
+  retirement_pre: 'Retirement savings',
+  retirement_post: 'Retirement income (living annuity)',
+  retirement_post_fixed: 'Retirement income (guaranteed annuity)',
+  investments: 'Investment',
+  investments_voluntary: 'Investment (voluntary)',
+  investments_guaranteed: 'Investment (guaranteed)',
+  employee_benefits: 'Employee benefits',
+  employee_benefits_risk: 'Employee benefits (risk)',
+  employee_benefits_retirement: 'Employee benefits (retirement)',
+  estate_planning: 'Estate planning',
+  tax_planning: 'Tax planning',
+};
+
+function categoryLabel(categoryId: string): string {
+  return CATEGORY_LABELS[categoryId] ?? categoryId.replace(/_/g, ' ');
+}
+
+async function loadPolicies(clientId: string): Promise<KvPolicy[]> {
+  const stored = await clientPolicies.get(clientId);
+  return Array.isArray(stored)
+    ? stored.filter((policy) => policy && typeof policy === 'object')
+    : [];
+}
+
+/** Policies with each figure under its field name rather than its field id. */
+async function policiesSection(clientId: string): Promise<unknown> {
+  const all = await loadPolicies(clientId);
+  const live = all.filter((policy) => !policy.archived);
+  if (live.length === 0) {
+    return {
+      policies: [],
+      note: 'No policies have been captured on the platform for this client.',
+    };
+  }
+  const fieldsByCategory = await loadSchemaFields(live.map((policy) => policy.categoryId));
+
+  const policies = live.map((policy) => {
+    const fields = fieldsByCategory.get(policy.categoryId) ?? [];
+    const names = new Map(fields.map((field) => [field.id, field.name]));
+    const details: Row = {};
+    for (const [fieldId, value] of Object.entries(policy.data ?? {})) {
+      const kept = compact(value);
+      if (kept === undefined) continue;
+      details[names.get(fieldId) ?? fieldId] = kept;
+    }
+    return {
+      type: categoryLabel(policy.categoryId),
+      provider: policy.providerName || undefined,
+      lastUpdated: policy.updatedAt || undefined,
+      details,
+    };
+  });
+
+  const fitted = fitList(policies);
+  return {
+    totals: measuresFromPolicies(live, fieldsByCategory),
+    policies: fitted.items,
+    ...(fitted.omitted > 0 ? { omitted: fitted.omitted } : {}),
+    ...(all.length > live.length ? { archivedPolicies: all.length - live.length } : {}),
+    note: 'Amounts are in rand. Totals: assetsUnderManagement = retirementAssets + investmentAssets; incomeProtection is a monthly benefit.',
+  };
+}
+
+async function profileSection(clientId: string): Promise<unknown> {
+  const [profile, totals] = await Promise.all([
+    clientProfiles.get(profileId(clientId)),
+    profileFacets.get(clientKeysId(clientId)),
+  ]);
+  return {
+    profile: compact(profile) ?? {},
+    ...(totals ? { productTotals: compact(totals) } : {}),
+    note: 'Identity numbers, tax numbers and bank account details are deliberately withheld from Vasco.',
+  };
+}
+
+async function needsAnalysesSection(clientId: string): Promise<unknown> {
+  const areas = Object.keys(NEEDS_ANALYSIS_AREAS) as NeedsAnalysisArea[];
+  const perArea = await Promise.all(
+    areas.map(async (area) => {
+      const rows = newestFirst(await listNeedsAnalyses(clientId, area));
+      if (rows.length === 0) return null;
+      const latest = compact(rows[0]);
+      const serialised = JSON.stringify(latest ?? {});
+      return {
+        area,
+        saved: rows.length,
+        latest:
+          serialised.length > SECTION_MAX_CHARS / 2
+            ? `${serialised.slice(0, SECTION_MAX_CHARS / 2)}… [cut]`
+            : latest,
+      };
+    }),
+  );
+  const present = perArea.filter((entry) => entry !== null);
+  return present.length > 0
+    ? { analyses: present }
+    : { analyses: [], note: 'No needs analysis has been completed for this client yet.' };
+}
+
+async function documentsSection(clientId: string): Promise<unknown> {
+  const [documents, signatures] = await Promise.all([
+    listDocuments(clientId),
+    listSignatureRequests(clientId),
+  ]);
+  const onFile = fitList(
+    newestFirst(documents)
+      .slice(0, 40)
+      .map((row) => compact(row)),
+    SECTION_MAX_CHARS / 2,
+  );
+  const forSignature = fitList(
+    newestFirst(signatures)
+      .slice(0, 25)
+      .map((row) => compact(row)),
+    SECTION_MAX_CHARS / 2,
+  );
+  return { onFile: onFile.items, forSignature: forSignature.items };
+}
+
+async function communicationsSection(clientId: string): Promise<unknown> {
+  const rows = newestFirst(await listCommunications(clientId)).slice(0, 20);
+  return { recent: fitList(rows.map((row) => compact(row))).items };
+}
+
+const SECTION_LOADERS: Record<ClientRecordSection, (clientId: string) => Promise<unknown>> = {
+  profile: profileSection,
+  policies: policiesSection,
+  portfolio: async (clientId) => compact(await getPortfolioSummary(clientId)) ?? {},
+  needs_analyses: needsAnalysesSection,
+  documents: documentsSection,
+  communications: communicationsSection,
+  beneficiaries: async (clientId) => ({
+    beneficiaries: fitList((await listBeneficiaries(clientId)).map((row) => compact(row))).items,
+  }),
+  risk_profile: async (clientId) =>
+    compact(await getRiskProfile(clientId)) ?? { note: 'No risk profile has been captured.' },
+};
+
+export function isClientRecordSection(value: unknown): value is ClientRecordSection {
+  return typeof value === 'string' && (CLIENT_RECORD_SECTIONS as readonly string[]).includes(value);
+}
+
+/**
+ * The requested sections of one client's record. A section that fails to load
+ * says so in place of its data, so one bad read does not lose the others.
+ */
+export async function loadClientRecord(
+  clientId: string,
+  sections: readonly ClientRecordSection[],
+): Promise<Record<string, unknown>> {
+  const wanted = [...new Set(sections)];
+  const loaded = await Promise.all(
+    wanted.map(async (section) => {
+      try {
+        return [section, await SECTION_LOADERS[section](clientId)] as const;
+      } catch (error) {
+        log.warn('Client record section failed to load', { section, error: getErrMsg(error) });
+        return [section, { error: 'This section could not be loaded just now.' }] as const;
+      }
+    }),
+  );
+  return Object.fromEntries(loaded);
+}
+
+// ============================================================================
+// SNAPSHOT — the few lines every turn starts with
+// ============================================================================
+
+export interface ClientSnapshot {
+  exists: boolean;
+  firstName: string;
+  fullName: string;
+  /** Plain-text facts for the prompt. Empty when the client has no profile. */
+  summary: string;
+}
+
+function read(profile: Row, name: string): string {
+  const flat = profile[name];
+  if (typeof flat === 'string' && flat.trim()) return flat.trim();
+  const nested = profile.personalInformation;
+  if (nested && typeof nested === 'object') {
+    const value = (nested as Row)[name];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+function rand(amount: number): string {
+  // Grouped by hand: `toLocaleString` separates with a non-breaking space on
+  // some runtimes and a comma on others.
+  return `R${String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}`;
+}
+
+/**
+ * Who the client is, in a dozen lines. Enough for Vasco to greet them, pitch
+ * an answer to their stage of life and know what is worth looking up; the
+ * detail stays behind the record tool.
+ */
+export async function loadClientSnapshot(
+  clientId: string,
+  now = new Date(),
+): Promise<ClientSnapshot> {
+  const [profileRow, policies] = await Promise.all([
+    clientProfiles.get(profileId(clientId)).catch(() => null),
+    loadPolicies(clientId).catch(() => [] as KvPolicy[]),
+  ]);
+  if (!profileRow) return { exists: false, firstName: '', fullName: '', summary: '' };
+
+  const profile = profileRow as Row;
+  const firstName = read(profile, 'firstName');
+  const lastName = read(profile, 'lastName') || read(profile, 'surname');
+  const fullName = `${firstName} ${lastName}`.trim();
+
+  const lines: string[] = [];
+  if (fullName) lines.push(`Name: ${fullName}`);
+  const age = ageFromDateOfBirth(read(profile, 'dateOfBirth'), now);
+  if (age !== null) lines.push(`Age: ${age}`);
+  const marital = read(profile, 'maritalStatus');
+  if (marital) lines.push(`Marital status: ${marital}`);
+  if (Array.isArray(profile.familyMembers) && profile.familyMembers.length > 0) {
+    lines.push(`Family members on record: ${profile.familyMembers.length}`);
+  }
+  const employment = read(profile, 'employmentStatus');
+  if (employment) lines.push(`Employment: ${employment}`);
+  const income = toAmount(profile.grossMonthlyIncome) || toAmount(profile.grossAnnualIncome) / 12;
+  if (income > 0) lines.push(`Gross monthly income: ${rand(income)}`);
+
+  const live = policies.filter((policy) => !policy.archived);
+  if (live.length === 0) {
+    lines.push('Policies captured on the platform: none yet');
+  } else {
+    const byType = new Map<string, number>();
+    for (const policy of live) {
+      const label = categoryLabel(policy.categoryId);
+      byType.set(label, (byType.get(label) ?? 0) + 1);
+    }
+    lines.push(
+      `Policies captured on the platform: ${[...byType].map(([label, count]) => `${count} × ${label}`).join(', ')}`,
+    );
+    try {
+      const measures = measuresFromPolicies(
+        live,
+        await loadSchemaFields(live.map((policy) => policy.categoryId)),
+      );
+      if (measures.lifeCover > 0) lines.push(`Life cover: ${rand(measures.lifeCover)}`);
+      if (measures.disabilityCover > 0)
+        lines.push(`Disability cover: ${rand(measures.disabilityCover)}`);
+      if (measures.severeIllnessCover > 0)
+        lines.push(`Severe illness cover: ${rand(measures.severeIllnessCover)}`);
+      if (measures.incomeProtection > 0)
+        lines.push(`Income protection: ${rand(measures.incomeProtection)} a month`);
+      if (measures.retirementAssets > 0)
+        lines.push(`Retirement assets: ${rand(measures.retirementAssets)}`);
+      if (measures.investmentAssets > 0)
+        lines.push(`Investment assets: ${rand(measures.investmentAssets)}`);
+    } catch (error) {
+      log.warn('Client snapshot totals unavailable', { error: getErrMsg(error) });
+    }
+  }
+
+  return { exists: true, firstName, fullName, summary: lines.join('\n') };
+}

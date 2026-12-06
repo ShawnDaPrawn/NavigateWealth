@@ -1,14 +1,18 @@
 /**
  * AI Management Module
  *
- * Control plane for Vasco and the other AI assistants. Five tabs, each with
- * one job:
+ * Control plane for Vasco: one assistant working in three places (the website,
+ * the client portal, the team's admin panel). Five tabs, each with one job:
  *
- *   Overview   — switch Vasco on/off, see usage, list the assistants
- *   Knowledge  — what Vasco can draw on (articles + knowledge base entries)
- *   Prompts    — the instructions that shape how each assistant answers
- *   Feedback   — ratings people gave to answers
- *   Leads      — visitors who asked to speak to an adviser
+ *   Overview      — where Vasco works, what it reads there, how it is used
+ *   Knowledge     — your own material, in the General, Advanced and Team-only
+ *                   libraries (Markdown upload, entries, linked pages)
+ *   Instructions  — the house tone and rules for each place
+ *   Feedback      — ratings people gave to answers
+ *   Leads         — visitors who asked to speak to an adviser
+ *
+ * Client and practice figures are not managed here: Vasco reads those from
+ * the platform itself.
  *
  * The tab is in the address (?tab=knowledge). A knowledge base entry being
  * created or edited is a page of its own (?tab=knowledge&entry=new|<id>): the
@@ -71,7 +75,7 @@ export function AIManagementModule() {
         {!entryPageOpen && (
           <PageHeader
             title="AI Management"
-            description="Switch Vasco on or off, manage what it knows, and shape how it answers."
+            description="Where Vasco works, the material you give it, and how it should sound."
           />
         )}
 

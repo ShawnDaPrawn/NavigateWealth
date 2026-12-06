@@ -9,7 +9,7 @@ not linked from this page, it should either be linked or be deleted.
 | ----------------------------------------------------- | -------------------------------- |
 | What the system is and what state it is in            | [`STATUS.md`](STATUS.md)         |
 | What to build or fix next                             | [`ROADMAP.md`](ROADMAP.md)       |
-| How code must be structured                           | [`GUIDELINES.md`](GUIDELINES.md) |
+| The rules: code, design, data, compliance, AI         | [`GUIDELINES.md`](GUIDELINES.md) |
 | What has gone wrong before, and why                   | [`INCIDENTS.md`](INCIDENTS.md)   |
 | How a subsystem works                                 | [`architecture/`](architecture/) |
 | How to operate or fix something running in production | [`runbooks/`](runbooks/)         |
@@ -28,10 +28,13 @@ that change only when the design changes.
 - [`provider-integration-reassessment.md`](architecture/provider-integration-reassessment.md) — why portal automation works only for Allan Gray, and the proposed rebuild (a proposal, with its open questions listed; not a decision record)
 - [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — the OpenClaw gateway contract and capability model
 - [`fna-wizards.md`](architecture/fna-wizards.md) — the shared shell, four-step flow and client-key rules every FNA and INA wizard follows
+- [`ask-vasco.md`](architecture/ask-vasco.md) — the one engine behind Ask Vasco on the website, in the client portal and for the team: what each place may read, how the model is chosen, the three knowledge libraries, and the book figures it shares with Reporting
 
 **`runbooks/`** — how to operate, verify or repair something that is running.
 Written for someone acting under time pressure.
 
+- [`shipping.md`](runbooks/shipping.md) — what `npm run verify` runs, how each gate is read, the traps that have cost a CI cycle, and what blocks a merge after the checks are green
+  - Claude skill that runs the shipping steps on request: [`ship`](../.claude/skills/ship/SKILL.md)
 - [`deployment.md`](runbooks/deployment.md) — how each part reaches production, and the manual paths that exist for recovery
 - [`backup-and-restore.md`](runbooks/backup-and-restore.md) — what is backed up (database, Storage objects, the locked off-site copy), how to finish configuring each leg, and how to get the platform back
 - [`troubleshooting.md`](runbooks/troubleshooting.md) — first things to check for symptoms that have come up before
@@ -52,6 +55,7 @@ Written for someone acting under time pressure.
 - [`policy-document-intake.md`](runbooks/policy-document-intake.md) — how an agent with no login (the update bot, through the Supabase connector) attaches a policy PDF: the SQL hand-over, parts for large files, status, retries, the worker and failure modes
 - [`newsletter-intake.md`](runbooks/newsletter-intake.md) — how the monthly routine hands over the newsletter PDF (HTTPS endpoint or the Supabase-connector SQL function), what the admin then sees, limits and failure modes
   - Claude skill for the monthly hand-over, for a session with the repository checked out: [`newsletter-monthly-intake`](../.claude/skills/newsletter-monthly-intake/SKILL.md)
+  - Claude skill the monthly routine follows to research, write, render and hand over The Wealth Compass: [`newsletter-monthly-generate`](../.claude/skills/newsletter-monthly-generate/SKILL.md)
   - Claude skills for the two halves of that pipeline, for a session with the repository checked out: [`social-weekly-generate`](../.claude/skills/social-weekly-generate/SKILL.md) and [`social-weekly-schedule`](../.claude/skills/social-weekly-schedule/SKILL.md)
 
 **`decisions/`** — one file per decision that closed an open question, named
@@ -80,24 +84,25 @@ documents cite their finding IDs and section numbers.
 
 Short READMEs live next to the thing they describe, which is where they belong.
 
-| Location                                                                                       | Covers                                                                                 |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: the finalization protocol and deployment rules    |
-| [`../README.md`](../README.md)                                                                 | Project front page: what the app is, quick start, commands                             |
-| [`../SECURITY.md`](../SECURITY.md)                                                             | Vulnerability reporting, scope, and the design choices that look like findings         |
-| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | The finalization checklist a PR loads                                                  |
-| `../src/components/admin/modules/*/README.md`                                                  | Per-module architecture and constraints for seven admin modules                        |
-| [`../src/components/features/README.md`](../src/components/features/README.md)                 | What a client-facing feature module is, and why the directory is not called `modules/` |
-| [`../design-system/README.md`](../design-system/README.md)                                     | The central design system: the Untitled UI kit, its theme, and the /design-system page |
-| [`../design-system/untitled-ui-react/README.md`](../design-system/untitled-ui-react/README.md) | Untitled UI's own README for the Vite starter kit                                      |
-| [`../design-system/untitled-ui-react/CLAUDE.md`](../design-system/untitled-ui-react/CLAUDE.md) | Untitled UI's guide to its components, for Claude Code                                 |
-| [`../scripts/README.md`](../scripts/README.md)                                                 | What each scripts folder is for, which scripts are entry points, and the path rule     |
-| [`../quality/baselines/README.md`](../quality/baselines/README.md)                             | What each ratchet baseline counts and which gate enforces it                           |
-| [`../supabase/migrations/README.md`](../supabase/migrations/README.md)                         | Migration conventions                                                                  |
-| [`../supabase/cron/README.md`](../supabase/cron/README.md)                                     | Cron job SQL and the publications smoke test                                           |
-| [`../e2e/README.md`](../e2e/README.md)                                                         | Running the opt-in Playwright suite                                                    |
-| [`../brand-source/README.md`](../brand-source/README.md)                                       | Why brand source material is not under `public/`                                       |
-| [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                         | The web-ready brand assets the app actually uses                                       |
+| Location                                                                                       | Covers                                                                                     |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: before starting, shipping, deployment and credentials |
+| [`../README.md`](../README.md)                                                                 | Project front page: what the app is, quick start, commands                                 |
+| [`../SECURITY.md`](../SECURITY.md)                                                             | Vulnerability reporting, scope, and the design choices that look like findings             |
+| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | What a PR loads: the `npm run verify` summary, ratchets, documentation and risk            |
+| `../src/components/admin/modules/*/README.md`                                                  | Per-module architecture and constraints for seven admin modules                            |
+| [`../src/components/features/README.md`](../src/components/features/README.md)                 | What a client-facing feature module is, and why the directory is not called `modules/`     |
+| [`../design-system/README.md`](../design-system/README.md)                                     | The central design system: the Untitled UI kit, its theme, and the /design-system page     |
+| [`../design-system/untitled-ui-react/README.md`](../design-system/untitled-ui-react/README.md) | Untitled UI's own README for the Vite starter kit                                          |
+| [`../design-system/untitled-ui-react/CLAUDE.md`](../design-system/untitled-ui-react/CLAUDE.md) | Untitled UI's guide to its components, for Claude Code                                     |
+| [`../scripts/README.md`](../scripts/README.md)                                                 | What each scripts folder is for, which scripts are entry points, and the path rule         |
+| [`../quality/baselines/README.md`](../quality/baselines/README.md)                             | What each ratchet baseline counts and which gate enforces it                               |
+| [`../supabase/migrations/README.md`](../supabase/migrations/README.md)                         | Migration conventions                                                                      |
+| [`../supabase/cron/README.md`](../supabase/cron/README.md)                                     | Cron job SQL and the publications smoke test                                               |
+| [`../e2e/README.md`](../e2e/README.md)                                                         | Running the opt-in Playwright suite                                                        |
+| [`../brand-source/README.md`](../brand-source/README.md)                                       | Why brand source material is not under `public/`                                           |
+| [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                         | The web-ready brand assets the app actually uses                                           |
+| [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                       | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue |
 
 ## Conventions
 

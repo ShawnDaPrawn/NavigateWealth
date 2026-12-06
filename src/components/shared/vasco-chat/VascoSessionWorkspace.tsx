@@ -18,6 +18,8 @@ export interface VascoSessionWorkspaceProps {
   input: string;
   isLoading: boolean;
   streamingContent: string;
+  /** What Vasco is looking up right now, from the stream's status events. */
+  streamingStatus?: string;
   error?: string | null;
   apiKeyWarning?: React.ReactNode;
   footer?: React.ReactNode;
@@ -32,6 +34,8 @@ export interface VascoSessionWorkspaceProps {
   onClose: () => void;
   disableSessionActions?: boolean;
   newChatLabel?: string;
+  /** What to show under an answer (see VascoChatMessage `footer`). */
+  renderMessageFooter?: (message: ChatMessage, index: number) => React.ReactNode;
 }
 
 function formatSessionTime(timestamp: string) {
@@ -55,6 +59,7 @@ export function VascoSessionWorkspace({
   input,
   isLoading,
   streamingContent,
+  streamingStatus,
   error,
   apiKeyWarning,
   footer,
@@ -69,6 +74,7 @@ export function VascoSessionWorkspace({
   onClose,
   disableSessionActions = false,
   newChatLabel = 'New chat',
+  renderMessageFooter,
 }: VascoSessionWorkspaceProps) {
   const messageContainerRef = useRef<HTMLDivElement>(null);
   const activeSession = useMemo(
@@ -235,11 +241,14 @@ export function VascoSessionWorkspace({
                   key={`${message.role}-${index}-${message.timestamp.getTime()}`}
                   message={message}
                   isWelcome={index === 0 && message.role === 'assistant' && messages.length === 1}
+                  footer={renderMessageFooter?.(message, index)}
                 />
               ))}
 
-              {isLoading && streamingContent && <VascoStreamingBubble content={streamingContent} />}
-              {isLoading && !streamingContent && <VascoTypingIndicator />}
+              {isLoading && streamingContent && (
+                <VascoStreamingBubble content={streamingContent} status={streamingStatus} />
+              )}
+              {isLoading && !streamingContent && <VascoTypingIndicator label={streamingStatus} />}
             </div>
           </div>
 

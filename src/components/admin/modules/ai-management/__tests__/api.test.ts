@@ -241,12 +241,70 @@ describe('ragIndexApi', () => {
     expect(result).toBeNull();
   });
 
-  it('triggerReindex posts to index endpoint', async () => {
-    const indexResult = { success: true, articlesIndexed: 25, chunksCreated: 100 };
-    mockApiPost.mockResolvedValue(indexResult);
+  function step(overrides: Record<string, unknown> = {}) {
+    return {
+      success: true,
+      done: true,
+      remaining: 0,
+      reembedded: 0,
+      unchanged: 0,
+      removed: 0,
+      failedKeys: [],
+      articlesIndexed: 25,
+      kbEntriesIndexed: 3,
+      totalChunks: 100,
+      errors: [],
+      durationMs: 10,
+      ...overrides,
+    };
+  }
+
+  it('triggerReindex keeps calling the step endpoint until the server is done', async () => {
+    mockApiPost
+      .mockResolvedValueOnce(step({ done: false, remaining: 120, reembedded: 40 }))
+      .mockResolvedValueOnce(
+        step({
+          done: false,
+          remaining: 30,
+          reembedded: 85,
+          failedKeys: ['kb:bad'],
+          errors: ['Failed to index knowledge entry "Bad"'],
+        }),
+      )
+      .mockResolvedValueOnce(step({ done: true, remaining: 0, reembedded: 30 }));
+    const progress = vi.fn();
+
+    const result = await ragIndexApi.triggerReindex(progress);
+
+    expect(mockApiPost).toHaveBeenCalledTimes(3);
+    expect(mockApiPost).toHaveBeenNthCalledWith(1, '/vasco/index', { skip: [] });
+    // A source that failed is not retried in the same rebuild.
+    expect(mockApiPost).toHaveBeenNthCalledWith(3, '/vasco/index', { skip: ['kb:bad'] });
+    expect(progress).toHaveBeenLastCalledWith({ step: 3, reembedded: 155, remaining: 0 });
+    expect(result).toMatchObject({
+      articlesIndexed: 25,
+      kbEntriesIndexed: 3,
+      totalChunks: 100,
+      errors: ['Failed to index knowledge entry "Bad"'],
+    });
+  });
+
+  it('triggerReindex stops after one call to a server that does not work in steps', async () => {
+    mockApiPost.mockResolvedValue({
+      success: true,
+      articlesIndexed: 2,
+      totalChunks: 4,
+      errors: [],
+    });
     const result = await ragIndexApi.triggerReindex();
-    expect((result as unknown as Record<string, unknown>).success).toBe(true);
-    expect(mockApiPost).toHaveBeenCalledWith('/vasco/index', {});
+    expect(mockApiPost).toHaveBeenCalledTimes(1);
+    expect(result.articlesIndexed).toBe(2);
+  });
+
+  it('triggerReindex stops rather than spinning when a step makes no progress', async () => {
+    mockApiPost.mockResolvedValue(step({ done: false, remaining: 5, reembedded: 0 }));
+    await ragIndexApi.triggerReindex();
+    expect(mockApiPost).toHaveBeenCalledTimes(1);
   });
 
   it('clearIndex deletes index', async () => {
@@ -257,6 +315,13 @@ describe('ragIndexApi', () => {
 });
 
 describe('kbApi', () => {
+  it('refresh posts to the entry refresh endpoint and returns the outcome', async () => {
+    const answer = { entry: MOCK_KB_ENTRY, refresh: { ok: true, changed: false } };
+    mockApiPost.mockResolvedValue(answer);
+    await expect(kbApi.refresh('kb-1')).resolves.toEqual(answer);
+    expect(mockApiPost).toHaveBeenCalledWith('/ai-management/kb/kb-1/refresh', {});
+  });
+
   it('getAll returns KB entries', async () => {
     mockApiGet.mockResolvedValue({ entries: [MOCK_KB_ENTRY] });
     const result = await kbApi.getAll();

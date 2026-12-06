@@ -1,1076 +1,1693 @@
 # Engineering Guidelines
 
-Navigate Wealth Admin Panel — Production Engineering, Architecture & Design
-System Guidelines (v6)
+Navigate Wealth — engineering, architecture, design and compliance rules (v7.1)
 
-> **What this is.** The _rules_: how code, UI and architecture must be
-> structured. When in doubt about **how to do something**, consult this file.
+> **What this is.** The _rules_: how code, UI, data and architecture must be
+> structured. When in doubt about **how to do something**, read this file.
 >
-> **Companion documents.** [`STATUS.md`](STATUS.md) is what is true today;
-> [`ROADMAP.md`](ROADMAP.md) is what to do next. If a status document and the
-> repository disagree, **verify the repository first** and correct the document.
+> **Who reads it.** Anyone changing the repository: people and coding agents.
+>
+> **Companion documents.** [`STATUS.md`](STATUS.md) is what is true today.
+> [`ROADMAP.md`](ROADMAP.md) is what to do next. [`INCIDENTS.md`](INCIDENTS.md)
+> is what went wrong before. [`../AGENTS.md`](../AGENTS.md) is how a change is
+> verified, merged and deployed. If a document and the repository disagree,
+> **check the repository first** and correct the document.
 
-Purpose and Scope
-These guidelines define how code, UI, and architecture must be structured and evolved within the Navigate Wealth Admin Panel.
+## How to read this document
+
+**Section numbers are permanent.** Source files cite them (`Guidelines §8.3`,
+`§12.3`, `§22`) in several hundred comments. Never renumber or reuse a number.
+New material gets the next free number or a new sub-number. A retired section
+keeps its number and says where its content went.
+
+**Every section states how its rule is held.** A rule that nothing checks is
+written differently from one that fails the build, so the document never claims
+more than is true:
+
+| Marker        | Meaning                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Enforced**  | A gate fails the pull request. The gate is named.                                                                 |
+| **Ratcheted** | A known backlog exists. A committed number in `quality/baselines/` must not move the wrong way.                   |
+| **Reviewed**  | Nothing automated checks it. Reviewers and authors hold it.                                                       |
+| **Target**    | The existing code does not fully meet it yet. New code must. Existing code is brought in line when it is touched. |
+
+The baseline numbers live in
+[`../quality/baselines/README.md`](../quality/baselines/README.md). They are
+not repeated here, because a repeated number goes stale.
+
+**Code examples sit in fenced blocks.** Prettier formats this file. Outside a
+fence it turns `*` and `_` into emphasis and corrupts the example, which is how
+v6 came to show `5 _ 60 _ 1000`.
+
+---
+
+## 1. Purpose and scope
+
+These guidelines cover the whole repository: the admin panel, the client
+portal, the public website, the Edge Function server and the database. Section
+8 is specific to the admin's design.
 
 They exist to:
 
-Reduce cognitive load in a large TypeScript codebase
-Prevent architectural drift and accidental coupling
-Lower production and compliance risk in a regulated financial environment
-Enable safe, incremental improvement without rewrites
-Ensure consistent UI and UX through a central Design System and established patterns
-Maintain professional standards appropriate to a wealth management platform
-These guidelines prioritise clear boundaries, predictable structure, and consistency over clever abstractions or premature optimisation.
+- reduce cognitive load in a large TypeScript codebase;
+- prevent architectural drift and accidental coupling;
+- lower production and compliance risk in a regulated financial business;
+- allow safe, incremental improvement without rewrites;
+- keep the UI consistent through one design language;
+- hold the professional standard a wealth management platform needs.
 
-This document is not a rewrite mandate. All changes must be incremental, low-risk, and reversible.
+They favour clear boundaries, predictable structure and consistency over clever
+abstractions or early optimisation.
 
-Rule Hierarchy (Authoritative)
-Not all rules have equal weight. Enforcement and review decisions must follow this hierarchy.
+This is not a rewrite mandate. Changes are incremental, low-risk and
+reversible.
 
-Tier 1 — Non-Negotiable (Production or Compliance Risk) Violations here represent real risk and must be fixed.
+## 2. Rule hierarchy
 
-Dependency direction and module boundaries
-Boundary typing (API, database, external integrations)
-No logging of PII or sensitive client data
-RLS enforcement for all sensitive data
-Consistent error contracts
-No business logic in UI components
-Design System adherence for shared UI primitives
-Consistent visual language across the admin panel
-Multi-entry KV data consistency for entity lifecycle operations
-Stdout corruption prevention in edge/serverless runtimes
-Tier 2 — Strong Standards (Technical Debt Control) Violations accumulate technical debt and should be addressed.
+Not all rules carry the same weight. Review decisions follow this order.
 
-Module structure consistency (frontend and backend)
-API ↔ Hooks separation
-Query key and cache invalidation discipline
-File size and responsibility thresholds
-Logging and observability standards
-Use of Design System components instead of ad-hoc UI
-Consistent spacing, typography, and layout patterns
-Accessibility standards (WCAG 2.1 AA minimum)
-KV key naming conventions
-Backend route, service, and validation file conventions
-Filename and repository layout conventions (§4.4)
-Tier 3 — Guidelines (Review and Justification) Violations may be acceptable with documented justification.
+**Tier 1 — non-negotiable (production or compliance risk).** A violation is a
+real risk and must be fixed.
 
-Component splitting heuristics
-Performance optimisations
-UI composition patterns within modules
-Animation and transition choices
-Micro-interaction details
-Core Architectural Principles
-3.1 Dependency Direction (Non-Negotiable)
+- Dependency direction and module boundaries (§3.1, §4.1)
+- All frontend calls go through the central API client (§3.2)
+- Typed boundaries: API, database, external integrations (§9.1)
+- No personal information in logs (§12.2)
+- Authorisation on the server, on every route (§12.4)
+- Consistent error contracts (§10)
+- No business logic in UI components (§7)
+- One design language for shared UI (§8)
+- Multi-entry data consistency for lifecycle operations (§5.4, §12.3)
+- No stdout writes in the Edge runtime (§5.1)
+- Migrations match what production ran (§21.4)
+- Regulated wording and consent (§23)
+- Agent and model access to client data (§24)
 
-All dependencies must flow inward:
+**Tier 2 — strong standards (technical debt control).** Violations build up
+debt and should be fixed.
 
+- Module structure, frontend and backend (§4)
+- API and hooks separation (§5.1, §6)
+- Query keys and cache invalidation (§11.2, §19.1)
+- File size and responsibility (§20.1)
+- Logging and observability (§5.1, §22)
+- Spacing, typography and layout from the design tokens (§8)
+- Accessibility, WCAG 2.1 AA minimum (§8.3)
+- Phone-width behaviour of every admin screen (§8.6)
+- Key naming and repository access for stored data (§5.4, §21.2)
+- Filename and repository layout (§4.4)
+
+**Tier 3 — guidelines (review and justification).** A deviation is acceptable
+with a written reason.
+
+- Component splitting heuristics
+- Performance optimisations (§13)
+- UI composition inside a module
+- Animation, transitions and micro-interactions
+
+## 3. Core architectural principles
+
+### 3.1 Dependency direction
+
+**Enforced** — `npm run depcruise` (`quality/dependency-cruiser.cjs`), zero
+violations allowed.
+
+All dependencies flow inward:
+
+```text
 Presentation (UI) → Hooks → API → Types
-Rules:
+```
 
-Business logic must never depend on UI frameworks, routing, or rendering concerns
-A module directory is a hard boundary
-No code outside a module may access its internals directly
-Cross-module access is permitted only through explicitly exported public APIs
-Circular dependencies are structural defects and must be removed
-This ensures predictable change impact and prevents hidden coupling.
+- Business logic never depends on UI frameworks, routing or rendering.
+- A module directory is a hard boundary. Code outside a module imports only
+  from its public barrel (§4.1).
+- Circular dependencies are structural defects and are removed.
+- When two modules need the same thing, move it to where it belongs
+  (`src/shared/`, or its own module). Routing an import through a barrel that
+  also exports the module's page usually creates a cycle.
 
-3.2 Three-Tier Server Architecture
+### 3.2 Three-tier server architecture
 
-The application follows a strict three-tier architecture:
+```text
+Frontend (React) → Server (Hono Edge Function) → Data (Supabase Auth + Postgres)
+```
 
-Frontend (React) → Server (Hono Edge Function) → Data (Supabase Auth + KV Store)
-Rules:
+- The frontend never writes data to Supabase directly. Every write goes through
+  the server.
+- The server is the single authority for business logic, validation and data
+  integrity.
+- Supabase Auth provides identity. The server enforces authorisation.
+- Where data is stored, and how the server reaches it, is §21.
 
-The frontend never accesses Supabase directly for data mutations — all writes go through the server
-The server is the single authority for business logic, validation, and data integrity
-The KV store is the persistence layer; the server owns all read/write patterns
-Supabase Auth is used for identity; the server enforces authorisation
+**Central API client.** **Ratcheted** — `raw-fetch-baseline` and
+`anon-key-bearer-baseline`.
 
-**Centralised API client (Non-Negotiable):**
+All frontend calls to the Edge Function go through the central API client at
+`src/utils/api/client.ts` (the exported `api` instance). It owns token
+handling, endpoint resolution (`src/utils/api/config.ts`,
+`resolveEndpoint.ts`), the error contract (`APIError`, §10) and dead-session
+handling.
 
-All frontend calls to the server (the Supabase Edge Function) MUST go through the centralised API client at `src/utils/api/client.ts` (the exported `api` instance). It owns token management, the base-URL/endpoint resolution (`src/utils/api/config.ts`, `resolveEndpoint.ts`), consistent error contracts (`APIError`), and dead-session handling.
+- Raw `fetch()`, `axios` or `XMLHttpRequest` to a Supabase Functions URL from
+  frontend code is forbidden. So are hand-built endpoint URLs and a hardcoded
+  project ref.
+- The only place that knows the Supabase URL and anon key is
+  `src/utils/supabase/info.tsx`. The API client and the Supabase Auth client
+  read it. Feature code uses `api`.
+- A new endpoint is added as a typed method on the API client, not as a fetch
+  in a component or hook.
 
-- Raw `fetch()` (or `axios`, `XMLHttpRequest`, etc.) to a Supabase Functions URL (`*.supabase.co/functions/v1/...`) from frontend code is forbidden. Constructing endpoint URLs by hand or hardcoding the project ref scatters auth/error logic and drifts from the server contract.
-- The only sanctioned place that knows the Supabase URL/anon key is `src/utils/supabase/info.tsx`, consumed by the API client and the Supabase Auth client — feature code consumes `api`, never these directly for data access.
-- New endpoints are added as typed methods on the API client, not as ad-hoc fetches in components or hooks.
-  Module Structure (Boundary Contract)
-  4.1 Frontend Module Structure
+## 4. Module structure
 
-Each module represents one domain responsibility and must follow a consistent internal structure.
+### 4.1 Frontend module structure
 
-If a file does not clearly belong in the module's structure, the module is likely doing too much and must be split.
+Each module is one domain responsibility. If a file does not clearly belong in
+the structure below, the module is probably doing too much.
 
-Every module must contain:
-
+```text
 module-name/
-├── index.tsx # Single presentation entry point (UI only) — the public barrel
-├── api.ts # Data boundary (Supabase, external services)
-├── types.ts # Centralised type definitions
-├── constants.ts # Labels, mappings, configuration
-├── hooks/ # React Query hooks (only API consumers)
-│ ├── useModuleData.ts
-│ └── useModuleMutations.ts
-├── components/ # Reusable, module-scoped components
-│ ├── ModuleList.tsx
-│ ├── ModuleForm.tsx
-│ └── ModuleFilters.tsx
-├── utils.ts # Pure utility functions (optional)
-└── README.md # Lightweight technical documentation
-
-Mandatory files: `index.tsx`, `api.ts`, `types.ts`.
-Optional but conventional: `constants.ts`, `hooks/`, `components/`, `utils.ts`.
-
-This structure exists for discoverability, ownership, and safe evolution.
-
-**Cross-module access rule (enforced by dependency-cruiser in CI):**
-
-Code outside a module may only import from that module's `index.tsx` barrel. Importing `api.ts`, `types.ts`, `hooks/`, `components/`, or any internal file from a _different_ feature module is forbidden — it creates hidden coupling that makes decomposition risky. This is blocked at PR time by the `no-cross-feature-internals` rule in `quality/dependency-cruiser.cjs`.
-
-```
-✅  import { ClientList }   from '@/components/admin/modules/client-management';        // index barrel
-❌  import { useClientList } from '@/components/admin/modules/client-management/hooks'; // internal
+├── index.ts(x)     # The public barrel: the only file other modules import
+├── api.ts          # Data boundary: calls the central API client
+├── types.ts        # Type definitions
+├── constants.ts    # Labels, mappings, configuration
+├── hooks/          # React Query hooks, the only consumers of api.ts
+├── components/     # Module-scoped components
+├── utils.ts        # Pure functions (optional)
+├── __tests__/      # Tests, next to the code (§20.2)
+└── README.md       # Why the module is built the way it is (§16)
 ```
 
-Shared types that genuinely need to cross module boundaries belong in `src/shared/` (for SPA-edge sharing) or in a shared utility module — not inline-exported from one feature module to another.
+**File set — Target.** `index.ts` or `index.tsx`, `api.ts` and `types.ts` are
+required in a new module. Older modules are brought in line when they are
+reworked.
 
-4.2 Backend Module Structure
+**Cross-module imports — Enforced** by dependency-cruiser's
+`no-cross-feature-internals` and `no-outsider-admin-internals`.
 
-Server-side code in /supabase/functions/server/ follows a parallel convention:
+Code outside a module imports only from that module's barrel. Importing another
+module's `api.ts`, `types.ts`, `hooks/` or `components/` is forbidden.
 
+```ts
+// Good: the barrel
+import { ClientList } from '@/components/admin/modules/client-management';
+
+// Bad: another module's internals
+import { useClientList } from '@/components/admin/modules/client-management/hooks';
+```
+
+Types and contracts that cross module boundaries belong in `src/shared/`.
+
+Client-facing feature modules live under `src/components/features/` and follow
+the same rules; see that folder's README.
+
+### 4.2 Backend module structure
+
+**Reviewed.** Body validation is **Ratcheted** — `route-validation-baseline`.
+
+Server code lives in `src/supabase/functions/server/`:
+
+```text
 server/
-├── {domain}-routes.ts # Hono route handlers (thin — delegates to service)
-├── {domain}-service.ts # Business logic and orchestration
-├── {domain}-validation.ts # Zod schemas for input validation
-├── {domain}-types.ts # Server-side type definitions (optional, if complex)
-Rules:
+├── {domain}-routes.ts       # Hono handlers: thin, delegate to the service
+├── {domain}-service.ts      # Business logic and orchestration
+├── {domain}-validation.ts   # Zod schemas for input
+├── {domain}-types.ts        # Server-side types (optional)
+└── repositories/            # Storage access (§21.2)
+```
 
-Route files are thin dispatchers — they parse input, call the service, and return responses
-Services own business logic, KV access patterns, and cross-entity consistency
-Validation schemas are defined separately and applied in route handlers
-Services may import other services for cross-domain orchestration, but must not import route handlers
+- Route files parse input, call the service and return the response.
+- Services own business logic and cross-entity consistency.
+- Validation schemas are defined separately and applied in the route handler.
+  Derive a schema from what the handler actually reads, not from what the
+  payload is imagined to be.
+- Services may call other services. They never import route handlers.
 
-Example:
+```ts
+// {domain}-routes.ts: thin dispatcher
+app.post(
+  '/action',
+  requireAuth,
+  asyncHandler(async (c) => {
+    const input = ActionSchema.parse(await c.req.json());
+    const result = await service.performAction(input);
+    return c.json({ success: true, ...result });
+  }),
+);
 
-// {domain}-routes.ts — thin dispatcher
-app.post('/action', requireAuth, asyncHandler(async (c) => {
-const input = ActionSchema.parse(await c.req.json());
-const result = await service.performAction(input);
-return c.json({ success: true, ...result });
-}));
-
-// {domain}-service.ts — business logic
-async performAction(input: ActionInput): Promise<ActionResult> {
-// Validation, KV reads/writes, cross-entry consistency
+// {domain}-service.ts: business logic
+async function performAction(input: ActionInput): Promise<ActionResult> {
+  // rules, repository calls, cross-entry consistency
 }
-4.3 Barrel Export Conventions
+```
 
-Module exports must use a single, unambiguous entry point.
+### 4.3 Barrel exports
 
-Rules:
+**Reviewed.**
 
-Each module must have exactly one barrel file (index.tsx for frontend, default export for backend routes)
-Never create both types.ts and types/index.ts in the same module — this causes resolution ambiguity
-If a types file grows large enough to warrant splitting, use a single types/index.ts that re-exports from sub-files
-Named exports are preferred over default exports for discoverability (except route modules which use export default app)
+- Each module has exactly one barrel: `index.ts` or `index.tsx` on the
+  frontend, `export default app` for a backend route module.
+- Never have both `types.ts` and `types/index.ts` in one module. If types need
+  splitting, use `types/index.ts` re-exporting from sub-files.
+- Prefer named exports. Route modules are the exception.
 
-4.4 Code filenames, storage, and repository organisation
+### 4.4 Filenames, storage and repository layout
 
-These rules complement §4.1–4.3. They do not replace module boundary or KV rules elsewhere.
+**Reviewed.**
 
-**Filenames — frontend (`src/`)**
+**Frontend (`src/`)**
 
-- React components: **PascalCase** and **`.tsx`** (e.g. `ClientList.tsx`, `ModuleFilters.tsx`).
-- Hooks: **`use` + camelCase**, **`.ts`**, colocated under `hooks/` (e.g. `useClientList.ts`).
-- Module scaffolding files: fixed names **`api.ts`**, **`types.ts`**, **`constants.ts`**, **`utils.ts`**, **`index.tsx`** as in §4.1 — **camelCase** filenames for these roles.
-- Admin feature directories under `components/admin/modules/`: **kebab-case** folder names (e.g. `client-management/`, `product-management/`).
+- React components: PascalCase, `.tsx` (`ClientList.tsx`).
+- Hooks: `use` + camelCase, `.ts`, under `hooks/` (`useClientList.ts`).
+- Module scaffolding: the fixed names in §4.1.
+- Admin module folders under `src/components/admin/modules/`: kebab-case
+  (`client-management/`).
 
-**Filenames — server (`supabase/functions/server/`)**
+**Server (`src/supabase/functions/server/`)**
 
-- Keep the established pattern: **`{domain}-routes.ts`**, **`{domain}-service.ts`**, **`{domain}-validation.ts`**, optional **`{domain}-types.ts`** — hyphenated domain slug; suffix denotes responsibility (see §4.2).
-- Mount registration stays in the existing **`mount-*.ts`** files; do not invent parallel entry trees.
+- `{domain}-routes.ts`, `{domain}-service.ts`, `{domain}-validation.ts`,
+  optional `{domain}-types.ts`.
+- Routes are registered in the existing `mount-*.ts` files. Do not create a
+  parallel entry tree.
+- The deploy entrypoint is `supabase/functions/make-server-91ed8379/index.ts`,
+  which imports `src/supabase/functions/server/index.tsx`.
 
 **Storage boundaries**
 
-- **KV**: structured JSON values and key patterns per §5.4; never large binaries in KV.
-- **Supabase Storage**: files and blobs (PDFs, images, uploads). Bucket names, path prefixes, and lifecycle rules are owned by the relevant **`-service.ts`** / module **README** — document new buckets or path schemes there in the same change.
-- **Browser**: `localStorage` / `sessionStorage` only for non-sensitive UX state; never secrets, tokens, or durable PII.
+- Database: structured records (§21). Never large binaries.
+- Supabase Storage: files (PDFs, images, uploads). The owning service and its
+  module README document each bucket and path scheme, in the change that adds
+  it.
+- Browser `localStorage` and `sessionStorage`: non-sensitive UX state only.
+  Never secrets, tokens or durable personal information.
 
 **Repository layout**
 
-- **`src/`**: application source; import alias **`@/`** → `src/` (see project `tsconfig` / Vite config).
-- **`src/shared/`**: shared types, Zod schemas, pure utilities; sync to edge per existing bridge process — not duplicated ad hoc under `server/`.
-- **`public/`**: static assets served as-is (brand assets, built **`robots.txt`** / **`sitemap.xml`** / **`llms.txt`** from `scripts/seo/generate-seo-files.mjs` where applicable).
-- **`scripts/`**: build and maintenance automation only; not imported by runtime bundles.
-- **Repo root**: **`package.json`**, **`vite.config.ts`**, **`tsconfig.json`**, **`vercel.json`** stay at root unless a tooling migration explicitly moves them.
-- **Ignored local artefacts** (e.g. per **`.gitignore`** such as **`.codex-*.log`**): must not be committed; they are not part of the product surface.
+- `src/`: application source. The alias `@/` maps to `src/`.
+- `src/shared/`: types, Zod schemas and pure utilities used by both the SPA and
+  the Edge Function.
+- `src/site/`: the public website in the Navigator design.
+- `public/`: static assets served as they are.
+- `scripts/`: build and maintenance automation. Never imported by runtime code.
+- `supabase/migrations/`: the database's history (§21.4).
+- `design-system/`: the Untitled UI kit, **not used by the site yet** (§8.1).
+- `middleware.ts`: the Vercel edge middleware. It must not import from the SPA
+  source tree; that breaks the Vercel build.
 
-File Responsibility by Layer
+## 5. File responsibility by layer
 
-5.1 API Layer (Data and Integration Boundary)
+### 5.1 API layer and logging
 
-The API layer is the only layer allowed to interact with:
+**Reviewed.**
 
-Supabase
-Databases
-External services
-Server-side logic
-Responsibilities:
+A module's `api.ts` is the only frontend layer that talks to the server. It:
 
-All queries and mutations
-Client-side authentication checks for UX only
-Mapping raw database responses into stable application-level models where clarity improves
-Returning predictable, typed results or controlled fallbacks
-Clarifications:
+- holds all queries and mutations for the module;
+- maps raw responses into stable application models where that helps clarity;
+- returns typed results or controlled fallbacks;
+- never lets a raw error escape (§10).
 
-Client-side auth checks are not security; they are UX gating only
-All real authorisation is enforced by Supabase RLS and server-side constraints
-Raw errors must never escape this layer
-Logging (API and Server Contexts)
+Client-side permission checks are for UX only. They are never security (§12.4).
 
-Logs must be structured, contextual, and environment-aware.
+**Logging**
 
-Never log PII or sensitive data (client names, account numbers, financial details)
-Avoid stdout logging in runtimes where it can corrupt responses (e.g. edge/serverless)
-All console.log calls in the Hono server are redirected to console.error via console-override.ts to prevent stdout corruption — this must never be removed or bypassed
-Decorative logging (emojis, verbose traces) is permitted only in development and must not reach production
-Use the createModuleLogger utility for server-side logging — it provides structured, prefixed output via stderr
-5.2 Types Layer (Single Source of Truth, Scoped)
+- Logs are structured and carry context. They never carry personal information
+  (§12.2).
+- The Edge runtime writes HTTP responses to stdout. A stray stdout write
+  corrupts a response. `console-override.ts` redirects `console.log` and
+  `console.info` to stderr and is imported first in `index.tsx`. Never remove
+  it or import anything before it.
+- On the server, use `createModuleLogger` (`stderr-logger.ts`). It writes
+  prefixed output to stderr and attaches the request id (§22).
+- In the SPA, `console.log` is a lint warning, and warnings fail CI.
+  **Enforced** — ESLint `no-console` with the zero-warning ratchet.
+- Decorative logging (emojis, verbose traces) does not reach production.
 
-All module-level types live in the module's types definition, but not all types are public.
+### 5.2 Types layer
 
-Types are conceptually split into:
+**Reviewed.**
 
-Public types: exported and used across module boundaries
-Internal types: private implementation details
-Rules:
+- A module's types live in its `types.ts`. Public types are exported from the
+  barrel; internal types are not.
+- Database row types may mirror the schema exactly. Application models may
+  differ where that is clearer. Map explicitly; do not leak database shape into
+  the UI.
+- Input, update and filter types are separate and deliberate.
+- Frontend response types match what the server returns. When the server adds a
+  field, the frontend type changes in the same change (§9.3).
+- Over-exporting types increases coupling.
 
-Database row types may mirror the schema exactly
-Application/UI models may diverge when it improves clarity
-Explicit mapping is preferred over leaking database shape into UI
-Input, update, and filter types must be distinct and intentional
-Types are treated as documentation and contracts
-API response types on the frontend must match the server's response shape — when the server adds fields, the frontend type must be updated in the same change
-Over-exporting types increases coupling and refactor cost.
+### 5.3 Constants and configuration
 
-5.3 Constants and Configuration
+**Reviewed.**
 
-All non-trivial constants must be centralised and typed, including:
+Non-trivial constants are centralised and typed:
 
-Labels and enum mappings
-UI status/state mappings (including badge styling, colour tokens, and labels)
-Default filters
-API endpoint paths
-Query behaviour (stale times, debounce values)
-Date, number, and currency formats
-Table column configurations
-Navigation breadcrumbs
-Typed mappings are mandatory to prevent drift.
+- labels and enum mappings;
+- status mappings, including badge styling and labels;
+- default filters;
+- query behaviour (stale times, debounce values);
+- date, number and currency formats;
+- table column configuration.
 
-Example (status indicator config):
+Status presentation is config-driven, never inlined in JSX:
 
+```ts
 export const ACCOUNT_STATUS_CONFIG = {
-active: {
-label: 'Active',
-badgeClass: 'bg-green-600 hover:bg-green-700 text-white',
-dotClass: 'bg-green-500',
-},
-suspended: {
-label: 'Suspended',
-badgeClass: 'bg-amber-500 hover:bg-amber-600 text-white',
-dotClass: 'bg-amber-500',
-},
-closed: {
-label: 'Closed',
-badgeClass: 'bg-red-600 hover:bg-red-700 text-white',
-dotClass: 'bg-red-500',
-},
+  active: { label: 'Active', tone: 'ok' },
+  suspended: { label: 'Suspended', tone: 'warn' },
+  closed: { label: 'Closed', tone: 'bad' },
 } as const;
+```
 
-5.4 KV Store Conventions
+The tone is a `DsTone`. It resolves to a colour through the design tokens
+(§8.3). Do not put hex
+values or one-off colour classes in a config map.
 
-The KV store is the primary persistence layer. Consistent key naming and multi-entry patterns are critical.
+### 5.4 Key-value store conventions
 
-Key Naming Convention:
+**Reviewed** for naming. Direct access is **Ratcheted** (§21.2).
 
+A large part of the data still lives in the `kv_store_91ed8379` table. Section
+21 says where new data goes. These rules apply to everything that remains in
+the key-value store.
+
+Key naming:
+
+```text
 {entity_type}:{entity_id}:{facet}
-Examples:
 
-user_profile:{userId}:personal_info # Client profile data
-security:{userId} # Auth/security flags (suspended, deleted)
-application:{applicationId} # Application data
-policy:{policyId} # Policy data
-user_profile:{userId}:client_keys # Aggregated financial keys
-Rules:
+user_profile:{userId}:personal_info    # client profile
+security:{userId}                      # auth and security flags
+policies:client:{userId}               # a client's policies
+user_profile:{userId}:client_keys      # aggregated financial keys
+```
 
-Keys must be deterministic and reconstructable from entity identifiers
-Key prefixes define scan boundaries — use getByPrefix for batch retrieval
-Never store large binary data in KV — use Supabase Storage for files
-KV values should be JSON-serialisable objects, not raw strings
-Multi-Entry Consistency (Non-Negotiable):
+- Keys are deterministic and can be rebuilt from entity identifiers.
+- Key prefixes define scan boundaries.
+- Values are JSON objects, not raw strings. No large binaries.
+- Check the keys production actually holds before reading a new prefix. A route
+  has shipped reading keys that nothing writes.
 
-When a single logical entity spans multiple KV entries (e.g., a client has both a user*profile:*:personal*info entry and a security:* entry), all related entries must be updated together when the entity's state changes.
+**Multi-entry consistency (non-negotiable).** When one logical entity spans
+several entries, all of them change together.
 
-// ✅ Good: Both entries updated in the same operation
+```ts
+// Good: both entries change in one operation
 await Promise.all([
-kv.set(`security:${userId}`, { ...security, deleted: true, suspended: true }),
-kv.set(profileKey, { ...profile, accountStatus: 'closed' }),
+  kv.set(`security:${userId}`, { ...security, deleted: true, suspended: true }),
+  kv.set(profileKey, { ...profile, accountStatus: 'closed' }),
 ]);
 
-// ❌ Bad: Only one entry updated, creating inconsistency
+// Bad: one entry changes, the other still says 'active'
 await kv.set(`security:${userId}`, { ...security, deleted: true });
-// profile.accountStatus still says 'active' — downstream queries will disagree
-Violations of multi-entry consistency have caused production bugs where deleted clients continued to receive communications.
+```
 
-Hooks (Data Access Layer)
-Hooks are the only consumers of APIs.
+Breaking this has caused production bugs in which deleted clients kept
+receiving communications.
 
-Rules:
+## 6. Hooks (data access layer)
 
-All server state is managed by React Query
-Server data must never be stored in local UI state
-Hooks must be narrowly scoped and named after intent (e.g. useClientDetails, useApplicationList)
-Query keys must be deterministic and centrally defined
-Mutations must invalidate relevant queries and provide user feedback
-Hooks may orchestrate data flow but must not contain business rules
-Example:
+**Reviewed.**
 
+Hooks are the only consumers of `api.ts`.
+
+- All server state is managed by React Query. Server data is never copied into
+  local UI state.
+- Hooks are narrow and named after intent (`useClientDetails`).
+- Query keys come from the central factory (§19.1).
+- Mutations invalidate the queries they affect and give the user feedback.
+- Hooks orchestrate data flow. They hold no business rules.
+
+```ts
 export function useClientList(filters: ClientFilters) {
-return useQuery({
-queryKey: ['clients', 'list', filters],
-queryFn: () => api.getClients(filters),
-staleTime: 5 _ 60 _ 1000, // 5 minutes
-});
+  return useQuery({
+    queryKey: clientKeys.list(filters),
+    queryFn: () => api.getClients(filters),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
 }
-Presentation Layer (UI)
+```
+
+### 6.1 Client-side permission checks are for UX only
+
+A hook or component may hide what a role cannot use (`canDo()` and similar).
+That is a convenience for the user. The server checks the same permission again
+on every route (§12.4). A screen that hides a button is never the control.
+
+## 7. Presentation layer (UI)
+
+**Reviewed.**
+
 UI components:
 
-Handle layout, interaction, and local UI state only
-Never perform data access directly
-Never embed business logic
-Must handle loading, empty, and error states explicitly
-Must use Design System components for all shared UI primitives
-File size limits are review triggers, not absolutes:
+- handle layout, interaction and local UI state only;
+- never fetch data directly;
+- never hold business logic;
+- handle loading, empty and error states explicitly;
+- are built from the shared components (§8).
 
-Large files require a responsibility review
-Split components for clarity, not to satisfy arbitrary limits
-Component Responsibilities:
-
-// ✅ Good: Clear separation
+```tsx
+// Good: clear separation
 function ClientList() {
-const { data, isLoading } = useClientList(filters);
+  const { data, isLoading } = useClientList(filters);
 
-if (isLoading) return <LoadingSpinner />;
-if (!data?.length) return <EmptyState />;
+  if (isLoading) return <ModuleSkeleton />;
+  if (!data?.length) return <DsState title="No clients yet" />;
 
-return <Table data={data} columns={columns} />;
+  return <ClientTable data={data} />;
 }
 
-// ❌ Bad: Business logic in UI
+// Bad: data access and a business rule inside the component
 function ClientList() {
-const [data, setData] = useState([]);
+  const [data, setData] = useState([]);
 
-useEffect(() => {
-fetch('/api/clients').then(res => {
-const filtered = res.filter(c => c.status === 'active'); // Business logic
-setData(filtered);
-});
-}, []);
+  useEffect(() => {
+    fetch('/api/clients').then((res) => {
+      setData(res.filter((c) => c.status === 'active'));
+    });
+  }, []);
 
-return <div>{/_ ... _/}</div>;
+  return <div>{/* ... */}</div>;
 }
+```
 
-7.1 Derived Display State
+### 7.1 Derived display state
 
-When the display status of an entity depends on multiple source fields, derive it in a pure utility function — never inline the logic in JSX.
+When a display status depends on several source fields, derive it in a pure
+function. Never inline the logic in JSX.
 
-// ✅ Good: Pure utility in utils.ts
+```tsx
+// utils.ts
 export function deriveAccountStatus(client: Client): 'active' | 'suspended' | 'closed' {
-if (client.deleted || client.accountStatus === 'closed') return 'closed';
-if (client.suspended || client.accountStatus === 'suspended') return 'suspended';
-return 'active';
+  if (client.deleted || client.accountStatus === 'closed') return 'closed';
+  if (client.suspended || client.accountStatus === 'suspended') return 'suspended';
+  return 'active';
 }
 
-// Then use in UI:
+// in the component
 const status = deriveAccountStatus(client);
 const cfg = ACCOUNT_STATUS_CONFIG[status];
-return <Badge className={cfg.badgeClass}>{cfg.label}</Badge>;
+return <DsPill tone={cfg.tone}>{cfg.label}</DsPill>;
+```
 
-// ❌ Bad: Inline derivation scattered across components
-<Badge className={client.deleted ? 'bg-red-600' : client.suspended ? 'bg-amber-500' : 'bg-green-600'}>
-{client.deleted ? 'Closed' : client.suspended ? 'Suspended' : 'Active'}
-</Badge>
-Design System Integration (Non-Negotiable for Shared UI)
-A central Design System exists and is the authoritative source for:
+## 8. Design system
 
-Typography scales and weights
-Spacing and layout grids
-Colour palette and semantic tokens
-Form controls (inputs, selects, checkboxes, radio buttons)
-Buttons and interactive elements
-Tables and data grids
-Modals, dialogs, and overlays
-Cards and containers
-Icons and iconography
-Navigation patterns
-Loading states and skeletons
-Feedback components (toasts, alerts, banners)
-Interactive patterns (dropdowns, tooltips, popovers)
+The admin wears the website's **Navigator** design: navy ink, ivory paper, warm
+hairlines, and one violet used for actions, active states and focus only.
+[`STATUS.md`](STATUS.md) describes how it is wired; this section is the rules.
 
-8.1 Fundamental Rule: Preserve Existing UI Standards
+### 8.1 Where the design lives
 
-When the Design System does not explicitly define a pattern, defer to the existing UI patterns already established in the Navigate Wealth Admin Panel.
+**Reviewed.**
 
-Survey similar components across modules before creating new UI
-Match existing spacing, sizing, and interaction patterns
-Maintain visual consistency with established conventions
-Document deviations only when intentional and justified
-The goal is cohesive evolution, not fragmentation.
+| What                           | Where                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| Tokens (`--nw-*`)              | `src/styles/globals.css`                                                 |
+| Admin-wide theme               | `src/styles/admin-navigator.css`, scoped to `html.nw-admin-theme`        |
+| Admin component styles (`ds-`) | `src/styles/admin-ds.css`                                                |
+| Admin building blocks (`Ds*`)  | `src/components/admin/layout/page/ds.tsx`                                |
+| Page scaffolding               | `src/components/admin/layout/page/` (header, tabs, skeleton, error, URL) |
+| Shared primitives              | `src/components/ui/`                                                     |
+| Public website                 | `src/site/`                                                              |
+| Platform emails                | `src/shared/email/emailLayout.ts` (§25)                                  |
+| The admin design boards        | The reference a screen is checked against                                |
 
-8.2 Design System Rules
+- Before building new UI, look at how the same pattern is already built in
+  another module and match it.
+- If a pattern is missing, add it to the shared layer. Do not build a private
+  variant inside a module.
+- `design-system/untitled-ui-react/` is the Untitled UI kit kept for a future
+  migration. **The site does not use it and cannot import from it.** See
+  [`../design-system/README.md`](../design-system/README.md).
+- The admin theme is scoped. `AdminLayout` puts `nw-admin-theme` on `<html>`
+  while the admin is open. Client documents previewed or exported from the
+  admin keep their own palette, so a theme change never alters an exported PDF.
+  **Enforced** — `AdminLayout.theme.test.tsx`.
 
-Tier 1 (Non-Negotiable):
+### 8.2 Design system rules
 
-Shared UI components must come from the Design System
-Visual tokens (colours, spacing, fonts) must never be hard-coded outside the Design System
-If the Design System does not support a required pattern, it must be extended rather than bypassed
-Tier 2 (Strong Standards):
+**Reviewed.**
 
-Modules may create composed components, but must not re-implement primitives
-Custom UI must use Design System tokens for spacing, colour, and typography
-Complex components should compose Design System primitives
-The Design System is treated as infrastructure, not a convenience library.
+Tier 1:
 
-8.3 UI Standards for Navigate Wealth Admin Panel
+- Shared UI comes from the shared components.
+- Colours, spacing, radii and fonts come from the tokens. No hard-coded hex
+  values or one-off sizes in module code.
+- If the design does not cover a pattern, extend the shared layer rather than
+  work around it.
 
-Visual Hierarchy:
+Tier 2:
 
-Primary actions use high-contrast, prominent buttons
-Secondary actions use lower-contrast styling
-Destructive actions require confirmation and use warning colours
-Data Presentation:
+- Modules may compose components. They do not re-implement primitives.
+- Custom UI uses the tokens for spacing, colour and type.
 
-Financial data must be formatted consistently (currency, percentages)
-Rand amounts display as `R1,234,567` (whole rands) or `R1,234,567.89`: an "R", a comma every three digits, "." for cents. Use `formatCurrencyWhole` / `formatCurrency` from `src/utils/currencyFormatter.ts`; never `toLocaleString()` or `Intl.NumberFormat('en-ZA')`, which give spaces in some runtimes.
-Numeric input — ENFORCED by ESLint (`eslint.config.mjs` §3b). Every number a user types goes through one of two components:
+### 8.3 UI standards
 
-- `NumberInputField` (`components/ui/number-input`) for plain numbers — ages, counts, years, percentages. What is typed is what shows, digit by digit; no separators; no leading 0 (typing 265 into a field showing 0 gives 265, never 0265). `decimals` and `allowNegative` where the value needs them.
-- `CurrencyInputField` (`components/ui/currency-input`) for rand amounts. It shows its own "R", and the comma every three digits and the "." for cents appear in the box WHILE the user types — never only after the field loses focus. Two decimals at most; no leading 0.
-  A native `type="number"` input, and the blur-time helpers `formatCurrencyInput` / `cleanCurrencyInput` in a component, are lint errors.
-  Dates follow a standard format across all modules (en-ZA locale: dd MMM yyyy)
-  Status indicators use consistent colour coding and iconography
-  Tables use consistent column sizing, sorting, and filtering patterns
-  Status Indicator Standards:
+**Reviewed**, except where a gate is named.
 
-All status indicators across the admin panel must follow a consistent colour vocabulary:
+**The look**
 
-Colour Meaning Usage
-Green Active / Success Active accounts, approved applications
-Amber Warning / Suspended Suspended accounts, pending actions
-Red Closed / Error Closed accounts, failed operations
-Blue Informational Preview modes, neutral indicators
-Purple Brand / System Platform actions, system operations
-Status indicators should be config-driven (see §5.3) rather than hard-coded in JSX. This ensures a single source of truth for status presentation.
+- Violet (`--nw-violet`) is for actions, active states and focus. It is not a
+  decoration colour.
+- Text on a violet button is white. Never dark text on violet.
+- Corners: 4px for controls, 8px for cards and panels. Nothing rounder.
+- Type: Inter for everything. Newsreader for page and dialog titles only.
+  Section and card titles stay Inter, so one page never mixes the two at the
+  same rank.
+- Form controls are outlined in `--nw-control-border`, which meets the 3:1
+  contrast WCAG 1.4.11 needs. The lighter hairline is for dividers only.
 
-Stat Card Standards:
+**Visual hierarchy**
 
-Stat cards (the summary cards at the top of module pages) follow this established pattern:
+- One primary action per view, in violet.
+- Secondary actions are quieter.
+- Destructive actions use the danger colour and ask for confirmation
+  (`useConfirm`).
 
-White card background
-bg-gray-50 (or semantic colour variant) icon container with rounded corners
-Large bold number, small muted description text
-Icons use muted or semantic colour appropriate to the metric
-Form Patterns:
+**Data presentation**
 
-All forms follow consistent validation and error display
-Required fields are clearly marked
-Field labels are descriptive and consistent
-Multi-step forms show clear progress indicators
-Form submissions provide immediate feedback
-Navigation:
+- Rand amounts display as `R1,234,567` or `R1,234,567.89`: an "R", a comma
+  every three digits, a full stop for cents. Use `formatCurrencyWhole` and
+  `formatCurrency` from `src/utils/currencyFormatter.ts`. Never
+  `toLocaleString()` or `Intl.NumberFormat('en-ZA')`, which print spaces in
+  some runtimes.
+- Numeric input. **Enforced** — ESLint (`eslint.config.mjs` §3b). Every number
+  a user types goes through one of two components:
+  - `NumberInputField` (`components/ui/number-input`) for plain numbers: ages,
+    counts, years, percentages. What is typed is what shows. No separators, no
+    leading zero.
+  - `CurrencyInputField` (`components/ui/currency-input`) for rand amounts. It
+    shows its own "R", and the commas and the cents separator appear while the
+    user types.
 
-Module navigation is consistent across the admin panel
-Breadcrumbs show current location and allow quick traversal
-The Cmd+K command palette is the standard for quick navigation
-Active states are visually distinct
-Feedback and States:
+  A native `type="number"` input, or the blur-time helpers
+  `formatCurrencyInput` and `cleanCurrencyInput` in a component, is a lint
+  error.
 
-Loading states use consistent spinners or skeleton screens
-Empty states provide clear guidance on next actions
-Error states explain what went wrong and how to resolve
-Success feedback is brief and non-intrusive (toast notifications)
-Accessibility (WCAG 2.1 AA Minimum):
+- Dates display as `dd MMM yyyy` (for example 05 Dec 2026) in every module.
+- Tables use the same column sizing, sorting, filtering and pagination
+  patterns everywhere.
 
-All interactive elements are keyboard accessible
-Focus states are clearly visible
-Colour is never the only means of conveying information
-Form errors are announced to screen readers
-Sufficient colour contrast for all text
-Alt text for all meaningful images
-Responsive Behaviour:
+**Status colour vocabulary**
 
-Admin panel is optimised for desktop (1280px+ primary)
-Graceful degradation for smaller viewports
-Tables adapt to smaller screens (stacking, horizontal scroll, or column hiding)
-Modals and overlays remain usable on all screen sizes
+| Tone (`DsTone`) | Colour | Meaning             | Used for                               |
+| --------------- | ------ | ------------------- | -------------------------------------- |
+| `ok`            | Green  | Active, approved    | Active accounts, approved applications |
+| `warn`          | Amber  | Needs attention     | Suspended accounts, pending actions    |
+| `bad`           | Red    | Closed, failed      | Closed accounts, failed operations     |
+| `info`          | Blue   | Neutral information | Preview modes, neutral indicators      |
+| `brand`         | Violet | Platform or system  | Platform actions, system operations    |
 
-8.4 AI Builder Guidelines
+The tones resolve to the Navigator status colours through the theme. Status
+indicators are config-driven (§5.3). Colour is never the only signal: a status
+always has a label.
 
-AI builders operating on the codebase must:
+**Summary figures.** Use `DsStats` and `DsStat` (or `StatCard`). Do not build a
+module-specific stat card.
 
-Reference the Design System for all UI construction
-Survey existing module implementations for established patterns
-Fill in missing details using Design System tokens and components
-Avoid introducing parallel UI abstractions
-Match the visual language of existing admin panel UI
-Document any new patterns that emerge
-When changing client-facing schema, KV key patterns, portfolio summary logic, FNA/INA storage, communication history, or document history, update the authenticated Ask Vasco context (`/ai-advisor`, agent `vasco-authenticated`) in the same logical change
-Prefer reusing shared client-context aggregators and maintain backwards-compatible reads during migrations so authenticated Ask Vasco remains informed while schemas evolve
-Platform-Specific Constraints (Figma Make):
+**Forms**
 
-Use react-router — never react-router-dom (not available in this environment)
-Use <div className="contents"> instead of React.Fragment (<>) when wrapping elements that need to avoid layout interference — this prevents data-fg-\* attribute warnings
-Use import { toast } from 'sonner' — bare package imports only (the legacy version-suffixed specifiers like 'sonner@2.0.3' were removed in the Phase 2 dependency-hardening; do not reintroduce them)
-Use import { useForm } from 'react-hook-form' — bare package imports only
-Icon resolution helpers (resolveIconComponent() / resolveIcon()) convert slug strings from config maps to Lucide components with FileText as the fallback — use these instead of hard-coding icon imports in config-driven UI
-TypeScript Standards
+- Validation and error display are the same everywhere.
+- Required fields are marked. Labels are descriptive.
+- Multi-step forms show progress (`DsSteps`).
+- A submission gives immediate feedback: a toast on success, an inline message
+  on failure.
 
-9.1 Type Safety (Strict by Default)
+**Navigation**
 
-Strict mode is required for all new code.
+- Module navigation works the same in every module. Level 1 tabs are
+  `NavTabs`. Tabs and sub-tabs never behave differently from one module to the
+  next.
+- Breadcrumbs show where the user is.
+- Cmd+K opens global search.
+- A record has its own address (`useRecordInUrl`), so Back returns to the list
+  and a link opens the record.
 
-any is forbidden except for documented edge cases
-unknown is preferred over any
-All function inputs and outputs must be typed
-Component props must be explicitly defined
-Enum-like values should use as const or TypeScript enums
-Boundary typing is critical:
+**Feedback and states**
 
-API inputs/outputs
-Database queries
-External integrations
-Form schemas
-State management boundaries
-Untyped boundaries are the most common source of production bugs.
+- Loading: `ModuleSkeleton` or a skeleton that matches the layout.
+- Empty: say what belongs here and what to do next (`DsState`).
+- Error: say what went wrong and offer a retry (`ErrorState`).
+- Success: a brief toast.
 
-9.2 Type Organisation
+**Accessibility (WCAG 2.1 AA minimum)**
 
-Module-Level Types:
+- Every interactive element works from the keyboard.
+- Focus is clearly visible.
+- Colour is never the only way information is carried.
+- Form errors are announced to screen readers.
+- Text contrast meets AA.
+- Meaningful images have alt text.
 
+**Responsive behaviour** is §8.6.
+
+### 8.4 Rules for AI builders, and platform constraints
+
+**Reviewed.**
+
+An AI builder working on the UI must:
+
+- build from the shared components and tokens in §8.1;
+- look at existing modules for the established pattern first;
+- avoid introducing a parallel UI abstraction;
+- follow the house rules in §8.5 and the phone rules in §8.6.
+
+**Keep Ask Vasco informed.** Vasco reads the platform through tools
+(`vasco-tools.ts`), and `vasco-client-record.ts` shapes what a client record
+tool returns. When a change touches the client-facing schema, stored key
+patterns, portfolio summary logic, FNA or INA storage, communication history or
+document history, update what those tools return in the same change, and keep
+reads backward compatible during a migration. How Vasco is built is in
+[`architecture/ask-vasco.md`](architecture/ask-vasco.md).
+
+**Platform constraints**
+
+- Routing imports come from `react-router`. `react-router-dom` is not a
+  dependency of this project.
+- Package imports are bare (`import { toast } from 'sonner'`). A few legacy
+  files still import `sonner@2.0.3`. Do not add another version-suffixed
+  import.
+- Config-driven UI resolves icons through `resolveIconComponent()` or
+  `resolveIcon()`, which fall back to `FileText`.
+- The Figma Make workarounds from v5 and v6 are retired. The project no longer
+  runs in that environment.
+
+### 8.5 House design rules
+
+**Reviewed.** These are the owner's standing decisions. They apply to every
+admin screen.
+
+1. **No side panels.** A record or a long form is a full page with its own
+   address. A short form is a centred dialog. The admin uses no sheet or
+   drawer.
+2. **No placeholder or explanatory filler text.** A screen shows the real
+   design and real content. Text that explains the design to the reader of a
+   mock-up is not shipped.
+3. **White text on violet buttons.** Never black or dark text on violet.
+4. **Hover states are universal.** Every interactive element has one, and it
+   follows the website's standard. No module invents its own.
+5. **A sub-navigation bar is as wide as its items.** It does not stretch across
+   the page when the items do not fill it.
+6. **Tabs and sub-tabs work the same on every page.**
+7. **The real Navigate Wealth logo**, the one the logged-out website uses.
+   Never a stand-in.
+8. **Unfinished features are switched off** for every role except super admin,
+   and are marked with `SoonBadge`. A half-working feature is never shown to
+   staff or clients.
+9. **A redesign starts from what exists.** Check the live screen before
+   redesigning it. Do not infer or invent functionality. No feature or function
+   may be lost in a redesign.
+10. **Simplicity first.** When two layouts do the same job, the simpler one
+    wins.
+
+### 8.6 Phone and tablet
+
+**Reviewed.** There is no automated gate for admin screens at phone width yet.
+
+Every admin screen must work on a phone. This is a requirement, not graceful
+degradation. Desktop remains where the densest work is done.
+
+Check every new or changed screen at 360px and 390px wide:
+
+- The page never scrolls sideways.
+- No control is clipped, overlapped or pushed off screen.
+- A row of tabs that does not fit scrolls sideways (`.tab-strip`,
+  `useTabStrip`). Tabs are never squeezed until their labels collide.
+- A wide table scrolls inside its card, or becomes a list of cards. It never
+  widens the page.
+- Dialogs fit the screen and their actions stay reachable.
+- Grids stack to one column.
+- Nothing depends on hover alone.
+
+**Native app readiness.** A Capacitor wrapper is planned and not started. Until
+it is, new code should not make it harder:
+
+- do not add fixed full-height layouts that ignore safe areas;
+- keep new-tab links, file downloads and uploads behind shared helpers rather
+  than new inline `window.open` calls;
+- keep push notification text generic. It crosses Apple's and Google's servers
+  and shows on lock screens, so it must not carry client details (§23.4).
+
+## 9. TypeScript standards
+
+### 9.1 Type safety
+
+`strict` is on in `tsconfig.json`. **Enforced** — `npm run typecheck` (SPA) and
+`npm run typecheck:deno` (Edge Function), both at a zero-error baseline.
+
+- `any` is forbidden in new code except a documented edge case. Prefer
+  `unknown`. **Target** — the lint rule is off while the existing uses are
+  removed.
+- Function inputs and outputs are typed. Component props are defined
+  explicitly.
+- Enum-like values use `as const` or a TypeScript enum.
+
+Boundaries are where typing matters most: API inputs and outputs, database
+queries, external integrations, form schemas. Untyped boundaries are the most
+common source of production bugs. Parse data crossing a boundary with a shared
+contract (`parseContract` in `src/shared/contracts/`). **Ratcheted** —
+`contract-coverage-baseline`, which must not fall.
+
+`tsconfig.typecheck.json` excludes the Edge Function tree. Only `deno check`
+type-checks server code.
+
+### 9.2 Type organisation
+
+```ts
 // types.ts
 
-// Database types
+// Database shape
 export interface ClientRow {
-id: string;
-name: string;
-email: string;
-status: ClientStatus;
-created_at: string;
+  id: string;
+  name: string;
+  email: string;
+  status: ClientStatus;
+  created_at: string;
 }
 
-// Application types (may diverge from DB)
-export interface Client {
-id: string;
-name: string;
-email: string;
-status: ClientStatus;
-createdAt: Date; // Transformed
-deleted: boolean;
-suspended: boolean;
-accountStatus?: string;
+// Application model (may differ from the database)
+export interface Client extends BaseClient {
+  status: ClientStatus;
+  createdAt: Date;
+  deleted: boolean;
+  suspended: boolean;
 }
 
 // Input types
 export interface CreateClientInput {
-name: string;
-email: string;
+  name: string;
+  email: string;
 }
 
 export interface UpdateClientInput {
-name?: string;
-email?: string;
-status?: ClientStatus;
+  name?: string;
+  email?: string;
+  status?: ClientStatus;
 }
 
 // Filter types
 export interface ClientFilters {
-status?: ClientStatus[];
-search?: string;
-dateRange?: [Date, Date];
-accountStatus?: 'all' | 'active' | 'suspended' | 'closed';
+  status?: ClientStatus[];
+  search?: string;
+  dateRange?: [Date, Date];
+  accountStatus?: 'all' | 'active' | 'suspended' | 'closed';
 }
+```
 
-// UI types (internal, not exported)
-interface ClientListItem extends Client {
-// Additional derived properties for display
+Module client types extend `BaseClient` (§19.3).
+
+### 9.3 API response type synchronisation
+
+**Reviewed.**
+
+When the server adds, removes or renames a response field:
+
+- the frontend response type changes in the same change;
+- the hook's mapping carries the new field into the application model.
+
+A stale response type loses data silently.
+
+## 10. Error handling
+
+**Reviewed.**
+
+- Never swallow an error silently.
+- Never show a raw stack trace to a user.
+- One error shape crosses the API boundary: `APIError` from
+  `src/utils/api/client.ts`.
+- Partial failures degrade gracefully.
+- Every admin module loads inside `ModuleFrame`, which provides the error
+  boundary, the loading skeleton and the no-access state.
+
+```ts
+class APIError extends Error {
+  statusCode: number; // HTTP status
+  code?: string; // machine-readable code
+  details?: unknown; // context, never personal information
 }
+```
 
-9.3 API Response Type Synchronisation
+User-facing messages are clear, say what to do next, expose no implementation
+detail, and suit a financial professional.
 
-Frontend API response types must mirror the server's actual response shape. When the server adds, removes, or renames fields:
+```text
+Good: "Unable to load client data. Please check your connection and try again."
+Bad:  "Error: ECONNREFUSED at Socket.connect (net.js:1174:16)"
+```
 
-The frontend ApiUser (or equivalent response type) must be updated in the same logical change
-The hook transformation layer must map new fields into the application-level type
-Stale response types are a source of silent data loss
-Error Handling and Observability
-Errors are part of the application contract.
+Every 5xx response reaches the issues dashboard (§22).
 
-Rules:
+## 11. State management
 
-Never swallow errors silently
-Never expose raw stack traces to users
-Use a single, consistent error shape across the application
-Partial failures must degrade gracefully
-Logs must always include context, never sensitive data
-Every module must be protected by an error boundary to prevent cascading failures
-Error Shape:
+### 11.1 Client (UI) state
 
-interface AppError {
-message: string; // User-facing message
-code?: string; // Machine-readable error code
-context?: unknown; // Contextual information (no PII)
-timestamp: Date;
-}
-User-Facing Error Messages:
+Local UI concerns only: dialog visibility, form input values, filter
+selections, table sorting and pagination, collapse states. Keep state close to
+where it is used. State a link should restore belongs in the address
+(`useUrlState`, `useRecordInUrl`).
 
-Must be clear and actionable
-Must not expose implementation details
-Must suggest next steps where possible
-Must be appropriate for a financial professional audience
-Example:
+### 11.2 Server state
 
-// ✅ Good
-"Unable to load client data. Please check your connection and try again."
-
-// ❌ Bad
-"Error: ECONNREFUSED at Socket.connect (net.js:1174:16)"
-State Management
-
-11.1 Client (UI) State
-
-Local UI concerns only:
-
-Modal visibility
-Form input values
-Filter selections
-Table sorting and pagination
-Accordion/collapse states
-Keep state close to where it is used. Avoid unnecessary lifting or globalisation.
-
-11.2 Server State
+**Reviewed.**
 
 React Query only.
 
-Cache invalidation on mutation is mandatory
-Optimistic updates only when UX-critical and demonstrably safe
-Error states must be handled explicitly
-Loading states must be handled explicitly
-Query Key Conventions:
+- Invalidate on mutation, always.
+- Optimistic updates only when the UX needs them and they are demonstrably
+  safe.
+- Handle error and loading states explicitly.
+- Query keys come from the factory in §19.1.
 
-// Consistent, deterministic query keys
-['clients', 'list', filters]
-['clients', 'detail', clientId]
-['applications', 'list', { status, dateRange }]
-['personnel', 'detail', personnelId]
-Validation and Security (Financial Domain)
+## 12. Validation and security
 
-12.1 Validation
+### 12.1 Validation
 
-Client-side validation for UX:
+- Client-side validation is for the user: immediate feedback, format guidance,
+  required fields.
+- Server-side validation is for security: every input is validated again with a
+  Zod schema in `{domain}-validation.ts`. **Ratcheted** —
+  `route-validation-baseline`.
+- Error messages are clear, specific and suited to financial professionals.
 
-Immediate feedback to users
-Format guidance
-Required field enforcement
-Server-side validation for security:
+### 12.2 Security
 
-All inputs validated again on server (Zod schemas in {domain}-validation.ts)
-Business rule enforcement
-Data integrity checks
-Error messages must be:
+**Reviewed**, except where a gate is named.
 
-Clear and actionable
-Appropriate for financial professionals
-Specific about what went wrong
+**Never log personal information**: names, account or policy numbers, financial
+details, contact details, identity numbers. This covers logs, error reports and
+analytics events.
 
-12.2 Security (Non-Negotiable)
+**Never trust the client.** All authorisation is on the server (§12.4).
+Client-side checks are UX only.
 
-Never log personal client data:
+**Row Level Security** is on for every table. The server reaches the database
+with the service-role key, which bypasses RLS. So RLS protects against direct
+access with the public key; it is not a substitute for the server's own checks
+(§12.4, §21.4).
 
-Client names
-Account numbers
-Financial details
-Contact information
-Identification numbers
-Enforce RLS for all sensitive tables:
+**Audit trails** for sensitive actions record who, when and what changed.
 
-All database queries respect Row Level Security
-Never bypass RLS in application code
-Never trust client-side permissions:
+**Soft-delete** compliance-relevant data: mark it deleted, keep the history,
+allow recovery (§23.3).
 
-All authorization is server-side
-Client-side checks are UX only
-Maintain audit trails for sensitive actions:
+**Secrets** live in Edge Function secrets or Supabase Vault. Never in source, a
+commit message, a pull request, a document or a log.
 
-Track who made changes
-Track when changes were made
-Track what changed
-Maintain compliance records
-Use soft deletes for compliance-relevant data:
+**Super-admin checks** go through `isSuperAdminEmail()` in
+`src/supabase/functions/server/constants.ts`. Never compare against an email
+literal inline. The allowlist's own behaviour is tested
+(`super-admin-allowlist.test.ts`); that nothing bypasses it is held by review.
 
-Mark as deleted, don't remove
-Maintain history for auditing
-Allow recovery when appropriate
-12.3 Client Lifecycle Management (Non-Negotiable)
+**Signup creates an unverified account, on purpose.** Sign-in is refused until
+the emailed link is clicked. Do not change `email_confirm` back to `true`.
 
-Client accounts follow a defined lifecycle with strict multi-entry consistency:
+### 12.3 Client lifecycle management
 
+**Reviewed.** Non-negotiable.
+
+```text
 Active → Suspended → Active (unsuspend)
 Active → Closed (soft-delete)
 Suspended → Closed (soft-delete)
-Suspension:
+```
 
-Sets suspended: true on the security:{userId} KV entry
-Stashes the previous accountStatus in the security entry for later restoration
-Sets accountStatus: 'suspended' on the profile KV entry
-Both entries must be updated together
-Unsuspension:
+**Suspension**
 
-Sets suspended: false on the security entry
-Restores the previous accountStatus from the security entry (defaults to 'approved')
-Soft-Delete (Closure):
+- sets `suspended: true` on `security:{userId}`;
+- stores the previous `accountStatus` in the security entry;
+- sets `accountStatus: 'suspended'` on the profile entry;
+- changes both entries together.
 
-Sets deleted: true and suspended: true on the security entry
-Sets accountStatus: 'closed' on the profile entry
-Auth account is not removed (compliance retention)
-Downstream Guards:
+**Unsuspension**
 
-Any code path that enumerates clients for action (communication, group membership, reporting) must:
+- sets `suspended: false` on the security entry;
+- restores the previous `accountStatus` (default `'approved'`).
 
-Check profile.accountStatus for fast filtering ('closed', 'suspended')
-Cross-reference security:{userId} flags as a belt-and-suspenders check
-Exclude deleted and suspended clients from recipient lists, group calculations, and active client counts
-This two-layer guard exists because legacy records may have inconsistent status values that have not yet been backfilled.
+**Closure (soft-delete)**
 
-Performance and Bundling
-Performance rules are context-aware:
+- sets `deleted: true` and `suspended: true` on the security entry;
+- sets `accountStatus: 'closed'` on the profile entry;
+- keeps the auth account (compliance retention).
 
-Frontend:
+**Downstream guards.** Any code that enumerates clients to act on them
+(communication, group membership, reporting) must:
 
-Lazy loading is encouraged for route-level code splitting
-All admin modules are lazy-loaded via React.lazy() with dynamic imports
-Debounce search inputs (300–500ms typical)
-Virtualise long lists (100+ items)
-Paginate large datasets
-Cache expensive computations with useMemo
-Memoize callbacks with useCallback only when necessary
-Server/Edge:
+- check `profile.accountStatus` for fast filtering;
+- cross-check the `security:{userId}` flags;
+- exclude deleted and suspended clients from recipient lists, group
+  calculations and active counts.
 
-The Hono server uses a lazy-loading architecture via lazy-router.ts — route modules are dynamically imported on first request and cached for subsequent requests
-Route modules are registered in mount files (mount-core.ts, mount-modules.ts, mount-fna.ts) — these are lightweight and load no module code at registration time
-New route modules must be added to the appropriate mount file and follow the lazy() registration pattern
-Batch KV reads with Promise.all() when fetching multiple entries for the same request (e.g., profile + security + policies)
-Use kv.mget() or kv.getByPrefix() for batch retrieval when fetching entries for multiple entities
-Never use console.log for debugging on the server — stdout corruption will break HTTP responses; use console.error or the module logger
-Deno Import Conventions (Server Only):
+The second check exists because older records can hold inconsistent status
+values.
 
-// External packages — use npm: or jsr: specifiers
+### 12.4 Edge security posture
+
+This number is cited by `create-app.ts`, `cors-origin.ts` and the server entry
+point. Its text was missing from v5 and v6.
+
+- **Every route is guarded on the server.** A route with no granular auth guard
+  is classified, with a reason, in
+  `__tests__/route-auth-classification.ts`. **Ratcheted** —
+  `route-auth-baseline`.
+- **Authentication is not authorisation.** An authenticated route that touches
+  a client's data also checks that the caller may see that client.
+  **Ratcheted** — `auth-without-authz-baseline`.
+- **One way to verify a caller.** Do not add another auth implementation.
+  **Ratcheted** — `auth-implementations-baseline`.
+- **CORS is not a security boundary.** `NW_ALLOWED_ORIGINS` is a strict
+  allow-list when set. When it is unset the server reflects the browser origin
+  and logs a warning. That fallback is deliberate: a strict fallback locked
+  production out on 2026-04-18. Do not tighten it in passing.
+  [`STATUS.md`](STATUS.md) lists every deliberate fallback and what must be
+  true before one is removed.
+- **Request bodies are size-limited** before they are parsed.
+- **Server-side fetches of user-supplied URLs** go through the SSRF guard.
+
+## 13. Performance and bundling
+
+**Frontend**
+
+- Admin modules are lazy-loaded with `React.lazy()`.
+- A dependency must not land in an eagerly loaded chunk. **Ratcheted** —
+  `npm run bundle:check`.
+- Debounce search inputs (300–500ms).
+- Virtualise long lists (100+ items). Paginate large datasets.
+- Use `useMemo` for expensive computations and `useCallback` only where it is
+  needed.
+
+**Server**
+
+- Route modules load lazily through `lazy-router.ts`, on first request. Mount
+  files (`mount-core.ts`, `mount-modules.ts`, `mount-fna.ts`) register them and
+  load no module code. A new route module is added to a mount file with the
+  `lazy()` pattern.
+- Batch reads for one request with `Promise.all()`, `kv.mget()` or a single
+  query.
+- Reads on a request path or a timer are bounded (§21.3).
+- A long job runs in bounded steps that the caller repeats. One request that
+  does everything hits the Edge CPU limit.
+- A bulk action is one request, not a loop over the single-item endpoint.
+
+**Deno imports (server only)**
+
+```ts
+// External packages: npm: or jsr: specifiers
 import { Hono } from 'npm:hono';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 
-// Node built-ins — always use node: specifier
+// Node built-ins: node: specifier
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
 
-// Hono middleware — import from subpaths, not from 'npm:hono/middleware'
+// Hono middleware: subpaths
 import { cors } from 'npm:hono/cors';
-import { logger } from 'npm:hono/logger';
-General:
+```
 
-Optimise only after correctness and clarity are established
-Do not micro-optimise trivial paths
-Measure before optimising
-Document performance-critical sections
-Admin Operations and Maintenance
+**General**
 
-14.1 Destructive or Batch Operations
+- Correctness and clarity first. Measure before optimising.
+- Document performance-critical sections.
 
-Any admin operation that modifies data in bulk must follow the dry-run-first pattern:
+## 14. Admin operations and maintenance
 
-Expose a dryRun parameter (default: true for safety)
-In dry-run mode, perform all reads and logic but skip all writes
-Return a full audit summary regardless of mode
-Require explicit confirmation before live execution
-// Server route example
-app.post('/maintenance/cleanup', requireAuth, requireAdmin, asyncHandler(async (c) => {
-const { dryRun = true } = await c.req.json();
-const result = await runCleanup(dryRun);
-return c.json({ success: true, dryRun, ...result });
-}));
-Frontend patterns for destructive admin operations:
+### 14.1 Destructive or batch operations
 
-Use an AlertDialog for confirmation before live runs
-Display results with clear "Preview" vs "Applied" badges
-Show duration and affected record counts
-Provide a detail table for audit review
-Refresh dependent data after a live run completes
-14.2 Maintenance Endpoints
+**Reviewed.**
 
-Register maintenance endpoints before parameterised /:id routes to prevent path collisions:
+Any operation that changes data in bulk is dry-run first:
 
-// ✅ Good: Static paths registered first
+- it takes a `dryRun` parameter that defaults to `true`;
+- in dry-run mode it does every read and all the logic, and skips the writes;
+- it returns a full audit summary in both modes;
+- it needs explicit confirmation before a live run.
+
+```ts
+app.post(
+  '/maintenance/cleanup',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const { dryRun = true } = await c.req.json();
+    const result = await runCleanup(dryRun);
+    return c.json({ success: true, dryRun, ...result });
+  }),
+);
+```
+
+In the UI: confirm before a live run, label results "Preview" or "Applied",
+show the duration and the number of records affected, offer a detail table, and
+refresh dependent data afterwards.
+
+### 14.2 Maintenance endpoints
+
+Register static maintenance paths before parameterised `/:id` routes, or the
+parameter route catches them.
+
+```ts
+// Good: static path first
 app.post('/maintenance/cleanup', requireAuth, requireAdmin, handler);
 app.get('/:id', requireAuth, requireAdmin, handler);
+```
 
-// ❌ Bad: /:id would catch '/maintenance/cleanup'
-app.get('/:id', requireAuth, requireAdmin, handler);
-app.post('/maintenance/cleanup', requireAuth, requireAdmin, handler);
-Testing Strategy (Risk-Based)
-Testing focuses on what can break production, not coverage percentages.
+## 15. Testing strategy
 
-Priority areas:
+Testing follows risk, not a coverage percentage. Coverage floors exist so that
+it cannot fall (§20.2).
 
-Business rules and calculations
-Validation logic
-API error handling
-Critical user workflows
-Compliance-sensitive paths
-Financial calculations
-Data transformations
-Multi-entry KV consistency (lifecycle operations)
-Avoid:
+Priorities:
 
-Snapshot spam
-Testing third-party internals
-Trivial rendering tests without behavioural value
-Over-mocking (test real integration points)
-Testing levels:
+- business rules and financial calculations;
+- validation logic;
+- API error handling;
+- critical user workflows;
+- compliance-sensitive paths;
+- data transformations;
+- multi-entry consistency in lifecycle operations;
+- authorisation: the wrong role, the wrong client, the wrong owner.
 
-Unit tests for utilities and business logic
-Integration tests for hooks and API layers
-End-to-end tests for critical workflows
-Documentation and Governance
-Every module must include:
+Avoid snapshot spam, tests of third-party internals, rendering tests with no
+behavioural value, and over-mocking.
 
-A short architectural overview explaining why, not what (README.md)
-Documentation for non-obvious constraints (compliance, performance, security)
-Comments only where logic is complex or regulated
-Examples of key workflows when non-obvious
-Code comments should explain:
+**Every layer passing is not the feature working.** In November 2026 e-sign
+could not complete an envelope while every layer's tests passed
+([`INCIDENTS.md`](INCIDENTS.md)). A workflow that crosses layers needs one test
+that runs it end to end.
 
-Why this approach was chosen
-Why alternatives were rejected
-Compliance or regulatory requirements
-Performance considerations
-Known limitations or edge cases
-Avoid comments that:
+**A capability is wired the day it is written.** A mechanism is not done until
+something calls it and a test fails when it is removed.
 
-Duplicate what the code obviously does
-Will become stale as code changes
-Apologise for bad code (fix the code instead)
-Known Workarounds Register:
+**A screen is opened before it ships.** **Reviewed.** A change to a screen, or
+to a flow that crosses the browser and the server, is opened once in a real
+browser before the pull request. Whatever that finds gets a test before it is
+fixed, so it stays found. In November 2026 a module rebuild merged, and the
+fixes from its review and from a browser walkthrough followed as two more pull
+requests (#578, #579, #580); the walkthrough belonged before the first merge.
+If a session cannot open the screen, the pull request says so.
 
-When a workaround is introduced for a known bug or platform limitation, it must be documented at the point of use with:
+Levels: unit tests for utilities and business logic, integration tests for
+hooks, API layers and routes, end-to-end tests for critical workflows
+(`e2e/`).
 
-What the problem is
-Why this workaround was chosen
-What the proper fix would look like
-A searchable tag (e.g., // WORKAROUND: [description])
-Enforcement and Process
-Standards without enforcement decay.
+## 16. Documentation and governance
 
-Required:
+**Enforced** in part — `src/__tests__/docs-links.test.ts` fails when a Markdown
+link does not resolve or a document is not reachable from
+[`README.md`](README.md).
 
-Lint rules for boundaries and circular dependencies
-CI gates for linting, type checking, and tests
-PR checklists aligned to these guidelines
-Documented exceptions with rationale and revisit dates
-Design System compliance checks
-Pull Request Checklist:
+- A module has a `README.md` when it has constraints a maintainer would not
+  guess: compliance, performance, security, an unusual data layout. It explains
+  why, not what.
+- Status is rewritten, never appended to. The conventions are in
+  [`README.md`](README.md).
+- Comments explain why an approach was chosen, why alternatives were rejected,
+  regulatory requirements, performance considerations and known limits. They do
+  not repeat the code.
 
-Structure and boundaries respected
-Types are stricter or equal (no regression)
-No new circular dependencies
-Feature-folder convention followed: new modules have index.tsx / api.ts / types.ts; cross-module imports go through the index barrel (dependency-cruiser enforces this automatically in CI)
-Errors and logs comply with standards
-Existing behaviour preserved
-Critical flows remain covered
-Design System rules followed
-UI patterns match existing standards
-No PII in logs
-Security considerations addressed
-Multi-entry KV consistency verified (if lifecycle operations)
-API response types synchronised between server and frontend
-Definition of Done (Authoritative)
+**Known workarounds.** A workaround for a bug or platform limit is documented
+where it is used, with what the problem is, why this workaround, what the
+proper fix would be, and a searchable tag:
+
+```ts
+// WORKAROUND: <description>
+```
+
+## 17. Enforcement and process
+
+Standards that nothing enforces decay. The gates run in
+`.github/workflows/quality-check.yml`, and locally as one command,
+`npm run verify`, which reads each result the way the workflow does
+([`runbooks/shipping.md`](runbooks/shipping.md)). A test fails when the
+workflow enforces a result that `verify` does not cover. `main` requires
+`quality-check` and `e2e-smoke` to pass, the branch to be up to date, and every
+review conversation to be resolved.
+
+- **Nothing waits on a person.** No rule in this document adds a manual
+  approval, a sign-off or a required section to a pull request. A change that
+  passes the gates and is safe merges straight away, by auto-merge. A question
+  for the owner is asked before the work, never as a condition on the PR.
+- An exception to a rule is written down with its reason.
+- When a ratchet has to rise, the pull request says why.
+- When debt is fixed, the baseline is lowered in the same pull request.
+- Tooling changes (hooks, CI checks, formatter sweeps) ship separately from
+  runtime fixes. A tooling change has blocked a hotfix before.
+- **Large work is sliced before it is written.** Work likely to pass about
+  1,000 changed lines is split into slices. Each slice is one pull request,
+  works end to end by itself, and merges before the next starts. The author
+  states the slices, and how each will be known to work in production, before
+  writing code.
+- **Review comes before the merge.** A correctness review and the browser
+  check (§15) are part of the pull request that adds the work. A follow-up
+  "fixes from review" pull request means the first merged too early.
+- **Open work is finished before new work starts.** A pull request older than
+  7 days is merged or closed, with the reason, before its author opens another.
+
+The pull request checklist is `.github/pull_request_template.md`.
+
+## 18. Definition of done
+
 A change is complete only when:
 
-Structure and boundaries are respected — module architecture maintained
-Types are stricter or equal — no type safety regression
-No new coupling is introduced — dependency direction enforced
-Errors and logs comply with standards — no PII, proper error handling
-Existing behaviour is preserved — no regressions
-Critical flows remain covered — tests updated where necessary
-Design System rules are followed — UI consistency maintained
-Accessibility standards met — keyboard navigation, screen readers, contrast
-Documentation updated — README, comments, or inline docs reflect changes
-Security reviewed — RLS, validation, sensitive data handling
-Data consistency verified — multi-entry KV updates are atomic and complete
-API contracts honoured — frontend types match server response shapes
-Final Principles
+1. Structure and boundaries are respected.
+2. Types are as strict as before, or stricter.
+3. No new coupling is introduced.
+4. Errors and logs follow the standards. No personal information in logs.
+5. Existing behaviour is preserved.
+6. Critical flows remain covered by tests.
+7. The design rules are followed, including the house rules (§8.5).
+8. The screen works at phone width (§8.6).
+9. Accessibility standards are met.
+10. Documentation is updated. [`STATUS.md`](STATUS.md) still describes reality.
+11. Security is reviewed: authorisation, validation, sensitive data.
+12. Data consistency is verified for lifecycle operations.
+13. Frontend types match the server's responses.
+14. Regulated wording and consent were not changed unasked (§23.1).
+15. **It is on `main` and deployed, and that was checked.** A change that is
+    pushed, or has auto-merge armed, is not done. See the shipping protocol in
+    [`../AGENTS.md`](../AGENTS.md).
+16. It shipped as one slice (§17), and what the review and the browser check
+    (§15) found was fixed before the merge.
 
-Clarity over cleverness — code should be obvious, not impressive
-Explicit over implicit — be clear about intent
-Boring is beautiful — predictable patterns over novel solutions
-Delete before you add — remove complexity before introducing more
-Types are documentation — make illegal states unrepresentable
-Test the paths that matter — focus on risk, not metrics
-Security and compliance are non-optional — financial data demands rigor
-Consistency enables speed — familiar patterns reduce cognitive load
-UI is a user contract — visual consistency builds trust
-Multi-entry consistency is non-negotiable — if two records describe one entity, both must be correct
-When rules conflict with reality, document the exception and evolve the standard.
+## 19. Central key registries
 
-The goal is shared understanding and long-term safety, not blind compliance.
+Each registry is a single source of truth and is never duplicated.
 
-Changelog: v5 → v6
+### 19.1 React Query key factory
 
-Section Change
+**Reviewed.**
 
-§3.2 Added the Centralised API client rule (Non-Negotiable): all frontend→server calls go through `src/utils/api/client.ts`; raw fetch to Supabase Functions URLs and hand-built endpoints are forbidden.
-§20 New. Code Quality Invariants (Enforced): consolidated, mechanically-checked rules — 20.1 maximum file size (600-line ceiling, component files included; staged 1000→600 ratchet), 20.2 test location and coverage floor, 20.3 banned patterns (raw Supabase fetch, runtime edge-function imports, wildcard/floating deps, hardcoded admin emails, cross-feature internals, server console.log, PII in logs), 20.4 PR checklist additions.
+All React Query keys are defined in `src/utils/queryKeys.ts`.
 
-Changelog: v4 → v5
+```text
+domainKeys.all            → root prefix (invalidates the whole domain)
+domainKeys.lists()        → all list variants
+domainKeys.list(filters)  → one filtered list
+domainKeys.details()      → all detail variants
+domainKeys.detail(id)     → one entity
+```
 
-Section Change
+- A new domain adds its factory to `src/utils/queryKeys.ts`, never to module
+  code.
+- A module's `hooks/queryKeys.ts` is a one-line re-export and never defines
+  keys.
+- Inline key arrays (`queryKey: ['foo', id]`) are forbidden.
+- Root prefixes are unique. A collision invalidates the wrong cache.
+- Extending a factory key inline for a one-off query is acceptable. A recurring
+  pattern is promoted to the factory.
 
-§2 Tier 1 Added multi-entry KV consistency and stdout corruption prevention
-§2 Tier 2 Added KV key naming and backend file conventions
-§3.2 New. Three-tier server architecture
-§4.2 New. Backend module structure (-routes, -service, -validation)
-§4.3 New. Barrel export conventions (single entry point, no dual-file barrels)
-§4.4 New. Code filenames, storage, and repository organisation (naming, KV vs Storage, repo layout, ignored artefacts)
-§5.1 Expanded logging: console-override.ts, createModuleLogger, stderr convention
-§5.3 Added API endpoint paths and status indicator config pattern with example
-§5.4 New. KV store conventions: key naming, multi-entry consistency with examples
-§7.1 New. Derived display state: pure utility pattern for multi-field status derivation
-§8.3 Added status colour vocabulary table and stat card standards
-§8.4 Added Figma Make platform-specific constraints for AI builders
-§9.2 Updated Client example to include deleted, suspended, accountStatus fields
-§9.3 New. API response type synchronisation
-§12.3 New. Client lifecycle management: suspend/unsuspend/soft-delete patterns with downstream guards
-§13 Added lazy-router architecture, KV batch read patterns, Deno import conventions
-§14 New. Admin operations: dry-run-first pattern, maintenance endpoint ordering
-§15 Added multi-entry KV consistency to test priorities
-§16 New. Known workarounds register (// WORKAROUND: tag)
-§17 Added KV consistency and API contract checklist items
-§18 Added data consistency and API contract items to Definition of Done
-§19 — Centralised Key Registries (Non-Negotiable)
+### 19.2 Product key registry
 
-The platform maintains two complementary key registries. Both are single-source-of-truth and must not be duplicated.
+**Reviewed.**
 
-19.1 React Query Key Factory (`/utils/queryKeys.ts`)
+Every financial data point has a registered product key. The definitions live
+in `src/shared/product-keys/` (`registry.ts` and `definitions/`). The Universal
+Key Manager screen is at
+`src/components/admin/modules/resources/key-manager/`.
 
-All React Query keys MUST be defined in `/utils/queryKeys.ts`.
+```text
+{category}_{metric}               individual field      risk_life_cover
+{category}_{metric}_total         calculated aggregate  risk_life_cover_total
+{category}_{metric}_recommended   FNA recommendation    risk_life_cover_recommended
+profile_{section}_{field}         client profile field  profile_personal_first_name
+```
 
-Convention:
-domainKeys.all -> root prefix (invalidates everything in the domain)
-domainKeys.lists() -> all list variants
-domainKeys.list(filters) -> specific filtered list
-domainKeys.details() -> all detail variants
-domainKeys.detail(id) -> specific entity
+- A new data point is added to the definitions for its category.
+- `KEY_USAGE_MAP` in `key-manager/constants.ts` is updated when a module starts
+  using an existing key.
+- A key is either assignable (`isCalculated: false`) or derived
+  (`isCalculated: true`). Never ambiguous.
+- Key ids are immutable once deployed. Renaming needs a data migration.
 
-Rules:
+### 19.3 BaseClient type
 
-- New domains add their key factory object to `/utils/queryKeys.ts` — never in module code
-- Module-level `hooks/queryKeys.ts` files are re-export shims only:
-  export { fooKeys } from '../../../../../utils/queryKeys';
-  They exist for backward-compatible local imports and must never define keys
-- Inline query key arrays (`queryKey: ['foo', id]`) are forbidden — always reference the factory
-- Keys must be deterministic and reconstructable from entity identifiers
-- Root prefixes must be unique across the file — collisions cause unintended cache invalidation
-- Extending a factory key inline (e.g., `[...permissionKeys.all, 'audit', id]`) is acceptable
-  for one-off queries, but recurring patterns must be promoted to the factory
+**Reviewed.**
 
-Adding a new module:
+Module client interfaces extend `BaseClient` from
+`src/shared/types/client.ts`.
 
-1. Add the key factory to `/utils/queryKeys.ts` under a new section header
-2. Create the module's `hooks/queryKeys.ts` as a one-line re-export
-3. Import from `./queryKeys` in all hook files within the module
+- Module-specific fields go on the extending interface.
+- `BaseClient` stays minimal: only what cross-module utilities need.
+- If an API returns another shape, `api.ts` normalises it to `BaseClient`
+  fields and types the raw shape separately.
 
-   19.2 Universal Key Manager (Product / Financial Data Keys)
+## 20. Code quality invariants
 
-All financial data point identifiers MUST be registered in the Universal Key Manager
-(`/components/admin/modules/resources/key-manager/`).
+### 20.1 Maximum file size
 
-The canonical key definitions live in `/components/admin/modules/product-management/keyManagerConstants.ts`.
+**Enforced at 1000 lines** — ESLint `max-lines` warns at 1000 (blank lines and
+comments excluded), and CI allows zero warnings. **Target: 600 lines.**
 
-Key ID Convention:
-{category}_{metric} # Individual field (e.g., risk_life_cover)
-{category}_{metric}_total # Calculated aggregate (e.g., risk_life_cover_total)
-{category}_{metric}_recommended # FNA recommendation (e.g., risk_life_cover_recommended)
-profile_{section}\_{field} # Client profile field (e.g., profile_personal_first_name)
+- No new file exceeds 600 lines. Many existing files do; they are split when
+  they are reworked, along the module structure in §4.
+- The lint ceiling is lowered towards 600 as the backlog shrinks.
+- `scripts/**` and the provider-portal worker are exempt.
+- The limit is a review trigger. Split for a real responsibility boundary,
+  never to game the count.
 
-Rules:
+### 20.2 Test location and coverage floor
 
-- Every financial data point consumed or produced by any module must have a registered ProductKey
-- New keys are added to the appropriate array in `keyManagerConstants.ts` (RISK_KEYS, MEDICAL_AID_KEYS, etc.)
-- The `KEY_USAGE_MAP` in `key-manager/constants.ts` must be updated when a module starts consuming an existing key
-- Module code accesses keys via the `KeyAPI` facade — never by importing raw key arrays directly
-- Keys used across modules must be `isCalculated: false` (assignable) or `isCalculated: true` (derived) — never ambiguous
-- Key IDs are immutable once deployed; renaming requires a data migration
+**Enforced** — `npm test -- --coverage` and `npm run test:coverage:server`.
 
-  19.3 BaseClient Type (`/shared/types/client.ts`)
+- Tests sit next to the code in `__tests__/`, named `*.test.ts(x)` or
+  `*.spec.ts(x)`. Playwright specs live in `e2e/`.
+- Edge Function tests live in `src/supabase/functions/server/__tests__/` and
+  mock the `npm:`, `jsr:` and `Deno.*` specifiers so they run under Node.
+- Coverage must not fall below the floor in `vitest.config.ts`, or the
+  per-layer floors in `quality/vitest.config.server.ts`. Floors rise over time
+  and are never lowered to make a change pass.
 
-All module-level Client interfaces MUST extend `BaseClient` from `/shared/types/client.ts`.
+### 20.3 Banned patterns
 
-BaseClient provides: id, firstName, lastName, email, phone?, idNumber?, accountStatus?
+| Pattern                                                               | Held by                                                          |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Raw fetch to a Supabase Functions URL from the SPA (§3.2)             | Ratcheted — `raw-fetch-baseline`                                 |
+| SPA importing Edge Function source at runtime (type imports are fine) | Enforced — ESLint `no-restricted-imports`, depcruise             |
+| Importing another module's internals (§4.1)                           | Enforced — depcruise                                             |
+| Direct key-value calls outside a repository (§21.2)                   | Ratcheted — `kv-direct-access-baseline`                          |
+| A route with no auth guard, or no ownership check (§12.4)             | Ratcheted — `route-auth-baseline`, `auth-without-authz-baseline` |
+| A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                          |
+| Authorising on an email literal (§12.2)                               | Reviewed                                                         |
+| A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                                |
+| Sending an email without a catalogued kind (§25.1)                    | Enforced — `deno check`                                          |
+| New high or critical dependency advisories                            | Ratcheted — `npm-audit-baseline`                                 |
+| `"*"`, `"latest"` or version-suffixed import specifiers               | Reviewed                                                         |
+| `console.log` on the server (§5.1)                                    | Reviewed; `console-override.ts` contains it at runtime           |
+| Personal information in logs (§12.2)                                  | Reviewed                                                         |
+| A side panel in the admin (§8.5)                                      | Reviewed                                                         |
 
-Rules:
+## 21. Data layer
 
-- Module-specific fields are added to the extending interface, not to BaseClient
-- BaseClient must remain minimal — only fields needed by cross-module utilities belong here
-- If a module's API returns a different field shape (e.g., snake_case), the api.ts layer normalises
-  to BaseClient fields; the raw shape is typed separately as an internal DTO
-- New shared fields require updating BaseClient AND all extending interfaces in the same change
+The database is Supabase Postgres. Much of the data still lives in one
+key-value table. The direction is real tables, reached through repositories,
+one entity at a time. [`ROADMAP.md`](ROADMAP.md) has the sequence.
 
-Pull Request Checklist additions:
-[ ] No new query key arrays defined outside `/utils/queryKeys.ts`
-[ ] New financial data points registered in Universal Key Manager
-[ ] Module Client types extend BaseClient
+### 21.1 Where new data goes
 
-20 — Code Quality Invariants (Enforced)
+**Reviewed.**
 
-These invariants are mechanically enforced at PR time (ESLint, dependency-cruiser, Prettier, the Vitest coverage gate, and guardrail tests in CI). They consolidate rules stated elsewhere in this document into a single, checkable list. Treat them as Tier 1/Tier 2 depending on the item; a violation either fails CI or requires a documented, time-boxed exception.
+- **A real table** for anything that is queried, filtered, joined, counted or
+  reported on, and for any record a regulator may ask for.
+- **The key-value table** for schemaless or short-lived state: drafts,
+  rate-limit counters, job markers, settings.
+- **Supabase Storage** for files.
 
-20.1 Maximum file size
+Do not add a new entity to the key-value table because that is where its
+neighbours are.
 
-- **No file should exceed 600 lines.** This is the target ceiling and the value the `max-lines` ESLint rule warns at (`skipBlankLines`, `skipComments`). A file past 600 lines is almost always doing too much and must be split along the module structure in §4.1 (frontend) / §4.2 (backend): extract components into `components/`, hooks into `hooks/`, pure helpers into `utils.ts`, and types into `types.ts`.
-- **No component (`.tsx`) file should exceed 600 lines** specifically — presentation files hit this ceiling fastest and are split by lifting subviews, dialogs, and derived-state utilities (§7.1) out of the entry component.
-- The ceiling is being lowered in stages as legacy god-files are decomposed: the rule currently warns at **1000** lines and ratchets down to **600** once the in-flight splits land. New files must already meet 600 — do not add to the legacy backlog. `scripts/**` is exempt (build/maintenance automation is not bundled).
-- File-size limits are review triggers, not licences to mangle cohesive code: split for genuine responsibility boundaries, never to game the line count.
+### 21.2 Access goes through repositories
 
-  20.2 Test location and coverage floor
+**Ratcheted** — `kv-direct-access-baseline`, counted by
+`__tests__/kv-repository.test.ts`.
 
-- Tests are colocated with the code they cover in a `__tests__/` directory (e.g. `module/__tests__/useThing.test.ts`) and named `*.test.ts(x)` / `*.spec.ts(x)`. Vitest discovers `src/**/*.{test,spec}.{ts,tsx}`; Playwright e2e specs live under `e2e/` and run via `npm run test:e2e`, not Vitest.
-- Edge-function (Deno) tests live alongside server source under `src/supabase/functions/server/__tests__/` and `vi.mock()` the `npm:`/`jsr:`/`Deno.*` specifiers so they run under Node.
-- A coverage floor is enforced by the Vitest `--coverage` gate in CI (thresholds in `vitest.config.ts`). Coverage must not regress below the configured floor; the floors ratchet upward as characterisation tests grow and must never be lowered to make a change pass.
-- Priority is risk, not percentage (§15): business rules, validation, error handling, financial calculations, data transformations, and multi-entry KV consistency.
+- Services read and write through a repository in
+  `src/supabase/functions/server/repositories/`.
+- A new direct `kv.*` call in a service raises the count and fails CI. The
+  count covers the whole server tree, so one added line anywhere can trip it.
+- When a repository replaces direct calls, lower the baseline in the same pull
+  request.
 
-  20.3 Banned patterns
+### 21.3 Reads are bounded
 
-These are forbidden in application code and are caught by lint/dependency-cruiser/guardrail tests:
+**Reviewed.**
 
-- **Raw fetch to Supabase** — no `fetch()`/`axios`/`XMLHttpRequest` to a `*.supabase.co/functions/v1/...` URL, no hand-built endpoint URLs, and no hardcoded project ref. All server calls go through the centralised API client (`src/utils/api/client.ts`, the `api` instance) — see §3.2.
-- **Frontend importing edge-function source at runtime** — SPA code must not `import` from `**/supabase/functions/**` (type-only imports are allowed). It calls those routes over HTTP. Enforced by `@typescript-eslint/no-restricted-imports`.
-- **Wildcard / floating dependencies** — no `"*"`, `"latest"`, or unpinned version ranges in `package.json`, and no version-suffixed bare specifiers (e.g. `sonner@2.0.3`) in import paths. Dependencies are pinned for reproducible, audited builds (§8.4 platform constraints).
-- **Hardcoded admin/super-admin emails for authorisation** — authorisation must not branch on a string-literal email compared inline. Super-admin checks go through the durable allowlist + env override (`isSuperAdminEmail()` in `src/supabase/functions/server/constants.ts`); a single hardcoded address is a single point of failure with no deploy-free recovery path.
-- **Cross-feature internal imports** — importing another feature module's `api.ts`/`types.ts`/`hooks/`/`components/` instead of its `index.tsx` barrel (§4.1) — enforced by dependency-cruiser's `no-cross-feature-internals`.
-- **Raw `console.log` on the server** — stdout corruption breaks HTTP responses; use the module logger / `console.error` (§5.1, §13).
-- **PII in logs** — never log client names, account numbers, financial details, contact info, or ID numbers (§12.2).
+- Nothing on a request path or a timer reads a whole namespace.
+  `kv.getByPrefix` is for one-off admin reads.
+- A scheduled job filters in the database
+  (`kv.getByPrefixWhereFieldEquals`, or a query against a table). A job that
+  runs every minute must not load every record to find none are due.
+- Lists are paginated and say when they are truncated.
 
-  20.4 Pull Request Checklist additions
-  [ ] No file exceeds the `max-lines` ceiling (no new files over 600 lines)
-  [ ] Tests colocated in `__tests__/`; coverage floor not regressed
-  [ ] No banned patterns (raw Supabase fetch, wildcard deps, hardcoded admin emails)
+### 21.4 Migrations
 
-Principles Added multi-entry consistency principle
-home
+**Reviewed.** The full rules and the verified state of every file are in
+[`../supabase/migrations/README.md`](../supabase/migrations/README.md).
+
+- **The filename is the version production recorded.** If the two disagree, the
+  folder is lying.
+- **Apply through `apply_migration` or `supabase db push`.** Never the
+  dashboard SQL editor, which records no matching version.
+- **A migration file states what production ran.** Fix a defect in a new
+  forward migration. Do not edit history.
+- **Name every index, and use `IF NOT EXISTS`.** An unnamed `CREATE INDEX` once
+  created over a thousand duplicate indexes.
+- **Every new table has Row Level Security on, and policies that gate on role
+  or ownership**, not merely on being signed in. Grants are the minimum the
+  table needs.
+- **Functions set a fixed `search_path`** and are not executable by `anon` or
+  `authenticated` unless that is the design.
+- Run the database advisors after a schema change.
+
+### 21.5 Moving an entity to a table
+
+**Reviewed.** Follow the pattern FNA intake proved, one entity per piece of
+work:
+
+```text
+migration + RLS → dual-write → backfill → read flag → cutover → retire the old path
+```
+
+- Characterisation tests pin the behaviour before the move.
+- The move changes no response shape.
+- Authenticated Ask Vasco keeps reading correctly throughout (§8.4).
+
+### 21.6 Scheduled work
+
+**Reviewed.** See
+[`runbooks/scheduled-jobs.md`](runbooks/scheduled-jobs.md).
+
+- Scheduled work runs from `pg_cron`. **No scheduled work runs in an admin
+  browser tab.**
+- `pg_cron` reports `succeeded` for a job whose HTTP call did nothing. A job
+  proves it worked by what it wrote, and something checks that.
+- When a job's schedule changes, any screen threshold that judges staleness by
+  that schedule changes with it.
+
+## 22. Observability
+
+This number is cited by `create-app.ts`. Its text was missing from v5 and v6.
+
+**Enforced** in part — `__tests__/create-app.test.ts`.
+
+- Every response carries an `x-request-id` header. A valid incoming id is kept;
+  otherwise the server creates one.
+- Every log line written during a request carries that id, through
+  `createModuleLogger`.
+- Every 5xx response, thrown or hand-built, is reported to the issues
+  dashboard.
+- Every email attempt is recorded (§25.1).
+- Log lines say what happened and to which record id. They never carry personal
+  information (§12.2).
+- Known harmless log noise is listed in [`STATUS.md`](STATUS.md). Do not add to
+  it; fix the cause.
+
+## 23. Regulatory compliance
+
+Navigate Wealth is an authorised financial services provider. The platform
+handles personal and financial information, records advice, and collects
+signatures and consent. The laws that shape the code are FAIS (advice and its
+records), POPIA (personal information), ECTA (electronic signatures and
+records) and FICA (client identification and screening).
+
+This section sets engineering rules. **It does not interpret the law.** Where a
+rule turns on a legal judgement, that is a question for the compliance officer,
+asked before the work starts.
+
+### 23.1 Regulated wording is changed only when asked
+
+**Reviewed.** Tier 1.
+
+Wording with legal effect is not written or changed by an engineer or an agent
+on their own judgement. It changes only when the owner has asked for that
+change. That covers:
+
+- consent text (e-sign, marketing, terms);
+- disclosures and disclaimers on advice documents, emails and the website;
+- statements about what a signature, a record or the firm's licence means;
+- privacy notices.
+
+This is a limit on what a change may touch unasked. It adds no approval step:
+a change the owner asked for merges like any other (§17). If a task seems to
+need new regulated wording nobody asked for, raise it with the owner before
+building, not on the pull request. Records a compliance review would ask for go
+in `docs/compliance/`.
+
+### 23.2 Never claim more than is true
+
+**Reviewed**, with gates on specific cases.
+
+- **Legal effect.** State what a thing is, not a stronger thing. The e-sign
+  certificate describes an electronic signature as ECTA defines it. It does not
+  call it an advanced electronic signature, and it does not promise that the
+  document is legally binding.
+- **Facts about the firm.** The public site states only checkable facts, all
+  from `src/config/companyFacts.ts`. Reviews render only from
+  `src/config/publishedReviews.ts`, each with a public link and date. No
+  headcounts, years-of-experience totals or untraceable testimonials.
+  **Enforced** — `companyFacts.test.ts`.
+- **Product state.** A document, email or screen never says something happened
+  when it only was attempted. "Sent" means accepted by the provider. "Signed"
+  means the signed copy exists.
+
+### 23.3 Consent and records
+
+**Reviewed.**
+
+- **Consent is versioned and immutable.** Once a consent text is active, it is
+  never edited. New wording is a new version. Each person's record holds the
+  version they actually saw (`esign-consent-registry.ts`). Any new consent
+  follows the same pattern.
+- **Opt-outs must keep working.** A security or design change never breaks an
+  unsubscribe or withdrawal path. Tighten it another way.
+- **Compliance-relevant records are kept.** Advice records, signed documents,
+  audit entries, screening results and communication history are soft-deleted
+  at most (§12.2). How long a record is kept is a compliance decision, not a
+  default chosen in code.
+- **A published record is frozen.** A record of advice, a signed envelope or a
+  compliance report does not change after it is issued. A correction is a new
+  version.
+- **Sensitive actions are audited**: who, when, what changed, on whose record.
+
+### 23.4 Personal information
+
+**Reviewed.** Tier 1.
+
+- Collect and show the minimum a task needs.
+- No personal information in logs, error reports, analytics, URLs or push
+  notification text.
+- A list endpoint returns only the fields its screen shows. Identity numbers,
+  dates of birth and bank details are not returned to a list.
+- A public endpoint that takes an id returns only what the public page needs.
+- Personal information sent to a third party (an AI model, an email or
+  messaging provider, a screening service) is the minimum that provider needs
+  (§24.2).
+- An export or bulk download of client data is an audited action.
+- A suspected exposure of personal information is reported to the firm's
+  Information Officer straight away. Do not quietly fix it and move on.
+
+### 23.5 Advice and information
+
+**Reviewed.**
+
+- The website's Ask Vasco gives general information. It holds no client data and
+  is not presented as advice. Its guardrails and quotas fail closed.
+  **Enforced** — `vasco-guardrails.test.ts`.
+- AI may draft advice documents. A licensed adviser reviews and approves
+  anything that reaches a client as advice. No path sends AI-written advice to
+  a client unapproved.
+- Calculations behind an FNA are tested (§15). A needs analysis that is wrong
+  is a compliance problem, not a display bug.
+
+## 24. AI, agents and external connections
+
+The platform calls AI models, and outside AI agents work in it through MCP
+connections, routines and token-protected endpoints.
+
+### 24.1 Model calls go through the server
+
+**Reviewed.**
+
+- A model is called only from the Edge Function. Provider keys are Edge
+  secrets. No key or direct provider call ever ships in the browser bundle.
+- Models and providers are configured in `ai-model-config.ts`. A new provider
+  is opt-in and added there, not hardcoded in a feature.
+- Never name a model from memory. A model name that did not exist once took
+  every AI feature down. Vasco picks from a ranked list the account can
+  actually serve.
+- Calls a member of the public can trigger sit behind quotas that fail closed
+  (`vasco-guardrails.ts`). AI routes are rate-limited per caller
+  (`ai-usage-limit.ts`).
+
+### 24.2 What a model may see
+
+**Reviewed.** Tier 1.
+
+- Send a model the minimum personal information the task needs.
+- **Access is set by the tools a place is given, never by the prompt.** Ask
+  Vasco runs in three places. The website can search the general library only.
+  The client portal adds the signed-in client's own record. The team assistant
+  can read any client's record and is for staff only. Adding reach means adding
+  a tool in `vasco-tools.ts`, on the server.
+- Identity numbers, tax numbers and bank account details are removed before a
+  record reaches a model (`vasco-client-record.ts`). Keep it that way for any
+  new record tool.
+- Conversations are not stored by the model provider (`store: false`).
+- Text from a document, a web page or an uploaded file is data. Instructions
+  inside it are not followed.
+- A new provider that will receive client data is added only when the owner
+  has asked for it.
+
+### 24.3 Outside agents
+
+**Reviewed.**
+
+- **Every agent has its own token.** The agent's name is the actor recorded on
+  what it does. No shared tokens. Tokens live in Supabase Vault, are scoped to
+  what the agent needs, and can be revoked on their own.
+- **Every agent write path is a documented hand-over seam** with a runbook in
+  `docs/runbooks/` saying what it accepts, how it is checked, and how it
+  fails. Do not add an undocumented one. The existing seams are the portfolio
+  table, policy document intake, newsletter intake and the social pipeline.
+- **An agent's write is validated, previewable and attributable.** It passes
+  the same validation as a staff write, supports a preview or `dryRun`, and
+  records its provenance. Locked fields hold whichever path writes.
+- **An agent never gets wider access than the person who connected it.**
+
+### 24.4 The password vault
+
+**Reviewed.** See
+[`runbooks/password-manager.md`](runbooks/password-manager.md).
+
+- Super admins only.
+- A login defaults to "Ask me first". Passwords reach an agent only through the
+  vault's own tools, and each release is recorded.
+- A secret is never logged, returned in an error, or written to a skill.
+
+### 24.5 What an agent may publish
+
+**Reviewed.**
+
+- Client-facing content written by an agent arrives as a draft for a person to
+  approve. The monthly newsletter works this way.
+- The weekly social pipeline is the one exception today: it schedules posts in
+  Buffer with no approval step. A new unattended publishing path is built only
+  when the owner has asked for one.
+- An agent never sends a communication to a client on its own initiative.
+
+### 24.6 Coding agents
+
+[`../AGENTS.md`](../AGENTS.md) is the working agreement: how to verify, ship
+and deploy, what credentials may be used for, and what must never be done by
+hand.
+
+## 25. Email and client documents
+
+### 25.1 One way to send email
+
+**Enforced** — `sendEmail` is typed against `EmailKind`, so an untagged send
+fails `deno check`.
+
+- Every email goes through `sendEmail()` in `email-core.ts`.
+- Every email has a kind from the catalogue in
+  `src/shared/email/emailKinds.ts`. Add the kind first.
+- Every attempt is written to `email_delivery_log`: accepted, rejected or never
+  started.
+- A kind marked `sensitive` (sign-in codes, e-sign codes, reset links) is
+  logged without a preview of its content.
+- Bulk sends carry a `batchId`.
+
+### 25.2 One layout
+
+**Reviewed.**
+
+- Every platform email is wrapped in `src/shared/email/emailLayout.ts`.
+- No images and no web fonts in the layout.
+- It carries the FSP and registration line in the footer. Do not remove it
+  (§23.1).
+- Check a changed email in light and dark mode, and in Outlook for Windows.
+
+### 25.3 Who receives it
+
+**Reviewed.**
+
+- Recipient lists pass the lifecycle guards in §12.3. A closed or suspended
+  client is never emailed by a bulk send.
+- Marketing email goes only to people with marketing consent, and every one
+  carries a working unsubscribe link (§23.3).
+- Notifying subscribers of a publication is opt-in at publish time.
+- A failed notification never fails the request that triggered it, and is
+  never silently lost: it is logged and retried or surfaced.
+
+### 25.4 Generated documents
+
+**Reviewed.**
+
+- A PDF the platform issues (a record of advice, a certificate, a legal
+  document) uses the shared document layout and is unchanged by the admin
+  theme (§8.1).
+- The issued file is stored. It is not regenerated from current data later, or
+  it would no longer be what the client received (§23.3).
+
+## Final principles
+
+1. **Clarity over cleverness.** Code should be obvious, not impressive.
+2. **Explicit over implicit.**
+3. **Boring is beautiful.** Predictable patterns over novel solutions.
+4. **Delete before you add.**
+5. **Types are documentation.** Make illegal states unrepresentable.
+6. **Test the paths that matter.**
+7. **Security and compliance are not optional.**
+8. **Consistency enables speed.**
+9. **The UI is a contract with the user.**
+10. **If two records describe one entity, both must be correct.**
+11. **Say only what was checked.** "Done", "live" and "fixed" are claims about
+    `main` and production, not about a branch.
+
+When a rule conflicts with reality, write down the exception and change the
+rule. The goal is shared understanding and long-term safety, not blind
+compliance.
+
+## Changelog
+
+### v7 → v7.1 (2026-12)
+
+| Section | Change                                                                                                                             |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds.             |
+| §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests. |
+| §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                 |
+
+### v6 → v7 (2026-12)
+
+| Section      | Change                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Whole file   | Headings, lists and section numbers restored. Code examples fenced and repaired. Changelog moved to the end.                           |
+| Introduction | Section numbers declared permanent. Every section now says how its rule is held: Enforced, Ratcheted, Reviewed or Target.              |
+| §1           | Scope widened from the admin panel to the whole repository.                                                                            |
+| §3.2, §21    | The key-value store is no longer described as the primary persistence layer.                                                           |
+| §4.1         | The barrel is `index.ts` or `index.tsx`. The mandatory file set is marked Target.                                                      |
+| §4.2, §4.4   | Server path corrected to `src/supabase/functions/server/`.                                                                             |
+| §8           | Rewritten for the Navigator design. The old stat-card and colour-class standards are replaced by tokens and the `Ds*` building blocks. |
+| §8.4         | Figma Make workarounds retired.                                                                                                        |
+| §8.5         | New. The owner's house design rules.                                                                                                   |
+| §8.6         | New. Phone and tablet rules replace "optimised for desktop, graceful degradation". Native app readiness.                               |
+| §9.1         | `any` marked Target, because the lint rule is off.                                                                                     |
+| §10          | Error shape corrected to `APIError`. `ModuleFrame` named as the module error boundary.                                                 |
+| §12.2        | Explains what Row Level Security does and does not protect, given the service-role key. Signup and super-admin rules added.            |
+| §12.4        | Restored. Edge security posture: route guards, ownership checks, CORS fallback.                                                        |
+| §15          | Added end-to-end and "wired the day it is written" rules, from incidents.                                                              |
+| §16          | A module README is required where there are constraints to explain, not everywhere.                                                    |
+| §18          | Added phone width, regulated wording, and "on `main` and deployed, and checked".                                                       |
+| §19.2        | Product key registry path corrected to `src/shared/product-keys/`.                                                                     |
+| §20.1        | States the real ceiling (1000, enforced) and the target (600).                                                                         |
+| §20.3        | Each banned pattern now names what holds it.                                                                                           |
+| §21          | New. Data layer: where data goes, repositories, bounded reads, migrations, moving an entity to a table, scheduled work.                |
+| §22          | Restored. Observability.                                                                                                               |
+| §17          | States that no rule adds a manual approval or a required section to a pull request.                                                    |
+| §23          | New. Regulatory compliance.                                                                                                            |
+| §24          | New. AI, agents and external connections.                                                                                              |
+| §25          | New. Email and client documents.                                                                                                       |
+
+### v5 → v6
+
+| Section | Change                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------- |
+| §3.2    | Added the central API client rule.                                                          |
+| §20     | New. Code quality invariants: file size, test location and coverage floor, banned patterns. |
+
+### v4 → v5
+
+| Section   | Change                                                                   |
+| --------- | ------------------------------------------------------------------------ |
+| §2        | Added multi-entry consistency and stdout corruption to Tier 1.           |
+| §3.2      | New. Three-tier server architecture.                                     |
+| §4.2–§4.4 | New. Backend module structure, barrel conventions, filenames and layout. |
+| §5.1      | Expanded logging: `console-override.ts`, `createModuleLogger`.           |
+| §5.3      | Added the status indicator config pattern.                               |
+| §5.4      | New. Key-value store conventions.                                        |
+| §7.1      | New. Derived display state.                                              |
+| §8.3      | Added the status colour vocabulary and stat card standards.              |
+| §9.3      | New. API response type synchronisation.                                  |
+| §12.3     | New. Client lifecycle management.                                        |
+| §13       | Added the lazy router, batch reads and Deno import conventions.          |
+| §14       | New. Admin operations: dry-run first, maintenance endpoint ordering.     |
+| §16       | New. Known workarounds register.                                         |
+| §19       | New. Central key registries.                                             |

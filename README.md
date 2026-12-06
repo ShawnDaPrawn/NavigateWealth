@@ -161,7 +161,7 @@ The main scripts in the current `package.json` are:
 |   |-- ISSUE_TEMPLATE/                 # Bug and operations-task forms
 |   |-- CODEOWNERS                      # Review routing for high-risk paths
 |   |-- dependabot.yml                  # Grouped weekly dependency updates
-|   `-- pull_request_template.md        # The finalization checklist, as tick-boxes
+|   `-- pull_request_template.md        # What a PR loads: the verify summary, ratchets, docs, risk
 |-- AGENTS.md                           # Working agreement for coding agents
 |-- SECURITY.md                         # Vulnerability reporting policy
 |-- vite.config.ts
@@ -213,7 +213,7 @@ Everything is indexed in [`docs/README.md`](docs/README.md). The entry points:
 | [`docs/architecture/`](docs/architecture/)                       | Per-subsystem write-ups: provider worker, golden flows, OpenClaw gateway, build and SEO pipeline.      |
 | [`docs/runbooks/`](docs/runbooks/)                               | Operating, verifying and repairing things in production — including deployment and troubleshooting.    |
 | [`docs/decisions/`](docs/decisions/)                             | Why past choices were made.                                                                            |
-| [`AGENTS.md`](AGENTS.md)                                         | Working agreement for coding agents: the finalization protocol and deployment rules.                   |
+| [`AGENTS.md`](AGENTS.md)                                         | Working agreement for coding agents: before starting, shipping, deployment and credentials.            |
 | [`SECURITY.md`](SECURITY.md)                                     | Reporting a vulnerability, and the two design choices that look like findings and are not.             |
 
 ## Contributing Guidelines
@@ -227,12 +227,14 @@ Everything is indexed in [`docs/README.md`](docs/README.md). The entry points:
 6. For public route, SEO, or Vercel route changes, run `npm run build` or at least `npm run seo:verify`.
 7. For provider automation changes, use the golden-flow docs and keep provider-specific behavior behind provider boundaries.
 8. Avoid regenerating SEO files, screenshots, reports, coverage, or build outputs unless they are part of the task.
-9. Do not use `npm run ui:inspect` as a default sign-off step; reserve it for explicit UI verification or practical browser-level checks.
+9. Open a changed screen once in a real browser before the pull request (`npm run ui:inspect`, or Playwright against `npm run dev`). Logic-only and docs-only changes do not need it.
 
-Opening a pull request loads [a checklist](.github/pull_request_template.md) of
-the gates above. Every one of them runs locally — [`AGENTS.md`](AGENTS.md)
-explains why pushing and waiting on CI instead is not the way this repository
-works, and flags the two gates that are easy to misread.
+`npm run verify` runs every gate above in one command and prints a summary to
+paste into the [pull request](.github/pull_request_template.md).
+[`AGENTS.md`](AGENTS.md) explains why pushing and waiting on CI instead is not
+the way this repository works, and
+[`docs/runbooks/shipping.md`](docs/runbooks/shipping.md) covers the gates that
+are easy to misread.
 
 ## Credits
 

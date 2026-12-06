@@ -7,7 +7,7 @@
 
 import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
-import type { Report, SavedReportDefinition } from './types';
+import type { BookInsightsReport, BookScope, Report, SavedReportDefinition } from './types';
 import { pickColumns } from './reportSources';
 
 /** Shape returned by every /reporting/* export endpoint on the server. */
@@ -104,4 +104,12 @@ export const reportDefinitionsApi = {
   remove: async (id: string): Promise<void> => {
     await api.delete(`/reporting/definitions/${id}`);
   },
+};
+
+/** Reporting › Book insights: totals and demographic breakdowns of the book. */
+export const bookInsightsApi = {
+  get: async (scope: BookScope): Promise<BookInsightsReport> =>
+    api.get<BookInsightsReport>(
+      scope === 'all' ? '/reporting/book-insights' : `/reporting/book-insights?scope=${scope}`,
+    ),
 };

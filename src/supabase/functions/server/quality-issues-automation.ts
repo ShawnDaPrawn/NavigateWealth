@@ -16,7 +16,16 @@ import {
 } from '../../../shared/quality/qualityIssues.ts';
 import { AUTOMATION_STATE_KEY } from './quality-issues-normalize.ts';
 import { buildQualityIssueTaskPlan } from '../../../shared/quality/qualityIssueTasks.ts';
-import type { KvTask } from './tasks-types.ts';
+import { createKvRepository } from './repositories/kv-repository.ts';
+import type { KvTask, RawKvTask } from './tasks-types.ts';
+
+/**
+ * Tasks, read and written through the repository. The automation reads the
+ * whole namespace once per run (the task board holds hundreds of rows, not
+ * thousands) and uses that one read for the next sort order and for settling
+ * to-dos whose issue has closed.
+ */
+const taskRepo = createKvRepository<RawKvTask>('task:');
 
 export function mergeWorkflowState(
   existing: QualityIssueWorkflowState | undefined,
@@ -97,20 +106,25 @@ export function taskChecklistKey(id: string): string {
   return `task_checklist:${id}`;
 }
 
-export async function getNextTaskSortOrder(status = 'new'): Promise<number> {
+async function loadAllTasks(): Promise<RawKvTask[]> {
   try {
-    const allRaw = (await kv.getByPrefix('task:')) as Array<Record<string, unknown>> | null;
-    if (!Array.isArray(allRaw)) return 0;
-
-    return (
-      allRaw
-        .filter((task) => task && task.status === status)
-        .reduce((max, task) => Math.max(max, Number(task.sort_order ?? task.sortOrder ?? 0)), -1) +
-      1
-    );
+    const rows = await taskRepo.listAll('issue manager automation: sort order and settling');
+    return Array.isArray(rows) ? rows.filter((task) => task && typeof task === 'object') : [];
   } catch {
-    return 0;
+    return [];
   }
+}
+
+export function nextTaskSortOrder(tasks: RawKvTask[], status = 'new'): number {
+  return (
+    tasks
+      .filter((task) => task.status === status)
+      .reduce((max, task) => Math.max(max, Number(task.sort_order ?? task.sortOrder ?? 0)), -1) + 1
+  );
+}
+
+export async function getNextTaskSortOrder(status = 'new'): Promise<number> {
+  return nextTaskSortOrder(await loadAllTasks(), status);
 }
 
 export function buildTaskChecklist(taskId: string, checklist: string[]) {
@@ -129,6 +143,81 @@ export function isIssueManagerTask(task: Record<string, unknown>): boolean {
     String(task.title || '').startsWith('[Issue Manager]') ||
     String(task.title || '').startsWith('[Security]')
   );
+}
+
+// ----------------------------------------------------------------------------
+// Settling: an issue to-do is open only while its issue is
+// ----------------------------------------------------------------------------
+//
+// The automation opened a to-do for every alert and nothing ever closed one.
+// Resolving the issue left its to-do on the board, so by 2026-12-06 there were
+// 112 open issue to-dos for 6 open issues. The rule now: a to-do the Issue
+// Manager made stays open only while an unresolved issue links to it. When the
+// issue is resolved, or leaves the feed, the to-do is archived; if the issue
+// comes back, the same to-do is reopened rather than a second one made.
+
+/** Marks a to-do the Issue Manager archived by itself, so only those are reopened. */
+const SETTLED_AT_FIELD = 'issue_settled_at';
+
+const OPEN_TASK_STATUSES = new Set(['new', 'in_progress']);
+/** Rows per write when a run settles many to-dos at once. */
+const SETTLE_BATCH_SIZE = 50;
+
+/**
+ * A to-do the Issue Manager itself created. Narrower than `isIssueManagerTask`
+ * on purpose: a title someone typed that happens to start with "[Security]" is
+ * that person's task, and must not be archived for lack of a linked issue.
+ */
+export function isIssueManagerOwnedTask(task: Record<string, unknown>): boolean {
+  const tags = Array.isArray(task.tags) ? task.tags.map(String) : [];
+  return tags.includes('issue-manager') || task.created_by === 'issue-manager-automation';
+}
+
+function settledTask(task: RawKvTask, now: Date): RawKvTask {
+  const timestamp = now.toISOString();
+  return { ...task, status: 'archived', updated_at: timestamp, [SETTLED_AT_FIELD]: timestamp };
+}
+
+/**
+ * The open Issue Manager to-dos that no unresolved issue links to any more,
+ * each already rewritten as archived.
+ */
+export function settleIssueTasks(
+  tasks: RawKvTask[],
+  issues: QualityIssue[],
+  workflowState: Record<string, QualityIssueWorkflowState>,
+  now: Date,
+): RawKvTask[] {
+  const stillNeeded = new Set<string>();
+  for (const issue of issues) {
+    if (issue.status === 'resolved') continue;
+    const taskId = issue.linkedTaskId || workflowState[issue.fingerprint]?.linkedTaskId;
+    if (taskId) stillNeeded.add(taskId);
+  }
+
+  return tasks
+    .filter(
+      (task) =>
+        typeof task.id === 'string' &&
+        OPEN_TASK_STATUSES.has(String(task.status)) &&
+        isIssueManagerOwnedTask(task) &&
+        !stillNeeded.has(task.id),
+    )
+    .map((task) => settledTask(task, now));
+}
+
+/**
+ * Archive one issue's to-do the moment the issue is resolved from the Issues
+ * screen. The automation run does the same for every other way an issue
+ * closes; this only saves the wait for the next run.
+ */
+export async function settleLinkedIssueTask(taskId: string, now = new Date()): Promise<boolean> {
+  const task = await taskRepo.get(taskId);
+  if (!task || !OPEN_TASK_STATUSES.has(String(task.status)) || !isIssueManagerOwnedTask(task)) {
+    return false;
+  }
+  await taskRepo.put(taskId, settledTask(task, now));
+  return true;
 }
 
 export function getAutomationTaskDueDate(issue: QualityIssue, now: Date): string {
@@ -195,8 +284,12 @@ export async function refreshLinkedIssueTask(
   }
 
   const plan = buildQualityIssueTaskPlan(issue, alert);
+  // The issue is open again and this is the to-do that was archived when it
+  // closed: put it back on the board. One a person archived stays archived.
+  const reopen = existing.status === 'archived' && !!existing[SETTLED_AT_FIELD];
   const updated = {
     ...existing,
+    ...(reopen ? { status: 'new', completed_at: null, [SETTLED_AT_FIELD]: null } : {}),
     title: plan.title,
     description: plan.description,
     priority: issue.priority,
@@ -236,7 +329,8 @@ export async function runIssueAutomation(
     return acc;
   }, {});
   const nextWorkflowState = { ...workflowState };
-  let nextSortOrder = await getNextTaskSortOrder();
+  const allTasks = await loadAllTasks();
+  let nextSortOrder = nextTaskSortOrder(allTasks);
   let tasksCreated = 0;
   let tasksLinked = 0;
   let changed = false;
@@ -297,6 +391,18 @@ export async function runIssueAutomation(
     );
   }
 
+  // Close the to-dos whose issue is resolved or gone. `allTasks` was read
+  // before this run created or reopened anything, and neither of those can be
+  // a to-do without an open issue, so the list is still right for this.
+  const settled = settleIssueTasks(allTasks, issues, nextWorkflowState, now);
+  for (let start = 0; start < settled.length; start += SETTLE_BATCH_SIZE) {
+    await taskRepo.putMany(
+      settled
+        .slice(start, start + SETTLE_BATCH_SIZE)
+        .map((task) => [String(task.id), task] as const),
+    );
+  }
+
   const automation: QualityIssueAutomationRun = {
     runAt: now.toISOString(),
     runBy: actorLabel,
@@ -304,6 +410,7 @@ export async function runIssueAutomation(
     criticalAlerts: alerts.filter((alert) => alert.severity === 'critical').length,
     tasksCreated,
     tasksLinked,
+    tasksArchived: settled.length,
     alerts,
   };
 

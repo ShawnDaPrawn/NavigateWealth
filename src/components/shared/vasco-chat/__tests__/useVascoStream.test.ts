@@ -6,6 +6,7 @@
  * - successful stream with chunks + done event
  * - HTTP error responses (generic + rate-limit)
  * - SSE error event
+ * - status events (what Vasco is looking up)
  * - abort mid-stream
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -94,6 +95,7 @@ describe('initial state', () => {
     vi.stubGlobal('fetch', vi.fn());
     const { result } = renderHook(() => useVascoStream({ endpoint: '/vasco/chat/stream' }));
     expect(result.current.streamingContent).toBe('');
+    expect(result.current.streamingStatus).toBe('');
     expect(result.current.isStreaming).toBe(false);
     vi.unstubAllGlobals();
   });
@@ -333,27 +335,125 @@ describe('sendStream — HTTP error responses', () => {
 });
 
 describe('sendStream — SSE error event', () => {
-  it('re-throws error events with message "Stream error"', async () => {
-    // Only errors where data.message is falsy (so the fallback 'Stream error'
-    // is used) get re-thrown — that is the exact condition checked in the source.
+  it("throws the server's own message when the stream reports an error", async () => {
+    const sseLines = [
+      'data: ' + JSON.stringify({ type: 'chunk', content: 'Your cover is' }),
+      'data: ' + JSON.stringify({ type: 'error', message: 'Model overload' }),
+      'data: ' + JSON.stringify({ type: 'done', sessionId: null, citations: [] }),
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeSseResponse(sseLines)));
+
+    const { result } = renderHook(() => useVascoStream({ endpoint: '/vasco/chat/stream' }));
+
+    let caughtError: unknown;
+    await act(async () => {
+      try {
+        await result.current.sendStream(CHAT_HISTORY, null);
+      } catch (e) {
+        caughtError = e;
+      }
+    });
+
+    // A half-written answer is not presented as a finished one.
+    expect(caughtError).toBeInstanceOf(VascoStreamError);
+    expect((caughtError as VascoStreamError).message).toBe('Model overload');
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.streamingContent).toBe('');
+    vi.unstubAllGlobals();
+  });
+
+  it('falls back to a plain apology when the error event carries no message', async () => {
     const sseLines = ['data: ' + JSON.stringify({ type: 'error', message: '' })];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeSseResponse(sseLines)));
 
     const { result } = renderHook(() => useVascoStream({ endpoint: '/vasco/chat/stream' }));
 
     await act(async () => {
-      await expect(result.current.sendStream(CHAT_HISTORY, null)).rejects.toThrow('Stream error');
+      await expect(result.current.sendStream(CHAT_HISTORY, null)).rejects.toThrow(
+        /temporary issue/i,
+      );
     });
 
     expect(result.current.isStreaming).toBe(false);
     vi.unstubAllGlobals();
   });
+});
 
-  it('swallows error events with a custom message (treated as malformed SSE)', async () => {
-    // The source only re-throws when parseErr.message === 'Stream error'.
-    // A custom message like 'Model overload' is silently dropped.
+describe('sendStream — status events', () => {
+  /** A stream the test feeds one line at a time, so mid-stream state is observable. */
+  function makeControlledResponse() {
+    const encoder = new TextEncoder();
+    const queue: Array<(r: { done: boolean; value?: Uint8Array }) => void> = [];
+    const pending: Array<{ done: boolean; value?: Uint8Array }> = [];
+    const push = (r: { done: boolean; value?: Uint8Array }) => {
+      const waiter = queue.shift();
+      if (waiter) waiter(r);
+      else pending.push(r);
+    };
+    const response = {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body: {
+        getReader: () => ({
+          read: () =>
+            new Promise<{ done: boolean; value?: Uint8Array }>((resolve) => {
+              const ready = pending.shift();
+              if (ready) resolve(ready);
+              else queue.push(resolve);
+            }),
+        }),
+      },
+    } as unknown as Response;
+    return {
+      response,
+      emit: (event: Record<string, unknown>) =>
+        push({ done: false, value: encoder.encode(`data: ${JSON.stringify(event)}\n`) }),
+      close: () => push({ done: true }),
+    };
+  }
+
+  it('exposes what Vasco is looking up, and clears it when the answer starts', async () => {
+    const stream = makeControlledResponse();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream.response));
+
+    const { result } = renderHook(() => useVascoStream({ endpoint: '/ai-advisor/chat/stream' }));
+
+    let finished!: Promise<unknown>;
+    await act(async () => {
+      finished = result.current.sendStream(CHAT_HISTORY, null);
+      await Promise.resolve();
+    });
+    expect(result.current.streamingStatus).toBe('');
+
+    await act(async () => {
+      stream.emit({ type: 'status', label: 'Reading your record' });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(result.current.isStreaming).toBe(true);
+    expect(result.current.streamingStatus).toBe('Reading your record');
+
+    await act(async () => {
+      stream.emit({ type: 'chunk', content: 'You have ' });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(result.current.streamingStatus).toBe('');
+    expect(result.current.streamingContent).toBe('You have ');
+
+    await act(async () => {
+      stream.emit({ type: 'done', sessionId: 's-1', citations: [] });
+      stream.close();
+      await finished;
+    });
+    expect(result.current.streamingStatus).toBe('');
+    expect(result.current.isStreaming).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('ignores a status event with no label', async () => {
     const sseLines = [
-      'data: ' + JSON.stringify({ type: 'error', message: 'Model overload' }),
+      'data: ' + JSON.stringify({ type: 'status' }),
+      'data: ' + JSON.stringify({ type: 'chunk', content: 'Fine' }),
       'data: ' + JSON.stringify({ type: 'done', sessionId: null, citations: [] }),
     ];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeSseResponse(sseLines)));
@@ -364,9 +464,7 @@ describe('sendStream — SSE error event', () => {
     await act(async () => {
       streamResult = await result.current.sendStream(CHAT_HISTORY, null);
     });
-
-    // Stream completed without throwing — fallback content is returned
-    expect(streamResult!).toBeDefined();
+    expect(streamResult!.content).toBe('Fine');
     vi.unstubAllGlobals();
   });
 });

@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { useClientProfile } from '../useClientProfile';
 import type { Client } from '../../types';
+import { defaultProfileExtensionFields } from '../../../../../../shared/client-profile';
+import { emptyComplianceReview } from '../../../../../../shared/compliance';
 
 const mockFetchQuery = vi.fn();
 const mockSetQueryData = vi.fn();
@@ -393,6 +396,48 @@ describe('useClientProfile', () => {
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['clients'] });
   });
 
+  // The Compliance tab saves the compliance record on its own. This editor
+  // sends the whole profile, so it must write back what is stored at save
+  // time, not the copy it loaded when it opened.
+  it('handleSave writes back the compliance record as stored now, not as loaded', async () => {
+    mockFetchQuery.mockResolvedValue({
+      firstName: 'Aaron',
+      complianceReview: { schemaVersion: 1, riskRating: 'low' },
+    });
+    mockFetchClientProfile.mockResolvedValue({
+      success: true,
+      data: {
+        firstName: 'Aaron',
+        complianceReview: { schemaVersion: 1, riskRating: 'high' },
+        complianceDeclarations: { schemaVersion: 1, isPep: 'yes' },
+      },
+    });
+    mockUpdateClientProfile.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.profileData.firstName).toBe('Aaron'));
+    expect(result.current.state.profileData.complianceReview.riskRating).toBe('low');
+
+    await act(async () => {
+      await result.current.actions.handleSave();
+    });
+
+    const payload = mockUpdateClientProfile.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload.complianceReview).toEqual({ schemaVersion: 1, riskRating: 'high' });
+    expect(payload.complianceDeclarations).toEqual({ schemaVersion: 1, isPep: 'yes' });
+  });
+
+  it('handleSave leaves the compliance record out when none is stored', async () => {
+    mockFetchClientProfile.mockResolvedValue({ success: false, data: null });
+    mockUpdateClientProfile.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await act(async () => {
+      await result.current.actions.handleSave();
+    });
+    const payload = mockUpdateClientProfile.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('complianceReview');
+    expect(payload).not.toHaveProperty('complianceDeclarations');
+  });
+
   it('handleSave does not write a legacy nested personalInformation back', async () => {
     mockFetchQuery.mockResolvedValue({
       firstName: 'Aaron',
@@ -530,6 +575,8 @@ describe('useClientProfile', () => {
           },
           assets: [],
           liabilities: [],
+          ...defaultProfileExtensionFields(),
+          complianceReview: emptyComplianceReview(),
         },
       },
     };
@@ -537,5 +584,35 @@ describe('useClientProfile', () => {
     expect(result.current.state.profileData.firstName).toBe('Clara');
     expect(result.current.state.profileData.maritalStatus).toBe('married');
     expect(result.current.state.profileData.idNumber).toBe('9005100001082');
+  });
+
+  it('handleSave refuses an employer whose duties do not add up to 100%, even after Cancel', async () => {
+    const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => {
+      result.current.actions.addEmployer();
+    });
+    const id = result.current.state.profileData.employers[0].id;
+    act(() => {
+      result.current.actions.updateEmployer(id, {
+        employerName: 'Acme',
+        jobTitle: 'Engineer',
+        industry: 'Mining',
+        occupationalDuties: { admin: 70, travel: 0, supervision: 0, manual: 0 },
+      });
+    });
+    act(() => {
+      result.current.actions.cancelEditEmployer(id);
+    });
+    expect(result.current.state.profileData.employers).toHaveLength(1);
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.actions.handleSave();
+    });
+    expect(saved).toBe(false);
+    expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      'Acme: Occupational duties must add up to 100% (currently 70%)',
+    );
   });
 });

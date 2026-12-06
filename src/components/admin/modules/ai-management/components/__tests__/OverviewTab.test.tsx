@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import type { AIAgentConfig, AnalyticsSummary, KnowledgeIndexStatus } from '../../types';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { AnalyticsSummary, KnowledgeIndexStatus, VascoSurfacesOverview } from '../../types';
 
 const hooks = vi.hoisted(() => ({
   enabled: false,
@@ -8,7 +8,9 @@ const hooks = vi.hoisted(() => ({
   analytics: null as AnalyticsSummary | null,
   index: null as KnowledgeIndexStatus | null,
   newLeads: [] as unknown[],
-  agents: [] as AIAgentConfig[],
+  surfaces: null as VascoSurfacesOverview | null,
+  surfacesFailed: false,
+  refetchSurfaces: vi.fn(),
   configFailed: false,
   analyticsFailed: false,
 }));
@@ -30,7 +32,12 @@ vi.mock('../../hooks', () => ({
   }),
   useRagIndexStatus: () => ({ data: hooks.index }),
   useHandoffs: () => ({ data: hooks.newLeads }),
-  useAgents: () => ({ data: hooks.agents, isLoading: false }),
+  useVascoSurfaces: () => ({
+    data: hooks.surfacesFailed ? undefined : hooks.surfaces,
+    isLoading: false,
+    isError: hooks.surfacesFailed,
+    refetch: hooks.refetchSurfaces,
+  }),
 }));
 
 // recharts measures its container; jsdom has no layout. Stub the chart.
@@ -109,29 +116,48 @@ function index(overrides: Partial<KnowledgeIndexStatus> = {}): KnowledgeIndexSta
   };
 }
 
-const agent: AIAgentConfig = {
-  id: 'vasco-public',
-  name: 'Vasco (Public)',
-  description: 'Public-facing navigator',
-  icon: 'Compass',
-  status: 'active',
-  model: 'gpt-5.4',
-  temperature: 0.7,
-  maxTokens: 600,
-  maxContextMessages: 12,
-  presencePenalty: 0,
-  frequencyPenalty: 0,
-  contexts: ['public'],
-  features: {
-    ragEnabled: true,
-    feedbackEnabled: true,
-    handoffEnabled: true,
-    streamingEnabled: true,
-    citationsEnabled: true,
-  },
-  createdAt: 'x',
-  updatedAt: 'x',
-};
+function surfaces(overrides: Partial<VascoSurfacesOverview> = {}): VascoSurfacesOverview {
+  return {
+    configured: true,
+    libraries: { general: 12, advanced: 4, team: 2 },
+    surfaces: [
+      {
+        id: 'public',
+        agentId: 'vasco-public',
+        name: 'Website',
+        audience: 'Anyone visiting navigatewealth.co.za',
+        promise: 'General financial information and a route to an adviser. No personal data.',
+        reads: ['The Navigate Wealth library'],
+        libraries: ['general'],
+        modelSetting: 'OPENAI_VASCO_PUBLIC_MODEL',
+        model: 'gpt-fast',
+      },
+      {
+        id: 'portal',
+        agentId: 'vasco-authenticated',
+        name: 'Client portal',
+        audience: 'One signed-in client',
+        promise: 'Their whole financial life, one question away, with their adviser behind it.',
+        reads: ["The client's own record", 'The Navigate Wealth library'],
+        libraries: ['general', 'advanced'],
+        modelSetting: 'OPENAI_VASCO_PORTAL_MODEL',
+        model: 'gpt-best',
+      },
+      {
+        id: 'team',
+        agentId: 'advice-engine',
+        name: 'Team',
+        audience: 'Navigate Wealth staff in the admin panel',
+        promise: 'The practice co-pilot: the book, the day and every client, one question away.',
+        reads: ['Book figures', 'The to-do list', 'Any client record'],
+        libraries: ['general', 'advanced', 'team'],
+        modelSetting: 'OPENAI_VASCO_TEAM_MODEL',
+        model: null,
+      },
+    ],
+    ...overrides,
+  };
+}
 
 beforeEach(() => {
   hooks.configFailed = false;
@@ -141,7 +167,9 @@ beforeEach(() => {
   hooks.analytics = analytics();
   hooks.index = index();
   hooks.newLeads = [];
-  hooks.agents = [agent];
+  hooks.surfaces = surfaces();
+  hooks.surfacesFailed = false;
+  hooks.refetchSurfaces.mockReset();
 });
 
 describe('OverviewTab', () => {
@@ -180,13 +208,16 @@ describe('OverviewTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Leads waiting for a call/ }));
     fireEvent.click(screen.getByRole('button', { name: /Knowledge Vasco can use/ }));
     fireEvent.click(screen.getByRole('button', { name: /Answers rated helpful/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Edit prompts/ }));
+    const website = screen.getByRole('article', { name: 'Website' });
+    fireEvent.click(within(website).getByRole('button', { name: /House instructions/ }));
+    fireEvent.click(within(website).getByRole('button', { name: /Libraries/ }));
 
     expect(onNavigate.mock.calls.map((c) => c[0])).toEqual([
       'leads',
       'knowledge',
       'feedback',
       'prompts',
+      'knowledge',
     ]);
     expect(screen.getByRole('button', { name: /Leads waiting for a call/ }).textContent).toContain(
       '2',
@@ -199,11 +230,56 @@ describe('OverviewTab', () => {
     expect(screen.getByText('3 sources waiting to be indexed')).toBeDefined();
   });
 
-  it('lists assistants with where they run in plain language', () => {
+  it('shows the three places Vasco works, each with what it promises and can look up', () => {
     render(<OverviewTab onNavigate={vi.fn()} />);
-    expect(screen.getByText('Vasco (Public)')).toBeDefined();
-    expect(screen.getByText('Public website')).toBeDefined();
-    expect(screen.getByText('Yes')).toBeDefined();
+    expect(
+      screen.getAllByRole('article').map((card) => card.getAttribute('aria-labelledby')),
+    ).toEqual(['surface-public', 'surface-portal', 'surface-team']);
+
+    const portal = screen.getByRole('article', { name: 'Client portal' });
+    expect(
+      within(portal).getByText(
+        'Their whole financial life, one question away, with their adviser behind it.',
+      ),
+    ).toBeDefined();
+    expect(within(portal).getByText("The client's own record")).toBeDefined();
+    expect(within(portal).getByText('gpt-best')).toBeDefined();
+    expect(within(portal).getByText('OPENAI_VASCO_PORTAL_MODEL')).toBeDefined();
+  });
+
+  it('shows which of your libraries reach each place, with how much is live in each', () => {
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    const website = screen.getByRole('article', { name: 'Website' });
+    expect(within(website).getByText('General').textContent).toBe('General12');
+    expect(within(website).queryByText('Advanced')).toBeNull();
+    expect(within(website).queryByText('Team only')).toBeNull();
+
+    const team = screen.getByRole('article', { name: 'Team' });
+    expect(within(team).getByText('Advanced').textContent).toBe('Advanced4');
+    expect(within(team).getByText('Team only').textContent).toBe('Team only2');
+  });
+
+  it('says so when a place has no model it can answer with', () => {
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    const team = screen.getByRole('article', { name: 'Team' });
+    expect(within(team).getByText('Could not be worked out')).toBeDefined();
+  });
+
+  it('warns, with the fix, when no OpenAI key is set', () => {
+    hooks.surfaces = surfaces({ configured: false });
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    const warning = screen.getByRole('alert');
+    expect(warning.textContent).toContain('No OpenAI key is set');
+    expect(warning.textContent).toContain('OPENAI_API_KEY');
+  });
+
+  it('offers a retry instead of empty cards when the places could not be loaded', () => {
+    hooks.surfacesFailed = true;
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    expect(screen.queryByRole('article')).toBeNull();
+    const section = screen.getByRole('region', { name: 'Where Vasco works' });
+    fireEvent.click(within(section).getByRole('button', { name: 'Try again' }));
+    expect(hooks.refetchSurfaces).toHaveBeenCalled();
   });
 
   it('lists the most asked-about topics', () => {

@@ -5,6 +5,8 @@
  * prevent the lazy-loaded chunk from pulling in unnecessary code.
  */
 
+import { lazy } from 'react';
+
 // Main Component
 export { ResourcesModule } from './ResourcesModule';
 
@@ -29,3 +31,10 @@ export { InteractiveFormRenderer } from './builder/InteractiveFormRenderer';
 export { ResourcesSkeleton } from './components/ResourcesSkeleton';
 export { CATEGORY_ICONS } from './key-manager/constants';
 export { UniversalKeyManager } from './UniversalKeyManager';
+
+// Mounted by the Compliance module's Legal and Form builder tabs. Both are
+// heavy, so the barrel hands out lazy components: importing this file for
+// something light (a type, PdfTemplateViewer) never pulls the builder or the
+// legal editor into that chunk. Render them inside a <Suspense>.
+export const FormsWorkspace = lazy(() => import('./components/FormsWorkspace'));
+export const LegalDocumentsManager = lazy(() => import('./legal-documents/LegalDocumentsManager'));

@@ -42,6 +42,11 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/esign', () => import('./esign-routes.ts'));
   lazy(app, '/resources', () => import('./resources-routes.ts'));
   lazy(app, '/reporting', () => import('./reporting-routes.ts'));
+  // More specific first: /compliance/records must not fall through to /compliance.
+  lazy(app, '/compliance/jobs', () => import('./compliance-jobs-routes.ts'));
+  lazy(app, '/compliance/records', () => import('./compliance-records-routes.ts'));
+  lazy(app, '/compliance/entities', () => import('./compliance-entities-routes.ts'));
+  lazy(app, '/compliance', () => import('./compliance-routes.ts'));
   lazy(app, '/publications', () => import('./publications-routes.ts'));
   lazy(app, '/publications-ai', () => import('./publications-ai-routes.ts'));
   lazy(app, '/auto-content', () => import('./auto-content-routes.ts'));
@@ -72,7 +77,6 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/tasks', () => import('./tasks-routes.ts'));
   lazy(app, '/task-checklists', () => import('./tasks-checklist-routes.ts'));
   lazy(app, '/task-comments', () => import('./task-comments-routes.ts'));
-  lazy(app, '/goals', () => import('./goal-routes.ts'));
   lazy(app, '/contact-form', () => import('./contact-form-routes.ts'));
   lazy(app, '/quote-request', () => import('./quote-request-routes.ts'));
   lazy(app, '/client-portal', () => import('./client-portal-routes.ts'));
@@ -94,6 +98,8 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/linkedin', () => import('./linkedin-routes.ts'));
   lazy(app, '/net-worth-snapshots', () => import('./net-worth-snapshot-routes.ts'));
   lazy(app, '/vasco', () => import('./vasco-routes.ts'));
+  // More specific first: the scheduled job must not fall into the admin-only router.
+  lazy(app, '/ai-management/jobs', () => import('./ai-management-jobs-routes.ts'));
   lazy(app, '/ai-management', () => import('./ai-management-routes.ts'));
   lazy(app, '/openclaw', () => import('./openclaw-routes.ts'));
   lazy(app, '/prefill', () => import('./form-prefill-routes.ts'));

@@ -126,6 +126,32 @@ export async function ensureSeeded(
   }
 }
 
+/**
+ * Replace a seed nobody has edited with a newer one.
+ *
+ * A seed is written once and then belongs to the admin, so a better default
+ * shipped later never reaches a deployment that already has the old one. This
+ * swaps it only when the stored prompt is still, word for word, the seed it
+ * was created from: a prompt an admin has changed or published is left alone.
+ * Returns true when it replaced something.
+ */
+export async function replaceUntouchedSeed(
+  agentId: string,
+  context: PromptContext,
+  previousSeed: string,
+  nextSeed: string,
+): Promise<boolean> {
+  const active = await getActivePrompt(agentId, context);
+  if (typeof active !== 'string' || active.trim() !== previousSeed.trim()) return false;
+  const draft = await getDraftPrompt(agentId, context);
+  await kv.set(activeKey(agentId, context), nextSeed);
+  // A draft that differs from the old seed is work in progress: keep it.
+  if (typeof draft !== 'string' || draft.trim() === previousSeed.trim()) {
+    await kv.set(draftKey(agentId, context), nextSeed);
+  }
+  return true;
+}
+
 export async function publishDraft(
   agentId: string,
   context: PromptContext,

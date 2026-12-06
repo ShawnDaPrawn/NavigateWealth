@@ -67,6 +67,15 @@ export function EmailSignatureGenerator() {
 
   // Logo upload
   const logoFileRef = useRef<HTMLInputElement>(null);
+  // The "Copied" tick clears itself after two seconds. The timer is cancelled
+  // on unmount so it never updates a component that is gone.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
 
   // Load saved formats from localStorage on mount
   useEffect(() => {

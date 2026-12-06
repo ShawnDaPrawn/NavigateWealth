@@ -2,9 +2,11 @@
  * OverviewTab — the first thing an admin sees.
  *
  * Answers four questions in order: Is Vasco on? How much is it being used?
- * Is anything waiting for me (leads, knowledge that is not indexed)? Which
- * assistants exist? Everything actionable links to the tab where the action
- * lives.
+ * Is anything waiting for me (leads, knowledge that is not indexed)? And where
+ * does Vasco work, and what can it read there? Vasco is one assistant in three
+ * places (website, client portal, team); each place gets a card saying who it
+ * is for, what it can look up, which of your libraries feed it and the model
+ * answering. Everything actionable links to the tab where the action lives.
  *
  * Guidelines: §7, §8.3
  */
@@ -23,28 +25,31 @@ import {
 import {
   Power,
   PowerOff,
-  Bot,
   ArrowRight,
   AlertTriangle,
+  BookOpen,
+  Briefcase,
   CheckCircle2,
+  Globe,
   Loader2,
   MessageSquare,
+  Search,
+  UserRound,
 } from 'lucide-react';
 import { Switch } from '../../../../ui/switch';
 import { StatCard } from '../../../layout/page';
-import { Badge } from '../../../../ui/badge';
 import { cn } from '../../../../ui/utils';
 import {
-  useAgents,
+  useVascoSurfaces,
   useVascoConfig,
   useToggleVasco,
   useAnalyticsSummary,
   useRagIndexStatus,
   useHandoffs,
 } from '../hooks';
-import { AGENT_CONTEXT_LABELS, AGENT_STATUS_CONFIG } from '../constants';
+import { VASCO_LIBRARIES } from '../../../../../shared/vasco-libraries';
 import { formatDate, plural } from '../format';
-import type { AIManagementTab } from '../types';
+import type { AIManagementTab, VascoSurfaceId, VascoSurfaceInfo } from '../types';
 
 interface OverviewTabProps {
   onNavigate: (tab: AIManagementTab) => void;
@@ -101,6 +106,120 @@ function StatTile({
   return card;
 }
 
+// ── Surface card ───────────────────────────────────────────────────────────
+// One of the three places Vasco works.
+const SURFACE_ICON: Record<VascoSurfaceId, React.ElementType> = {
+  public: Globe,
+  portal: UserRound,
+  team: Briefcase,
+};
+
+const LIBRARY_NAME = Object.fromEntries(
+  VASCO_LIBRARIES.map((library) => [library.id, library.name]),
+) as Record<string, string>;
+
+function SurfaceCard({
+  surface,
+  libraryCounts,
+  onNavigate,
+}: {
+  surface: VascoSurfaceInfo;
+  libraryCounts: Record<string, number>;
+  onNavigate: (tab: AIManagementTab) => void;
+}) {
+  const Icon = SURFACE_ICON[surface.id] ?? Globe;
+  const headingId = `surface-${surface.id}`;
+  return (
+    <article
+      aria-labelledby={headingId}
+      className="flex flex-col rounded-xl border border-gray-100 bg-white p-5 shadow-sm"
+    >
+      <div className="flex items-start gap-3">
+        <div className="shrink-0 rounded-lg bg-purple-50 p-2.5">
+          <Icon className="h-5 w-5 text-purple-700" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h4 id={headingId} className="text-sm font-semibold text-gray-900">
+            {surface.name}
+          </h4>
+          <p className="text-xs text-gray-500">{surface.audience}</p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-sm leading-relaxed text-gray-800">{surface.promise}</p>
+
+      <dl className="mt-4 flex-1 space-y-3 text-xs">
+        <div>
+          <dt className="mb-1 flex items-center gap-1.5 font-medium text-gray-500">
+            <Search className="h-3 w-3" aria-hidden="true" /> Can look up
+          </dt>
+          <dd>
+            <ul className="space-y-0.5 text-gray-700">
+              {surface.reads.map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span aria-hidden="true" className="text-purple-400">
+                    •
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+        <div>
+          <dt className="mb-1 flex items-center gap-1.5 font-medium text-gray-500">
+            <BookOpen className="h-3 w-3" aria-hidden="true" /> Reads from your libraries
+          </dt>
+          <dd className="flex flex-wrap gap-1.5">
+            {surface.libraries.map((library) => (
+              <span
+                key={library}
+                className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-gray-700"
+              >
+                {LIBRARY_NAME[library] ?? library}
+                <span className="ml-1 tabular-nums text-gray-400">
+                  {libraryCounts[library] ?? 0}
+                </span>
+              </span>
+            ))}
+          </dd>
+        </div>
+        <div>
+          <dt className="mb-1 font-medium text-gray-500">Answering model</dt>
+          <dd className="text-gray-700">
+            {surface.model ? (
+              <span className="font-mono">{surface.model}</span>
+            ) : (
+              <span className="text-amber-700">Could not be worked out</span>
+            )}
+            <span className="mt-0.5 block text-gray-400">
+              The best your OpenAI key can serve. Pin one with the{' '}
+              <span className="font-mono">{surface.modelSetting}</span> secret.
+            </span>
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-gray-100 pt-3">
+        <button
+          type="button"
+          onClick={() => onNavigate('prompts')}
+          className="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:underline"
+        >
+          House instructions <ArrowRight className="h-3 w-3" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onNavigate('knowledge')}
+          className="inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:underline"
+        >
+          Libraries <ArrowRight className="h-3 w-3" aria-hidden="true" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
 // ── Main ───────────────────────────────────────────────────────────────────
 export function OverviewTab({ onNavigate }: OverviewTabProps) {
   const {
@@ -119,7 +238,12 @@ export function OverviewTab({ onNavigate }: OverviewTabProps) {
   const { data: newLeads, isError: leadsFailed } = useHandoffs('new');
   // getStatus returns null when the request fails.
   const indexFailed = indexFetched && !index;
-  const { data: agents, isLoading: agentsLoading } = useAgents();
+  const {
+    data: surfaces,
+    isLoading: surfacesLoading,
+    isError: surfacesFailed,
+    refetch: refetchSurfaces,
+  } = useVascoSurfaces();
 
   const enabled = vascoConfig?.enabled ?? false;
 
@@ -373,92 +497,58 @@ export function OverviewTab({ onNavigate }: OverviewTabProps) {
         </section>
       </div>
 
-      {/* ── Assistants ───────────────────────────────────────────────── */}
-      <section className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-start sm:justify-between p-5 border-b border-gray-100 sm:gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-gray-500" />
-              <h3 className="text-sm font-semibold text-gray-900">Assistants</h3>
-              {agents && (
-                <Badge variant="secondary" className="text-xs">
-                  {agents.length}
-                </Badge>
-              )}
-            </div>
-            <p className="text-xs text-gray-500 mt-1">
-              Every AI assistant on the platform. Settings shown here are read-only; the
-              instructions for the two Vasco assistants are edited on the Prompts tab.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('prompts')}
-            className="text-xs font-medium text-purple-700 inline-flex items-center gap-1 shrink-0 hover:underline"
-          >
-            Edit prompts <ArrowRight className="h-3 w-3" />
-          </button>
+      {/* ── Where Vasco works ────────────────────────────────────────── */}
+      <section aria-labelledby="surfaces-heading" className="space-y-3">
+        <div>
+          <h3 id="surfaces-heading" className="text-sm font-semibold text-gray-900">
+            Where Vasco works
+          </h3>
+          <p className="mt-0.5 text-xs text-gray-500">
+            One assistant in three places. Each reads only what its audience may see: your libraries
+            for general and technical material, and the platform itself for client and practice
+            figures.
+          </p>
         </div>
-        {agentsLoading ? (
-          <div className="flex items-center justify-center py-10">
+
+        {surfaces && !surfaces.configured && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              No OpenAI key is set, so Vasco cannot answer anywhere. Add{' '}
+              <span className="font-mono">OPENAI_API_KEY</span> under Supabase → Edge Functions →
+              Secrets.
+            </span>
+          </div>
+        )}
+
+        {surfacesLoading ? (
+          <div className="flex items-center justify-center rounded-xl border border-gray-100 bg-white py-10 shadow-sm">
             <Loader2 className="h-5 w-5 animate-spin text-purple-600" />
           </div>
+        ) : surfacesFailed || !surfaces ? (
+          <div className="rounded-xl border border-gray-100 bg-white p-6 text-center text-sm text-gray-500 shadow-sm">
+            Couldn&apos;t load where Vasco works.{' '}
+            <button
+              type="button"
+              onClick={() => void refetchSurfaces()}
+              className="font-medium text-nw-violet underline-offset-2 hover:underline"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
-                <tr>
-                  <th scope="col" className="text-left font-medium px-5 py-2.5">
-                    Assistant
-                  </th>
-                  <th scope="col" className="text-left font-medium px-5 py-2.5">
-                    Where it runs
-                  </th>
-                  <th scope="col" className="text-left font-medium px-5 py-2.5">
-                    Uses knowledge
-                  </th>
-                  <th scope="col" className="text-left font-medium px-5 py-2.5">
-                    Model
-                  </th>
-                  <th scope="col" className="text-left font-medium px-5 py-2.5">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {(agents ?? []).map((agent) => {
-                  const statusCfg = AGENT_STATUS_CONFIG[agent.status];
-                  return (
-                    <tr key={agent.id} className="hover:bg-gray-50/60">
-                      <td className="px-5 py-3">
-                        <div className="font-medium text-gray-900">{agent.name}</div>
-                        <div className="text-xs text-gray-500 line-clamp-1 max-w-md">
-                          {agent.description}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3 text-gray-700">
-                        {agent.contexts.map((ctx) => AGENT_CONTEXT_LABELS[ctx] ?? ctx).join(', ')}
-                      </td>
-                      <td className="px-5 py-3">
-                        {agent.features.ragEnabled ? (
-                          <span className="inline-flex items-center gap-1 text-green-700 text-xs font-medium">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Yes
-                          </span>
-                        ) : (
-                          <span className="text-xs text-gray-400">No</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-gray-700 font-mono text-xs">{agent.model}</td>
-                      <td className="px-5 py-3">
-                        <Badge className={cn('text-xs', statusCfg.badgeClass)}>
-                          {statusCfg.label}
-                        </Badge>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {surfaces.surfaces.map((surface) => (
+              <SurfaceCard
+                key={surface.id}
+                surface={surface}
+                libraryCounts={surfaces.libraries}
+                onNavigate={onNavigate}
+              />
+            ))}
           </div>
         )}
       </section>

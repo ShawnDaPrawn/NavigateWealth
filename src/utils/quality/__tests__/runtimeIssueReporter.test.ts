@@ -19,6 +19,15 @@ vi.mock('../../supabase/info', () => ({
   supabaseUrl: 'https://project.supabase.co',
 }));
 
+// The reporter asks the connectivity monitor whether the backend is reachable
+// before it files a network failure. The answer is the test's to give.
+const connectivity = vi.hoisted(() => ({ checkNow: vi.fn<() => Promise<boolean>>() }));
+
+vi.mock('../../network/connectivity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../network/connectivity')>()),
+  checkConnectivityNow: () => connectivity.checkNow(),
+}));
+
 // ── Import after mocks ────────────────────────────────────────────────────────
 
 import {
@@ -31,6 +40,7 @@ import {
   runtimeIssueFromUnknown,
 } from '../runtimeIssueReporter';
 import { logger } from '../../logger';
+import { setRetriedByCaller } from '../fetchRetryOwnership';
 
 // ── runtimeIssueFromUnknown ───────────────────────────────────────────────────
 
@@ -222,6 +232,42 @@ describe('reportHandledError', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  // The fetch wrapper has already judged the request under this error; the
+  // API client's wrapped copy is the same failure a second time.
+  it("skips the API client's network error", async () => {
+    reportHandledError(
+      'React Query error',
+      Object.assign(new Error('Network error. Please check your connection.'), {
+        code: 'NETWORK_ERROR',
+        statusCode: 0,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  // React logs a render error its boundary caught, and that log is a handled
+  // error to this reporter. For a stale chunk it was the path every report
+  // took, because the boundary itself had deliberately stayed quiet.
+  it('stays quiet for a stale chunk, like the crash paths do', async () => {
+    reportHandledError(
+      'Error handled by React Router default ErrorBoundary',
+      new TypeError("Cannot read properties of undefined (reading 'NavigatorHeader')"),
+    );
+    reportHandledError(undefined, new Error('Unable to preload CSS for /assets/navigator-C.css'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet for a script an in-app browser injected', async () => {
+    await reportRuntimeClientIssue({
+      kind: 'window-error',
+      message: 'Error invoking postMessage: Java object is gone',
+      stack: 'Error\n at sendDataToNative (iabjs://navigation_performance_logger_android:1:1)',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
 
 // ── Global capture ────────────────────────────────────────────────────────────
@@ -240,6 +286,9 @@ describe('installRuntimeIssueCapture', () => {
     __resetRuntimeIssueReporterForTests();
     reports = [];
     mockGetSession.mockResolvedValue({ data: { session: { access_token: 'tok123' } } });
+    connectivity.checkNow.mockReset();
+    connectivity.checkNow.mockResolvedValue(true);
+    setVisibility('visible');
     upstream.mockReset();
     upstream.mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : (input as Request).url;
@@ -252,6 +301,136 @@ describe('installRuntimeIssueCapture', () => {
   });
 
   const API = 'https://project.supabase.co/functions/v1/make-server-91ed8379';
+
+  function setVisibility(state: 'visible' | 'hidden') {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  }
+  function changeVisibility(state: 'visible' | 'hidden') {
+    setVisibility(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  const failToFetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  describe('network failures', () => {
+    it('files one once the page is visible and the backend is reachable', async () => {
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow('Failed to fetch');
+
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+      expect(reports[0]).toMatchObject({
+        kind: 'api-failure',
+        method: 'GET',
+        path: '/clients',
+        message: 'Failed to fetch',
+        reporterVersion: 2,
+      });
+      expect(reports[0].statusCode).toBeUndefined();
+    });
+
+    it('stays quiet when the backend is unreachable: that is the connection', async () => {
+      connectivity.checkNow.mockResolvedValue(false);
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+
+    it('stays quiet when the tab is in the background', async () => {
+      changeVisibility('hidden');
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+      expect(connectivity.checkNow).not.toHaveBeenCalled();
+    });
+
+    it('stays quiet for a request that was in flight when the tab went away', async () => {
+      upstream.mockImplementationOnce(async () => {
+        // The phone was locked and woken while the request was out.
+        changeVisibility('hidden');
+        changeVisibility('visible');
+        throw new TypeError('Failed to fetch');
+      });
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+
+    it('stays quiet for a request sent the moment the tab came back', async () => {
+      changeVisibility('hidden');
+      changeVisibility('visible');
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+
+    it('stays quiet when the page is on its way out', async () => {
+      window.dispatchEvent(new Event('beforeunload'));
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+
+    it('stays quiet when the page starts leaving while the probe is out', async () => {
+      connectivity.checkNow.mockImplementation(async () => {
+        window.dispatchEvent(new Event('pagehide'));
+        return true;
+      });
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+      window.dispatchEvent(new Event('pageshow'));
+    });
+
+    it('leaves an attempt the caller will retry, and judges the last one', async () => {
+      const init: RequestInit = { method: 'GET' };
+
+      setRetriedByCaller(init, true);
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`, init)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+
+      setRetriedByCaller(init, false);
+      upstream.mockImplementationOnce(failToFetch);
+      await expect(window.fetch(`${API}/clients`, init)).rejects.toThrow();
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+    });
+
+    it('judges a marked attempt that failed in a way the caller does not retry', async () => {
+      const init: RequestInit = { method: 'GET' };
+      setRetriedByCaller(init, true);
+      upstream.mockImplementationOnce(async () => {
+        throw new Error('socket closed');
+      });
+      await expect(window.fetch(`${API}/clients`, init)).rejects.toThrow();
+      await vi.waitFor(() => expect(reports).toHaveLength(1));
+    });
+
+    it('does not file the same failure again when the caller logs it', async () => {
+      connectivity.checkNow.mockResolvedValue(false);
+      upstream.mockImplementationOnce(failToFetch);
+      const error = await window.fetch(`${API}/clients`).catch((e: unknown) => e);
+      console.error('Sign out error:', error);
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+
+    it('never reports an aborted request', async () => {
+      upstream.mockImplementationOnce(async () => {
+        throw Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
+      });
+      await expect(window.fetch(`${API}/clients`)).rejects.toThrow();
+      await settle();
+      expect(reports).toHaveLength(0);
+    });
+  });
 
   it('reports a gateway 5xx the function never saw (no x-request-id)', async () => {
     upstream.mockImplementationOnce(async () => new Response('upstream timeout', { status: 504 }));

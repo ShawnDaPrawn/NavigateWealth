@@ -14,7 +14,7 @@ import { resourceUrl, OperationError } from './broker-ops-jobs.ts';
 import {
   oauthConnection,
   updateConnection as updateVaultConnection,
-  vaultResourceUrl,
+  vaultResourceUrls,
   VAULT_TOKEN_PREFIX,
 } from './vault-connections.ts';
 export const random = () =>
@@ -35,16 +35,33 @@ export const clientInput = z.object({
     })
     .or(z.literal('')),
 });
+/**
+ * The authorize request as the AI tool sent it. Only what the code exchange
+ * depends on is strict. `scope` and `resource` are free-form here because
+ * clients differ in what they send: the first real Claude sign-in (2026-11-24)
+ * failed this schema when both were exact enums. A scope is a space-separated
+ * list (RFC 6749 §3.3) that a client may copy from either metadata document, and
+ * the issued token's scope is fixed by the client's kind anyway. `resource` is
+ * compared with the client's own server in `consentTarget`, where a mismatch can
+ * be explained.
+ */
 export const oauthInput = z.object({
-  client_id: z.uuid(),
+  client_id: z.string().trim().pipe(z.uuid()),
   redirect_uri: z.string().max(2048),
-  state: z.string().min(1).max(1024),
+  state: z.string().max(2048).optional(),
   code_challenge_method: z.literal('S256'),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   response_type: z.literal('code'),
-  resource: z.enum([resourceUrl, vaultResourceUrl]).optional(),
-  scope: z.enum(['portal.jobs', 'vault']).optional(),
+  resource: z.string().max(2048).optional(),
+  scope: z.string().max(1024).optional(),
 });
+
+/**
+ * The server a client's RFC 8707 resource indicator names, from the ones it may
+ * use, ignoring a trailing slash; undefined when it names none of them.
+ */
+const matchResource = (sent: string, servers: readonly string[]) =>
+  servers.find((server) => sent.replace(/\/+$/, '') === server);
 
 /**
  * One authorization server for both MCP resources: broker reporting clients
@@ -56,7 +73,7 @@ async function findClient(id: string) {
     return {
       kind: 'broker' as const,
       row: broker,
-      resource: resourceUrl,
+      resources: [resourceUrl],
       scope: 'portal.jobs',
       prefix: 'nwop_',
       update: (patch: { tokenHash: string; tokenExpires: number }) => updateClient(broker, patch),
@@ -66,7 +83,7 @@ async function findClient(id: string) {
     return {
       kind: 'vault' as const,
       row: vault,
-      resource: vaultResourceUrl,
+      resources: vaultResourceUrls,
       scope: 'vault',
       prefix: VAULT_TOKEN_PREFIX,
       update: async (patch: { tokenHash: string; tokenExpires: number }) =>
@@ -116,15 +133,37 @@ export async function authenticateConnection(value: string) {
 export async function consentTarget(input: z.infer<typeof oauthInput>) {
   const target = await findClient(input.client_id);
   const row = target?.row;
-  if (
-    !target ||
-    !row ||
-    Date.parse(row.expiresAt) <= Date.now() ||
-    !row.redirectUri ||
-    input.redirect_uri !== row.redirectUri
-  )
-    throw new OperationError('Unknown or expired client or callback.');
-  return target;
+  // Three different fixes, so three messages. The old single "Unknown or expired
+  // client or callback" left a person who had reconnected an agent several times
+  // (2026-11-25) unable to tell a stale Client ID from a callback mismatch.
+  if (!target || !row || !row.redirectUri)
+    throw new OperationError(
+      'This AI tool is using a Client ID that is not connected here. It may have been disconnected: connect the agent again and give the tool the new Client ID and secret.',
+    );
+  if (Date.parse(row.expiresAt) <= Date.now())
+    throw new OperationError('This connection has expired. Connect the agent again.');
+  if (input.redirect_uri !== row.redirectUri)
+    throw new OperationError(
+      'The AI tool asked to return to ' +
+        input.redirect_uri +
+        ', but this connection was set up with ' +
+        row.redirectUri +
+        '. Connect the agent again with ' +
+        input.redirect_uri +
+        ' as its callback address.',
+    );
+  const resource = input.resource
+    ? matchResource(input.resource, target.resources)
+    : target.resources[0];
+  if (!resource)
+    throw new OperationError(
+      'This sign-in is for ' +
+        input.resource +
+        ', but this connection is for ' +
+        target.resources[0] +
+        '.',
+    );
+  return { ...target, resource };
 }
 export async function checkConsent(input: z.infer<typeof oauthInput>): Promise<Client> {
   return (await consentTarget(input)).row;
@@ -142,11 +181,11 @@ export async function approve(input: z.infer<typeof oauthInput>) {
   });
   const url = new URL(row.redirectUri);
   url.searchParams.set('code', code);
-  url.searchParams.set('state', input.state);
+  if (input.state) url.searchParams.set('state', input.state);
   return url.href;
 }
 export async function exchange(data: URLSearchParams) {
-  const id = data.get('client_id') ?? '',
+  const id = (data.get('client_id') ?? '').trim(),
     code = data.get('code') ?? '',
     verifier = data.get('code_verifier') ?? '';
   if (
@@ -161,7 +200,6 @@ export async function exchange(data: URLSearchParams) {
   if (
     !target ||
     !row ||
-    (data.has('resource') && data.get('resource') !== target.resource) ||
     Date.parse(row.expiresAt) <= Date.now() ||
     !constantTimeEqual(row.secretHash, await sha256Hex(data.get('client_secret') ?? ''))
   )
@@ -176,7 +214,10 @@ export async function exchange(data: URLSearchParams) {
     grant.expires <= Date.now() ||
     grant.clientId !== id ||
     grant.redirectUri !== data.get('redirect_uri') ||
-    grant.resource !== target.resource ||
+    !target.resources.includes(grant.resource) ||
+    // A resource sent here must name the server the code was granted for.
+    (data.has('resource') &&
+      matchResource(data.get('resource') ?? '', [grant.resource]) === undefined) ||
     !constantTimeEqual(grant.challenge, challenge) ||
     !(await takeGrant(hash))
   )
@@ -190,5 +231,10 @@ export async function exchange(data: URLSearchParams) {
     }))
   )
     return null;
-  return { access_token: token, token_type: 'Bearer', scope: target.scope, expires_in: ttl };
+  // `scope` is left out on purpose. RFC 6749 §5.1 lets it be omitted when the
+  // grant matches the request, and MCP clients compare a returned scope with the
+  // one they asked for: Claude obtained a token on 2026-11-25 and then never
+  // called the server. The scope a token reaches is fixed by its client's kind
+  // (`target.kind`), so nothing reads it from the response.
+  return { access_token: token, token_type: 'Bearer', expires_in: ttl };
 }

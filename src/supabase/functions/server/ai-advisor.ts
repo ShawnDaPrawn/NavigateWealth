@@ -7,7 +7,6 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { Context, Next } from 'npm:hono';
 import * as kv from './kv_store.tsx';
-import { ensureSeeded, getActivePrompt } from './prompt-service.ts';
 import { getAuthContext, AuthError, enforceAccountSecurity } from './auth-mw.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
@@ -24,15 +23,12 @@ import {
   listEnsuredAdvisorSessions,
   loadAdvisorSessionMessages,
 } from './ai-advisor-store.ts';
-import {
-  ADVISOR_AGENT_ID,
-  ADVISOR_CONTEXT,
-  DEFAULT_PORTAL_PROMPT,
-  buildAdvisorSseResponse,
-  buildRuntimeContextPrompt,
-  callOpenAI,
-  getUserContext,
-} from './ai-advisor-chat.ts';
+import { VascoEngineError } from './vasco-engine.ts';
+import { ADVISER_REQUESTS_PER_DAY } from '../../../shared/vasco-adviser-request.ts';
+import { AdviserRequestSchema } from './ai-advisor-validation.ts';
+import { body, validateBody } from './validate.ts';
+import { listAdviserRequests, requestAdviserLook } from './vasco-adviser-request.ts';
+import { answerAdvisorMessage, buildAdvisorSseResponse } from './ai-advisor-chat.ts';
 
 const app = new Hono();
 const log = createModuleLogger('ai-advisor');
@@ -217,6 +213,68 @@ app.delete('/sessions/:sessionId', requireAuth, async (c) => {
 });
 
 /**
+ * GET /adviser-requests — the answers this client has already sent to their
+ * adviser, so the portal can show them as sent. `?sessionId=` narrows it to
+ * one chat.
+ */
+app.get('/adviser-requests', requireAuth, async (c) => {
+  try {
+    const user = c.get('user') as { id: string };
+    const requests = await listAdviserRequests(user.id, c.req.query('sessionId')?.trim());
+    return c.json({ requests });
+  } catch (error) {
+    log.error('Failed to list adviser requests', error);
+    return c.json({ error: 'Failed to load what you have sent to your adviser' }, 500);
+  }
+});
+
+/**
+ * POST /adviser-requests — "Ask my adviser to look at this".
+ *
+ * The client is always the signed-in user: the body names a chat and an
+ * answer, never a client. See vasco-adviser-request.ts for what it raises.
+ */
+app.post('/adviser-requests', requireAuth, validateBody(AdviserRequestSchema), async (c) => {
+  try {
+    const user = c.get('user') as { id: string; email?: string | null };
+    const input = body(c, AdviserRequestSchema);
+    const outcome = await requestAdviserLook({
+      clientId: user.id,
+      clientEmail: user.email ?? null,
+      sessionId: input.sessionId,
+      answer: input.answer,
+      note: input.note ?? null,
+    });
+    if (!outcome.ok && outcome.reason === 'answer-not-found') {
+      return c.json(
+        {
+          error:
+            'That answer is no longer in this chat. Ask Vasco again, then send the new answer to your adviser.',
+          code: 'ANSWER_NOT_FOUND',
+        },
+        404,
+      );
+    }
+    if (!outcome.ok) {
+      return c.json(
+        {
+          error: `You have sent your adviser ${ADVISER_REQUESTS_PER_DAY} questions in the last day, and they will come back to you on those. For anything urgent, please call the office.`,
+          code: 'ADVISER_REQUEST_LIMIT',
+        },
+        429,
+      );
+    }
+    return c.json(
+      { request: outcome.request, alreadySent: outcome.alreadySent },
+      outcome.alreadySent ? 200 : 201,
+    );
+  } catch (error) {
+    log.error('Failed to raise adviser request', error);
+    return c.json({ error: 'We could not send that to your adviser. Please try again.' }, 500);
+  }
+});
+
+/**
  * GET /admin/history — fetch portal Ask Vasco history for a client (staff only)
  */
 app.get('/admin/history', async (c) => {
@@ -390,7 +448,9 @@ app.post('/admin/chat/stream', aiUsageLimit({ surface: 'ai-advisor' }), async (c
     }
     const denied = await assertCanProxyClientVasco(c, userId, role, uid);
     if (denied) return denied;
-    return await buildAdvisorSseResponse(uid, clientMessages, sessionId, c.req.header('origin'));
+    return await buildAdvisorSseResponse(uid, clientMessages, sessionId, c.req.header('origin'), {
+      openedByStaff: true,
+    });
   } catch (error: unknown) {
     if (error instanceof AuthError) {
       const ae = error as AuthError;
@@ -453,18 +513,9 @@ app.post('/chat', requireAuth, aiUsageLimit({ surface: 'ai-advisor' }), async (c
 
     if (!message) return c.json({ error: 'Message required' }, 400);
 
-    // Get context (Phase 3 KV-backed base prompt + context overlay + knowledge index hits)
-    const context = await getUserContext(
-      user.id,
-      typeof message === 'string' ? message : undefined,
-    );
-    await ensureSeeded(ADVISOR_AGENT_ID, ADVISOR_CONTEXT, DEFAULT_PORTAL_PROMPT);
-    const activeBase =
-      (await getActivePrompt(ADVISOR_AGENT_ID, ADVISOR_CONTEXT)) ?? DEFAULT_PORTAL_PROMPT;
-    const systemPrompt = `${activeBase}\n\n${buildRuntimeContextPrompt(context)}`;
+    if (typeof message !== 'string') return c.json({ error: 'Message required' }, 400);
 
-    // Call AI
-    const reply = await callOpenAI([{ role: 'user', content: message }], systemPrompt);
+    const reply = await answerAdvisorMessage(user.id, message);
 
     // Save history. Two segments after the timestamp, and both are load-bearing:
     //
@@ -514,6 +565,7 @@ app.post('/chat', requireAuth, aiUsageLimit({ surface: 'ai-advisor' }), async (c
 
     return c.json({ message: reply });
   } catch (error: unknown) {
+    if (error instanceof VascoEngineError) return c.json({ error: error.message }, error.status);
     log.error('Chat error:', error);
     return c.json({ error: error instanceof Error ? error.message : 'Chat failed' }, 500);
   }

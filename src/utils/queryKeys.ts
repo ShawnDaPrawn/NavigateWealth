@@ -49,6 +49,7 @@ export const aiManagementKeys = {
   agents: () => [...aiManagementKeys.all, 'agents'] as const,
   agent: (id: string) => [...aiManagementKeys.all, 'agent', id] as const,
   vascoConfig: () => [...aiManagementKeys.all, 'vasco-config'] as const,
+  surfaces: () => [...aiManagementKeys.all, 'surfaces'] as const,
   analytics: () => [...aiManagementKeys.all, 'analytics'] as const,
   feedback: () => [...aiManagementKeys.all, 'feedback'] as const,
   handoffs: (status?: string) => [...aiManagementKeys.all, 'handoffs', status ?? 'all'] as const,
@@ -57,6 +58,15 @@ export const aiManagementKeys = {
   kbEntries: () => [...aiManagementKeys.all, 'kb-entries'] as const,
   kbEntry: (id: string) => [...aiManagementKeys.all, 'kb-entry', id] as const,
   kbStats: () => [...aiManagementKeys.all, 'kb-stats'] as const,
+} as const;
+
+// ============================================================================
+// REPORTING
+// ============================================================================
+
+export const reportingKeys = {
+  all: ['reporting'] as const,
+  bookInsights: (scope: string) => [...reportingKeys.all, 'book-insights', scope] as const,
 } as const;
 
 // ============================================================================
@@ -148,6 +158,9 @@ export const advisorKeys = {
   sessions: (userId: string | undefined) => [...advisorKeys.all, 'sessions', userId] as const,
   session: (userId: string | undefined, sessionId: string | null) =>
     [...advisorKeys.all, 'session', userId, sessionId] as const,
+  /** Answers the client has sent to their adviser from one chat. */
+  adviserRequests: (userId: string | undefined, sessionId: string | null) =>
+    [...advisorKeys.all, 'adviser-requests', userId, sessionId] as const,
   /** Admin client drawer — same KV history as the client's portal Ask Vasco */
   adminClientHistory: (clientUserId: string) =>
     [...advisorKeys.all, 'admin-client-history', clientUserId] as const,
@@ -462,12 +475,6 @@ export const policySchemaKeys = {
   batch: () => [...policySchemaKeys.all, 'batch'] as const,
 } as const;
 
-/** A client's financial goals (`/goals/:clientId`). */
-export const clientGoalKeys = {
-  all: ['client-goals'] as const,
-  client: (clientId: string) => [...clientGoalKeys.all, clientId] as const,
-} as const;
-
 // ============================================================================
 // FNA — FINANCIAL NEEDS ANALYSIS (all sub-types)
 // ============================================================================
@@ -502,6 +509,21 @@ export const complianceKeys = {
   all: ['compliance'] as const,
   overview: () => [...complianceKeys.all, 'overview'] as const,
   records: (tab: string) => [...complianceKeys.all, 'records', tab] as const,
+  rmcp: () => [...complianceKeys.all, 'rmcp'] as const,
+  rmcpVersion: (version: string) => [...complianceKeys.all, 'rmcp', 'version', version] as const,
+  reports: () => [...complianceKeys.all, 'reports'] as const,
+  report: (id: string) => [...complianceKeys.all, 'reports', id] as const,
+  subjects: () => [...complianceKeys.all, 'subjects'] as const,
+  subject: (id: string) => [...complianceKeys.all, 'subjects', id] as const,
+  people: () => [...complianceKeys.all, 'people'] as const,
+  entities: () => [...complianceKeys.all, 'entities'] as const,
+  lists: () => [...complianceKeys.all, 'lists'] as const,
+  screeningRuns: () => [...complianceKeys.all, 'screening-runs'] as const,
+  listEntries: (id: string, query: string) =>
+    [...complianceKeys.all, 'lists', id, 'entries', query] as const,
+  register: (id: string) => [...complianceKeys.all, 'register', id] as const,
+  obligations: () => [...complianceKeys.all, 'obligations'] as const,
+  fileReviews: () => [...complianceKeys.all, 'file-reviews'] as const,
 } as const;
 
 // ============================================================================

@@ -100,13 +100,13 @@ function Dots() {
 }
 
 /** Waiting for the first words of the reply. */
-export function VascoThinking() {
+export function VascoThinking({ label }: { label?: string }) {
   return (
     <div className="nwav-think-row">
       <AnswerAvatar />
       <div className="nwav-think" role="status">
         <Dots />
-        <span>Vasco is responding...</span>
+        <span>{label ? `${label}…` : 'Vasco is responding...'}</span>
       </div>
     </div>
   );

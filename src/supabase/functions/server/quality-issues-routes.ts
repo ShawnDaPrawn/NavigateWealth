@@ -14,7 +14,11 @@ import {
   checkIpOnlyRateLimit,
 } from './public-form-rate-limit.ts';
 import { buildRuntimeClientIssue, trimRuntimeIssues } from './quality-issues-runtime-client.ts';
-import { isAutomatedUserAgent } from '../../../shared/quality/automatedUserAgent.ts';
+import {
+  isAutomatedUserAgent,
+  isLocalOriginHref,
+} from '../../../shared/quality/automatedUserAgent.ts';
+import { runtimeReportNoise } from '../../../shared/quality/runtimeNoise.ts';
 
 import {
   ISSUE_WORKFLOW_KEY,
@@ -30,7 +34,7 @@ import {
   normalizeWorkflowMap,
   normalizeWorkflowUpdate,
 } from './quality-issues-normalize.ts';
-import { mergeWorkflowState } from './quality-issues-automation.ts';
+import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-automation.ts';
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -174,6 +178,16 @@ app.patch(
     currentWorkflowState[update.fingerprint] = workflow;
     await kv.set(ISSUE_WORKFLOW_KEY, currentWorkflowState);
 
+    // A resolved issue no longer needs its to-do. Best effort: the next
+    // automation run settles anything this misses.
+    if (workflow.status === 'resolved' && workflow.linkedTaskId) {
+      try {
+        await settleLinkedIssueTask(workflow.linkedTaskId);
+      } catch (error) {
+        log.error('Could not archive the to-do of a resolved issue', error as Error);
+      }
+    }
+
     log.info('Quality issue workflow updated', {
       fingerprint: update.fingerprint,
       status: workflow.status,
@@ -192,6 +206,13 @@ app.post(
   asyncHandler(async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const user = c.get('user') as { id?: string; email?: string } | undefined;
+
+    // Stale chunks, injected scripts and network failures nobody confirmed:
+    // the reporter no longer sends these, and a bundle cached before it
+    // learned not to must not reopen what was closed. See runtimeNoise.ts.
+    const noise = runtimeReportNoise(body);
+    if (noise) return c.json({ success: true, dropped: noise });
+
     const currentIssues = (await kv.get(RUNTIME_CLIENT_ISSUES_KEY)) as QualityIssue[] | null;
     const issues = Array.isArray(currentIssues) ? currentIssues : [];
 
@@ -259,6 +280,15 @@ app.post(
     ) {
       return c.body(null, 204);
     }
+
+    // Pages served from localhost (preview/dev/CI smoke runs) cannot reach the
+    // API from a sandbox and are never a visitor. See isLocalOriginHref.
+    if (isLocalOriginHref(typeof body.href === 'string' ? body.href : undefined)) {
+      return c.body(null, 204);
+    }
+
+    // The same three kinds of report the signed-in route refuses.
+    if (runtimeReportNoise(body)) return c.body(null, 204);
 
     // Look the fingerprint up first, then build against that one row.
     const probe = buildRuntimeClientIssue(body, { anonymous: true }, () => undefined);

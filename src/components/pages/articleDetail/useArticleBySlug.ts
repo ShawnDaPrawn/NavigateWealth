@@ -31,6 +31,14 @@ export function useArticleBySlug(slug: string | undefined) {
         },
       });
 
+      if (response.status === 404) {
+        // No article has this slug: an old link, a mistyped address, a
+        // crawler guessing. The page shows its not-found state; it is not an
+        // error of ours, and logging it filed an issue per probe.
+        setError('Failed to fetch article (404)');
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(`Failed to fetch article (${response.status})`);
       }

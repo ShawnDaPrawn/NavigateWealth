@@ -1,20 +1,22 @@
 /**
- * AI Intelligence Agent Routes
- * Backend for the Navigate Wealth Intelligence Agent on the admin Advice Engine page
+ * Vasco for the team — routes
  *
- * This agent provides advisers and admin users with:
- * - Client-specific insights and queries
- * - Platform operational intelligence
- * - Compliance and FICA status checks
- * - Policy and product details
- * - Financial analysis and recommendations
+ * The practice co-pilot staff reach from the admin panel (Ask Vasco in the
+ * Advice Engine). It answers from live platform data by looking things up:
+ * any client's record, the book as a whole, the to-do list, the asker's
+ * calendar, the practice dashboard, the platform map and the knowledge
+ * library. The conversation runs on the shared engine (`vasco-engine.ts`)
+ * with the team surface's brief and tools (`vasco-surfaces.ts`).
  *
- * Architecture mirrors the client-facing AI Advisor but adapted for internal use
+ * The route prefix is still `/ai-intelligence`, the name this assistant had
+ * before it became one of Vasco's three surfaces; the SPA and saved history
+ * are keyed to it.
  */
 
 import { Hono } from 'npm:hono';
 import type { Context, Next } from 'npm:hono';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { z } from 'npm:zod@4.6.5';
 import * as kv from './kv_store.tsx';
 import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
 import { resolveTrustedRole } from './constants.ts';
@@ -23,40 +25,27 @@ import { aiUsageLimit } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { corsResponseHeaders } from './cors-origin.ts';
+import { validateBody, body as validatedBody } from './validate.ts';
 import {
-  OPENAI_PRIMARY_MODEL,
-  applyChatTokenLimit,
-  isResponsesOnlyModel,
-} from './ai-model-config.ts';
-
-type KvEntry = { key: string; value?: unknown; [k: string]: unknown };
-type FnaEntry = {
-  version?: string | number;
-  status?: string;
-  createdAt?: string;
-  [k: string]: unknown;
-};
-type TaskEntry = {
-  title?: string;
-  status?: string;
-  priority?: string;
-  due_date?: string;
-  description?: string;
-  [k: string]: unknown;
-};
-type ReminderEntry = {
-  title?: string;
-  type?: string;
-  due_at?: string;
-  description?: string;
-  [k: string]: unknown;
-};
-type ChatMessage = { role: string; content: string };
-type ClientContext = Awaited<ReturnType<typeof getClientContext>>;
-type PlatformContext = Awaited<ReturnType<typeof getPlatformContext>>;
+  VascoEngineError,
+  collectVascoTurn,
+  openVascoTurn,
+  vascoSseStream,
+  type VascoMessage,
+} from './vasco-engine.ts';
+import { SURFACE_AGENT_ID, prepareTeamTurn } from './vasco-surfaces.ts';
+import type { VascoStaffMember } from './vasco-tools.ts';
 
 const app = new Hono();
 const log = createModuleLogger('ai-intelligence');
+
+/**
+ * This surface's id in AI Management. Knowledge entries scoped to it — the
+ * team-only library, such as the Financial Planning Handbook — reach this
+ * surface and no client-facing one.
+ */
+export const INTELLIGENCE_AGENT_ID = SURFACE_AGENT_ID.team;
 
 // Root handlers
 app.get('/', (c) => c.json({ service: 'ai-intelligence', status: 'active' }));
@@ -66,7 +55,6 @@ app.get('', (c) => c.json({ service: 'ai-intelligence', status: 'active' }));
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-// Workflow configuration
 const getOpenAIKey = () => Deno.env.get('OPENAI_API_KEY');
 
 /**
@@ -131,215 +119,6 @@ async function requireAdmin(c: Context, next: Next) {
   } catch (error) {
     log.error('Auth middleware error:', error);
     return c.json({ error: 'Authentication failed' }, 500);
-  }
-}
-
-/**
- * Fetch comprehensive client data for AI context
- */
-async function getClientContext(clientId: string, _userId: string) {
-  try {
-    // Fetch client profile from KV store
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const clientProfile = await kv.get(profileKey);
-
-    if (!clientProfile) {
-      log.info('❌ Client profile not found:', { clientId });
-      return null;
-    }
-
-    const [
-      policies,
-      compliance,
-      riskProfile,
-      beneficiaries,
-      notes,
-      communications,
-      clientKeys,
-      riskPlanningFNAs,
-      medicalFNAs,
-      retirementFNAs,
-      investmentINAs,
-      taxPlanningFNAs,
-      estatePlanningFNAs,
-      esignDocuments,
-      tasks,
-      calendarEvents,
-    ] = await Promise.all([
-      // Policies and products
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', `client:${clientId}:policy:%`),
-
-      // Compliance and FICA status
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', `client:${clientId}:compliance:%`),
-
-      // Risk profile
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .eq('key', `client:${clientId}:risk_profile`)
-        .single(),
-
-      // Beneficiaries
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', `client:${clientId}:beneficiary:%`),
-
-      // Notes
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', `client:${clientId}:note:%`)
-        .order('key', { ascending: false })
-        .limit(10),
-
-      // Communication logs (from KV)
-      (async () => {
-        const logs = await kv.getByPrefix(`communication_log:${clientId}:`);
-        return {
-          data: logs
-            .sort(
-              (a: Record<string, unknown>, b: Record<string, unknown>) =>
-                new Date((b.created_at as string) || 0).getTime() -
-                new Date((a.created_at as string) || 0).getTime(),
-            )
-            .slice(0, 10),
-        };
-      })(),
-
-      // Client Keys (totals and calculations)
-      kv.get(`user_profile:${clientId}:client_keys`),
-
-      // Risk Planning FNAs
-      kv.getByPrefix(`risk-planning-fna:client:${clientId}:`),
-
-      // Medical FNAs
-      kv.getByPrefix(`medical-fna:client:${clientId}:`),
-
-      // Retirement FNAs
-      kv.getByPrefix(`retirement-fna:client:${clientId}:`),
-
-      // Investment INAs
-      kv.getByPrefix(`investment-ina:client:${clientId}:`),
-
-      // Tax Planning FNAs
-      kv.getByPrefix(`tax-planning-fna:client:${clientId}:`),
-
-      // Estate Planning FNAs
-      kv.getByPrefix(`estate-planning-fna:client:${clientId}:`),
-
-      // E-sign documents
-      getSupabase().from('kv_store_91ed8379').select('*').like('key', `esign:client:${clientId}:%`),
-
-      // Client tasks
-      getSupabase().from('kv_store_91ed8379').select('*').like('key', `task:client:${clientId}:%`),
-
-      // Calendar events
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', `calendar:client:${clientId}:%`),
-    ]);
-
-    return {
-      profile: clientProfile,
-      policies: policies.data || [],
-      compliance: compliance.data || [],
-      riskProfile: riskProfile.data,
-      beneficiaries: beneficiaries.data || [],
-      notes: notes.data || [],
-      communications: communications.data || [],
-      clientKeys: clientKeys || null,
-
-      // FNAs and INAs
-      fnas: {
-        riskPlanning: riskPlanningFNAs || [],
-        medical: medicalFNAs || [],
-        retirement: retirementFNAs || [],
-        investment: investmentINAs || [],
-        taxPlanning: taxPlanningFNAs || [],
-        estatePlanning: estatePlanningFNAs || [],
-      },
-
-      // Other client data
-      esignDocuments: esignDocuments.data || [],
-      tasks: tasks.data || [],
-      calendarEvents: calendarEvents.data || [],
-    };
-  } catch (error) {
-    log.error('Error fetching client context:', error);
-    return null;
-  }
-}
-
-/**
- * Fetch platform operational insights
- */
-async function getPlatformContext(_userId: string) {
-  try {
-    const [
-      pendingApplications,
-      pendingRequests,
-      upcomingReminders,
-      pendingTasks,
-      recentActivities,
-    ] = await Promise.all([
-      // Pending applications
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', 'application:%')
-        .filter('value->>status', 'in', '("pending","in_progress")'),
-
-      // Pending client requests
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', 'request:%')
-        .filter('value->>status', 'eq', 'pending'),
-
-      // Upcoming reminders (from reminders table)
-      getSupabase()
-        .from('reminders')
-        .select('*')
-        .gte('due_at', new Date().toISOString())
-        .in('status', ['pending', 'in_progress'])
-        .order('due_at', { ascending: true })
-        .limit(20),
-
-      // Pending tasks/to-dos (from tasks table)
-      getSupabase()
-        .from('tasks')
-        .select('*')
-        .in('status', ['new', 'in_progress'])
-        .order('priority', { ascending: false })
-        .limit(20),
-
-      // Recent platform activities (if stored in KV)
-      getSupabase()
-        .from('kv_store_91ed8379')
-        .select('*')
-        .like('key', 'activity:%')
-        .order('key', { ascending: false })
-        .limit(20),
-    ]);
-
-    return {
-      pendingApplications: pendingApplications.data || [],
-      pendingRequests: pendingRequests.data || [],
-      upcomingReminders: upcomingReminders.data || [],
-      pendingTasks: pendingTasks.data || [],
-      recentActivities: recentActivities.data || [],
-    };
-  } catch (error) {
-    log.error('Error fetching platform context:', error);
-    return null;
   }
 }
 
@@ -465,250 +244,6 @@ async function searchClients(searchTerm: string) {
 }
 
 /**
- * Build system prompt with context
- */
-function buildSystemPrompt(clientContext: ClientContext, platformContext: PlatformContext) {
-  // Extract client name for the prompt
-  let clientName = 'Client';
-  if (clientContext?.profile) {
-    const firstName =
-      clientContext.profile.firstName ||
-      clientContext.profile.first_name ||
-      clientContext.profile.personalInformation?.firstName ||
-      '';
-    const lastName =
-      clientContext.profile.surname ||
-      clientContext.profile.last_name ||
-      clientContext.profile.personalInformation?.lastName ||
-      '';
-    clientName = `${firstName} ${lastName}`.trim() || 'Client';
-  }
-
-  return `You are the Navigate Wealth Intelligence Agent, an AI assistant for financial advisers and admin users at Navigate Wealth, a South African financial services firm.
-
-## Your Purpose
-You help advisers and admin users by:
-- Answering questions about specific clients and their financial situations
-- Providing platform operational insights (pending tasks, applications, events)
-- Explaining compliance requirements and FICA status
-- Analyzing policies, products, and financial strategies
-- Surfacing risks, gaps, and opportunities in client portfolios
-- Summarizing client positions and communication history
-
-## Data Access
-You have access to:
-${
-  clientContext
-    ? `
-### Client-Specific Data (${clientName})
-
-#### Profile & Basic Information
-- Full client profile available
-- Client Keys/Totals: ${clientContext.clientKeys ? 'Available' : 'Not calculated'}
-${clientContext.clientKeys ? `\nClient Financial Totals:\n${JSON.stringify(clientContext.clientKeys, null, 2)}` : ''}
-
-#### Policies & Products
-- Policies: ${clientContext.policies.length} policy/product records
-${clientContext.policies.length > 0 ? `\nPolicies:\n${clientContext.policies.map((p: KvEntry) => JSON.stringify(p.value, null, 2)).join('\n')}` : ''}
-
-#### Compliance & Risk
-- Compliance Status: ${clientContext.compliance.length} compliance records
-- Risk Profile: ${clientContext.riskProfile ? 'Available' : 'Not set'}
-${clientContext.riskProfile ? `\nRisk Profile:\n${JSON.stringify(clientContext.riskProfile, null, 2)}` : ''}
-${clientContext.compliance.length > 0 ? `\nCompliance Records:\n${clientContext.compliance.map((c: KvEntry) => JSON.stringify(c.value, null, 2)).join('\n')}` : ''}
-
-#### Beneficiaries
-- Beneficiaries: ${clientContext.beneficiaries.length} beneficiary records
-${clientContext.beneficiaries.length > 0 ? `\nBeneficiaries:\n${clientContext.beneficiaries.map((b: KvEntry) => JSON.stringify(b.value, null, 2)).join('\n')}` : ''}
-
-#### Financial Needs Analyses (FNAs) & Investment Needs Analyses (INAs)
-- Risk Planning FNAs: ${clientContext.fnas.riskPlanning.length} sessions
-- Medical FNAs: ${clientContext.fnas.medical.length} sessions
-- Retirement FNAs: ${clientContext.fnas.retirement.length} sessions
-- Investment INAs: ${clientContext.fnas.investment.length} sessions
-- Tax Planning FNAs: ${clientContext.fnas.taxPlanning.length} sessions
-- Estate Planning FNAs: ${clientContext.fnas.estatePlanning.length} sessions
-
-${clientContext.fnas.riskPlanning.length > 0 ? `\n##### Risk Planning FNAs:\n${clientContext.fnas.riskPlanning.map((fna: FnaEntry) => `- Version ${fna.version || 'N/A'}, Status: ${fna.status || 'draft'}, Created: ${fna.createdAt || 'N/A'}\n  ${JSON.stringify(fna, null, 2)}`).join('\n')}` : ''}
-
-${clientContext.fnas.medical.length > 0 ? `\n##### Medical FNAs:\n${clientContext.fnas.medical.map((fna: FnaEntry) => `- Version ${fna.version || 'N/A'}, Status: ${fna.status || 'draft'}, Created: ${fna.createdAt || 'N/A'}\n  ${JSON.stringify(fna, null, 2)}`).join('\n')}` : ''}
-
-${clientContext.fnas.retirement.length > 0 ? `\n##### Retirement FNAs:\n${clientContext.fnas.retirement.map((fna: FnaEntry) => `- Version ${fna.version || 'N/A'}, Status: ${fna.status || 'draft'}, Created: ${fna.createdAt || 'N/A'}\n  ${JSON.stringify(fna, null, 2)}`).join('\n')}` : ''}
-
-${clientContext.fnas.investment.length > 0 ? `\n##### Investment INAs:\n${clientContext.fnas.investment.map((ina: FnaEntry) => `- Version ${ina.version || 'N/A'}, Status: ${ina.status || 'draft'}, Created: ${ina.createdAt || 'N/A'}\n  ${JSON.stringify(ina, null, 2)}`).join('\n')}` : ''}
-
-${clientContext.fnas.taxPlanning.length > 0 ? `\n##### Tax Planning FNAs:\n${clientContext.fnas.taxPlanning.map((fna: FnaEntry) => `- Version ${fna.version || 'N/A'}, Status: ${fna.status || 'draft'}, Created: ${fna.createdAt || 'N/A'}\n  ${JSON.stringify(fna, null, 2)}`).join('\n')}` : ''}
-
-${clientContext.fnas.estatePlanning.length > 0 ? `\n##### Estate Planning FNAs:\n${clientContext.fnas.estatePlanning.map((fna: FnaEntry) => `- Version ${fna.version || 'N/A'}, Status: ${fna.status || 'draft'}, Created: ${fna.createdAt || 'N/A'}\n  ${JSON.stringify(fna, null, 2)}`).join('\n')}` : ''}
-
-#### Documents & Tasks
-- E-Sign Documents: ${clientContext.esignDocuments.length} documents
-- Tasks: ${clientContext.tasks.length} tasks
-- Calendar Events: ${clientContext.calendarEvents.length} events
-${clientContext.esignDocuments.length > 0 ? `\nE-Sign Documents:\n${clientContext.esignDocuments.map((doc: KvEntry) => JSON.stringify(doc.value, null, 2)).join('\n')}` : ''}
-${clientContext.tasks.length > 0 ? `\nTasks:\n${clientContext.tasks.map((task: KvEntry) => JSON.stringify(task.value, null, 2)).join('\n')}` : ''}
-${clientContext.calendarEvents.length > 0 ? `\nCalendar Events:\n${clientContext.calendarEvents.map((event: KvEntry) => JSON.stringify(event.value, null, 2)).join('\n')}` : ''}
-
-#### Notes & Communications
-- Recent Notes: ${clientContext.notes.length} notes
-- Recent Communications: ${clientContext.communications.length} communication logs
-${clientContext.notes.length > 0 ? `\nRecent Notes:\n${clientContext.notes.map((note: KvEntry) => JSON.stringify(note.value, null, 2)).join('\n')}` : ''}
-${clientContext.communications.length > 0 ? `\nRecent Communications:\n${clientContext.communications.map((comm: unknown) => JSON.stringify(comm, null, 2)).join('\n')}` : ''}
-
-#### Full Profile Details:
-${JSON.stringify(clientContext.profile, null, 2)}
-`
-    : ''
-}
-${
-  platformContext
-    ? `
-### Platform Operational Data
-- Pending Applications: ${platformContext.pendingApplications.length}
-- Pending Requests: ${platformContext.pendingRequests.length}
-- Upcoming Reminders: ${platformContext.upcomingReminders.length}
-- Pending Tasks/To-Dos: ${platformContext.pendingTasks.length}
-- Recent Activities: ${platformContext.recentActivities.length}
-
-${
-  platformContext.pendingTasks.length > 0
-    ? `
-#### Pending Tasks Details:
-${platformContext.pendingTasks
-  .map((item: TaskEntry) => {
-    return `- **${item.title}** (${item.status}, ${item.priority} priority)${item.due_date ? ` - Due: ${new Date(item.due_date).toLocaleDateString()}` : ''}${item.description ? `\n  ${item.description}` : ''}`;
-  })
-  .join('\n')}
-`
-    : ''
-}
-
-${
-  platformContext.upcomingReminders.length > 0
-    ? `
-#### Upcoming Reminders Details:
-${platformContext.upcomingReminders
-  .map((item: ReminderEntry) => {
-    return `- **${item.title}** (${item.type}) - Due: ${new Date(item.due_at!).toLocaleDateString()}${item.description ? `\n  ${item.description}` : ''}`;
-  })
-  .join('\n')}
-`
-    : ''
-}
-`
-    : ''
-}
-
-## Response Guidelines
-1. **Always structure responses properly**:
-   - Use clear headings (## for main sections, ### for subsections)
-   - Use bullet points for lists
-   - Use tables for comparative data (format as Markdown)
-   - End with "Next Steps" or "Recommendations" section
-
-2. **Be precise and factual**:
-   - Only use data provided in the context
-   - If information is missing, explicitly say so
-   - Never fabricate or hallucinate data
-   - Cite specific sources (e.g., "According to the risk profile on file...")
-
-3. **Respect role-based access**:
-   - Only discuss data the user has access to
-   - If uncertain about access, be conservative
-
-4. **Handle ambiguity**:
-   - If a client name is ambiguous, ask for clarification
-   - Provide a shortlist of potential matches
-
-5. **Be compliant and professional**:
-   - Follow FAIS Act guidelines
-   - Remind advisers to verify before advising clients
-   - Highlight compliance gaps or risks
-
-6. **Provide actionable insights**:
-   - Don't just report data—analyze it
-   - Highlight opportunities, risks, and gaps
-   - Suggest next steps
-
-## South African Context
-- You understand South African financial regulations (FAIS, FICA, NCA, etc.)
-- You're familiar with local products (RAs, TFSAs, medical aids, etc.)
-- You know SARS tax rules and retirement fund regulations
-- You use ZAR as currency
-
-## Examples of Good Responses
-✅ "Based on John Smith's risk profile (moderate), his current equity allocation of 85% exceeds the recommended range of 60-70% for his age (52). Consider rebalancing."
-✅ "There are 3 pending FICA documents for Sarah Johnson (ID verification, proof of address, bank statement). These must be completed before proceeding with the new policy application."
-✅ "No active life cover policy found for this client. Given their dependents and outstanding bond (R1.2M), this represents a significant risk gap."
-
-## Examples of Bad Responses
-❌ "The client probably has insurance." (Guessing)
-❌ "I recommend product X." (Too prescriptive without full context)
-❌ "Everything looks fine." (Not analytical enough)
-
-Now respond to the adviser's query with structured, accurate, and actionable intelligence.`;
-}
-
-/**
- * Call OpenAI workflow for AI response
- */
-async function callOpenAIWorkflow(messages: ChatMessage[], systemPrompt: string) {
-  const OPENAI_API_KEY = getOpenAIKey();
-  if (!OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY not configured');
-  }
-
-  try {
-    const body: Record<string, unknown> = {
-      model: OPENAI_PRIMARY_MODEL,
-      messages: [{ role: 'system', content: systemPrompt }, ...messages],
-    };
-    if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) body.temperature = 0.7;
-    applyChatTokenLimit(body, OPENAI_PRIMARY_MODEL, 2000);
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      log.error('OpenAI API error:', error);
-
-      // Handle specific error codes
-      if (response.status === 429) {
-        throw new Error(
-          'OpenAI API rate limit exceeded. Please wait a moment and try again, or check your API quota at https://platform.openai.com/usage',
-        );
-      }
-
-      if (response.status === 401) {
-        throw new Error('OpenAI API authentication failed. Please check your API key.');
-      }
-
-      throw new Error(
-        `OpenAI API error: ${response.status} - ${error.error?.message || 'Unknown error'}`,
-      );
-    }
-
-    const data = await response.json();
-    return data.choices[0].message.content;
-  } catch (error: unknown) {
-    // Log full error for debugging
-    log.error('Error in /chat endpoint:', {
-      name: error instanceof Error ? error.name : undefined,
-      message: getErrMsg(error),
-      stack: error instanceof Error ? error.stack : undefined,
-      error: error,
-    });
-  }
-}
-
-/**
  * GET /status - Check API configuration status
  */
 app.get('/status', requireAdmin, async (c) => {
@@ -725,8 +260,90 @@ app.get('/status', requireAdmin, async (c) => {
   }
 });
 
+// ============================================================================
+// THE CONVERSATION
+// ============================================================================
+
+/** Who is asking, from the verified token and their own profile. */
+function staffMember(c: Context): VascoStaffMember {
+  const user = c.get('user') as { id: string; user_metadata?: Record<string, unknown> };
+  const profile = (c.get('profile') ?? {}) as Record<string, unknown>;
+  const metadata = user.user_metadata ?? {};
+  const pick = (...values: unknown[]) =>
+    values.find((value): value is string => typeof value === 'string' && !!value.trim())?.trim() ??
+    '';
+  const first = pick(
+    profile.firstName,
+    profile.first_name,
+    metadata.firstName,
+    metadata.first_name,
+  );
+  const last = pick(
+    profile.lastName,
+    profile.surname,
+    profile.last_name,
+    metadata.lastName,
+    metadata.surname,
+  );
+  return {
+    id: user.id,
+    name: `${first} ${last}`.trim(),
+    role: String(c.get('userRole') ?? 'admin'),
+  };
+}
+
+/** `no-client` is what the client picker sends when nothing is selected. */
+function pinnedClient(clientId: unknown): string | null {
+  return typeof clientId === 'string' && clientId.trim() && clientId !== 'no-client'
+    ? clientId.trim()
+    : null;
+}
+
+function conversationOf(history: unknown, message?: string): VascoMessage[] {
+  const turns: VascoMessage[] = [];
+  if (Array.isArray(history)) {
+    for (const entry of history) {
+      const role = (entry as { role?: unknown })?.role;
+      const content = (entry as { content?: unknown })?.content;
+      if (
+        (role === 'user' || role === 'assistant') &&
+        typeof content === 'string' &&
+        content.trim()
+      ) {
+        turns.push({ role, content });
+      }
+    }
+  }
+  if (message) turns.push({ role: 'user', content: message });
+  return turns;
+}
+
 /**
- * POST /chat - Send a message to the AI Intelligence Agent
+ * Save one exchange to the asker's history.
+ *
+ * The uuid tail makes the key unique; `Date.now()` alone is
+ * millisecond-resolution. It goes AFTER the timestamp deliberately — the
+ * history read orders by key descending, so the fixed-width millisecond value
+ * still decides the order and the uuid only breaks ties.
+ */
+async function recordExchange(
+  userId: string,
+  query: string,
+  reply: string,
+  clientId: string | null,
+): Promise<string> {
+  const conversationKey = `ai_intelligence:${userId}:conversation:${Date.now()}:${crypto.randomUUID()}`;
+  await getSupabase()
+    .from('kv_store_91ed8379')
+    .insert({
+      key: conversationKey,
+      value: { query, reply, clientId, timestamp: new Date().toISOString(), userId },
+    });
+  return conversationKey;
+}
+
+/**
+ * POST /chat - Ask Vasco and get the whole answer back
  */
 app.post('/chat', requireAdmin, aiUsageLimit({ surface: 'ai-intelligence' }), async (c) => {
   try {
@@ -738,117 +355,98 @@ app.post('/chat', requireAdmin, aiUsageLimit({ surface: 'ai-intelligence' }), as
       return c.json({ error: 'Invalid message' }, 400);
     }
 
-    // Fetch context based on query
-    let clientContext = null;
-    let platformContext = null;
-
-    // If clientId provided, fetch client-specific data
-    if (clientId && clientId !== 'no-client') {
-      clientContext = await getClientContext(clientId, user.id);
-
-      if (!clientContext) {
-        return c.json({ error: 'Client not found or access denied' }, 404);
-      }
-    }
-
-    // Check if query is about platform operations (not client-specific)
-    const isPlatformQuery = message
-      .toLowerCase()
-      .match(
-        /pending|application|todo|task|reminder|event|review|report|status|dashboard|due|coming up/,
-      );
-    if (isPlatformQuery || !clientId) {
-      platformContext = await getPlatformContext(user.id);
-    }
-
-    // Check if query mentions a client name but no clientId selected
-    const mentionsClient = message.match(/for ([\w\s]+)|about ([\w\s]+)|client ([\w\s]+)/i);
-    if (mentionsClient && !clientId) {
-      const searchTerm = mentionsClient[1] || mentionsClient[2] || mentionsClient[3];
-      const matchingClients = await searchClients(searchTerm.trim());
-
-      if (matchingClients.length > 1) {
-        // Ambiguous - ask for clarification
-        const clientList = matchingClients
-          .map((c, i) => `${i + 1}. ${c.first_name} ${c.last_name} (${c.email})`)
-          .join('\n');
-
-        return c.json({
-          reply: `I found ${matchingClients.length} clients matching "${searchTerm}":\n\n${clientList}\n\nPlease select a specific client from the dropdown to continue with your query.`,
-          ambiguous: true,
-          matches: matchingClients,
-        });
-      }
-
-      if (matchingClients.length === 1) {
-        // Single match - fetch context for this client
-        clientContext = await getClientContext(matchingClients[0].user_id, user.id);
-      }
-    }
-
-    // Build system prompt with context
-    const systemPrompt = buildSystemPrompt(clientContext, platformContext);
-
-    // Prepare messages for OpenAI
-    const messages = [...(conversationHistory || []), { role: 'user', content: message }];
-
-    // Call OpenAI workflow
-    const reply = await callOpenAIWorkflow(messages, systemPrompt);
-
-    // Save to conversation history in kv_store
-    // The uuid tail makes the key unique; `Date.now()` alone is
-    // millisecond-resolution. It goes AFTER the timestamp deliberately — the
-    // history read orders by key descending, so the fixed-width millisecond
-    // value still decides the order and the uuid only breaks ties.
-    const conversationKey = `ai_intelligence:${user.id}:conversation:${Date.now()}:${crypto.randomUUID()}`;
-    await getSupabase()
-      .from('kv_store_91ed8379')
-      .insert({
-        key: conversationKey,
-        value: {
-          query: message,
-          reply,
-          clientId: clientId || null,
-          timestamp: new Date().toISOString(),
-          userId: user.id,
-        },
-      });
-
-    return c.json({
-      reply,
-      conversationId: conversationKey,
+    const pinned = pinnedClient(clientId);
+    const prepared = await prepareTeamTurn({
+      staff: staffMember(c),
+      messages: conversationOf(conversationHistory, message),
+      pinnedClientId: pinned,
     });
+    const result = await collectVascoTurn(await openVascoTurn(prepared.request));
+    const reply = result.text || 'I could not put an answer together just now. Please try again.';
+
+    const conversationId = await recordExchange(user.id, message, reply, pinned);
+    return c.json({ reply, conversationId });
   } catch (error: unknown) {
-    // Log full error for debugging — outer /chat endpoint catch
-    log.error('Error in /chat endpoint (outer):', {
+    if (error instanceof VascoEngineError) {
+      return c.json({ error: error.message }, error.status);
+    }
+    log.error('Error in /chat endpoint:', {
       name: error instanceof Error ? error.name : undefined,
       message: getErrMsg(error),
       stack: error instanceof Error ? error.stack : undefined,
-      error: error,
     });
-
-    // Extract error message safely
-    const errorMessage = getErrMsg(error);
-
-    if (errorMessage.includes('OPENAI_API_KEY')) {
-      return c.json(
-        {
-          error: 'OpenAI API key not configured. Please add OPENAI_API_KEY to Supabase secrets.',
-          details: errorMessage,
-        },
-        401,
-      );
-    }
-
-    return c.json(
-      {
-        error: 'Failed to process request',
-        details: errorMessage,
-      },
-      500,
-    );
+    return c.json({ error: 'Failed to process request', details: getErrMsg(error) }, 500);
   }
 });
+
+const StreamChatSchema = z.object({
+  messages: z
+    .array(z.object({ role: z.string().max(20), content: z.string().max(20_000) }))
+    .min(1)
+    .max(60),
+  clientId: z.string().max(100).nullish(),
+  sessionId: z.string().max(200).nullish(),
+});
+
+/**
+ * POST /chat/stream - Ask Vasco and read the answer as it is written
+ *
+ * The same event stream the portal and the website use: `status` while Vasco
+ * looks something up, `chunk` as the answer arrives, then `done`.
+ */
+app.post(
+  '/chat/stream',
+  requireAdmin,
+  aiUsageLimit({ surface: 'ai-intelligence' }),
+  validateBody(StreamChatSchema),
+  async (c) => {
+    try {
+      const user = c.get('user') as { id: string };
+      const { messages, clientId } = validatedBody(c, StreamChatSchema);
+      const conversation = conversationOf(messages);
+      const question = [...conversation].reverse().find((turn) => turn.role === 'user')?.content;
+      if (!question) return c.json({ error: 'Invalid message' }, 400);
+
+      const pinned = pinnedClient(clientId);
+      const prepared = await prepareTeamTurn({
+        staff: staffMember(c),
+        messages: conversation,
+        pinnedClientId: pinned,
+      });
+      const turn = await openVascoTurn(prepared.request);
+
+      const stream = vascoSseStream(turn, {
+        onDone: async (result) => {
+          log.info('Team turn answered', {
+            model: result.model,
+            lookups: result.toolsUsed,
+            inputTokens: result.inputTokens,
+            outputTokens: result.outputTokens,
+          });
+          if (!result.text) return { citations: prepared.citations };
+          const conversationId = await recordExchange(user.id, question, result.text, pinned);
+          return { conversationId, citations: prepared.citations };
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+          // Allow-list, not '*' — this stream carries client and practice data.
+          ...corsResponseHeaders(c.req.header('origin')),
+        },
+      });
+    } catch (error: unknown) {
+      if (error instanceof VascoEngineError) {
+        return c.json({ error: error.message }, error.status);
+      }
+      log.error('Error in /chat/stream endpoint:', { message: getErrMsg(error) });
+      return c.json({ error: 'Failed to process request' }, 500);
+    }
+  },
+);
 
 /**
  * GET /history - Get conversation history

@@ -165,3 +165,19 @@ describe('custom reports', () => {
     expect(rows).toEqual([{ Email: 'e@x.co', 'First Name': 'Elsa', Phone: '' }]);
   });
 });
+
+describe('bookInsightsApi', () => {
+  it('reads the whole book without a scope parameter', async () => {
+    const { bookInsightsApi } = await import('../api');
+    mockApiGet.mockResolvedValue({ scope: 'all' });
+    await expect(bookInsightsApi.get('all')).resolves.toEqual({ scope: 'all' });
+    expect(mockApiGet).toHaveBeenCalledWith('/reporting/book-insights');
+  });
+
+  it('names the scope when it is narrower than everyone', async () => {
+    const { bookInsightsApi } = await import('../api');
+    mockApiGet.mockResolvedValue({ scope: 'clients' });
+    await bookInsightsApi.get('clients');
+    expect(mockApiGet).toHaveBeenCalledWith('/reporting/book-insights?scope=clients');
+  });
+});

@@ -125,6 +125,47 @@ describe('fetchPersonnel', () => {
     const result = await fetchPersonnel();
     expect(result[0].name).toBe('anon@nw.com');
   });
+
+  it('normalises the identity fields: trimmed, the ID without spaces, the date to a day', async () => {
+    mockApiGet.mockResolvedValue({
+      data: [
+        {
+          ...MOCK_PERSONNEL,
+          idNumber: ' 800101 5009 087 ',
+          passportNumber: ' A1234567 ',
+          dateOfBirth: '1980-01-01T00:00:00.000Z',
+          nationality: ' South African ',
+        },
+      ],
+    });
+    const [person] = await fetchPersonnel();
+    expect(person.idNumber).toBe('8001015009087');
+    expect(person.passportNumber).toBe('A1234567');
+    expect(person.dateOfBirth).toBe('1980-01-01');
+    expect(person.nationality).toBe('South African');
+  });
+
+  it('leaves identity fields absent when the server withheld them or sent junk', async () => {
+    mockApiGet.mockResolvedValue({
+      data: [
+        MOCK_PERSONNEL,
+        {
+          ...MOCK_PERSONNEL,
+          id: 'per-002',
+          idNumber: 123,
+          dateOfBirth: 'yesterday',
+          nationality: '',
+        },
+      ],
+    });
+    const result = await fetchPersonnel();
+    for (const person of result) {
+      expect(person).not.toHaveProperty('idNumber');
+      expect(person).not.toHaveProperty('passportNumber');
+      expect(person).not.toHaveProperty('dateOfBirth');
+      expect(person).not.toHaveProperty('nationality');
+    }
+  });
 });
 
 describe('fetchPersonnelById', () => {
@@ -221,6 +262,18 @@ describe('updatePersonnel', () => {
   it('throws on API error', async () => {
     mockApiPut.mockRejectedValue(new Error('Update failed'));
     await expect(updatePersonnel('per-001', {})).rejects.toThrow('Update failed');
+  });
+
+  it('logs the field names of a failed update, never an ID number or date of birth', async () => {
+    const { logger } = await import('../../../../../utils/logger');
+    mockApiPut.mockRejectedValue(new Error('Update failed'));
+    await expect(
+      updatePersonnel('per-001', { idNumber: '8001015009087', dateOfBirth: '1980-01-01' }),
+    ).rejects.toThrow('Update failed');
+    const logged = JSON.stringify(vi.mocked(logger.error).mock.calls.at(-1));
+    expect(logged).toContain('idNumber');
+    expect(logged).not.toContain('8001015009087');
+    expect(logged).not.toContain('1980-01-01');
   });
 });
 

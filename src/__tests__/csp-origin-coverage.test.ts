@@ -75,6 +75,16 @@ const NOT_FETCHED: Record<string, string> = {
   'react.dev': 'React error-code docs link, text in an issue hint',
   'app.local': 'placeholder base for new URL() parsing of relative paths',
 
+  // AI Management → Knowledge: the example address in the "Linked web page"
+  // field. The server fetches linked pages; the browser never does.
+  'www.sars.gov.za': 'form placeholder for a linked knowledge page, fetched server-side',
+
+  // Password Manager → AI agents: the OAuth callback addresses Claude and
+  // ChatGPT register, pre-filled in a form and sent to our own server, which
+  // later redirects the browser there after consent. Never fetched.
+  'claude.ai': 'OAuth callback value for a Claude connector, a redirect target',
+  'chatgpt.com': 'OAuth callback value for a ChatGPT connector, a redirect target',
+
   // <a href> destinations. CSP does not govern navigation; `navigate-to` was
   // never shipped by any browser.
   'mail.google.com': 'link: "Open Gmail" on the verify-email page (src/site)',
@@ -187,7 +197,12 @@ describe('the enumeration itself still works', () => {
   it('excludes the Deno server tree, which CSP does not govern', () => {
     // api.openai.com and friends live there. If they turn up here, the walk has
     // started reporting origins that no browser will ever request.
-    for (const serverOnly of ['api.openai.com', 'api.sendgrid.com', 'api.twilio.com']) {
+    for (const serverOnly of [
+      'api.openai.com',
+      'api.subq.ai',
+      'api.sendgrid.com',
+      'api.twilio.com',
+    ]) {
       expect(ORIGINS.has(serverOnly), `${serverOnly} is server-side only`).toBe(false);
     }
   });

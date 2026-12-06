@@ -26,6 +26,7 @@ import {
   Loader2,
   AlertCircle,
   Plus,
+  Flag,
 } from 'lucide-react';
 import { AddressSection } from '../../../../profile-sections/AddressSection';
 import { EmploymentSection } from '../../../../profile-sections/EmploymentSection';
@@ -53,8 +54,13 @@ import {
 import {
   derivePolicyBudgetExpenses,
   type KnownBudgetExpense,
-} from '../../../../../../utils/knownBudgetExpenses';
+} from '../../../../../../shared/budget/knownBudgetExpenses';
 
+import { PlanningSection } from '../../../../../shared/client-profile';
+import {
+  applicationHints,
+  normalizeProfileExtensionFields,
+} from '../../../../../../shared/client-profile';
 import { ClientProfilePersonalCard } from './ClientProfilePersonalCard';
 import { ProfileSectionView } from './ProfileSectionView';
 import {
@@ -63,6 +69,7 @@ import {
   contactGroups,
   employmentView,
   familyTable,
+  planningView,
   healthView,
   kycTable,
   personalGroups,
@@ -79,6 +86,7 @@ const PROFILE_SECTIONS = [
   'health',
   'family',
   'banking',
+  'planning',
   'risk',
   'assets',
   'budgeting',
@@ -89,6 +97,7 @@ const VIEW_EDIT_SECTIONS: ReadonlySet<ProfileSection> = new Set([
   'personal',
   'contact',
   'kyc',
+  'planning',
   'address',
   'employment',
   'health',
@@ -217,10 +226,18 @@ export function ClientProfileViewerFull({
     { id: 'health', label: 'Health info', icon: Heart },
     { id: 'family', label: 'Family', icon: Users },
     { id: 'banking', label: 'Banking', icon: CreditCard },
+    { id: 'planning', label: 'Planning', icon: Flag },
     { id: 'risk', label: 'Risk profile', icon: Target },
     { id: 'assets', label: 'Assets & liabilities', icon: PieChart },
     { id: 'budgeting', label: 'Budgeting', icon: Wallet },
   ];
+  // What the application recorded, for the Planning section (stored on the
+  // record; ProfileData does not type it).
+  const storedRecord = state.profileData as unknown as Record<string, unknown>;
+  const fromApplication = applicationHints(storedRecord);
+  // The hook normalises these on load; read them through the normaliser again
+  // so a record that reached state another way cannot crash the section.
+  const extension = normalizeProfileExtensionFields(storedRecord);
   const activeLabel = sections.find((x) => x.id === activeSection)?.label ?? '';
   useClientSubCrumbs(activeLabel ? [{ label: activeLabel }] : []);
   const viewOnly = VIEW_EDIT_SECTIONS.has(activeSection) && !editing && !state.hasChanges;
@@ -317,6 +334,13 @@ export function ClientProfileViewerFull({
                   Add document
                 </Button>
               }
+            />
+          )}
+          {viewOnly && activeSection === 'planning' && (
+            <ProfileSectionView
+              title="Planning"
+              {...planningView(state.profileData)}
+              onEdit={startEditing}
             />
           )}
           {viewOnly && activeSection === 'address' && (
@@ -417,6 +441,18 @@ export function ClientProfileViewerFull({
             />
           )}
 
+          {/* Planning Section */}
+          {activeSection === 'planning' && !viewOnly && (
+            <PlanningSection
+              planning={extension.planningProfile}
+              onPlanningChange={(next) => handleInputChangeLoose('planningProfile', next)}
+              audience="adviser"
+              dateOfBirth={state.profileData.dateOfBirth}
+              monthlyIncome={state.profileData.netMonthlyIncome || state.profileData.netIncome}
+              applicationGoals={fromApplication.goals}
+            />
+          )}
+
           {/* Address Section */}
           {activeSection === 'address' && !viewOnly && (
             <AddressSection
@@ -443,6 +479,7 @@ export function ClientProfileViewerFull({
               selfEmployedInEditMode={state.selfEmployedInEditMode}
               addEmployer={actions.addEmployer}
               updateEmployer={actions.updateEmployer}
+              setPrimaryEmployer={actions.setPrimaryEmployer}
               saveEmployer={actions.saveEmployer}
               editEmployer={actions.editEmployer}
               cancelEditEmployer={actions.cancelEditEmployer}

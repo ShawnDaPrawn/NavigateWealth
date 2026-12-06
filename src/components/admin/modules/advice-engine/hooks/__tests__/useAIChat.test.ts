@@ -59,6 +59,22 @@ vi.mock('../../api', () => ({
   },
 }));
 
+const mockSendStream = vi.fn();
+const streamState = { streamingContent: '', streamingStatus: '' };
+
+vi.mock('../../../../../shared/vasco-chat/useVascoStream', () => ({
+  useVascoStream: () => ({
+    ...streamState,
+    isStreaming: false,
+    sendStream: (...args: unknown[]) => mockSendStream(...args),
+    abort: vi.fn(),
+  }),
+}));
+
+vi.mock('../../../../../../utils/api', () => ({
+  api: { getAccessToken: vi.fn().mockResolvedValue('staff-token') },
+}));
+
 const mockBuildConversationHistory = vi.fn();
 
 vi.mock('../../utils', () => ({
@@ -287,16 +303,67 @@ describe('useAIChat', () => {
 
   // ── sendMessage mutation config ───────────────────────────────────────────
 
-  it('sendMessage mutationFn calls aiIntelligenceApi.sendMessage', async () => {
-    mockSendMessage.mockResolvedValueOnce({ reply: 'OK', tokensUsed: 10, model: 'gpt-4' });
+  it('sendMessage mutationFn streams the question, with what was said before it', async () => {
+    mockBuildConversationHistory.mockReturnValueOnce({
+      messages: [
+        { role: 'user', content: 'Earlier question' },
+        { role: 'assistant', content: 'Earlier answer' },
+      ],
+    });
+    mockSendStream.mockResolvedValueOnce({ content: 'OK', sessionId: null, citations: [] });
     renderHook(() => useAIChat());
     const [sendMutationConfig] = capturedMutations();
-    const result = await sendMutationConfig.mutationFn({ content: 'Hello', clientId: undefined });
-    expect(mockSendMessage).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({
-      response: { reply: 'OK', tokensUsed: 10, model: 'gpt-4' },
-      clientId: undefined,
+    const result = await sendMutationConfig.mutationFn({ content: 'Hello', clientId: 'client-7' });
+
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(mockSendStream).toHaveBeenCalledTimes(1);
+    const [history, sessionId, overrides] = mockSendStream.mock.calls[0];
+    expect(history).toEqual([
+      { role: 'user', content: 'Earlier question' },
+      { role: 'assistant', content: 'Earlier answer' },
+      { role: 'user', content: 'Hello' },
+    ]);
+    expect(sessionId).toBeNull();
+    // The signed-in staff member's own token, and the pinned client.
+    expect(overrides).toEqual({ authToken: 'staff-token', extraBody: { clientId: 'client-7' } });
+    expect(result).toEqual({ response: { reply: 'OK' }, clientId: 'client-7' });
+  });
+
+  it('does not send the greeting to Vasco as though it had been said', async () => {
+    mockSendStream.mockResolvedValueOnce({ content: 'OK', sessionId: null, citations: [] });
+    renderHook(() => useAIChat());
+    const [sendMutationConfig] = capturedMutations();
+    await sendMutationConfig.mutationFn({ content: 'Hello', clientId: undefined });
+
+    const [messagesGiven] = mockBuildConversationHistory.mock.calls[0];
+    expect(messagesGiven).toEqual([]);
+    expect(mockSendStream.mock.calls[0][2]).toEqual({
+      authToken: 'staff-token',
+      extraBody: { clientId: null },
     });
+  });
+
+  it('treats a 429 from the stream as the rate limit, whatever its wording', async () => {
+    const { toast } = await import('sonner');
+    renderHook(() => useAIChat());
+    const [sendMutationConfig] = capturedMutations();
+    const limited = Object.assign(new Error('Too many messages. Try again shortly.'), {
+      status: 429,
+    });
+    act(() => {
+      sendMutationConfig.onError?.(limited, {}, {});
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes the answer so far and what Vasco is looking up', () => {
+    streamState.streamingContent = 'The book holds';
+    streamState.streamingStatus = 'Working out the book figures';
+    const { result } = renderHook(() => useAIChat());
+    expect(result.current.streamingContent).toBe('The book holds');
+    expect(result.current.streamingStatus).toBe('Working out the book figures');
+    streamState.streamingContent = '';
+    streamState.streamingStatus = '';
   });
 
   it('sendMessage onMutate adds user message optimistically', () => {

@@ -1,10 +1,14 @@
 /**
- * PromptStudio — the Prompts tab.
+ * PromptStudio — the Instructions tab.
  *
- * One assistant at a time, one editable draft, one Publish button. The live
- * prompt is available for comparison and every published version can be
- * restored. Only assistants that actually read their prompt from here are
- * offered (see PROMPT_AGENTS).
+ * House instructions for each place Vasco works: the tone and the house rules.
+ * One place at a time, one editable draft, one Publish button. The live
+ * version is available for comparison and every published version can be
+ * restored.
+ *
+ * What Vasco is, what it may read and the limits it keeps are fixed on the
+ * server (`vasco-surfaces.ts`) and sit above anything written here, so an
+ * edit can change how Vasco sounds but cannot hand it data or lift a limit.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -22,13 +26,6 @@ import {
   Info,
 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../../../ui/select';
 import { Textarea } from '../../../../ui/textarea';
 import { Badge } from '../../../../ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../../ui/collapsible';
@@ -114,7 +111,7 @@ export function PromptStudio() {
       refresh();
       toast.success(`Published. ${agent.label} now uses these instructions.`);
     } catch {
-      toast.error('Could not publish the prompt');
+      toast.error('Could not publish the instructions');
     }
   };
 
@@ -127,7 +124,7 @@ export function PromptStudio() {
           refresh();
           toast.success('Started from the built-in default. Edit it, then publish.');
         },
-        onError: () => toast.error('Could not load the default prompt'),
+        onError: () => toast.error('Could not load the default instructions'),
       },
     );
   };
@@ -151,31 +148,41 @@ export function PromptStudio() {
 
   return (
     <div className="space-y-6">
-      {/* Which assistant */}
+      {/* Which place */}
       <section className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 flex flex-col lg:flex-row lg:items-center gap-4">
         <div className="flex-1 min-w-0">
-          <label
-            htmlFor="prompt-agent"
+          <p
+            id="prompt-place-label"
             className="text-xs font-medium text-gray-500 uppercase tracking-wide"
           >
-            Assistant
-          </label>
-          <Select value={agentId} onValueChange={setAgentId}>
-            <SelectTrigger
-              id="prompt-agent"
-              className="mt-1 w-full lg:w-[360px]"
-              aria-label="Assistant"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PROMPT_AGENTS.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
+            House instructions for
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby="prompt-place-label"
+            className="mt-1.5 flex flex-wrap gap-2"
+          >
+            {PROMPT_AGENTS.map((a) => {
+              const selected = a.id === agentId;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setAgentId(a.id)}
+                  className={cn(
+                    'rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400',
+                    selected
+                      ? 'border-purple-300 bg-purple-50 font-medium text-purple-800'
+                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+                  )}
+                >
                   {a.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                </button>
+              );
+            })}
+          </div>
           <p className="text-xs text-gray-500 mt-1.5">{agent.description}</p>
         </div>
         <div className="text-sm lg:text-right">
@@ -186,7 +193,7 @@ export function PromptStudio() {
           ) : data?.active ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-green-700 font-medium">
-                <CheckCircle2 className="h-4 w-4" /> Custom prompt live
+                <CheckCircle2 className="h-4 w-4" /> House instructions live
               </span>
               {latest && (
                 <p className="text-xs text-gray-500 mt-0.5">
@@ -203,15 +210,16 @@ export function PromptStudio() {
       </section>
 
       <p className="text-xs text-gray-500 -mt-3 px-1">
-        Other assistants (AI Intelligence, Will Planner, Tax Advisor) use instructions fixed in code
-        and cannot be edited here yet.
+        Write the tone and the house rules here. What Vasco is, what it may read in each place and
+        the limits it keeps (no personal data on the website, no advice in place of an adviser) are
+        built in and stay in force whatever is written here.
       </p>
 
       {nothingYet ? (
         /* Empty state: one clear way in */
         <section className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center">
           <Sparkles className="h-8 w-8 text-purple-500 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-gray-900 mb-1">No custom instructions yet</h3>
+          <h3 className="text-sm font-semibold text-gray-900 mb-1">No house instructions yet</h3>
           <p className="text-xs text-gray-500 max-w-md mx-auto mb-5">
             {agent.label} is answering with the built-in default. Start from that default, change
             what you like, and publish when you are happy.
