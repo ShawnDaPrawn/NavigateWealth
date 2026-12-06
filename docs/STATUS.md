@@ -1051,10 +1051,41 @@ is work not yet done, not budget.
   - **Browser and server reports are linked by request id.** The browser
     keeps the `x-request-id` of each 5xx from the last 30 seconds and sends
     them with its next report; the server event carries its own id.
+  - **Stacks are readable.** A Vercel build writes a source map beside every
+    chunk (`/assets/<chunk>.js.map`): positions and file names only, no source
+    text, and no pointer from the chunk, so a browser never asks for one. When
+    a report arrives, `quality-issue-sourcemaps.ts` fetches the maps for the
+    chunks in its stack, turns each frame into a source file and line, and
+    stores the frames and the culprit (the top frame in our own code) on the
+    event (migration `20261206180604`). A server stack already names its files and is stored the same way.
+    A report from a build Vercel no longer serves keeps its raw stack.
+  - **Source maps are private, and nothing holds a secret for it.**
+    `middleware.ts` answers 404 for every `.map` on the site unless the request
+    carries a grant, and asks the Edge Function whether the grant is real
+    (`POST /quality-issues/sourcemap-grant/verify`). A grant is an HMAC over
+    one map path and a one-minute expiry, signed with a key derived from the
+    service-role key that never leaves the function. No grant, an unknown
+    grant, a function that is down: all 404. **A `dist/` served by anything
+    other than Vercel has no such gate**, so only a Vercel build writes maps
+    (`VERCEL=1`; `NW_SOURCEMAPS=true` forces them on, `false` off). The server
+    only ever requests `https://<SITE_URL host>/assets/<name>.js.map`, whatever
+    a report's stack says.
 
-  Not done: source maps (production stacks are minified, so the area comes
-  from the chunk name and URL, not the source line), and the Issues screen
-  does not yet show events, releases or linked requests.
+  - **The Issues list shows how often.** Each issue has a 14-day bar and the
+    line of code its newest event points at. The counting is done in the
+    database (`quality_issue_overview`, migration `20261206183626`), read
+    through `quality-issue-insights.ts` and served by
+    `GET /quality-issues/overview` (admins only), as a request of its own so
+    a slow count never holds the list. Days are days in Africa/Johannesburg,
+    and a count covers the same window as its chart (migration
+    `20261206191102`): "14 days" is today and the 13 before it.
+    Only errors caught while the app runs have events. The same migration adds
+    `quality_issue_insights` (one issue: totals, series, breakdowns), which
+    nothing calls yet.
+
+  Not done: an issue's page does not yet show its activity or each event (its
+  readable stack, breadcrumbs and the server request behind it); search across
+  events, ignore rules and merging are not built.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

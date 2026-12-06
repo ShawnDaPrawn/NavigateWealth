@@ -66,6 +66,7 @@ import {
   updateQualityIssueWorkflow,
   runQualityIssueAutomation,
   createQualityIssueRemediationTask,
+  fetchIssueOverview,
 } from '../api';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -155,6 +156,24 @@ describe('fetchQualityIssuesSnapshot', () => {
 });
 
 // ── updateQualityIssueWorkflow ────────────────────────────────────────────────
+describe('fetchIssueOverview', () => {
+  it('reads the overview, whatever shape arrives', async () => {
+    mockApiGet.mockResolvedValue({
+      success: true,
+      overview: { 'fp-1': { events24h: 2, events14d: 3, users: 1, daily: [1, 2] } },
+    });
+
+    const overview = await fetchIssueOverview();
+
+    expect(mockApiGet).toHaveBeenCalledWith('/quality-issues/overview');
+    expect(overview['fp-1'].events14d).toBe(3);
+    expect(overview['fp-1'].daily).toHaveLength(14);
+
+    mockApiGet.mockResolvedValue({ success: true });
+    expect(await fetchIssueOverview()).toEqual({});
+  });
+});
+
 describe('updateQualityIssueWorkflow', () => {
   it('returns workflow state on success', async () => {
     const workflow: QualityIssueWorkflowState = {

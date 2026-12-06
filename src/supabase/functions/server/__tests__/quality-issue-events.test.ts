@@ -10,6 +10,10 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
   createClient: vi.fn(() => ({ rpc })),
 }));
 
+// A browser stack is mapped by fetching the build's source map. Not here.
+const symbolicateStack = vi.hoisted(() => vi.fn());
+vi.mock('../quality-issue-sourcemaps.ts', () => ({ symbolicateStack }));
+
 import {
   __resetQualityIssueEventsForTests,
   cleanRequestIds,
@@ -30,6 +34,8 @@ function setEnv(env: Record<string, string>): void {
 }
 
 beforeEach(() => {
+  symbolicateStack.mockReset();
+  symbolicateStack.mockResolvedValue(null);
   rpc.mockReset();
   rpc.mockResolvedValue({ data: 1, error: null });
   __resetQualityIssueEventsForTests();
@@ -94,6 +100,66 @@ describe('recordQualityIssueEvent', () => {
   it('never throws', async () => {
     rpc.mockRejectedValue(new Error('database is down'));
     await expect(recordQualityIssueEvent(EVENT)).resolves.toBeUndefined();
+  });
+});
+
+describe('the readable stack', () => {
+  const frames = [
+    {
+      function: 'saveNote',
+      file: 'src/notes/saveNote.ts',
+      line: 3,
+      column: 5,
+      inApp: true,
+      mapped: true,
+    },
+  ];
+
+  it('stores what the source map gave for a browser stack', async () => {
+    symbolicateStack.mockResolvedValue({ frames, culprit: 'src/notes/saveNote.ts:3 in saveNote' });
+    const stack = 'Error: x\n    at o (https://www.navigatewealth.co/assets/a.js:1:29)';
+    await recordQualityIssueEvent({ ...EVENT, stack });
+
+    expect(symbolicateStack).toHaveBeenCalledWith(stack);
+    expect(rpc.mock.calls[0][1].p_event).toMatchObject({
+      stack,
+      frames,
+      culprit: 'src/notes/saveNote.ts:3 in saveNote',
+    });
+  });
+
+  it('stores the raw stack alone when it could not be mapped', async () => {
+    await recordQualityIssueEvent({ ...EVENT, stack: 'Error: x\n    at o (blob:abc:1:29)' });
+    expect(rpc.mock.calls[0][1].p_event).toMatchObject({ frames: null, culprit: null });
+  });
+
+  it('reads a server stack directly, with no source map', async () => {
+    await recordQualityIssueEvent({
+      ...EVENT,
+      source: 'runtime-server',
+      stack:
+        'TypeError: rows.map is not a function\n    at listTasks (file:///var/tmp/sb-compile-edge-runtime/source/src/supabase/functions/server/tasks-routes.ts:88:21)',
+    });
+
+    expect(symbolicateStack).not.toHaveBeenCalled();
+    const row = rpc.mock.calls[0][1].p_event;
+    expect(row.culprit).toBe('src/supabase/functions/server/tasks-routes.ts:88 in listTasks');
+    expect(row.frames[0]).toMatchObject({
+      file: 'src/supabase/functions/server/tasks-routes.ts',
+      line: 88,
+    });
+  });
+
+  it('asks for no source map when there is no stack', async () => {
+    await recordQualityIssueEvent(EVENT);
+    expect(symbolicateStack).not.toHaveBeenCalled();
+  });
+
+  it('still writes the event when mapping the stack fails', async () => {
+    symbolicateStack.mockRejectedValue(new Error('boom'));
+    await recordQualityIssueEvent({ ...EVENT, stack: 'Error: x\n    at o (https://x/a.js:1:2)' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0][1].p_event).toMatchObject({ frames: null });
   });
 });
 

@@ -1,0 +1,966 @@
+{
+  "//": "Generated once with esbuild; `expected` is what @jridgewell/trace-mapping answers for each position. Regenerate both together or not at all.",
+  "minified": {
+    "code": "function o(t,e){if(!t.title)throw new Error(\"A note needs a title\");return e.put(n(t))}function n(t){const e=t.title.trim();return{...t,title:e,updatedAt:Date.now()}}async function i(t){return(await t.get(\"/notes\")).items.map(r=>n(r))}export{i as loadNotes,o as saveNote};\n",
+    "map": {
+      "version": 3,
+      "sources": ["../../src/notes/saveNote.ts"],
+      "mappings": "AAAO,SAASA,EAASC,EAAMC,EAAO,CACpC,GAAI,CAACD,EAAK,MACR,MAAM,IAAI,MAAM,sBAAsB,EAExC,OAAOC,EAAM,IAAIC,EAAUF,CAAI,CAAC,CAClC,CAEA,SAASE,EAAUF,EAAM,CACvB,MAAMG,EAAUH,EAAK,MAAM,KAAK,EAChC,MAAO,CAAE,GAAGA,EAAM,MAAOG,EAAS,UAAW,KAAK,IAAI,CAAE,CAC1D,CAEA,eAAsBC,EAAUC,EAAK,CAEnC,OADiB,MAAMA,EAAI,IAAI,QAAQ,GACvB,MAAM,IAAKC,GAASJ,EAAUI,CAAI,CAAC,CACrD",
+      "names": ["saveNote", "note", "store", "normalise", "trimmed", "loadNotes", "api", "item"]
+    },
+    "positions": [
+      {
+        "line": 1,
+        "column": 1
+      },
+      {
+        "line": 1,
+        "column": 8
+      },
+      {
+        "line": 1,
+        "column": 15
+      },
+      {
+        "line": 1,
+        "column": 22
+      },
+      {
+        "line": 1,
+        "column": 29
+      },
+      {
+        "line": 1,
+        "column": 36
+      },
+      {
+        "line": 1,
+        "column": 43
+      },
+      {
+        "line": 1,
+        "column": 50
+      },
+      {
+        "line": 1,
+        "column": 57
+      },
+      {
+        "line": 1,
+        "column": 64
+      },
+      {
+        "line": 1,
+        "column": 71
+      },
+      {
+        "line": 1,
+        "column": 78
+      },
+      {
+        "line": 1,
+        "column": 85
+      },
+      {
+        "line": 1,
+        "column": 92
+      },
+      {
+        "line": 1,
+        "column": 99
+      },
+      {
+        "line": 1,
+        "column": 106
+      },
+      {
+        "line": 1,
+        "column": 113
+      },
+      {
+        "line": 1,
+        "column": 120
+      },
+      {
+        "line": 1,
+        "column": 127
+      },
+      {
+        "line": 1,
+        "column": 134
+      },
+      {
+        "line": 1,
+        "column": 141
+      },
+      {
+        "line": 1,
+        "column": 148
+      },
+      {
+        "line": 1,
+        "column": 155
+      },
+      {
+        "line": 1,
+        "column": 162
+      },
+      {
+        "line": 1,
+        "column": 169
+      },
+      {
+        "line": 1,
+        "column": 176
+      },
+      {
+        "line": 1,
+        "column": 183
+      },
+      {
+        "line": 1,
+        "column": 190
+      },
+      {
+        "line": 1,
+        "column": 197
+      },
+      {
+        "line": 1,
+        "column": 204
+      },
+      {
+        "line": 1,
+        "column": 211
+      },
+      {
+        "line": 1,
+        "column": 218
+      },
+      {
+        "line": 1,
+        "column": 225
+      },
+      {
+        "line": 1,
+        "column": 232
+      },
+      {
+        "line": 1,
+        "column": 239
+      },
+      {
+        "line": 1,
+        "column": 246
+      },
+      {
+        "line": 1,
+        "column": 253
+      },
+      {
+        "line": 1,
+        "column": 260
+      },
+      {
+        "line": 1,
+        "column": 267
+      },
+      {
+        "line": 1,
+        "column": 29
+      },
+      {
+        "line": 1,
+        "column": 78
+      },
+      {
+        "line": 1,
+        "column": 118
+      },
+      {
+        "line": 1,
+        "column": 155
+      },
+      {
+        "line": 1,
+        "column": 217
+      }
+    ],
+    "expected": [
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 8
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 8
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 32,
+        "name": "store"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 2,
+        "column": 8,
+        "name": "note"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 5
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 11
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 15
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 16
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 34
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 8,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 8,
+        "column": 20,
+        "name": "note"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 24
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 12
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 37
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 48
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 53
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 23,
+        "name": "loadNotes"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 20
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 34
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 19
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 25
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 49,
+        "name": "item"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 5
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 16
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 48
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 19
+      }
+    ]
+  },
+  "lines": {
+    "code": "function o(t, e) {\n  if (!t.title) {\n    throw new Error(\"A note needs a title\");\n  }\n  return e.put(n(t));\n}\nfunction n(t) {\n  const e = t.title.trim();\n  return { ...t, title: e, updatedAt: Date.now() };\n}\nasync function i(t) {\n  const e = await t.get(\"/notes\");\n  return e.items.map((r) => n(r));\n}\nexport {\n  i as loadNotes,\n  o as saveNote\n};\n",
+    "map": {
+      "version": 3,
+      "sources": ["../../src/notes/saveNote.ts"],
+      "mappings": "AAAO,SAASA,EAASC,GAAMC,GAAO;AACpC,MAAI,CAACD,EAAK,OAAO;AACf,UAAM,IAAI,MAAM,sBAAsB;AAAA,EACxC;AACA,SAAOC,EAAM,IAAIC,EAAUF,CAAI,CAAC;AAClC;AAEA,SAASE,EAAUF,GAAM;AACvB,QAAMG,IAAUH,EAAK,MAAM,KAAK;AAChC,SAAO,EAAE,GAAGA,GAAM,OAAOG,GAAS,WAAW,KAAK,IAAI,EAAE;AAC1D;AAEA,eAAsBC,EAAUC,GAAK;AACnC,QAAMC,IAAW,MAAMD,EAAI,IAAI,QAAQ;AACvC,SAAOC,EAAS,MAAM,IAAI,CAACC,MAASL,EAAUK,CAAI,CAAC;AACrD;",
+      "names": [
+        "saveNote",
+        "note",
+        "store",
+        "normalise",
+        "trimmed",
+        "loadNotes",
+        "api",
+        "response",
+        "item"
+      ]
+    },
+    "positions": [
+      {
+        "line": 1,
+        "column": 1
+      },
+      {
+        "line": 1,
+        "column": 8
+      },
+      {
+        "line": 1,
+        "column": 15
+      },
+      {
+        "line": 2,
+        "column": 1
+      },
+      {
+        "line": 2,
+        "column": 8
+      },
+      {
+        "line": 2,
+        "column": 15
+      },
+      {
+        "line": 3,
+        "column": 1
+      },
+      {
+        "line": 3,
+        "column": 8
+      },
+      {
+        "line": 3,
+        "column": 15
+      },
+      {
+        "line": 3,
+        "column": 22
+      },
+      {
+        "line": 3,
+        "column": 29
+      },
+      {
+        "line": 3,
+        "column": 36
+      },
+      {
+        "line": 3,
+        "column": 43
+      },
+      {
+        "line": 4,
+        "column": 1
+      },
+      {
+        "line": 5,
+        "column": 1
+      },
+      {
+        "line": 5,
+        "column": 8
+      },
+      {
+        "line": 5,
+        "column": 15
+      },
+      {
+        "line": 6,
+        "column": 1
+      },
+      {
+        "line": 7,
+        "column": 1
+      },
+      {
+        "line": 7,
+        "column": 8
+      },
+      {
+        "line": 7,
+        "column": 15
+      },
+      {
+        "line": 8,
+        "column": 1
+      },
+      {
+        "line": 8,
+        "column": 8
+      },
+      {
+        "line": 8,
+        "column": 15
+      },
+      {
+        "line": 8,
+        "column": 22
+      },
+      {
+        "line": 9,
+        "column": 1
+      },
+      {
+        "line": 9,
+        "column": 8
+      },
+      {
+        "line": 9,
+        "column": 15
+      },
+      {
+        "line": 9,
+        "column": 22
+      },
+      {
+        "line": 9,
+        "column": 29
+      },
+      {
+        "line": 9,
+        "column": 36
+      },
+      {
+        "line": 9,
+        "column": 43
+      },
+      {
+        "line": 9,
+        "column": 50
+      },
+      {
+        "line": 10,
+        "column": 1
+      },
+      {
+        "line": 11,
+        "column": 1
+      },
+      {
+        "line": 11,
+        "column": 8
+      },
+      {
+        "line": 11,
+        "column": 15
+      },
+      {
+        "line": 12,
+        "column": 1
+      },
+      {
+        "line": 12,
+        "column": 8
+      },
+      {
+        "line": 12,
+        "column": 15
+      },
+      {
+        "line": 12,
+        "column": 22
+      },
+      {
+        "line": 12,
+        "column": 29
+      },
+      {
+        "line": 13,
+        "column": 1
+      },
+      {
+        "line": 13,
+        "column": 8
+      },
+      {
+        "line": 13,
+        "column": 15
+      },
+      {
+        "line": 13,
+        "column": 22
+      },
+      {
+        "line": 13,
+        "column": 29
+      },
+      {
+        "line": 14,
+        "column": 1
+      },
+      {
+        "line": 15,
+        "column": 1
+      },
+      {
+        "line": 15,
+        "column": 8
+      },
+      {
+        "line": 16,
+        "column": 1
+      },
+      {
+        "line": 16,
+        "column": 8
+      },
+      {
+        "line": 16,
+        "column": 15
+      },
+      {
+        "line": 17,
+        "column": 1
+      },
+      {
+        "line": 17,
+        "column": 8
+      },
+      {
+        "line": 17,
+        "column": 15
+      },
+      {
+        "line": 18,
+        "column": 1
+      },
+      {
+        "line": 3,
+        "column": 5
+      },
+      {
+        "line": 5,
+        "column": 12
+      },
+      {
+        "line": 8,
+        "column": 21
+      },
+      {
+        "line": 9,
+        "column": 39
+      },
+      {
+        "line": 13,
+        "column": 12
+      }
+    ],
+    "expected": [
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 8
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 8
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 1,
+        "column": 32,
+        "name": "store"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 2,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 2,
+        "column": 8,
+        "name": "note"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 2,
+        "column": 13
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 5
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 5
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 15
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 43
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 43
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 16
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 6,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 8,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 8,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 8,
+        "column": 26
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 24
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 15,
+        "name": "note"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 21
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 37
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 37
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 48
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 59
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 11,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 13,
+        "column": 1
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 20
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 14,
+        "column": 34
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 3
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 19
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 29
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 39,
+        "name": "normalise"
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 16,
+        "column": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 3,
+        "column": 5
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 5,
+        "column": 16
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 9,
+        "column": 30
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 10,
+        "column": 48
+      },
+      {
+        "source": "../../src/notes/saveNote.ts",
+        "line": 15,
+        "column": 19
+      }
+    ]
+  }
+}
