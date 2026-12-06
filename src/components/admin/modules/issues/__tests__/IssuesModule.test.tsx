@@ -25,6 +25,9 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   fetchIssueOverview: vi.fn(),
   fetchIssueInsights: vi.fn(),
   fetchIssueEvents: vi.fn(),
+  fetchInboundFilters: vi.fn(),
+  createInboundFilter: vi.fn(),
+  deleteInboundFilter: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -32,6 +35,7 @@ vi.mock('sonner', () => ({
 }));
 
 import {
+  fetchInboundFilters,
   fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
@@ -400,6 +404,18 @@ describe('IssuesModule', () => {
     );
   });
 
+  it('opens the Filters page from the list and comes back', async () => {
+    vi.mocked(fetchInboundFilters).mockResolvedValue([]);
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(await screen.findByText('No filters')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Calendar crashed' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to issues' }));
+    expect(await screen.findByRole('button', { name: 'Calendar crashed' })).toBeTruthy();
+  });
+
   it('lists ignored issues under their own tab and nowhere else', async () => {
     const ignored = makeIssue({ title: 'Third-party widget failed', status: 'ignored' });
     vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([calendarCrash, ignored]));
@@ -500,5 +516,18 @@ describe('IssuesModule', () => {
       </BreadcrumbContext.Provider>,
     );
     await waitFor(() => expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Overdue' }]));
+  });
+
+  it('names the Filters page in the breadcrumb, which is its only title on a phone', async () => {
+    vi.mocked(fetchInboundFilters).mockResolvedValue([]);
+    const setTrail = vi.fn();
+    renderWithQueryClient(
+      <BreadcrumbContext.Provider value={{ trail: [], setTrail }}>
+        <MemoryRouter initialEntries={['/admin?module=issues&page=filters']}>
+          <IssuesModule />
+        </MemoryRouter>
+      </BreadcrumbContext.Provider>,
+    );
+    await waitFor(() => expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Filters' }]));
   });
 });

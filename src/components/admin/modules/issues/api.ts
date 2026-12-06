@@ -17,6 +17,11 @@ import {
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
 import { asIssueEventPage, type IssueEventPage } from '../../../../shared/quality/issueEvents';
 import {
+  asInboundFilters,
+  type InboundFilter,
+  type InboundFilterInput,
+} from '../../../../shared/quality/inboundFilters';
+import {
   asIssueInsights,
   asIssueOverview,
   type IssueInsights,
@@ -86,6 +91,20 @@ export async function fetchIssueEvents(
     `/quality-issues/events?fingerprint=${encodeURIComponent(fingerprint)}${cursor}`,
   );
   return asIssueEventPage(response);
+}
+
+/** The rules that drop matching browser reports before they are stored. */
+export async function fetchInboundFilters(): Promise<InboundFilter[]> {
+  const response = await api.get<{ success: boolean; filters: unknown }>('/quality-issues/filters');
+  return asInboundFilters(response.filters);
+}
+
+export async function createInboundFilter(input: InboundFilterInput): Promise<void> {
+  await api.post('/quality-issues/filters', input);
+}
+
+export async function deleteInboundFilter(id: string): Promise<void> {
+  await api.delete(`/quality-issues/filters/${encodeURIComponent(id)}`);
 }
 
 export async function updateQualityIssueWorkflow(

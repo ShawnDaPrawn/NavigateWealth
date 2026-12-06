@@ -18,12 +18,14 @@ import type {
 const mockApiGet = vi.fn();
 const mockApiPost = vi.fn();
 const mockApiPatch = vi.fn();
+const mockApiDelete = vi.fn();
 
 vi.mock('../../../../../utils/api/client', () => ({
   api: {
     get: (...a: unknown[]) => mockApiGet(...a),
     post: (...a: unknown[]) => mockApiPost(...a),
     patch: (...a: unknown[]) => mockApiPatch(...a),
+    delete: (...a: unknown[]) => mockApiDelete(...a),
   },
 }));
 
@@ -62,13 +64,16 @@ vi.mock('../../../../../shared/quality/qualityIssueTasks', () => ({
 
 // ── Import after mocks ───────────────────────────────────────────────────────
 import {
-  fetchQualityIssuesSnapshot,
-  updateQualityIssueWorkflow,
-  runQualityIssueAutomation,
+  createInboundFilter,
   createQualityIssueRemediationTask,
+  deleteInboundFilter,
+  fetchInboundFilters,
   fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
+  fetchQualityIssuesSnapshot,
+  runQualityIssueAutomation,
+  updateQualityIssueWorkflow,
 } from '../api';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -205,6 +210,36 @@ describe('fetchIssueEvents', () => {
     await fetchIssueEvents('fp 1', first.nextBefore);
     expect(mockApiGet).toHaveBeenLastCalledWith(
       '/quality-issues/events?fingerprint=fp%201&before=2026-12-06T10%3A00%3A00.000000%2B00%3A00_7',
+    );
+  });
+});
+
+describe('inbound filters', () => {
+  it('reads the rules and leaves out anything that is not one', async () => {
+    mockApiGet.mockResolvedValue({
+      success: true,
+      filters: [
+        { id: 'a', field: 'message', value: 'Widget bridge', createdAt: '2026-12-06T10:00:00Z' },
+        { id: 'b', field: 'message', value: 'x', createdAt: '2026-12-06T10:00:00Z' },
+      ],
+    });
+
+    const filters = await fetchInboundFilters();
+
+    expect(mockApiGet).toHaveBeenCalledWith('/quality-issues/filters');
+    expect(filters.map((filter) => filter.id)).toEqual(['a']);
+  });
+
+  it('adds and removes a rule', async () => {
+    await createInboundFilter({ field: 'page', value: '/old-calculator' });
+    expect(mockApiPost).toHaveBeenCalledWith('/quality-issues/filters', {
+      field: 'page',
+      value: '/old-calculator',
+    });
+
+    await deleteInboundFilter('11111111-1111-4111-8111-111111111111');
+    expect(mockApiDelete).toHaveBeenCalledWith(
+      '/quality-issues/filters/11111111-1111-4111-8111-111111111111',
     );
   });
 });
