@@ -178,6 +178,27 @@ describe('instructions', () => {
     expect(request.tools![0].status).toBe("Reading the client's record");
   });
 
+  it('tells the portal Vasco about the adviser button only when the client is the one reading', async () => {
+    const client = await preparePortalTurn({ clientId: 'c1', messages: ask('hi'), now: NOW });
+    const staff = await preparePortalTurn({
+      clientId: 'c1',
+      messages: ask('hi'),
+      openedByStaff: true,
+      now: NOW,
+    });
+
+    expect(client.request.instructions).toContain('"Ask my adviser to look at this"');
+    // Vasco reads; the client presses. It must never claim to have sent it.
+    expect(client.request.instructions).toContain('never say you have contacted their adviser');
+    // The copy staff open has no such button.
+    expect(staff.request.instructions).not.toContain('Ask my adviser to look at this');
+    // And no tool reaches the request: sending stays a person's click.
+    expect(client.request.tools!.map((tool) => tool.name)).toEqual([
+      'get_my_record',
+      'search_knowledge',
+    ]);
+  });
+
   it('says so when the client has no profile yet', async () => {
     snapshot.loadClientSnapshot.mockResolvedValueOnce({
       exists: false,

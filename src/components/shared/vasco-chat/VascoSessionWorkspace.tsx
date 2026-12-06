@@ -34,6 +34,8 @@ export interface VascoSessionWorkspaceProps {
   onClose: () => void;
   disableSessionActions?: boolean;
   newChatLabel?: string;
+  /** What to show under an answer (see VascoChatMessage `footer`). */
+  renderMessageFooter?: (message: ChatMessage, index: number) => React.ReactNode;
 }
 
 function formatSessionTime(timestamp: string) {
@@ -72,6 +74,7 @@ export function VascoSessionWorkspace({
   onClose,
   disableSessionActions = false,
   newChatLabel = 'New chat',
+  renderMessageFooter,
 }: VascoSessionWorkspaceProps) {
   const messageContainerRef = useRef<HTMLDivElement>(null);
   const activeSession = useMemo(
@@ -238,6 +241,7 @@ export function VascoSessionWorkspace({
                   key={`${message.role}-${index}-${message.timestamp.getTime()}`}
                   message={message}
                   isWelcome={index === 0 && message.role === 'assistant' && messages.length === 1}
+                  footer={renderMessageFooter?.(message, index)}
                 />
               ))}
 

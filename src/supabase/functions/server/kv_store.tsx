@@ -59,6 +59,20 @@ export const setIfFieldEquals = async (
   return (data ?? []).length > 0;
 };
 
+/**
+ * Write a row only when its key is not there yet. The key is the table's
+ * primary key, so of two callers racing to create the same row exactly one is
+ * told true; the other is told false and nothing is overwritten.
+ */
+export const setIfAbsent = async (key: string, value: any): Promise<boolean> => {
+  const supabase = client();
+  const { error } = await supabase.from('kv_store_91ed8379').insert({ key, value });
+  if (!error) return true;
+  // 23505: unique_violation. Someone else holds the key.
+  if (error.code === '23505') return false;
+  throw new Error(error.message);
+};
+
 // Get retrieves a key-value pair from the database.
 export const get = async (key: string): Promise<any> => {
   const supabase = client();
