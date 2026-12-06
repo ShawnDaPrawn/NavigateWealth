@@ -101,6 +101,7 @@ const NOT_FETCHED: Record<string, string> = {
   'publish.buffer.com': 'Buffer dashboard link from the Channels panel (<a href>)',
   'maps.google.com': 'directions link (<a href>)',
   'supabase.com': 'documentation link in a code comment/admin help text',
+  'github.com': 'link: a stack frame opens its line of source on GitHub (Issues, <a href>)',
 
   // Vocabulary and namespace URIs. Identifiers, not addresses — nothing is
   // ever requested from them.

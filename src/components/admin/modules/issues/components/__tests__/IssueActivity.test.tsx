@@ -13,6 +13,7 @@ import type { QualityIssue } from '../../types';
 vi.mock('@/components/admin/modules/issues/api', () => ({
   fetchIssueInsights: vi.fn(),
   fetchIssueOverview: vi.fn(),
+  fetchIssueEvents: vi.fn(),
 }));
 
 import { fetchIssueInsights } from '@/components/admin/modules/issues/api';

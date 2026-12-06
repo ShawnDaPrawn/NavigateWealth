@@ -15,6 +15,7 @@ import {
   summarizeQualityIssues,
 } from '../../../../shared/quality/qualityIssues';
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
+import { asIssueEventPage, type IssueEventPage } from '../../../../shared/quality/issueEvents';
 import {
   asIssueInsights,
   asIssueOverview,
@@ -73,6 +74,18 @@ export async function fetchIssueInsights(fingerprint: string): Promise<IssueInsi
     `/quality-issues/insights?fingerprint=${encodeURIComponent(fingerprint)}`,
   );
   return asIssueInsights(response.insights);
+}
+
+/** One page of an issue's events, newest first. `before` reads the next, older page. */
+export async function fetchIssueEvents(
+  fingerprint: string,
+  before?: string,
+): Promise<IssueEventPage> {
+  const cursor = before ? `&before=${encodeURIComponent(before)}` : '';
+  const response = await api.get<unknown>(
+    `/quality-issues/events?fingerprint=${encodeURIComponent(fingerprint)}${cursor}`,
+  );
+  return asIssueEventPage(response);
 }
 
 export async function updateQualityIssueWorkflow(

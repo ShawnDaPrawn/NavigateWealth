@@ -66,6 +66,7 @@ import {
   updateQualityIssueWorkflow,
   runQualityIssueAutomation,
   createQualityIssueRemediationTask,
+  fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
 } from '../api';
@@ -186,6 +187,25 @@ describe('fetchIssueInsights', () => {
     );
     expect(insights.total).toBe(4);
     expect(insights.daily).toEqual([]);
+  });
+});
+
+describe('fetchIssueEvents', () => {
+  it('asks for the first page, then for the page before a cursor', async () => {
+    mockApiGet.mockResolvedValue({
+      success: true,
+      events: [{ id: 7, occurredAt: '2026-12-06T10:00:00Z', source: 'runtime-client' }],
+      nextBefore: '2026-12-06T10:00:00.000000+00:00_7',
+    });
+
+    const first = await fetchIssueEvents('fp 1');
+    expect(mockApiGet).toHaveBeenLastCalledWith('/quality-issues/events?fingerprint=fp%201');
+    expect(first.events[0].id).toBe('7');
+
+    await fetchIssueEvents('fp 1', first.nextBefore);
+    expect(mockApiGet).toHaveBeenLastCalledWith(
+      '/quality-issues/events?fingerprint=fp%201&before=2026-12-06T10%3A00%3A00.000000%2B00%3A00_7',
+    );
   });
 });
 

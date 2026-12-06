@@ -24,6 +24,7 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   createQualityIssueRemediationTask: vi.fn(),
   fetchIssueOverview: vi.fn(),
   fetchIssueInsights: vi.fn(),
+  fetchIssueEvents: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -31,6 +32,7 @@ vi.mock('sonner', () => ({
 }));
 
 import {
+  fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
   fetchQualityIssuesSnapshot,
@@ -99,6 +101,7 @@ beforeEach(() => {
   );
   vi.mocked(fetchIssueOverview).mockResolvedValue({});
   vi.mocked(fetchIssueInsights).mockResolvedValue(emptyIssueInsights());
+  vi.mocked(fetchIssueEvents).mockResolvedValue({ events: [] });
 });
 
 async function renderLoaded() {
