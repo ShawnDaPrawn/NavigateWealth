@@ -33,6 +33,8 @@ that change only when the design changes.
 **`runbooks/`** — how to operate, verify or repair something that is running.
 Written for someone acting under time pressure.
 
+- [`shipping.md`](runbooks/shipping.md) — what `npm run verify` runs, how each gate is read, the traps that have cost a CI cycle, and what blocks a merge after the checks are green
+  - Claude skill that runs the shipping steps on request: [`ship`](../.claude/skills/ship/SKILL.md)
 - [`deployment.md`](runbooks/deployment.md) — how each part reaches production, and the manual paths that exist for recovery
 - [`backup-and-restore.md`](runbooks/backup-and-restore.md) — what is backed up (database, Storage objects, the locked off-site copy), how to finish configuring each leg, and how to get the platform back
 - [`troubleshooting.md`](runbooks/troubleshooting.md) — first things to check for symptoms that have come up before
@@ -84,10 +86,10 @@ Short READMEs live next to the thing they describe, which is where they belong.
 
 | Location                                                                                       | Covers                                                                                     |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: the finalization protocol and deployment rules        |
+| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: before starting, shipping, deployment and credentials |
 | [`../README.md`](../README.md)                                                                 | Project front page: what the app is, quick start, commands                                 |
 | [`../SECURITY.md`](../SECURITY.md)                                                             | Vulnerability reporting, scope, and the design choices that look like findings             |
-| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | The finalization checklist a PR loads                                                      |
+| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | What a PR loads: the `npm run verify` summary, ratchets, documentation and risk            |
 | `../src/components/admin/modules/*/README.md`                                                  | Per-module architecture and constraints for seven admin modules                            |
 | [`../src/components/features/README.md`](../src/components/features/README.md)                 | What a client-facing feature module is, and why the directory is not called `modules/`     |
 | [`../design-system/README.md`](../design-system/README.md)                                     | The central design system: the Untitled UI kit, its theme, and the /design-system page     |

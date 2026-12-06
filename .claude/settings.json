@@ -32,7 +32,16 @@
       "mcp__Vercel__buy_pro",
       "mcp__Vercel__buy_single_domain",
       "mcp__Supabase__create_project",
-      "mcp__Supabase__pause_project"
+      "mcp__Supabase__pause_project",
+      "mcp__Gmail__send_message",
+      "mcp__Gmail__reply",
+      "mcp__Gmail__forward",
+      "mcp__Microsoft_365__outlook_send_mail",
+      "mcp__Microsoft_365__outlook_send_draft",
+      "mcp__Microsoft_365__outlook_forward_mail",
+      "mcp__Microsoft_365__teams_send_channel_message",
+      "mcp__Microsoft_365__teams_send_chat_message",
+      "mcp__Microsoft_365__teams_reply_channel_message"
     ],
     "deny": [
       "mcp__Supabase__deploy_edge_function",
