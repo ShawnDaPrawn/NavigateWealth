@@ -24,6 +24,10 @@ import {
   loadAdvisorSessionMessages,
 } from './ai-advisor-store.ts';
 import { VascoEngineError } from './vasco-engine.ts';
+import { ADVISER_REQUESTS_PER_DAY } from '../../../shared/vasco-adviser-request.ts';
+import { AdviserRequestSchema } from './ai-advisor-validation.ts';
+import { body, validateBody } from './validate.ts';
+import { listAdviserRequests, requestAdviserLook } from './vasco-adviser-request.ts';
 import { answerAdvisorMessage, buildAdvisorSseResponse } from './ai-advisor-chat.ts';
 
 const app = new Hono();
@@ -205,6 +209,68 @@ app.delete('/sessions/:sessionId', requireAuth, async (c) => {
   } catch (error) {
     log.error('Failed to delete advisor session', error);
     return c.json({ error: 'Failed to delete chat session' }, 500);
+  }
+});
+
+/**
+ * GET /adviser-requests — the answers this client has already sent to their
+ * adviser, so the portal can show them as sent. `?sessionId=` narrows it to
+ * one chat.
+ */
+app.get('/adviser-requests', requireAuth, async (c) => {
+  try {
+    const user = c.get('user') as { id: string };
+    const requests = await listAdviserRequests(user.id, c.req.query('sessionId')?.trim());
+    return c.json({ requests });
+  } catch (error) {
+    log.error('Failed to list adviser requests', error);
+    return c.json({ error: 'Failed to load what you have sent to your adviser' }, 500);
+  }
+});
+
+/**
+ * POST /adviser-requests — "Ask my adviser to look at this".
+ *
+ * The client is always the signed-in user: the body names a chat and an
+ * answer, never a client. See vasco-adviser-request.ts for what it raises.
+ */
+app.post('/adviser-requests', requireAuth, validateBody(AdviserRequestSchema), async (c) => {
+  try {
+    const user = c.get('user') as { id: string; email?: string | null };
+    const input = body(c, AdviserRequestSchema);
+    const outcome = await requestAdviserLook({
+      clientId: user.id,
+      clientEmail: user.email ?? null,
+      sessionId: input.sessionId,
+      answer: input.answer,
+      note: input.note ?? null,
+    });
+    if (!outcome.ok && outcome.reason === 'answer-not-found') {
+      return c.json(
+        {
+          error:
+            'That answer is no longer in this chat. Ask Vasco again, then send the new answer to your adviser.',
+          code: 'ANSWER_NOT_FOUND',
+        },
+        404,
+      );
+    }
+    if (!outcome.ok) {
+      return c.json(
+        {
+          error: `You have sent your adviser ${ADVISER_REQUESTS_PER_DAY} questions in the last day, and they will come back to you on those. For anything urgent, please call the office.`,
+          code: 'ADVISER_REQUEST_LIMIT',
+        },
+        429,
+      );
+    }
+    return c.json(
+      { request: outcome.request, alreadySent: outcome.alreadySent },
+      outcome.alreadySent ? 200 : 201,
+    );
+  } catch (error) {
+    log.error('Failed to raise adviser request', error);
+    return c.json({ error: 'We could not send that to your adviser. Please try again.' }, 500);
   }
 });
 

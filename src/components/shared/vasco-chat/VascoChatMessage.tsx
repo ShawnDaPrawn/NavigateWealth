@@ -15,7 +15,7 @@
  * @module shared/vasco-chat/VascoChatMessage
  */
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { User, Copy, Check, ThumbsUp, ThumbsDown, ChevronRight, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,6 +32,11 @@ export interface VascoChatMessageProps {
   onFeedback?: (rating: 'positive' | 'negative') => void;
   /** Whether to show citation pills (default: true) */
   showCitations?: boolean;
+  /**
+   * Shown under an answer, below the copy and feedback buttons: what the
+   * reader can do with it next. Never shown on a user or welcome message.
+   */
+  footer?: React.ReactNode;
 }
 
 export function VascoChatMessage({
@@ -39,6 +44,7 @@ export function VascoChatMessage({
   isWelcome = false,
   onFeedback,
   showCitations = true,
+  footer,
 }: VascoChatMessageProps) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
@@ -163,6 +169,8 @@ export function VascoChatMessage({
             )}
           </div>
         )}
+
+        {!isUser && !isWelcome && footer}
       </div>
 
       {/* User avatar */}

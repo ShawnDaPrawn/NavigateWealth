@@ -34,6 +34,8 @@ import { PortalPageHeader } from '../portal/PortalPageHeader';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '../admin/modules/publications';
 import { VascoInlineChatCard, VascoSessionWorkspace, useVascoStream } from '../shared/vasco-chat';
+import { AskAdviserAction } from '../portal/ask-adviser/AskAdviserAction';
+import { useAdviserRequests } from '../portal/ask-adviser/useAdviserRequests';
 import type {
   VascoChatMessageType as ChatMessage,
   VascoChatSessionSummary,
@@ -321,6 +323,23 @@ export function AIAdvisorPage() {
     [input, isStreaming, ensureActiveSession, messages, sendStream, queryClient, user?.id],
   );
 
+  // Under each answer: hand it to a person. Not offered on the welcome message,
+  // which is not an answer to anything.
+  const { sentFor: adviserRequestFor, send: sendToAdviser } = useAdviserRequests(
+    user?.id,
+    activeSessionId,
+  );
+  const renderAskAdviser = useCallback(
+    (message: ChatMessage) =>
+      message.role === 'assistant' && !isWelcomeMessage(message) ? (
+        <AskAdviserAction
+          sent={adviserRequestFor(message.content)}
+          onSend={(note) => sendToAdviser(message.content, note)}
+        />
+      ) : null,
+    [adviserRequestFor, sendToAdviser],
+  );
+
   const showApiKeyWarning =
     apiKeyStatus && (!apiKeyStatus.configured || apiKeyStatus.keySuffix === 'oBEA');
 
@@ -407,7 +426,9 @@ export function AIAdvisorPage() {
               <p className="text-[11px] leading-relaxed text-gray-500">
                 Vasco explains and analyses what Navigate Wealth holds for you. It does not give
                 financial advice: any decision to buy, change or cancel a product is one to make
-                with your Navigate Wealth adviser.
+                with your Navigate Wealth adviser. Press &ldquo;Ask my adviser to look at
+                this&rdquo; under any answer and it goes to them with your question, so they can
+                come back to you.
               </p>
             </div>
           </div>
@@ -435,6 +456,7 @@ export function AIAdvisorPage() {
               disableActions={isStreaming}
               disableClear={!activeSession}
               isWelcomeMessage={isWelcomeMessage}
+              renderMessageFooter={renderAskAdviser}
               inputPlaceholder="Ask about your cover, your savings or your plan..."
               inputFooter={
                 <p className="text-center text-[10px] text-gray-400">
@@ -477,6 +499,7 @@ export function AIAdvisorPage() {
             onDeleteSession={() => setShowDeleteConfirm(true)}
             onClose={() => setIsExpanded(false)}
             disableSessionActions={isStreaming}
+            renderMessageFooter={renderAskAdviser}
           />
         </DialogContent>
       </Dialog>

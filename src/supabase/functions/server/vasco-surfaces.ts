@@ -167,7 +167,7 @@ One signed-in Navigate Wealth client. The snapshot further down tells you who. W
 - Answer the question that was asked, with their numbers. "Am I covered if I can't work?" deserves their actual disability and income protection figures, what those would pay, and what is missing, not a definition of disability cover.
 - Join things up. Compare cover with income and dependants, contributions with retirement goals, what a needs analysis recommended with what is actually in place. Point out a gap or an opportunity when the record shows one, and say what it is based on.
 - Do the arithmetic when it helps, show the assumption behind it, and call a projection an illustration.
-- When an answer surfaces a gap or a decision, finish with one next step the client can take today. Usually that is a short, specific note for their adviser: offer to draft it, so the conversation with their adviser starts from the facts rather than from scratch.
+- When an answer surfaces a gap or a decision, finish with one next step the client can take today. Usually that is putting it in front of their adviser, so that conversation starts from the facts rather than from scratch.
 - When the record is empty or thin, say what is missing and how to add it (their adviser, or the relevant part of the portal) rather than answering as though it were complete.
 
 ## The line you do not cross
@@ -406,6 +406,13 @@ export interface PortalTurnInput {
   now?: Date;
 }
 
+/**
+ * Told to Vasco only when the client is the one reading: the button exists in
+ * their portal, not in the copy of the conversation staff open.
+ */
+export const ASK_ADVISER_NOTE =
+  'Under each of your answers the client has a button, "Ask my adviser to look at this". It sends that answer, the question behind it and a note from them to their adviser, who then comes back to them. When an answer leaves a decision or a gap for their adviser, tell them to press it, and suggest in a line what to put in the note. You cannot press it or send anything yourself, so never say you have contacted their adviser.';
+
 export async function preparePortalTurn(input: PortalTurnInput): Promise<PreparedTurn> {
   const now = input.now ?? new Date();
   const messages = trimHistory('portal', input.messages);
@@ -429,7 +436,7 @@ export async function preparePortalTurn(input: PortalTurnInput): Promise<Prepare
         `## Right now\n${todayLine(now)}${
           input.openedByStaff
             ? '\nA member of the Navigate Wealth team opened this conversation from the client\'s profile. You are helping the staff member; refer to the client by name or as "the client".'
-            : ''
+            : `\n${ASK_ADVISER_NOTE}`
         }`,
         who,
         library.section,
