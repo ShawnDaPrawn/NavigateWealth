@@ -207,6 +207,10 @@ export const GATES = [
   {
     id: 'bundle',
     command: 'npm run bundle:check',
+    // Measures the `dist/` the build gate wrote. After a failed build that
+    // directory is the previous run's, and measuring it would report a pass
+    // for code that was never built.
+    needsPass: 'build',
     ciResults: ['quality-bundle-size.exit'],
     evaluate: ({ exitCode }) => {
       if (exitCode === 0) return { status: PASS, detail: '' };
@@ -229,6 +233,20 @@ export const GATES = [
     evaluate: exitOnly,
   },
 ];
+
+/**
+ * Why a gate cannot run given the results so far, or `null` when it can.
+ * A gate that names `needsPass` reads what that gate produced, so it runs only
+ * when that gate ran in this same run and passed. This covers `--only bundle`
+ * as well: without the build, `dist/` is whatever an earlier run left.
+ */
+export function blockedBy(gate, results) {
+  if (!gate.needsPass) return null;
+  const needed = results.find((result) => result.id === gate.needsPass);
+  if (!needed) return `needs the ${gate.needsPass} gate in the same run`;
+  if (needed.status !== PASS) return `the ${gate.needsPass} gate did not pass`;
+  return null;
+}
 
 /** One line of the closing verdict, given every gate's result. */
 export function summarise(results, { partial }) {
