@@ -50,10 +50,14 @@ export function mergeWorkflowState(
         ? existing?.resolvedInNextRelease
         : update.resolvedInNextRelease || undefined;
   // Which build the fix is in. Left alone unless this call resolves the issue
-  // or changes "in the next release".
+  // or unticks "in the next release". An unticked box that was never ticked
+  // is not a change: a note edit that repeats it must not move the fix to a
+  // newer release, or the builds in between could never reopen the issue.
+  const leavingNextRelease =
+    update.resolvedInNextRelease === false && existing?.resolvedInNextRelease === true;
   const pinRelease =
     nextStatus === 'resolved' && !inNextRelease
-      ? resolvingNow || update.resolvedInNextRelease === false
+      ? resolvingNow || leavingNextRelease
         ? currentRelease
         : existing?.fixRegisteredAt
           ? { release: existing.resolvedInRelease ?? '', registeredAt: existing.fixRegisteredAt }

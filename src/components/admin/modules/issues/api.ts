@@ -15,7 +15,12 @@ import {
   summarizeQualityIssues,
 } from '../../../../shared/quality/qualityIssues';
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
-import { asIssueOverview, type IssueOverview } from '../../../../shared/quality/issueInsights';
+import {
+  asIssueInsights,
+  asIssueOverview,
+  type IssueInsights,
+  type IssueOverview,
+} from '../../../../shared/quality/issueInsights';
 
 function normalizeSnapshotForClient(snapshot: QualityIssueSnapshot): QualityIssueSnapshot {
   const issues = (snapshot.issues || []).map((issue) => {
@@ -60,6 +65,14 @@ export async function fetchIssueOverview(): Promise<IssueOverview> {
     '/quality-issues/overview',
   );
   return asIssueOverview(response.overview);
+}
+
+/** Totals, series and breakdowns for one issue. */
+export async function fetchIssueInsights(fingerprint: string): Promise<IssueInsights> {
+  const response = await api.get<{ success: boolean; insights: unknown }>(
+    `/quality-issues/insights?fingerprint=${encodeURIComponent(fingerprint)}`,
+  );
+  return asIssueInsights(response.insights);
 }
 
 export async function updateQualityIssueWorkflow(

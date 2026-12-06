@@ -139,6 +139,14 @@ export function formatDate(value?: string) {
   }).format(new Date(value));
 }
 
+/** The day alone: "06 Dec 2026". */
+export function formatDay(value?: string) {
+  if (!value) return 'Not yet';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'Unknown';
+  return new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium' }).format(date);
+}
+
 /** "just now", "5 min ago", "3 hours ago", "2 days ago"; a date past a month. */
 export function formatRelativeTime(value?: string, now = Date.now()) {
   if (!value) return 'Never';
