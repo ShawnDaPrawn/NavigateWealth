@@ -119,6 +119,17 @@ export interface QualityIssueReleaseSighting {
 /** Releases kept per issue: the most recently seen. */
 export const MAX_ISSUE_RELEASES = 12;
 
+/** An issue that was merged into another (issueMerges.ts), as its page lists it. */
+export interface MergedIssueRef {
+  fingerprint: string;
+  source: QualityIssueSource;
+  title: string;
+  message: string;
+  summary?: string;
+  occurrences: number;
+  lastSeenAt: string;
+}
+
 export interface QualityIssue {
   id: string;
   source: QualityIssueSource;
@@ -148,6 +159,8 @@ export interface QualityIssue {
   anonymous?: boolean;
   /** The releases this issue has been seen in, most recently seen first. */
   releases?: QualityIssueReleaseSighting[];
+  /** The issues merged into this one. Their counts and sightings are already added in. */
+  mergedIssues?: MergedIssueRef[];
   ownerName?: string;
   statusNote?: string;
   resolutionEvidence?: string;

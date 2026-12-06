@@ -86,6 +86,11 @@ function IssueRow({
             <code>{activity.culprit}</code>
           </p>
         ) : null}
+        {issue.mergedIssues?.length ? (
+          <p className="mt-1 text-xs text-gray-500">
+            Includes {pluralize(issue.mergedIssues.length, 'merged issue')}
+          </p>
+        ) : null}
         {matchingEvents ? (
           <p className="mt-1 text-xs text-purple-700">
             {matchingEvents === 1

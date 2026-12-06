@@ -70,6 +70,15 @@ vi.mock('../quality-issue-filters.ts', () => ({
   removeInboundFilter: vi.fn(),
 }));
 
+// Merged issues live in a table too. Nothing is merged in these tests; the
+// merging itself is tested in quality-issue-merges.test.ts.
+vi.mock('../quality-issue-merges.ts', () => ({
+  loadIssueMergesOrNone: vi.fn(async () => ({})),
+  loadIssueMerges: vi.fn(async () => ({})),
+  mergeIssue: vi.fn(),
+  unmergeIssue: vi.fn(),
+}));
+
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const app = (await import('../quality-issues-routes.ts')).default;
 const {

@@ -1150,8 +1150,21 @@ is work not yet done, not budget.
     `POST /quality-issues/events/search` (admins only); the search travels
     in the body because it can be a user id. If the search fails the list
     says so and keeps the issues whose own text matches.
+  - **The list can show two issues as one.** An issue is one fingerprint,
+    and a fingerprint is built from the error's wording, so the same fault
+    worded two ways (Chrome and Safari do this) is filed twice. A merge is a
+    pointer in `quality_issue_merges` (migration `20261206204452`) from one
+    issue to another, and nothing is rewritten: the list folds the two when
+    it is read (`shared/quality/issueMerges.ts`), with the counts added up
+    under the issue merged into, which keeps its own status, owner and
+    notes; an issue's page reads the events of both; and the three database
+    functions that count events count a merged issue under the one it was
+    merged into (the search does so from migration `20261206231043`, which
+    joins this with the readable-frame search above). If the table cannot be
+    read the list still loads, unmerged.
 
-  Not done: merging issues that are the same fault.
+  Not done: the screen has no way to merge or unmerge yet, so the table is
+  empty and every list and count is what it was.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see
