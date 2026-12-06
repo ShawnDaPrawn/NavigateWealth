@@ -112,6 +112,25 @@ describe('GET /filters', () => {
   });
 });
 
+describe('GET /filters past the cap', () => {
+  it('lists every rule there is, so none is applied without being shown', async () => {
+    table.state.results.push({
+      data: Array.from({ length: 26 }, (_, index) =>
+        row({
+          id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+          value: `Some text ${index}`,
+        }),
+      ),
+      error: null,
+    });
+
+    const res = await app.request('/filters', asAdmin);
+    const body = (await res.json()) as { filters: unknown[] };
+
+    expect(body.filters).toHaveLength(26);
+  });
+});
+
 describe('POST /filters', () => {
   const post = (payload: unknown, headers: Record<string, string> = asAdmin.headers) =>
     app.request('/filters', {
@@ -208,6 +227,22 @@ describe('dropIfFiltered', () => {
 
     expect(await dropIfFiltered(report)).toBe(true);
     expect(rpc).toHaveBeenCalledWith('record_quality_issue_filter_drop', { p_id: ID });
+  });
+
+  it('applies every rule there is, even one more than the cap', async () => {
+    // The cap is checked before a rule is added, not with it, so two admins
+    // adding at once can leave 26. The oldest must go on filtering.
+    const others = Array.from({ length: 25 }, (_, index) =>
+      row({
+        id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+        value: `Some other text ${index}`,
+      }),
+    );
+    table.state.results.push({ data: [...others, row()], error: null });
+
+    expect(await dropIfFiltered(report)).toBe(true);
+    const limit = table.state.calls[0].find(([method]) => method === 'limit');
+    expect(Number(limit?.[1])).toBeGreaterThan(25);
   });
 
   it('keeps a report no rule matches', async () => {

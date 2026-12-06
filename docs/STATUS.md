@@ -1125,7 +1125,10 @@ is work not yet done, not budget.
     rules in memory for a minute, so a new rule takes up to a minute to
     apply everywhere. If the rules cannot be read, the ones last read stand
     for another minute, and with none to hand the report is kept: a filter
-    that fails must not lose errors.
+    that fails must not lose errors. The cap of 25 is checked before a
+    rule is added, not with it, so two admins adding at once can leave 26;
+    every rule that exists is read, applied and shown, and the cap only
+    decides whether another can be added.
 
   Not done: search across events, or merging.
 

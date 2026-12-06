@@ -46,6 +46,16 @@ function toFilters(rows: unknown): InboundFilter[] {
   );
 }
 
+/**
+ * How many rules a read takes. Well above the cap on adding
+ * (MAX_INBOUND_FILTERS), on purpose: the cap is checked before a rule is
+ * added, not with it, so two admins adding at once can leave one more than
+ * the cap. Every rule that exists is read, applied and shown; the cap only
+ * decides whether another can be added. Capping the read as well would let
+ * the oldest rule stop filtering without anyone removing it.
+ */
+const READ_LIMIT = 200;
+
 /** Every rule, newest first. Throws when the table cannot be read. */
 export async function listInboundFilters(): Promise<InboundFilter[]> {
   const client = getClient();
@@ -54,7 +64,7 @@ export async function listInboundFilters(): Promise<InboundFilter[]> {
     .from(TABLE)
     .select(COLUMNS)
     .order('created_at', { ascending: false })
-    .limit(MAX_INBOUND_FILTERS);
+    .limit(READ_LIMIT);
   if (error) throw new Error(`Reading inbound filters failed: ${error.message}`);
   const filters = toFilters(data);
   cache = { at: Date.now(), filters };
