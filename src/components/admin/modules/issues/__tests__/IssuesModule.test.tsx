@@ -21,6 +21,7 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   runQualityIssueAutomation: vi.fn(),
   updateQualityIssueWorkflow: vi.fn(),
   createQualityIssueRemediationTask: vi.fn(),
+  fetchIssueOverview: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -28,6 +29,7 @@ vi.mock('sonner', () => ({
 }));
 
 import {
+  fetchIssueOverview,
   fetchQualityIssuesSnapshot,
   runQualityIssueAutomation,
   updateQualityIssueWorkflow,
@@ -92,6 +94,7 @@ beforeEach(() => {
   vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
     makeSnapshot([calendarCrash, policiesError, fixedBug]),
   );
+  vi.mocked(fetchIssueOverview).mockResolvedValue({});
 });
 
 async function renderLoaded() {
@@ -229,6 +232,38 @@ describe('IssuesModule', () => {
         resolutionEvidence: null,
       }),
     );
+  });
+
+  it('shows how often each issue happened lately, and where in the code', async () => {
+    vi.mocked(fetchIssueOverview).mockResolvedValue({
+      [calendarCrash.fingerprint]: {
+        events24h: 3,
+        events14d: 5,
+        users: 2,
+        daily: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3],
+        culprit: 'src/components/Calendar.tsx:42 in loadEvents',
+      },
+    });
+
+    await renderLoaded();
+
+    expect(
+      await screen.findByRole('img', {
+        name: '5 events in the last 14 days, 3 in the last 24 hours',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('src/components/Calendar.tsx:42 in loadEvents')).toBeTruthy();
+    // Issues with no recent event get no chart, not an empty one.
+    expect(screen.getAllByRole('img', { name: /in the last 14 days/ })).toHaveLength(1);
+  });
+
+  it('still lists the issues when the activity count fails', async () => {
+    vi.mocked(fetchIssueOverview).mockRejectedValue(new Error('count failed'));
+
+    await renderLoaded();
+
+    expect(screen.getByRole('button', { name: 'Calendar crashed' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /in the last 14 days/ })).toBeNull();
   });
 
   it('asks for evidence only once an issue is being resolved', async () => {

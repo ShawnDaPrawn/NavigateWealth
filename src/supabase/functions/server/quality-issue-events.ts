@@ -93,7 +93,8 @@ export function toEventRow(
 
 let _client: ReturnType<typeof createClient> | null | undefined;
 
-function getClient(): ReturnType<typeof createClient> | null {
+/** The service-role client for the events table, or null where there is none. */
+export function getClient(): ReturnType<typeof createClient> | null {
   if (_client !== undefined) return _client;
   const url = Deno.env.get('SUPABASE_URL');
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');

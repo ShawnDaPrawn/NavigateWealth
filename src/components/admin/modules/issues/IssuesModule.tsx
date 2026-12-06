@@ -12,13 +12,14 @@ import {
   QUALITY_ISSUE_PRIORITIES,
   QUALITY_ISSUE_SOURCES,
 } from '../../../../shared/quality/qualityIssues';
-import { pendingCountsKeys } from '../../../../utils/queryKeys';
+import { pendingCountsKeys, qualityIssueKeys } from '../../../../utils/queryKeys';
 import {
   createQualityIssueRemediationTask,
   fetchQualityIssuesSnapshot,
   runQualityIssueAutomation,
   updateQualityIssueWorkflow,
 } from './api';
+import { useIssueOverview } from './hooks';
 import {
   issueViewConfig,
   mergeWorkflowIntoSnapshot,
@@ -102,6 +103,9 @@ export function IssuesModule() {
   const [selectedFingerprint, setSelectedFingerprint] = useState<string | null>(null);
   const [isRunningAutomation, setIsRunningAutomation] = useState(false);
   const searchInputGuard = useSearchInputAutofillGuard({ id: 'issues-module-search' });
+  // How often each issue has happened lately. A separate request: the list
+  // does not wait for it, and shows no activity column entries if it fails.
+  const { data: overview } = useIssueOverview(!!snapshot);
 
   async function loadIssues() {
     try {
@@ -118,6 +122,12 @@ export function IssuesModule() {
   useEffect(() => {
     void loadIssues();
   }, []);
+
+  /** The Refresh button: the list, and the event figures beside it. */
+  function refreshEverything() {
+    void loadIssues();
+    void queryClient.invalidateQueries({ queryKey: qualityIssueKeys.all });
+  }
 
   const issues = useMemo(() => snapshot?.issues ?? [], [snapshot]);
   const viewCounts = useMemo(() => countIssueViews(issues), [issues]);
@@ -246,7 +256,7 @@ export function IssuesModule() {
             </>
           }
           actions={
-            <Button variant="outline" onClick={() => void loadIssues()} disabled={isLoading}>
+            <Button variant="outline" onClick={refreshEverything} disabled={isLoading}>
               <RefreshCw
                 className={cn('h-4 w-4', isLoading && 'animate-spin')}
                 aria-hidden="true"
@@ -379,7 +389,11 @@ export function IssuesModule() {
               </div>
 
               {visibleIssues.length > 0 ? (
-                <IssueTable issues={visibleIssues} onSelect={setSelectedFingerprint} />
+                <IssueTable
+                  issues={visibleIssues}
+                  overview={overview}
+                  onSelect={setSelectedFingerprint}
+                />
               ) : (
                 <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
                   {filtersActive ? (
