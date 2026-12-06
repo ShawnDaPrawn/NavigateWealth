@@ -1112,9 +1112,25 @@ is work not yet done, not budget.
     written back. The server accepts a date up to 366 days ahead. Ignoring
     does not touch a to-do raised from the issue, and its events are still
     recorded.
+  - **Reports can be filtered out before they are stored.** The Filters page
+    of the Issues screen holds up to 25 rules. A rule is a piece of text and
+    where to look for it: the error message, the page (path and query) or the
+    browser's user-agent, matched anywhere and whatever the case. A browser
+    report that matches one is dropped before it becomes an issue or an
+    event, and the rule counts what it dropped and when it last did. Server
+    errors and CI findings are never filtered. Rules live in
+    `quality_issue_filters` (migration `20261206200112`), read and written by
+    `quality-issue-filters.ts` through `GET`, `POST` and
+    `DELETE /quality-issues/filters` (admins only). The function keeps the
+    rules in memory for a minute, so a new rule takes up to a minute to
+    apply everywhere. If the rules cannot be read, the ones last read stand
+    for another minute, and with none to hand the report is kept: a filter
+    that fails must not lose errors. The cap of 25 is checked before a
+    rule is added, not with it, so two admins adding at once can leave 26;
+    every rule that exists is read, applied and shown, and the cap only
+    decides whether another can be added.
 
-  Not done: filtering reports out before they are stored, search across
-  events, or merging.
+  Not done: search across events, or merging.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

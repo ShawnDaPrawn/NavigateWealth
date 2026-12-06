@@ -38,6 +38,7 @@ export const qualityIssueKeys = {
   overview: () => [...qualityIssueKeys.all, 'overview'] as const,
   insights: (fingerprint: string) => [...qualityIssueKeys.all, 'insights', fingerprint] as const,
   events: (fingerprint: string) => [...qualityIssueKeys.all, 'events', fingerprint] as const,
+  filters: () => [...qualityIssueKeys.all, 'filters'] as const,
 } as const;
 
 export const dashboardKeys = {

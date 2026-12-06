@@ -59,6 +59,17 @@ vi.mock('../quality-issue-events.ts', async (importOriginal) => ({
   }),
 }));
 
+// The Filters page's rules live in a table, and there is no database behind
+// these tests: whether a report matches a rule is set per test. The matching
+// itself is tested in quality-issue-filters.test.ts.
+const filterRules = vi.hoisted(() => ({ matches: false }));
+vi.mock('../quality-issue-filters.ts', () => ({
+  dropIfFiltered: vi.fn(async () => filterRules.matches),
+  listInboundFilters: vi.fn(async () => []),
+  addInboundFilter: vi.fn(),
+  removeInboundFilter: vi.fn(),
+}));
+
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const app = (await import('../quality-issues-routes.ts')).default;
 const {
@@ -131,6 +142,7 @@ const publicIssues = () =>
 beforeEach(() => {
   kvStore.clear();
   recordedEvents.length = 0;
+  filterRules.matches = false;
   __resetReleaseRegisterForTests();
 });
 
@@ -328,6 +340,31 @@ describe('reports that can never lead to a fix', () => {
   it('still files a real crash that only looks similar', async () => {
     await postSignedIn(crash());
     expect(signedInIssues()).toHaveLength(1);
+  });
+});
+
+describe('reports a rule on the Filters page matches', () => {
+  it('drops one on the signed-in route, says why, and stores no issue or event', async () => {
+    filterRules.matches = true;
+    const res = await postSignedIn(crash());
+    expect(await res.json()).toEqual({ success: true, dropped: 'filter' });
+    expect(signedInIssues()).toHaveLength(0);
+    expect(recordedEvents).toHaveLength(0);
+  });
+
+  it('drops one on the public route without a word', async () => {
+    filterRules.matches = true;
+    const res = await postPublic(crash());
+    expect(res.status).toBe(204);
+    expect(publicIssues()).toHaveLength(0);
+    expect(recordedEvents).toHaveLength(0);
+  });
+
+  it('files the report when no rule matches', async () => {
+    await postSignedIn(crash());
+    await postPublic(crash());
+    expect(signedInIssues()).toHaveLength(1);
+    expect(publicIssues()).toHaveLength(1);
   });
 });
 

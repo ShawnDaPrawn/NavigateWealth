@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, RefreshCw, Search, SearchX } from 'lucide-react';
+import { CheckCircle2, Filter, RefreshCw, Search, SearchX } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
@@ -41,6 +41,7 @@ import {
 } from './issueViews';
 import { AttentionBanner, IssueViewTabs, ReportFreshness } from './components/IssueOverview';
 import { IssueDetailSheet } from './components/IssueDetailSheet';
+import { InboundFiltersPage } from './components/InboundFiltersPage';
 import {
   ErrorState,
   Notice,
@@ -59,6 +60,8 @@ import type {
   QualityIssueWorkflowUpdate,
 } from './types';
 
+const ISSUES_PAGES = ['list', 'filters'] as const;
+type IssuesPage = (typeof ISSUES_PAGES)[number];
 const SOURCE_FILTERS = ['all', ...QUALITY_ISSUE_SOURCES] as const;
 const PRIORITY_FILTERS = ['all', ...QUALITY_ISSUE_PRIORITIES] as const;
 
@@ -69,6 +72,8 @@ export function IssuesModule() {
   const [error, setError] = useState<string | null>(null);
   // The view and the open issue are in the address (?view=overdue&issue=…).
   const [view, setView] = useUrlState<IssueView>('view', 'unresolved', ISSUE_VIEWS);
+  // The Filters page is in the address too (?page=filters), so it can be linked to.
+  const [page, setPage] = useUrlState<IssuesPage>('page', 'list', ISSUES_PAGES);
   // Source and priority are in the address too; search stays on the page.
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useUrlState<'all' | QualityIssueSource>(
@@ -157,10 +162,12 @@ export function IssuesModule() {
   // Top-bar breadcrumb: Issue Manager / <view>.
   const viewLabel = issueViewConfig[view].label;
   useBreadcrumbTrail(
-    selectedIssue
-      ? // As on the board: the view stays the last step, and leads back to it.
-        [{ label: viewLabel, onClick: () => setSelectedFingerprint(null) }]
-      : [{ label: viewLabel }],
+    page === 'filters'
+      ? [{ label: 'Filters' }]
+      : selectedIssue
+        ? // As on the board: the view stays the last step, and leads back to it.
+          [{ label: viewLabel, onClick: () => setSelectedFingerprint(null) }]
+        : [{ label: viewLabel }],
   );
 
   useRecordInUrl('issue', selectedIssue ? selectedIssue.fingerprint : null, {
@@ -255,6 +262,10 @@ export function IssuesModule() {
     );
   }
 
+  if (page === 'filters') {
+    return <InboundFiltersPage onClose={() => setPage('list')} />;
+  }
+
   return (
     <div className="min-h-screen bg-gray-50/30 pb-10">
       <div className="ds-page">
@@ -267,13 +278,19 @@ export function IssuesModule() {
             </>
           }
           actions={
-            <Button variant="outline" onClick={refreshEverything} disabled={isLoading}>
-              <RefreshCw
-                className={cn('h-4 w-4', isLoading && 'animate-spin')}
-                aria-hidden="true"
-              />
-              Refresh
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setPage('filters')}>
+                <Filter className="h-4 w-4" aria-hidden="true" />
+                Filters
+              </Button>
+              <Button variant="outline" onClick={refreshEverything} disabled={isLoading}>
+                <RefreshCw
+                  className={cn('h-4 w-4', isLoading && 'animate-spin')}
+                  aria-hidden="true"
+                />
+                Refresh
+              </Button>
+            </>
           }
         />
 

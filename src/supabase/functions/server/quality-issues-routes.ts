@@ -38,6 +38,14 @@ import {
 import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-automation.ts';
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
 import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
+import {
+  addInboundFilter,
+  dropIfFiltered,
+  listInboundFilters,
+  removeInboundFilter,
+} from './quality-issue-filters.ts';
+import { cleanInboundFilterInput } from '../../../shared/quality/inboundFilters.ts';
+import { UUID_REGEX } from './shared-validation-utils.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
 import {
   cleanEventCursor,
@@ -265,6 +273,58 @@ app.patch(
   }),
 );
 
+/**
+ * Inbound filters: rules that drop matching browser reports before they are
+ * stored (quality-issue-filters.ts). Admins only.
+ */
+app.get(
+  '/filters',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    return c.json({ success: true, filters: await listInboundFilters() });
+  }),
+);
+
+app.post(
+  '/filters',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const input = cleanInboundFilterInput(await c.req.json().catch(() => null));
+    if (!input) {
+      return c.json(
+        { success: false, error: 'A filter needs a field and 4 to 200 characters to look for.' },
+        400,
+      );
+    }
+    const user = c.get('user') as { id?: string } | undefined;
+    const result = await addInboundFilter(input, user?.id);
+    if (!result.ok) {
+      return c.json(
+        {
+          success: false,
+          error:
+            result.reason === 'duplicate'
+              ? 'That filter already exists.'
+              : 'There are already as many filters as the list holds. Remove one first.',
+        },
+        409,
+      );
+    }
+    return c.json({ success: true, filter: result.filter });
+  }),
+);
+
+app.delete(
+  '/filters/:id',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const id = c.req.param('id') ?? '';
+    if (!UUID_REGEX.test(id)) return c.json({ success: false, error: 'Unknown filter.' }, 400);
+    await removeInboundFilter(id);
+    return c.json({ success: true });
+  }),
+);
+
 app.post(
   '/runtime-client',
   requireAuth,
@@ -277,6 +337,8 @@ app.post(
     // learned not to must not reopen what was closed. See runtimeNoise.ts.
     const noise = runtimeReportNoise(body);
     if (noise) return c.json({ success: true, dropped: noise });
+    // What this practice has chosen not to hear about (the Filters page).
+    if (await dropIfFiltered(body)) return c.json({ success: true, dropped: 'filter' });
 
     const reporter = { userId: user?.id, userEmail: user?.email, anonymous: false };
     // Look the fingerprint up first, then build against that one row. A
@@ -374,6 +436,7 @@ app.post(
 
     // The same three kinds of report the signed-in route refuses.
     if (runtimeReportNoise(body)) return c.body(null, 204);
+    if (await dropIfFiltered(body)) return c.body(null, 204);
 
     // Look the fingerprint up first, then build against that one row.
     const probe = buildRuntimeClientIssue(body, { anonymous: true }, () => undefined);
