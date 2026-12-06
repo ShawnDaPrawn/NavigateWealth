@@ -22,7 +22,7 @@ import {
 import {
   MAX_EVENT_SEARCH_MATCHES,
   asIssueEventMatches,
-  type IssueEventMatches,
+  type IssueEventSearchResult,
 } from '../../../shared/quality/issueEventSearch.ts';
 import { getClient } from './quality-issue-events.ts';
 
@@ -58,22 +58,30 @@ export async function loadIssueInsights(fingerprint: string): Promise<IssueInsig
 /**
  * The issues that have an event containing every term, with how many of
  * their events match. The database does the matching
- * (`search_quality_issue_events`, migration `20261206201718`). No terms, no
- * search: an empty answer without a call.
+ * (`search_quality_issue_events`, migrations `20261206201718` and
+ * `20261206230552`). No terms, no search: an empty answer without a call.
+ *
+ * One more issue is asked for than a search can name. If it comes back, more
+ * matched than are named here and the answer says so: the database sends the
+ * newest first, so the ones left out are the oldest.
  */
-export async function searchIssueEvents(terms: string[]): Promise<IssueEventMatches> {
-  if (terms.length === 0) return {};
+export async function searchIssueEvents(terms: string[]): Promise<IssueEventSearchResult> {
+  if (terms.length === 0) return { matches: {}, truncated: false };
   const rows = await callReadFunction('search_quality_issue_events', {
     p_terms: terms,
-    p_limit: MAX_EVENT_SEARCH_MATCHES,
+    p_limit: MAX_EVENT_SEARCH_MATCHES + 1,
   });
+  const found = (Array.isArray(rows) ? rows : []).filter(
+    (row) => row && typeof row.fingerprint === 'string',
+  );
   const matches: Record<string, unknown> = {};
-  for (const row of Array.isArray(rows) ? rows : []) {
-    if (row && typeof row.fingerprint === 'string') {
-      matches[row.fingerprint] = { events: row.events, lastAt: row.last_at };
-    }
+  for (const row of found.slice(0, MAX_EVENT_SEARCH_MATCHES)) {
+    matches[row.fingerprint] = { events: row.events, lastAt: row.last_at };
   }
-  return asIssueEventMatches(matches);
+  return {
+    matches: asIssueEventMatches(matches),
+    truncated: found.length > MAX_EVENT_SEARCH_MATCHES,
+  };
 }
 
 /** How many events one page holds. The screen shows one at a time. */

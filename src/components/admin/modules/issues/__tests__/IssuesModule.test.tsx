@@ -108,7 +108,7 @@ beforeEach(() => {
   vi.mocked(fetchIssueOverview).mockResolvedValue({});
   vi.mocked(fetchIssueInsights).mockResolvedValue(emptyIssueInsights());
   vi.mocked(fetchIssueEvents).mockResolvedValue({ events: [] });
-  vi.mocked(searchIssueEvents).mockResolvedValue({});
+  vi.mocked(searchIssueEvents).mockResolvedValue({ matches: {}, truncated: false });
 });
 
 async function renderLoaded() {
@@ -437,7 +437,8 @@ describe('IssuesModule', () => {
 
   it('finds an issue through its events, and says how many matched', async () => {
     vi.mocked(searchIssueEvents).mockResolvedValue({
-      [policiesError.fingerprint]: { events: 2 },
+      matches: { [policiesError.fingerprint]: { events: 2 } },
+      truncated: false,
     });
     await renderLoaded();
 
@@ -450,7 +451,41 @@ describe('IssuesModule', () => {
     expect(screen.getByText('Policies request failed')).toBeTruthy();
     expect(screen.queryByText('Calendar crashed')).toBeNull();
     expect(screen.queryByText('Searching events…')).toBeNull();
+    expect(screen.queryByText(/more issues than one search can show/)).toBeNull();
     expect(searchIssueEvents).toHaveBeenCalledWith('safari');
+  });
+
+  it('says so when the search matched more issues than it could name', async () => {
+    vi.mocked(searchIssueEvents).mockResolvedValue({
+      matches: { [policiesError.fingerprint]: { events: 2 } },
+      truncated: true,
+    });
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'Safari' } });
+
+    expect(await screen.findByText('2 events match your search')).toBeTruthy();
+    expect(screen.getByText(/more issues than one search can show/)).toBeTruthy();
+  });
+
+  it('does not say nothing matches when the answer that came back was cut short', async () => {
+    // The 200 issues named are all in other views, so this one is empty. An
+    // older issue here may match too: the screen must not rule it out.
+    vi.mocked(searchIssueEvents).mockResolvedValue({
+      matches: { 'runtime-client:somewhere-else': { events: 4 } },
+      truncated: true,
+    });
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'Safari' } });
+
+    expect(await screen.findByText(/more issues than one search can show/)).toBeTruthy();
+    expect(screen.getByText('No issue shown here matches')).toBeTruthy();
+    expect(screen.queryByText('No issues match your filters')).toBeNull();
   });
 
   it('keeps the issues whose own text matches when the events cannot be searched', async () => {

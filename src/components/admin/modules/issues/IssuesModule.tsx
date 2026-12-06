@@ -8,6 +8,7 @@ import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { cn } from '../../../ui/utils';
 import { useSearchInputAutofillGuard } from '../../../../shared/forms/useSearchInputAutofillGuard';
+import { MAX_EVENT_SEARCH_MATCHES } from '../../../../shared/quality/issueEventSearch';
 import {
   QUALITY_ISSUE_PRIORITIES,
   QUALITY_ISSUE_SOURCES,
@@ -419,14 +420,16 @@ export function IssuesModule() {
                 </div>
               </div>
 
-              {eventSearch.isSearching || eventSearch.isError ? (
+              {eventSearch.isSearching || eventSearch.isError || eventSearch.truncated ? (
                 <p
                   role="status"
                   className="border-b border-gray-100 px-6 py-2 text-xs text-gray-600"
                 >
                   {eventSearch.isSearching
                     ? 'Searching events…'
-                    : 'The events could not be searched. These are the issues whose own text matches.'}
+                    : eventSearch.isError
+                      ? 'The events could not be searched. These are the issues whose own text matches.'
+                      : `This search matches more issues than one search can show. The ${MAX_EVENT_SEARCH_MATCHES} with the newest matching events are included; add a word to narrow it.`}
                 </p>
               ) : null}
 
@@ -443,11 +446,19 @@ export function IssuesModule() {
                     <>
                       <SearchX className="h-10 w-10 text-gray-300" aria-hidden="true" />
                       <h3 className="mt-4 text-base font-semibold text-gray-900">
-                        No issues match your filters
+                        {eventSearch.truncated
+                          ? 'No issue shown here matches'
+                          : 'No issues match your filters'}
                       </h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Try a different search, or clear the filters to see every{' '}
-                        {viewConfig.label.toLowerCase()} issue.
+                        {eventSearch.truncated ? (
+                          'An older issue in this view may still match: the search was cut short. Add a word to narrow it.'
+                        ) : (
+                          <>
+                            Try a different search, or clear the filters to see every{' '}
+                            {viewConfig.label.toLowerCase()} issue.
+                          </>
+                        )}
                       </p>
                       <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
                         Clear filters

@@ -223,12 +223,23 @@ describe('searchIssueEvents', () => {
       matches: { 'fp-1': { events: 2, lastAt: '2026-12-06T10:00:00Z' }, 'fp-2': { events: 0 } },
     });
 
-    const matches = await searchIssueEvents('11111111-1111-4111-8111-111111111111');
+    const found = await searchIssueEvents('11111111-1111-4111-8111-111111111111');
 
     expect(mockApiPost).toHaveBeenCalledWith('/quality-issues/events/search', {
       query: '11111111-1111-4111-8111-111111111111',
     });
-    expect(matches).toEqual({ 'fp-1': { events: 2, lastAt: '2026-12-06T10:00:00Z' } });
+    expect(found).toEqual({
+      matches: { 'fp-1': { events: 2, lastAt: '2026-12-06T10:00:00Z' } },
+      truncated: false,
+    });
+  });
+
+  it('reads whether the answer was cut short, and nothing else as a yes', async () => {
+    mockApiPost.mockResolvedValue({ success: true, matches: {}, truncated: true });
+    expect((await searchIssueEvents('safari')).truncated).toBe(true);
+
+    mockApiPost.mockResolvedValue({ success: true, matches: {}, truncated: 'yes' });
+    expect((await searchIssueEvents('safari')).truncated).toBe(false);
   });
 });
 

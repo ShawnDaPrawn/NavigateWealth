@@ -86,6 +86,11 @@ export interface IssueEventSearch {
    * the search is too short to run, still being typed, loading, or failed.
    */
   matches?: IssueEventMatches;
+  /**
+   * More issues matched than one search can name, so an issue that is not in
+   * `matches` may still have a matching event.
+   */
+  truncated: boolean;
   /** A search is on its way: the list may still gain issues. */
   isSearching: boolean;
   /** The search failed. The list still shows what matches on the issue itself. */
@@ -108,10 +113,11 @@ export function useIssueEventSearch(search: string): IssueEventSearch {
     enabled: settled !== '',
   });
 
-  if (typed === '') return { isSearching: false, isError: false };
+  if (typed === '') return { truncated: false, isSearching: false, isError: false };
   const current = typed === settled;
   return {
-    matches: current ? query.data : undefined,
+    matches: current ? query.data?.matches : undefined,
+    truncated: current && query.data?.truncated === true,
     isSearching: !current || query.isLoading,
     isError: current && query.isError,
   };

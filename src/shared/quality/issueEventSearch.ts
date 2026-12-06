@@ -14,7 +14,10 @@
 export const MIN_EVENT_SEARCH_TERM = 3;
 export const MAX_EVENT_SEARCH_TERM = 64;
 export const MAX_EVENT_SEARCH_TERMS = 5;
-/** Issues one search can name. */
+/**
+ * Issues one search can name. When more match, the ones with the newest
+ * matching event are named and the answer says it was cut short.
+ */
 export const MAX_EVENT_SEARCH_MATCHES = 200;
 
 /**
@@ -44,6 +47,17 @@ export interface IssueEventMatch {
 
 /** Keyed by fingerprint. An issue with no matching event is absent. */
 export type IssueEventMatches = Record<string, IssueEventMatch>;
+
+/** The answer to one search. */
+export interface IssueEventSearchResult {
+  matches: IssueEventMatches;
+  /**
+   * More issues matched than `MAX_EVENT_SEARCH_MATCHES`. An issue that is not
+   * in `matches` may still have a matching event, so the screen must not say
+   * that nothing else matches.
+   */
+  truncated: boolean;
+}
 
 /** Reads matches from the database or the API. Anything malformed is left out. */
 export function asIssueEventMatches(value: unknown): IssueEventMatches {

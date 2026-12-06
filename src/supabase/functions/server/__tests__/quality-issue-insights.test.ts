@@ -374,17 +374,52 @@ describe('searchIssueEvents', () => {
     });
 
     expect(await searchIssueEvents(['safari', 'req-123'])).toEqual({
-      'fp-a': { events: 3, lastAt: '2026-12-06T10:00:00+00:00' },
-      'fp-b': { events: 1, lastAt: '2026-12-05T10:00:00+00:00' },
+      matches: {
+        'fp-a': { events: 3, lastAt: '2026-12-06T10:00:00+00:00' },
+        'fp-b': { events: 1, lastAt: '2026-12-05T10:00:00+00:00' },
+      },
+      truncated: false,
     });
+    // One more than can be named, so a search that was cut short is known.
     expect(rpc).toHaveBeenCalledWith('search_quality_issue_events', {
       p_terms: ['safari', 'req-123'],
-      p_limit: 200,
+      p_limit: 201,
     });
   });
 
+  it('says so when more issues match than one search can name', async () => {
+    const rows = Array.from({ length: 201 }, (_, index) => ({
+      fingerprint: `fp-${index}`,
+      events: 1,
+      last_at: '2026-12-06T10:00:00+00:00',
+    }));
+    rpc.mockResolvedValue({ data: rows, error: null });
+
+    const found = await searchIssueEvents(['safari']);
+
+    expect(found.truncated).toBe(true);
+    // The newest 200 are kept; the database sends them newest first.
+    expect(Object.keys(found.matches)).toHaveLength(200);
+    expect(found.matches['fp-0']).toBeTruthy();
+    expect(found.matches['fp-199']).toBeTruthy();
+    expect(found.matches['fp-200']).toBeUndefined();
+  });
+
+  it('is not cut short at exactly as many issues as a search can name', async () => {
+    const rows = Array.from({ length: 200 }, (_, index) => ({
+      fingerprint: `fp-${index}`,
+      events: 1,
+    }));
+    rpc.mockResolvedValue({ data: rows, error: null });
+
+    const found = await searchIssueEvents(['safari']);
+
+    expect(found.truncated).toBe(false);
+    expect(Object.keys(found.matches)).toHaveLength(200);
+  });
+
   it('does not ask at all with nothing to search for', async () => {
-    expect(await searchIssueEvents([])).toEqual({});
+    expect(await searchIssueEvents([])).toEqual({ matches: {}, truncated: false });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -417,17 +452,38 @@ describe('POST /events/search', () => {
       success: true,
       terms: ['safari', 'ios'],
       matches: { 'fp-a': { events: 2 } },
+      truncated: false,
     });
     expect(rpc).toHaveBeenCalledWith('search_quality_issue_events', {
       p_terms: ['safari', 'ios'],
-      p_limit: 200,
+      p_limit: 201,
     });
+  });
+
+  it('tells the screen when the answer was cut short', async () => {
+    rpc.mockResolvedValue({
+      data: Array.from({ length: 201 }, (_, index) => ({ fingerprint: `fp-${index}`, events: 1 })),
+      error: null,
+    });
+
+    const body = (await (await search({ query: 'safari' })).json()) as {
+      truncated: boolean;
+      matches: Record<string, unknown>;
+    };
+
+    expect(body.truncated).toBe(true);
+    expect(Object.keys(body.matches)).toHaveLength(200);
   });
 
   it('answers with nothing, and asks nothing, for a body it cannot use', async () => {
     for (const body of ['not json', { query: 42 }, { query: 'a b' }, {}]) {
       const res = await search(body);
-      expect(await res.json()).toEqual({ success: true, terms: [], matches: {} });
+      expect(await res.json()).toEqual({
+        success: true,
+        terms: [],
+        matches: {},
+        truncated: false,
+      });
     }
     expect(rpc).not.toHaveBeenCalled();
   });

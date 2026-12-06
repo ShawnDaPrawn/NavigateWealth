@@ -126,7 +126,7 @@ app.get(
  * Which issues have an event that contains every word of the search. A POST,
  * so what was typed (it can be a user id) stays out of the address and the
  * request log. `terms` says what was searched for after the short words were
- * left out.
+ * left out; `truncated` says more issues matched than are named.
  */
 app.post(
   '/events/search',
@@ -134,7 +134,7 @@ app.post(
   asyncHandler(async (c) => {
     const body = (await c.req.json().catch(() => null)) as { query?: unknown } | null;
     const terms = eventSearchTerms(body?.query);
-    return c.json({ success: true, terms, matches: await searchIssueEvents(terms) });
+    return c.json({ success: true, terms, ...(await searchIssueEvents(terms)) });
   }),
 );
 
