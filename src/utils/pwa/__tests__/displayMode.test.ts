@@ -94,3 +94,31 @@ describe('isStandaloneDisplay', () => {
     expect(isStandaloneDisplay()).toBe(true);
   });
 });
+
+describe('the store app (Capacitor shell)', () => {
+  const ANDROID_SHELL_UA =
+    'Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
+
+  afterEach(() => {
+    delete (globalThis as { Capacitor?: unknown }).Capacitor;
+    setUserAgent(CHROME_UA);
+    vi.unstubAllGlobals();
+  });
+
+  it('is the installed app, although Android gives it a WebView user agent', () => {
+    // Without the shell check this reads as somebody else's in-app browser and
+    // the app opens on the marketing website instead of the portal.
+    (globalThis as { Capacitor?: unknown }).Capacitor = { isNativePlatform: () => true };
+    setUserAgent(ANDROID_SHELL_UA);
+    setDisplayModeStandalone(false);
+    expect(isInAppBrowser()).toBe(false);
+    expect(isStandaloneDisplay()).toBe(true);
+  });
+
+  it('leaves the same user agent a plain in-app browser when it is not our shell', () => {
+    setUserAgent(ANDROID_SHELL_UA);
+    setDisplayModeStandalone(true);
+    expect(isInAppBrowser()).toBe(true);
+    expect(isStandaloneDisplay()).toBe(false);
+  });
+});

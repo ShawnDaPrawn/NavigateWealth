@@ -719,14 +719,70 @@ Check every new or changed screen at 360px and 390px wide:
 - Grids stack to one column.
 - Nothing depends on hover alone.
 
-**Native app readiness.** A Capacitor wrapper is planned and not started. Until
-it is, new code should not make it harder:
+The client portal is held to a stricter rule (§8.7), and every screen also runs
+inside the store app (§8.8).
 
-- do not add fixed full-height layouts that ignore safe areas;
-- keep new-tab links, file downloads and uploads behind shared helpers rather
-  than new inline `window.open` calls;
-- keep push notification text generic. It crosses Apple's and Google's servers
-  and shows on lock screens, so it must not carry client details (§23.4).
+### 8.7 Client portal: phone and desktop equally
+
+**Reviewed.** No automated gate checks a portal screen at both sizes yet.
+
+The client portal is built for the phone and for the desktop at the same time,
+to the same standard. Neither is a squeezed or stretched copy of the other.
+Clients will use it in a browser and in the store app (§8.8).
+
+- **Two layouts, designed together.** A portal screen has a phone layout and a
+  desktop layout before it is built.
+- **The same features on both.** Nothing is desktop-only or app-only, unless
+  the device itself is the reason (Face ID, push notifications).
+- **Navigation fits the device.** A phone gets a bottom tab bar and a back
+  control on every inner page. A desktop gets the full navigation. Both lead to
+  the same routes.
+- **Built once, in the shared layer.** A table that becomes a list of cards on
+  a phone, or a dialog that becomes a full-screen sheet, is one shared
+  component. A module does not build its own.
+- **Made for touch.** A tap target is at least 44px. Nothing depends on hover.
+- **Done means both pass.** Check a new or changed portal screen at 360px and
+  390px wide, and at desktop width, against the list in §8.6.
+
+### 8.8 The store app
+
+**Enforced** in part — `src/utils/platform/__tests__/nativeApp.test.ts` and
+`src/utils/pwa/__tests__/displayMode.test.ts` hold the detection rules, and
+`cors-origin.test.ts` holds the server's side. The `Mobile Build` workflow
+builds both apps but does not block a merge. The rest is **Reviewed**.
+
+The Android and iOS apps are this same build inside a Capacitor shell. How that
+works is in [`architecture/mobile-app.md`](architecture/mobile-app.md). A
+screen needs no app version, and must not get one.
+
+- **One codebase.** Do not fork a screen for the app. Do not add a second
+  router, a second login or an app-only page.
+- **Ask `isNativeApp()`** (`src/utils/platform/nativeApp.ts`) when the store
+  app must behave differently. Do not read the user agent. Do not import
+  `@capacitor/core` into code the website loads on its first page: it would
+  land in the entry bundle (§13). "Is this the installed app?" stays
+  `isStandaloneDisplay()`, which is already true in the store app.
+- **A link that leaves the app uses `linkOrigin()`.** Inside the shell,
+  `window.location.origin` is `https://localhost`. A link built from it and
+  sent in an email, or handed to a sign-in provider, goes nowhere.
+- **Target: new tabs, downloads, uploads and sharing go through shared
+  helpers.** Existing code calls `window.open` and builds download links
+  inline. New code must not add more. A WebView does not save a file the way a
+  browser does.
+- **Pad fixed and sticky bars for the safe area**
+  (`env(safe-area-inset-top)`, `env(safe-area-inset-bottom)`), and size
+  full-height layouts with `dvh`, not `vh`. The shell keeps pages clear of the
+  notch for now; these two habits are what let that be removed.
+- **Everything that tells a client something goes through one server
+  function**, which chooses email, push or both. A feature does not send its
+  own push. This does not exist yet (ROADMAP §9b); do not build around it.
+- **Push text is generic.** It crosses Apple's and Google's servers and shows
+  on a lock screen, so it never carries a client's details (§23.4). "You have
+  a new document", not whose or what.
+- **After adding a native plugin**, run `npx cap sync` and commit what changed
+  under `android/` and `ios/`.
+- **Never commit a signing key**: no keystore, no `.p8` or `.p12` file, no
+  service-account JSON. They are secrets of the store accounts.
 
 ## 9. TypeScript standards
 
@@ -1134,7 +1190,8 @@ A change is complete only when:
 5. Existing behaviour is preserved.
 6. Critical flows remain covered by tests.
 7. The design rules are followed, including the house rules (§8.5).
-8. The screen works at phone width (§8.6).
+8. The screen works at phone width (§8.6). A client portal screen works at
+   phone and desktop width alike (§8.7), and inside the store app (§8.8).
 9. Accessibility standards are met.
 10. Documentation is updated. [`STATUS.md`](STATUS.md) still describes reality.
 11. Security is reviewed: authorisation, validation, sensitive data.
@@ -1618,7 +1675,9 @@ compliance.
 | §8           | Rewritten for the Navigator design. The old stat-card and colour-class standards are replaced by tokens and the `Ds*` building blocks. |
 | §8.4         | Figma Make workarounds retired.                                                                                                        |
 | §8.5         | New. The owner's house design rules.                                                                                                   |
-| §8.6         | New. Phone and tablet rules replace "optimised for desktop, graceful degradation". Native app readiness.                               |
+| §8.6         | New. Phone and tablet rules replace "optimised for desktop, graceful degradation".                                                     |
+| §8.7         | New. The client portal is built for phone and desktop equally.                                                                         |
+| §8.8         | New. The store app: one codebase in a Capacitor shell, and what a screen must do to work in it.                                        |
 | §9.1         | `any` marked Target, because the lint rule is off.                                                                                     |
 | §10          | Error shape corrected to `APIError`. `ModuleFrame` named as the module error boundary.                                                 |
 | §12.2        | Explains what Row Level Security does and does not protect, given the service-role key. Signup and super-admin rules added.            |

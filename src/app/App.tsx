@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { scrubSensitiveUrl } from '../utils/analytics/scrubSensitiveUrl';
 import { isArticleEscapeHost, removeManifestLinkOnEscapeHost } from '../utils/pwa/escapeHost';
 import { logger } from '../utils/logger';
+import { isNativeApp } from '../utils/platform/nativeApp';
 import { validateEnv, logEnvironmentInfo } from '../config/env';
 import { AppProviders } from './AppProviders';
 import { SkipToContent } from '../components/shared/AccessibilityHelpers';
@@ -195,6 +196,11 @@ export default function App() {
         removeManifestLinkOnEscapeHost();
         return;
       }
+
+      // The store app is already installed, and its files ship inside the app
+      // package. A service worker has nothing to add there, and iOS does not
+      // offer one to the shell's `capacitor://` address at all.
+      if (isNativeApp()) return;
 
       // 1. Register Service Worker (All environments to allow install testing)
       if ('serviceWorker' in navigator) {

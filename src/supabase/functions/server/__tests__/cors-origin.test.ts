@@ -98,6 +98,34 @@ describe('resolveResponseOrigin — mirrors the createApp() cors() callback', ()
   });
 });
 
+describe('the store app — the Capacitor shell calls from its own two origins', () => {
+  const ANDROID_SHELL = 'https://localhost';
+  const IOS_SHELL = 'capacitor://localhost';
+
+  it('is answered under a configured allow-list that never mentions it', async () => {
+    // The regression this pins: an operator locks the list down to the
+    // website's hosts and every phone loses sign-in.
+    denoEnv.set('NW_ALLOWED_ORIGINS', `${SITE}, ${APEX}`);
+    const { resolveResponseOrigin } = await mod();
+    expect(resolveResponseOrigin(ANDROID_SHELL)).toBe(ANDROID_SHELL);
+    expect(resolveResponseOrigin(IOS_SHELL)).toBe(IOS_SHELL);
+    expect(resolveResponseOrigin(EVIL)).toBeNull();
+  });
+
+  it('is not listed twice when the operator did name it', async () => {
+    denoEnv.set('NW_ALLOWED_ORIGINS', `${SITE},${ANDROID_SHELL}`);
+    const { resolveAllowedOrigins } = await mod();
+    expect(resolveAllowedOrigins()).toEqual([SITE, ANDROID_SHELL, IOS_SHELL]);
+  });
+
+  it('is never a place an emailed link may send someone', async () => {
+    denoEnv.set('NW_ALLOWED_ORIGINS', `${SITE}, ${APEX}`);
+    const { isTrustedRedirectOrigin } = await mod();
+    expect(isTrustedRedirectOrigin(ANDROID_SHELL)).toBe(false);
+    expect(isTrustedRedirectOrigin(IOS_SHELL)).toBe(false);
+  });
+});
+
 describe('corsResponseHeaders — what a stream/download actually sends', () => {
   it('sets the allow header for an allow-listed origin, and always varies on Origin', async () => {
     denoEnv.set('NW_ALLOWED_ORIGINS', SITE);

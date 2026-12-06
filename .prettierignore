@@ -57,3 +57,9 @@ src/supabase/functions/server/vasco-routes.ts
 # The official Untitled UI React kit keeps its own Prettier config (160 columns,
 # 4-space indent, import sorting). Format it from inside that folder.
 design-system/untitled-ui-react
+
+# The Android and iOS projects of the store app (docs/architecture/mobile-app.md).
+# Capacitor, Android Studio and Xcode write and rewrite these files in their
+# own formats; reformatting them only produces diffs those tools undo.
+android
+ios
