@@ -89,6 +89,28 @@ describe('AssetsLiabilitiesSection', () => {
     expect(onOpenPolicies).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for a purchase price on property, and shows it once captured', () => {
+    const updateAsset = vi.fn();
+    renderSection({
+      assets: [{ ...property, purchasePrice: 1500000 }],
+      assetsInEditMode: new Set(['a1']),
+      updateAsset,
+    });
+    expect(screen.getByText(/Bought for R1500000\.00/)).toBeDefined();
+    const field = screen.getByLabelText('Purchase price (R)');
+    fireEvent.change(field, { target: { value: '1600000' } });
+    fireEvent.blur(field);
+    expect(updateAsset).toHaveBeenCalledWith('a1', { purchasePrice: 1600000 });
+  });
+
+  it('does not ask for a purchase price where there is no gain to tax', () => {
+    renderSection({
+      assets: [{ ...property, type: 'Vehicle' }],
+      assetsInEditMode: new Set(['a1']),
+    });
+    expect(screen.queryByLabelText('Purchase price (R)')).toBeNull();
+  });
+
   it('shows the empty states when nothing is on record', () => {
     const props = renderSection({ assets: [], derivedPolicyAssets: [] });
     expect(screen.getByText('No assets yet')).toBeDefined();
