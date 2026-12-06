@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { execFileSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import tailwindcss from '@tailwindcss/vite';
@@ -280,10 +281,35 @@ function getManualChunk(id: string): string | undefined {
  */
 const BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'local';
 
+/**
+ * When that commit was made. The Issues screen orders releases by it, so a
+ * resolved issue can tell a build older than its fix from a newer one
+ * (src/supabase/functions/server/quality-issues-releases.ts). The CI feed
+ * reads the same value for the same commit. Without git (an exported tree),
+ * the time of the build is close enough.
+ */
+function commitTime(): string {
+  try {
+    const printed = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    })
+      .toString()
+      .trim();
+    const time = new Date(printed);
+    if (Number.isFinite(time.getTime())) return time.toISOString();
+  } catch {
+    // Fall through to the build time.
+  }
+  return new Date().toISOString();
+}
+const BUILD_TIME = BUILD_ID === 'local' ? '' : commitTime();
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), figmaAssetResolver(), connectionHints()],
   define: {
     'import.meta.env.VITE_NW_BUILD_ID': JSON.stringify(BUILD_ID),
+    'import.meta.env.VITE_NW_BUILD_TIME': JSON.stringify(BUILD_TIME),
   },
   resolve: {
     extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],

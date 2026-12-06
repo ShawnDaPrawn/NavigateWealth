@@ -49,10 +49,24 @@ vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: Context) => c.json({ error: 'Forbidden' }, 403),
 }));
 
+// Every occurrence is also written to the events table. Captured here: there
+// is no database behind these tests.
+const recordedEvents = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('../quality-issue-events.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../quality-issue-events.ts')>()),
+  scheduleQualityIssueEvent: vi.fn(async (event: Record<string, unknown>) => {
+    recordedEvents.push(event);
+  }),
+}));
+
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const app = (await import('../quality-issues-routes.ts')).default;
-const { RUNTIME_CLIENT_ISSUES_KEY, RUNTIME_CLIENT_PUBLIC_KEY_PREFIX } =
-  await import('../quality-issues-normalize.ts');
+const {
+  RUNTIME_CLIENT_ISSUES_KEY,
+  RUNTIME_CLIENT_PUBLIC_KEY_PREFIX,
+  RUNTIME_CLIENT_USER_KEY_PREFIX,
+} = await import('../quality-issues-normalize.ts');
+const { __resetReleaseRegisterForTests } = await import('../quality-issues-releases.ts');
 const { RUNTIME_CLIENT_PUBLIC_IP_LIMIT_PER_HOUR } = await import('../public-form-rate-limit.ts');
 const { stripSensitiveUrl } = await import('../quality-issues-runtime-client.ts');
 
@@ -66,6 +80,9 @@ type StoredIssue = {
   severity: string;
   anonymous?: boolean;
   breadcrumbs?: string[];
+  lastSeenAt: string;
+  firstSeenAt: string;
+  releases?: Array<{ release: string; occurrences: number }>;
 };
 
 const SIGNER_TOKEN = 'a1b2c3d4-dead-4beef-8000-feedfacecafe';
@@ -98,7 +115,13 @@ function postPublic(body: unknown, ip = '203.0.113.9') {
   });
 }
 
-const signedInIssues = () => (kvStore.get(RUNTIME_CLIENT_ISSUES_KEY) as StoredIssue[]) ?? [];
+const signedInIssues = () =>
+  [...kvStore.entries()]
+    .filter(([key]) => key.startsWith(RUNTIME_CLIENT_USER_KEY_PREFIX))
+    .map(([, value]) => value as StoredIssue)
+    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+const releaseRegister = () =>
+  (kvStore.get('quality_issues:releases') as Record<string, string> | undefined) ?? {};
 const publicIssues = () =>
   [...kvStore.entries()]
     .filter(([key]) => key.startsWith(RUNTIME_CLIENT_PUBLIC_KEY_PREFIX))
@@ -106,6 +129,8 @@ const publicIssues = () =>
 
 beforeEach(() => {
   kvStore.clear();
+  recordedEvents.length = 0;
+  __resetReleaseRegisterForTests();
 });
 
 describe('signed-in ingest', () => {
@@ -311,5 +336,165 @@ describe('stripSensitiveUrl', () => {
       'https://h/admin?module=tasks',
     );
     expect(stripSensitiveUrl('/relative/path?token=abc')).toBe('/relative/path');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// One row per issue, release tagging and the events table (2026-12-06)
+// ---------------------------------------------------------------------------
+
+const RELEASE = '8f78319c9f13e0d137304dd2df458ccf328a1987';
+
+describe('where signed-in reports are stored', () => {
+  it('gives each issue its own row and leaves the shared array alone', async () => {
+    await postSignedIn(crash());
+    await postSignedIn(crash({ message: 'Something else entirely broke' }));
+
+    expect(signedInIssues()).toHaveLength(2);
+    expect(kvStore.has(RUNTIME_CLIENT_ISSUES_KEY)).toBe(false);
+  });
+
+  it('carries the count over from the shared array the issue used to live in', async () => {
+    await postSignedIn(crash());
+    const [row] = signedInIssues();
+    // Put it back where issues lived before the move, as production still has them.
+    kvStore.clear();
+    kvStore.set(RUNTIME_CLIENT_ISSUES_KEY, [
+      { ...row, occurrences: 9, firstSeenAt: '2026-11-01T00:00:00.000Z' },
+    ]);
+
+    await postSignedIn(crash());
+
+    const issues = signedInIssues();
+    expect(issues).toHaveLength(1);
+    expect(issues[0].occurrences).toBe(10);
+    expect(issues[0].firstSeenAt).toBe('2026-11-01T00:00:00.000Z');
+  });
+});
+
+describe('releases', () => {
+  it('records which build each report came from', async () => {
+    await postSignedIn(crash({ release: RELEASE }));
+    await postSignedIn(crash({ release: RELEASE }));
+    // A bundle from before reports carried a release.
+    await postSignedIn(crash());
+
+    const [issue] = signedInIssues();
+    expect(issue.occurrences).toBe(3);
+    expect(issue.releases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ release: RELEASE, occurrences: 2 }),
+        expect.objectContaining({ release: '', occurrences: 1 }),
+      ]),
+    );
+  });
+
+  it('registers a release a signed-in user reports, once', async () => {
+    await postSignedIn(crash({ release: RELEASE }));
+    const registeredAt = releaseRegister()[RELEASE];
+    expect(registeredAt).toBeTruthy();
+
+    await postSignedIn(crash({ release: RELEASE }));
+    expect(releaseRegister()).toEqual({ [RELEASE]: registeredAt });
+  });
+
+  it('files a release at the time its commit was made, not when it was first reported', async () => {
+    await postSignedIn(crash({ release: RELEASE, releasedAt: '2026-12-01T08:00:00.000Z' }));
+    expect(releaseRegister()).toEqual({ [RELEASE]: '2026-12-01T08:00:00.000Z' });
+  });
+
+  it('does not believe a commit time in the future', async () => {
+    const before = Date.now();
+    await postSignedIn(crash({ release: RELEASE, releasedAt: '2099-01-01T00:00:00.000Z' }));
+    const filedAt = Date.parse(releaseRegister()[RELEASE]);
+    expect(filedAt).toBeGreaterThanOrEqual(before);
+    expect(filedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('registers the commit the CI feed checked on main, and no other branch', async () => {
+    const ingest = (branch: string, commitSha: string) =>
+      app.request('/ingest-ci-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test' },
+        body: JSON.stringify({
+          branch,
+          commitSha,
+          committedAt: '2026-12-02T09:30:00.000Z',
+          issues: [],
+        }),
+      });
+
+    expect((await ingest('some-feature', 'aaaaaaa1aaaaaaa1')).status).toBe(200);
+    expect(releaseRegister()).toEqual({});
+
+    expect((await ingest('main', RELEASE)).status).toBe(200);
+    expect(releaseRegister()).toEqual({ [RELEASE]: '2026-12-02T09:30:00.000Z' });
+  });
+
+  it('does not let a signed-out report register a release', async () => {
+    await postPublic({ ...crash({ release: RELEASE }), href: 'https://www.navigatewealth.co/' });
+
+    // Counted against that release, but anyone can post here: it proves nothing.
+    expect(publicIssues()[0].releases).toEqual([
+      expect.objectContaining({ release: RELEASE, occurrences: 1 }),
+    ]);
+    expect(releaseRegister()).toEqual({});
+  });
+
+  it('ignores a release that is not a commit id', async () => {
+    await postSignedIn(crash({ release: 'local' }));
+    await postSignedIn(crash({ release: '<script>alert(1)</script>' }));
+
+    expect(signedInIssues()[0].releases).toEqual([
+      expect.objectContaining({ release: '', occurrences: 2 }),
+    ]);
+    expect(releaseRegister()).toEqual({});
+  });
+});
+
+describe('events', () => {
+  it('writes one event per signed-in report, naming the user by id only', async () => {
+    await postSignedIn(
+      crash({
+        release: RELEASE,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+        requestIds: ['3f2a1b4c-1234-4abc-8def-1234567890ab', 'not an id', 42],
+      }),
+      'user-7',
+    );
+    await postSignedIn(crash({ release: RELEASE }), 'user-8');
+
+    expect(recordedEvents).toHaveLength(2);
+    expect(recordedEvents[0]).toMatchObject({
+      source: 'runtime-client',
+      kind: 'react-error-boundary',
+      release: RELEASE,
+      userId: 'user-7',
+      anonymous: false,
+      url: 'https://app.example/admin?module=clients',
+      requestIds: ['3f2a1b4c-1234-4abc-8def-1234567890ab'],
+    });
+    expect(recordedEvents[0].fingerprint).toBe(recordedEvents[1].fingerprint);
+    expect(JSON.stringify(recordedEvents)).not.toContain('@test.co');
+  });
+
+  it('writes an anonymous event for a signed-out report, with no credential in it', async () => {
+    await postPublic({
+      ...crash(),
+      href: `https://www.navigatewealth.co/sign?token=${SIGNER_TOKEN}`,
+    });
+
+    expect(recordedEvents).toHaveLength(1);
+    expect(recordedEvents[0]).toMatchObject({ anonymous: true, userId: undefined });
+    expect(JSON.stringify(recordedEvents)).not.toContain(SIGNER_TOKEN);
+  });
+
+  it('writes nothing for a report it refuses', async () => {
+    await postSignedIn({
+      kind: 'handled-error',
+      message: "Cannot read properties of undefined (reading 'NavigatorArticlePage')",
+    });
+    expect(recordedEvents).toHaveLength(0);
   });
 });

@@ -14,6 +14,7 @@ import {
   MAX_RESOLUTION_EVIDENCE_LENGTH,
   MAX_WORKFLOW_NOTE_LENGTH,
   issueId,
+  mergeLegacyIssueList,
   normalizeAutomationRun,
   normalizeIssue,
   normalizeSecurityFeed,
@@ -362,5 +363,82 @@ describe('issueId', () => {
     expect(issueId(['Build', 'Failed!!!', '../src/App.tsx'])).toBe('build:failed-:../src/app.tsx');
     expect(issueId([null, '', 'Policy Number'])).toBe('policy-number');
     expect(issueId(['A'.repeat(200)])).toHaveLength(180);
+  });
+});
+
+describe('release sightings on a stored issue', () => {
+  const raw = (releases: unknown) =>
+    normalizeIssue({ title: 'Crash', source: 'runtime-client', releases }, 0, NOW);
+
+  it('keeps well-formed sightings', () => {
+    const issue = raw([
+      { release: 'aaaaaaa1', firstSeenAt: NOW, lastSeenAt: NOW, occurrences: 3.9 },
+      { release: '', firstSeenAt: NOW, lastSeenAt: NOW },
+    ]);
+    expect(issue.releases).toEqual([
+      { release: 'aaaaaaa1', firstSeenAt: NOW, lastSeenAt: NOW, occurrences: 3 },
+      { release: '', firstSeenAt: NOW, lastSeenAt: NOW, occurrences: 1 },
+    ]);
+  });
+
+  it('drops anything that is not a sighting', () => {
+    expect(raw('aaaaaaa1').releases).toBeUndefined();
+    expect(raw([null, 7, { release: 'aaaaaaa1' }, { firstSeenAt: NOW }]).releases).toBeUndefined();
+  });
+});
+
+describe('the release a fix is in, on a stored workflow', () => {
+  it('survives a round trip', () => {
+    const map = normalizeWorkflowMap({
+      fp: {
+        fingerprint: 'fp',
+        status: 'resolved',
+        resolvedAt: NOW,
+        resolvedInRelease: 'aaaaaaa1',
+        fixRegisteredAt: NOW,
+        resolvedInNextRelease: true,
+      },
+    });
+    expect(map.fp).toMatchObject({
+      resolvedInRelease: 'aaaaaaa1',
+      fixRegisteredAt: NOW,
+      resolvedInNextRelease: true,
+    });
+  });
+
+  it('accepts "fixed in the next release" on an update, as a boolean only', () => {
+    expect(
+      normalizeWorkflowUpdate({
+        fingerprint: 'fp',
+        status: 'resolved',
+        resolvedInNextRelease: true,
+      })?.resolvedInNextRelease,
+    ).toBe(true);
+    expect(
+      normalizeWorkflowUpdate({
+        fingerprint: 'fp',
+        status: 'resolved',
+        resolvedInNextRelease: 'yes',
+      })?.resolvedInNextRelease,
+    ).toBeUndefined();
+  });
+});
+
+describe('mergeLegacyIssueList', () => {
+  const row = (fingerprint: string, occurrences: number) =>
+    normalizeIssue({ title: fingerprint, fingerprint, occurrences }, 0, NOW);
+
+  it('prefers the row an issue has moved to over its entry in the old array', () => {
+    const merged = mergeLegacyIssueList([row('a', 5)], [row('a', 2), row('b', 1)]);
+    expect(merged.map((issue) => [issue.fingerprint, issue.occurrences])).toEqual([
+      ['a', 5],
+      ['b', 1],
+    ]);
+  });
+
+  it('copes with an array that is missing or not an array', () => {
+    expect(mergeLegacyIssueList([row('a', 1)], null)).toHaveLength(1);
+    expect(mergeLegacyIssueList([row('a', 1)], { nope: true } as never)).toHaveLength(1);
+    expect(mergeLegacyIssueList([null as never], [null as never, row('b', 1)])).toHaveLength(1);
   });
 });

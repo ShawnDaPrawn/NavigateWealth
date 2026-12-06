@@ -28,6 +28,7 @@ import {
   MAX_SECURITY_FEED_ISSUES,
   RUNTIME_CLIENT_ISSUES_KEY,
   RUNTIME_CLIENT_PUBLIC_KEY_PREFIX,
+  RUNTIME_CLIENT_USER_KEY_PREFIX,
   SECURITY_FEED_ISSUES_KEY,
   normalizeSecurityFeed,
   normalizeSnapshot,
@@ -36,6 +37,8 @@ import {
 } from './quality-issues-normalize.ts';
 import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-automation.ts';
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
+import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
+import { loadReleaseRegister, newestRelease, registerRelease } from './quality-issues-releases.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
 
@@ -44,6 +47,8 @@ const log = createModuleLogger('quality-issues');
 
 /** Signed-out browser reports: one row per fingerprint, see the route below. */
 const publicRuntimeRepo = createKvRepository<QualityIssue>(RUNTIME_CLIENT_PUBLIC_KEY_PREFIX);
+/** Signed-in browser reports: one row per fingerprint too (A17). */
+const userRuntimeRepo = createKvRepository<QualityIssue>(RUNTIME_CLIENT_USER_KEY_PREFIX);
 
 function hasValidIngestToken(c: Context): boolean {
   const expectedToken = Deno.env.get('QUALITY_ISSUES_INGEST_TOKEN');
@@ -106,6 +111,11 @@ app.post(
     const body = await c.req.json();
     const snapshot = normalizeSnapshot(body);
     await kv.set(LATEST_SNAPSHOT_KEY, snapshot);
+    // The feed is trusted and names the commit it checked. On main that is the
+    // commit Vercel is building, so it joins the release register.
+    if (snapshot.branch === 'main') {
+      await registerRelease(snapshot.commitSha, snapshot.committedAt);
+    }
     let automation: QualityIssueAutomationRun | undefined;
 
     try {
@@ -169,10 +179,14 @@ app.patch(
     const currentWorkflowState = normalizeWorkflowMap(await kv.get(ISSUE_WORKFLOW_KEY));
     const user = c.get('user') as { id?: string; email?: string } | undefined;
     const actorLabel = user?.email || user?.id || 'admin';
+    // Resolving pins the newest release as the one the fix is in.
+    const currentRelease =
+      update.status === 'resolved' ? newestRelease(await loadReleaseRegister()) : undefined;
     const workflow = mergeWorkflowState(
       currentWorkflowState[update.fingerprint],
       update,
       actorLabel,
+      currentRelease,
     );
 
     currentWorkflowState[update.fingerprint] = workflow;
@@ -213,24 +227,25 @@ app.post(
     const noise = runtimeReportNoise(body);
     if (noise) return c.json({ success: true, dropped: noise });
 
-    const currentIssues = (await kv.get(RUNTIME_CLIENT_ISSUES_KEY)) as QualityIssue[] | null;
-    const issues = Array.isArray(currentIssues) ? currentIssues : [];
+    const reporter = { userId: user?.id, userEmail: user?.email, anonymous: false };
+    // Look the fingerprint up first, then build against that one row. A
+    // fingerprint with no row yet may still have a count in the shared array
+    // these issues used to live in; carry it over.
+    const probe = buildRuntimeClientIssue(body, reporter, () => undefined);
+    const stored = (await userRuntimeRepo.get(probe.fingerprint)) ?? undefined;
+    const existing = stored ?? (await findLegacyRuntimeIssue(probe.fingerprint));
+    const {
+      issue: nextIssue,
+      event,
+      release,
+    } = buildRuntimeClientIssue(body, reporter, () => existing);
+    await userRuntimeRepo.put(probe.fingerprint, nextIssue);
+    if (!stored) await trimRuntimeRows(userRuntimeRepo, MAX_RUNTIME_ISSUES);
 
-    const { issue: nextIssue } = buildRuntimeClientIssue(
-      body,
-      { userId: user?.id, userEmail: user?.email, anonymous: false },
-      (fingerprint, id) =>
-        issues.find((issue) => issue.fingerprint === fingerprint || issue.id === id),
-    );
-
-    const nextIssues = [
-      nextIssue,
-      ...issues.filter(
-        (issue) => issue.fingerprint !== nextIssue.fingerprint && issue.id !== nextIssue.id,
-      ),
-    ];
-
-    await kv.set(RUNTIME_CLIENT_ISSUES_KEY, trimRuntimeIssues(nextIssues, MAX_RUNTIME_ISSUES));
+    // A signed-in report is trusted to say which build is out there, and when
+    // that build's commit was made.
+    await registerRelease(release, body.releasedAt);
+    await scheduleQualityIssueEvent(event);
 
     log.warn('Runtime client issue ingested', {
       id: nextIssue.id,
@@ -293,9 +308,11 @@ app.post(
     // Look the fingerprint up first, then build against that one row.
     const probe = buildRuntimeClientIssue(body, { anonymous: true }, () => undefined);
     const existing = (await publicRuntimeRepo.get(probe.fingerprint)) ?? undefined;
-    const { issue } = buildRuntimeClientIssue(body, { anonymous: true }, () => existing);
+    const { issue, event } = buildRuntimeClientIssue(body, { anonymous: true }, () => existing);
     await publicRuntimeRepo.put(probe.fingerprint, issue);
-    await trimPublicRuntimeIssues();
+    // Only a new row can take the store over its cap.
+    if (!existing) await trimRuntimeRows(publicRuntimeRepo, MAX_PUBLIC_RUNTIME_ISSUES);
+    await scheduleQualityIssueEvent(event);
 
     log.warn('Public runtime client issue ingested', {
       title: issue.title,
@@ -306,17 +323,24 @@ app.post(
   }),
 );
 
-async function trimPublicRuntimeIssues(): Promise<void> {
-  const rows = (await publicRuntimeRepo.listAll('trim public runtime issues to cap')).filter(
-    Boolean,
-  );
-  if (rows.length <= MAX_PUBLIC_RUNTIME_ISSUES) return;
-  const kept = new Set(
-    trimRuntimeIssues(rows, MAX_PUBLIC_RUNTIME_ISSUES).map((issue) => issue.fingerprint),
-  );
-  for (const issue of rows) {
-    if (!kept.has(issue.fingerprint)) await publicRuntimeRepo.remove(issue.fingerprint);
-  }
+/** The entry for one fingerprint in the shared array signed-in issues used to live in. */
+async function findLegacyRuntimeIssue(fingerprint: string): Promise<QualityIssue | undefined> {
+  const legacy = (await kv.get(RUNTIME_CLIENT_ISSUES_KEY)) as QualityIssue[] | null;
+  return Array.isArray(legacy)
+    ? legacy.find((issue) => issue?.fingerprint === fingerprint)
+    : undefined;
+}
+
+/** Keep a per-fingerprint store at its cap: crashes over warnings, then the most recent. */
+async function trimRuntimeRows(
+  repo: ReturnType<typeof createKvRepository<QualityIssue>>,
+  cap: number,
+): Promise<void> {
+  const rows = (await repo.listAll('trim runtime issues to cap')).filter(Boolean);
+  if (rows.length <= cap) return;
+  const kept = new Set(trimRuntimeIssues(rows, cap).map((issue) => issue.fingerprint));
+  const dropped = rows.filter((issue) => !kept.has(issue.fingerprint));
+  await repo.removeMany(dropped.map((issue) => issue.fingerprint));
 }
 
 export default app;

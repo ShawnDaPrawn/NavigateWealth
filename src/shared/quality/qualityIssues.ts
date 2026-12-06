@@ -53,6 +53,17 @@ export interface QualityIssueWorkflowState {
   reopenedAt?: string;
   reopenedFromResolvedAt?: string;
   regressionCount?: number;
+  /** The newest release known when the issue was resolved: the build the fix is in. */
+  resolvedInRelease?: string;
+  /**
+   * When that release was first registered. An error reopens the issue only
+   * if it comes from a release registered at or after this.
+   */
+  fixRegisteredAt?: string;
+  /** The fix has not shipped yet: only a release registered after `resolvedAt` can reopen. */
+  resolvedInNextRelease?: boolean;
+  /** Set by the server while `resolvedInNextRelease` is waiting for that release. */
+  awaitingNextRelease?: boolean;
 }
 
 export interface QualityIssueWorkflowUpdate {
@@ -63,7 +74,27 @@ export interface QualityIssueWorkflowUpdate {
   resolutionEvidence?: string | null;
   linkedTaskId?: string | null;
   linkedTaskTitle?: string | null;
+  /** With `status: 'resolved'`: the fix ships in the next release, not the current one. */
+  resolvedInNextRelease?: boolean;
 }
+
+/** One release an issue has been seen in. */
+export interface QualityIssueReleaseSighting {
+  /** The build's commit, or '' for a bundle from before reports carried one. */
+  release: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  occurrences: number;
+  /**
+   * When the release's commit was made, from the release register (see
+   * quality-issues-releases.ts). Filled in by the server on read; absent for
+   * a release it does not know.
+   */
+  registeredAt?: string;
+}
+
+/** Releases kept per issue: the most recently seen. */
+export const MAX_ISSUE_RELEASES = 12;
 
 export interface QualityIssue {
   id: string;
@@ -92,6 +123,8 @@ export interface QualityIssue {
   affectedUserIds?: string[];
   /** True when reported by a signed-out visitor through the public ingest. */
   anonymous?: boolean;
+  /** The releases this issue has been seen in, most recently seen first. */
+  releases?: QualityIssueReleaseSighting[];
   ownerName?: string;
   statusNote?: string;
   resolutionEvidence?: string;
@@ -104,6 +137,9 @@ export interface QualityIssue {
   reopenedAt?: string;
   reopenedFromResolvedAt?: string;
   regressionCount?: number;
+  resolvedInRelease?: string;
+  resolvedInNextRelease?: boolean;
+  awaitingNextRelease?: boolean;
   component?: string;
   environment?: string;
   detectedBy?: string;
@@ -142,6 +178,8 @@ export interface QualityIssueSnapshot {
   runUrl?: string;
   branch?: string;
   commitSha?: string;
+  /** When `commitSha` was committed (ISO). Orders the release register. */
+  committedAt?: string;
   issues: QualityIssue[];
   summary: QualityIssueSummary;
   automation?: QualityIssueAutomationRun;
@@ -315,6 +353,43 @@ function latestIssueTime(left: string, right: string): string {
   return issueTime(left) >= issueTime(right) ? left : right;
 }
 
+/** Combine two lists of sightings, one entry per release, most recently seen first. */
+export function mergeReleaseSightings(
+  left: QualityIssueReleaseSighting[] | undefined,
+  right: QualityIssueReleaseSighting[] | undefined,
+): QualityIssueReleaseSighting[] {
+  const byRelease = new Map<string, QualityIssueReleaseSighting>();
+  for (const sighting of [...(left ?? []), ...(right ?? [])]) {
+    const existing = byRelease.get(sighting.release);
+    byRelease.set(
+      sighting.release,
+      existing
+        ? {
+            ...existing,
+            firstSeenAt: earliestIssueTime(existing.firstSeenAt, sighting.firstSeenAt),
+            lastSeenAt: latestIssueTime(existing.lastSeenAt, sighting.lastSeenAt),
+            occurrences: existing.occurrences + sighting.occurrences,
+            registeredAt: existing.registeredAt ?? sighting.registeredAt,
+          }
+        : sighting,
+    );
+  }
+  return [...byRelease.values()]
+    .sort((a, b) => issueTime(b.lastSeenAt) - issueTime(a.lastSeenAt))
+    .slice(0, MAX_ISSUE_RELEASES);
+}
+
+/** Count one more occurrence in `release` at `now`. */
+export function recordReleaseSighting(
+  sightings: QualityIssueReleaseSighting[] | undefined,
+  release: string,
+  now: string,
+): QualityIssueReleaseSighting[] {
+  return mergeReleaseSightings(sightings, [
+    { release, firstSeenAt: now, lastSeenAt: now, occurrences: 1 },
+  ]);
+}
+
 export function coalesceQualityIssuesByFingerprint(issues: QualityIssue[]): QualityIssue[] {
   const byFingerprint = new Map<string, QualityIssue>();
 
@@ -330,8 +405,11 @@ export function coalesceQualityIssuesByFingerprint(issues: QualityIssue[]): Qual
     const latestIssue =
       issueTime(issue.lastSeenAt) >= issueTime(existing.lastSeenAt) ? issue : existing;
 
+    const releases = mergeReleaseSightings(existing.releases, issue.releases);
+
     byFingerprint.set(key, {
       ...latestIssue,
+      ...(releases.length > 0 ? { releases } : {}),
       fingerprint: key,
       firstSeenAt: earliestIssueTime(existing.firstSeenAt, issue.firstSeenAt),
       lastSeenAt: latestIssueTime(existing.lastSeenAt, issue.lastSeenAt),
@@ -367,12 +445,31 @@ export function applyQualityIssueWorkflow(
     reopenedAt: hasRecurred ? issue.lastSeenAt : workflow.reopenedAt,
     reopenedFromResolvedAt: hasRecurred ? workflow.resolvedAt : workflow.reopenedFromResolvedAt,
     regressionCount: workflow.regressionCount,
+    resolvedInRelease: hasRecurred ? undefined : workflow.resolvedInRelease,
+    resolvedInNextRelease: hasRecurred ? undefined : workflow.resolvedInNextRelease,
+    awaitingNextRelease: hasRecurred ? undefined : workflow.awaitingNextRelease,
   };
 }
 
+/**
+ * Has a resolved issue come back?
+ *
+ * Seen again after it was resolved is not enough. A tab left open across a
+ * deploy keeps running the old build and keeps hitting the bug the new build
+ * fixed, and counting those reopened closed issues for weeks (docs/INCIDENTS.md,
+ * 2026-12-06). So where the issue says which releases it was seen in, and the
+ * resolution says which release the fix is in, only a sighting in that release
+ * or a later one counts.
+ *
+ * Without either (a server error, a finding from CI, a resolution older than
+ * the release register) the old rule stands: seen after resolved.
+ */
 export function hasQualityIssueRecurredAfterResolution(
-  issue: Pick<QualityIssue, 'lastSeenAt'>,
-  workflow?: Pick<QualityIssueWorkflowState, 'status' | 'resolvedAt'> | null,
+  issue: Pick<QualityIssue, 'lastSeenAt' | 'releases'>,
+  workflow?: Pick<
+    QualityIssueWorkflowState,
+    'status' | 'resolvedAt' | 'fixRegisteredAt' | 'awaitingNextRelease'
+  > | null,
 ): boolean {
   if (!workflow || workflow.status !== 'resolved' || !workflow.resolvedAt) {
     return false;
@@ -380,7 +477,30 @@ export function hasQualityIssueRecurredAfterResolution(
 
   const lastSeenAt = new Date(issue.lastSeenAt).getTime();
   const resolvedAt = new Date(workflow.resolvedAt).getTime();
-  return Number.isFinite(lastSeenAt) && Number.isFinite(resolvedAt) && lastSeenAt > resolvedAt;
+  if (!Number.isFinite(lastSeenAt) || !Number.isFinite(resolvedAt) || lastSeenAt <= resolvedAt) {
+    return false;
+  }
+
+  const sightings = issue.releases ?? [];
+  if (sightings.length === 0) return true;
+  // The release with the fix does not exist yet, so nothing can have regressed.
+  if (workflow.awaitingNextRelease) return false;
+
+  const fixRegisteredAt = workflow.fixRegisteredAt
+    ? new Date(workflow.fixRegisteredAt).getTime()
+    : Number.NaN;
+  if (!Number.isFinite(fixRegisteredAt)) return true;
+
+  return sightings.some((sighting) => {
+    const registeredAt = sighting.registeredAt
+      ? new Date(sighting.registeredAt).getTime()
+      : Number.NaN;
+    return (
+      Number.isFinite(registeredAt) &&
+      registeredAt >= fixRegisteredAt &&
+      new Date(sighting.lastSeenAt).getTime() > resolvedAt
+    );
+  });
 }
 
 export function getQualityIssueAgeHours(
