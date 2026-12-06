@@ -1097,10 +1097,12 @@ is work not yet done, not budget.
     `listIssueEvents` in `quality-issue-insights.ts` and served by
     `GET /quality-issues/events` (admins only), paged by a cursor over the
     event's time and id, so a page never repeats or skips an event while new
-    ones arrive.
+    ones arrive. Under an event, "Same server request" lists the events of
+    other issues that carry one of its request ids (the browser error and the
+    server error behind it, either way round), up to five, each opening its
+    issue. That lookup failing costs the links, never the events.
 
-  Not done: the screen does not yet show the server request behind a browser
-  event, search across events, ignore rules or merging.
+  Not done: search across events, ignore rules or merging.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

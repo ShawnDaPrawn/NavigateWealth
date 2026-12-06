@@ -43,6 +43,7 @@ const event = (overrides: Partial<IssueEvent> = {}): IssueEvent => ({
   frames: [],
   signedIn: false,
   breadcrumbs: [],
+  linked: [],
   ...overrides,
 });
 

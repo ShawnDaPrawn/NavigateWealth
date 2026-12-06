@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Skeleton } from '../../../../ui/skeleton';
-import type { IssueEvent } from '../../../../../shared/quality/issueEvents';
+import type { IssueEvent, LinkedIssueEvent } from '../../../../../shared/quality/issueEvents';
 import type { StackFrame } from '../../../../../shared/quality/stackFrames';
 import { DsCard, DsCardBody, DsCardHead, ErrorState } from '../../../layout/page';
 import { useIssueEvents } from '../hooks';
@@ -23,7 +23,7 @@ import {
   releaseHref,
   visibleFrames,
 } from '../issueEvents';
-import { formatDate, pluralize } from '../issuePresentation';
+import { formatDate, pluralize, sourceLabels } from '../issuePresentation';
 import type { QualityIssue } from '../types';
 import { SectionHeading } from './IssueBadges';
 
@@ -168,7 +168,49 @@ function eventMessage(event: IssueEvent): string {
     : message;
 }
 
-function EventBody({ event }: { event: IssueEvent }) {
+function LinkedEvents({
+  linked,
+  onOpenIssue,
+}: {
+  linked: LinkedIssueEvent[];
+  onOpenIssue: (fingerprint: string) => void;
+}) {
+  if (linked.length === 0) return null;
+  return (
+    <section className="space-y-2">
+      <SectionHeading>Same server request</SectionHeading>
+      <ul className="divide-y divide-nw-line-2 rounded-lg border border-nw-line">
+        {linked.map((other) => {
+          const place = describeEventPlace(other);
+          return (
+            <li key={other.fingerprint}>
+              <button
+                type="button"
+                onClick={() => onOpenIssue(other.fingerprint)}
+                className="flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-nw-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+              >
+                <span className="text-sm font-medium wrap-anywhere text-nw-ink">
+                  {other.message || 'Error with no message'}
+                </span>
+                <span className="text-xs wrap-anywhere text-nw-text-3">
+                  {[sourceLabels[other.source], place, other.culprit].filter(Boolean).join(' · ')}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function EventBody({
+  event,
+  onOpenIssue,
+}: {
+  event: IssueEvent;
+  onOpenIssue: (fingerprint: string) => void;
+}) {
   const message = eventMessage(event);
   return (
     <div className="space-y-6">
@@ -182,6 +224,7 @@ function EventBody({ event }: { event: IssueEvent }) {
       ) : null}
       <EventFacts event={event} />
       <EventStack key={event.id} event={event} />
+      <LinkedEvents linked={event.linked} onOpenIssue={onOpenIssue} />
       {event.breadcrumbs.length > 0 ? (
         <section className="space-y-2">
           <SectionHeading>What led up to it</SectionHeading>
@@ -209,7 +252,13 @@ function EventBody({ event }: { event: IssueEvent }) {
 }
 
 /** The event viewer on an issue's page. Renders nothing when there are no events. */
-export function IssueEvents({ issue }: { issue: QualityIssue }) {
+export function IssueEvents({
+  issue,
+  onOpenIssue,
+}: {
+  issue: QualityIssue;
+  onOpenIssue: (fingerprint: string) => void;
+}) {
   const { data, isLoading, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useIssueEvents(issue.fingerprint);
   const [index, setIndex] = useState(0);
@@ -281,7 +330,7 @@ export function IssueEvents({ issue }: { issue: QualityIssue }) {
         }
       />
       <DsCardBody>
-        <EventBody event={event} />
+        <EventBody event={event} onOpenIssue={onOpenIssue} />
       </DsCardBody>
     </DsCard>
   );

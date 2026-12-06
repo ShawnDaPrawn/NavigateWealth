@@ -179,6 +179,15 @@ export function IssuesModule() {
     },
   });
 
+  /** From one issue to another. An issue trimmed from the list cannot be opened. */
+  function openIssue(fingerprint: string) {
+    if (issues.some((issue) => issue.fingerprint === fingerprint)) {
+      setSelectedFingerprint(fingerprint);
+    } else {
+      toast.error('That issue is no longer in the list');
+    }
+  }
+
   async function refreshPendingCounts() {
     await queryClient.invalidateQueries({ queryKey: pendingCountsKeys.all });
   }
@@ -238,6 +247,7 @@ export function IssuesModule() {
           issue={selectedIssue}
           culprit={overview?.[selectedIssue.fingerprint]?.culprit}
           onClose={() => setSelectedFingerprint(null)}
+          onOpenIssue={openIssue}
           onSave={handleSaveWorkflow}
           onCreateTask={handleCreateTask}
         />

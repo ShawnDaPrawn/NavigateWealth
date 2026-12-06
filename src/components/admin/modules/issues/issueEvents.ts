@@ -3,7 +3,7 @@
  * what, and which lines of the stack to show first. Pure, so the viewer only
  * renders.
  */
-import type { IssueEvent } from '../../../../shared/quality/issueEvents';
+import type { IssueEvent, LinkedIssueEvent } from '../../../../shared/quality/issueEvents';
 import type { StackFrame } from '../../../../shared/quality/stackFrames';
 
 /** Where the source lives. A frame links to its line at the release's commit. */
@@ -38,7 +38,9 @@ export function describeEventClient(event: IssueEvent): string | undefined {
 
 /** "GET /clients/42 · 500" for a server event, the page for a browser one. */
 export function describeEventPlace(
-  event: Pick<IssueEvent, 'method' | 'path' | 'statusCode' | 'route'>,
+  event: Pick<IssueEvent | LinkedIssueEvent, 'method' | 'path' | 'statusCode'> & {
+    route?: string;
+  },
 ): string | undefined {
   if (event.path) {
     const request = [event.method, event.path].filter(Boolean).join(' ');
