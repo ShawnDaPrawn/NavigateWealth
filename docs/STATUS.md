@@ -1071,8 +1071,21 @@ is work not yet done, not budget.
     only ever requests `https://<SITE_URL host>/assets/<name>.js.map`, whatever
     a report's stack says.
 
-  Not done: the Issues screen does not yet show events, readable stacks,
-  releases or linked requests.
+  - **The Issues list shows how often.** Each issue has a 14-day bar and the
+    line of code its newest event points at. The counting is done in the
+    database (`quality_issue_overview`, migration `20261206183626`), read
+    through `quality-issue-insights.ts` and served by
+    `GET /quality-issues/overview` (admins only), as a request of its own so
+    a slow count never holds the list. Days are days in Africa/Johannesburg,
+    and a count covers the same window as its chart (migration
+    `20261206191102`): "14 days" is today and the 13 before it.
+    Only errors caught while the app runs have events. The same migration adds
+    `quality_issue_insights` (one issue: totals, series, breakdowns), which
+    nothing calls yet.
+
+  Not done: an issue's page does not yet show its activity or each event (its
+  readable stack, breadcrumbs and the server request behind it); search across
+  events, ignore rules and merging are not built.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

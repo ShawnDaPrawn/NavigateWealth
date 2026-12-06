@@ -15,6 +15,7 @@ import {
   summarizeQualityIssues,
 } from '../../../../shared/quality/qualityIssues';
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
+import { asIssueOverview, type IssueOverview } from '../../../../shared/quality/issueInsights';
 
 function normalizeSnapshotForClient(snapshot: QualityIssueSnapshot): QualityIssueSnapshot {
   const issues = (snapshot.issues || []).map((issue) => {
@@ -51,6 +52,14 @@ export async function fetchQualityIssuesSnapshot(): Promise<QualityIssueSnapshot
     '/quality-issues',
   );
   return normalizeSnapshotForClient(response.snapshot);
+}
+
+/** Recent activity per issue, keyed by fingerprint. Issues with no recent event are absent. */
+export async function fetchIssueOverview(): Promise<IssueOverview> {
+  const response = await api.get<{ success: boolean; overview: unknown }>(
+    '/quality-issues/overview',
+  );
+  return asIssueOverview(response.overview);
 }
 
 export async function updateQualityIssueWorkflow(

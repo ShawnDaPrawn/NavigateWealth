@@ -39,6 +39,7 @@ import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-auto
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
 import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
+import { loadIssueOverview } from './quality-issue-insights.ts';
 import { loadReleaseRegister, newestRelease, registerRelease } from './quality-issues-releases.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -76,6 +77,19 @@ app.get(
       success: true,
       snapshot: current.snapshot,
     });
+  }),
+);
+
+/**
+ * Recent activity per issue, for the list: events in the last day and
+ * fortnight, a 14-day series and the line of code the newest event points at.
+ * Separate from the snapshot so a slow or failed count never holds the list.
+ */
+app.get(
+  '/overview',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    return c.json({ success: true, overview: await loadIssueOverview() });
   }),
 );
 

@@ -32,6 +32,12 @@ export const pendingCountsKeys = {
   all: ['pendingCounts'] as const,
 } as const;
 
+/** Issue Manager: what the events table says about each issue. */
+export const qualityIssueKeys = {
+  all: ['quality-issues'] as const,
+  overview: () => [...qualityIssueKeys.all, 'overview'] as const,
+} as const;
+
 export const dashboardKeys = {
   all: ['dashboard'] as const,
   stats: () => ['dashboard-stats'] as const,
