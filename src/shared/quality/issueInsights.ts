@@ -8,7 +8,9 @@
 
 /** Per issue, for the list. */
 export interface IssueOverviewEntry {
+  /** This hour and the 23 before it. */
   events24h: number;
+  /** Today and the 13 days before it: always the sum of `daily`. */
   events14d: number;
   /** Signed-in people who hit it in the last 14 days. */
   users: number;
@@ -38,7 +40,9 @@ export type IssueBreakdownDimension = (typeof ISSUE_BREAKDOWN_DIMENSIONS)[number
 /** For one issue. Events are kept for 90 days, so every figure is "in that time". */
 export interface IssueInsights {
   total: number;
+  /** This hour and the 23 before it: always the sum of `hourly`. */
   events24h: number;
+  /** Today and the 13 days before it: always the sum of the last 14 of `daily`. */
   events14d: number;
   /** Signed-in people who hit it. */
   users: number;

@@ -1076,7 +1076,9 @@ is work not yet done, not budget.
     database (`quality_issue_overview`, migration `20261206183626`), read
     through `quality-issue-insights.ts` and served by
     `GET /quality-issues/overview` (admins only), as a request of its own so
-    a slow count never holds the list. Days are days in Africa/Johannesburg.
+    a slow count never holds the list. Days are days in Africa/Johannesburg,
+    and a count covers the same window as its chart (migration
+    `20261206191102`): "14 days" is today and the 13 before it.
     Only errors caught while the app runs have events. The same migration adds
     `quality_issue_insights` (one issue: totals, series, breakdowns), which
     nothing calls yet.
