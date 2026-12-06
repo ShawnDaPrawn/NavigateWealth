@@ -55,6 +55,15 @@ describe('estateAssetsFromProfile', () => {
     expect(assets[3].includeInEstate).toBe(false);
   });
 
+  it('carries the purchase price so the estate FNA can work out CGT', () => {
+    const [withBaseCost, withoutBaseCost] = estateAssetsFromProfile([
+      { id: 'a1', name: 'Home', type: 'Property', value: 2100000, purchasePrice: 1250000 },
+      { id: 'a2', name: 'Flat', type: 'Property', value: 900000 },
+    ]);
+    expect(withBaseCost).toMatchObject({ purchasePrice: 1250000, unrealisedGain: 0 });
+    expect(withoutBaseCost.purchasePrice).toBe(0);
+  });
+
   it('skips empty rows and survives non-arrays', () => {
     expect(estateAssetsFromProfile([{}, null, { name: '', value: 0 }])).toEqual([]);
     expect(estateAssetsFromProfile(undefined)).toEqual([]);

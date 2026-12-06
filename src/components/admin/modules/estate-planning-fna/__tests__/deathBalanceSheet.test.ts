@@ -449,4 +449,19 @@ describe('assumptions and advisory notes', () => {
     );
     expect(note).toContain('Fund 1, Fund 2, Fund 3 and 2 more');
   });
+
+  it('works out CGT once Assets & liabilities records a purchase price', () => {
+    // A rental bought for R1.5m and now worth R4m: R2.5m gain, so CGT applies.
+    const rental = {
+      ...residence(4_000_000, 0),
+      id: 'flat',
+      description: 'Flat',
+      subType: 'rental',
+      purchasePrice: 1_500_000,
+      unrealisedGain: 0,
+    } as EstatePlanningAsset;
+    const results = calc(makeInputs({ assets: [rental] }));
+    expect(results.deathBalanceSheet.cgtOnDeath.estimatedCGT).toBeGreaterThan(0);
+    expect((results.advisoryNotes ?? []).some((item) => item.includes('No base cost'))).toBe(false);
+  });
 });
