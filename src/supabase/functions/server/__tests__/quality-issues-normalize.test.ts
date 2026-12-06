@@ -315,6 +315,47 @@ describe('normalizeWorkflowUpdate', () => {
   });
 });
 
+describe('normalizeWorkflowUpdate: ignoring', () => {
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+  it('sends no rule when none was given, so a stored rule is kept', () => {
+    const update = normalizeWorkflowUpdate({ fingerprint: 'fp-1', status: 'ignored' });
+    expect(update?.status).toBe('ignored');
+    expect(update && 'ignoreUntilAt' in update).toBe(false);
+    expect(update && 'ignoreUntilOccurrences' in update).toBe(false);
+  });
+
+  it('reads a rule, with null for the half not used', () => {
+    const until = inDays(7);
+    expect(
+      normalizeWorkflowUpdate({ fingerprint: 'fp-1', status: 'ignored', ignoreUntilAt: until }),
+    ).toMatchObject({ ignoreUntilAt: until, ignoreUntilOccurrences: null });
+    expect(
+      normalizeWorkflowUpdate({
+        fingerprint: 'fp-1',
+        status: 'ignored',
+        ignoreUntilAt: null,
+        ignoreUntilOccurrences: 1244,
+      }),
+    ).toMatchObject({ ignoreUntilAt: null, ignoreUntilOccurrences: 1244 });
+  });
+
+  it('refuses a past date, a date over a year off and a count that is not a whole number', () => {
+    for (const ignoreUntilAt of [inDays(-1), inDays(400), 'soon', 7]) {
+      expect(
+        normalizeWorkflowUpdate({ fingerprint: 'fp-1', status: 'ignored', ignoreUntilAt })
+          ?.ignoreUntilAt,
+      ).toBeNull();
+    }
+    for (const ignoreUntilOccurrences of [0, -3, 1.5, '10', 1e12]) {
+      expect(
+        normalizeWorkflowUpdate({ fingerprint: 'fp-1', status: 'ignored', ignoreUntilOccurrences })
+          ?.ignoreUntilOccurrences,
+      ).toBeNull();
+    }
+  });
+});
+
 describe('normalizeAutomationRun', () => {
   it('floors negative counts and drops an alert that cannot be keyed', () => {
     const run = normalizeAutomationRun({

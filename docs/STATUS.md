@@ -1101,8 +1101,20 @@ is work not yet done, not budget.
     other issues that carry one of its request ids (the browser error and the
     server error behind it, either way round), up to five, each opening its
     issue. That lookup failing costs the links, never the events.
+  - **An issue can be ignored, with a rule for when it comes back.** Ignored
+    is a fourth status beside open, acknowledged and resolved, with its own
+    view. An ignored issue leaves the unresolved and unassigned views and the
+    sidebar count, has no response target and raises no alert. It comes back
+    as open by itself when it is seen after 7 or 30 days have passed, or once
+    it has happened 10 or 100 more times; "never" keeps it ignored. The rule
+    (`ignoreUntilAt`, `ignoreUntilOccurrences`) is stored on the workflow row
+    and worked out on read, like a resolved issue reopening; nothing is
+    written back. The server accepts a date up to 366 days ahead. Ignoring
+    does not touch a to-do raised from the issue, and its events are still
+    recorded.
 
-  Not done: search across events, ignore rules or merging.
+  Not done: filtering reports out before they are stored, search across
+  events, or merging.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

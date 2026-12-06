@@ -12,10 +12,12 @@ import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
+import { RadioGroup, RadioGroupItem } from '../../../../ui/radio-group';
 import { ToggleGroup, ToggleGroupItem } from '../../../../ui/toggle-group';
 import {
   getQualityIssueResponseSlaHours,
   isQualityIssuePastResponseSla,
+  isQualityIssueSettled,
   recommendQualityIssueActions,
 } from '../../../../../shared/quality/qualityIssues';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
@@ -40,10 +42,17 @@ import {
   SectionHeading,
   WorkflowBadge,
 } from './IssueBadges';
+import {
+  describeIgnoreRule,
+  ignoreRuleOptions,
+  ignoreRulePayload,
+  initialIgnoreRule,
+  type IgnoreRule,
+} from '../issueIgnore';
 import { IssueActivity } from './IssueActivity';
 import { IssueEvents } from './IssueEvents';
 
-const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved'];
+const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved', 'ignored'];
 
 /** Errors caught while the app runs. Only these have events and releases. */
 function isRuntimeIssue(issue: QualityIssue) {
@@ -57,6 +66,8 @@ interface WorkflowDraft {
   resolutionEvidence: string;
   /** The fix has not shipped yet: stay closed until a newer build is live. */
   resolvedInNextRelease: boolean;
+  /** What brings an ignored issue back. */
+  ignoreRule: IgnoreRule;
 }
 
 function draftOf(
@@ -71,6 +82,7 @@ function draftOf(
     statusNote: issue.statusNote || '',
     resolutionEvidence: issue.resolutionEvidence || '',
     resolvedInNextRelease: issue.resolvedInNextRelease === true,
+    ignoreRule: initialIgnoreRule(issue),
   };
 }
 
@@ -131,7 +143,7 @@ function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culpri
         ) : null}
         <DetailRow label="Response target">
           {formatHours(getQualityIssueResponseSlaHours(issue))}
-          {issue.status !== 'resolved' ? (
+          {!isQualityIssueSettled(issue.status) ? (
             <span className={isOverdue ? 'text-red-700' : 'text-gray-500'}>
               {isOverdue ? ' · overdue' : ' · on track'}
             </span>
@@ -157,6 +169,13 @@ function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culpri
             <code className="text-xs" title={issue.resolvedInRelease}>
               {shortRelease(issue.resolvedInRelease)}
             </code>
+          </DetailRow>
+        ) : null}
+        {issue.status === 'ignored' ? (
+          <DetailRow label="Ignored">{describeIgnoreRule(issue)}</DetailRow>
+        ) : issue.ignoreLapsed ? (
+          <DetailRow label="Was ignored">
+            {describeIgnoreRule(issue)}. It has, so it is back.
           </DetailRow>
         ) : null}
         {issue.reopenedAt ? (
@@ -227,7 +246,15 @@ function IssueDetail({
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
-  const { status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease } = issue;
+  const {
+    status,
+    ownerName,
+    statusNote,
+    resolutionEvidence,
+    resolvedInNextRelease,
+    ignoreUntilAt,
+    ignoreUntilOccurrences,
+  } = issue;
   const [draft, setDraft] = useState<WorkflowDraft>(() => draftOf(issue));
   const [isSaving, setIsSaving] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
@@ -235,7 +262,16 @@ function IssueDetail({
   // A save, a task link or a refresh changes the stored workflow; show it.
   useEffect(() => {
     setDraft(draftOf({ status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease }));
-  }, [status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease]);
+    // A new ignore rule leaves the status as it was, and still resets the form.
+  }, [
+    status,
+    ownerName,
+    statusNote,
+    resolutionEvidence,
+    resolvedInNextRelease,
+    ignoreUntilAt,
+    ignoreUntilOccurrences,
+  ]);
 
   const draftIssue: QualityIssue = {
     ...issue,
@@ -253,7 +289,8 @@ function IssueDetail({
     draftIssue.ownerName !== (issue.ownerName || undefined) ||
     draftIssue.statusNote !== (issue.statusNote || undefined) ||
     draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined) ||
-    nextReleaseChanged;
+    nextReleaseChanged ||
+    (draft.status === 'ignored' && draft.ignoreRule !== initialIgnoreRule(issue));
   const hasEvents = isRuntimeIssue(issue);
   const nextSteps = recommendQualityIssueActions(draftIssue);
   // Once there is evidence (stored or drafted), keep the field on screen even
@@ -279,6 +316,8 @@ function IssueDetail({
         ...(hasEvents && draftIssue.status === 'resolved' && (resolvingNow || nextReleaseChanged)
           ? { resolvedInNextRelease: draft.resolvedInNextRelease }
           : {}),
+        // Only an ignored issue has a rule; "as it is" sends none.
+        ...(draftIssue.status === 'ignored' ? ignoreRulePayload(draft.ignoreRule, issue) : {}),
       });
     } finally {
       setIsSaving(false);
@@ -385,7 +424,7 @@ function IssueDetail({
                     setDraft((current) => ({ ...current, status: value as QualityIssueStatus }))
                   }
                   aria-labelledby="issue-status-label"
-                  className="w-full rounded-lg bg-gray-100 p-1"
+                  className="grid w-full grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1"
                 >
                   {WORKFLOW_STATUSES.map((value) => (
                     <ToggleGroupItem
@@ -421,6 +460,35 @@ function IssueDetail({
                   className="min-h-20 rounded-lg border-gray-200 bg-white shadow-sm"
                 />
               </div>
+              {draft.status === 'ignored' ? (
+                <div className="space-y-2">
+                  <Label id="issue-ignore-rule-label">Bring it back</Label>
+                  <RadioGroup
+                    value={draft.ignoreRule}
+                    onValueChange={(value) =>
+                      setDraft((current) => ({ ...current, ignoreRule: value as IgnoreRule }))
+                    }
+                    aria-labelledby="issue-ignore-rule-label"
+                    className="gap-2"
+                  >
+                    {ignoreRuleOptions(issue).map((option) => (
+                      <div key={option.value} className="flex items-start gap-2.5">
+                        <RadioGroupItem
+                          id={`issue-ignore-${option.value}`}
+                          value={option.value}
+                          className="mt-0.5"
+                        />
+                        <Label htmlFor={`issue-ignore-${option.value}`} className="font-normal">
+                          {option.label}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                  <p className="text-xs text-muted-foreground">
+                    An ignored issue raises no alert and is not counted as needing attention.
+                  </p>
+                </div>
+              ) : null}
               {hasEvents && draft.status === 'resolved' ? (
                 <div className="flex items-start gap-2.5">
                   <Checkbox

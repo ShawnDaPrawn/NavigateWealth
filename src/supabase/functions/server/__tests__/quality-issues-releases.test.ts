@@ -397,3 +397,100 @@ describe('withRegisteredReleases', () => {
     expect(seen.releases?.find((r) => r.release === 'ddddddd4')?.registeredAt).toBeUndefined();
   });
 });
+
+describe('ignoring on the screen', () => {
+  const until = '2027-01-01T00:00:00.000Z';
+
+  it('stores the rule and when it was set', () => {
+    const workflow = mergeWorkflowState(
+      undefined,
+      {
+        fingerprint: 'fp-1',
+        status: 'ignored',
+        ignoreUntilAt: until,
+        ignoreUntilOccurrences: null,
+      },
+      'admin',
+    );
+    expect(workflow).toMatchObject({ status: 'ignored', ignoreUntilAt: until });
+    expect(workflow.ignoredAt).toBeTruthy();
+    expect(workflow.ignoreUntilOccurrences).toBeUndefined();
+    expect(workflow.acknowledgedAt).toBeUndefined();
+  });
+
+  it('keeps the rule when only the note changes', () => {
+    const first = mergeWorkflowState(
+      undefined,
+      { fingerprint: 'fp-1', status: 'ignored', ignoreUntilAt: null, ignoreUntilOccurrences: 50 },
+      'admin',
+    );
+    const edited = mergeWorkflowState(
+      first,
+      { fingerprint: 'fp-1', status: 'ignored', statusNote: 'Known third-party fault' },
+      'admin',
+    );
+    expect(edited.ignoreUntilOccurrences).toBe(50);
+    expect(edited.ignoredAt).toBe(first.ignoredAt);
+  });
+
+  it('replaces the rule when a new one is sent, including with "never"', () => {
+    const first = mergeWorkflowState(
+      undefined,
+      { fingerprint: 'fp-1', status: 'ignored', ignoreUntilAt: null, ignoreUntilOccurrences: 50 },
+      'admin',
+    );
+    const forGood = mergeWorkflowState(
+      first,
+      { fingerprint: 'fp-1', status: 'ignored', ignoreUntilAt: null, ignoreUntilOccurrences: null },
+      'admin',
+    );
+    expect(forGood.status).toBe('ignored');
+    expect(forGood.ignoreUntilOccurrences).toBeUndefined();
+    expect(forGood.ignoreUntilAt).toBeUndefined();
+  });
+
+  it('drops the rule when the issue is no longer ignored', () => {
+    const first = mergeWorkflowState(
+      undefined,
+      {
+        fingerprint: 'fp-1',
+        status: 'ignored',
+        ignoreUntilAt: until,
+        ignoreUntilOccurrences: null,
+      },
+      'admin',
+    );
+    const reopened = mergeWorkflowState(first, { fingerprint: 'fp-1', status: 'open' }, 'admin');
+    expect(reopened.ignoredAt).toBeUndefined();
+    expect(reopened.ignoreUntilAt).toBeUndefined();
+  });
+
+  it('an ignored issue that is seen again is not reopened as a regression', () => {
+    const workflow = mergeWorkflowState(
+      undefined,
+      { fingerprint: 'fp-1', status: 'ignored' },
+      'admin',
+    );
+    const result = reopenRecurringWorkflows(
+      [
+        {
+          id: 'i',
+          fingerprint: 'fp-1',
+          source: 'runtime-client',
+          category: 'runtime',
+          priority: 'medium',
+          severity: 'error',
+          status: 'open',
+          title: 't',
+          message: 'm',
+          firstSeenAt: '2026-01-01T00:00:00.000Z',
+          lastSeenAt: '2099-01-01T00:00:00.000Z',
+          occurrences: 5,
+        },
+      ],
+      { 'fp-1': workflow },
+    );
+    expect(result.changed).toBe(false);
+    expect(result.workflowState['fp-1'].status).toBe('ignored');
+  });
+});

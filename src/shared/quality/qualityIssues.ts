@@ -8,7 +8,17 @@ export type QualityIssuePriority = 'critical' | 'high' | 'medium' | 'low';
 export type QualityIssueSource =
   'build' | 'test' | 'audit' | 'accessibility' | 'runtime-client' | 'runtime-server';
 
-export type QualityIssueStatus = 'open' | 'acknowledged' | 'resolved';
+/**
+ * `ignored` is a decision not to act: the issue leaves every "needs attention"
+ * count and raises no alert. It can come back by a rule (see
+ * `hasQualityIssueIgnoreLapsed`); without one it stays ignored.
+ */
+export type QualityIssueStatus = 'open' | 'acknowledged' | 'resolved' | 'ignored';
+
+/** Statuses nobody is expected to respond to. */
+export function isQualityIssueSettled(status: QualityIssueStatus): boolean {
+  return status === 'resolved' || status === 'ignored';
+}
 
 export type QualityIssueAlertType =
   'critical-open' | 'past-response-target' | 'reopened-regression' | 'security-fix-available';
@@ -53,6 +63,12 @@ export interface QualityIssueWorkflowState {
   reopenedAt?: string;
   reopenedFromResolvedAt?: string;
   regressionCount?: number;
+  /** When the issue was ignored, or its rule last changed. */
+  ignoredAt?: string;
+  /** Ignored until it is seen after this time. */
+  ignoreUntilAt?: string;
+  /** Ignored until it has happened this many times in all. */
+  ignoreUntilOccurrences?: number;
   /** The newest release known when the issue was resolved: the build the fix is in. */
   resolvedInRelease?: string;
   /**
@@ -76,6 +92,13 @@ export interface QualityIssueWorkflowUpdate {
   linkedTaskTitle?: string | null;
   /** With `status: 'resolved'`: the fix ships in the next release, not the current one. */
   resolvedInNextRelease?: boolean;
+  /**
+   * With `status: 'ignored'`: the rule that brings it back. Send both (null
+   * for the one not used, both null for "never") to set the rule; leave both
+   * out to keep the rule an ignored issue already has.
+   */
+  ignoreUntilAt?: string | null;
+  ignoreUntilOccurrences?: number | null;
 }
 
 /** One release an issue has been seen in. */
@@ -137,6 +160,11 @@ export interface QualityIssue {
   reopenedAt?: string;
   reopenedFromResolvedAt?: string;
   regressionCount?: number;
+  ignoredAt?: string;
+  ignoreUntilAt?: string;
+  ignoreUntilOccurrences?: number;
+  /** It was ignored and its rule has brought it back. */
+  ignoreLapsed?: boolean;
   resolvedInRelease?: string;
   resolvedInNextRelease?: boolean;
   awaitingNextRelease?: boolean;
@@ -429,10 +457,16 @@ export function applyQualityIssueWorkflow(
 ): QualityIssue {
   if (!workflow) return issue;
   const hasRecurred = hasQualityIssueRecurredAfterResolution(issue, workflow);
+  const ignoreLapsed = hasQualityIssueIgnoreLapsed(issue, workflow);
 
   return {
     ...issue,
-    status: hasRecurred ? 'open' : workflow.status || issue.status,
+    status: hasRecurred || ignoreLapsed ? 'open' : workflow.status || issue.status,
+    ignoredAt: workflow.status === 'ignored' ? workflow.ignoredAt : undefined,
+    ignoreUntilAt: workflow.status === 'ignored' ? workflow.ignoreUntilAt : undefined,
+    ignoreUntilOccurrences:
+      workflow.status === 'ignored' ? workflow.ignoreUntilOccurrences : undefined,
+    ignoreLapsed: ignoreLapsed || undefined,
     ownerName: workflow.ownerName,
     statusNote: workflow.statusNote,
     resolutionEvidence: workflow.resolutionEvidence,
@@ -449,6 +483,37 @@ export function applyQualityIssueWorkflow(
     resolvedInNextRelease: hasRecurred ? undefined : workflow.resolvedInNextRelease,
     awaitingNextRelease: hasRecurred ? undefined : workflow.awaitingNextRelease,
   };
+}
+
+/**
+ * Has an ignored issue come back? "Until it has happened N times" lapses when
+ * the count gets there. "Until a date" lapses when the issue is seen after
+ * that date, not when the date passes: an issue that has stopped happening
+ * stays out of the way. With neither rule it never lapses.
+ */
+export function hasQualityIssueIgnoreLapsed(
+  issue: Pick<QualityIssue, 'lastSeenAt' | 'occurrences'>,
+  workflow?: Pick<
+    QualityIssueWorkflowState,
+    'status' | 'ignoreUntilAt' | 'ignoreUntilOccurrences'
+  > | null,
+): boolean {
+  if (!workflow || workflow.status !== 'ignored') return false;
+
+  if (
+    workflow.ignoreUntilOccurrences &&
+    (issue.occurrences || 0) >= workflow.ignoreUntilOccurrences
+  ) {
+    return true;
+  }
+
+  if (workflow.ignoreUntilAt) {
+    const until = new Date(workflow.ignoreUntilAt).getTime();
+    const lastSeenAt = new Date(issue.lastSeenAt).getTime();
+    return Number.isFinite(until) && Number.isFinite(lastSeenAt) && lastSeenAt > until;
+  }
+
+  return false;
 }
 
 /**
@@ -520,12 +585,12 @@ export function isQualityIssuePastResponseSla(
   issue: Pick<QualityIssue, 'firstSeenAt' | 'priority' | 'status'>,
   now = new Date(),
 ): boolean {
-  if (issue.status === 'resolved') return false;
+  if (isQualityIssueSettled(issue.status)) return false;
   return getQualityIssueAgeHours(issue, now) > getQualityIssueResponseSlaHours(issue);
 }
 
 export function getQualityIssueAlerts(issue: QualityIssue, now = new Date()): QualityIssueAlert[] {
-  if (issue.status === 'resolved') return [];
+  if (isQualityIssueSettled(issue.status)) return [];
 
   const createdAt = now.toISOString();
   const alerts: QualityIssueAlert[] = [];
