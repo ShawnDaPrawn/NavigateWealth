@@ -173,6 +173,13 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
     routes: ['quality-issues-routes.ts POST /runtime-client/public'],
   },
   {
+    kind: 'browser-telemetry',
+    classification: 'public',
+    reason:
+      "Asked by the site's own Vercel middleware before it serves a source map: was this grant minted by the Edge Function, for this map, in the last minute? The caller holds no secret by design — the signing key is derived from the service-role key and never leaves the function, so there is nothing to copy into Vercel. A grant is an HMAC over one `/assets/<chunk>.js.map` path and its expiry; the route reads two short strings, touches no storage, and answers 204 or 403. An anonymous caller learns only that a grant they invented is not valid.",
+    routes: ['quality-issues-routes.ts POST /sourcemap-grant/verify'],
+  },
+  {
     kind: 'lead-gen',
     classification: 'public',
     reason:

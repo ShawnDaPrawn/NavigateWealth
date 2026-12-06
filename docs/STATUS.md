@@ -1051,10 +1051,28 @@ is work not yet done, not budget.
   - **Browser and server reports are linked by request id.** The browser
     keeps the `x-request-id` of each 5xx from the last 30 seconds and sends
     them with its next report; the server event carries its own id.
+  - **Stacks are readable.** A Vercel build writes a source map beside every
+    chunk (`/assets/<chunk>.js.map`): positions and file names only, no source
+    text, and no pointer from the chunk, so a browser never asks for one. When
+    a report arrives, `quality-issue-sourcemaps.ts` fetches the maps for the
+    chunks in its stack, turns each frame into a source file and line, and
+    stores the frames and the culprit (the top frame in our own code) on the
+    event (migration `20261206180604`). A server stack already names its files and is stored the same way.
+    A report from a build Vercel no longer serves keeps its raw stack.
+  - **Source maps are private, and nothing holds a secret for it.**
+    `middleware.ts` answers 404 for every `.map` on the site unless the request
+    carries a grant, and asks the Edge Function whether the grant is real
+    (`POST /quality-issues/sourcemap-grant/verify`). A grant is an HMAC over
+    one map path and a one-minute expiry, signed with a key derived from the
+    service-role key that never leaves the function. No grant, an unknown
+    grant, a function that is down: all 404. **A `dist/` served by anything
+    other than Vercel has no such gate**, so only a Vercel build writes maps
+    (`VERCEL=1`; `NW_SOURCEMAPS=true` forces them on, `false` off). The server
+    only ever requests `https://<SITE_URL host>/assets/<name>.js.map`, whatever
+    a report's stack says.
 
-  Not done: source maps (production stacks are minified, so the area comes
-  from the chunk name and URL, not the source line), and the Issues screen
-  does not yet show events, releases or linked requests.
+  Not done: the Issues screen does not yet show events, readable stacks,
+  releases or linked requests.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

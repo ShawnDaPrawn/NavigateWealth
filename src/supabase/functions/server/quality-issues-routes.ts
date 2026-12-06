@@ -38,6 +38,7 @@ import {
 import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-automation.ts';
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
 import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
+import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
 import { loadReleaseRegister, newestRelease, registerRelease } from './quality-issues-releases.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -255,6 +256,25 @@ app.post(
     });
 
     return c.json({ success: true, issue: nextIssue });
+  }),
+);
+
+/**
+ * POST /sourcemap-grant/verify — asked by the site's own middleware, never by
+ * a browser: "did you mint this grant for this source map?"
+ *
+ * Unauthenticated because the caller holds no secret, which is the point: the
+ * signing key stays in this function (quality-issue-sourcemaps.ts). A grant is
+ * an HMAC over one map path and a one-minute expiry, so the only thing an
+ * anonymous caller can learn here is that a grant they made up is not valid.
+ * 204 when it is, 403 for everything else.
+ */
+app.post(
+  '/sourcemap-grant/verify',
+  asyncHandler(async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const valid = await verifySourceMapGrant(body?.grant, body?.path);
+    return c.body(null, valid ? 204 : 403);
   }),
 );
 

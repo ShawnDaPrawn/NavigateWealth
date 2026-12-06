@@ -67,6 +67,7 @@ const {
   RUNTIME_CLIENT_USER_KEY_PREFIX,
 } = await import('../quality-issues-normalize.ts');
 const { __resetReleaseRegisterForTests } = await import('../quality-issues-releases.ts');
+const { mintSourceMapGrant } = await import('../quality-issue-sourcemaps.ts');
 const { RUNTIME_CLIENT_PUBLIC_IP_LIMIT_PER_HOUR } = await import('../public-form-rate-limit.ts');
 const { stripSensitiveUrl } = await import('../quality-issues-runtime-client.ts');
 
@@ -496,5 +497,44 @@ describe('events', () => {
       message: "Cannot read properties of undefined (reading 'NavigatorArticlePage')",
     });
     expect(recordedEvents).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Source map grants (2026-12-06)
+// ---------------------------------------------------------------------------
+
+describe('POST /sourcemap-grant/verify', () => {
+  const MAP = '/assets/ClientsModule-BBgzBe3P.js.map';
+  const verify = (body: unknown) =>
+    app.request('/sourcemap-grant/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+
+  it('answers 204 for a grant this function minted, for that map', async () => {
+    const grant = await mintSourceMapGrant(MAP);
+    const response = await verify({ grant, path: MAP });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+  });
+
+  it('answers 403 for the same grant on another map', async () => {
+    const grant = await mintSourceMapGrant(MAP);
+    expect((await verify({ grant, path: '/assets/index-abc123.js.map' })).status).toBe(403);
+  });
+
+  it('answers 403 for anything made up or malformed', async () => {
+    for (const body of [
+      { grant: '1800000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', path: MAP },
+      { grant: '', path: MAP },
+      { path: MAP },
+      {},
+      'not json',
+      '[]',
+    ]) {
+      expect((await verify(body)).status).toBe(403);
+    }
   });
 });
