@@ -367,6 +367,51 @@ describe('IssuesModule', () => {
     );
   });
 
+  it('ignores an issue until it has happened ten more times', async () => {
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: calendarCrash.fingerprint,
+      status: 'ignored',
+      ignoreUntilOccurrences: calendarCrash.occurrences + 10,
+    });
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    expect(within(sheet).queryByText('Bring it back')).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Ignored' }));
+    fireEvent.click(
+      within(sheet).getByRole('radio', { name: 'When it has happened 10 more times' }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: calendarCrash.fingerprint,
+        status: 'ignored',
+        ownerName: null,
+        statusNote: null,
+        resolutionEvidence: null,
+        ignoreUntilAt: null,
+        ignoreUntilOccurrences: calendarCrash.occurrences + 10,
+      }),
+    );
+  });
+
+  it('lists ignored issues under their own tab and nowhere else', async () => {
+    const ignored = makeIssue({ title: 'Third-party widget failed', status: 'ignored' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([calendarCrash, ignored]));
+
+    await renderLoaded();
+
+    expect(screen.queryByRole('button', { name: 'Third-party widget failed' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Ignored/ }));
+    expect(await screen.findByRole('button', { name: 'Third-party widget failed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Calendar crashed' })).toBeNull();
+  });
+
   it('shows activity and releases only for errors caught while the app runs', async () => {
     const auditFinding = makeIssue({ title: 'Vulnerable package', source: 'audit' });
     vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([auditFinding]));

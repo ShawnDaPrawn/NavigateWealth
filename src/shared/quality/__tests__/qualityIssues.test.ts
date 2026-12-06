@@ -4,6 +4,7 @@ import {
   coalesceQualityIssuesByFingerprint,
   createQualityIssueFingerprint,
   getQualityIssueAutomationAlerts,
+  hasQualityIssueIgnoreLapsed,
   hasQualityIssueRecurredAfterResolution,
   inferQualityIssueCategory,
   inferQualityIssuePriority,
@@ -426,5 +427,63 @@ describe('whether a resolved issue has come back', () => {
         { status: 'acknowledged', resolvedAt },
       ),
     ).toBe(false);
+  });
+});
+
+describe('ignoring an issue', () => {
+  const seen = issue({ lastSeenAt: '2026-12-01T10:00:00.000Z', occurrences: 40 });
+
+  it('stays ignored for good when no rule was given', () => {
+    const workflow = { fingerprint: seen.fingerprint, status: 'ignored' as const };
+    expect(hasQualityIssueIgnoreLapsed({ ...seen, occurrences: 9_999 }, workflow)).toBe(false);
+    expect(applyQualityIssueWorkflow(seen, workflow).status).toBe('ignored');
+  });
+
+  it('comes back when it has happened the stated number of times', () => {
+    const workflow = {
+      fingerprint: seen.fingerprint,
+      status: 'ignored' as const,
+      ignoreUntilOccurrences: 50,
+    };
+    expect(applyQualityIssueWorkflow({ ...seen, occurrences: 49 }, workflow).status).toBe(
+      'ignored',
+    );
+    const back = applyQualityIssueWorkflow({ ...seen, occurrences: 50 }, workflow);
+    expect(back.status).toBe('open');
+    expect(back.ignoreLapsed).toBe(true);
+    // The rule stays on the issue, so the screen can say why it is back.
+    expect(back.ignoreUntilOccurrences).toBe(50);
+  });
+
+  it('comes back when it is seen after the date, not when the date passes', () => {
+    const workflow = {
+      fingerprint: seen.fingerprint,
+      status: 'ignored' as const,
+      ignoreUntilAt: '2026-12-08T00:00:00.000Z',
+    };
+    // Last seen before the date: still ignored, however long ago the date was.
+    expect(hasQualityIssueIgnoreLapsed(seen, workflow)).toBe(false);
+    expect(
+      hasQualityIssueIgnoreLapsed({ ...seen, lastSeenAt: '2026-12-08T00:00:00.001Z' }, workflow),
+    ).toBe(true);
+  });
+
+  it('does not treat any other status as ignored', () => {
+    expect(
+      hasQualityIssueIgnoreLapsed(seen, { status: 'acknowledged', ignoreUntilOccurrences: 1 }),
+    ).toBe(false);
+    expect(hasQualityIssueIgnoreLapsed(seen, null)).toBe(false);
+  });
+
+  it('raises no alert and is never past its response target', () => {
+    const ignored = issue({
+      status: 'ignored',
+      priority: 'critical',
+      firstSeenAt: '2026-01-01T00:00:00.000Z',
+    });
+    const now = new Date('2026-12-06T00:00:00.000Z');
+    expect(isQualityIssuePastResponseSla(ignored, now)).toBe(false);
+    expect(getQualityIssueAutomationAlerts([ignored], now)).toEqual([]);
+    expect(summarizeQualityIssues([ignored]).open).toBe(0);
   });
 });

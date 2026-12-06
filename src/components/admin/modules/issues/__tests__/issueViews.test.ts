@@ -46,7 +46,13 @@ describe('matchesIssueView / countIssueViews', () => {
   const ackUnowned = makeIssue({ status: 'acknowledged' });
   const overdue = makeIssue({ priority: 'critical', firstSeenAt: hoursAgo(30) });
   const resolved = makeIssue({ status: 'resolved', firstSeenAt: hoursAgo(500) });
-  const issues = [open, owned, ackUnowned, overdue, resolved];
+  // Critical, old and unowned: it would be in every other view if it counted.
+  const ignored = makeIssue({
+    status: 'ignored',
+    priority: 'critical',
+    firstSeenAt: hoursAgo(900),
+  });
+  const issues = [open, owned, ackUnowned, overdue, resolved, ignored];
 
   it('treats open and acknowledged as unresolved', () => {
     expect(issues.filter((issue) => matchesIssueView(issue, 'unresolved', NOW))).toEqual([
@@ -79,7 +85,16 @@ describe('matchesIssueView / countIssueViews', () => {
       unassigned: 3,
       overdue: 1,
       resolved: 1,
+      ignored: 1,
     });
+  });
+
+  it('keeps an ignored issue out of every view but its own', () => {
+    for (const view of ['unresolved', 'unassigned', 'overdue', 'resolved'] as const) {
+      expect(matchesIssueView(ignored, view, NOW)).toBe(false);
+    }
+    expect(matchesIssueView(ignored, 'ignored', NOW)).toBe(true);
+    expect(summarizeIssueEscalations([ignored], NOW).issues).toBe(0);
   });
 });
 

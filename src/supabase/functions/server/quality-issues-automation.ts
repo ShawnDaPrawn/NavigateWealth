@@ -64,9 +64,29 @@ export function mergeWorkflowState(
           : undefined
       : undefined;
 
+  // Ignoring now, or giving an ignored issue a new rule. Otherwise an edit to
+  // an ignored issue's note keeps the rule it has.
+  const ignoring = nextStatus === 'ignored';
+  const newIgnoreRule =
+    ignoring &&
+    (existing?.status !== 'ignored' ||
+      update.ignoreUntilAt !== undefined ||
+      update.ignoreUntilOccurrences !== undefined);
+
   return {
     fingerprint: update.fingerprint,
     status: nextStatus,
+    ignoredAt: !ignoring ? undefined : newIgnoreRule ? now : existing?.ignoredAt || now,
+    ignoreUntilAt: !ignoring
+      ? undefined
+      : newIgnoreRule
+        ? update.ignoreUntilAt || undefined
+        : existing?.ignoreUntilAt,
+    ignoreUntilOccurrences: !ignoring
+      ? undefined
+      : newIgnoreRule
+        ? update.ignoreUntilOccurrences || undefined
+        : existing?.ignoreUntilOccurrences,
     ownerName: update.ownerName === undefined ? existing?.ownerName : update.ownerName || undefined,
     statusNote:
       update.statusNote === undefined ? existing?.statusNote : update.statusNote || undefined,

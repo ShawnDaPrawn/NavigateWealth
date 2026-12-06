@@ -91,7 +91,7 @@ export function isValidSeverity(severity: unknown): severity is QualityIssueSeve
 }
 
 export function isValidStatus(status: unknown): status is QualityIssueStatus {
-  return ['open', 'acknowledged', 'resolved'].includes(String(status));
+  return ['open', 'acknowledged', 'resolved', 'ignored'].includes(String(status));
 }
 
 export function isValidCategory(category: unknown): category is QualityIssueCategory {
@@ -427,6 +427,9 @@ export function normalizeWorkflowMap(rawValue: unknown): Record<string, QualityI
           typeof record.regressionCount === 'number' && record.regressionCount > 0
             ? Math.floor(record.regressionCount)
             : undefined,
+        ignoredAt: asOptionalString(record.ignoredAt, 40),
+        ignoreUntilAt: asOptionalString(record.ignoreUntilAt, 40),
+        ignoreUntilOccurrences: asIgnoreOccurrences(record.ignoreUntilOccurrences) ?? undefined,
         resolvedInRelease: asOptionalString(record.resolvedInRelease, 80),
         fixRegisteredAt: asOptionalString(record.fixRegisteredAt, 40),
         resolvedInNextRelease: record.resolvedInNextRelease === true ? true : undefined,
@@ -468,6 +471,41 @@ export function normalizeWorkflowUpdate(rawValue: unknown): QualityIssueWorkflow
       typeof payload.resolvedInNextRelease === 'boolean'
         ? payload.resolvedInNextRelease
         : undefined,
+    ...ignoreRuleOf(payload),
+  };
+}
+
+/** How far ahead "ignore until" may be set. */
+const MAX_IGNORE_DAYS = 366;
+
+function asIgnoreOccurrences(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 1e9
+    ? value
+    : null;
+}
+
+function asIgnoreUntil(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return null;
+  const now = Date.now();
+  if (time <= now || time > now + MAX_IGNORE_DAYS * 24 * 60 * 60 * 1000) return null;
+  return new Date(time).toISOString();
+}
+
+/**
+ * The rule that brings an ignored issue back. Absent from the payload: no
+ * rule sent, keep what is stored. Present: both keys come back, null for the
+ * one not used, so a rule can be replaced or removed. A value that is not a
+ * future time within a year, or not a positive whole number, counts as null.
+ */
+function ignoreRuleOf(
+  payload: Record<string, unknown>,
+): Pick<QualityIssueWorkflowUpdate, 'ignoreUntilAt' | 'ignoreUntilOccurrences'> {
+  if (!('ignoreUntilAt' in payload) && !('ignoreUntilOccurrences' in payload)) return {};
+  return {
+    ignoreUntilAt: asIgnoreUntil(payload.ignoreUntilAt),
+    ignoreUntilOccurrences: asIgnoreOccurrences(payload.ignoreUntilOccurrences),
   };
 }
 

@@ -7,13 +7,20 @@
 import {
   getQualityIssueAutomationAlerts,
   isQualityIssuePastResponseSla,
+  isQualityIssueSettled,
 } from '../../../../shared/quality/qualityIssues';
 import { describeStoredIssue } from '../../../../shared/quality/issueLabels';
 import type { QualityIssue, QualityIssuePriority, QualityIssueSource } from './types';
 
-export type IssueView = 'unresolved' | 'unassigned' | 'overdue' | 'resolved';
+export type IssueView = 'unresolved' | 'unassigned' | 'overdue' | 'resolved' | 'ignored';
 
-export const ISSUE_VIEWS: IssueView[] = ['unresolved', 'unassigned', 'overdue', 'resolved'];
+export const ISSUE_VIEWS: IssueView[] = [
+  'unresolved',
+  'unassigned',
+  'overdue',
+  'resolved',
+  'ignored',
+];
 
 export interface IssueFilters {
   search: string;
@@ -23,17 +30,23 @@ export interface IssueFilters {
 
 export const EMPTY_ISSUE_FILTERS: IssueFilters = { search: '', source: 'all', priority: 'all' };
 
-/** Every view but Resolved is a subset of Unresolved, so the counts nest. */
+/**
+ * Unassigned and Overdue are subsets of Unresolved, so those counts nest.
+ * Resolved and Ignored are what is left: every issue is in exactly one of
+ * Unresolved, Resolved and Ignored.
+ */
 export function matchesIssueView(issue: QualityIssue, view: IssueView, now = new Date()): boolean {
   switch (view) {
     case 'unresolved':
-      return issue.status !== 'resolved';
+      return !isQualityIssueSettled(issue.status);
     case 'unassigned':
-      return issue.status !== 'resolved' && !issue.ownerName;
+      return !isQualityIssueSettled(issue.status) && !issue.ownerName;
     case 'overdue':
       return isQualityIssuePastResponseSla(issue, now);
     case 'resolved':
       return issue.status === 'resolved';
+    case 'ignored':
+      return issue.status === 'ignored';
   }
 }
 
@@ -46,6 +59,7 @@ export function countIssueViews(
     unassigned: issues.filter((issue) => matchesIssueView(issue, 'unassigned', now)).length,
     overdue: issues.filter((issue) => matchesIssueView(issue, 'overdue', now)).length,
     resolved: issues.filter((issue) => matchesIssueView(issue, 'resolved', now)).length,
+    ignored: issues.filter((issue) => matchesIssueView(issue, 'ignored', now)).length,
   };
 }
 
