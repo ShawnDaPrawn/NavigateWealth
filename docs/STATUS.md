@@ -1086,10 +1086,21 @@ is work not yet done, not budget.
     app runs have events; a CI finding shows none of this. Resolving such an
     issue offers "The fix ships with the next release", which keeps it closed
     until a newer build is registered.
+  - **An issue's page lists its events.** Each occurrence, newest first and
+    twenty at a time: what it said (the event's own message, with the ids
+    and numbers that grouping takes out of the issue's), when it happened,
+    on which browser, system and device, on which page (or which request and
+    status, for a server error), and in which release. The stack shows our own code first, each line linked to
+    the file on GitHub as it was in that release; library frames and the raw
+    stack are a click away, and the trail of actions before the error and the
+    React component stack show when the report carried them. Read by
+    `listIssueEvents` in `quality-issue-insights.ts` and served by
+    `GET /quality-issues/events` (admins only), paged by a cursor over the
+    event's time and id, so a page never repeats or skips an event while new
+    ones arrive.
 
-  Not done: the screen does not yet show each event (its readable stack,
-  breadcrumbs and the server request behind it), search across events, ignore
-  rules or merging.
+  Not done: the screen does not yet show the server request behind a browser
+  event, search across events, ignore rules or merging.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

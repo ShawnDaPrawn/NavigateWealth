@@ -40,7 +40,9 @@ import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-iss
 import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
 import {
+  cleanEventCursor,
   cleanFingerprint,
+  listIssueEvents,
   loadIssueInsights,
   loadIssueOverview,
 } from './quality-issue-insights.ts';
@@ -107,6 +109,23 @@ app.get(
       return c.json({ success: false, error: 'A valid issue fingerprint is required' }, 400);
     }
     return c.json({ success: true, insights: await loadIssueInsights(fingerprint) });
+  }),
+);
+
+/**
+ * One page of an issue's events, newest first. `before` is the `nextBefore`
+ * of the page already shown.
+ */
+app.get(
+  '/events',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const fingerprint = cleanFingerprint(c.req.query('fingerprint'));
+    if (!fingerprint) {
+      return c.json({ success: false, error: 'A valid issue fingerprint is required' }, 400);
+    }
+    const page = await listIssueEvents(fingerprint, cleanEventCursor(c.req.query('before')));
+    return c.json({ success: true, ...page });
   }),
 );
 

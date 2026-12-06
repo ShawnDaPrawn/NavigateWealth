@@ -41,6 +41,7 @@ import {
   WorkflowBadge,
 } from './IssueBadges';
 import { IssueActivity } from './IssueActivity';
+import { IssueEvents } from './IssueEvents';
 
 const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved'];
 
@@ -366,6 +367,7 @@ function IssueDetail({
             ) : null}
           </div>
           {hasEvents ? <IssueActivity issue={issue} /> : null}
+          {hasEvents ? <IssueEvents issue={issue} /> : null}
         </div>
         <div className="space-y-6">
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">

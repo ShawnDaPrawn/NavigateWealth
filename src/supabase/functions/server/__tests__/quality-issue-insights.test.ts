@@ -21,8 +21,31 @@ vi.hoisted(() => {
 });
 
 const rpc = vi.hoisted(() => vi.fn());
+// Table reads go through a query builder. This one records each call and
+// answers with the next queued result when awaited.
+const table = vi.hoisted(() => {
+  const state = {
+    calls: [] as Array<Array<[string, ...unknown[]]>>,
+    results: [] as Array<{ data: unknown; error: { message: string } | null }>,
+  };
+  function from() {
+    const steps: Array<[string, ...unknown[]]> = [];
+    state.calls.push(steps);
+    const builder: Record<string, unknown> = {};
+    for (const method of ['select', 'eq', 'or', 'order', 'limit']) {
+      builder[method] = (...args: unknown[]) => {
+        steps.push([method, ...args]);
+        return builder;
+      };
+    }
+    builder.then = (resolve: (value: unknown) => unknown) =>
+      resolve(state.results.shift() ?? { data: [], error: null });
+    return builder;
+  }
+  return { state, from };
+});
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
-  createClient: vi.fn(() => ({ rpc })),
+  createClient: vi.fn(() => ({ rpc, from: table.from })),
 }));
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -40,13 +63,31 @@ vi.mock('../auth-mw.ts', () => {
 });
 
 const app = (await import('../quality-issues-routes.ts')).default;
-const { cleanFingerprint, loadIssueInsights, loadIssueOverview } =
-  await import('../quality-issue-insights.ts');
+const {
+  EVENTS_PAGE_SIZE,
+  cleanEventCursor,
+  cleanFingerprint,
+  listIssueEvents,
+  loadIssueInsights,
+  loadIssueOverview,
+} = await import('../quality-issue-insights.ts');
 
 const asAdmin = { headers: { 'x-test-role': 'admin' } };
 
 beforeEach(() => {
   rpc.mockReset();
+  table.state.calls.length = 0;
+  table.state.results.length = 0;
+});
+
+const eventRow = (id: number, overrides: Record<string, unknown> = {}) => ({
+  id,
+  occurred_at: `2026-12-06T10:00:${String(59 - (id % 60)).padStart(2, '0')}.000000+00:00`,
+  source: 'runtime-client',
+  kind: 'window-error',
+  message: `Event ${id}`,
+  user_id: null,
+  ...overrides,
 });
 
 describe('cleanFingerprint', () => {
@@ -160,5 +201,97 @@ describe('GET /insights', () => {
       daily: [{ t: '2026-12-06', n: 2 }],
       breakdowns: { browser: [{ value: 'Chrome', n: 4 }] },
     });
+  });
+});
+
+describe('cleanEventCursor', () => {
+  it('accepts a time as the database prints it with an event id, and nothing else', () => {
+    expect(cleanEventCursor('2026-12-06T10:00:00.123456+00:00_42')).toBe(
+      '2026-12-06T10:00:00.123456+00:00_42',
+    );
+    expect(cleanEventCursor('2026-12-06T10:00:00Z_7')).toBe('2026-12-06T10:00:00Z_7');
+    expect(cleanEventCursor('2026-12-06T10:00:00Z')).toBeNull();
+    expect(cleanEventCursor('2026-12-06_7')).toBeNull();
+    expect(cleanEventCursor('2026-12-06T10:00:00Z_7),id.gt.0')).toBeNull();
+    expect(cleanEventCursor('2026-12-06T10:00:00Z"_7')).toBeNull();
+    expect(cleanEventCursor('')).toBeNull();
+    expect(cleanEventCursor(undefined)).toBeNull();
+  });
+});
+
+describe('listIssueEvents', () => {
+  it('reads one bounded page of one issue, newest first', async () => {
+    table.state.results.push({ data: [eventRow(2), eventRow(1)], error: null });
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(table.state.calls).toHaveLength(1);
+    expect(table.state.calls[0]).toEqual(
+      expect.arrayContaining([
+        ['eq', 'fingerprint', 'fp-1'],
+        ['order', 'occurred_at', { ascending: false }],
+        ['order', 'id', { ascending: false }],
+        ['limit', EVENTS_PAGE_SIZE + 1],
+      ]),
+    );
+    expect(page.events.map((event) => event.id)).toEqual(['2', '1']);
+    expect(page.nextBefore).toBeUndefined();
+  });
+
+  it('gives a cursor when there is an older page, and reads from it', async () => {
+    const rows = Array.from({ length: EVENTS_PAGE_SIZE + 1 }, (_, index) => eventRow(100 - index));
+    table.state.results.push({ data: rows, error: null });
+
+    const page = await listIssueEvents('fp-1', '2026-12-06T11:00:00+00:00_500');
+
+    // Older than the cursor, or at the same instant with a lower id.
+    expect(table.state.calls[0]).toContainEqual([
+      'or',
+      'occurred_at.lt."2026-12-06T11:00:00+00:00",and(occurred_at.eq."2026-12-06T11:00:00+00:00",id.lt.500)',
+    ]);
+    expect(page.events).toHaveLength(EVENTS_PAGE_SIZE);
+    const last = rows[EVENTS_PAGE_SIZE - 1];
+    expect(page.nextBefore).toBe(`${last.occurred_at}_${last.id}`);
+  });
+
+  it('says whether the person was signed in, and never who', async () => {
+    table.state.results.push({
+      data: [eventRow(1, { user_id: '00000000-0000-4000-8000-000000000001' })],
+      error: null,
+    });
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(page.events[0].signedIn).toBe(true);
+    expect(JSON.stringify(page)).not.toContain('00000000-0000-4000-8000-000000000001');
+  });
+
+  it('fails loudly when the events cannot be read', async () => {
+    table.state.results.push({ data: null, error: { message: 'permission denied' } });
+    await expect(listIssueEvents('fp-1')).rejects.toThrow(/Reading issue events failed/);
+  });
+});
+
+describe('GET /events', () => {
+  it('is for admins only', async () => {
+    const res = await app.request('/events?fingerprint=fp-1');
+    expect(res.status).toBe(403);
+    expect(table.state.calls).toHaveLength(0);
+  });
+
+  it('needs a fingerprint', async () => {
+    const res = await app.request('/events', asAdmin);
+    expect(res.status).toBe(400);
+  });
+
+  it('returns a page, and ignores a cursor that is not a time', async () => {
+    table.state.results.push({ data: [eventRow(1)], error: null });
+
+    const res = await app.request('/events?fingerprint=fp-1&before=yesterday', asAdmin);
+
+    expect(res.status).toBe(200);
+    expect(table.state.calls[0].some(([method]) => method === 'or')).toBe(false);
+    const body = (await res.json()) as { events: Array<{ id: string }> };
+    expect(body.events.map((event) => event.id)).toEqual(['1']);
   });
 });
