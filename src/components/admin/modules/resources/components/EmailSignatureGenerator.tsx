@@ -121,17 +121,6 @@ export function EmailSignatureGenerator() {
     [template, data, logoSrc],
   );
 
-  // The "Copied" tick resets after 2s; the timer is cleared on unmount so it
-  // never sets state on a page that has gone (it failed CI as an unhandled
-  // error after the test environment was torn down).
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
-
   const handleCopyHtml = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(signatureHtml);

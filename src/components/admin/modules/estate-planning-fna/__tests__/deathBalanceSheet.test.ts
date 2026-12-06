@@ -399,14 +399,18 @@ describe('assumptions and advisory notes', () => {
   it('says so when an asset has no base cost, instead of passing nil CGT off as worked out', () => {
     // What the Estate records step delivers from Assets & liabilities: a value,
     // with purchasePrice and unrealisedGain both 0.
-    const fromProfile = (description: string, extra: Partial<EstatePlanningAsset> = {}) => ({
-      ...residence(4_000_000, 0),
-      id: description,
-      description,
-      purchasePrice: 0,
-      unrealisedGain: 0,
-      ...extra,
-    });
+    const fromProfile = (
+      description: string,
+      extra: Partial<EstatePlanningAsset> = {},
+    ): EstatePlanningAsset =>
+      ({
+        ...residence(4_000_000, 0),
+        id: description,
+        description,
+        purchasePrice: 0,
+        unrealisedGain: 0,
+        ...extra,
+      }) as EstatePlanningAsset;
     const results = calc(
       makeInputs({
         assets: [fromProfile('Home in Durbanville'), fromProfile('Flat', { subType: 'rental' })],
