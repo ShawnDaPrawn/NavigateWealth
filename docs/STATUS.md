@@ -1087,9 +1087,10 @@ is work not yet done, not budget.
     issue offers "The fix ships with the next release", which keeps it closed
     until a newer build is registered.
   - **An issue's page lists its events.** Each occurrence, newest first and
-    twenty at a time: when it happened, on which browser, system and device,
-    on which page (or which request and status, for a server error), and in
-    which release. The stack shows our own code first, each line linked to
+    twenty at a time: what it said (the event's own message, with the ids
+    and numbers that grouping takes out of the issue's), when it happened,
+    on which browser, system and device, on which page (or which request and
+    status, for a server error), and in which release. The stack shows our own code first, each line linked to
     the file on GitHub as it was in that release; library frames and the raw
     stack are a click away, and the trail of actions before the error and the
     React component stack show when the report carried them. Read by

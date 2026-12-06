@@ -95,6 +95,33 @@ describe('IssueEvents', () => {
     );
   });
 
+  it('shows what each event itself said, which grouping leaves out of the issue', async () => {
+    // One issue: the client id and the count differ per event, and grouping
+    // collapses them in the issue's own message.
+    vi.mocked(fetchIssueEvents).mockResolvedValue({
+      events: [
+        event('2', { errorName: 'TypeError', message: 'Client 4417 has no policies' }),
+        event('1', { errorName: 'TypeError', message: 'TypeError: Client 902 has no policies' }),
+      ],
+    });
+    renderEvents();
+
+    expect(await screen.findByText('TypeError: Client 4417 has no policies')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Older' }));
+    // The name is not said twice when the message already starts with it.
+    expect(await screen.findByText('TypeError: Client 902 has no policies')).toBeTruthy();
+    expect(screen.queryByText('TypeError: Client 4417 has no policies')).toBeNull();
+  });
+
+  it('shows no message line for an event that has none', async () => {
+    vi.mocked(fetchIssueEvents).mockResolvedValue({ events: [event('1', { message: '' })] });
+    renderEvents();
+
+    expect(await screen.findByText('1 of 1')).toBeTruthy();
+    expect(screen.queryByText('Message')).toBeNull();
+  });
+
   it('shows our own code first, linked to its line, and library frames on request', async () => {
     renderEvents();
 

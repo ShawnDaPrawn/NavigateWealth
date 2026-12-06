@@ -156,9 +156,30 @@ function EventStack({ event }: { event: IssueEvent }) {
   );
 }
 
+/**
+ * What this event itself said. An issue's message has the ids and numbers
+ * taken out so that occurrences group together; the event keeps them.
+ */
+function eventMessage(event: IssueEvent): string {
+  const message = event.message.trim();
+  if (!message) return '';
+  return event.errorName && !message.startsWith(event.errorName)
+    ? `${event.errorName}: ${message}`
+    : message;
+}
+
 function EventBody({ event }: { event: IssueEvent }) {
+  const message = eventMessage(event);
   return (
     <div className="space-y-6">
+      {message ? (
+        <section className="space-y-2">
+          <SectionHeading>Message</SectionHeading>
+          <p className="rounded-lg border border-nw-line bg-nw-bg px-3 py-2">
+            <code className="text-xs whitespace-pre-wrap wrap-anywhere text-nw-ink">{message}</code>
+          </p>
+        </section>
+      ) : null}
       <EventFacts event={event} />
       <EventStack key={event.id} event={event} />
       {event.breadcrumbs.length > 0 ? (
