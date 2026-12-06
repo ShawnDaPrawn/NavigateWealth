@@ -4,7 +4,7 @@
  * issues/api is mocked: no HTTP.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import type { IssueEvent } from '@/shared/quality/issueEvents';
 import type { QualityIssue } from '../../types';
 
@@ -43,6 +43,7 @@ const event = (id: string, overrides: Partial<IssueEvent> = {}): IssueEvent => (
   frames: [],
   signedIn: true,
   breadcrumbs: [],
+  linked: [],
   ...overrides,
 });
 
@@ -71,10 +72,23 @@ const readable = event('3', {
     },
   ],
   breadcrumbs: ['10:00:00 navigate /admin?module=calendar', '10:00:02 click "Next month"'],
+  linked: [
+    {
+      fingerprint: 'runtime-server:calendar',
+      source: 'runtime-server',
+      message: 'relation "events" does not exist',
+      occurredAt: '2026-12-06T10:00:00Z',
+      method: 'GET',
+      path: '/calendar/events',
+      statusCode: 500,
+    },
+  ],
 });
 
+const onOpenIssue = vi.fn();
+
 function renderEvents() {
-  return renderWithQueryClient(<IssueEvents issue={issue} />);
+  return renderWithQueryClient(<IssueEvents issue={issue} onOpenIssue={onOpenIssue} />);
 }
 
 beforeEach(() => {
@@ -157,9 +171,15 @@ describe('IssueEvents', () => {
     expect(screen.queryByRole('button', { name: 'Show as the browser sent it' })).toBeNull();
   });
 
-  it('shows what led up to it', async () => {
+  it('shows what led up to it and opens the error on the same server request', async () => {
     renderEvents();
+
     expect(await screen.findByText('10:00:02 click "Next month"')).toBeTruthy();
+    const linked = screen.getByRole('button', { name: /relation "events" does not exist/ });
+    expect(within(linked).getByText(/GET \/calendar\/events · 500/)).toBeTruthy();
+
+    fireEvent.click(linked);
+    expect(onOpenIssue).toHaveBeenCalledWith('runtime-server:calendar');
   });
 
   it('walks to older events and back', async () => {

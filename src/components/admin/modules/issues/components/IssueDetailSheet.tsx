@@ -217,11 +217,13 @@ function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culpri
 function IssueDetail({
   issue,
   culprit,
+  onOpenIssue,
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue;
   culprit?: string;
+  onOpenIssue: (fingerprint: string) => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
@@ -367,7 +369,7 @@ function IssueDetail({
             ) : null}
           </div>
           {hasEvents ? <IssueActivity issue={issue} /> : null}
-          {hasEvents ? <IssueEvents issue={issue} /> : null}
+          {hasEvents ? <IssueEvents issue={issue} onOpenIssue={onOpenIssue} /> : null}
         </div>
         <div className="space-y-6">
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
@@ -481,6 +483,7 @@ export function IssueDetailSheet({
   issue,
   culprit,
   onClose,
+  onOpenIssue,
   onSave,
   onCreateTask,
 }: {
@@ -488,6 +491,8 @@ export function IssueDetailSheet({
   /** The line of our code the newest event points at, when one is known. */
   culprit?: string;
   onClose: () => void;
+  /** Open another issue from this one (an error on the same server request). */
+  onOpenIssue: (fingerprint: string) => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
@@ -506,6 +511,7 @@ export function IssueDetailSheet({
         key={issue.fingerprint}
         issue={issue}
         culprit={culprit}
+        onOpenIssue={onOpenIssue}
         onSave={onSave}
         onCreateTask={onCreateTask}
       />

@@ -25,6 +25,18 @@ const full = {
   device: 'desktop',
   signedIn: true,
   breadcrumbs: ['10:00 click Save', 7, null],
+  linked: [
+    {
+      fingerprint: 'server:fp',
+      source: 'runtime-server',
+      message: 'boom',
+      occurredAt: '2026-12-06T10:00:00+00:00',
+      method: 'POST',
+      path: '/notes',
+      statusCode: 500,
+    },
+    { fingerprint: 'no-source' },
+  ],
 };
 
 describe('asIssueEvent', () => {
@@ -39,6 +51,18 @@ describe('asIssueEvent', () => {
       breadcrumbs: ['10:00 click Save'],
     });
     expect(event?.frames).toHaveLength(2);
+    expect(event?.linked).toEqual([
+      {
+        fingerprint: 'server:fp',
+        source: 'runtime-server',
+        message: 'boom',
+        occurredAt: '2026-12-06T10:00:00+00:00',
+        method: 'POST',
+        path: '/notes',
+        statusCode: 500,
+        culprit: undefined,
+      },
+    ]);
   });
 
   it('refuses an event with no id, time or known source', () => {

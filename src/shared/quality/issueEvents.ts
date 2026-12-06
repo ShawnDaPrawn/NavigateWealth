@@ -9,6 +9,18 @@
  */
 import type { StackFrame } from './stackFrames.ts';
 
+/** Another issue's event that shares a server request with this one. */
+export interface LinkedIssueEvent {
+  fingerprint: string;
+  source: 'runtime-client' | 'runtime-server';
+  message: string;
+  occurredAt: string;
+  method?: string;
+  path?: string;
+  statusCode?: number;
+  culprit?: string;
+}
+
 export interface IssueEvent {
   id: string;
   occurredAt: string;
@@ -33,6 +45,7 @@ export interface IssueEvent {
   device?: string;
   signedIn: boolean;
   breadcrumbs: string[];
+  linked: LinkedIssueEvent[];
 }
 
 export interface IssueEventPage {
@@ -79,6 +92,29 @@ export function asStackFrames(value: unknown): StackFrame[] {
   });
 }
 
+function asLinked(value: unknown): LinkedIssueEvent[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    if (!isRecord(raw)) return [];
+    const fingerprint = text(raw.fingerprint);
+    const from = source(raw.source);
+    const occurredAt = text(raw.occurredAt);
+    if (!fingerprint || !from || !occurredAt) return [];
+    return [
+      {
+        fingerprint,
+        source: from,
+        message: text(raw.message) ?? '',
+        occurredAt,
+        method: text(raw.method),
+        path: text(raw.path),
+        statusCode: whole(raw.statusCode),
+        culprit: text(raw.culprit),
+      },
+    ];
+  });
+}
+
 export function asIssueEvent(raw: unknown): IssueEvent | null {
   if (!isRecord(raw)) return null;
   const id = typeof raw.id === 'number' ? String(raw.id) : text(raw.id);
@@ -109,6 +145,7 @@ export function asIssueEvent(raw: unknown): IssueEvent | null {
     breadcrumbs: Array.isArray(raw.breadcrumbs)
       ? raw.breadcrumbs.filter((crumb): crumb is string => typeof crumb === 'string')
       : [],
+    linked: asLinked(raw.linked),
   };
 }
 

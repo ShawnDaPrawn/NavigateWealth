@@ -32,7 +32,7 @@ const table = vi.hoisted(() => {
     const steps: Array<[string, ...unknown[]]> = [];
     state.calls.push(steps);
     const builder: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'or', 'order', 'limit']) {
+    for (const method of ['select', 'eq', 'neq', 'or', 'order', 'limit', 'overlaps']) {
       builder[method] = (...args: unknown[]) => {
         steps.push([method, ...args]);
         return builder;
@@ -87,6 +87,7 @@ const eventRow = (id: number, overrides: Record<string, unknown> = {}) => ({
   kind: 'window-error',
   message: `Event ${id}`,
   user_id: null,
+  request_ids: null,
   ...overrides,
 });
 
@@ -264,6 +265,70 @@ describe('listIssueEvents', () => {
 
     expect(page.events[0].signedIn).toBe(true);
     expect(JSON.stringify(page)).not.toContain('00000000-0000-4000-8000-000000000001');
+  });
+
+  it('links each event to the other issues on the same server request', async () => {
+    table.state.results.push({
+      data: [eventRow(2, { request_ids: ['req-aaaaaa'] }), eventRow(1)],
+      error: null,
+    });
+    table.state.results.push({
+      data: [
+        {
+          fingerprint: 'server:fp',
+          source: 'runtime-server',
+          message: 'relation does not exist',
+          occurred_at: '2026-12-06T10:00:01+00:00',
+          method: 'POST',
+          path: '/notes',
+          status_code: 500,
+          culprit: 'src/supabase/functions/server/notes-routes.ts:88',
+          request_ids: ['req-aaaaaa'],
+        },
+        {
+          fingerprint: 'other:fp',
+          source: 'runtime-server',
+          message: 'unrelated',
+          occurred_at: '2026-12-06T10:00:01+00:00',
+          request_ids: ['req-zzzzzz'],
+        },
+      ],
+      error: null,
+    });
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(table.state.calls[1]).toEqual(
+      expect.arrayContaining([
+        ['overlaps', 'request_ids', ['req-aaaaaa']],
+        ['neq', 'fingerprint', 'fp-1'],
+      ]),
+    );
+    expect(page.events[0].linked).toEqual([
+      expect.objectContaining({
+        fingerprint: 'server:fp',
+        method: 'POST',
+        path: '/notes',
+        statusCode: 500,
+      }),
+    ]);
+    expect(page.events[1].linked).toEqual([]);
+  });
+
+  it('does not look for links when no event carries a request id', async () => {
+    table.state.results.push({ data: [eventRow(1)], error: null });
+    await listIssueEvents('fp-1');
+    expect(table.state.calls).toHaveLength(1);
+  });
+
+  it('keeps the events when the link lookup fails', async () => {
+    table.state.results.push({ data: [eventRow(1, { request_ids: ['req-aaaaaa'] })], error: null });
+    table.state.results.push({ data: null, error: { message: 'timeout' } });
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0].linked).toEqual([]);
   });
 
   it('fails loudly when the events cannot be read', async () => {

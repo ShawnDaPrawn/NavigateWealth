@@ -17,6 +17,7 @@ import {
   asIssueEvent,
   type IssueEvent,
   type IssueEventPage,
+  type LinkedIssueEvent,
 } from '../../../shared/quality/issueEvents.ts';
 import { getClient } from './quality-issue-events.ts';
 
@@ -51,11 +52,15 @@ export async function loadIssueInsights(fingerprint: string): Promise<IssueInsig
 
 /** How many events one page holds. The screen shows one at a time. */
 export const EVENTS_PAGE_SIZE = 20;
+/** How many other issues one event is shown as linked to. */
+const MAX_LINKED_PER_EVENT = 5;
 
 const EVENT_COLUMNS =
   'id, occurred_at, source, kind, error_name, message, stack, component_stack, frames, culprit, ' +
   'release, route, method, path, status_code, browser, browser_version, os, device, user_id, ' +
-  'breadcrumbs';
+  'breadcrumbs, request_ids';
+const LINKED_COLUMNS =
+  'fingerprint, source, message, occurred_at, method, path, status_code, culprit, request_ids';
 
 type EventRow = Record<string, unknown>;
 
@@ -79,7 +84,38 @@ function cursorOf(row: EventRow): string | undefined {
   return cleanEventCursor(`${String(row.occurred_at ?? '')}_${String(row.id ?? '')}`) ?? undefined;
 }
 
-function toIssueEvent(row: EventRow): IssueEvent | null {
+function requestIdsOf(row: EventRow): string[] {
+  return Array.isArray(row.request_ids)
+    ? row.request_ids.filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
+function linkedFor(row: EventRow, others: EventRow[]): LinkedIssueEvent[] {
+  const mine = new Set(requestIdsOf(row));
+  if (mine.size === 0) return [];
+  const seen = new Set<string>();
+  const linked: LinkedIssueEvent[] = [];
+  for (const other of others) {
+    const fingerprint = typeof other.fingerprint === 'string' ? other.fingerprint : '';
+    if (!fingerprint || seen.has(fingerprint)) continue;
+    if (!requestIdsOf(other).some((id) => mine.has(id))) continue;
+    seen.add(fingerprint);
+    linked.push({
+      fingerprint,
+      source: other.source as LinkedIssueEvent['source'],
+      message: typeof other.message === 'string' ? other.message : '',
+      occurredAt: String(other.occurred_at ?? ''),
+      method: (other.method as string | null) ?? undefined,
+      path: (other.path as string | null) ?? undefined,
+      statusCode: (other.status_code as number | null) ?? undefined,
+      culprit: (other.culprit as string | null) ?? undefined,
+    });
+    if (linked.length >= MAX_LINKED_PER_EVENT) break;
+  }
+  return linked;
+}
+
+function toIssueEvent(row: EventRow, others: EventRow[]): IssueEvent | null {
   return asIssueEvent({
     id: row.id,
     occurredAt: row.occurred_at,
@@ -103,10 +139,15 @@ function toIssueEvent(row: EventRow): IssueEvent | null {
     // Whether, not who: the id stays on the server.
     signedIn: typeof row.user_id === 'string' && row.user_id !== '',
     breadcrumbs: row.breadcrumbs,
+    linked: linkedFor(row, others),
   });
 }
 
-/** One page of an issue's events, newest first. */
+/**
+ * One page of an issue's events, newest first, each with the events of other
+ * issues that share a server request with it (the server error behind a
+ * browser error, and the other way round).
+ */
 export async function listIssueEvents(
   fingerprint: string,
   before?: string | null,
@@ -133,10 +174,24 @@ export async function listIssueEvents(
   const rows = (data ?? []) as unknown as EventRow[];
   const page = rows.slice(0, EVENTS_PAGE_SIZE);
 
+  let others: EventRow[] = [];
+  const requestIds = [...new Set(page.flatMap(requestIdsOf))].slice(0, 200);
+  if (requestIds.length > 0) {
+    const linked = await client
+      .from('quality_issue_events')
+      .select(LINKED_COLUMNS)
+      .overlaps('request_ids', requestIds)
+      .neq('fingerprint', fingerprint)
+      .order('occurred_at', { ascending: false })
+      .limit(50);
+    // A failed lookup costs the links, not the events.
+    others = linked.error ? [] : ((linked.data ?? []) as unknown as EventRow[]);
+  }
+
   const last = page.at(-1);
   return {
     events: page.flatMap((row) => {
-      const event = toIssueEvent(row);
+      const event = toIssueEvent(row, others);
       return event ? [event] : [];
     }),
     nextBefore: rows.length > EVENTS_PAGE_SIZE && last ? cursorOf(last) : undefined,
