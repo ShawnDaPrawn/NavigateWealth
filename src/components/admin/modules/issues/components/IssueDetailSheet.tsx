@@ -241,13 +241,16 @@ function IssueDetail({
     statusNote: draft.statusNote.trim() || undefined,
     resolutionEvidence: draft.resolutionEvidence.trim() || undefined,
   };
+  const resolvingNow = draft.status === 'resolved' && issue.status !== 'resolved';
+  const nextReleaseChanged =
+    draft.status === 'resolved' &&
+    draft.resolvedInNextRelease !== (issue.resolvedInNextRelease === true);
   const hasChanges =
     draftIssue.status !== issue.status ||
     draftIssue.ownerName !== (issue.ownerName || undefined) ||
     draftIssue.statusNote !== (issue.statusNote || undefined) ||
     draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined) ||
-    (draft.status === 'resolved' &&
-      draft.resolvedInNextRelease !== (issue.resolvedInNextRelease === true));
+    nextReleaseChanged;
   const hasEvents = isRuntimeIssue(issue);
   const nextSteps = recommendQualityIssueActions(draftIssue);
   // Once there is evidence (stored or drafted), keep the field on screen even
@@ -267,8 +270,10 @@ function IssueDetail({
         ownerName: draftIssue.ownerName ?? null,
         statusNote: draftIssue.statusNote ?? null,
         resolutionEvidence: draftIssue.resolutionEvidence ?? null,
-        // Only a resolution says which release has the fix.
-        ...(hasEvents && draftIssue.status === 'resolved'
+        // Only a resolution says which release has the fix, and only when it
+        // is made or the box changes. Repeating it with a note edit would ask
+        // the server to work the release out again.
+        ...(hasEvents && draftIssue.status === 'resolved' && (resolvingNow || nextReleaseChanged)
           ? { resolvedInNextRelease: draft.resolvedInNextRelease }
           : {}),
       });

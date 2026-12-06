@@ -300,6 +300,70 @@ describe('IssuesModule', () => {
     );
   });
 
+  it('says nothing about the release when a resolved issue only has its note edited', async () => {
+    const fixed = makeIssue({ title: 'Fixed crash', status: 'resolved' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([fixed]));
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: fixed.fingerprint,
+      status: 'resolved',
+    });
+
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/admin?module=issues&view=resolved']}>
+        <IssuesModule />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Fixed crash' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+
+    fireEvent.change(within(sheet).getByLabelText('Note'), { target: { value: 'Fixed in #606' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    // Sending the unticked box here would tell the server to move the fix to
+    // the newest release, and an older build could then never reopen the issue.
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: fixed.fingerprint,
+        status: 'resolved',
+        ownerName: null,
+        statusNote: 'Fixed in #606',
+        resolutionEvidence: null,
+      }),
+    );
+  });
+
+  it('says so when the next-release box is unticked on a resolved issue', async () => {
+    const waiting = makeIssue({
+      title: 'Waiting crash',
+      status: 'resolved',
+      resolvedInNextRelease: true,
+    });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([waiting]));
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: waiting.fingerprint,
+      status: 'resolved',
+    });
+
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/admin?module=issues&view=resolved']}>
+        <IssuesModule />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Waiting crash' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+
+    fireEvent.click(within(sheet).getByLabelText('The fix ships with the next release'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'resolved', resolvedInNextRelease: false }),
+      ),
+    );
+  });
+
   it('shows activity and releases only for errors caught while the app runs', async () => {
     const auditFinding = makeIssue({ title: 'Vulnerable package', source: 'audit' });
     vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([auditFinding]));

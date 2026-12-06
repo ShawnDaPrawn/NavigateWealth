@@ -319,6 +319,46 @@ describe('resolving on the screen', () => {
     expect(edited).toMatchObject({ resolvedInRelease: FIX, fixRegisteredAt: REGISTER[FIX] });
   });
 
+  it('keeps that release when a later edit repeats that the fix is not in the next release', () => {
+    const first = mergeWorkflowState(
+      undefined,
+      { fingerprint: 'fp-1', status: 'resolved' },
+      'admin',
+      current,
+    );
+    // The screen may send the box as it stands with a note edit. An unticked
+    // box that was never ticked changes nothing, so the fix stays where it was.
+    const edited = mergeWorkflowState(
+      first,
+      {
+        fingerprint: 'fp-1',
+        status: 'resolved',
+        statusNote: 'Fixed in #606',
+        resolvedInNextRelease: false,
+      },
+      'admin',
+      { release: NEXT, registeredAt: REGISTER[NEXT] },
+    );
+    expect(edited).toMatchObject({ resolvedInRelease: FIX, fixRegisteredAt: REGISTER[FIX] });
+  });
+
+  it('pins the newest release when "in the next release" is unticked', () => {
+    const waiting = mergeWorkflowState(
+      undefined,
+      { fingerprint: 'fp-1', status: 'resolved', resolvedInNextRelease: true },
+      'admin',
+      current,
+    );
+    const pinned = mergeWorkflowState(
+      waiting,
+      { fingerprint: 'fp-1', status: 'resolved', resolvedInNextRelease: false },
+      'admin',
+      { release: NEXT, registeredAt: REGISTER[NEXT] },
+    );
+    expect(pinned).toMatchObject({ resolvedInRelease: NEXT, fixRegisteredAt: REGISTER[NEXT] });
+    expect(pinned.resolvedInNextRelease).toBeUndefined();
+  });
+
   it('stores "in the next release" instead of a release', () => {
     const workflow = mergeWorkflowState(
       undefined,
