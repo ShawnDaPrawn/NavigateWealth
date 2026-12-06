@@ -70,6 +70,27 @@
  *   It fails CLOSED, so a separators-only value there means "trust nothing",
  *   which is already the safe answer and needs no special case.
  */
+/**
+ * The two origins the store app (the Capacitor shell) calls from: Android
+ * serves the bundled site at `https://localhost`, iOS at
+ * `capacitor://localhost`. See docs/architecture/mobile-app.md.
+ *
+ * They are part of every configured allow-list, in code, because they belong
+ * to the product and not to a deployment. Left to the environment variable,
+ * the day an operator sets `NW_ALLOWED_ORIGINS` to the website's two hosts is
+ * the day every phone gets "Network error" on sign-in, with nothing in the
+ * website to show for it.
+ *
+ * This widens nothing that matters: neither origin can be served by a third
+ * party to somebody else's browser (one is the user's own machine, the other
+ * is not a web scheme), and CORS is not the authorization boundary here.
+ *
+ * They are NOT trusted redirect targets. `isTrustedRedirectOrigin` reads the
+ * environment itself and never sees this list: an emailed link must land on
+ * the public site, not on a phone's private address.
+ */
+export const NATIVE_APP_ORIGINS: readonly string[] = ['https://localhost', 'capacitor://localhost'];
+
 export function resolveAllowedOrigins(): string[] | null {
   const raw = Deno.env.get('NW_ALLOWED_ORIGINS');
   if (!raw) {
@@ -95,7 +116,7 @@ export function resolveAllowedOrigins(): string[] | null {
     return null;
   }
 
-  return origins;
+  return [...origins, ...NATIVE_APP_ORIGINS.filter((origin) => !origins.includes(origin))];
 }
 
 /**

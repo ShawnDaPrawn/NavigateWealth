@@ -28,6 +28,7 @@ that change only when the design changes.
 - [`provider-integration-reassessment.md`](architecture/provider-integration-reassessment.md) — why portal automation works only for Allan Gray, and the proposed rebuild (a proposal, with its open questions listed; not a decision record)
 - [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — the OpenClaw gateway contract and capability model
 - [`fna-wizards.md`](architecture/fna-wizards.md) — the shared shell, four-step flow and client-key rules every FNA and INA wizard follows
+- [`mobile-app.md`](architecture/mobile-app.md) — the store app for Android and iOS: the Capacitor shell around the same web build, what the web app does differently inside it, and what a browser does that a WebView does not
 - [`ask-vasco.md`](architecture/ask-vasco.md) — the one engine behind Ask Vasco on the website, in the client portal and for the team: what each place may read, how the model is chosen, the three knowledge libraries, and the book figures it shares with Reporting
 
 **`runbooks/`** — how to operate, verify or repair something that is running.
@@ -82,25 +83,26 @@ documents cite their finding IDs and section numbers.
 
 Short READMEs live next to the thing they describe, which is where they belong.
 
-| Location                                                                                       | Covers                                                                                     |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: the finalization protocol and deployment rules        |
-| [`../README.md`](../README.md)                                                                 | Project front page: what the app is, quick start, commands                                 |
-| [`../SECURITY.md`](../SECURITY.md)                                                             | Vulnerability reporting, scope, and the design choices that look like findings             |
-| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | The finalization checklist a PR loads                                                      |
-| `../src/components/admin/modules/*/README.md`                                                  | Per-module architecture and constraints for seven admin modules                            |
-| [`../src/components/features/README.md`](../src/components/features/README.md)                 | What a client-facing feature module is, and why the directory is not called `modules/`     |
-| [`../design-system/README.md`](../design-system/README.md)                                     | The central design system: the Untitled UI kit, its theme, and the /design-system page     |
-| [`../design-system/untitled-ui-react/README.md`](../design-system/untitled-ui-react/README.md) | Untitled UI's own README for the Vite starter kit                                          |
-| [`../design-system/untitled-ui-react/CLAUDE.md`](../design-system/untitled-ui-react/CLAUDE.md) | Untitled UI's guide to its components, for Claude Code                                     |
-| [`../scripts/README.md`](../scripts/README.md)                                                 | What each scripts folder is for, which scripts are entry points, and the path rule         |
-| [`../quality/baselines/README.md`](../quality/baselines/README.md)                             | What each ratchet baseline counts and which gate enforces it                               |
-| [`../supabase/migrations/README.md`](../supabase/migrations/README.md)                         | Migration conventions                                                                      |
-| [`../supabase/cron/README.md`](../supabase/cron/README.md)                                     | Cron job SQL and the publications smoke test                                               |
-| [`../e2e/README.md`](../e2e/README.md)                                                         | Running the opt-in Playwright suite                                                        |
-| [`../brand-source/README.md`](../brand-source/README.md)                                       | Why brand source material is not under `public/`                                           |
-| [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                         | The web-ready brand assets the app actually uses                                           |
-| [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                       | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue |
+| Location                                                                                       | Covers                                                                                               |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [`../AGENTS.md`](../AGENTS.md)                                                                 | Working agreement for coding agents: the finalization protocol and deployment rules                  |
+| [`../README.md`](../README.md)                                                                 | Project front page: what the app is, quick start, commands                                           |
+| [`../SECURITY.md`](../SECURITY.md)                                                             | Vulnerability reporting, scope, and the design choices that look like findings                       |
+| [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                   | The finalization checklist a PR loads                                                                |
+| `../src/components/admin/modules/*/README.md`                                                  | Per-module architecture and constraints for seven admin modules                                      |
+| [`../src/components/features/README.md`](../src/components/features/README.md)                 | What a client-facing feature module is, and why the directory is not called `modules/`               |
+| [`../design-system/README.md`](../design-system/README.md)                                     | The central design system: the Untitled UI kit, its theme, and the /design-system page               |
+| [`../design-system/untitled-ui-react/README.md`](../design-system/untitled-ui-react/README.md) | Untitled UI's own README for the Vite starter kit                                                    |
+| [`../design-system/untitled-ui-react/CLAUDE.md`](../design-system/untitled-ui-react/CLAUDE.md) | Untitled UI's guide to its components, for Claude Code                                               |
+| [`../scripts/README.md`](../scripts/README.md)                                                 | What each scripts folder is for, which scripts are entry points, and the path rule                   |
+| [`../quality/baselines/README.md`](../quality/baselines/README.md)                             | What each ratchet baseline counts and which gate enforces it                                         |
+| [`../supabase/migrations/README.md`](../supabase/migrations/README.md)                         | Migration conventions                                                                                |
+| [`../supabase/cron/README.md`](../supabase/cron/README.md)                                     | Cron job SQL and the publications smoke test                                                         |
+| [`../e2e/README.md`](../e2e/README.md)                                                         | Running the opt-in Playwright suite                                                                  |
+| [`../ios/App/CapApp-SPM/README.md`](../ios/App/CapApp-SPM/README.md)                           | Capacitor's own note on the Swift package folder it manages for the iOS app. Do not edit that folder |
+| [`../brand-source/README.md`](../brand-source/README.md)                                       | Why brand source material is not under `public/`                                                     |
+| [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                         | The web-ready brand assets the app actually uses                                                     |
+| [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                       | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue           |
 
 ## Conventions
 

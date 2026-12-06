@@ -53,6 +53,9 @@
  *                          (deploy-supabase-function.yml), never by Vercel.
  *   __tests__/, *.test.*   Vitest files. Vite's production entry graph does not
  *   *.spec.*               reach them, so they cannot alter a chunk.
+ *   android/, ios/         The store app's native projects. They CONSUME
+ *                          `dist/` (`npx cap sync` copies it in); nothing in
+ *                          the build chain reads them back.
  *   brand-source/          Source artwork for `npm run optimize:images`, which
  *                          is a MANUAL script and not part of `npm run build`.
  *                          What ships is the already-optimized
@@ -121,6 +124,8 @@ const NON_BUILD_PATTERNS = [
   /^\.husky\//,
   /^supabase\//,
   /^brand-source\//,
+  /^android\//,
+  /^ios\//,
   /(^|\/)__tests__\//,
   /\.(test|spec)\.[cm]?[jt]sx?$/,
   /\.md$/,
