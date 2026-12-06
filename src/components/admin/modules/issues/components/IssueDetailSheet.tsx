@@ -1,13 +1,14 @@
 /**
  * The review sheet for one issue. Reads top to bottom in the order you need
  * it: what it is, your response (status, owner, note), what happened, what to
- * do next, then the reference details. Save sits in a footer that stays
+ * do next, how often it happens and to whom, then the reference details. Save sits in a footer that stays
  * in view at the bottom of the page. Owns only the unsaved draft; saving and task creation are the
  * module's handlers.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronLeft, Loader2, Wrench } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
@@ -18,6 +19,7 @@ import {
   recommendQualityIssueActions,
 } from '../../../../../shared/quality/qualityIssues';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
+import { shortRelease } from '../issueActivity';
 import {
   categoryLabels,
   formatCvssScore,
@@ -38,14 +40,37 @@ import {
   SectionHeading,
   WorkflowBadge,
 } from './IssueBadges';
+import { IssueActivity } from './IssueActivity';
 
 const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved'];
+
+/** Errors caught while the app runs. Only these have events and releases. */
+function isRuntimeIssue(issue: QualityIssue) {
+  return issue.source === 'runtime-client' || issue.source === 'runtime-server';
+}
 
 interface WorkflowDraft {
   status: QualityIssueStatus;
   ownerName: string;
   statusNote: string;
   resolutionEvidence: string;
+  /** The fix has not shipped yet: stay closed until a newer build is live. */
+  resolvedInNextRelease: boolean;
+}
+
+function draftOf(
+  issue: Pick<
+    QualityIssue,
+    'status' | 'ownerName' | 'statusNote' | 'resolutionEvidence' | 'resolvedInNextRelease'
+  >,
+): WorkflowDraft {
+  return {
+    status: issue.status,
+    ownerName: issue.ownerName || '',
+    statusNote: issue.statusNote || '',
+    resolutionEvidence: issue.resolutionEvidence || '',
+    resolvedInNextRelease: issue.resolvedInNextRelease === true,
+  };
 }
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -57,11 +82,12 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
+function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culprit?: string }) {
   const location = formatIssueLocation(issue);
   const cvssScore = formatCvssScore(issue.cvssScore);
   const isOverdue = isQualityIssuePastResponseSla(issue);
   const labels = describeStoredIssue(issue);
+  const releases = (issue.releases ?? []).filter((sighting) => sighting.release).slice(0, 4);
 
   return (
     <section className="space-y-1">
@@ -75,6 +101,11 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
         {location ? (
           <DetailRow label="Location">
             <code className="text-xs">{location}</code>
+          </DetailRow>
+        ) : null}
+        {culprit ? (
+          <DetailRow label="Code">
+            <code className="text-xs">{culprit}</code>
           </DetailRow>
         ) : null}
         {issue.route ? (
@@ -105,6 +136,28 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
             </span>
           ) : null}
         </DetailRow>
+        {releases.length > 0 ? (
+          <DetailRow label="Seen in">
+            {releases.map((sighting, index) => (
+              <span key={sighting.release}>
+                {index > 0 ? ', ' : ''}
+                <code className="text-xs" title={sighting.release}>
+                  {shortRelease(sighting.release)}
+                </code>{' '}
+                <span className="text-gray-500">({pluralize(sighting.occurrences, 'time')})</span>
+              </span>
+            ))}
+          </DetailRow>
+        ) : null}
+        {issue.status === 'resolved' && issue.awaitingNextRelease ? (
+          <DetailRow label="Fixed in">The next release, which is not live yet</DetailRow>
+        ) : issue.status === 'resolved' && issue.resolvedInRelease ? (
+          <DetailRow label="Fixed in">
+            <code className="text-xs" title={issue.resolvedInRelease}>
+              {shortRelease(issue.resolvedInRelease)}
+            </code>
+          </DetailRow>
+        ) : null}
         {issue.reopenedAt ? (
           <DetailRow label="Reopened">
             {formatDate(issue.reopenedAt)} · {pluralize(issue.regressionCount || 1, 'time')} after
@@ -162,32 +215,24 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
 
 function IssueDetail({
   issue,
+  culprit,
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue;
+  culprit?: string;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
-  const { status, ownerName, statusNote, resolutionEvidence } = issue;
-  const [draft, setDraft] = useState<WorkflowDraft>({
-    status,
-    ownerName: ownerName || '',
-    statusNote: statusNote || '',
-    resolutionEvidence: resolutionEvidence || '',
-  });
+  const { status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease } = issue;
+  const [draft, setDraft] = useState<WorkflowDraft>(() => draftOf(issue));
   const [isSaving, setIsSaving] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
 
   // A save, a task link or a refresh changes the stored workflow; show it.
   useEffect(() => {
-    setDraft({
-      status,
-      ownerName: ownerName || '',
-      statusNote: statusNote || '',
-      resolutionEvidence: resolutionEvidence || '',
-    });
-  }, [status, ownerName, statusNote, resolutionEvidence]);
+    setDraft(draftOf({ status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease }));
+  }, [status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease]);
 
   const draftIssue: QualityIssue = {
     ...issue,
@@ -200,7 +245,10 @@ function IssueDetail({
     draftIssue.status !== issue.status ||
     draftIssue.ownerName !== (issue.ownerName || undefined) ||
     draftIssue.statusNote !== (issue.statusNote || undefined) ||
-    draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined);
+    draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined) ||
+    (draft.status === 'resolved' &&
+      draft.resolvedInNextRelease !== (issue.resolvedInNextRelease === true));
+  const hasEvents = isRuntimeIssue(issue);
   const nextSteps = recommendQualityIssueActions(draftIssue);
   // Once there is evidence (stored or drafted), keep the field on screen even
   // if the status moves off Resolved: anything saved must be visible.
@@ -219,6 +267,10 @@ function IssueDetail({
         ownerName: draftIssue.ownerName ?? null,
         statusNote: draftIssue.statusNote ?? null,
         resolutionEvidence: draftIssue.resolutionEvidence ?? null,
+        // Only a resolution says which release has the fix.
+        ...(hasEvents && draftIssue.status === 'resolved'
+          ? { resolvedInNextRelease: draft.resolvedInNextRelease }
+          : {}),
       });
     } finally {
       setIsSaving(false);
@@ -294,18 +346,21 @@ function IssueDetail({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-8 rounded-xl border border-nw-line bg-white px-6 py-6">
-          <IssueDiagnosis issue={issue} />
-          {nextSteps.length > 0 ? (
-            <section className="space-y-3">
-              <SectionHeading>Suggested next steps</SectionHeading>
-              <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 marker:text-gray-400">
-                {nextSteps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-8 rounded-xl border border-nw-line bg-white px-6 py-6">
+            <IssueDiagnosis issue={issue} />
+            {nextSteps.length > 0 ? (
+              <section className="space-y-3">
+                <SectionHeading>Suggested next steps</SectionHeading>
+                <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 marker:text-gray-400">
+                  {nextSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+          </div>
+          {hasEvents ? <IssueActivity issue={issue} /> : null}
         </div>
         <div className="space-y-6">
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
@@ -357,6 +412,28 @@ function IssueDetail({
                   className="min-h-20 rounded-lg border-gray-200 bg-white shadow-sm"
                 />
               </div>
+              {hasEvents && draft.status === 'resolved' ? (
+                <div className="flex items-start gap-2.5">
+                  <Checkbox
+                    id="issue-next-release"
+                    checked={draft.resolvedInNextRelease}
+                    onCheckedChange={(checked) =>
+                      setDraft((current) => ({
+                        ...current,
+                        resolvedInNextRelease: checked === true,
+                      }))
+                    }
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="issue-next-release">The fix ships with the next release</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Keeps this closed until a newer build is live. The build people are using now
+                      still has the bug, and would reopen it.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               {showEvidence ? (
                 <div className="space-y-2">
                   <Label htmlFor="issue-resolution-evidence">How do you know it's fixed?</Label>
@@ -381,7 +458,7 @@ function IssueDetail({
             </section>
           </div>
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
-            <IssueReferenceDetails issue={issue} />
+            <IssueReferenceDetails issue={issue} culprit={culprit} />
           </div>
         </div>
       </div>
@@ -395,11 +472,14 @@ function IssueDetail({
  */
 export function IssueDetailSheet({
   issue,
+  culprit,
   onClose,
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue | null;
+  /** The line of our code the newest event points at, when one is known. */
+  culprit?: string;
   onClose: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
@@ -418,6 +498,7 @@ export function IssueDetailSheet({
       <IssueDetail
         key={issue.fingerprint}
         issue={issue}
+        culprit={culprit}
         onSave={onSave}
         onCreateTask={onCreateTask}
       />

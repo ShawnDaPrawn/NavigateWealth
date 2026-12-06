@@ -236,6 +236,7 @@ export function IssuesModule() {
       <div className="ds-page">
         <IssueDetailSheet
           issue={selectedIssue}
+          culprit={overview?.[selectedIssue.fingerprint]?.culprit}
           onClose={() => setSelectedFingerprint(null)}
           onSave={handleSaveWorkflow}
           onCreateTask={handleCreateTask}

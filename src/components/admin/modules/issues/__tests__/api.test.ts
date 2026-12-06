@@ -66,6 +66,7 @@ import {
   updateQualityIssueWorkflow,
   runQualityIssueAutomation,
   createQualityIssueRemediationTask,
+  fetchIssueInsights,
   fetchIssueOverview,
 } from '../api';
 
@@ -171,6 +172,20 @@ describe('fetchIssueOverview', () => {
 
     mockApiGet.mockResolvedValue({ success: true });
     expect(await fetchIssueOverview()).toEqual({});
+  });
+});
+
+describe('fetchIssueInsights', () => {
+  it('puts the fingerprint in the address, encoded', async () => {
+    mockApiGet.mockResolvedValue({ success: true, insights: { total: 4 } });
+
+    const insights = await fetchIssueInsights('runtime-client:type error:/admin?x=1&y=2');
+
+    expect(mockApiGet).toHaveBeenCalledWith(
+      '/quality-issues/insights?fingerprint=runtime-client%3Atype%20error%3A%2Fadmin%3Fx%3D1%26y%3D2',
+    );
+    expect(insights.total).toBe(4);
+    expect(insights.daily).toEqual([]);
   });
 });
 

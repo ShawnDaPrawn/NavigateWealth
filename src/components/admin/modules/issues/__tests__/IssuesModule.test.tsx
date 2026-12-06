@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
 import { summarizeQualityIssues } from '@/shared/quality/qualityIssues';
+import { emptyIssueInsights } from '@/shared/quality/issueInsights';
 import type { QualityIssue, QualityIssueSnapshot } from '../types';
 import { BreadcrumbContext } from '../../../layout/page/breadcrumbContext';
 
@@ -22,6 +23,7 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   updateQualityIssueWorkflow: vi.fn(),
   createQualityIssueRemediationTask: vi.fn(),
   fetchIssueOverview: vi.fn(),
+  fetchIssueInsights: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -29,6 +31,7 @@ vi.mock('sonner', () => ({
 }));
 
 import {
+  fetchIssueInsights,
   fetchIssueOverview,
   fetchQualityIssuesSnapshot,
   runQualityIssueAutomation,
@@ -95,6 +98,7 @@ beforeEach(() => {
     makeSnapshot([calendarCrash, policiesError, fixedBug]),
   );
   vi.mocked(fetchIssueOverview).mockResolvedValue({});
+  vi.mocked(fetchIssueInsights).mockResolvedValue(emptyIssueInsights());
 });
 
 async function renderLoaded() {
@@ -264,6 +268,51 @@ describe('IssuesModule', () => {
 
     expect(screen.getByRole('button', { name: 'Calendar crashed' })).toBeTruthy();
     expect(screen.queryByRole('img', { name: /in the last 14 days/ })).toBeNull();
+  });
+
+  it('can hold a resolved issue closed until the next release', async () => {
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: calendarCrash.fingerprint,
+      status: 'resolved',
+      resolvedInNextRelease: true,
+    });
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    expect(within(sheet).queryByLabelText('The fix ships with the next release')).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Resolved' }));
+    fireEvent.click(within(sheet).getByLabelText('The fix ships with the next release'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: calendarCrash.fingerprint,
+        status: 'resolved',
+        ownerName: null,
+        statusNote: null,
+        resolutionEvidence: null,
+        resolvedInNextRelease: true,
+      }),
+    );
+  });
+
+  it('shows activity and releases only for errors caught while the app runs', async () => {
+    const auditFinding = makeIssue({ title: 'Vulnerable package', source: 'audit' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([auditFinding]));
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vulnerable package' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Resolved' }));
+
+    expect(within(sheet).queryByLabelText('The fix ships with the next release')).toBeNull();
+    expect(fetchIssueInsights).not.toHaveBeenCalled();
   });
 
   it('asks for evidence only once an issue is being resolved', async () => {

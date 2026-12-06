@@ -1,11 +1,11 @@
 /**
  * Server state for the Issue Manager's event figures (GUIDELINES §6). The
- * issue list itself is still loaded by IssuesModule; this is a separate
- * request so a slow count never holds the list.
+ * issue list itself is still loaded by IssuesModule; these two are separate
+ * requests so a slow count never holds the list or the issue page.
  */
 import { useQuery } from '@tanstack/react-query';
 import { qualityIssueKeys } from '../../../../utils/queryKeys';
-import { fetchIssueOverview } from './api';
+import { fetchIssueInsights, fetchIssueOverview } from './api';
 
 const STALE_TIME = 60 * 1000;
 
@@ -14,6 +14,16 @@ export function useIssueOverview(enabled = true) {
   return useQuery({
     queryKey: qualityIssueKeys.overview(),
     queryFn: fetchIssueOverview,
+    staleTime: STALE_TIME,
+    enabled,
+  });
+}
+
+/** The full picture of one issue, for its page. */
+export function useIssueInsights(fingerprint: string, enabled = true) {
+  return useQuery({
+    queryKey: qualityIssueKeys.insights(fingerprint),
+    queryFn: () => fetchIssueInsights(fingerprint),
     staleTime: STALE_TIME,
     enabled,
   });

@@ -39,7 +39,11 @@ import { mergeWorkflowState, settleLinkedIssueTask } from './quality-issues-auto
 import { buildCurrentSnapshot, runAutomationOnCurrentState } from './quality-issues-state.ts';
 import { scheduleQualityIssueEvent } from './quality-issue-events.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
-import { loadIssueOverview } from './quality-issue-insights.ts';
+import {
+  cleanFingerprint,
+  loadIssueInsights,
+  loadIssueOverview,
+} from './quality-issue-insights.ts';
 import { loadReleaseRegister, newestRelease, registerRelease } from './quality-issues-releases.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -90,6 +94,19 @@ app.get(
   requireAdmin,
   asyncHandler(async (c) => {
     return c.json({ success: true, overview: await loadIssueOverview() });
+  }),
+);
+
+/** Totals, series and breakdowns for one issue, for its page. */
+app.get(
+  '/insights',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const fingerprint = cleanFingerprint(c.req.query('fingerprint'));
+    if (!fingerprint) {
+      return c.json({ success: false, error: 'A valid issue fingerprint is required' }, 400);
+    }
+    return c.json({ success: true, insights: await loadIssueInsights(fingerprint) });
   }),
 );
 
