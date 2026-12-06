@@ -1023,8 +1023,23 @@ function describeAssumptions(
     const names = unknownGain.slice(0, 3).map((asset) => asset.description || 'Unnamed asset');
     const more = unknownGain.length - names.length;
     const list = more > 0 ? `${names.join(', ')} and ${more} more` : names.join(', ');
+    // Only assets captured in Assets & liabilities take a purchase price
+    // there. Policy-register investments (ids from estate-client-records'
+    // `policy-asset:`) have no such field, so their base cost comes from the
+    // provider.
+    const fromPolicies = unknownGain.filter((asset) =>
+      String(asset.id).startsWith('policy-asset:'),
+    );
+    const fromProfile = unknownGain.length - fromPolicies.length;
+    const one = unknownGain.length === 1;
+    const fix =
+      fromPolicies.length === 0
+        ? `Add ${one ? 'its' : 'their'} purchase price in Assets & liabilities and reopen this FNA`
+        : fromProfile === 0
+          ? `Obtain the base cost from the provider and work out the CGT`
+          : `Add the purchase price of assets in Assets & liabilities and reopen this FNA, and for policies obtain the base cost from the provider and work out the CGT`;
     advisoryNotes.push(
-      `No base cost or gain is recorded for ${list}, so no CGT on death is included for ${unknownGain.length === 1 ? 'it' : 'them'}. If ${unknownGain.length === 1 ? 'it has' : 'they have'} grown in value, the CGT and the cash the estate needs are understated. Add ${unknownGain.length === 1 ? 'its' : 'their'} purchase price in Assets & liabilities and reopen this FNA before relying on these figures.`,
+      `No base cost or gain is recorded for ${list}, so no CGT on death is included for ${one ? 'it' : 'them'}. If ${one ? 'it has' : 'they have'} grown in value, the CGT and the cash the estate needs are understated. ${fix} before relying on these figures.`,
     );
   }
 
