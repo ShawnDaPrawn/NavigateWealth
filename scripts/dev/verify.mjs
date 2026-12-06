@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-import { COULD_NOT_RUN, FAIL, GATES, PASS, summarise } from './verify-gates.mjs';
+import { COULD_NOT_RUN, FAIL, GATES, PASS, blockedBy, summarise } from './verify-gates.mjs';
 
 const ROOT = process.cwd();
 const LOG_DIR = path.join(ROOT, 'tmp', 'verify');
@@ -84,6 +84,9 @@ function logFileFor(gate) {
   return path.join(LOG_DIR, `${gate.id.replace(/[^a-z0-9]+/gi, '-')}.log`);
 }
 
+/** The gate command running now, so an interrupted run can stop it. */
+let running = null;
+
 function runCommand(gate) {
   return new Promise((resolve) => {
     // Both streams, interleaved, for the log and for the tools that print their
@@ -95,27 +98,37 @@ function runCommand(gate) {
     const child = spawn(gate.command, {
       cwd: ROOT,
       shell: true,
+      // Its own process group, so stopping the run stops npm and what npm
+      // started, not only the shell in between.
+      detached: true,
       // Plain output so the summary lines parse, as CI does with NO_COLOR.
       env: { ...process.env, NO_COLOR: '1', ...gate.env },
     });
+    running = child;
     child.stdout.on('data', (chunk) => {
       chunks.push(chunk);
       stdoutChunks.push(chunk);
     });
     child.stderr.on('data', (chunk) => chunks.push(chunk));
-    child.on('error', (error) => resolve({ exitCode: 127, output: String(error), stdout: '' }));
-    child.on('close', (code) =>
+    child.on('error', (error) => {
+      running = null;
+      resolve({ exitCode: 127, output: String(error), stdout: '' });
+    });
+    child.on('close', (code) => {
+      running = null;
       resolve({
         exitCode: code ?? 1,
         output: Buffer.concat(chunks).toString('utf8'),
         stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-      }),
-    );
+      });
+    });
   });
 }
 
-async function runGate(gate) {
+async function runGate(gate, resultsSoFar) {
   const started = Date.now();
+  const blocked = blockedBy(gate, resultsSoFar);
+  if (blocked) return { id: gate.id, status: COULD_NOT_RUN, detail: blocked, ms: 0 };
   if (gate.requires && !hasTool(gate.requires)) {
     return {
       id: gate.id,
@@ -207,10 +220,27 @@ async function main() {
   const started = Date.now();
   const tree = describeTree();
   const dirtyBefore = changedFiles();
+  // A run stopped half-way (Ctrl-C, a kill, a timeout) must not leave the
+  // build's SEO output behind for the next `git add -A`, nor leave the gate it
+  // was running alive to rewrite those files afterwards.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.once(signal, () => {
+      if (running?.pid) {
+        try {
+          process.kill(-running.pid, 'SIGKILL');
+        } catch {
+          // Already gone.
+        }
+      }
+      restoreGenerated(dirtyBefore);
+      console.log(`[verify] stopped by ${signal}. RESULT: INCOMPLETE. Not a pass.`);
+      process.exit(130);
+    });
+  }
   const results = [];
   for (const gate of gates) {
     process.stdout.write(`[verify] ${gate.id} ...\n`);
-    const result = await runGate(gate);
+    const result = await runGate(gate, results);
     results.push(result);
     if (result.status !== PASS) printFailureTail(result);
     if (options.bail && result.status === FAIL) break;

@@ -19,6 +19,7 @@ import {
   FAIL,
   GATES,
   PASS,
+  blockedBy,
   groupDenoErrorCodes,
   parseAuditHighCritical,
   parseDenoErrors,
@@ -36,6 +37,7 @@ interface GateRun {
 }
 interface Gate {
   id: string;
+  needsPass?: string;
   baseline?: string;
   ciResults: string[];
   evaluate: (run: GateRun) => { status: string; detail: string };
@@ -149,6 +151,34 @@ describe('verify: the closing verdict', () => {
     const unrun = [...passed.slice(1), { id: 'format', status: COULD_NOT_RUN }];
     expect(summarise(unrun, { partial: false }).exitCode).toBe(2);
     expect(summarise(unrun, { partial: false }).line).toContain('Not a pass');
+  });
+});
+
+describe('verify: a gate that reads what another gate produced', () => {
+  // The bundle check measures dist/. On 2026-12-06 a build failed on a merge
+  // fault, the bundle gate measured the dist/ of an earlier run, and printed
+  // PASS under the failed build.
+  it('does not measure the bundle unless the build passed in the same run', () => {
+    const bundle = gate('bundle');
+    expect(bundle.needsPass).toBe('build');
+    expect(blockedBy(bundle, [{ id: 'build', status: PASS }])).toBeNull();
+    expect(blockedBy(bundle, [{ id: 'build', status: FAIL }])).toContain('did not pass');
+    expect(blockedBy(bundle, [{ id: 'build', status: COULD_NOT_RUN }])).toContain('did not pass');
+    // `--only bundle`: no build in this run, so dist/ is whatever was left.
+    expect(blockedBy(bundle, [])).toContain('same run');
+  });
+
+  it('names only gates that exist and that run earlier', () => {
+    gates.forEach((candidate, index) => {
+      if (!candidate.needsPass) return;
+      const needed = gates.findIndex((other) => other.id === candidate.needsPass);
+      expect(needed).toBeGreaterThanOrEqual(0);
+      expect(needed).toBeLessThan(index);
+    });
+  });
+
+  it('leaves every other gate free to run by itself', () => {
+    expect(blockedBy(gate('lint'), [])).toBeNull();
   });
 });
 

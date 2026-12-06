@@ -61,6 +61,14 @@ when they were clean before the run, so a `git add -A` afterwards does not
 sweep fresh SEO output into an unrelated commit. To commit new SEO output on
 purpose, run `npm run build` by itself and add those files by name.
 
+A run that is stopped half-way (Ctrl-C, a kill, a timeout) stops the gate it
+was running and puts those files back too.
+
+`bundle` measures the `dist/` that `build` wrote, so it runs only when `build`
+passed in the same run: use `--only build,bundle`, not `--only bundle`. After a
+failed build it reports `COULD NOT RUN`. It once measured the `dist/` of an
+earlier run and printed `PASS` under a failed build.
+
 A subset ends in `RESULT: PARTIAL` and is not a verdict. Only a run with no
 arguments counts before a push.
 
