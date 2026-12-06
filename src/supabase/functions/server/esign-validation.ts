@@ -59,13 +59,21 @@ export const EsignFieldSchema = z
     width: z.number().positive().optional(),
     height: z.number().positive().optional(),
     signerId: z.string().optional(),
-    value: z.string().optional(),
+    // The route stores an unfilled field as `value: null` and returns it that
+    // way, and the studio sends back what it was given. `.optional()` alone
+    // rejects JSON null, so the second save of any session answered 400
+    // "Validation failed" (seen 2026-11-14 and 2026-11-23).
+    value: z.string().nullish(),
     options: z.array(z.string()).optional(),
   })
   .passthrough();
 
+// PUT replaces every field, and the studio autosaves after each change, so
+// deleting the last field arrives here as an empty list. That used to be
+// refused ("At least one field is required") and the deleted field came back
+// on reload. Sending an envelope has its own check that fields exist.
 export const UpdateFieldsSchema = z.object({
-  fields: z.array(EsignFieldSchema).min(1, 'At least one field is required'),
+  fields: z.array(EsignFieldSchema),
 });
 
 // --- OTP / Verification ---

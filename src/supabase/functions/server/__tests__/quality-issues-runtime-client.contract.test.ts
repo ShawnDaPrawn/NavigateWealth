@@ -234,13 +234,74 @@ describe('public (signed-out) ingest', () => {
     expect(publicIssues()).toHaveLength(0);
   });
 
-  it('still files the same failure from an ordinary browser', async () => {
-    await postPublic({
-      ...articlesFetchFailure,
-      userAgent:
-        'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36',
-    });
+  const ordinaryBrowser =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36';
+
+  it('still files the same failure from an ordinary browser that confirmed it', async () => {
+    await postPublic({ ...articlesFetchFailure, userAgent: ordinaryBrowser, reporterVersion: 2 });
     expect(publicIssues()).toHaveLength(1);
+  });
+
+  // A bundle cached before the reporter learned to confirm a network failure
+  // sends no `reporterVersion`. Those reports were tabs closing mid-request.
+  it('drops a network failure nobody confirmed, from either route', async () => {
+    const res = await postPublic({ ...articlesFetchFailure, userAgent: ordinaryBrowser });
+    expect(res.status).toBe(204);
+    expect(publicIssues()).toHaveLength(0);
+
+    const signedIn = await postSignedIn(articlesFetchFailure);
+    expect(await signedIn.json()).toEqual({ success: true, dropped: 'unconfirmed-network' });
+    expect(signedInIssues()).toHaveLength(0);
+  });
+
+  it('keeps a gateway error from an old bundle: it carries a status', async () => {
+    await postSignedIn({
+      kind: 'api-failure',
+      message: 'POST /vasco/index returned 546',
+      method: 'POST',
+      path: '/vasco/index',
+      statusCode: 546,
+    });
+    expect(signedInIssues()).toHaveLength(1);
+  });
+});
+
+describe('reports that can never lead to a fix', () => {
+  // The exact report that kept reopening on the Issues screen: a caught
+  // stale-chunk error, filed as a handled error because React logged it.
+  const staleChunk = {
+    kind: 'handled-error',
+    title: 'TypeError',
+    message: "Cannot read properties of undefined (reading 'NavigatorArticlePage')",
+    href: 'https://www.navigatewealth.co/resources/article/some-article',
+    reporterVersion: 2,
+  };
+
+  it('drops a stale-chunk error on the public route', async () => {
+    const res = await postPublic(staleChunk);
+    expect(res.status).toBe(204);
+    expect(publicIssues()).toHaveLength(0);
+  });
+
+  it('drops a stale-chunk error on the signed-in route and says why', async () => {
+    const res = await postSignedIn(staleChunk);
+    expect(await res.json()).toEqual({ success: true, dropped: 'stale-chunk' });
+    expect(signedInIssues()).toHaveLength(0);
+  });
+
+  it('drops an error thrown by a script an in-app browser injected', async () => {
+    await postPublic({
+      kind: 'window-error',
+      message: 'Error invoking postMessage: Java object is gone',
+      stack: 'Error\n at sendDataToNative (iabjs://navigation_performance_logger_android:1:11722)',
+      href: 'https://www.navigatewealth.co/',
+    });
+    expect(publicIssues()).toHaveLength(0);
+  });
+
+  it('still files a real crash that only looks similar', async () => {
+    await postSignedIn(crash());
+    expect(signedInIssues()).toHaveLength(1);
   });
 });
 

@@ -11,10 +11,11 @@
  *     object passed to `console.error(...)`. Most failures in this app are
  *     caught, logged and turned into a toast; before this they never reached
  *     the dashboard even though the user saw them fail;
- *   - API failures the server cannot report itself: network failures and
- *     gateway 5xx responses (function crashed, timed out or out of memory) —
- *     recognisable because they lack our `x-request-id` header. 5xx answers
- *     our own function produced are recorded server-side, not here;
+ *   - API failures the server cannot report itself: gateway 5xx responses
+ *     (function crashed, timed out or out of memory) — recognisable because
+ *     they lack our `x-request-id` header — and CONFIRMED network failures
+ *     (see "Network failures" below). 5xx answers our own function produced
+ *     are recorded server-side, not here;
  *   - errors raised while SIGNED OUT (public site, login, e-sign signer),
  *     through a rate-limited public ingest route.
  *
@@ -29,6 +30,9 @@ import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
 import { setLoggerErrorSink } from '../logger';
 import { isAutomatedUserAgent } from '../../shared/quality/automatedUserAgent';
+import { RUNTIME_REPORTER_VERSION, runtimeReportNoise } from '../../shared/quality/runtimeNoise';
+import { checkConnectivityNow } from '../network/connectivity';
+import { isRetriedByCaller } from './fetchRetryOwnership';
 
 const API_BASE = `${supabaseUrl}/functions/v1/make-server-91ed8379`;
 const REPORT_ENDPOINT = `${API_BASE}/quality-issues/runtime-client`;
@@ -150,6 +154,10 @@ export function __resetRuntimeIssueReporterForTests(): void {
   recentlySent.clear();
   windowStartedAt = 0;
   sentInWindow = 0;
+  pageHidden = false;
+  lastHiddenAt = 0;
+  lastResumedAt = 0;
+  leavingSince = 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -189,6 +197,21 @@ export async function reportRuntimeClientIssue(issue: RuntimeClientIssueInput): 
   if (isAutomatedUserAgent(window.navigator?.userAgent)) {
     return;
   }
+  // Stale chunks and scripts an in-app browser injected, whichever capture
+  // path they arrive by. The crash paths filter these themselves; a caught
+  // error that React or a caller logged used to slip past. A network failure
+  // is not judged here: `reportConfirmedNetworkFailure` has already done it.
+  if (
+    runtimeReportNoise({
+      kind: issue.kind,
+      message: issue.message,
+      stack: issue.stack,
+      statusCode: issue.statusCode,
+      reporterVersion: RUNTIME_REPORTER_VERSION,
+    })
+  ) {
+    return;
+  }
   if (!shouldSend(issue)) {
     return;
   }
@@ -223,6 +246,7 @@ export async function reportRuntimeClientIssue(issue: RuntimeClientIssueInput): 
         href: truncate(window.location.href, 500),
         userAgent: truncate(window.navigator.userAgent, 500),
         breadcrumbs: getBreadcrumbs(),
+        reporterVersion: RUNTIME_REPORTER_VERSION,
       }),
       keepalive: true,
     });
@@ -267,6 +291,11 @@ function isExpectedError(error: unknown): boolean {
     status?: number;
   };
   if (name === 'AbortError') return true;
+  // The API client's "Network error. Please check your connection.", thrown
+  // once its retries are spent. The fetch wrapper has already judged the
+  // request underneath it (see "Network failures"), so the wrapped copy a
+  // caller logs is the same failure a second time.
+  if ((error as { code?: unknown }).code === 'NETWORK_ERROR') return true;
   // Session expiry is handled by the auth layer and self-heals on re-login.
   return statusCode === 401 || status === 401;
 }
@@ -382,6 +411,7 @@ function instrumentFetch(): void {
     if (!path) return original(input, init);
 
     const method = requestMethod(input, init);
+    const startedAt = Date.now();
     try {
       const response = await original(input, init);
       addBreadcrumb(`api ${method} ${path} → ${response.status}`);
@@ -402,19 +432,100 @@ function instrumentFetch(): void {
     } catch (error) {
       addBreadcrumb(`api ${method} ${path} → network error`);
       const aborted = error instanceof Error && error.name === 'AbortError';
-      if (!aborted && navigator.onLine !== false) {
+      if (!aborted) {
+        // This wrapper decides whether the failure is worth an issue. Marked
+        // either way, so the same TypeError does not come back as a handled
+        // error when the caller logs it.
         markErrorReported(error);
-        void reportRuntimeClientIssue({
-          kind: 'api-failure',
-          title: error instanceof Error ? error.name : 'NetworkError',
-          message: error instanceof Error ? error.message : 'Network request failed',
-          method,
-          path,
-        });
+        if (!isRetriedByCaller(init)) {
+          void reportConfirmedNetworkFailure({ method, path, error, startedAt });
+        }
       }
       throw error;
     }
   };
+}
+
+// ----------------------------------------------------------------------------
+// Network failures
+// ----------------------------------------------------------------------------
+//
+// fetch() rejects with the same TypeError ("Failed to fetch") whether the
+// backend is down or the tab simply stopped waiting: a reload, a navigation, a
+// closed tab and a phone going to sleep all cancel the requests in flight, and
+// each one used to be filed as an API failure. Between October and December
+// 2026 that was every network-failure issue on the Issues screen; the edge logs
+// showed the requests had never arrived.
+//
+// So a network failure is filed only when the page can vouch for it: the tab
+// was visible and staying for the whole request, and a probe straight
+// afterwards shows the backend host is reachable. What is left is the case
+// worth knowing about — the host answers, and our request still got nothing
+// (a CORS break, or the gateway dropping the connection).
+
+/** A tab back from the background needs a moment before its network is up. */
+const RESUME_GRACE_MS = 5000;
+/** How long after `beforeunload` a failure is put down to the page leaving. */
+const LEAVING_WINDOW_MS = 10000;
+
+let pageHidden = false;
+let lastHiddenAt = 0;
+let lastResumedAt = 0;
+let leavingSince = 0;
+
+function trackPageLifecycle(): void {
+  const hidden = () => {
+    pageHidden = true;
+    lastHiddenAt = Date.now();
+  };
+  const resumed = () => {
+    pageHidden = false;
+    lastResumedAt = Date.now();
+    leavingSince = 0;
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hidden();
+    else resumed();
+  });
+  window.addEventListener('pagehide', hidden);
+  window.addEventListener('pageshow', resumed);
+  // A prompt can still cancel the unload, so this one expires by itself.
+  window.addEventListener('beforeunload', () => {
+    leavingSince = Date.now();
+  });
+}
+
+/** False when the tab was leaving, hidden or just back at any point of the request. */
+function pageCanVouchFor(startedAt: number): boolean {
+  if (navigator.onLine === false) return false;
+  if (pageHidden || document.visibilityState === 'hidden') return false;
+  if (leavingSince && Date.now() - leavingSince < LEAVING_WINDOW_MS) return false;
+  if (lastHiddenAt >= startedAt) return false;
+  if (lastResumedAt && startedAt - lastResumedAt < RESUME_GRACE_MS) return false;
+  return true;
+}
+
+async function reportConfirmedNetworkFailure(failure: {
+  method: string;
+  path: string;
+  error: unknown;
+  startedAt: number;
+}): Promise<void> {
+  try {
+    if (!pageCanVouchFor(failure.startedAt)) return;
+    const reachable = await checkConnectivityNow();
+    // Asked again: the probe took time, and a page on its way out says so late.
+    if (!reachable || !pageCanVouchFor(failure.startedAt)) return;
+    await reportRuntimeClientIssue({
+      kind: 'api-failure',
+      title: failure.error instanceof Error ? failure.error.name : 'NetworkError',
+      message: failure.error instanceof Error ? failure.error.message : 'Network request failed',
+      method: failure.method,
+      path: failure.path,
+    });
+  } catch {
+    // Reporting must never create a second failure.
+  }
 }
 
 function instrumentNavigation(): void {
@@ -475,6 +586,7 @@ export function installRuntimeIssueCapture(): void {
   installed = true;
   try {
     instrumentFetch();
+    trackPageLifecycle();
     instrumentNavigation();
     instrumentConsole();
     document.addEventListener(

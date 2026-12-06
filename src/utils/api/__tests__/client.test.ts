@@ -17,6 +17,7 @@ vi.mock('../../supabase/client', () => ({
 }));
 
 import { APIError, api } from '../client';
+import { isRetriedByCaller } from '../../quality/fetchRetryOwnership';
 
 describe('APIClient retry behavior', () => {
   beforeEach(() => {
@@ -45,6 +46,41 @@ describe('APIClient retry behavior', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty('retryTransientFailures');
+  });
+
+  // The issue reporter's fetch wrapper files a network failure only for an
+  // attempt nobody will retry; see utils/quality/fetchRetryOwnership.ts.
+  it('tells the issue reporter which attempts it will retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const retriedAtCall: boolean[] = [];
+      const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+        retriedAtCall.push(isRetriedByCaller(init));
+        throw new TypeError('Failed to fetch');
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const request = api.get('/tasks/stats').catch((error: unknown) => error);
+      await vi.runAllTimersAsync();
+
+      expect(await request).toMatchObject({ code: 'NETWORK_ERROR' });
+      expect(retriedAtCall).toEqual([true, true, true, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks a request with retries disabled as the only attempt', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(isRetriedByCaller(init)).toBe(false);
+      throw new TypeError('Failed to fetch');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      api.post('/consultation/request', {}, { retryTransientFailures: false }),
+    ).rejects.toBeInstanceOf(APIError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

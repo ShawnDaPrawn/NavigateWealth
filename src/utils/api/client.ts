@@ -10,6 +10,7 @@
 
 import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
+import { setRetriedByCaller } from '../quality/fetchRetryOwnership';
 
 /**
  * Custom event dispatched when the API client detects the auth session is
@@ -255,6 +256,9 @@ class APIClient {
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
+        // Only the last attempt's network failure is worth an issue report;
+        // see fetchRetryOwnership.ts.
+        setRetriedByCaller(config, attempt < maxRetries);
         const response = await fetch(url, config);
 
         // Handle 204 No Content
