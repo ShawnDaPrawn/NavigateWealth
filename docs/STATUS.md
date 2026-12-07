@@ -1200,7 +1200,14 @@ is work not yet done, not budget.
     `POST /quality-issues/merges` and `POST /quality-issues/merges/remove`
     (admins only).
 
-  Not done: suggesting which issues to merge.
+  - **The page suggests what to merge.** Under "Possibly the same fault" an
+    issue's page names up to three other issues whose newest event points at
+    the same file and function of our code (the line number is left out:
+    two browsers can land a line apart in one statement), each with "Merge
+    into this", which still asks before anything is merged. It reads the
+    activity the list already loaded, so an issue with no recent event, or
+    one whose stack could not be made readable, gets no suggestion.
+    (`issues/issueMerging.ts`.)
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

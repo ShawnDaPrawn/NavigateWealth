@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import type { QualityIssue } from '../../types';
+import type { IssueOverview } from '@/shared/quality/issueInsights';
 
 vi.mock('@/components/admin/modules/issues/api', () => ({
   mergeQualityIssue: vi.fn(),
@@ -54,11 +55,25 @@ const everything = [safari, chrome, server, audit];
 const onMerged = vi.fn();
 const onUnmerged = vi.fn();
 
-function renderFor(issue: QualityIssue, issues = everything) {
+function renderFor(issue: QualityIssue, issues = everything, overview?: IssueOverview) {
   return renderWithQueryClient(
-    <IssueMerging issue={issue} issues={issues} onMerged={onMerged} onUnmerged={onUnmerged} />,
+    <IssueMerging
+      issue={issue}
+      issues={issues}
+      overview={overview}
+      onMerged={onMerged}
+      onUnmerged={onUnmerged}
+    />,
   );
 }
+
+const pointingAt = (culprit: string) => ({
+  events24h: 1,
+  events14d: 1,
+  users: 0,
+  daily: Array.from({ length: 14 }, () => 0),
+  culprit,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -152,6 +167,38 @@ describe('IssueMerging', () => {
 
     expect(screen.getAllByRole('button', { name: /Crash number/ })).toHaveLength(6);
     expect(screen.getByText(/Showing the 6 seen most recently of 9/)).toBeTruthy();
+  });
+
+  it('suggests an issue that points at the same code, and merges into it once confirmed', async () => {
+    vi.mocked(mergeQualityIssue).mockResolvedValue(chrome.fingerprint);
+    renderFor(safari, everything, {
+      [safari.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:215 in loadEvents'),
+      [chrome.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:214 in loadEvents'),
+      [server.fingerprint]: pointingAt('policies-routes.ts:88 in listPolicies'),
+    });
+
+    expect(screen.getByText('Possibly the same fault')).toBeTruthy();
+    expect(screen.getByText('src/calendar/CalendarModule.tsx in loadEvents')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Merge into Policies request failed' })).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Merge into Cannot read properties of undefined' }),
+    );
+
+    // A suggestion is not a merge: it still asks.
+    expect(mergeQualityIssue).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Merge issues' }));
+
+    await waitFor(() =>
+      expect(mergeQualityIssue).toHaveBeenCalledWith(safari.fingerprint, chrome.fingerprint),
+    );
+  });
+
+  it('suggests nothing when no other issue points at the same code', () => {
+    renderFor(safari, everything, {
+      [safari.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:215 in loadEvents'),
+      [chrome.fingerprint]: pointingAt('src/notes/NotesModule.tsx:40 in saveNote'),
+    });
+    expect(screen.queryByText('Possibly the same fault')).toBeNull();
   });
 
   it('lists the issues merged into this one and unmerges one', async () => {

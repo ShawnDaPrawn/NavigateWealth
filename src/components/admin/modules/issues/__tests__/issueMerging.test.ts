@@ -1,0 +1,106 @@
+/**
+ * Which issues the merge picker suggests: the ones whose newest event points
+ * at the same code.
+ */
+import { describe, expect, it } from 'vitest';
+import type { IssueOverview } from '@/shared/quality/issueInsights';
+import { culpritCode, sameCodeIssues } from '../issueMerging';
+import type { QualityIssue } from '../types';
+
+let sequence = 0;
+function makeIssue(overrides: Partial<QualityIssue> = {}): QualityIssue {
+  sequence += 1;
+  return {
+    id: `issue-${sequence}`,
+    fingerprint: `fp-${sequence}`,
+    source: 'runtime-client',
+    category: 'runtime',
+    priority: 'medium',
+    severity: 'error',
+    status: 'open',
+    title: `Issue ${sequence}`,
+    summary: 'Something failed.',
+    message: 'Something failed',
+    firstSeenAt: '2026-12-01T08:00:00Z',
+    lastSeenAt: '2026-12-06T10:00:00Z',
+    occurrences: 1,
+    ...overrides,
+  };
+}
+
+const entry = (culprit?: string) => ({
+  events24h: 1,
+  events14d: 1,
+  users: 0,
+  daily: Array.from({ length: 14 }, () => 0),
+  culprit,
+});
+
+describe('culpritCode', () => {
+  it('drops the line when the function is known', () => {
+    expect(culpritCode('src/calendar/CalendarModule.tsx:214 in loadEvents')).toBe(
+      'src/calendar/CalendarModule.tsx in loadEvents',
+    );
+  });
+
+  it('keeps the line when there is no function to go by', () => {
+    expect(culpritCode('src/calendar/CalendarModule.tsx:214')).toBe(
+      'src/calendar/CalendarModule.tsx:214',
+    );
+  });
+
+  it('answers nothing for a culprit it cannot read', () => {
+    expect(culpritCode(undefined)).toBeNull();
+    expect(culpritCode('')).toBeNull();
+    expect(culpritCode('somewhere in the app')).toBeNull();
+  });
+});
+
+describe('sameCodeIssues', () => {
+  const chrome = makeIssue({ title: 'Chrome wording' });
+  const safari = makeIssue({ title: 'Safari wording', lastSeenAt: '2026-12-05T10:00:00Z' });
+  const firefox = makeIssue({ title: 'Firefox wording', lastSeenAt: '2026-12-06T12:00:00Z' });
+  const elsewhere = makeIssue({ title: 'Another function' });
+  const noEvents = makeIssue({ title: 'No events yet' });
+  const audit = makeIssue({ title: 'Vulnerable package', source: 'audit', category: 'security' });
+  const all = [chrome, safari, firefox, elsewhere, noEvents, audit];
+  const overview: IssueOverview = {
+    [chrome.fingerprint]: entry('src/calendar/CalendarModule.tsx:214 in loadEvents'),
+    // A neighbouring line of the same statement.
+    [safari.fingerprint]: entry('src/calendar/CalendarModule.tsx:215 in loadEvents'),
+    [firefox.fingerprint]: entry('src/calendar/CalendarModule.tsx:214 in loadEvents'),
+    [elsewhere.fingerprint]: entry('src/calendar/CalendarModule.tsx:300 in saveEvent'),
+    [audit.fingerprint]: entry('src/calendar/CalendarModule.tsx:214 in loadEvents'),
+  };
+
+  it('names the other issues at the same file and function, seen most recently first', () => {
+    expect(sameCodeIssues(chrome, all, overview).map((issue) => issue.title)).toEqual([
+      'Firefox wording',
+      'Safari wording',
+    ]);
+  });
+
+  it('suggests nothing for an issue with no event to point anywhere', () => {
+    expect(sameCodeIssues(noEvents, all, overview)).toEqual([]);
+  });
+
+  it('suggests nothing before the activity has loaded', () => {
+    expect(sameCodeIssues(chrome, all, undefined)).toEqual([]);
+  });
+
+  it('never suggests, or suggests for, a finding that cannot be merged', () => {
+    expect(sameCodeIssues(audit, all, overview)).toEqual([]);
+    expect(sameCodeIssues(chrome, all, overview)).not.toContain(audit);
+  });
+
+  it('does not match two culprits that are only a file and different lines', () => {
+    const a = makeIssue();
+    const b = makeIssue();
+    expect(
+      sameCodeIssues(a, [a, b], {
+        [a.fingerprint]: entry('src/a.ts:10'),
+        [b.fingerprint]: entry('src/a.ts:90'),
+      }),
+    ).toEqual([]);
+  });
+});
