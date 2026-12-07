@@ -80,6 +80,48 @@ All of it hangs off one function, `isNativeApp()`. It reads the
    `cors-origin.ts`), whatever `NW_ALLOWED_ORIGINS` says. They are never
    accepted as a place to send someone back to.
 
+## Push notifications: what is in place, and what is not
+
+The native half is in. The half that sends and receives a notification is not.
+
+**In place**
+
+- A Firebase project, `navigate-wealth-app` (shown as "Navigate"), in the
+  Google organisation that also holds NavigateEd, owned by
+  `info@tokensoft.tech`. It has an Android app and an iOS app registered, both
+  as `co.navigatewealth.app`.
+- `@capacitor-firebase/messaging`, linked into both native projects. It
+  returns one Firebase token on Android and on iOS; Capacitor's own push
+  plugin returns Apple's token on iOS, which Firebase cannot send to.
+- The two files that tell each app which Firebase project is its own:
+  `android/app/google-services.json` and `ios/App/App/GoogleService-Info.plist`.
+  **They are identifiers, not secrets.** Every installed copy of the app
+  carries them, and Firebase documents them as not secret. The key in
+  each only names the project; what it may be used for is limited in the
+  Google Cloud console, not by hiding it.
+- **Firebase starts switched off.** `firebase_messaging_auto_init_enabled` is
+  false in the Android manifest and `FirebaseMessagingAutoInitEnabled` is
+  false in `Info.plist`. Left on, the SDK registers every phone with Google
+  and creates a push token on first launch, before the client has been asked.
+  The app must ask first.
+- `AppDelegate.swift` passes iOS's push callbacks to the plugin.
+
+**Not in place**
+
+- **No web code calls the plugin.** Nothing asks for permission, reads a
+  token or shows a notification. Do not import the plugin into code the
+  website loads: its browser half needs the `firebase` package, which is
+  deliberately not installed. Import it only behind `isNativeApp()`, lazily.
+- **Nowhere to keep a token, and nothing that sends.** No `device_tokens`
+  table, no preferences, no server function, and no Firebase service account
+  in the Edge Function's secrets. ROADMAP §9b item 4.
+- **iPhone push cannot work yet.** It needs the Apple Developer account: a
+  push key uploaded to Firebase, and the Push Notifications capability on the
+  app's signing identity. Neither can exist before the account does.
+- **The Android key is unrestricted beyond Firebase's defaults.** Restrict it
+  to this package and the release signing certificate once that certificate
+  exists.
+
 ## Choices that look like oversights
 
 - **The page stops short of the notch and the home bar.** `ios.contentInset`

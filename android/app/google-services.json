@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "444472236592",
+    "project_id": "navigate-wealth-app",
+    "storage_bucket": "navigate-wealth-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:444472236592:android:8b98777d0448d7f1ef6bf5",
+        "android_client_info": {
+          "package_name": "co.navigatewealth.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXRZold8zNNL1BjbObjW2dWRvTyKnJc3Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

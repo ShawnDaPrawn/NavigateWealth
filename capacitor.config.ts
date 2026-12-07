@@ -26,6 +26,19 @@ const config: CapacitorConfig = {
     // no setting: Capacitor pads its WebView the same way by default.
     contentInset: 'always',
   },
+  experimental: {
+    ios: {
+      spm: {
+        packageOptions: {
+          // The push plugin's Swift package and the Firebase SDK it depends on
+          // otherwise collide on a package identity and Xcode refuses to
+          // resolve them (capawesome-team/capacitor-firebase#959). The plugin's
+          // own README asks for this. Needs Capacitor CLI 8.4 or later.
+          '@capacitor-firebase/messaging': { symlink: true },
+        },
+      },
+    },
+  },
 };
 
 export default config;
