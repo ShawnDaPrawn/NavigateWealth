@@ -18,8 +18,8 @@ import {
   getQualityIssueResponseSlaHours,
   isQualityIssuePastResponseSla,
   isQualityIssueSettled,
-  recommendQualityIssueActions,
 } from '../../../../../shared/quality/qualityIssues';
+import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
 import { shortRelease } from '../issueActivity';
 import {

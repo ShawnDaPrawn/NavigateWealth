@@ -16,7 +16,7 @@ import {
 } from './profile-application-sync.ts';
 import { deepSanitize } from './client-management-utils.ts';
 import { isPlatformAdminRole, requireClientAccess } from './client-access.ts';
-import { COMPLIANCE_REVIEW_PROFILE_KEY } from '../../../shared/compliance/clientCompliance.ts';
+import { COMPLIANCE_REVIEW_PROFILE_KEY } from '../../../shared/compliance/clientComplianceReview.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-management-profile-crud');

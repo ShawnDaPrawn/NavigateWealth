@@ -116,6 +116,17 @@ down to roughly 3.2 MB. The workflow also runs a **blocking** post-deploy smoke
 (`scripts/ops/post-deploy-smoke.mjs`) that verifies the live authorization boundary
 before the deploy is considered good. A hand-run CLI deploy does neither.
 
+The stripped payload must stay under the script's guard (4.25 MB), or the
+deploy stops before uploading. To see where a branch stands, without changing
+a file:
+
+```bash
+node scripts/build/strip-edge-function.mjs --check
+```
+
+The unit suite runs the same check (`src/__tests__/edge-function-payload.test.ts`),
+so a change that goes over fails `npm run verify` and CI before it merges.
+
 Deployment happens automatically when a change to any of these lands on `main`:
 
 ```text

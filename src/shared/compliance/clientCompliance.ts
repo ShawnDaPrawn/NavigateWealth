@@ -22,16 +22,40 @@
  *   with no React, network or storage dependency, so the engine can import
  *   them as they are or replace them.
  *
- * This file is imported by the SPA and by the Deno edge function, so it must
- * stay free of path aliases and runtime imports.
+ * This file is imported by the SPA, and `clientComplianceReview.ts` (the
+ * firm's half, which it re-exports) by the Deno edge function too. Both must
+ * stay free of path aliases; the only import here is that sibling file.
  */
 
-export const CLIENT_COMPLIANCE_SCHEMA_VERSION = 1 as const;
+// The firm's half of the record (`complianceReview`) lives in
+// `clientComplianceReview.ts` and is re-exported here, so the SPA can go on
+// importing everything from this file. The Edge Function imports that file
+// directly: it reads the review and nothing else, and a deploy uploads every
+// module the function imports, whole.
+import {
+  CLIENT_COMPLIANCE_SCHEMA_VERSION,
+  asRecord,
+  oneOf,
+  str,
+  type ClientRiskRating,
+  type ComplianceReview,
+  type SanctionsResult,
+} from './clientComplianceReview.ts';
+
+export {
+  CLIENT_COMPLIANCE_SCHEMA_VERSION,
+  COMPLIANCE_REVIEW_PROFILE_KEY,
+  emptyComplianceReview,
+  normalizeComplianceReview,
+} from './clientComplianceReview.ts';
+export type {
+  ClientRiskRating,
+  ComplianceReview,
+  SanctionsResult,
+} from './clientComplianceReview.ts';
 
 /** Profile-record key for what the client declares. Client and staff edit it. */
 export const COMPLIANCE_DECLARATIONS_PROFILE_KEY = 'complianceDeclarations' as const;
-/** Profile-record key for the firm's own assessment. Staff only. */
-export const COMPLIANCE_REVIEW_PROFILE_KEY = 'complianceReview' as const;
 
 /** An unanswered question is '' — distinct from an explicit "no". */
 export type YesNo = '' | 'yes' | 'no';
@@ -127,14 +151,12 @@ export const CONSENT_DEFINITIONS: Array<{
   },
 ];
 
-export type ClientRiskRating = '' | 'low' | 'medium' | 'high';
 export const CLIENT_RISK_RATING_OPTIONS: Option<Exclude<ClientRiskRating, ''>>[] = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
 ];
 
-export type SanctionsResult = '' | 'clear' | 'potential-match' | 'confirmed-match';
 export const SANCTIONS_RESULT_OPTIONS: Option<Exclude<SanctionsResult, ''>>[] = [
   { value: 'clear', label: 'Clear — no match' },
   { value: 'potential-match', label: 'Potential match — under review' },
@@ -199,27 +221,6 @@ export interface ComplianceDeclarations {
   confirmedAt: string;
 }
 
-export interface ComplianceReview {
-  schemaVersion: typeof CLIENT_COMPLIANCE_SCHEMA_VERSION;
-
-  riskRating: ClientRiskRating;
-  riskRatingReason: string;
-  /** YYYY-MM-DD */
-  riskRatedAt: string;
-
-  sanctionsResult: SanctionsResult;
-  /** YYYY-MM-DD */
-  sanctionsScreenedAt: string;
-  sanctionsReference: string;
-
-  /** YYYY-MM-DD */
-  lastKycReviewDate: string;
-  /** YYYY-MM-DD */
-  nextKycReviewDate: string;
-
-  notes: string;
-}
-
 // ============================================================================
 // Construction and normalisation
 // ============================================================================
@@ -253,37 +254,6 @@ export function emptyComplianceDeclarations(): ComplianceDeclarations {
     consents: emptyConsents(),
     confirmedAt: '',
   };
-}
-
-export function emptyComplianceReview(): ComplianceReview {
-  return {
-    schemaVersion: CLIENT_COMPLIANCE_SCHEMA_VERSION,
-    riskRating: '',
-    riskRatingReason: '',
-    riskRatedAt: '',
-    sanctionsResult: '',
-    sanctionsScreenedAt: '',
-    sanctionsReference: '',
-    lastKycReviewDate: '',
-    nextKycReviewDate: '',
-    notes: '',
-  };
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function str(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
-function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
-    ? (value as T)
-    : fallback;
 }
 
 function strings(value: unknown): string[] {
@@ -345,26 +315,6 @@ export function normalizeComplianceDeclarations(raw: unknown): ComplianceDeclara
     usTin: str(r.usTin),
     consents,
     confirmedAt: str(r.confirmedAt),
-  };
-}
-
-export function normalizeComplianceReview(raw: unknown): ComplianceReview {
-  const r = asRecord(raw);
-  return {
-    ...emptyComplianceReview(),
-    riskRating: oneOf<ClientRiskRating>(r.riskRating, ['', 'low', 'medium', 'high'], ''),
-    riskRatingReason: str(r.riskRatingReason),
-    riskRatedAt: str(r.riskRatedAt),
-    sanctionsResult: oneOf<SanctionsResult>(
-      r.sanctionsResult,
-      ['', 'clear', 'potential-match', 'confirmed-match'],
-      '',
-    ),
-    sanctionsScreenedAt: str(r.sanctionsScreenedAt),
-    sanctionsReference: str(r.sanctionsReference),
-    lastKycReviewDate: str(r.lastKycReviewDate),
-    nextKycReviewDate: str(r.nextKycReviewDate),
-    notes: str(r.notes),
   };
 }
 
