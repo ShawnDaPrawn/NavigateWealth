@@ -11,3 +11,8 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Links from the Swift package folder to plugins in node_modules. `npx cap sync`
+# writes them with this machine's absolute path (see `packageOptions` in
+# capacitor.config.ts), so they are rebuilt on every sync and never shared.
+App/CapApp-SPM/symlinks

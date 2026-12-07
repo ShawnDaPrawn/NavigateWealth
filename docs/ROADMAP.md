@@ -791,9 +791,9 @@ In order:
 
 1. **Accounts — operator, and the slow part.** Enrol the practice in the Apple
    Developer Program and Google Play Console as an organisation; both verify
-   the company and can take weeks. Create the Firebase project and register
-   the Android and iOS apps under `co.navigatewealth.app`. Confirm that app ID
-   first: it cannot change after the first store submission.
+   the company and can take weeks. Confirm the app ID `co.navigatewealth.app`
+   first: it cannot change after the first store submission. The Firebase
+   project exists (`navigate-wealth-app`), with both apps registered.
 2. **Run it on phones.** Install the debug APK from the `Mobile Build`
    workflow on an Android phone. Build to an iPhone from a Mac once the Apple
    account exists. Check sign-in, the splash and the safe areas, and fix what
@@ -801,11 +801,14 @@ In order:
 3. **Shared helpers for downloads, new tabs and sharing**, then move the
    portal's document flows onto them. Add a ratchet so inline `window.open`
    cannot grow.
-4. **Notifications.** A `device_tokens` table and per-user preferences
-   (§21), one server function every "tell the client" path calls, and Firebase
-   Cloud Messaging through `@capacitor-firebase/messaging`, which returns one
-   Firebase token on both platforms. Needs item 1, and an Apple push key
-   uploaded to Firebase. Message text stays generic (§23.4).
+4. **Notifications.** The push plugin and both Firebase config files are in
+   the native projects, switched off until asked (see
+   [`architecture/mobile-app.md`](architecture/mobile-app.md)). Still to
+   build: a `device_tokens` table and per-user preferences (§21), the web code
+   that asks a client and registers the token, one server function every
+   "tell the client" path calls, and a Firebase service account in the Edge
+   Function's secrets for it to send with. iPhones also need item 1, for the
+   Apple push key. Message text stays generic (§23.4).
 5. **Biometric unlock and deep links.** Face ID or fingerprint to reopen a
    kept session. Universal links and app links so reset-password and
    verify-email open in the app.
