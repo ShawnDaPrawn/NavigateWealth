@@ -1190,7 +1190,12 @@ is work not yet done, not budget.
     stores keep the most recent issues), the group is still one row under
     that fingerprint, with its status and owner, saying what the most
     recently seen merged issue says. Pointers never chain, and one issue
-    holds 25 merged issues at most. If the table cannot be read the list
+    holds 25 merged issues at most. Both rules are kept by the database
+    function `merge_quality_issue` (migration `20261207004350`), which takes
+    a lock, reads the pointers and writes the merge in one transaction. The
+    Edge Function does not read the table and then write it: two admins
+    merging at the same moment did that from the same stale read and left a
+    pointer to a pointer. If the table cannot be read the list
     still loads, unmerged. Served by
     `POST /quality-issues/merges` and `POST /quality-issues/merges/remove`
     (admins only).

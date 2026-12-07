@@ -1,18 +1,26 @@
 /**
  * Merged issues, server side: the pointers live in `quality_issue_merges`
  * (migration 20261206204452), which only this function reads and
- * writes. What a merge means, and the folding of the list, is shared with the
- * screen (`shared/quality/issueMerges.ts`).
+ * writes. The folding of the list is shared with the screen
+ * (`shared/quality/issueMerges.ts`).
  *
  * Nothing here rewrites an issue or an event. A merge is one row per alias;
  * removing the row undoes it.
+ *
+ * A merge is written by the database function `merge_quality_issue`
+ * (migration 20261207004350), never by reading the table here and then
+ * writing it. Pointers must not chain, and what a merge has to write depends
+ * on the pointers that exist: decided here, two admins merging at the same
+ * moment each decided from a table the other was about to change, and left a
+ * pointer to a pointer. The database function takes a lock, reads and writes
+ * in one transaction.
  */
 import { createModuleLogger } from './stderr-logger.ts';
 import { getClient } from './quality-issue-events.ts';
 import {
   MAX_ISSUE_MERGES,
+  MAX_MERGED_PER_ISSUE,
   asIssueMergeMap,
-  planIssueMerge,
   type IssueMergeMap,
 } from '../../../shared/quality/issueMerges.ts';
 
@@ -59,10 +67,10 @@ export type MergeIssueResult =
   { ok: true; primary: string; merged: string[] } | { ok: false; reason: 'same' | 'full' };
 
 /**
- * Merge `from` into `into`. Anything already merged into `from` moves with
- * it, and merging into an issue that is itself merged goes to its primary,
- * so pointers never chain. `mergedBy` is the admin's user id; it stays in the
- * table.
+ * Merge `from` into `into`, in one call to the database. Anything already
+ * merged into `from` moves with it, and merging into an issue that is itself
+ * merged goes to its primary, so pointers never chain. `mergedBy` is the
+ * admin's user id; it stays in the table.
  */
 export async function mergeIssue(
   from: string,
@@ -72,20 +80,33 @@ export async function mergeIssue(
   const client = getClient();
   if (!client) throw new Error('The merges table is not reachable from this environment.');
 
-  const plan = planIssueMerge(await loadIssueMerges(), from, into);
-  if (!plan.ok) return plan;
-
-  const { error } = await client.from(TABLE).upsert(
-    plan.aliases.map((alias) => ({
-      alias_fingerprint: alias,
-      primary_fingerprint: plan.primary,
-      merged_at: new Date().toISOString(),
-      merged_by: mergedBy ?? null,
-    })),
-    { onConflict: 'alias_fingerprint' },
-  );
+  const { data, error } = await client.rpc('merge_quality_issue', {
+    p_from: from,
+    p_into: into,
+    p_by: mergedBy ?? null,
+    p_max: MAX_MERGED_PER_ISSUE,
+  });
   if (error) throw new Error(`Merging issues failed: ${error.message}`);
-  return { ok: true, primary: plan.primary, merged: plan.aliases };
+
+  const answer = (data ?? {}) as {
+    ok?: unknown;
+    primary?: unknown;
+    merged?: unknown;
+    reason?: unknown;
+  };
+  if (answer.ok === true && typeof answer.primary === 'string' && Array.isArray(answer.merged)) {
+    return {
+      ok: true,
+      primary: answer.primary,
+      merged: answer.merged.filter((alias): alias is string => typeof alias === 'string'),
+    };
+  }
+  if (answer.ok === false && (answer.reason === 'same' || answer.reason === 'full')) {
+    return { ok: false, reason: answer.reason };
+  }
+  throw new Error(
+    'Merging issues failed: the database gave an answer this function does not know.',
+  );
 }
 
 /** Undo one merge: the issue stands as itself again. Nothing happens for an issue that is not merged. */

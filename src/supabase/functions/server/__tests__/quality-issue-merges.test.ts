@@ -9,6 +9,10 @@
  * 3. Merging rewrites nothing: the list is folded when it is read, and
  *    unmerging is deleting one row.
  * 4. If the table cannot be read, the list still loads, unmerged.
+ * 5. A merge is one call to the database, which reads the pointers and
+ *    writes the merge under a lock (migration 20261207004350). The function never
+ *    reads the table and then writes it: two admins merging at once did
+ *    that, and left a pointer to a pointer.
  *
  * Run: npx vitest run src/supabase/functions/server/__tests__/quality-issue-merges.test.ts
  */
@@ -22,12 +26,20 @@ vi.hoisted(() => {
 });
 
 // Table reads and writes go through a query builder. This one records each
-// call and answers with the next queued result when awaited.
+// call and answers with the next queued result when awaited. A merge goes
+// through `rpc`, which is recorded the same way and answers from its own
+// queue.
 const table = vi.hoisted(() => {
   const state = {
     calls: [] as Array<{ table: string; steps: Array<[string, ...unknown[]]> }>,
     results: [] as Array<{ data: unknown; error: { message: string } | null }>,
+    merges: [] as Array<{ data: unknown; error: { message: string } | null }>,
   };
+  function rpc(name: string, args: unknown) {
+    if (name !== 'merge_quality_issue') return undefined;
+    state.calls.push({ table: `rpc:${name}`, steps: [['rpc', args]] });
+    return Promise.resolve(state.merges.shift() ?? { data: null, error: null });
+  }
   function from(name: string) {
     const steps: Array<[string, ...unknown[]]> = [];
     state.calls.push({ table: name, steps });
@@ -42,10 +54,10 @@ const table = vi.hoisted(() => {
       resolve(state.results.shift() ?? { data: [], error: null });
     return builder;
   }
-  return { state, from };
+  return { state, from, rpc };
 });
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
-  createClient: vi.fn(() => ({ rpc: vi.fn(), from: table.from })),
+  createClient: vi.fn(() => ({ rpc: table.rpc, from: table.from })),
 }));
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -110,13 +122,20 @@ const post = (path: string, body: unknown, init: RequestInit = asAdmin) =>
 
 const writes = () =>
   table.state.calls.filter((call) =>
-    call.steps.some(([method]) => method === 'upsert' || method === 'delete'),
+    call.steps.some(([method]) => method === 'upsert' || method === 'delete' || method === 'rpc'),
   );
+
+const merged = (primary: string, aliases: string[]) => ({
+  data: { ok: true, primary, merged: aliases },
+  error: null,
+});
+const refused = (reason: string) => ({ data: { ok: false, reason }, error: null });
 
 beforeEach(() => {
   kvStore.clear();
   table.state.calls.length = 0;
   table.state.results.length = 0;
+  table.state.merges.length = 0;
 });
 
 describe('loadIssueMerges', () => {
@@ -153,48 +172,61 @@ describe('loadIssueMerges', () => {
 });
 
 describe('mergeIssue and unmergeIssue', () => {
-  it('writes one pointer, with who merged it', async () => {
-    table.state.results.push(rows({}));
+  it('merges in one call to the database, with who merged it', async () => {
+    table.state.merges.push(merged(CHROME, [SAFARI]));
 
     const result = await mergeIssue(SAFARI, CHROME, 'admin-1');
 
     expect(result).toEqual({ ok: true, primary: CHROME, merged: [SAFARI] });
-    const [, write] = table.state.calls;
-    expect(write.steps[0][0]).toBe('upsert');
-    expect(write.steps[0][1]).toEqual([
-      expect.objectContaining({
-        alias_fingerprint: SAFARI,
-        primary_fingerprint: CHROME,
-        merged_by: 'admin-1',
-      }),
+    // One call, and no read of the table before it: what to write is decided
+    // where it is written.
+    expect(table.state.calls).toEqual([
+      {
+        table: 'rpc:merge_quality_issue',
+        steps: [['rpc', { p_from: SAFARI, p_into: CHROME, p_by: 'admin-1', p_max: 25 }]],
+      },
     ]);
-    expect(write.steps[0][2]).toEqual({ onConflict: 'alias_fingerprint' });
   });
 
-  it('moves what was merged into the issue along with it, so pointers never chain', async () => {
-    table.state.results.push(rows({ 'runtime-client:firefox-wording': SAFARI }));
-
-    const result = await mergeIssue(SAFARI, CHROME);
-
-    expect(result.ok && [...result.merged].sort()).toEqual([
-      'runtime-client:firefox-wording',
-      SAFARI,
-    ]);
-    const written = table.state.calls[1].steps[0][1] as Array<Record<string, unknown>>;
-    expect(written.every((row) => row.primary_fingerprint === CHROME)).toBe(true);
+  it('never writes the table itself', async () => {
+    table.state.merges.push(merged(CHROME, [SAFARI]));
+    await mergeIssue(SAFARI, CHROME);
+    expect(
+      table.state.calls.some((call) => call.steps.some(([method]) => method === 'upsert')),
+    ).toBe(false);
   });
 
-  it('writes nothing for a merge that changes nothing', async () => {
-    table.state.results.push(rows({ [SAFARI]: CHROME }));
+  it('reports everything the database moved, and the issue it all went to', async () => {
+    // SAFARI already had an issue merged into it, and CHROME was itself
+    // merged into another: the database answers with where it all ended up.
+    table.state.merges.push(
+      merged('runtime-client:root', [SAFARI, 'runtime-client:firefox-wording']),
+    );
+
+    expect(await mergeIssue(SAFARI, CHROME)).toEqual({
+      ok: true,
+      primary: 'runtime-client:root',
+      merged: [SAFARI, 'runtime-client:firefox-wording'],
+    });
+  });
+
+  it('passes on a merge the database refused', async () => {
+    table.state.merges.push(refused('same'), refused('full'));
 
     expect(await mergeIssue(SAFARI, CHROME)).toEqual({ ok: false, reason: 'same' });
-    expect(writes()).toHaveLength(0);
+    expect(await mergeIssue(SAFARI, CHROME)).toEqual({ ok: false, reason: 'full' });
   });
 
-  it('fails loudly when the write is refused', async () => {
-    table.state.results.push(rows({}));
-    table.state.results.push({ data: null, error: { message: 'violates check' } });
+  it('fails loudly when the database call fails', async () => {
+    table.state.merges.push({ data: null, error: { message: 'violates check' } });
     await expect(mergeIssue(SAFARI, CHROME)).rejects.toThrow(/Merging issues failed/);
+  });
+
+  it('fails loudly on an answer it does not understand, and does not call it a merge', async () => {
+    for (const data of [null, [], { ok: true }, { ok: true, primary: CHROME }, { ok: false }]) {
+      table.state.merges.push({ data, error: null });
+      await expect(mergeIssue(SAFARI, CHROME)).rejects.toThrow(/Merging issues failed/);
+    }
   });
 
   it('unmerges by deleting the one pointer', async () => {
@@ -292,19 +324,19 @@ describe('POST /merges', () => {
 
   it('merges one listed runtime issue into another', async () => {
     seedIssues();
+    table.state.merges.push(merged(CHROME, [SAFARI]));
 
     const res = await post('/merges', { from: SAFARI, into: CHROME });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, primary: CHROME, merged: [SAFARI] });
     expect(writes()).toHaveLength(1);
-    expect(writes()[0].steps[0][1]).toEqual([
-      expect.objectContaining({
-        alias_fingerprint: SAFARI,
-        primary_fingerprint: CHROME,
-        merged_by: 'admin-1',
-      }),
-    ]);
+    expect(writes()[0].steps[0][1]).toEqual({
+      p_from: SAFARI,
+      p_into: CHROME,
+      p_by: 'admin-1',
+      p_max: 25,
+    });
   });
 
   it('refuses an issue merged into itself, or a body without two issues', async () => {
@@ -348,15 +380,37 @@ describe('POST /merges', () => {
   });
 
   it('answers 409 when the target already holds as many merged issues as it can', async () => {
-    const extra = Array.from({ length: 25 }, (_, index) => `runtime-client:alias-${index}`);
-    kvStore.set(RUNTIME_CLIENT_ISSUES_KEY, [runtimeIssue(CHROME), runtimeIssue(SAFARI)]);
-    const full = rows(Object.fromEntries(extra.map((alias) => [alias, CHROME])));
-    table.state.results.push(full, full);
+    seedIssues();
+    table.state.merges.push(refused('full'));
 
     const res = await post('/merges', { from: SAFARI, into: CHROME });
 
     expect(res.status).toBe(409);
-    expect(writes()).toHaveLength(0);
+    expect(((await res.json()) as { error: string }).error).toMatch(/as many issues merged/);
+  });
+
+  it('answers 400 when the database finds the two are already one issue', async () => {
+    // Another admin merged them between this one's list loading and the click.
+    seedIssues();
+    table.state.merges.push(refused('same'));
+
+    const res = await post('/merges', { from: SAFARI, into: CHROME });
+
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/already one issue/);
+  });
+
+  it('archives no to-do for a merge the database refused', async () => {
+    seedIssues();
+    kvStore.set('task:t-safari', { id: 't-safari', status: 'new', tags: ['issue-manager'] });
+    kvStore.set(ISSUE_WORKFLOW_KEY, {
+      [SAFARI]: { fingerprint: SAFARI, status: 'open', linkedTaskId: 't-safari' },
+    });
+    table.state.merges.push(refused('same'));
+
+    await post('/merges', { from: SAFARI, into: CHROME });
+
+    expect((kvStore.get('task:t-safari') as { status: string }).status).toBe('new');
   });
 
   it('archives the to-do the merged issue had, and leaves the primary’s alone', async () => {
@@ -378,6 +432,8 @@ describe('POST /merges', () => {
       [SAFARI]: { fingerprint: SAFARI, status: 'open', linkedTaskId: 't-safari' },
       [CHROME]: { fingerprint: CHROME, status: 'open', linkedTaskId: 't-chrome' },
     });
+
+    table.state.merges.push(merged(CHROME, [SAFARI]));
 
     const res = await post('/merges', { from: SAFARI, into: CHROME });
 

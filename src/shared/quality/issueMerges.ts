@@ -18,7 +18,10 @@ import { mergeReleaseSightings, type QualityIssue } from './qualityIssues.ts';
 /** Alias fingerprint → primary fingerprint. */
 export type IssueMergeMap = Record<string, string>;
 
-/** How many issues can be folded into one. */
+/**
+ * How many issues can be folded into one. The database function that writes a
+ * merge (`merge_quality_issue`) is handed this and refuses to go past it.
+ */
 export const MAX_MERGED_PER_ISSUE = 25;
 /** How many merges are read. Far more than a practice will make. */
 export const MAX_ISSUE_MERGES = 500;
@@ -47,24 +50,6 @@ export function aliasesOf(merges: IssueMergeMap, primary: string): string[] {
 /** The issue a fingerprint is shown under: its primary, or itself. */
 export function primaryOf(merges: IssueMergeMap, fingerprint: string): string {
   return merges[fingerprint] ?? fingerprint;
-}
-
-export type IssueMergePlan =
-  { ok: true; primary: string; aliases: string[] } | { ok: false; reason: 'same' | 'full' };
-
-/**
- * What merging `from` into `into` writes. Pointers never chain: merging into
- * an issue that is itself merged goes to that issue's primary, and anything
- * already merged into `from` moves with it.
- */
-export function planIssueMerge(merges: IssueMergeMap, from: string, into: string): IssueMergePlan {
-  const primary = primaryOf(merges, into);
-  if (primary === from || primaryOf(merges, from) === primary) return { ok: false, reason: 'same' };
-  const aliases = [from, ...aliasesOf(merges, from)];
-  if (aliasesOf(merges, primary).length + aliases.length > MAX_MERGED_PER_ISSUE) {
-    return { ok: false, reason: 'full' };
-  }
-  return { ok: true, primary, aliases };
 }
 
 function earliest(left: string, right: string): string {
