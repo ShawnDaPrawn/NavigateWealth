@@ -21,6 +21,8 @@ Then, for the work in front of you:
 | ------------------------------------------------------ | ------------------------------------------- |
 | Write or restructure code                              | `docs/GUIDELINES.md`                        |
 | Build or change an admin screen                        | `docs/GUIDELINES.md` §8, above all §8.5–8.6 |
+| Build or change a client portal screen                 | `docs/GUIDELINES.md` §8.7–8.8               |
+| Touch `android/`, `ios/` or `capacitor.config.ts`      | `docs/architecture/mobile-app.md`           |
 | Add a table, a migration or a stored key               | `docs/GUIDELINES.md` §21                    |
 | Touch consent, disclosures, legal or marketing wording | `docs/GUIDELINES.md` §23                    |
 | Change what an AI model or an outside agent can reach  | `docs/GUIDELINES.md` §24                    |

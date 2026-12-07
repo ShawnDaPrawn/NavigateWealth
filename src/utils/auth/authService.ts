@@ -8,6 +8,7 @@ import { AUTH_ERRORS, AUTH_ROUTES } from './constants';
 import { projectId, publicAnonKey } from '../supabase/info';
 import { validateSignupData, logLogout, logPasswordChange } from './securityService';
 import { logger } from '../logger';
+import { linkOrigin } from '../platform/nativeApp';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379`;
 
@@ -441,7 +442,7 @@ export async function isEmailVerified(): Promise<boolean> {
  */
 export async function sendPasswordResetEmail(email: string): Promise<void> {
   try {
-    const redirectTo = `${window.location.origin}/reset-password`;
+    const redirectTo = `${linkOrigin()}/reset-password`;
 
     logger.info('Requesting password reset', { email, redirectTo });
 
@@ -486,7 +487,7 @@ export async function resendVerificationEmail(email: string): Promise<void> {
       type: 'signup',
       email: email,
       options: {
-        emailRedirectTo: window.location.origin + AUTH_ROUTES.AUTH_CALLBACK,
+        emailRedirectTo: linkOrigin() + AUTH_ROUTES.AUTH_CALLBACK,
       },
     });
 

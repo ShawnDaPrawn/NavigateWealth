@@ -14,7 +14,14 @@
  * just a browser embedded in another app. A client tapping a link to the site
  * from one of those apps would otherwise be wrongly flipped into the PWA login.
  * So we explicitly treat in-app browsers as regular browsers (the website).
+ *
+ * The store app (the Capacitor shell, see utils/platform/nativeApp.ts) is the
+ * installed app too, and is asked about first. It has to be: on Android the
+ * shell is itself a WebView, so its user agent carries the same `; wv)` marker
+ * that identifies someone else's in-app browser.
  */
+
+import { isNativeApp } from '../platform/nativeApp';
 
 type NavigatorWithStandalone = Navigator & { standalone?: boolean };
 
@@ -30,16 +37,22 @@ const IN_APP_BROWSER_UA =
  */
 export function isInAppBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;
+  // Our own shell is the app, not a browser embedded in another app.
+  if (isNativeApp()) return false;
   return IN_APP_BROWSER_UA.test(navigator.userAgent || '');
 }
 
 /**
- * True only when running as the genuinely installed PWA, launched in standalone
- * display mode. Returns false for normal browser tabs AND for in-app browsers /
- * WebViews that merely report `display-mode: standalone`.
+ * True only when running as the genuinely installed app: the PWA launched in
+ * standalone display mode, or the store app. Returns false for normal browser
+ * tabs AND for in-app browsers / WebViews that merely report
+ * `display-mode: standalone`.
  */
 export function isStandaloneDisplay(): boolean {
   if (typeof window === 'undefined') return false;
+
+  // The store app is portal-only in exactly the way the installed PWA is.
+  if (isNativeApp()) return true;
 
   // iOS home-screen web apps expose this and in-app browsers do not, so it is a
   // trustworthy positive signal on its own.

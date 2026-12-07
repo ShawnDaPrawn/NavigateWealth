@@ -1,0 +1,144 @@
+# Builds the store app (the Capacitor shell) for Android and iOS.
+#
+# WHY THIS EXISTS
+# ---------------
+# Nobody working on this repository is guaranteed to have Android Studio or a
+# Mac. Without this workflow the only proof that `android/` and `ios/` still
+# build is somebody opening them, and a change that breaks one would sit
+# unnoticed until the week the app is due in the stores. Here both are built
+# from a clean checkout on GitHub's machines, which is also where a release
+# build will be made.
+#
+# WHAT IT PRODUCES
+# ----------------
+# - Android: a debug APK, kept as the `navigate-wealth-android-debug` artifact
+#   on the run. It installs on any Android phone that allows sideloading, and
+#   it talks to the production API like the website does.
+# - iOS: a build for the simulator, to prove the project compiles. Nothing is
+#   kept: an iPhone only runs a build signed with the practice's Apple
+#   Developer account, and that account does not exist yet
+#   (docs/architecture/mobile-app.md, "What is not done").
+#
+# IT IS NOT A REQUIRED CHECK, ON PURPOSE
+# --------------------------------------
+# `main` requires `quality-check` and `e2e-smoke`. This workflow only reports.
+# The website must never be unable to ship because Apple changed Xcode. It
+# runs when the native projects, the shell's config or the dependencies change,
+# and on demand (Actions tab, "Run workflow").
+name: Mobile Build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/mobile-build.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/mobile-build.yml'
+
+concurrency:
+  group: mobile-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: mobile-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Setup Java
+        # Capacitor 8's Android library compiles at Java 21.
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        env:
+          # Same reason as quality-check.yml: the articles endpoint refuses CI
+          # runner addresses, and this build only has to produce `dist`.
+          SEO_REQUIRE_ARTICLES: 'false'
+        run: npm run build
+
+      - name: Copy the web app into the Android project
+        run: npx cap sync android
+
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: navigate-wealth-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: mobile-ios
+    # Capacitor 8 needs Xcode 26, which is the default on this image.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        env:
+          SEO_REQUIRE_ARTICLES: 'false'
+          # This runner has 7 GB of memory, so Node caps its heap near 2 GB,
+          # and the Vite build needs more: without this it dies with "heap out
+          # of memory" after transforming the modules. The Linux runners have
+          # 16 GB and a 4 GB cap already, which is why the Android job and
+          # quality-check.yml need no setting.
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run build
+
+      - name: Copy the web app into the iOS project
+        run: npx cap sync ios
+
+      - name: Build for the simulator
+        # Unsigned, and for the simulator only. See the header.
+        run: |
+          xcodebuild -version
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

@@ -779,6 +779,45 @@ remains for the external path, in order:
 
 ---
 
+## 9b. The store app — Android and iOS (feature track)
+
+The Capacitor shell is in place: both native projects, the brand icon and
+splash, the detection the web app needs, and a workflow that builds both. How
+it works and what a WebView does differently is in
+[`architecture/mobile-app.md`](architecture/mobile-app.md). The rules for
+screens are Guidelines §8.7 and §8.8. Nothing below blocks the website.
+
+In order:
+
+1. **Accounts — operator, and the slow part.** Enrol the practice in the Apple
+   Developer Program and Google Play Console as an organisation; both verify
+   the company and can take weeks. Create the Firebase project and register
+   the Android and iOS apps under `co.navigatewealth.app`. Confirm that app ID
+   first: it cannot change after the first store submission.
+2. **Run it on phones.** Install the debug APK from the `Mobile Build`
+   workflow on an Android phone. Build to an iPhone from a Mac once the Apple
+   account exists. Check sign-in, the splash and the safe areas, and fix what
+   the first real run shows. Nothing here has been seen on a device.
+3. **Shared helpers for downloads, new tabs and sharing**, then move the
+   portal's document flows onto them. Add a ratchet so inline `window.open`
+   cannot grow.
+4. **Notifications.** A `device_tokens` table and per-user preferences
+   (§21), one server function every "tell the client" path calls, and Firebase
+   Cloud Messaging through `@capacitor-firebase/messaging`, which returns one
+   Firebase token on both platforms. Needs item 1, and an Apple push key
+   uploaded to Firebase. Message text stays generic (§23.4).
+5. **Biometric unlock and deep links.** Face ID or fingerprint to reopen a
+   kept session. Universal links and app links so reset-password and
+   verify-email open in the app.
+6. **The client portal itself, built to §8.7.** The app is for clients first
+   and is only as good as these screens.
+7. **Release.** Signing keys held as repository secrets, a release workflow,
+   the store listings, and the privacy answers both stores require. Decide
+   there whether analytics runs in the app.
+8. **Capacitor 9**, when `.nvmrc` moves to Node 24.
+
+---
+
 ## 10. Suggested sequencing
 
 Dependency-ordered, not calendar-ordered; each cell is a stream of small PRs
