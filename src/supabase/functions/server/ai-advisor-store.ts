@@ -2,31 +2,21 @@
  * The advisor's session store: KV rows in, normalized sessions and messages
  * out, plus the legacy-history migration.
  *
- * Split out of `ai-advisor.ts` (1,443 lines). The logger keeps the channel
- * name `ai-advisor`, so the split renames nothing in the logs.
+ * Split out of `ai-advisor.ts` (1,443 lines).
  */
-import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
 import {
   type AdvisorMessageArtifact,
   type AdvisorSessionSummary,
   type AdvisorStoredMessage,
-  type KvRow,
   LEGACY_CHAT_PREFIX,
   SESSION_MESSAGE_PREFIX,
   SESSION_META_KEY,
   SESSION_META_PREFIX,
-  getSupabase,
 } from './ai-advisor-shared.ts';
-
-const log = createModuleLogger('ai-advisor');
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function toPrettyJson(value: unknown): string {
-  return JSON.stringify(value ?? null, null, 2);
 }
 
 export function getClientName(profile: unknown): string {
@@ -57,82 +47,6 @@ export function getClientName(profile: unknown): string {
     .trim();
 
   return fullName || 'the client';
-}
-
-export function extractTimestamp(value: unknown): number {
-  if (!isRecord(value)) return 0;
-
-  const candidate = [
-    value.updatedAt,
-    value.updated_at,
-    value.createdAt,
-    value.created_at,
-    value.timestamp,
-    value.uploadDate,
-    value.uploadedAt,
-    value.uploaded_at,
-    value.sentAt,
-    value.sent_at,
-    value.date,
-  ].find((field) => typeof field === 'string' && field.trim());
-
-  if (typeof candidate !== 'string') return 0;
-
-  const parsed = new Date(candidate).getTime();
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-export function uniqueItems(items: unknown[]): unknown[] {
-  const seen = new Set<string>();
-
-  return items.filter((item, _index) => {
-    const key: string = isRecord(item)
-      ? (() => {
-          const explicitKey = [
-            item.id,
-            item.messageId,
-            item.documentId,
-            item.policyNumber,
-            item.filePath,
-            item.url,
-          ].find((value) => typeof value === 'string' && value.trim());
-          return typeof explicitKey === 'string' && explicitKey.trim()
-            ? explicitKey
-            : JSON.stringify(item);
-        })()
-      : JSON.stringify(item);
-
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-export function sortByRecency(items: unknown[]): unknown[] {
-  return [...items].sort((a, b) => extractTimestamp(b) - extractTimestamp(a));
-}
-
-export async function safeResolve<T>(
-  label: string,
-  task: () => Promise<T>,
-  fallback: T,
-): Promise<T> {
-  try {
-    return await task();
-  } catch (error) {
-    log.error(`Failed to load ${label} for authenticated Vasco context`, error);
-    return fallback;
-  }
-}
-
-export async function fetchRowsByPrefix(prefix: string): Promise<KvRow[]> {
-  const { data, error } = await getSupabase()
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', `${prefix}%`);
-
-  if (error) throw error;
-  return data || [];
 }
 
 export function toIsoTimestamp(value: unknown, fallback = new Date().toISOString()): string {

@@ -337,9 +337,11 @@ report and "Apply selectors to flow", the run-mode selector, the duplicate
 `/portal-jobs/*` vs `/portal-worker/jobs/*` route pairs, the BrightRock
 branches in `otp.mjs`, the Allan Gray content sniff in `IntegrationsTab.tsx`,
 the Allan Gray name check in `integrations-sync-engine.ts:887`, the inert
-dry-run gate, `policyScheduleToDocumentArtifacts` (imported nowhere), and the
+dry-run gate, and the
 flow keys the worker never reads (`otp.mode`, `search.mode`,
 `resultPolicyNumberSelector`, `clientListSelector`, `needsDiscovery`).
+`policyScheduleToDocumentArtifacts`, which nothing imported, was on this list
+and was removed on 2026-12-07.
 
 ---
 

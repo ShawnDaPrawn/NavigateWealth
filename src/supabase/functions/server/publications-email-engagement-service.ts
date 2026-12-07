@@ -1,8 +1,5 @@
 import * as kv from './kv_store.tsx';
-import { createModuleLogger } from './stderr-logger.ts';
 import { SITE_ORIGIN_APEX } from '../../../utils/siteOrigin.ts';
-
-const log = createModuleLogger('publications-email-engagement');
 
 const ARTICLE_EMAIL_TRACKING_PREFIX = 'article_email_tracking:';
 const ARTICLE_EMAIL_TOKEN_PREFIX = 'article_email_token:';
@@ -507,15 +504,6 @@ export async function listArticleEmailTrackingRecords(
   });
 }
 
-export async function listAllArticleEmailTrackingRecords(): Promise<ArticleEmailTrackingRecord[]> {
-  const records = await listTrackingRecordsByPrefix(ARTICLE_EMAIL_TRACKING_PREFIX);
-  return records.sort((a, b) => {
-    const aTime = new Date(a.sentAt || a.createdAt).getTime();
-    const bTime = new Date(b.sentAt || b.createdAt).getTime();
-    return bTime - aTime;
-  });
-}
-
 /**
  * Discover article IDs that have tracking rows by scanning KV keys only (no
  * value payloads). Used for engagement summaries so we do not load every
@@ -624,11 +612,4 @@ export function summarizeArticleEmailEngagement(
     latestOpenedAt: latestDate(records.map((record) => record.lastOpenedAt || record.openedAt)),
     latestReadAt: latestDate(records.map((record) => record.lastReadAt || record.readAt)),
   };
-}
-
-export async function logArticleEmailEngagementError(
-  message: string,
-  error: unknown,
-): Promise<void> {
-  log.error(message, error);
 }

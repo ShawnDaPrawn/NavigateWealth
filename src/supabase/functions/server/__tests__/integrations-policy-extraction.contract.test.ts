@@ -171,7 +171,6 @@ vi.mock('../policy-extraction-service.ts', () => ({
   })),
   saveProviderTerminology: vi.fn(async () => {}),
   getAllProviderTerminologies: vi.fn(async () => ({})),
-  generateExtractionDiff: vi.fn(),
   buildHistoryEntry: vi.fn(() => ({
     id: 'hist-1',
     extractedAt: '2025-01-01T00:00:00.000Z',
