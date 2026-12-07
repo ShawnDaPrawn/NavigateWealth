@@ -194,6 +194,17 @@ export function bodyLimitMiddleware(): (
   };
 }
 
+/** The signed-in user a request was made as, when its route authenticated one. */
+function signedInUserId(c: Context): string | undefined {
+  try {
+    const user = (c as unknown as { get(key: string): unknown }).get('user') as
+      { id?: unknown } | undefined;
+    return typeof user?.id === 'string' ? user.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Record every 5xx this function answers with.
  * ==============================================
@@ -245,6 +256,8 @@ export async function observeServerErrorResponse(
       method: c.req.method,
       statusCode: response.status,
       requestId: requestContext.requestId,
+      // Who hit it, when the route was an authenticated one. An id, never an email.
+      userId: signedInUserId(c),
     });
   } catch (err: unknown) {
     console.error(

@@ -25,6 +25,7 @@ import { APIError, api } from '../../../../../utils/api';
 import { advisorKeys } from '../../../../../utils/queryKeys';
 import { PERSONNEL_ROLES } from '../constants';
 import type { Client } from '../types';
+import { isStaffVascoRefusal } from './staffVascoRefusal';
 
 interface AskVascoPortalTabProps {
   selectedClient: Client;
@@ -257,7 +258,9 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   // The server refuses to open Ask Vasco for staff accounts (403). Skip the
-  // request for them and explain instead of raising a reported error.
+  // request for them and explain instead of raising a reported error. The
+  // client list row does not always carry the role, so a refusal that comes
+  // back anyway is read the same way (`staffRefusal`, below).
   const isStaffAccount =
     !!selectedClient.profile?.role &&
     (PERSONNEL_ROLES as readonly string[]).includes(selectedClient.profile.role);
@@ -501,10 +504,20 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
     </Alert>
   ) : null;
 
-  const loadError = sessionsQuery.error || sessionDetailQuery.error;
+  const staffRefusal =
+    isStaffAccount ||
+    isStaffVascoRefusal(sessionsQuery.error) ||
+    isStaffVascoRefusal(sessionDetailQuery.error);
+  const loadError = staffRefusal ? null : sessionsQuery.error || sessionDetailQuery.error;
 
   // The chat list itself failed: the shared error state instead of an empty list.
-  if (sessionsQuery.error && !sessionsQuery.isFetching && sessions.length === 0) {
+  // A staff refusal is explained below, not shown as a load failure.
+  if (
+    sessionsQuery.error &&
+    !isStaffVascoRefusal(sessionsQuery.error) &&
+    !sessionsQuery.isFetching &&
+    sessions.length === 0
+  ) {
     return (
       <ErrorState
         title="Couldn't load Ask Vasco chats"
@@ -532,7 +545,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
         </AlertDescription>
       </Alert>
 
-      {isStaffAccount && (
+      {staffRefusal && (
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertDescription className="text-sm">

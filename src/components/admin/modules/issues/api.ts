@@ -15,6 +15,22 @@ import {
   summarizeQualityIssues,
 } from '../../../../shared/quality/qualityIssues';
 import { buildQualityIssueTaskPlan } from '../../../../shared/quality/qualityIssueTasks';
+import { asIssueEventPage, type IssueEventPage } from '../../../../shared/quality/issueEvents';
+import {
+  asIssueEventMatches,
+  type IssueEventSearchResult,
+} from '../../../../shared/quality/issueEventSearch';
+import {
+  asInboundFilters,
+  type InboundFilter,
+  type InboundFilterInput,
+} from '../../../../shared/quality/inboundFilters';
+import {
+  asIssueInsights,
+  asIssueOverview,
+  type IssueInsights,
+  type IssueOverview,
+} from '../../../../shared/quality/issueInsights';
 
 function normalizeSnapshotForClient(snapshot: QualityIssueSnapshot): QualityIssueSnapshot {
   const issues = (snapshot.issues || []).map((issue) => {
@@ -51,6 +67,83 @@ export async function fetchQualityIssuesSnapshot(): Promise<QualityIssueSnapshot
     '/quality-issues',
   );
   return normalizeSnapshotForClient(response.snapshot);
+}
+
+/** Recent activity per issue, keyed by fingerprint. Issues with no recent event are absent. */
+export async function fetchIssueOverview(): Promise<IssueOverview> {
+  const response = await api.get<{ success: boolean; overview: unknown }>(
+    '/quality-issues/overview',
+  );
+  return asIssueOverview(response.overview);
+}
+
+/** Totals, series and breakdowns for one issue. */
+export async function fetchIssueInsights(fingerprint: string): Promise<IssueInsights> {
+  const response = await api.get<{ success: boolean; insights: unknown }>(
+    `/quality-issues/insights?fingerprint=${encodeURIComponent(fingerprint)}`,
+  );
+  return asIssueInsights(response.insights);
+}
+
+/**
+ * The issues with an event that contains every word of `query`, keyed by
+ * fingerprint, and whether more matched than could be named. Sent in the
+ * body: a search can be a user id or a request id, and neither belongs in an
+ * address.
+ */
+export async function searchIssueEvents(query: string): Promise<IssueEventSearchResult> {
+  const response = await api.post<{ success: boolean; matches: unknown; truncated?: unknown }>(
+    '/quality-issues/events/search',
+    { query },
+  );
+  return {
+    matches: asIssueEventMatches(response.matches),
+    truncated: response.truncated === true,
+  };
+}
+
+/** One page of an issue's events, newest first. `before` reads the next, older page. */
+export async function fetchIssueEvents(
+  fingerprint: string,
+  before?: string,
+): Promise<IssueEventPage> {
+  const cursor = before ? `&before=${encodeURIComponent(before)}` : '';
+  const response = await api.get<unknown>(
+    `/quality-issues/events?fingerprint=${encodeURIComponent(fingerprint)}${cursor}`,
+  );
+  return asIssueEventPage(response);
+}
+
+/** The rules that drop matching browser reports before they are stored. */
+export async function fetchInboundFilters(): Promise<InboundFilter[]> {
+  const response = await api.get<{ success: boolean; filters: unknown }>('/quality-issues/filters');
+  return asInboundFilters(response.filters);
+}
+
+export async function createInboundFilter(input: InboundFilterInput): Promise<void> {
+  await api.post('/quality-issues/filters', input);
+}
+
+export async function deleteInboundFilter(id: string): Promise<void> {
+  await api.delete(`/quality-issues/filters/${encodeURIComponent(id)}`);
+}
+
+/**
+ * Merge one issue into another (the same fault, filed twice). Answers with
+ * the issue the two are now shown under, which is `into` unless that one was
+ * itself merged.
+ */
+export async function mergeQualityIssue(from: string, into: string): Promise<string> {
+  const response = await api.post<{ success: boolean; primary?: unknown }>(
+    '/quality-issues/merges',
+    { from, into },
+  );
+  return typeof response.primary === 'string' && response.primary ? response.primary : into;
+}
+
+/** Undo a merge: the issue stands as itself again. */
+export async function unmergeQualityIssue(fingerprint: string): Promise<void> {
+  await api.post('/quality-issues/merges/remove', { fingerprint });
 }
 
 export async function updateQualityIssueWorkflow(

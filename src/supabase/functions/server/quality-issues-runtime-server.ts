@@ -31,25 +31,33 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import {
   createQualityIssueFingerprint,
   inferQualityIssueCategory,
   inferQualityIssuePriority,
   type QualityIssue,
 } from '../../../shared/quality/qualityIssues.ts';
+import { RUNTIME_SERVER_KEY_PREFIX, mergeLegacyIssueList } from './quality-issues-normalize.ts';
+import { recordQualityIssueEvent } from './quality-issue-events.ts';
 import {
   cleanErrorMessage,
   describeRuntimeIssue,
   normalizeMessageForGrouping,
 } from '../../../shared/quality/issueLabels.ts';
 
+/** The shared array these issues used to live in. Still read; no longer written. */
 export const RUNTIME_SERVER_ISSUES_KEY = 'quality_issues:runtime_server';
+/** One row per fingerprint, so two 500s at once cannot overwrite each other's issue. */
+const serverIssuesRepo = createKvRepository<QualityIssue>(RUNTIME_SERVER_KEY_PREFIX);
 const MAX_RUNTIME_SERVER_ISSUES = 100;
 const MAX_MESSAGE_LENGTH = 5000;
 const MAX_STACK_LENGTH = 3000;
 const MAX_BODY_CHARS = 4000;
 
 export interface RuntimeServerIssueInput {
+  /** The signed-in user the request was made as, when there was one. */
+  userId?: string;
   /** The thrown exception, when the 500 came from the shared error handler. */
   error?: Error | null;
   /**
@@ -109,27 +117,35 @@ export function messageFromResponseBody(body: string | undefined): string | unde
 /** Read the persisted server-runtime issues (used by the dashboard snapshot). */
 export async function getRuntimeServerIssues(): Promise<QualityIssue[]> {
   try {
-    const issues = (await kv.get(RUNTIME_SERVER_ISSUES_KEY)) as QualityIssue[] | null;
-    return Array.isArray(issues) ? issues : [];
+    return mergeLegacyIssueList(
+      await serverIssuesRepo.listAll('quality dashboard snapshot'),
+      await getLegacyServerIssues(),
+    ).sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
   } catch {
     return [];
   }
 }
 
+async function getLegacyServerIssues(): Promise<QualityIssue[]> {
+  const issues = (await kv.get(RUNTIME_SERVER_ISSUES_KEY)) as QualityIssue[] | null;
+  return Array.isArray(issues) ? issues : [];
+}
+
 /**
- * Serialises this isolate's writes to the single issues row.
+ * Serialises this isolate's writes.
  *
- * SECURITY-AUDIT A17: `recordRuntimeServerIssue` is a read-modify-write over one
- * KV row, and `kv.set` is a bare upsert — no compare-and-set, no row lock. Two
- * concurrent 500s therefore read the same snapshot and the second write loses
- * the first's occurrence increment, under-reporting during exactly the incident
+ * SECURITY-AUDIT A17: recording an issue is a read-modify-write, and `kv.set`
+ * is a bare upsert with no compare-and-set. While every issue shared one row,
+ * two concurrent 500s read the same snapshot and the second write discarded
+ * the first's issue or its count, under-reporting during exactly the incident
  * the dashboard exists to surface.
  *
- * Chaining every write in this isolate behind the previous one removes the
- * same-isolate half of that for free. It does NOT make the write atomic across
- * isolates — that needs per-fingerprint keys or a Postgres upsert, which is a
- * data-layer change and stays on the roadmap. Ground truth is not at stake
- * either way: the full error, name and stack reach stderr before this runs.
+ * Each issue now has its own row, so two different failures can no longer
+ * overwrite each other, in this isolate or across isolates. What is left is
+ * two occurrences of the SAME failure in different isolates losing one
+ * increment of that row's counter. The chain below removes the same-isolate
+ * half of that, and the counter is no longer the record: every occurrence is
+ * also a row in `quality_issue_events`, written with a plain insert.
  */
 let writeChain: Promise<void> = Promise.resolve();
 
@@ -237,11 +253,13 @@ async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
 
     const id = buildIssueId(fingerprint);
 
-    const currentIssues = (await kv.get(RUNTIME_SERVER_ISSUES_KEY)) as QualityIssue[] | null;
-    const issues = Array.isArray(currentIssues) ? currentIssues : [];
-    const existingIndex = issues.findIndex(
-      (issue) => issue.fingerprint === fingerprint || issue.id === id,
-    );
+    const stored = (await serverIssuesRepo.get(fingerprint)) ?? undefined;
+    // No row yet: carry over the count from the shared array, if it has one.
+    const existing =
+      stored ??
+      (await getLegacyServerIssues()).find(
+        (issue) => issue.fingerprint === fingerprint || issue.id === id,
+      );
 
     const nextIssue: QualityIssue = {
       id,
@@ -260,24 +278,42 @@ async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
       details: details.slice(0, MAX_MESSAGE_LENGTH),
       filePath,
       ruleId,
-      firstSeenAt: existingIndex >= 0 ? issues[existingIndex].firstSeenAt : now,
+      firstSeenAt: existing?.firstSeenAt ?? now,
       lastSeenAt: now,
-      occurrences: existingIndex >= 0 ? issues[existingIndex].occurrences + 1 : 1,
+      occurrences: (existing?.occurrences ?? 0) + 1,
     };
 
-    const nextIssues =
-      existingIndex >= 0
-        ? issues.map((issue, index) => (index === existingIndex ? nextIssue : issue))
-        : [nextIssue, ...issues];
+    await serverIssuesRepo.put(fingerprint, nextIssue);
+    if (!stored) await trimServerIssues();
 
-    const trimmedIssues = nextIssues
-      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
-      .slice(0, MAX_RUNTIME_SERVER_ISSUES);
-
-    await kv.set(RUNTIME_SERVER_ISSUES_KEY, trimmedIssues);
+    await recordQualityIssueEvent({
+      fingerprint,
+      source: 'runtime-server',
+      kind,
+      errorName,
+      message: nextIssue.message,
+      stack: truncate(error?.stack, MAX_STACK_LENGTH),
+      area: labels.area,
+      route: labels.route,
+      method,
+      path,
+      statusCode,
+      userId: input.userId,
+      requestIds: requestId ? [requestId] : undefined,
+    });
   } catch {
     // Monitoring must never create a second failure inside the error handler.
   }
+}
+
+/** Only a new row can take the store over its cap; keep the most recently seen. */
+async function trimServerIssues(): Promise<void> {
+  const rows = (await serverIssuesRepo.listAll('trim server issues to cap')).filter(Boolean);
+  if (rows.length <= MAX_RUNTIME_SERVER_ISSUES) return;
+  const dropped = rows
+    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
+    .slice(MAX_RUNTIME_SERVER_ISSUES);
+  await serverIssuesRepo.removeMany(dropped.map((issue) => issue.fingerprint));
 }
 
 /**

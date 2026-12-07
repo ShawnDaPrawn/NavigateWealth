@@ -1,6 +1,7 @@
 /**
  * The issue list: one row per issue with what it is, how urgent, where it
- * stands, who owns it and when it last happened. Clicking anywhere on a row
+ * stands, who owns it, how often it has happened lately and when it last
+ * happened. Clicking anywhere on a row
  * opens it; the title is the keyboard-reachable control for the same thing.
  */
 import { ListChecks } from 'lucide-react';
@@ -21,8 +22,14 @@ import {
   pluralize,
   sourceLabels,
 } from '../issuePresentation';
+import type {
+  IssueOverview,
+  IssueOverviewEntry,
+} from '../../../../../shared/quality/issueInsights';
+import type { IssueEventMatches } from '../../../../../shared/quality/issueEventSearch';
 import type { QualityIssue } from '../types';
 import { IssueSignalBadges, PriorityBadge, WorkflowBadge } from './IssueBadges';
+import { IssueSparkline } from './IssueSparkline';
 
 function describeIssueContext(issue: QualityIssue, area?: string) {
   const parts = [sourceLabels[issue.source]];
@@ -37,7 +44,18 @@ function describeIssueContext(issue: QualityIssue, area?: string) {
   return parts;
 }
 
-function IssueRow({ issue, onSelect }: { issue: QualityIssue; onSelect: () => void }) {
+function IssueRow({
+  issue,
+  activity,
+  matchingEvents,
+  onSelect,
+}: {
+  issue: QualityIssue;
+  activity?: IssueOverviewEntry;
+  /** How many of its events the search found. Absent when none, or no search. */
+  matchingEvents?: number;
+  onSelect: () => void;
+}) {
   const labels = describeStoredIssue(issue);
   const summary = labels.summary || labels.text;
 
@@ -63,12 +81,30 @@ function IssueRow({ issue, onSelect }: { issue: QualityIssue; onSelect: () => vo
         <p className="mt-1 text-xs wrap-anywhere text-gray-500">
           {describeIssueContext(issue, labels.area).join(' · ')}
         </p>
+        {activity?.culprit ? (
+          <p className="mt-1 text-xs wrap-anywhere text-gray-500">
+            <code>{activity.culprit}</code>
+          </p>
+        ) : null}
+        {issue.mergedIssues?.length ? (
+          <p className="mt-1 text-xs text-gray-500">
+            Includes {pluralize(issue.mergedIssues.length, 'merged issue')}
+          </p>
+        ) : null}
+        {matchingEvents ? (
+          <p className="mt-1 text-xs text-purple-700">
+            {matchingEvents === 1
+              ? '1 event matches your search'
+              : `${matchingEvents.toLocaleString('en-ZA')} events match your search`}
+          </p>
+        ) : null}
         {/* On a phone the other columns are hidden; their essentials sit here. */}
         <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
           <PriorityBadge priority={issue.priority} />
           <WorkflowBadge status={issue.status} />
           <span className="text-xs text-gray-500">
             {issue.ownerName || 'Unassigned'} · {formatRelativeTime(issue.lastSeenAt)}
+            {activity ? ` · ${pluralize(activity.events14d, 'event')} in 14 days` : ''}
           </span>
         </div>
       </TableCell>
@@ -97,6 +133,16 @@ function IssueRow({ issue, onSelect }: { issue: QualityIssue; onSelect: () => vo
           </a>
         ) : null}
       </TableCell>
+      <TableCell className="hidden py-4 lg:table-cell">
+        {activity ? (
+          <div className="flex items-end gap-2">
+            <IssueSparkline daily={activity.daily} events24h={activity.events24h} />
+            <span className="text-xs text-gray-600 tabular-nums">
+              {activity.events14d.toLocaleString('en-ZA')}
+            </span>
+          </div>
+        ) : null}
+      </TableCell>
       <TableCell className="hidden py-4 pr-6 text-right text-gray-600 sm:table-cell">
         <span title={formatDate(issue.lastSeenAt)}>{formatRelativeTime(issue.lastSeenAt)}</span>
       </TableCell>
@@ -106,9 +152,15 @@ function IssueRow({ issue, onSelect }: { issue: QualityIssue; onSelect: () => vo
 
 export function IssueTable({
   issues,
+  overview,
+  eventMatches,
   onSelect,
 }: {
   issues: QualityIssue[];
+  /** Recent events per fingerprint. Absent while loading, or if the count failed. */
+  overview?: IssueOverview;
+  /** What the search found in the events, per fingerprint. Absent with no search. */
+  eventMatches?: IssueEventMatches;
   onSelect: (fingerprint: string) => void;
 }) {
   return (
@@ -119,6 +171,7 @@ export function IssueTable({
           <TableHead className="hidden w-28 text-gray-500 sm:table-cell">Priority</TableHead>
           <TableHead className="hidden w-36 text-gray-500 sm:table-cell">Status</TableHead>
           <TableHead className="hidden w-44 text-gray-500 sm:table-cell">Owner</TableHead>
+          <TableHead className="hidden w-36 text-gray-500 lg:table-cell">Last 14 days</TableHead>
           <TableHead className="hidden w-32 pr-6 text-right text-gray-500 sm:table-cell">
             Last seen
           </TableHead>
@@ -126,7 +179,13 @@ export function IssueTable({
       </TableHeader>
       <TableBody>
         {issues.map((issue) => (
-          <IssueRow key={issue.id} issue={issue} onSelect={() => onSelect(issue.fingerprint)} />
+          <IssueRow
+            key={issue.id}
+            issue={issue}
+            activity={overview?.[issue.fingerprint]}
+            matchingEvents={eventMatches?.[issue.fingerprint]?.events}
+            onSelect={() => onSelect(issue.fingerprint)}
+          />
         ))}
       </TableBody>
     </Table>

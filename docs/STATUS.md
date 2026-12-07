@@ -62,13 +62,21 @@ moves the wrong way. The numbers themselves live in
 [`quality/baselines/`](../quality/baselines/README.md) — read them there, and
 lower them as debt is burned down. Do not restate them here.
 
+**`npm run verify` runs every one of them locally**, in one command, and reads
+each result the way the workflow does: an exit code where CI reads an exit
+code, a count against its baseline where CI reads a count. A test
+(`src/__tests__/verify-gates.test.ts`) fails when the workflow enforces a
+result that `verify` does not cover.
+[`runbooks/shipping.md`](runbooks/shipping.md) has the detail and the traps.
+
 Two constraints on the gates that are easy to trip over:
 
-- **`npm run typecheck:deno` needs network access to `jsr.io`** to resolve
-  `@supabase/supabase-js` types. In restricted sandboxes that block it
-  (`403 host_not_allowed`) the check reports spurious `TS7006` implicit-`any`
-  errors. CI is authoritative for this gate; say so rather than committing
-  unverified Edge Function changes.
+- **`npm run typecheck:deno` needs Deno and network access to `jsr.io`** to
+  resolve `@supabase/supabase-js` types. With both, the local result matches
+  CI: a clean tree read 0 errors in a cloud session on 2026-12-06. Where the
+  network blocks `jsr.io` (`403 host_not_allowed`) the check reports dozens of
+  spurious `TS7006` implicit-`any` errors and, worse, checks query rows as
+  `any`, so that result is not valid. The runbook says what to do then.
 - **`tsconfig.typecheck.json` deliberately excludes the Edge Function source.**
   It runs under Deno with `jsr:`/`npm:` imports and Deno globals, and must be
   checked with `deno check`, not `tsc`.
@@ -87,6 +95,32 @@ stated prerequisite has already caused a production outage once.
 | `middleware.ts`                                | Kept free of imports from the SPA source tree.                                                                                                                                                                                                           | Importing SPA modules breaks the Vercel Edge build.                                                                                                                                                                                                   | Nothing — this is a permanent constraint of the Edge runtime.                                                                                                  |
 
 ## Standing constraints
+
+- **The Edge Function is at its size limit. The next server feature needs the
+  function split first.** A deploy uploads every module the function imports
+  as source. Supabase refuses above 5 MB as it measures it, and the deploy
+  stops earlier, at a guard of 4.25 MB of stripped source
+  (`scripts/build/strip-edge-function.mjs`, which says why the guard cannot
+  be raised again). On 2026-12-07 the payload was 4.246 MB, about 4 KB of
+  room; removing 37 functions and constants that nothing imported took it to
+  4.232 MB, about 18 KB of room. That is enough for a repair, not for a
+  feature. The same measurement now runs in the unit suite
+  (`src/__tests__/edge-function-payload.test.ts`), so a change that goes over
+  fails before it merges instead of merging and then failing to deploy, which
+  is what #620 did (see `INCIDENTS.md`). Two things keep the payload down and
+  must not be undone: server code imports the firm's half of the client
+  compliance record from `shared/compliance/clientComplianceReview.ts`, not
+  from `clientCompliance.ts`; and nothing under `src/supabase/functions`
+  imports `shared/quality/issueRecommendations.ts`. When that test fails,
+  first look for a shared module the server uses a small part of (it ships
+  whole). The server code nothing imports is gone, apart from a few small
+  helpers left in place in modules that guard something (the to-do attachment
+  types, the password vault, the public-URL check, the application
+  transitions).
+  What is left that production never runs is called by tests only, for
+  example `resolveRecipients` in `communication-business-logic.ts` (about
+  9 KB): taking it out means taking its tests out too. Past that the answer
+  is the split in `ROADMAP.md` (Stage E), not the guard.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,
@@ -567,14 +601,23 @@ but cannot complete them.
 | Social automation — cron jobs           | Open until `supabase/cron/social-automation-jobs.sql` is run after the `/social-assets` Edge Function deploys, and query C shows both paths answering 200.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `runbooks/social-automation.md`                                    |
 | Social automation — X channel in Buffer | Open until the X account is connected in Buffer (third channel slot). The scheduling routine skips X until then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `runbooks/social-automation.md`                                    |
 | Social automation — Routines            | Open until the two weekly Routines (Sat 04:00 UTC generate, Sun 14:00 UTC schedule; connectors Buffer + Supabase) exist on the Claude and/or ChatGPT side. The playbooks they read are seeded by the migration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `runbooks/social-automation.md`                                    |
-| Newsletter intake — Routine             | Live from 2026-11-28. A Claude routine, "The Wealth Compass — monthly newsletter", runs on the 27th of each month at 07:41 SAST with the `newsletter-monthly-generate` skill. It researches the month, writes the issue into the newsletter template, renders it and submits it on the HTTPS path (`npm run newsletter:submit`, token from Vault `navigatewealth_newsletter_intake_token`). The result is a draft awaiting admin approval. It steers by the KV row `editorial_brief:newsletter` and stops if the month already has an issue. The September to November 2026 issues came from an earlier routine, which the owner is switching off. Admins can still upload a PDF by hand.                                                                                                                                                                                                                                                     | `runbooks/newsletter-intake.md`                                    |
 | Password Manager — AI bridge            | Rebuilt 2026-11-24 as a sidebar module (Practice → Password Manager) around services, logins and plain-English skills, exposed to outside agents (Claude, ChatGPT) over MCP at `/mcp/password-vault`. Navigate Wealth is a built-in service whose logins carry the platform map. Open until the owner adds the Navigate Wealth platform account agents sign in with, writes the first skills and connects the first agent. Super admins open it without two-factor; the code step in `vault-unlock.ts` is dormant. The broker-operations backend (`broker-ops-*.ts`) no longer has a screen and holds no data: remove it or give it one.                                                                                                                                                                                                                                                                                                      | `runbooks/password-manager.md`                                     |
-| Newsletter website archive              | Live. Published newsletters appear at Resources → Newsletters and at `/resources/newsletter/<slug>`. The public bucket `make-91ed8379-newsletters-public` is created lazily on the first publish — no operator step. Two public read routes were added, so `quality/baselines/route-auth-baseline` rose 129 → 131.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `runbooks/newsletter-intake.md`                                    |
-| Agent updates — profile totals          | Live and verified (2026-10-01). Migrations `client_totals_refresh` (`20261001105937`) and `client_totals_refresh_claims` (`20261001122441`) applied; the worker deployed with #399. Owner decision: an external agent's update applies automatically and the client's profile follows. A write straight into the database (the update bot, through the connector) marks the client's totals stale and a worker recalculates them within seconds, one client at a time under a claim, storing them only while the policies it totalled are unchanged. A failure is recorded and retried after a back-off, never reported done. The one-off recalculation of all 4 clients with policies ran at 13:18 UTC, right after the deploy, with no failures; AGRA678002's profile now reads 569,366.18, matching the policy. If a client stays stale or shows a `last_error`, start with the runbook.                                                   | `runbooks/client-totals-refresh.md`                                |
 | Policy document intake — agents         | Live (2026-10-01). Migration `policy_document_intake` was run by the owner in the SQL editor, because the connector's approval prompt for SQL containing DELETE kept timing out, and recorded as `20261001120000`. That approval was for the install only. An agent that can make an HTTPS request uploads the PDF whole to `POST /policy-document-intake/upload` with its own agent token (a super admin issues one in the Portfolio tab), and it is normally stored in the same request. An agent with only the connector uses `policy_document_intake_submit(…)`, or `put_part` then submit; base64 rarely fits one statement, which is how the update bot was left with three short pieces under `agra678002-statement-2026-10-01`. Those are not a whole file: the worker refuses a PDF with no `%%EOF`, and an upload under that key clears them and submits its own file whole. Open until the first real hand-over reads `processed`. | `runbooks/policy-document-intake.md`                               |
-| Ask Vasco — OpenAI key and model        | Vasco uses the `OPENAI_API_KEY` Edge Function secret. Replacing the key is a dashboard action (Project → Edge Functions → Secrets); nothing in the code names a key. Vasco then picks the newest model that key can serve, shown per place in AI Management › Overview. To hold a place on a cheaper or specific model, set `OPENAI_VASCO_PUBLIC_MODEL`, `OPENAI_VASCO_PORTAL_MODEL` or `OPENAI_VASCO_TEAM_MODEL`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | SubQ — second AI provider               | Built, off by default, and verified live on 2026-12-02 (structured JSON and PDF input both answered by SubQ). SubQ accepts no `temperature` but 1 and counts reasoning against `max_tokens`, so its requests omit the first and add headroom to the second. `callResponses` sends any model id starting `subq-` (e.g. `subq-savant-1.4`) to SubQ's OpenAI-compatible API and falls back to OpenAI on any failure, a missing key included. Two features can opt in, one secret each: the client document summariser (`OPENAI_SUMMARY_MODEL`) and the RoA module conversation (`OPENAI_ROA_MODEL`). Open until the owner saves `SUBQ_API_KEY` as an Edge Function secret and sets one of those to a SubQ id. Clearing it rolls back. Nothing else reaches SubQ: the bare Chat Completions callers have no fallback and must stay on OpenAI.                                                                                                     | `ai-model-config.ts`                                               |
 | Portfolio table — external agent        | Live and deployed. Each outside agent gets its own token: a super admin issues it under Integrations → Portfolio → Endpoint for external agents → Agent tokens, and the agent's name is recorded on every write it makes (a name in the body cannot change it). The original shared Vault token was carried over as the agent `shared` (migration `portfolio_agent_tokens`, applied). Open until the owner issues each bot (Grok/ChatGPT) its own token, sees its first dry run answer 200, and revokes `shared`. Run every bot every few hours, not every few minutes: the known debt below says why.                                                                                                                                                                                                                                                                                                                                        | `runbooks/portfolio-table.md`                                      |
+
+### In place, and changed only by an operator
+
+Nothing here is waiting to be done. These are recorded because an agent cannot
+change them: each lives in a dashboard, a secret or a routine outside the
+repository.
+
+| Item                             | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Detail                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Newsletter intake — Routine      | Live from 2026-11-28. A Claude routine, "The Wealth Compass — monthly newsletter", runs on the 27th of each month at 07:41 SAST with the `newsletter-monthly-generate` skill. It researches the month, writes the issue into the newsletter template, renders it and submits it on the HTTPS path (`npm run newsletter:submit`, token from Vault `navigatewealth_newsletter_intake_token`). The result is a draft awaiting admin approval. It steers by the KV row `editorial_brief:newsletter` and stops if the month already has an issue. The September to November 2026 issues came from an earlier routine, which the owner is switching off. Admins can still upload a PDF by hand.                                                                                                                                                                                                   | `runbooks/newsletter-intake.md`     |
+| Newsletter website archive       | Live. Published newsletters appear at Resources → Newsletters and at `/resources/newsletter/<slug>`. The public bucket `make-91ed8379-newsletters-public` is created lazily on the first publish — no operator step. Two public read routes were added, so `quality/baselines/route-auth-baseline` rose 129 → 131.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `runbooks/newsletter-intake.md`     |
+| Agent updates — profile totals   | Live and verified (2026-10-01). Migrations `client_totals_refresh` (`20261001105937`) and `client_totals_refresh_claims` (`20261001122441`) applied; the worker deployed with #399. Owner decision: an external agent's update applies automatically and the client's profile follows. A write straight into the database (the update bot, through the connector) marks the client's totals stale and a worker recalculates them within seconds, one client at a time under a claim, storing them only while the policies it totalled are unchanged. A failure is recorded and retried after a back-off, never reported done. The one-off recalculation of all 4 clients with policies ran at 13:18 UTC, right after the deploy, with no failures; AGRA678002's profile now reads 569,366.18, matching the policy. If a client stays stale or shows a `last_error`, start with the runbook. | `runbooks/client-totals-refresh.md` |
+| Ask Vasco — OpenAI key and model | Vasco uses the `OPENAI_API_KEY` Edge Function secret. Replacing the key is a dashboard action (Project → Edge Functions → Secrets); nothing in the code names a key. Vasco then picks the newest model that key can serve, shown per place in AI Management › Overview. To hold a place on a cheaper or specific model, set `OPENAI_VASCO_PUBLIC_MODEL`, `OPENAI_VASCO_PORTAL_MODEL` or `OPENAI_VASCO_TEAM_MODEL`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Open security follow-ups
 
@@ -583,18 +626,19 @@ migrations. These follow-ups from the same audit were **not**, and are recorded
 here so the archive banner is not mistaken for an all-clear. Detail and finding
 IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 
-| Finding        | What is still open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| H-5 (rotation) | **Owner action.** When no platform signing certificate is provisioned in the environment, `esign-pdf-protect.ts` falls back to storing the private key and its passphrase in KV — application-readable storage. The code logs a warning when it takes that path. Provision the certificate and rotate the key to close it.                                                                                                                                                                                                                          |
-| H-3 / H-4      | **Closed.** The limiter is atomic (RPC, migration 20260821210412) and fails closed, and OTP brute-force is bounded by `esign-rate-limit.ts`. The remaining half — that the login and password-reset limits sat BESIDE the auth path rather than in it, so a caller could skip them entirely — is closed by `POST /auth/login` and `POST /auth/password-reset`.                                                                                                                                                                                      |
-| H-6 / H-9      | **Closed.** Download, audit, document and certificate reads use `requireOwnedEnvelope` (S6); the attachment LIST (`GET /esign/envelopes/:id/attachments`) was the last one that authenticated and then ignored the answer, and now checks envelope ownership too.                                                                                                                                                                                                                                                                                   |
-| H-11           | **Closed.** Content-type-aware body ceiling in `create-app.ts` (2 MB JSON / 55 MB upload, with a named exception for transcription's base64 audio), enforced ahead of every route.                                                                                                                                                                                                                                                                                                                                                                  |
-| M-7            | XSS sink hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| M-12           | Idempotency body caching                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| —              | `POST /requests/:id/submit` has never existed server-side; the client-facing request completion flow 404s on submit. Needs a product decision, not just a fix.                                                                                                                                                                                                                                                                                                                                                                                      |
-| GHSA-86w9      | **Accepted by the owner, 2026-10-02.** `node-forge` (via `@signpdf/signer-p12`) has a high advisory in RSA signature _verification_, no fixed release; `esign-pdf-protect.ts` only signs, so it is unreachable. `npm-audit-baseline` was 0 → 2; **floor back to 0 on 2026-11-13** now that `node-forge` 1.4.3 is locked and `npm audit` reports no high/critical (#472, #411). Still open: the edge import `esign-pdf-protect.ts` pins `npm:node-forge@1.4.0`; move it to 1.4.3 only with a Deno signing check, since it runs the e-signature path. |
-| GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                          |
-| GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages); back to 0 when a fixed picomatch lands and the lockfile resolves to it.                                                                                                                                                                     |
+| Finding        | What is still open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H-5 (rotation) | **Owner action.** When no platform signing certificate is provisioned in the environment, `esign-pdf-protect.ts` falls back to storing the private key and its passphrase in KV — application-readable storage. The code logs a warning when it takes that path. Provision the certificate and rotate the key to close it.                                                                                                                                                                                                                                                                                                               |
+| H-3 / H-4      | **Closed.** The limiter is atomic (RPC, migration 20260821210412) and fails closed, and OTP brute-force is bounded by `esign-rate-limit.ts`. The remaining half — that the login and password-reset limits sat BESIDE the auth path rather than in it, so a caller could skip them entirely — is closed by `POST /auth/login` and `POST /auth/password-reset`.                                                                                                                                                                                                                                                                           |
+| H-6 / H-9      | **Closed.** Download, audit, document and certificate reads use `requireOwnedEnvelope` (S6); the attachment LIST (`GET /esign/envelopes/:id/attachments`) was the last one that authenticated and then ignored the answer, and now checks envelope ownership too.                                                                                                                                                                                                                                                                                                                                                                        |
+| H-11           | **Closed.** Content-type-aware body ceiling in `create-app.ts` (2 MB JSON / 55 MB upload, with a named exception for transcription's base64 audio), enforced ahead of every route.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| M-7            | XSS sink hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| M-12           | Idempotency body caching                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| —              | `POST /requests/:id/submit` has never existed server-side; the client-facing request completion flow 404s on submit. Needs a product decision, not just a fix.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| GHSA-86w9      | **Accepted by the owner, 2026-10-02.** `node-forge` (via `@signpdf/signer-p12`) has a high advisory in RSA signature _verification_, no fixed release; `esign-pdf-protect.ts` only signs, so it is unreachable. `npm-audit-baseline` was 0 → 2; **floor back to 0 on 2026-11-13** now that `node-forge` 1.4.3 is locked and `npm audit` reports no high/critical (#472, #411). Still open: the edge import `esign-pdf-protect.ts` pins `npm:node-forge@1.4.0`; move it to 1.4.3 only with a Deno signing check, since it runs the e-signature path.                                                                                      |
+| GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                                                                                                               |
+| GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages). **Floor back to 0 on 2026-12-06:** `npm audit` no longer reports it for the locked picomatch 4.0.4, and reports nothing else at any severity once the `glob` override below is in.                                                                                                                                               |
+| GHSA-c6wh      | **Fixed, 2026-12-06.** `glob` <=14.0.5 ignores an absolute `ignore` pattern when the working directory's path contains braces. It reached the tree only through `exceljs` 4.4.0 (its `archiver` and `unzipper` dependencies; `exceljs` has had no release since 2023) and was reported as six moderate findings. The browser loads `exceljs`'s prebuilt bundle and never runs that code; only the unit tests load the Node build. `package.json` `overrides` now pins `glob` to `^14.0.7` for the whole tree, where `exceljs` is its only user. If another package ever needs an older `glob`, scope the override rather than remove it. |
 
 ### Closed by the September 2026 auth review
 
@@ -860,15 +904,26 @@ decision, the decision, the compensating control, and the residual risk. Never
 report one of these as merely "unchecked", and never quietly recategorise it as
 done.
 
-| Item                   | Decision                                 | Compensating control                                                                                                                                                                         | Residual risk                                                                                                                                      |
-| ---------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Staging project        | Not affordable                           | Vercel previews; `quality-check` and `e2e-smoke` both required                                                                                                                               | Migrations reach production with no prior run                                                                                                      |
-| Point-in-Time Recovery | Declined at ~$100/mo for 7-day retention | Supabase daily backup (7-day), plus a weekly off-vendor dump that is restore-verified and a weekly Storage archive, both copied into an Object Lock bucket an account takeover cannot delete | RPO up to 24 hours: a failure at 23:00 can lose that day's work. The compensating controls raise the disaster floor; they do not narrow the window |
+| Item                   | Decision                                 | Compensating control                                                                                                                                                                                                                                                | Residual risk                                                                                                                                      |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staging project        | Not affordable                           | Vercel previews; `quality-check` and `e2e-smoke` both required                                                                                                                                                                                                      | Migrations reach production with no prior run                                                                                                      |
+| Point-in-Time Recovery | Declined at ~$100/mo for 7-day retention | Supabase daily backup (7-day). A weekly off-vendor dump with a restore check, a weekly Storage archive and an Object Lock copy are built but **have never run**: every leg is skipped until its secrets are set (see "Backup secrets and first verified run" above) | RPO up to 24 hours: a failure at 23:00 can lose that day's work. The compensating controls raise the disaster floor; they do not narrow the window |
 
 Everything else is achievable at no additional cost, so anything else still open
 is work not yet done, not budget.
 
 ## Known debt, tracked not blocking
+
+- **The Estate Planning FNA cannot be given an asset's base cost.** Its
+  Estate records step reads the client's Assets & liabilities and policy
+  register (`estate-client-records.ts`). Assets & liabilities holds a value
+  and no base cost, and the wizard has no field for one, so every property,
+  investment and business interest arrives with no gain and adds no CGT on
+  death. The results say so in an advisory note that names the assets
+  (`assetsWithUnknownGain` in `estate-planning-fna/utils.tsx`); the figure
+  itself stays nil. Closing this needs an owner decision on where an adviser
+  captures base cost: on the asset in Assets & liabilities, or as an editable
+  record in the wizard's Step 1.
 
 - **Legal PDFs use the Navigator layout (2026-11-23); the download is still
   an image of each page.** The owner approved a redesign from a mock-up of
@@ -969,19 +1024,200 @@ is work not yet done, not budget.
   history is a separate decision — it means a `git filter-repo` rewrite and a
   one-time re-clone for every collaborator, and it has not been done.
 
-- **Error monitoring is in-house, and still single-row for signed-in
-  reports.** The admin Issues module is the app's "Sentry": the browser
-  reporter (`utils/quality/runtimeIssueReporter.ts`) captures crashes, handled
-  errors (`logger.error` and any `Error` given to `console.error`), gateway 5xx
-  and network failures, with breadcrumbs, and reports signed-out errors through
-  a rate-limited public route; the root observer in `create-app.ts` records
-  every 5xx the function answers with, thrown or hand-built. Labels come from
-  `shared/quality/issueLabels.ts`. Not done: source maps (production stacks are
-  minified, so the area comes from the chunk name and URL, not the source
-  line), and the signed-in and server rows are still one KV array each — a
-  read-modify-write that can drop an increment across isolates (A17). Moving
-  them to per-fingerprint rows, as the public and CSP rows already are, is the
-  next step.
+- **Error monitoring is in-house.** The admin Issues module is the app's
+  "Sentry": the browser reporter (`utils/quality/runtimeIssueReporter.ts`)
+  captures crashes, handled errors (`logger.error` and any `Error` given to
+  `console.error`), gateway 5xx and network failures, with breadcrumbs, and
+  reports signed-out errors through a rate-limited public route; the root
+  observer in `create-app.ts` records every 5xx the function answers with,
+  thrown or hand-built. Labels come from `shared/quality/issueLabels.ts`.
+  Reports that cannot lead to a fix are named in
+  `shared/quality/runtimeNoise.ts` (stale chunks, scripts an in-app browser
+  injects, network failures nobody confirmed) and are refused by the reporter
+  and by both ingest routes. A network failure is filed only when the tab was
+  visible and staying for the whole request and the backend answers a probe;
+  an attempt the API client will retry is never filed. A to-do the Issue
+  Manager makes is open only while an unresolved issue links to it: resolving
+  the issue, or the finding leaving the feed, archives it, and a recurrence
+  reopens the same one (`quality-issues-automation.ts`).
+
+  Since 2026-12-06 (A17 closed):
+  - **One row per issue.** Signed-in reports live under
+    `quality_issues:runtime_client_user:<fingerprint>` and server errors under
+    `quality_issues:runtime_server_issue:<fingerprint>`, as the public and CSP
+    rows already did. The old shared arrays (`quality_issues:runtime_client`,
+    `quality_issues:runtime_server`) are still read, so an issue that has not
+    recurred since the move is not lost, and its count is carried over the
+    first time it does.
+  - **Every occurrence is a row** in `public.quality_issue_events` (migration
+    `20261206120846`): message, stack, release, page, browser family, the
+    signed-in user's id (never an email, never the raw user agent),
+    breadcrumbs and the server request ids involved. Written through
+    `record_quality_issue_event`, which stops at 120 events an hour per issue
+    so a loop cannot fill the table; the issue's own counter keeps counting.
+    A pg_cron job (`quality-issue-events-retention`, 02:17 UTC) deletes events
+    older than 90 days. `quality-issue-events.ts` is the only writer.
+  - **Reports name their release.** The browser sends the commit it was built
+    from (`VITE_NW_BUILD_ID`), and each issue keeps its sightings per release.
+    `quality-issues-releases.ts` keeps a register of releases, each filed
+    at the time its commit was made (the build and the CI feed both read it
+    from git), so releases are ordered as the commits are and a late report
+    from an old build cannot look like the newest. A release enters the
+    register only when a source that can be trusted names it: the CI feed on
+    `main`, or a signed-in report. A signed-out report is counted against the
+    release it names but cannot register one.
+  - **A resolved issue reopens only when the release with the fix, or a later
+    one, hits it.** A tab left open on an older build no longer reopens it. An
+    issue resolved before the register existed, or one with no release on it
+    (server errors, CI findings), keeps the old rule: seen after it was
+    resolved. Resolving through the route stores the release; a resolution
+    written straight to the workflow row is given the newest release
+    registered by then, worked out on read and never written back.
+    `resolvedInNextRelease` on a workflow update holds the issue closed until
+    a release is registered after it.
+  - **Browser and server reports are linked by request id.** The browser
+    keeps the `x-request-id` of each 5xx from the last 30 seconds and sends
+    them with its next report; the server event carries its own id.
+  - **Stacks are readable.** A Vercel build writes a source map beside every
+    chunk (`/assets/<chunk>.js.map`): positions and file names only, no source
+    text, and no pointer from the chunk, so a browser never asks for one. When
+    a report arrives, `quality-issue-sourcemaps.ts` fetches the maps for the
+    chunks in its stack, turns each frame into a source file and line, and
+    stores the frames and the culprit (the top frame in our own code) on the
+    event (migration `20261206180604`). A server stack already names its files and is stored the same way.
+    A report from a build Vercel no longer serves keeps its raw stack.
+  - **Source maps are private, and nothing holds a secret for it.**
+    `middleware.ts` answers 404 for every `.map` on the site unless the request
+    carries a grant, and asks the Edge Function whether the grant is real
+    (`POST /quality-issues/sourcemap-grant/verify`). A grant is an HMAC over
+    one map path and a one-minute expiry, signed with a key derived from the
+    service-role key that never leaves the function. No grant, an unknown
+    grant, a function that is down: all 404. **A `dist/` served by anything
+    other than Vercel has no such gate**, so only a Vercel build writes maps
+    (`VERCEL=1`; `NW_SOURCEMAPS=true` forces them on, `false` off). The server
+    only ever requests `https://<SITE_URL host>/assets/<name>.js.map`, whatever
+    a report's stack says.
+
+  - **The Issues screen shows how often and to whom.** The list has a 14-day
+    bar per issue and the line of code its newest event points at. An issue's
+    page has the totals, a chart of events over 24 hours, 14 days or 90 days,
+    and the events broken down by browser, system, device, release and page.
+    The counting is done in the database (`quality_issue_overview`,
+    `quality_issue_insights`, migration `20261206183626`), read through
+    `quality-issue-insights.ts` and served by `GET /quality-issues/overview`
+    and `/insights` (admins only). Each is a request of its own, so a slow
+    count never holds the list or the issue. Days are days in
+    Africa/Johannesburg, and a count covers the same window as its chart
+    (migration `20261206191102`): "14 days" is today and the 13 before it,
+    "24 hours" this hour and the 23 before it. Only errors caught while the
+    app runs have events; a CI finding shows none of this. Resolving such an
+    issue offers "The fix ships with the next release", which keeps it closed
+    until a newer build is registered.
+  - **An issue's page lists its events.** Each occurrence, newest first and
+    twenty at a time: what it said (the event's own message, with the ids
+    and numbers that grouping takes out of the issue's), when it happened,
+    on which browser, system and device, on which page (or which request and
+    status, for a server error), and in which release. The stack shows our own code first, each line linked to
+    the file on GitHub as it was in that release; library frames and the raw
+    stack are a click away, and the trail of actions before the error and the
+    React component stack show when the report carried them. Read by
+    `listIssueEvents` in `quality-issue-insights.ts` and served by
+    `GET /quality-issues/events` (admins only), paged by a cursor over the
+    event's time and id, so a page never repeats or skips an event while new
+    ones arrive. Under an event, "Same server request" lists the events of
+    other issues that carry one of its request ids (the browser error and the
+    server error behind it, either way round), up to five, each opening its
+    issue. That lookup failing costs the links, never the events.
+  - **An issue can be ignored, with a rule for when it comes back.** Ignored
+    is a fourth status beside open, acknowledged and resolved, with its own
+    view. An ignored issue leaves the unresolved and unassigned views and the
+    sidebar count, has no response target and raises no alert. It comes back
+    as open by itself when it is seen after 7 or 30 days have passed, or once
+    it has happened 10 or 100 more times; "never" keeps it ignored. The rule
+    (`ignoreUntilAt`, `ignoreUntilOccurrences`) is stored on the workflow row
+    and worked out on read, like a resolved issue reopening; nothing is
+    written back. The server accepts a date up to 366 days ahead. Ignoring
+    does not touch a to-do raised from the issue, and its events are still
+    recorded.
+  - **Reports can be filtered out before they are stored.** The Filters page
+    of the Issues screen holds up to 25 rules. A rule is a piece of text and
+    where to look for it: the error message, the page (path and query) or the
+    browser's user-agent, matched anywhere and whatever the case. A browser
+    report that matches one is dropped before it becomes an issue or an
+    event, and the rule counts what it dropped and when it last did. Server
+    errors and CI findings are never filtered. Rules live in
+    `quality_issue_filters` (migration `20261206200112`), read and written by
+    `quality-issue-filters.ts` through `GET`, `POST` and
+    `DELETE /quality-issues/filters` (admins only). The function keeps the
+    rules in memory for a minute, so a new rule takes up to a minute to
+    apply everywhere. If the rules cannot be read, the ones last read stand
+    for another minute, and with none to hand the report is kept: a filter
+    that fails must not lose errors. The cap of 25 is checked before a
+    rule is added, not with it, so two admins adding at once can leave 26;
+    every rule that exists is read, applied and shown, and the cap only
+    decides whether another can be added.
+  - **The list's search reaches the events.** The search box on the Issues
+    list still matches what an issue says about itself, at once and in the
+    browser. Once typing pauses it also asks the server which issues have an
+    event that contains every word: in the message, the line of code, the
+    release, the page, the request (method, path, status), the browser,
+    system and device, a user id, a request id or the stack. The stack is
+    searched both as the runtime printed it and as the page shows it, so a
+    source file, a `file:line` or a function from any readable frame finds
+    the event, not only the first line of our own code. Those issues join
+    the list with "3 events match your search". Words under three characters
+    are left out and five words are used at most. One search names at most
+    200 issues, the ones with the newest matching events; when more match,
+    the list says the search was cut short, and an empty view says an older
+    issue there may still match instead of saying nothing does. The matching
+    is done in the database (`search_quality_issue_events`, migrations
+    `20261206201718` and `20261206230552`) as plain text, so nothing typed
+    is read as a pattern; it reads the whole events table, which the 90-day
+    retention and the hourly cap keep small. Served by
+    `POST /quality-issues/events/search` (admins only); the search travels
+    in the body because it can be a user id. If the search fails the list
+    says so and keeps the issues whose own text matches.
+  - **Two issues that are the same fault can be merged.** An issue is one
+    fingerprint, and a fingerprint is built from the error's wording, so the
+    same fault worded two ways (Chrome and Safari do this) is filed twice.
+    On an issue's page, "Merge into another issue…" folds it into another:
+    the list shows one row with the counts added up, the page shows the
+    events of both, and the issue merged into keeps its own status, owner
+    and notes. The to-do of the issue that was merged is archived. Each
+    merged issue is listed on the page with "Unmerge", which puts it back as
+    it was with everything reported since. Only errors caught while the app
+    runs can be merged; a CI finding is rebuilt on every run. A merge is a
+    pointer in `quality_issue_merges` (migration `20261206204452`) and
+    nothing is rewritten: the list is folded when it is read
+    (`shared/quality/issueMerges.ts`), and the three database functions that
+    count events count a merged issue under the one it was merged into (the
+    search does so from migration `20261206231043`, which joins this with
+    the readable-frame search above). A merged issue is always shown under
+    the fingerprint it was merged into, which is where the database counts
+    its events: if the issue merged into has left the stored list (the
+    stores keep the most recent issues), the group is still one row under
+    that fingerprint, with its status and owner, saying what the most
+    recently seen merged issue says. Pointers never chain, and one issue
+    holds 25 merged issues at most. Both rules are kept by the database
+    function `merge_quality_issue` (migration `20261207004350`), which takes
+    a lock, reads the pointers and writes the merge in one transaction. The
+    Edge Function does not read the table and then write it: two admins
+    merging at the same moment did that from the same stale read and left a
+    pointer to a pointer. If the table cannot be read the list
+    still loads, unmerged. Served by
+    `POST /quality-issues/merges` and `POST /quality-issues/merges/remove`
+    (admins only).
+
+  - **The page suggests what to merge.** Under "Possibly the same fault" an
+    issue's page names up to three other issues whose newest event points at
+    the same file and function of our code (the line number is left out:
+    two browsers can land a line apart in one statement), each with "Merge
+    into this", which still asks before anything is merged. It reads the
+    activity the list already loaded, so an issue with no recent event, or
+    one whose stack could not be made readable, gets no suggestion. Nor is
+    an issue suggested that has no room for this one and what is merged
+    into it: the picker and the suggestions use one rule, the same 25 the
+    database enforces. (`issues/issueMerging.ts`.)
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

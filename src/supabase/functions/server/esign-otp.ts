@@ -194,25 +194,6 @@ export async function clearOTP(signerId: string): Promise<void> {
 }
 
 /**
- * Check if signer requires OTP
- */
-export async function isOTPRequired(signerId: string): Promise<boolean> {
-  try {
-    const signer = await kv.get(`esign:signer:${signerId}`);
-
-    if (!signer) {
-      log.error('Signer not found');
-      return true; // Default to requiring OTP for security
-    }
-
-    return signer.requires_otp || false;
-  } catch (error) {
-    log.error('Check OTP required exception:', error);
-    return true; // Default to requiring OTP for security
-  }
-}
-
-/**
  * Generate and send OTP (returns the OTP for email sending)
  */
 export async function generateAndStoreOTP(
@@ -256,36 +237,5 @@ export async function hasRecentOTP(signerId: string, withinMs: number): Promise<
     return now < expires && now - created < withinMs;
   } catch {
     return false;
-  }
-}
-
-/**
- * Clean up expired OTPs (run periodically)
- * This can be called by a cron job or periodically
- */
-export async function cleanupExpiredOTPs(): Promise<number> {
-  try {
-    // Get all OTP keys
-    const otpKeys = await kv.getByPrefix('esign:otp:');
-    const now = new Date();
-    let cleanedCount = 0;
-
-    for (const otpData of otpKeys) {
-      if (otpData && otpData.expiresAt) {
-        const expiresAt = new Date(otpData.expiresAt);
-        if (now > expiresAt) {
-          // Extract signerId from the key pattern
-          const signerId = otpData.signerId || 'unknown';
-          await kv.del(`esign:otp:${signerId}`);
-          cleanedCount++;
-        }
-      }
-    }
-
-    log.success(`Cleaned up ${cleanedCount} expired OTPs`);
-    return cleanedCount;
-  } catch (error) {
-    log.error('Cleanup expired OTPs exception:', error);
-    return 0;
   }
 }

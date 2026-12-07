@@ -5,24 +5,20 @@
 
 ## How it was verified
 
-Every gate below runs locally. `AGENTS.md` explains why deferring them to CI and
-waiting is not an option here, and documents the two that are easy to misread
-(`typecheck:deno` needs `jsr.io`; a partial `npm test` misses the global ratchets).
+Paste the summary `npm run verify` prints, down to its `RESULT` line. It runs
+every gate CI enforces and reads each one the way CI does;
+`docs/runbooks/shipping.md` explains the gates and their traps.
 
-- [ ] `npm run format:check`
-- [ ] `npm run lint` — 0 errors, and the warning ratchet did not rise
-- [ ] `npm run typecheck`
-- [ ] `npm run typecheck:middleware`
-- [ ] `npm run typecheck:deno` — diff the error set against `origin/main`, do not compare the local total to the baseline
-- [ ] `npm run depcruise`
-- [ ] `npm test -- --coverage` — the whole suite, not only the touched files
-- [ ] `npm run test:coverage:server` — a **separate** gate on a different config (`quality/vitest.config.server.ts`); the line above does not enforce the backend's per-layer floors
-- [ ] `npm run bundle:check` — ratcheted; a dependency pulled into an eagerly-loaded chunk trips it
-- [ ] `npm audit` — no new high or critical advisory above `quality/baselines/npm-audit-baseline`
-- [ ] `npm run build`
+```text
 
-<!-- If a gate genuinely could not run, say which and paste the error. Do not
-     silently drop the line. -->
+```
+
+<!-- If a gate could not run, say which and paste the error. A PARTIAL or
+     INCOMPLETE result is not a pass.
+
+     If a screen, or a flow that crosses the browser and the server, changed:
+     say what you opened and what you saw. If the session could not open it,
+     say so. -->
 
 ## Ratchets
 

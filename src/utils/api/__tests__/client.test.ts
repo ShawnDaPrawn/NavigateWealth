@@ -17,6 +17,7 @@ vi.mock('../../supabase/client', () => ({
 }));
 
 import { APIError, api } from '../client';
+import { isRetriedByCaller } from '../../quality/fetchRetryOwnership';
 
 describe('APIClient retry behavior', () => {
   beforeEach(() => {
@@ -45,6 +46,65 @@ describe('APIClient retry behavior', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty('retryTransientFailures');
+  });
+
+  // The issue reporter's fetch wrapper files a network failure only for an
+  // attempt nobody will retry; see utils/quality/fetchRetryOwnership.ts.
+  it('tells the issue reporter which attempts it will retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const retriedAtCall: boolean[] = [];
+      const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+        retriedAtCall.push(isRetriedByCaller(init));
+        throw new TypeError('Failed to fetch');
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const request = api.get('/tasks/stats').catch((error: unknown) => error);
+      await vi.runAllTimersAsync();
+
+      expect(await request).toMatchObject({ code: 'NETWORK_ERROR' });
+      expect(retriedAtCall).toEqual([true, true, true, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Safari and Firefox word the same failure differently. Retrying only
+  // Chromium's wording left them with one attempt that the reporter had been
+  // told would be retried, so the failure was neither retried nor reported.
+  it.each(['Load failed', 'NetworkError when attempting to fetch resource.'])(
+    'retries a network failure worded "%s" as it does Chromium\'s',
+    async (message) => {
+      vi.useFakeTimers();
+      try {
+        const fetchMock = vi.fn(async () => {
+          throw new TypeError(message);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const request = api.get('/tasks/stats').catch((error: unknown) => error);
+        await vi.runAllTimersAsync();
+
+        expect(await request).toMatchObject({ code: 'NETWORK_ERROR' });
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('marks a request with retries disabled as the only attempt', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(isRetriedByCaller(init)).toBe(false);
+      throw new TypeError('Failed to fetch');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      api.post('/consultation/request', {}, { retryTransientFailures: false }),
+    ).rejects.toBeInstanceOf(APIError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

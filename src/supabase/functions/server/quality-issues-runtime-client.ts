@@ -27,6 +27,7 @@ import {
   createQualityIssueFingerprint,
   inferQualityIssueCategory,
   inferQualityIssuePriority,
+  recordReleaseSighting,
   type QualityIssue,
   type QualityIssueSeverity,
 } from '../../../shared/quality/qualityIssues.ts';
@@ -43,6 +44,8 @@ import {
   asTrimmedString,
   issueId,
 } from './quality-issues-normalize.ts';
+import { normalizeRelease } from './quality-issues-releases.ts';
+import { cleanRequestIds, type QualityIssueEventInput } from './quality-issue-events.ts';
 
 /** Kinds the browser reporter may send. Anything else is filed as window-error. */
 const CLIENT_KINDS = new Set([
@@ -87,6 +90,10 @@ export interface ClientIssueReporter {
 export interface BuiltClientIssue {
   issue: QualityIssue;
   fingerprint: string;
+  /** This one occurrence, for the events table. */
+  event: QualityIssueEventInput;
+  /** The build the report came from, or '' when it named none. */
+  release: string;
 }
 
 /**
@@ -112,7 +119,7 @@ export function buildRuntimeClientIssue(
   const stack = stripUrlsInText(asTrimmedString(body.stack, '', 3000));
   const componentStack = asTrimmedString(body.componentStack, '', 3000);
   const userAgent = asTrimmedString(body.userAgent, '', 500);
-  const release = asTrimmedString(body.release, '', 80);
+  const release = normalizeRelease(body.release);
   const apiMethod = asTrimmedString(body.method, '', 10);
   const apiPath = asTrimmedString(body.path, '', 400);
   const statusCode = asOptionalNumber(body.statusCode);
@@ -208,12 +215,37 @@ export function buildRuntimeClientIssue(
     line,
     column,
     ruleId,
+    // Which builds it has been seen in. A report that names none is from a
+    // bundle older than release tagging, filed under ''.
+    releases: recordReleaseSighting(existing?.releases, release, now),
     firstSeenAt: existing?.firstSeenAt ?? now,
     lastSeenAt: now,
     occurrences: (existing?.occurrences ?? 0) + 1,
   };
 
-  return { issue, fingerprint };
+  const event: QualityIssueEventInput = {
+    fingerprint,
+    source: 'runtime-client',
+    kind,
+    errorName: errorName || undefined,
+    message: issue.message,
+    stack: stack || undefined,
+    componentStack: componentStack || undefined,
+    release: release || undefined,
+    area: labels.area,
+    route: labels.route,
+    url: href || undefined,
+    method: kind === 'api-failure' ? apiMethod || undefined : undefined,
+    path: kind === 'api-failure' && apiPath ? stripSensitiveUrl(apiPath) : undefined,
+    statusCode,
+    userAgent: userAgent || undefined,
+    userId: reporter.userId,
+    anonymous: reporter.anonymous,
+    breadcrumbs,
+    requestIds: cleanRequestIds(body.requestIds),
+  };
+
+  return { issue, fingerprint, event, release };
 }
 
 /**

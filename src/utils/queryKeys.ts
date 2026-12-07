@@ -32,6 +32,17 @@ export const pendingCountsKeys = {
   all: ['pendingCounts'] as const,
 } as const;
 
+/** Issue Manager: what the events table says about each issue. */
+export const qualityIssueKeys = {
+  all: ['quality-issues'] as const,
+  overview: () => [...qualityIssueKeys.all, 'overview'] as const,
+  insights: (fingerprint: string) => [...qualityIssueKeys.all, 'insights', fingerprint] as const,
+  events: (fingerprint: string) => [...qualityIssueKeys.all, 'events', fingerprint] as const,
+  filters: () => [...qualityIssueKeys.all, 'filters'] as const,
+  /** `terms` is the cleaned search (eventSearchTerms, joined), so "Safari " and "safari" share an answer. */
+  eventSearch: (terms: string) => [...qualityIssueKeys.all, 'event-search', terms] as const,
+} as const;
+
 export const dashboardKeys = {
   all: ['dashboard'] as const,
   stats: () => ['dashboard-stats'] as const,

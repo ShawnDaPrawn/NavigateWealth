@@ -303,14 +303,6 @@ export function tableFromBook(book: PortfolioBook): PortfolioTable {
   };
 }
 
-export async function buildPortfolioTable(
-  providerId: string,
-  categoryId: string,
-): Promise<PortfolioTable | null> {
-  const book = await loadPortfolioBook(providerId, categoryId);
-  return book ? tableFromBook(book) : null;
-}
-
 // ---------------------------------------------------------------------------
 // Spreadsheet
 // ---------------------------------------------------------------------------

@@ -1,24 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, RefreshCw, Search, SearchX } from 'lucide-react';
+import { CheckCircle2, Filter, RefreshCw, Search, SearchX } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { cn } from '../../../ui/utils';
 import { useSearchInputAutofillGuard } from '../../../../shared/forms/useSearchInputAutofillGuard';
+import { MAX_EVENT_SEARCH_MATCHES } from '../../../../shared/quality/issueEventSearch';
 import {
   QUALITY_ISSUE_PRIORITIES,
   QUALITY_ISSUE_SOURCES,
 } from '../../../../shared/quality/qualityIssues';
-import { pendingCountsKeys } from '../../../../utils/queryKeys';
+import { pendingCountsKeys, qualityIssueKeys } from '../../../../utils/queryKeys';
 import {
   createQualityIssueRemediationTask,
   fetchQualityIssuesSnapshot,
   runQualityIssueAutomation,
   updateQualityIssueWorkflow,
 } from './api';
+import { useIssueEventSearch, useIssueOverview } from './hooks';
 import {
   issueViewConfig,
   mergeWorkflowIntoSnapshot,
@@ -40,6 +42,7 @@ import {
 } from './issueViews';
 import { AttentionBanner, IssueViewTabs, ReportFreshness } from './components/IssueOverview';
 import { IssueDetailSheet } from './components/IssueDetailSheet';
+import { InboundFiltersPage } from './components/InboundFiltersPage';
 import {
   ErrorState,
   Notice,
@@ -58,6 +61,8 @@ import type {
   QualityIssueWorkflowUpdate,
 } from './types';
 
+const ISSUES_PAGES = ['list', 'filters'] as const;
+type IssuesPage = (typeof ISSUES_PAGES)[number];
 const SOURCE_FILTERS = ['all', ...QUALITY_ISSUE_SOURCES] as const;
 const PRIORITY_FILTERS = ['all', ...QUALITY_ISSUE_PRIORITIES] as const;
 
@@ -68,6 +73,8 @@ export function IssuesModule() {
   const [error, setError] = useState<string | null>(null);
   // The view and the open issue are in the address (?view=overdue&issue=…).
   const [view, setView] = useUrlState<IssueView>('view', 'unresolved', ISSUE_VIEWS);
+  // The Filters page is in the address too (?page=filters), so it can be linked to.
+  const [page, setPage] = useUrlState<IssuesPage>('page', 'list', ISSUES_PAGES);
   // Source and priority are in the address too; search stays on the page.
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useUrlState<'all' | QualityIssueSource>(
@@ -102,6 +109,12 @@ export function IssuesModule() {
   const [selectedFingerprint, setSelectedFingerprint] = useState<string | null>(null);
   const [isRunningAutomation, setIsRunningAutomation] = useState(false);
   const searchInputGuard = useSearchInputAutofillGuard({ id: 'issues-module-search' });
+  // How often each issue has happened lately. A separate request: the list
+  // does not wait for it, and shows no activity column entries if it fails.
+  const { data: overview } = useIssueOverview(!!snapshot);
+  // The search box also searches the events of every issue, on the server.
+  const eventSearch = useIssueEventSearch(search);
+  const eventMatches = eventSearch.matches;
 
   async function loadIssues() {
     try {
@@ -119,6 +132,12 @@ export function IssuesModule() {
     void loadIssues();
   }, []);
 
+  /** The Refresh button: the list, and the event figures beside it. */
+  function refreshEverything() {
+    void loadIssues();
+    void queryClient.invalidateQueries({ queryKey: qualityIssueKeys.all });
+  }
+
   const issues = useMemo(() => snapshot?.issues ?? [], [snapshot]);
   const viewCounts = useMemo(() => countIssueViews(issues), [issues]);
   const escalations = useMemo(() => summarizeIssueEscalations(issues), [issues]);
@@ -127,16 +146,16 @@ export function IssuesModule() {
     [issues, view],
   );
   const visibleIssues = useMemo(
-    () => sortIssuesByUrgency(filterIssues(issuesInView, filters)),
-    [filters, issuesInView],
+    () => sortIssuesByUrgency(filterIssues(issuesInView, filters, undefined, eventMatches)),
+    [filters, issuesInView, eventMatches],
   );
   const sourceCounts = useMemo(
-    () => countIssuesBy(filterIssues(issuesInView, filters, 'source'), 'source'),
-    [filters, issuesInView],
+    () => countIssuesBy(filterIssues(issuesInView, filters, 'source', eventMatches), 'source'),
+    [filters, issuesInView, eventMatches],
   );
   const priorityCounts = useMemo(
-    () => countIssuesBy(filterIssues(issuesInView, filters, 'priority'), 'priority'),
-    [filters, issuesInView],
+    () => countIssuesBy(filterIssues(issuesInView, filters, 'priority', eventMatches), 'priority'),
+    [filters, issuesInView, eventMatches],
   );
   const selectedIssue = useMemo(
     () => issues.find((issue) => issue.fingerprint === selectedFingerprint) ?? null,
@@ -147,10 +166,12 @@ export function IssuesModule() {
   // Top-bar breadcrumb: Issue Manager / <view>.
   const viewLabel = issueViewConfig[view].label;
   useBreadcrumbTrail(
-    selectedIssue
-      ? // As on the board: the view stays the last step, and leads back to it.
-        [{ label: viewLabel, onClick: () => setSelectedFingerprint(null) }]
-      : [{ label: viewLabel }],
+    page === 'filters'
+      ? [{ label: 'Filters' }]
+      : selectedIssue
+        ? // As on the board: the view stays the last step, and leads back to it.
+          [{ label: viewLabel, onClick: () => setSelectedFingerprint(null) }]
+        : [{ label: viewLabel }],
   );
 
   useRecordInUrl('issue', selectedIssue ? selectedIssue.fingerprint : null, {
@@ -168,6 +189,24 @@ export function IssuesModule() {
       setSelectedFingerprint((current) => (current === previousId ? null : current));
     },
   });
+
+  /** From one issue to another. An issue trimmed from the list cannot be opened. */
+  function openIssue(fingerprint: string) {
+    if (issues.some((issue) => issue.fingerprint === fingerprint)) {
+      setSelectedFingerprint(fingerprint);
+    } else {
+      toast.error('That issue is no longer in the list');
+    }
+  }
+
+  /**
+   * The open issue was merged into `primary`: show that one, and read the
+   * list again so the merged issue leaves it and the counts are added up.
+   */
+  function handleMerged(primary: string) {
+    setSelectedFingerprint(primary);
+    void loadIssues();
+  }
 
   async function refreshPendingCounts() {
     await queryClient.invalidateQueries({ queryKey: pendingCountsKeys.all });
@@ -226,12 +265,22 @@ export function IssuesModule() {
       <div className="ds-page">
         <IssueDetailSheet
           issue={selectedIssue}
+          culprit={overview?.[selectedIssue.fingerprint]?.culprit}
+          issues={issues}
+          overview={overview}
           onClose={() => setSelectedFingerprint(null)}
+          onOpenIssue={openIssue}
+          onMerged={handleMerged}
+          onUnmerged={() => void loadIssues()}
           onSave={handleSaveWorkflow}
           onCreateTask={handleCreateTask}
         />
       </div>
     );
+  }
+
+  if (page === 'filters') {
+    return <InboundFiltersPage onClose={() => setPage('list')} />;
   }
 
   return (
@@ -246,13 +295,19 @@ export function IssuesModule() {
             </>
           }
           actions={
-            <Button variant="outline" onClick={() => void loadIssues()} disabled={isLoading}>
-              <RefreshCw
-                className={cn('h-4 w-4', isLoading && 'animate-spin')}
-                aria-hidden="true"
-              />
-              Refresh
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setPage('filters')}>
+                <Filter className="h-4 w-4" aria-hidden="true" />
+                Filters
+              </Button>
+              <Button variant="outline" onClick={refreshEverything} disabled={isLoading}>
+                <RefreshCw
+                  className={cn('h-4 w-4', isLoading && 'animate-spin')}
+                  aria-hidden="true"
+                />
+                Refresh
+              </Button>
+            </>
           }
         />
 
@@ -312,8 +367,8 @@ export function IssuesModule() {
                     />
                     <Input
                       {...searchInputGuard}
-                      aria-label="Search issues"
-                      placeholder="Search issues…"
+                      aria-label="Search issues and their events"
+                      placeholder="Search issues and events…"
                       value={filters.search}
                       onChange={(event) => setSearch(event.target.value)}
                       className="pl-9"
@@ -378,19 +433,45 @@ export function IssuesModule() {
                 </div>
               </div>
 
+              {eventSearch.isSearching || eventSearch.isError || eventSearch.truncated ? (
+                <p
+                  role="status"
+                  className="border-b border-gray-100 px-6 py-2 text-xs text-gray-600"
+                >
+                  {eventSearch.isSearching
+                    ? 'Searching events…'
+                    : eventSearch.isError
+                      ? 'The events could not be searched. These are the issues whose own text matches.'
+                      : `This search matches more issues than one search can show. The ${MAX_EVENT_SEARCH_MATCHES} with the newest matching events are included; add a word to narrow it.`}
+                </p>
+              ) : null}
+
               {visibleIssues.length > 0 ? (
-                <IssueTable issues={visibleIssues} onSelect={setSelectedFingerprint} />
-              ) : (
+                <IssueTable
+                  issues={visibleIssues}
+                  overview={overview}
+                  eventMatches={eventMatches}
+                  onSelect={setSelectedFingerprint}
+                />
+              ) : eventSearch.isSearching ? null : (
                 <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
                   {filtersActive ? (
                     <>
                       <SearchX className="h-10 w-10 text-gray-300" aria-hidden="true" />
                       <h3 className="mt-4 text-base font-semibold text-gray-900">
-                        No issues match your filters
+                        {eventSearch.truncated
+                          ? 'No issue shown here matches'
+                          : 'No issues match your filters'}
                       </h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Try a different search, or clear the filters to see every{' '}
-                        {viewConfig.label.toLowerCase()} issue.
+                        {eventSearch.truncated ? (
+                          'An older issue in this view may still match: the search was cut short. Add a word to narrow it.'
+                        ) : (
+                          <>
+                            Try a different search, or clear the filters to see every{' '}
+                            {viewConfig.label.toLowerCase()} issue.
+                          </>
+                        )}
                       </p>
                       <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
                         Clear filters

@@ -95,22 +95,3 @@ export async function setReminderConfig(
   }
   await kv.set(KEYS.envelopeReminderConfig(envelopeId), merged);
 }
-
-/**
- * P5.3 — given the config and signer invite time, compute the list of
- * reminder moments (UTC) at which the escalating schedule would fire. Pure
- * helper so the reminder service and the UI preview can share the same
- * truth.
- */
-export function computeEscalationTimestamps(
-  config: ReminderConfig,
-  invitedAtIso: string | undefined,
-): string[] {
-  if (!invitedAtIso) return [];
-  if (config.schedule !== 'escalating') return [];
-  const offsets =
-    config.escalation_offsets_days ?? DEFAULT_REMINDER_CONFIG.escalation_offsets_days!;
-  const base = new Date(invitedAtIso).getTime();
-  if (!Number.isFinite(base)) return [];
-  return offsets.map((d) => new Date(base + d * 24 * 60 * 60 * 1000).toISOString());
-}

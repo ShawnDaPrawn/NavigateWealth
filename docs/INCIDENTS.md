@@ -12,6 +12,74 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-07 - A Merged Change Could Not Deploy: The Edge Function Went Over Its Size Guard
+
+- **Symptom:** `Deploy Supabase Edge Function` failed on #620 (`8a693d5d`)
+  before uploading anything: "Edge Function payload is 4.26 MB after
+  stripping, over the 4.25 MB guard". The SPA shipped #620; the server stayed
+  on #619. Nothing broke for a user, because #620's screen only reads a field
+  the older server does not send. The pull request after it (merge controls)
+  would have shown buttons whose routes did not exist.
+- **Cause:** the payload had been within a few kilobytes of the guard since
+  the guard was last raised (2026-11-29, Compliance module). Eight pull
+  requests of Issue Manager server code in two days used what was left; the
+  one that crossed the line added 5 KB.
+- **Why it was not caught:** the guard ran only in the deploy workflow, which
+  runs after the merge. `npm run verify` and the `Quality Check` workflow
+  measured the SPA bundle and never the function. Every gate was green.
+- **Fix:** the measurement now runs before the merge
+  (`node scripts/build/strip-edge-function.mjs --check`, called by
+  `src/__tests__/edge-function-payload.test.ts`; it writes nothing). Room was
+  made without changing behaviour: the server imported all of
+  `shared/compliance/clientCompliance.ts` (12 KB) to read one half of the
+  record, which now has a module of its own, and a screen-only helper left
+  `shared/quality/qualityIssues.ts`. 4.246 MB after, with the merge controls
+  in.
+- **Lesson:** a limit that is only checked after the merge will be found by
+  merging. If a deploy can refuse a change, the same check belongs in the
+  gates. And the room made here is about 4 KB: the function has to be split
+  (`ROADMAP.md`, Stage E) before the next server feature of any size.
+
+### 2026-12-06 - The Issues Screen Kept Refilling With Reports Nobody Could Fix, And 112 Issue To-Dos Never Closed
+
+- **Symptom:** 155 stored issues and 112 open issue to-dos on the task board,
+  for 6 findings that were open. A daily routine resolved the same kinds of
+  report as noise, they came back after the next deploy, and each return opened
+  or refreshed a to-do. Two real bugs sat among them unfixed.
+- **Cause 1, stale chunks:** the crash paths drop a stale-chunk error and
+  reload. The error boundary returned early for one without marking it, React
+  then logged the caught error, and the `console.error` capture filed it as a
+  handled error. 27 of the rows from three weeks were that.
+- **Cause 2, "Failed to fetch":** a tab that reloads, navigates away, closes or
+  sleeps cancels its requests, and `fetch` rejects each with the same error as
+  an outage. The reporter filed every one, and filed each failed attempt of a
+  request the API client then retried successfully. 32 rows; the edge logs
+  showed the requests had never arrived.
+- **Cause 3, expected answers logged as errors:** a wrong password, an article
+  address that does not exist (crawlers guess slugs) and a second click sent
+  with a stale revision in the password vault.
+- **Cause 4, to-dos:** the automation opened a to-do per alert and nothing
+  closed one. Resolving an issue left its to-do behind.
+- **The real bugs:** E-sign "Save fields" answered 400 on the second save of
+  any session (the route returns `value: null`, the schema refused null) and
+  when the last field was deleted (the schema refused an empty list). PR #511
+  had diagnosed the first on 2026-11-15 and never merged. Six npm audit
+  findings were one `glob` advisory reached through `exceljs`, each published
+  as "upgrade to 0.3.0", which is the `exceljs` version npm would downgrade to.
+- **Why not caught:** each report was triaged alone, and closing it was the
+  action. Nobody counted how many times the same kind had been closed.
+- **Fix:** `src/shared/quality/runtimeNoise.ts` names the reports that cannot
+  lead to a fix; the reporter and both ingest routes read it, so a bundle
+  cached before the change cannot reopen them. A network failure is filed only
+  when the tab was visible and staying for the whole request and the backend
+  answers a probe. A to-do the Issue Manager made is open only while an
+  unresolved issue links to it.
+- **Lesson:** when the same kind of report is closed twice, fix the reporter
+  or the code, not the report. An issue closed "as noise" with no change behind
+  it will be back.
+
+---
+
 ### 2026-11-23 - E-Sign Completion Silently Lost: Signed Copy Never Built, Nobody Emailed
 
 - **Symptom:** a client signed envelope `e4202ae5`. The envelope was marked

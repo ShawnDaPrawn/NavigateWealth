@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const now = new Date().toISOString();
@@ -151,18 +152,36 @@ function extractCveFromUrl(url) {
   return cveMatch ? cveMatch[0].toUpperCase() : undefined;
 }
 
-function normalizeFixAvailable(fixAvailable) {
+/**
+ * npm's `fixAvailable` object names the package `npm audit fix --force` would
+ * change, which is the direct dependency at the top of the chain, not always
+ * the vulnerable package. For the glob advisory of 2026-12 it read
+ * `{ name: 'exceljs', version: '0.3.0' }` on six findings, and all six were
+ * published as "upgrade glob / archiver / rimraf to 0.3.0". The version is
+ * only this package's fix version when the name matches; otherwise the
+ * finding says which dependency carries the fix.
+ */
+function normalizeFixAvailable(fixAvailable, packageName) {
   if (fixAvailable === true) {
-    return { fixAvailable: true, fixVersion: undefined };
+    return { fixAvailable: true, fixVersion: undefined, fixVia: undefined };
   }
 
   if (!fixAvailable || typeof fixAvailable !== 'object') {
-    return { fixAvailable: false, fixVersion: undefined };
+    return { fixAvailable: false, fixVersion: undefined, fixVia: undefined };
+  }
+
+  const fixName = toOptionalString(fixAvailable.name);
+  const version = toOptionalString(fixAvailable.version);
+  if (!fixName || fixName === packageName) {
+    return { fixAvailable: true, fixVersion: version, fixVia: undefined };
   }
 
   return {
     fixAvailable: true,
-    fixVersion: toOptionalString(fixAvailable.version),
+    fixVersion: undefined,
+    fixVia: `npm's fix changes ${fixName}${version ? ` to ${version}` : ''}${
+      fixAvailable.isSemVerMajor ? ' (a breaking change)' : ''
+    }`,
   };
 }
 
@@ -427,7 +446,7 @@ function collectAuditIssues() {
     }
 
     const packageVersion = getPackageVersion(report, name);
-    const fix = normalizeFixAvailable(vulnerability.fixAvailable);
+    const fix = normalizeFixAvailable(vulnerability.fixAvailable, name);
     const advisoryEntries = toArray(vulnerability.via).filter(
       (entry) => entry && typeof entry === 'object',
     );
@@ -448,9 +467,14 @@ function collectAuditIssues() {
           fixVersion: fix.fixVersion,
           fixAvailable: fix.fixAvailable,
           title: `${name} has ${vulnerability.severity} vulnerability risk`,
-          message:
-            stringEntries.join('; ') ||
-            `npm audit reported ${vulnerability.severity} risk for ${name}.`,
+          message: [
+            stringEntries.length > 0
+              ? `Depends on vulnerable ${stringEntries.join(', ')}`
+              : `npm audit reported ${vulnerability.severity} risk for ${name}.`,
+            fix.fixVia,
+          ]
+            .filter(Boolean)
+            .join('; '),
           filePath: 'package-lock.json',
           ruleId: name,
         }),
@@ -484,14 +508,35 @@ function collectAuditIssues() {
         cvssScore,
         referenceUrl,
         title,
-        message:
-          stringEntries.join('; ') ||
-          `Affected range: ${range || 'unknown'}${fix.fixVersion ? `; fix version: ${fix.fixVersion}` : ''}`,
+        message: [
+          stringEntries.length > 0
+            ? `Depends on vulnerable ${stringEntries.join(', ')}`
+            : `Affected range: ${range || 'unknown'}${fix.fixVersion ? `; fix version: ${fix.fixVersion}` : ''}`,
+          fix.fixVia,
+        ]
+          .filter(Boolean)
+          .join('; '),
         filePath: 'package-lock.json',
         ruleId: advisoryId || cve || name,
       });
     });
   });
+}
+
+/** When the commit being checked was made, or undefined without git. */
+function commitTime() {
+  try {
+    const printed = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    })
+      .toString()
+      .trim();
+    const time = new Date(printed);
+    return Number.isFinite(time.getTime()) ? time.toISOString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const issues = [...collectBuildIssues(), ...collectTestIssues(), ...collectAuditIssues()];
@@ -505,6 +550,8 @@ const payload = {
       : undefined,
   branch: process.env.GITHUB_REF_NAME,
   commitSha: process.env.GITHUB_SHA,
+  // The Issues screen orders releases by this (quality-issues-releases.ts).
+  committedAt: commitTime(),
   issues,
   // Not stored by the ingest route; kept so the CI artifact and log show what
   // was deliberately left out, and why.

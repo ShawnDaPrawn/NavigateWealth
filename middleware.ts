@@ -1,7 +1,9 @@
 /**
  * Vercel Routing Middleware (framework-agnostic — this is a Vite SPA, NOT Next.js).
  *
- * Two jobs, both reading the build's seo-route-manifest.json:
+ * Three jobs. One is keeping source maps private
+ * (src/middleware/source-map-gate.ts). The other two read the build's
+ * seo-route-manifest.json:
  * - a genuine HTTP 404 for unmatched public URLs instead of the SPA's
  *   soft-404 (200 + client-side NotFound);
  * - share tags for an article or newsletter issue published after the last
@@ -19,6 +21,7 @@ import {
   pendingShareTarget,
   renderPendingShare,
 } from './src/middleware/share-meta';
+import { guardSourceMap, isSourceMapPath } from './src/middleware/source-map-gate';
 
 export const config = {
   matcher: [
@@ -34,6 +37,12 @@ export const config = {
      * Vercel's filesystem instead of being answered with a 404 here.
      */
     '/((?!assets/|_vercel|design-system-library/|design-system-library$|.*\\.[\\w-]+$).*)',
+    /*
+     * Every source map, wherever it is. The build writes one beside each
+     * chunk for the Issues screen; nobody else may download them. See
+     * src/middleware/source-map-gate.ts.
+     */
+    '/(.*\\.map)',
   ],
 };
 
@@ -53,11 +62,14 @@ export function isMcpOrOAuthPath(pathname: string): boolean {
 }
 
 export default async function middleware(request: Request): Promise<Response | undefined> {
+  const { pathname } = new URL(request.url);
+
+  // Before the method check: a source map is refused whatever the method.
+  if (isSourceMapPath(pathname)) return guardSourceMap(request, pathname);
+
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return undefined; // continue to normal routing
   }
-
-  const { pathname } = new URL(request.url);
 
   if (isMcpOrOAuthPath(pathname)) return undefined;
 

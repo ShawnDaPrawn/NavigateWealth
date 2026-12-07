@@ -16,6 +16,12 @@ export interface Asset {
   ownershipType: string;
   provider: string;
   customType?: string;
+  /**
+   * Base cost in rands: what was paid, plus improvements. Captured for
+   * property, investments and business interests; the estate FNA works out
+   * capital gains tax on death from it.
+   */
+  purchasePrice?: number;
 }
 
 export interface Liability {

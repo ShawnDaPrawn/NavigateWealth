@@ -4,7 +4,7 @@
  * applied after a workflow save. No React, no state — plain functions and
  * lookup tables shared by IssuesModule and its components.
  */
-import { CheckCircle2, CircleDot, Clock, UserX, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, CircleDot, Clock, EyeOff, UserX, type LucideIcon } from 'lucide-react';
 import {
   applyQualityIssueWorkflow,
   QUALITY_ISSUE_PRIORITIES,
@@ -34,6 +34,7 @@ export const statusTone: Record<QualityIssueStatus, string> = {
   open: 'bg-slate-50 text-slate-700 border-slate-200',
   acknowledged: 'bg-blue-50 text-blue-700 border-blue-200',
   resolved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  ignored: 'bg-gray-100 text-gray-600 border-gray-200',
 };
 
 /** Where the issue came from, in words an admin recognises. */
@@ -73,6 +74,7 @@ export const statusLabels: Record<QualityIssueStatus, string> = {
   open: 'Open',
   acknowledged: 'Acknowledged',
   resolved: 'Resolved',
+  ignored: 'Ignored',
 };
 
 /** The summary cards that double as the list's view switcher. */
@@ -124,6 +126,15 @@ export const issueViewConfig: Record<
     icon: CheckCircle2,
     iconTone: 'bg-green-50 text-green-600',
   },
+  ignored: {
+    label: 'Ignored',
+    listTitle: 'Ignored issues',
+    description: 'Set aside. One comes back only by the rule it was given',
+    emptyTitle: 'Nothing is ignored',
+    emptyText: 'Issues you ignore will appear here.',
+    icon: EyeOff,
+    iconTone: 'bg-gray-100 text-gray-600',
+  },
 };
 
 const ONE_MINUTE_MS = 60 * 1000;
@@ -137,6 +148,14 @@ export function formatDate(value?: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value));
+}
+
+/** The day alone: "06 Dec 2026". */
+export function formatDay(value?: string) {
+  if (!value) return 'Not yet';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'Unknown';
+  return new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium' }).format(date);
 }
 
 /** "just now", "5 min ago", "3 hours ago", "2 days ago"; a date past a month. */

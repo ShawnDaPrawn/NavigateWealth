@@ -26,7 +26,6 @@ import type {
   FieldMappingEntry,
   ProviderTerminologyMap,
   ValidationWarning,
-  FieldDiff,
   ExtractionHistoryEntry,
 } from './policy-extraction-types.ts';
 import type { KvPolicy, KvSchema, SchemaField } from './integrations-types.ts';
@@ -351,70 +350,6 @@ function validateExtraction(
   }
 
   return warnings;
-}
-
-// ---------------------------------------------------------------------------
-// Change Detection — Diff (Phase 3)
-// ---------------------------------------------------------------------------
-
-/**
- * Compare previous extraction field mappings with new ones.
- * Returns a diff array showing changed, added, and removed fields.
- */
-export function generateExtractionDiff(
-  previousMappings: FieldMappingEntry[],
-  newMappings: FieldMappingEntry[],
-): FieldDiff[] {
-  const diffs: FieldDiff[] = [];
-
-  // Build lookup of previous mappings by schemaFieldId
-  const prevByFieldId = new Map<string, FieldMappingEntry>();
-  for (const m of previousMappings) {
-    prevByFieldId.set(m.schemaFieldId, m);
-  }
-
-  // Compare new mappings against previous
-  for (const newM of newMappings) {
-    const prev = prevByFieldId.get(newM.schemaFieldId);
-    if (prev) {
-      diffs.push({
-        schemaFieldId: newM.schemaFieldId,
-        fieldName: newM.schemaFieldName,
-        oldValue: prev.value,
-        newValue: newM.value,
-        oldConfidence: prev.confidence,
-        newConfidence: newM.confidence,
-        changed: String(prev.value) !== String(newM.value),
-      });
-      prevByFieldId.delete(newM.schemaFieldId);
-    } else {
-      // New field not in previous extraction
-      diffs.push({
-        schemaFieldId: newM.schemaFieldId,
-        fieldName: newM.schemaFieldName,
-        oldValue: null,
-        newValue: newM.value,
-        oldConfidence: 0,
-        newConfidence: newM.confidence,
-        changed: true,
-      });
-    }
-  }
-
-  // Remaining in prevByFieldId = fields that were in previous but not in new
-  for (const [, prev] of prevByFieldId) {
-    diffs.push({
-      schemaFieldId: prev.schemaFieldId,
-      fieldName: prev.schemaFieldName,
-      oldValue: prev.value,
-      newValue: null,
-      oldConfidence: prev.confidence,
-      newConfidence: 0,
-      changed: true,
-    });
-  }
-
-  return diffs;
 }
 
 // ---------------------------------------------------------------------------

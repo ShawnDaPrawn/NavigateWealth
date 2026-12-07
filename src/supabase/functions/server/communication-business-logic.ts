@@ -280,28 +280,6 @@ export async function resolveGroupMembership(
   return allClients.filter((c) => finalIds.has(c.id));
 }
 
-export async function updateGroupWithRecalculation(group: Group, supabase: SupabaseAdminClient) {
-  const allClients = await getAllClients(supabase);
-  const members = await resolveGroupMembership(group, allClients);
-
-  group.clientCount = members.length;
-
-  // Update DB
-  await repo.saveGroup(group);
-
-  // Update Cache
-  const cachedMembers: CachedRecipient[] = members.map((m) => ({
-    id: m.id,
-    email: m.email,
-    firstName: m.firstName,
-    lastName: m.lastName,
-    phone: m.phone,
-  }));
-  await repo.setGroupMembersCache(group.id, cachedMembers);
-
-  return group;
-}
-
 // --- Campaign Logic ---
 
 export function resolveMergeFields(
@@ -399,21 +377,6 @@ export async function resolveRecipients(
   }
 
   return [];
-}
-
-// --- File/Asset Logic ---
-
-export async function ensureStorageBucket(supabase: SupabaseAdminClient) {
-  const bucketName = 'communication-assets';
-  try {
-    const { data: buckets } = await supabase.storage.listBuckets();
-    if (!buckets?.some((b) => b.name === bucketName)) {
-      await supabase.storage.createBucket(bucketName, { public: false, fileSizeLimit: 10485760 });
-    }
-  } catch (e) {
-    logger.error('Error checking/creating bucket', e as Error);
-  }
-  return bucketName;
 }
 
 export async function processAttachments(

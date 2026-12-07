@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
 import { summarizeQualityIssues } from '@/shared/quality/qualityIssues';
+import { emptyIssueInsights } from '@/shared/quality/issueInsights';
 import type { QualityIssue, QualityIssueSnapshot } from '../types';
 import { BreadcrumbContext } from '../../../layout/page/breadcrumbContext';
 
@@ -21,6 +22,15 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   runQualityIssueAutomation: vi.fn(),
   updateQualityIssueWorkflow: vi.fn(),
   createQualityIssueRemediationTask: vi.fn(),
+  fetchIssueOverview: vi.fn(),
+  fetchIssueInsights: vi.fn(),
+  fetchIssueEvents: vi.fn(),
+  fetchInboundFilters: vi.fn(),
+  createInboundFilter: vi.fn(),
+  deleteInboundFilter: vi.fn(),
+  searchIssueEvents: vi.fn(),
+  mergeQualityIssue: vi.fn(),
+  unmergeQualityIssue: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -28,8 +38,14 @@ vi.mock('sonner', () => ({
 }));
 
 import {
+  fetchInboundFilters,
+  fetchIssueEvents,
+  fetchIssueInsights,
+  fetchIssueOverview,
   fetchQualityIssuesSnapshot,
+  mergeQualityIssue,
   runQualityIssueAutomation,
+  searchIssueEvents,
   updateQualityIssueWorkflow,
 } from '@/components/admin/modules/issues/api';
 import { IssuesModule } from '../IssuesModule';
@@ -92,6 +108,10 @@ beforeEach(() => {
   vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
     makeSnapshot([calendarCrash, policiesError, fixedBug]),
   );
+  vi.mocked(fetchIssueOverview).mockResolvedValue({});
+  vi.mocked(fetchIssueInsights).mockResolvedValue(emptyIssueInsights());
+  vi.mocked(fetchIssueEvents).mockResolvedValue({ events: [] });
+  vi.mocked(searchIssueEvents).mockResolvedValue({ matches: {}, truncated: false });
 });
 
 async function renderLoaded() {
@@ -151,15 +171,19 @@ describe('IssuesModule', () => {
   it('filters the list by search and offers to clear it when nothing matches', async () => {
     await renderLoaded();
 
-    const search = screen.getByRole('textbox', { name: 'Search issues' });
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
     fireEvent.focus(search);
     fireEvent.change(search, { target: { value: 'calendar' } });
 
     expect(screen.getByText('Calendar crashed')).toBeTruthy();
     expect(screen.queryByText('Policies request failed')).toBeNull();
 
+    // Nothing on the issues themselves matches; the events are asked before
+    // the list says there is nothing.
     fireEvent.change(search, { target: { value: 'nothing like this' } });
-    expect(screen.getByText('No issues match your filters')).toBeTruthy();
+    expect(screen.getByText('Searching events…')).toBeTruthy();
+    expect(screen.queryByText('No issues match your filters')).toBeNull();
+    expect(await screen.findByText('No issues match your filters')).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(screen.getByText('Calendar crashed')).toBeTruthy();
@@ -229,6 +253,349 @@ describe('IssuesModule', () => {
         resolutionEvidence: null,
       }),
     );
+  });
+
+  it('shows how often each issue happened lately, and where in the code', async () => {
+    vi.mocked(fetchIssueOverview).mockResolvedValue({
+      [calendarCrash.fingerprint]: {
+        events24h: 3,
+        events14d: 5,
+        users: 2,
+        daily: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3],
+        culprit: 'src/components/Calendar.tsx:42 in loadEvents',
+      },
+    });
+
+    await renderLoaded();
+
+    expect(
+      await screen.findByRole('img', {
+        name: '5 events in the last 14 days, 3 in the last 24 hours',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('src/components/Calendar.tsx:42 in loadEvents')).toBeTruthy();
+    // Issues with no recent event get no chart, not an empty one.
+    expect(screen.getAllByRole('img', { name: /in the last 14 days/ })).toHaveLength(1);
+  });
+
+  it('still lists the issues when the activity count fails', async () => {
+    vi.mocked(fetchIssueOverview).mockRejectedValue(new Error('count failed'));
+
+    await renderLoaded();
+
+    expect(screen.getByRole('button', { name: 'Calendar crashed' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /in the last 14 days/ })).toBeNull();
+  });
+
+  it('can hold a resolved issue closed until the next release', async () => {
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: calendarCrash.fingerprint,
+      status: 'resolved',
+      resolvedInNextRelease: true,
+    });
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    expect(within(sheet).queryByLabelText('The fix ships with the next release')).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Resolved' }));
+    fireEvent.click(within(sheet).getByLabelText('The fix ships with the next release'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: calendarCrash.fingerprint,
+        status: 'resolved',
+        ownerName: null,
+        statusNote: null,
+        resolutionEvidence: null,
+        resolvedInNextRelease: true,
+      }),
+    );
+  });
+
+  it('says nothing about the release when a resolved issue only has its note edited', async () => {
+    const fixed = makeIssue({ title: 'Fixed crash', status: 'resolved' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([fixed]));
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: fixed.fingerprint,
+      status: 'resolved',
+    });
+
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/admin?module=issues&view=resolved']}>
+        <IssuesModule />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Fixed crash' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+
+    fireEvent.change(within(sheet).getByLabelText('Note'), { target: { value: 'Fixed in #606' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    // Sending the unticked box here would tell the server to move the fix to
+    // the newest release, and an older build could then never reopen the issue.
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: fixed.fingerprint,
+        status: 'resolved',
+        ownerName: null,
+        statusNote: 'Fixed in #606',
+        resolutionEvidence: null,
+      }),
+    );
+  });
+
+  it('says so when the next-release box is unticked on a resolved issue', async () => {
+    const waiting = makeIssue({
+      title: 'Waiting crash',
+      status: 'resolved',
+      resolvedInNextRelease: true,
+    });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([waiting]));
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: waiting.fingerprint,
+      status: 'resolved',
+    });
+
+    renderWithQueryClient(
+      <MemoryRouter initialEntries={['/admin?module=issues&view=resolved']}>
+        <IssuesModule />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Waiting crash' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+
+    fireEvent.click(within(sheet).getByLabelText('The fix ships with the next release'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'resolved', resolvedInNextRelease: false }),
+      ),
+    );
+  });
+
+  it('ignores an issue until it has happened ten more times', async () => {
+    vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
+      fingerprint: calendarCrash.fingerprint,
+      status: 'ignored',
+      ignoreUntilOccurrences: calendarCrash.occurrences + 10,
+    });
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    expect(within(sheet).queryByText('Bring it back')).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Ignored' }));
+    fireEvent.click(
+      within(sheet).getByRole('radio', { name: 'When it has happened 10 more times' }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateQualityIssueWorkflow).toHaveBeenCalledWith({
+        fingerprint: calendarCrash.fingerprint,
+        status: 'ignored',
+        ownerName: null,
+        statusNote: null,
+        resolutionEvidence: null,
+        ignoreUntilAt: null,
+        ignoreUntilOccurrences: calendarCrash.occurrences + 10,
+      }),
+    );
+  });
+
+  it('opens the Filters page from the list and comes back', async () => {
+    vi.mocked(fetchInboundFilters).mockResolvedValue([]);
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(await screen.findByText('No filters')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Calendar crashed' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to issues' }));
+    expect(await screen.findByRole('button', { name: 'Calendar crashed' })).toBeTruthy();
+  });
+
+  it('lists ignored issues under their own tab and nowhere else', async () => {
+    const ignored = makeIssue({ title: 'Third-party widget failed', status: 'ignored' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([calendarCrash, ignored]));
+
+    await renderLoaded();
+
+    expect(screen.queryByRole('button', { name: 'Third-party widget failed' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Ignored/ }));
+    expect(await screen.findByRole('button', { name: 'Third-party widget failed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Calendar crashed' })).toBeNull();
+  });
+
+  it('finds an issue through its events, and says how many matched', async () => {
+    vi.mocked(searchIssueEvents).mockResolvedValue({
+      matches: { [policiesError.fingerprint]: { events: 2 } },
+      truncated: false,
+    });
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'Safari' } });
+
+    // "Safari" is nowhere on either issue; only the events know the browser.
+    expect(await screen.findByText('2 events match your search')).toBeTruthy();
+    expect(screen.getByText('Policies request failed')).toBeTruthy();
+    expect(screen.queryByText('Calendar crashed')).toBeNull();
+    expect(screen.queryByText('Searching events…')).toBeNull();
+    expect(screen.queryByText(/more issues than one search can show/)).toBeNull();
+    expect(searchIssueEvents).toHaveBeenCalledWith('safari');
+  });
+
+  it('says so when the search matched more issues than it could name', async () => {
+    vi.mocked(searchIssueEvents).mockResolvedValue({
+      matches: { [policiesError.fingerprint]: { events: 2 } },
+      truncated: true,
+    });
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'Safari' } });
+
+    expect(await screen.findByText('2 events match your search')).toBeTruthy();
+    expect(screen.getByText(/more issues than one search can show/)).toBeTruthy();
+  });
+
+  it('does not say nothing matches when the answer that came back was cut short', async () => {
+    // The 200 issues named are all in other views, so this one is empty. An
+    // older issue here may match too: the screen must not rule it out.
+    vi.mocked(searchIssueEvents).mockResolvedValue({
+      matches: { 'runtime-client:somewhere-else': { events: 4 } },
+      truncated: true,
+    });
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'Safari' } });
+
+    expect(await screen.findByText(/more issues than one search can show/)).toBeTruthy();
+    expect(screen.getByText('No issue shown here matches')).toBeTruthy();
+    expect(screen.queryByText('No issues match your filters')).toBeNull();
+  });
+
+  it('keeps the issues whose own text matches when the events cannot be searched', async () => {
+    vi.mocked(searchIssueEvents).mockRejectedValue(new Error('search failed'));
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'calendar' } });
+
+    expect(await screen.findByText(/The events could not be searched/)).toBeTruthy();
+    expect(screen.getByText('Calendar crashed')).toBeTruthy();
+  });
+
+  it('does not search the events for a word too short to mean anything', async () => {
+    await renderLoaded();
+
+    const search = screen.getByRole('textbox', { name: 'Search issues and their events' });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: 'ca' } });
+
+    expect(screen.getByText('Calendar crashed')).toBeTruthy();
+    expect(screen.queryByText('Searching events…')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(searchIssueEvents).not.toHaveBeenCalled();
+  });
+
+  it('merges an issue into another, then shows the one it was merged into', async () => {
+    vi.mocked(mergeQualityIssue).mockResolvedValue(policiesError.fingerprint);
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    await screen.findByRole('heading', { level: 1, name: 'Calendar crashed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    // What the list answers with once the two are one issue.
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          ...policiesError,
+          occurrences: 2,
+          mergedIssues: [
+            {
+              fingerprint: calendarCrash.fingerprint,
+              source: calendarCrash.source,
+              title: calendarCrash.title,
+              message: calendarCrash.message,
+              summary: calendarCrash.summary,
+              occurrences: 1,
+              lastSeenAt: calendarCrash.lastSeenAt,
+            },
+          ],
+        },
+        fixedBug,
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Policies request failed/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge issues' }));
+
+    await waitFor(() =>
+      expect(mergeQualityIssue).toHaveBeenCalledWith(
+        calendarCrash.fingerprint,
+        policiesError.fingerprint,
+      ),
+    );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Policies request failed' }),
+    ).toBeTruthy();
+    // The merged issue is now listed on that page, with a way back.
+    expect(await screen.findByRole('button', { name: 'Unmerge Calendar crashed' })).toBeTruthy();
+    expect(fetchQualityIssuesSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('says on the list that an issue includes merged ones', async () => {
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          ...policiesError,
+          mergedIssues: [
+            {
+              fingerprint: 'fp-merged',
+              source: 'runtime-client',
+              title: 'Same fault, other wording',
+              message: 'x',
+              occurrences: 1,
+              lastSeenAt: hoursAgo(2),
+            },
+          ],
+        },
+      ]),
+    );
+    await renderLoaded();
+    expect(screen.getByText('Includes 1 merged issue')).toBeTruthy();
+  });
+
+  it('shows activity and releases only for errors caught while the app runs', async () => {
+    const auditFinding = makeIssue({ title: 'Vulnerable package', source: 'audit' });
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(makeSnapshot([auditFinding]));
+
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vulnerable package' }));
+    const sheet = (await screen.findByRole('button', { name: 'Back to issues' }))
+      .parentElement as HTMLElement;
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Resolved' }));
+
+    expect(within(sheet).queryByLabelText('The fix ships with the next release')).toBeNull();
+    expect(fetchIssueInsights).not.toHaveBeenCalled();
   });
 
   it('asks for evidence only once an issue is being resolved', async () => {
@@ -304,5 +671,18 @@ describe('IssuesModule', () => {
       </BreadcrumbContext.Provider>,
     );
     await waitFor(() => expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Overdue' }]));
+  });
+
+  it('names the Filters page in the breadcrumb, which is its only title on a phone', async () => {
+    vi.mocked(fetchInboundFilters).mockResolvedValue([]);
+    const setTrail = vi.fn();
+    renderWithQueryClient(
+      <BreadcrumbContext.Provider value={{ trail: [], setTrail }}>
+        <MemoryRouter initialEntries={['/admin?module=issues&page=filters']}>
+          <IssuesModule />
+        </MemoryRouter>
+      </BreadcrumbContext.Provider>,
+    );
+    await waitFor(() => expect(setTrail).toHaveBeenLastCalledWith([{ label: 'Filters' }]));
   });
 });

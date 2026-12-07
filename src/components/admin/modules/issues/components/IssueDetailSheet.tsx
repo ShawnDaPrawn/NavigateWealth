@@ -1,23 +1,28 @@
 /**
  * The review sheet for one issue. Reads top to bottom in the order you need
  * it: what it is, your response (status, owner, note), what happened, what to
- * do next, then the reference details. Save sits in a footer that stays
+ * do next, how often it happens and to whom, then the reference details. Save sits in a footer that stays
  * in view at the bottom of the page. Owns only the unsaved draft; saving and task creation are the
  * module's handlers.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronLeft, Loader2, Wrench } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
+import { RadioGroup, RadioGroupItem } from '../../../../ui/radio-group';
 import { ToggleGroup, ToggleGroupItem } from '../../../../ui/toggle-group';
 import {
   getQualityIssueResponseSlaHours,
   isQualityIssuePastResponseSla,
-  recommendQualityIssueActions,
+  isQualityIssueSettled,
 } from '../../../../../shared/quality/qualityIssues';
+import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
+import type { IssueOverview } from '../../../../../shared/quality/issueInsights';
+import { shortRelease } from '../issueActivity';
 import {
   categoryLabels,
   formatCvssScore,
@@ -38,14 +43,49 @@ import {
   SectionHeading,
   WorkflowBadge,
 } from './IssueBadges';
+import {
+  describeIgnoreRule,
+  ignoreRuleOptions,
+  ignoreRulePayload,
+  initialIgnoreRule,
+  type IgnoreRule,
+} from '../issueIgnore';
+import { IssueActivity } from './IssueActivity';
+import { IssueEvents } from './IssueEvents';
+import { IssueMerging } from './IssueMerging';
 
-const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved'];
+const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved', 'ignored'];
+
+/** Errors caught while the app runs. Only these have events and releases. */
+function isRuntimeIssue(issue: QualityIssue) {
+  return issue.source === 'runtime-client' || issue.source === 'runtime-server';
+}
 
 interface WorkflowDraft {
   status: QualityIssueStatus;
   ownerName: string;
   statusNote: string;
   resolutionEvidence: string;
+  /** The fix has not shipped yet: stay closed until a newer build is live. */
+  resolvedInNextRelease: boolean;
+  /** What brings an ignored issue back. */
+  ignoreRule: IgnoreRule;
+}
+
+function draftOf(
+  issue: Pick<
+    QualityIssue,
+    'status' | 'ownerName' | 'statusNote' | 'resolutionEvidence' | 'resolvedInNextRelease'
+  >,
+): WorkflowDraft {
+  return {
+    status: issue.status,
+    ownerName: issue.ownerName || '',
+    statusNote: issue.statusNote || '',
+    resolutionEvidence: issue.resolutionEvidence || '',
+    resolvedInNextRelease: issue.resolvedInNextRelease === true,
+    ignoreRule: initialIgnoreRule(issue),
+  };
 }
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -57,11 +97,12 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
+function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culprit?: string }) {
   const location = formatIssueLocation(issue);
   const cvssScore = formatCvssScore(issue.cvssScore);
   const isOverdue = isQualityIssuePastResponseSla(issue);
   const labels = describeStoredIssue(issue);
+  const releases = (issue.releases ?? []).filter((sighting) => sighting.release).slice(0, 4);
 
   return (
     <section className="space-y-1">
@@ -75,6 +116,11 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
         {location ? (
           <DetailRow label="Location">
             <code className="text-xs">{location}</code>
+          </DetailRow>
+        ) : null}
+        {culprit ? (
+          <DetailRow label="Code">
+            <code className="text-xs">{culprit}</code>
           </DetailRow>
         ) : null}
         {issue.route ? (
@@ -99,12 +145,41 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
         ) : null}
         <DetailRow label="Response target">
           {formatHours(getQualityIssueResponseSlaHours(issue))}
-          {issue.status !== 'resolved' ? (
+          {!isQualityIssueSettled(issue.status) ? (
             <span className={isOverdue ? 'text-red-700' : 'text-gray-500'}>
               {isOverdue ? ' · overdue' : ' · on track'}
             </span>
           ) : null}
         </DetailRow>
+        {releases.length > 0 ? (
+          <DetailRow label="Seen in">
+            {releases.map((sighting, index) => (
+              <span key={sighting.release}>
+                {index > 0 ? ', ' : ''}
+                <code className="text-xs" title={sighting.release}>
+                  {shortRelease(sighting.release)}
+                </code>{' '}
+                <span className="text-gray-500">({pluralize(sighting.occurrences, 'time')})</span>
+              </span>
+            ))}
+          </DetailRow>
+        ) : null}
+        {issue.status === 'resolved' && issue.awaitingNextRelease ? (
+          <DetailRow label="Fixed in">The next release, which is not live yet</DetailRow>
+        ) : issue.status === 'resolved' && issue.resolvedInRelease ? (
+          <DetailRow label="Fixed in">
+            <code className="text-xs" title={issue.resolvedInRelease}>
+              {shortRelease(issue.resolvedInRelease)}
+            </code>
+          </DetailRow>
+        ) : null}
+        {issue.status === 'ignored' ? (
+          <DetailRow label="Ignored">{describeIgnoreRule(issue)}</DetailRow>
+        ) : issue.ignoreLapsed ? (
+          <DetailRow label="Was ignored">
+            {describeIgnoreRule(issue)}. It has, so it is back.
+          </DetailRow>
+        ) : null}
         {issue.reopenedAt ? (
           <DetailRow label="Reopened">
             {formatDate(issue.reopenedAt)} · {pluralize(issue.regressionCount || 1, 'time')} after
@@ -162,32 +237,51 @@ function IssueReferenceDetails({ issue }: { issue: QualityIssue }) {
 
 function IssueDetail({
   issue,
+  culprit,
+  issues,
+  overview,
+  onOpenIssue,
+  onMerged,
+  onUnmerged,
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue;
+  culprit?: string;
+  issues: QualityIssue[];
+  overview?: IssueOverview;
+  onOpenIssue: (fingerprint: string) => void;
+  onMerged: (primary: string) => void;
+  onUnmerged: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
-  const { status, ownerName, statusNote, resolutionEvidence } = issue;
-  const [draft, setDraft] = useState<WorkflowDraft>({
+  const {
     status,
-    ownerName: ownerName || '',
-    statusNote: statusNote || '',
-    resolutionEvidence: resolutionEvidence || '',
-  });
+    ownerName,
+    statusNote,
+    resolutionEvidence,
+    resolvedInNextRelease,
+    ignoreUntilAt,
+    ignoreUntilOccurrences,
+  } = issue;
+  const [draft, setDraft] = useState<WorkflowDraft>(() => draftOf(issue));
   const [isSaving, setIsSaving] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
 
   // A save, a task link or a refresh changes the stored workflow; show it.
   useEffect(() => {
-    setDraft({
-      status,
-      ownerName: ownerName || '',
-      statusNote: statusNote || '',
-      resolutionEvidence: resolutionEvidence || '',
-    });
-  }, [status, ownerName, statusNote, resolutionEvidence]);
+    setDraft(draftOf({ status, ownerName, statusNote, resolutionEvidence, resolvedInNextRelease }));
+    // A new ignore rule leaves the status as it was, and still resets the form.
+  }, [
+    status,
+    ownerName,
+    statusNote,
+    resolutionEvidence,
+    resolvedInNextRelease,
+    ignoreUntilAt,
+    ignoreUntilOccurrences,
+  ]);
 
   const draftIssue: QualityIssue = {
     ...issue,
@@ -196,11 +290,18 @@ function IssueDetail({
     statusNote: draft.statusNote.trim() || undefined,
     resolutionEvidence: draft.resolutionEvidence.trim() || undefined,
   };
+  const resolvingNow = draft.status === 'resolved' && issue.status !== 'resolved';
+  const nextReleaseChanged =
+    draft.status === 'resolved' &&
+    draft.resolvedInNextRelease !== (issue.resolvedInNextRelease === true);
   const hasChanges =
     draftIssue.status !== issue.status ||
     draftIssue.ownerName !== (issue.ownerName || undefined) ||
     draftIssue.statusNote !== (issue.statusNote || undefined) ||
-    draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined);
+    draftIssue.resolutionEvidence !== (issue.resolutionEvidence || undefined) ||
+    nextReleaseChanged ||
+    (draft.status === 'ignored' && draft.ignoreRule !== initialIgnoreRule(issue));
+  const hasEvents = isRuntimeIssue(issue);
   const nextSteps = recommendQualityIssueActions(draftIssue);
   // Once there is evidence (stored or drafted), keep the field on screen even
   // if the status moves off Resolved: anything saved must be visible.
@@ -219,6 +320,14 @@ function IssueDetail({
         ownerName: draftIssue.ownerName ?? null,
         statusNote: draftIssue.statusNote ?? null,
         resolutionEvidence: draftIssue.resolutionEvidence ?? null,
+        // Only a resolution says which release has the fix, and only when it
+        // is made or the box changes. Repeating it with a note edit would ask
+        // the server to work the release out again.
+        ...(hasEvents && draftIssue.status === 'resolved' && (resolvingNow || nextReleaseChanged)
+          ? { resolvedInNextRelease: draft.resolvedInNextRelease }
+          : {}),
+        // Only an ignored issue has a rule; "as it is" sends none.
+        ...(draftIssue.status === 'ignored' ? ignoreRulePayload(draft.ignoreRule, issue) : {}),
       });
     } finally {
       setIsSaving(false);
@@ -294,18 +403,22 @@ function IssueDetail({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-8 rounded-xl border border-nw-line bg-white px-6 py-6">
-          <IssueDiagnosis issue={issue} />
-          {nextSteps.length > 0 ? (
-            <section className="space-y-3">
-              <SectionHeading>Suggested next steps</SectionHeading>
-              <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 marker:text-gray-400">
-                {nextSteps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-8 rounded-xl border border-nw-line bg-white px-6 py-6">
+            <IssueDiagnosis issue={issue} />
+            {nextSteps.length > 0 ? (
+              <section className="space-y-3">
+                <SectionHeading>Suggested next steps</SectionHeading>
+                <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 marker:text-gray-400">
+                  {nextSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+          </div>
+          {hasEvents ? <IssueActivity issue={issue} /> : null}
+          {hasEvents ? <IssueEvents issue={issue} onOpenIssue={onOpenIssue} /> : null}
         </div>
         <div className="space-y-6">
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
@@ -321,7 +434,7 @@ function IssueDetail({
                     setDraft((current) => ({ ...current, status: value as QualityIssueStatus }))
                   }
                   aria-labelledby="issue-status-label"
-                  className="w-full rounded-lg bg-gray-100 p-1"
+                  className="grid w-full grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1"
                 >
                   {WORKFLOW_STATUSES.map((value) => (
                     <ToggleGroupItem
@@ -357,6 +470,57 @@ function IssueDetail({
                   className="min-h-20 rounded-lg border-gray-200 bg-white shadow-sm"
                 />
               </div>
+              {draft.status === 'ignored' ? (
+                <div className="space-y-2">
+                  <Label id="issue-ignore-rule-label">Bring it back</Label>
+                  <RadioGroup
+                    value={draft.ignoreRule}
+                    onValueChange={(value) =>
+                      setDraft((current) => ({ ...current, ignoreRule: value as IgnoreRule }))
+                    }
+                    aria-labelledby="issue-ignore-rule-label"
+                    className="gap-2"
+                  >
+                    {ignoreRuleOptions(issue).map((option) => (
+                      <div key={option.value} className="flex items-start gap-2.5">
+                        <RadioGroupItem
+                          id={`issue-ignore-${option.value}`}
+                          value={option.value}
+                          className="mt-0.5"
+                        />
+                        <Label htmlFor={`issue-ignore-${option.value}`} className="font-normal">
+                          {option.label}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                  <p className="text-xs text-muted-foreground">
+                    An ignored issue raises no alert and is not counted as needing attention.
+                  </p>
+                </div>
+              ) : null}
+              {hasEvents && draft.status === 'resolved' ? (
+                <div className="flex items-start gap-2.5">
+                  <Checkbox
+                    id="issue-next-release"
+                    checked={draft.resolvedInNextRelease}
+                    onCheckedChange={(checked) =>
+                      setDraft((current) => ({
+                        ...current,
+                        resolvedInNextRelease: checked === true,
+                      }))
+                    }
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="issue-next-release">The fix ships with the next release</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Keeps this closed until a newer build is live. The build people are using now
+                      still has the bug, and would reopen it.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               {showEvidence ? (
                 <div className="space-y-2">
                   <Label htmlFor="issue-resolution-evidence">How do you know it's fixed?</Label>
@@ -380,8 +544,19 @@ function IssueDetail({
               ) : null}
             </section>
           </div>
+          {hasEvents ? (
+            <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
+              <IssueMerging
+                issue={issue}
+                issues={issues}
+                overview={overview}
+                onMerged={onMerged}
+                onUnmerged={onUnmerged}
+              />
+            </div>
+          ) : null}
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
-            <IssueReferenceDetails issue={issue} />
+            <IssueReferenceDetails issue={issue} culprit={culprit} />
           </div>
         </div>
       </div>
@@ -395,12 +570,30 @@ function IssueDetail({
  */
 export function IssueDetailSheet({
   issue,
+  culprit,
+  issues = [],
+  overview,
   onClose,
+  onOpenIssue,
+  onMerged = () => {},
+  onUnmerged = () => {},
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue | null;
+  /** The line of our code the newest event points at, when one is known. */
+  culprit?: string;
+  /** Every issue on the list: what this one can be merged into. */
+  issues?: QualityIssue[];
+  /** Recent activity for every issue: used to suggest issues at the same code. */
+  overview?: IssueOverview;
   onClose: () => void;
+  /** Open another issue from this one (an error on the same server request). */
+  onOpenIssue: (fingerprint: string) => void;
+  /** This issue was merged into `primary`. */
+  onMerged?: (primary: string) => void;
+  /** An issue was unmerged from this one. */
+  onUnmerged?: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
@@ -418,6 +611,12 @@ export function IssueDetailSheet({
       <IssueDetail
         key={issue.fingerprint}
         issue={issue}
+        culprit={culprit}
+        onOpenIssue={onOpenIssue}
+        issues={issues}
+        overview={overview}
+        onMerged={onMerged}
+        onUnmerged={onUnmerged}
         onSave={onSave}
         onCreateTask={onCreateTask}
       />

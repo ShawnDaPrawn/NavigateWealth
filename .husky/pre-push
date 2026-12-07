@@ -1,5 +1,7 @@
-# Local backstop before push. CI (quality-check.yml) is the authoritative gate;
-# this just catches issues earlier. `format:check` fails on any unformatted file;
-# `lint` exits non-zero only on ESLint *errors* (the warning backlog is allowed).
+# Local backstop before push. CI (quality-check.yml) is the authoritative gate,
+# and `npm run verify` is the full local run; this just catches two cheap
+# failures earlier. `format:check` fails on any unformatted file. `lint` exits
+# non-zero only on ESLint *errors*: a new warning passes here and still fails
+# CI, which compares the count to quality/baselines/eslint-warning-baseline.
 # Bypass in an emergency with `git push --no-verify`.
 npm run format:check && npm run lint

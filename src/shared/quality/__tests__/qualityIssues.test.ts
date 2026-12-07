@@ -4,14 +4,18 @@ import {
   coalesceQualityIssuesByFingerprint,
   createQualityIssueFingerprint,
   getQualityIssueAutomationAlerts,
+  hasQualityIssueIgnoreLapsed,
   hasQualityIssueRecurredAfterResolution,
   inferQualityIssueCategory,
   inferQualityIssuePriority,
   isQualityIssuePastResponseSla,
-  recommendQualityIssueActions,
+  MAX_ISSUE_RELEASES,
+  mergeReleaseSightings,
+  recordReleaseSighting,
   summarizeQualityIssues,
   type QualityIssue,
 } from '../qualityIssues';
+import { recommendQualityIssueActions } from '../issueRecommendations';
 import { buildQualityIssueTaskPlan } from '../qualityIssueTasks';
 
 function issue(overrides: Partial<QualityIssue>): QualityIssue {
@@ -284,5 +288,202 @@ describe('quality issue model', () => {
         'Run npm run build.',
       ]),
     );
+  });
+});
+
+describe('release sightings', () => {
+  const at = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`;
+
+  it('counts another occurrence in the same release', () => {
+    const once = recordReleaseSighting(undefined, 'aaaaaaa1', at(1));
+    const twice = recordReleaseSighting(once, 'aaaaaaa1', at(2));
+    expect(twice).toEqual([
+      { release: 'aaaaaaa1', firstSeenAt: at(1), lastSeenAt: at(2), occurrences: 2 },
+    ]);
+  });
+
+  it('keeps each release apart, newest first', () => {
+    const sightings = recordReleaseSighting(
+      recordReleaseSighting(undefined, 'aaaaaaa1', at(1)),
+      'bbbbbbb2',
+      at(3),
+    );
+    expect(sightings.map((s) => s.release)).toEqual(['bbbbbbb2', 'aaaaaaa1']);
+  });
+
+  it('keeps only the most recent releases', () => {
+    let sightings = undefined as ReturnType<typeof recordReleaseSighting> | undefined;
+    for (let day = 1; day <= MAX_ISSUE_RELEASES + 3; day += 1) {
+      sightings = recordReleaseSighting(sightings, `release${day}`, at(day));
+    }
+    expect(sightings).toHaveLength(MAX_ISSUE_RELEASES);
+    expect(sightings?.some((s) => s.release === 'release1')).toBe(false);
+  });
+
+  it('adds the two sides together when the same issue is stored twice', () => {
+    const merged = mergeReleaseSightings(
+      [{ release: 'aaaaaaa1', firstSeenAt: at(2), lastSeenAt: at(4), occurrences: 3 }],
+      [
+        {
+          release: 'aaaaaaa1',
+          firstSeenAt: at(1),
+          lastSeenAt: at(3),
+          occurrences: 2,
+          registeredAt: at(1),
+        },
+      ],
+    );
+    expect(merged).toEqual([
+      {
+        release: 'aaaaaaa1',
+        firstSeenAt: at(1),
+        lastSeenAt: at(4),
+        occurrences: 5,
+        registeredAt: at(1),
+      },
+    ]);
+  });
+
+  it('carries sightings through when a signed-in and a signed-out row share a fingerprint', () => {
+    const [merged] = coalesceQualityIssuesByFingerprint([
+      issue({
+        fingerprint: 'fp',
+        lastSeenAt: at(2),
+        releases: [{ release: 'aaaaaaa1', firstSeenAt: at(2), lastSeenAt: at(2), occurrences: 1 }],
+      }),
+      issue({
+        fingerprint: 'fp',
+        lastSeenAt: at(3),
+        releases: [{ release: 'bbbbbbb2', firstSeenAt: at(3), lastSeenAt: at(3), occurrences: 4 }],
+      }),
+    ]);
+    expect(merged.releases?.map((s) => [s.release, s.occurrences])).toEqual([
+      ['bbbbbbb2', 4],
+      ['aaaaaaa1', 1],
+    ]);
+  });
+});
+
+describe('whether a resolved issue has come back', () => {
+  const resolvedAt = '2026-12-03T09:00:00.000Z';
+  const fixRegisteredAt = '2026-12-03T08:00:00.000Z';
+  const sighting = (release: string, lastSeenAt: string, registeredAt?: string) => ({
+    release,
+    firstSeenAt: lastSeenAt,
+    lastSeenAt,
+    occurrences: 1,
+    registeredAt,
+  });
+
+  it('has not, when it was last seen before it was resolved', () => {
+    expect(
+      hasQualityIssueRecurredAfterResolution(
+        { lastSeenAt: '2026-12-03T08:59:00.000Z' },
+        { status: 'resolved', resolvedAt },
+      ),
+    ).toBe(false);
+  });
+
+  it('has not, when only a build older than the fix saw it', () => {
+    expect(
+      hasQualityIssueRecurredAfterResolution(
+        {
+          lastSeenAt: '2026-12-04T10:00:00.000Z',
+          releases: [sighting('aaaaaaa1', '2026-12-04T10:00:00.000Z', '2026-12-01T08:00:00.000Z')],
+        },
+        { status: 'resolved', resolvedAt, fixRegisteredAt },
+      ),
+    ).toBe(false);
+  });
+
+  it('has, when the build with the fix saw it', () => {
+    expect(
+      hasQualityIssueRecurredAfterResolution(
+        {
+          lastSeenAt: '2026-12-04T10:00:00.000Z',
+          releases: [sighting('bbbbbbb2', '2026-12-04T10:00:00.000Z', fixRegisteredAt)],
+        },
+        { status: 'resolved', resolvedAt, fixRegisteredAt },
+      ),
+    ).toBe(true);
+  });
+
+  it('has not, while the fix is still waiting to ship', () => {
+    expect(
+      hasQualityIssueRecurredAfterResolution(
+        {
+          lastSeenAt: '2026-12-04T10:00:00.000Z',
+          releases: [sighting('bbbbbbb2', '2026-12-04T10:00:00.000Z', fixRegisteredAt)],
+        },
+        { status: 'resolved', resolvedAt, awaitingNextRelease: true },
+      ),
+    ).toBe(false);
+  });
+
+  it('is never asked of an issue that is not resolved', () => {
+    expect(
+      hasQualityIssueRecurredAfterResolution(
+        { lastSeenAt: '2026-12-04T10:00:00.000Z' },
+        { status: 'acknowledged', resolvedAt },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('ignoring an issue', () => {
+  const seen = issue({ lastSeenAt: '2026-12-01T10:00:00.000Z', occurrences: 40 });
+
+  it('stays ignored for good when no rule was given', () => {
+    const workflow = { fingerprint: seen.fingerprint, status: 'ignored' as const };
+    expect(hasQualityIssueIgnoreLapsed({ ...seen, occurrences: 9_999 }, workflow)).toBe(false);
+    expect(applyQualityIssueWorkflow(seen, workflow).status).toBe('ignored');
+  });
+
+  it('comes back when it has happened the stated number of times', () => {
+    const workflow = {
+      fingerprint: seen.fingerprint,
+      status: 'ignored' as const,
+      ignoreUntilOccurrences: 50,
+    };
+    expect(applyQualityIssueWorkflow({ ...seen, occurrences: 49 }, workflow).status).toBe(
+      'ignored',
+    );
+    const back = applyQualityIssueWorkflow({ ...seen, occurrences: 50 }, workflow);
+    expect(back.status).toBe('open');
+    expect(back.ignoreLapsed).toBe(true);
+    // The rule stays on the issue, so the screen can say why it is back.
+    expect(back.ignoreUntilOccurrences).toBe(50);
+  });
+
+  it('comes back when it is seen after the date, not when the date passes', () => {
+    const workflow = {
+      fingerprint: seen.fingerprint,
+      status: 'ignored' as const,
+      ignoreUntilAt: '2026-12-08T00:00:00.000Z',
+    };
+    // Last seen before the date: still ignored, however long ago the date was.
+    expect(hasQualityIssueIgnoreLapsed(seen, workflow)).toBe(false);
+    expect(
+      hasQualityIssueIgnoreLapsed({ ...seen, lastSeenAt: '2026-12-08T00:00:00.001Z' }, workflow),
+    ).toBe(true);
+  });
+
+  it('does not treat any other status as ignored', () => {
+    expect(
+      hasQualityIssueIgnoreLapsed(seen, { status: 'acknowledged', ignoreUntilOccurrences: 1 }),
+    ).toBe(false);
+    expect(hasQualityIssueIgnoreLapsed(seen, null)).toBe(false);
+  });
+
+  it('raises no alert and is never past its response target', () => {
+    const ignored = issue({
+      status: 'ignored',
+      priority: 'critical',
+      firstSeenAt: '2026-01-01T00:00:00.000Z',
+    });
+    const now = new Date('2026-12-06T00:00:00.000Z');
+    expect(isQualityIssuePastResponseSla(ignored, now)).toBe(false);
+    expect(getQualityIssueAutomationAlerts([ignored], now)).toEqual([]);
+    expect(summarizeQualityIssues([ignored]).open).toBe(0);
   });
 });

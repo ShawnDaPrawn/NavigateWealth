@@ -9,11 +9,13 @@ import {
   summarizeQualityIssues,
   inferQualityIssueCategory,
   inferQualityIssuePriority,
+  MAX_ISSUE_RELEASES,
   type QualityIssueAlert,
   type QualityIssueAutomationRun,
   type QualityIssue,
   type QualityIssueCategory,
   type QualityIssuePriority,
+  type QualityIssueReleaseSighting,
   type QualityIssueSeverity,
   type QualityIssueSnapshot,
   type QualityIssueSource,
@@ -31,6 +33,18 @@ export const RUNTIME_CLIENT_ISSUES_KEY = 'quality_issues:runtime_client';
  * a read-modify-write race on one shared array.
  */
 export const RUNTIME_CLIENT_PUBLIC_KEY_PREFIX = 'quality_issues:runtime_client_public:';
+/**
+ * Browser errors reported by SIGNED-IN users, one row per fingerprint.
+ *
+ * They used to share the single array under RUNTIME_CLIENT_ISSUES_KEY, written
+ * read-modify-write: two reports arriving together read the same array and the
+ * later write dropped the other's issue or its count (SECURITY-AUDIT A17). The
+ * array is still read, so rows written before the move are not lost; nothing
+ * writes to it any more.
+ */
+export const RUNTIME_CLIENT_USER_KEY_PREFIX = 'quality_issues:runtime_client_user:';
+/** Server 5xx issues, one row per fingerprint, for the same reason. */
+export const RUNTIME_SERVER_KEY_PREFIX = 'quality_issues:runtime_server_issue:';
 export const SECURITY_FEED_ISSUES_KEY = 'quality_issues:security_feed';
 /**
  * CSP violations reported by visitors' browsers (csp-report-routes.ts).
@@ -77,7 +91,7 @@ export function isValidSeverity(severity: unknown): severity is QualityIssueSeve
 }
 
 export function isValidStatus(status: unknown): status is QualityIssueStatus {
-  return ['open', 'acknowledged', 'resolved'].includes(String(status));
+  return ['open', 'acknowledged', 'resolved', 'ignored'].includes(String(status));
 }
 
 export function isValidCategory(category: unknown): category is QualityIssueCategory {
@@ -94,6 +108,30 @@ export function isValidCategory(category: unknown): category is QualityIssueCate
 
 export function isValidPriority(priority: unknown): priority is QualityIssuePriority {
   return ['critical', 'high', 'medium', 'low'].includes(String(priority));
+}
+
+function normalizeReleaseSightings(raw: unknown): QualityIssueReleaseSighting[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const sightings = raw
+    .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object')
+    .filter(
+      (entry) =>
+        typeof entry.release === 'string' &&
+        typeof entry.firstSeenAt === 'string' &&
+        typeof entry.lastSeenAt === 'string',
+    )
+    .slice(0, MAX_ISSUE_RELEASES)
+    .map((entry) => ({
+      release: (entry.release as string).slice(0, 80),
+      firstSeenAt: entry.firstSeenAt as string,
+      lastSeenAt: entry.lastSeenAt as string,
+      occurrences:
+        typeof entry.occurrences === 'number' && entry.occurrences > 0
+          ? Math.floor(entry.occurrences)
+          : 1,
+      registeredAt: typeof entry.registeredAt === 'string' ? entry.registeredAt : undefined,
+    }));
+  return sightings.length > 0 ? sightings : undefined;
 }
 
 export function normalizeIssue(
@@ -231,6 +269,7 @@ export function normalizeIssue(
         ? Math.floor(rawIssue.affectedUsers)
         : undefined,
     anonymous: rawIssue.anonymous === true ? true : undefined,
+    releases: normalizeReleaseSightings(rawIssue.releases),
   };
 
   return {
@@ -257,6 +296,11 @@ export function normalizeSnapshot(rawSnapshot: Record<string, unknown>): Quality
     runUrl: typeof rawSnapshot.runUrl === 'string' ? rawSnapshot.runUrl : undefined,
     branch: typeof rawSnapshot.branch === 'string' ? rawSnapshot.branch : undefined,
     commitSha: typeof rawSnapshot.commitSha === 'string' ? rawSnapshot.commitSha : undefined,
+    committedAt:
+      typeof rawSnapshot.committedAt === 'string' &&
+      Number.isFinite(Date.parse(rawSnapshot.committedAt))
+        ? rawSnapshot.committedAt
+        : undefined,
     issues,
     summary: summarizeQualityIssues(issues),
   };
@@ -295,6 +339,24 @@ export function normalizeSecurityFeed(rawPayload: Record<string, unknown>): Qual
         now,
       ),
     );
+}
+
+/**
+ * Issues kept one row per fingerprint, plus whatever is still in the shared
+ * array they used to live in. A fingerprint that has a row of its
+ * own was carried over when that row was first written, so its array entry is
+ * the stale copy and is left out.
+ */
+export function mergeLegacyIssueList(
+  rows: QualityIssue[],
+  legacy: QualityIssue[] | null | undefined,
+): QualityIssue[] {
+  const kept = rows.filter(Boolean);
+  const moved = new Set(kept.map((issue) => issue.fingerprint));
+  const older = Array.isArray(legacy)
+    ? legacy.filter((issue) => issue && !moved.has(issue.fingerprint))
+    : [];
+  return [...kept, ...older];
 }
 
 export function issueId(parts: unknown[]): string {
@@ -365,6 +427,12 @@ export function normalizeWorkflowMap(rawValue: unknown): Record<string, QualityI
           typeof record.regressionCount === 'number' && record.regressionCount > 0
             ? Math.floor(record.regressionCount)
             : undefined,
+        ignoredAt: asOptionalString(record.ignoredAt, 40),
+        ignoreUntilAt: asOptionalString(record.ignoreUntilAt, 40),
+        ignoreUntilOccurrences: asIgnoreOccurrences(record.ignoreUntilOccurrences) ?? undefined,
+        resolvedInRelease: asOptionalString(record.resolvedInRelease, 80),
+        fixRegisteredAt: asOptionalString(record.fixRegisteredAt, 40),
+        resolvedInNextRelease: record.resolvedInNextRelease === true ? true : undefined,
       };
 
       return acc;
@@ -399,6 +467,45 @@ export function normalizeWorkflowUpdate(rawValue: unknown): QualityIssueWorkflow
     linkedTaskId: payload.linkedTaskId === null ? null : asOptionalString(payload.linkedTaskId),
     linkedTaskTitle:
       payload.linkedTaskTitle === null ? null : asOptionalString(payload.linkedTaskTitle, 500),
+    resolvedInNextRelease:
+      typeof payload.resolvedInNextRelease === 'boolean'
+        ? payload.resolvedInNextRelease
+        : undefined,
+    ...ignoreRuleOf(payload),
+  };
+}
+
+/** How far ahead "ignore until" may be set. */
+const MAX_IGNORE_DAYS = 366;
+
+function asIgnoreOccurrences(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 1e9
+    ? value
+    : null;
+}
+
+function asIgnoreUntil(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return null;
+  const now = Date.now();
+  if (time <= now || time > now + MAX_IGNORE_DAYS * 24 * 60 * 60 * 1000) return null;
+  return new Date(time).toISOString();
+}
+
+/**
+ * The rule that brings an ignored issue back. Absent from the payload: no
+ * rule sent, keep what is stored. Present: both keys come back, null for the
+ * one not used, so a rule can be replaced or removed. A value that is not a
+ * future time within a year, or not a positive whole number, counts as null.
+ */
+function ignoreRuleOf(
+  payload: Record<string, unknown>,
+): Pick<QualityIssueWorkflowUpdate, 'ignoreUntilAt' | 'ignoreUntilOccurrences'> {
+  if (!('ignoreUntilAt' in payload) && !('ignoreUntilOccurrences' in payload)) return {};
+  return {
+    ignoreUntilAt: asIgnoreUntil(payload.ignoreUntilAt),
+    ignoreUntilOccurrences: asIgnoreOccurrences(payload.ignoreUntilOccurrences),
   };
 }
 
@@ -433,6 +540,10 @@ export function normalizeAutomationRun(rawValue: unknown): QualityIssueAutomatio
       typeof record.tasksCreated === 'number' ? Math.max(0, Math.floor(record.tasksCreated)) : 0,
     tasksLinked:
       typeof record.tasksLinked === 'number' ? Math.max(0, Math.floor(record.tasksLinked)) : 0,
+    tasksArchived:
+      typeof record.tasksArchived === 'number'
+        ? Math.max(0, Math.floor(record.tasksArchived))
+        : undefined,
     alerts,
   };
 }
