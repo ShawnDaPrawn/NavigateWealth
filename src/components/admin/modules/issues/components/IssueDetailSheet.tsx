@@ -21,6 +21,7 @@ import {
 } from '../../../../../shared/quality/qualityIssues';
 import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
+import type { IssueOverview } from '../../../../../shared/quality/issueInsights';
 import { shortRelease } from '../issueActivity';
 import {
   categoryLabels,
@@ -238,6 +239,7 @@ function IssueDetail({
   issue,
   culprit,
   issues,
+  overview,
   onOpenIssue,
   onMerged,
   onUnmerged,
@@ -247,6 +249,7 @@ function IssueDetail({
   issue: QualityIssue;
   culprit?: string;
   issues: QualityIssue[];
+  overview?: IssueOverview;
   onOpenIssue: (fingerprint: string) => void;
   onMerged: (primary: string) => void;
   onUnmerged: () => void;
@@ -546,6 +549,7 @@ function IssueDetail({
               <IssueMerging
                 issue={issue}
                 issues={issues}
+                overview={overview}
                 onMerged={onMerged}
                 onUnmerged={onUnmerged}
               />
@@ -568,6 +572,7 @@ export function IssueDetailSheet({
   issue,
   culprit,
   issues = [],
+  overview,
   onClose,
   onOpenIssue,
   onMerged = () => {},
@@ -580,6 +585,8 @@ export function IssueDetailSheet({
   culprit?: string;
   /** Every issue on the list: what this one can be merged into. */
   issues?: QualityIssue[];
+  /** Recent activity for every issue: used to suggest issues at the same code. */
+  overview?: IssueOverview;
   onClose: () => void;
   /** Open another issue from this one (an error on the same server request). */
   onOpenIssue: (fingerprint: string) => void;
@@ -607,6 +614,7 @@ export function IssueDetailSheet({
         culprit={culprit}
         onOpenIssue={onOpenIssue}
         issues={issues}
+        overview={overview}
         onMerged={onMerged}
         onUnmerged={onUnmerged}
         onSave={onSave}

@@ -267,6 +267,7 @@ export function IssuesModule() {
           issue={selectedIssue}
           culprit={overview?.[selectedIssue.fingerprint]?.culprit}
           issues={issues}
+          overview={overview}
           onClose={() => setSelectedFingerprint(null)}
           onOpenIssue={openIssue}
           onMerged={handleMerged}

@@ -13,9 +13,16 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
-import { MAX_MERGED_PER_ISSUE, canMergeIssue } from '../../../../../shared/quality/issueMerges';
+import { canMergeIssue } from '../../../../../shared/quality/issueMerges';
 import { useMergeIssue, useUnmergeIssue } from '../hooks';
-import { mergeCandidates } from '../issueMerging';
+import {
+  MAX_MERGE_SUGGESTIONS,
+  canHoldMerge,
+  culpritCode,
+  mergeCandidates,
+  sameCodeIssues,
+} from '../issueMerging';
+import type { IssueOverview } from '../../../../../shared/quality/issueInsights';
 import { formatRelativeTime, pluralize } from '../issuePresentation';
 import type { QualityIssue } from '../types';
 import { SectionHeading } from './IssueBadges';
@@ -34,12 +41,15 @@ function seenLine(issue: Pick<QualityIssue, 'occurrences' | 'lastSeenAt'>): stri
 export function IssueMerging({
   issue,
   issues,
+  overview,
   onMerged,
   onUnmerged,
 }: {
   issue: QualityIssue;
   /** Every issue on the list, to choose from. */
   issues: QualityIssue[];
+  /** Where each issue's newest event points, to suggest the ones at the same code. */
+  overview?: IssueOverview;
   /** The merge is stored: `primary` is the issue this one is now shown under. */
   onMerged: (primary: string) => void;
   /** A merge was undone: the list has one more issue. */
@@ -54,6 +64,11 @@ export function IssueMerging({
   const merged = issue.mergedIssues ?? [];
   const candidates = useMemo(() => mergeCandidates(issue, issues, query), [issue, issues, query]);
   const shown = candidates.slice(0, PICKER_ROWS);
+  const suggestions = useMemo(
+    () => sameCodeIssues(issue, issues, overview).slice(0, MAX_MERGE_SUGGESTIONS),
+    [issue, issues, overview],
+  );
+  const sharedCode = culpritCode(overview?.[issue.fingerprint]?.culprit);
 
   if (!canMergeIssue(issue)) return null;
 
@@ -126,6 +141,41 @@ export function IssueMerging({
           : 'If another issue is this same fault worded differently, merge this one into it. Their events and counts are then shown together, and it can be undone.'}
       </p>
 
+      {!picking && suggestions.length > 0 ? (
+        <div className="space-y-2 rounded-lg border border-nw-line bg-gray-50 p-3">
+          <p className="text-sm font-medium text-gray-900">Possibly the same fault</p>
+          <p className="text-xs text-muted-foreground">
+            {suggestions.length === 1 ? 'This issue points' : 'These issues point'} at the same code
+            as this one: <code className="wrap-anywhere">{sharedCode}</code>
+          </p>
+          <ul className="space-y-2">
+            {suggestions.map((other) => {
+              const title = describeStoredIssue(other).title;
+              return (
+                <li key={other.fingerprint} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm wrap-anywhere text-gray-900">{title}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">{seenLine(other)}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPicking(true);
+                      setTarget(other);
+                    }}
+                    aria-label={`Merge into ${title}`}
+                    className="shrink-0"
+                  >
+                    Merge into this
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {!picking ? (
         <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
           <GitMerge className="h-4 w-4" aria-hidden="true" />
@@ -177,8 +227,7 @@ export function IssueMerging({
           {shown.length > 0 ? (
             <ul className="space-y-1.5">
               {shown.map((other) => {
-                const full =
-                  (other.mergedIssues?.length ?? 0) + merged.length + 1 > MAX_MERGED_PER_ISSUE;
+                const full = !canHoldMerge(other, issue);
                 return (
                   <li key={other.fingerprint}>
                     <button
