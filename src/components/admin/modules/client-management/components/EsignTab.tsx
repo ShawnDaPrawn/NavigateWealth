@@ -27,7 +27,7 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from '../../../../
 import { Plus, Search, X, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { DocumentSummaryTimeline } from './DocumentSummaryTimeline';
-import { ErrorState } from '../../../layout/page';
+import { DsButton, DsCard, DsState, ErrorState } from '../../../layout/page';
 import { logger } from '../../../../../utils/logger';
 
 // ==================== SHARED E-SIGN MODULE IMPORTS ====================
@@ -771,20 +771,24 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
 
       {/* Envelopes Table */}
       {envelopes.length === 0 ? (
-        <EmptyState onUpload={handleStartNew} />
+        <EmptyState
+          onUpload={handleStartNew}
+          description={`Envelopes sent to ${selectedClient.firstName || 'this client'} for signature will be listed here, with each signer’s progress.`}
+        />
       ) : filteredEnvelopes.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Search className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-            <p className="font-medium text-sm">No envelopes match your filters</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Try adjusting your search or status filter
-            </p>
-            <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          </CardContent>
-        </Card>
+        <DsCard>
+          <DsState
+            icon={<Search className="h-5 w-5" />}
+            title="No envelopes match your filters"
+            action={
+              <DsButton onClick={clearFilters} className="mt-1">
+                Clear filters
+              </DsButton>
+            }
+          >
+            Try another search or status.
+          </DsState>
+        </DsCard>
       ) : (
         <Card>
           <CardContent className="p-0">
