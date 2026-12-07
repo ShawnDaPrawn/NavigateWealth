@@ -172,30 +172,6 @@ export interface PublicObject {
   contentType: string | null;
 }
 
-/** List a page of a public-bucket folder, newest first. */
-export async function listPublicObjects(
-  prefix: string,
-  limit: number,
-  offset = 0,
-): Promise<PublicObject[]> {
-  await ensureSocialAssetsBucket();
-  const { data, error } = await getSocialSupabase()
-    .storage.from(SOCIAL_ASSETS_BUCKET)
-    .list(prefix, { limit, offset, sortBy: { column: 'created_at', order: 'desc' } });
-  if (error) {
-    throw new Error(`Storage list failed: ${error.message}`);
-  }
-  // A "folder" row has no id and no metadata; only real objects are returned.
-  return (data ?? [])
-    .filter((entry) => entry.id !== null && entry.name)
-    .map((entry) => ({
-      name: entry.name,
-      createdAt: entry.created_at ?? null,
-      size: Number(entry.metadata?.size ?? 0),
-      contentType: (entry.metadata?.mimetype as string | undefined) ?? null,
-    }));
-}
-
 /** Remove one object from the public bucket. */
 export async function removePublicObject(storagePath: string): Promise<void> {
   const { error } = await getSocialSupabase()

@@ -144,16 +144,3 @@ export function buildOpenClawEvent(
     },
   };
 }
-
-export function summariseOpenClawEvent(event: OpenClawEvent): OpenClawEventSummary {
-  return {
-    id: event.id,
-    capability: event.capability,
-    source: event.source,
-    eventType: event.eventType,
-    correlationId: event.correlationId,
-    receivedAt: event.receivedAt,
-    status: event.status,
-    requiresReview: event.requiresReview,
-  };
-}

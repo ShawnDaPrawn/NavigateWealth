@@ -269,50 +269,6 @@ export function normaliseDocumentArtifactConfigs(
     .filter((artifact) => artifact.steps.length > 0);
 }
 
-export function policyScheduleToDocumentArtifacts(
-  policySchedule?: PortalPolicyScheduleConfig,
-): PortalDocumentArtifactConfig[] {
-  if (!policySchedule?.enabled) return [];
-  return [
-    {
-      id: 'policy_schedule',
-      label: 'Policy schedule',
-      enabled: true,
-      required: policySchedule.required === true,
-      attachTo: 'matched_policy',
-      documentType: policySchedule.documentType || 'policy_schedule',
-      fileType: 'pdf',
-      steps: [
-        {
-          action: 'click',
-          target: 'download_button',
-          selector: policySchedule.downloadSelector,
-          labels: policySchedule.downloadLabels || [
-            'Policy schedule',
-            'Download',
-            'PDF',
-            'Statement',
-          ],
-          timeoutMs: Math.min(Number(policySchedule.waitForDownloadMs || 30000), 10000),
-        },
-        {
-          action: 'click_menu_item',
-          target: 'menu_item',
-          labels: policySchedule.downloadMenuLabels || [
-            'Download PDF with company logo',
-            'Download PDF without company logo',
-          ],
-          timeoutMs: policySchedule.waitForDownloadMs || 30000,
-        },
-        {
-          action: 'wait_for_download',
-          timeoutMs: policySchedule.waitForDownloadMs || 30000,
-        },
-      ],
-    },
-  ];
-}
-
 export function normaliseDocumentArtifactStatuses(
   value: unknown,
   fallback: PortalDocumentArtifactStatus[] = [],

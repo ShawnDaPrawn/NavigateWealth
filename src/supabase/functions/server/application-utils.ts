@@ -3,117 +3,11 @@
  * Shared helper functions to reduce code duplication
  */
 
-import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type {
-  DatabaseApplication,
-  EnrichedApplication,
-  DetailedApplication,
   ApplicationData,
   BackendApplicationStatus,
-  FrontendApplicationStatus,
   AdminApprovalNotificationData,
 } from './types.ts';
-import { STATUS_MAP, COMPLETION_PERCENTAGE, DEFAULT_ACCOUNT_TYPE } from './constants.ts';
-
-// ============================================================================
-// Status Mapping Functions
-// ============================================================================
-
-/**
- * Map backend status to frontend status
- */
-export function mapStatusToFrontend(
-  backendStatus: BackendApplicationStatus,
-): FrontendApplicationStatus {
-  return STATUS_MAP[backendStatus] || (backendStatus as FrontendApplicationStatus);
-}
-
-/**
- * Get completion percentage based on status
- */
-export function getCompletionPercentage(status: BackendApplicationStatus): number {
-  return COMPLETION_PERCENTAGE[status] || 0;
-}
-
-// ============================================================================
-// Data Transformation Functions
-// ============================================================================
-
-/**
- * Transform database application to enriched application for frontend
- */
-export async function enrichApplication(
-  application: DatabaseApplication,
-  supabase: SupabaseClient,
-): Promise<EnrichedApplication> {
-  // Get user email from auth
-  const {
-    data: { user },
-  } = await supabase.auth.admin.getUserById(application.user_id);
-
-  const appData = application.application_data || ({} as ApplicationData);
-
-  return {
-    id: application.id,
-    userId: application.user_id,
-    email: user?.email || '',
-    firstName: appData.firstName || '',
-    lastName: appData.lastName || '',
-    accountStatus: mapStatusToFrontend(application.status),
-    accountType: DEFAULT_ACCOUNT_TYPE,
-    applicationId: application.id,
-    submittedAt: application.submitted_at,
-    updatedAt: application.updated_at,
-    createdAt: application.created_at,
-    completionPercentage: getCompletionPercentage(application.status),
-    applicationData: application,
-  };
-}
-
-/**
- * Transform database application to detailed application with all sections
- */
-export async function enrichApplicationWithDetails(
-  application: DatabaseApplication,
-  supabase: SupabaseClient,
-): Promise<DetailedApplication> {
-  const baseEnriched = await enrichApplication(application, supabase);
-  const appData = application.application_data || ({} as ApplicationData);
-
-  return {
-    ...baseEnriched,
-    personalInfo: {
-      firstName: appData.firstName || '',
-      lastName: appData.lastName || '',
-      dateOfBirth: appData.dateOfBirth || '',
-      gender: appData.gender || '',
-      nationality: appData.nationality || '',
-    },
-    contactInfo: {
-      emailAddress: appData.emailAddress || '',
-      cellphoneNumber: appData.cellphoneNumber || '',
-      residentialAddressLine1: appData.residentialAddressLine1 || '',
-      residentialAddressLine2: appData.residentialAddressLine2 || '',
-      residentialCity: appData.residentialCity || '',
-      residentialProvince: appData.residentialProvince || '',
-      residentialPostalCode: appData.residentialPostalCode || '',
-      residentialCountry: appData.residentialCountry || '',
-    },
-    employmentInfo: {
-      employmentStatus: appData.employmentStatus || '',
-    },
-    servicesInfo: {
-      accountReasons: appData.accountReasons || [],
-      financialGoals: appData.financialGoals || '',
-    },
-    termsInfo: {
-      termsAccepted: appData.termsAccepted || false,
-      popiaConsent: appData.popiaConsent || false,
-      disclosureAcknowledged: appData.disclosureAcknowledged || false,
-    },
-    rawData: appData,
-  };
-}
 
 // ============================================================================
 // Validation Functions
@@ -143,36 +37,6 @@ export function canDeclineApplication(status: BackendApplicationStatus): boolean
     status === 'draft' ||
     status === 'in_progress'
   );
-}
-
-/**
- * Validate application status transition
- */
-export function validateStatusTransition(
-  currentStatus: BackendApplicationStatus,
-  newStatus: BackendApplicationStatus,
-): { valid: boolean; error?: string } {
-  // Define valid transitions
-  const validTransitions: Record<BackendApplicationStatus, BackendApplicationStatus[]> = {
-    draft: ['in_progress', 'submitted', 'approved', 'declined'],
-    in_progress: ['submitted', 'approved', 'declined'],
-    pending: ['approved', 'declined'],
-    submitted: ['approved', 'declined'],
-    approved: [],
-    declined: [],
-    invited: ['in_progress', 'submitted', 'approved', 'declined'],
-  };
-
-  const allowedTransitions = validTransitions[currentStatus] || [];
-
-  if (!allowedTransitions.includes(newStatus)) {
-    return {
-      valid: false,
-      error: `Cannot transition from ${currentStatus} to ${newStatus}`,
-    };
-  }
-
-  return { valid: true };
 }
 
 // ============================================================================
@@ -462,53 +326,4 @@ export function extractAdminNotificationData(
     firstName: appData.firstName || '',
     lastName: appData.lastName || '',
   };
-}
-
-// ============================================================================
-// Query Parameter Helpers
-// ============================================================================
-
-/**
- * Parse and validate sort parameters
- */
-export function parseSortParams(sortBy?: string, sortOrder?: string) {
-  const SORT_COLUMN_MAP: Record<string, string> = {
-    submittedAt: 'submitted_at',
-    createdAt: 'created_at',
-    updatedAt: 'updated_at',
-    submitted_at: 'submitted_at',
-    created_at: 'created_at',
-    updated_at: 'updated_at',
-  };
-
-  const column = SORT_COLUMN_MAP[sortBy || 'submitted_at'] || 'submitted_at';
-  const order = sortOrder === 'asc' ? 'asc' : 'desc';
-
-  return { column, order };
-}
-
-/**
- * Parse status filter parameter
- */
-export function parseStatusFilter(status?: string): BackendApplicationStatus[] | 'all' {
-  if (!status || status === 'all') {
-    return ['pending', 'submitted', 'approved', 'declined']; // Default: show all submitted/reviewed applications
-  }
-
-  // Validate status is a valid backend status
-  const validStatuses: BackendApplicationStatus[] = [
-    'draft',
-    'in_progress',
-    'pending',
-    'submitted',
-    'approved',
-    'declined',
-  ];
-
-  if (validStatuses.includes(status as BackendApplicationStatus)) {
-    return [status as BackendApplicationStatus];
-  }
-
-  // Invalid status, return default
-  return ['pending', 'submitted', 'approved', 'declined'];
 }

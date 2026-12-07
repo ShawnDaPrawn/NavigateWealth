@@ -100,8 +100,10 @@ stated prerequisite has already caused a production outage once.
   as source. Supabase refuses above 5 MB as it measures it, and the deploy
   stops earlier, at a guard of 4.25 MB of stripped source
   (`scripts/build/strip-edge-function.mjs`, which says why the guard cannot
-  be raised again). On 2026-12-07 the payload is 4.246 MB: about 4 KB of
-  room. The same measurement now runs in the unit suite
+  be raised again). On 2026-12-07 the payload was 4.246 MB, about 4 KB of
+  room; removing 37 functions and constants that nothing imported took it to
+  4.232 MB, about 18 KB of room. That is enough for a repair, not for a
+  feature. The same measurement now runs in the unit suite
   (`src/__tests__/edge-function-payload.test.ts`), so a change that goes over
   fails before it merges instead of merging and then failing to deploy, which
   is what #620 did (see `INCIDENTS.md`). Two things keep the payload down and
@@ -110,9 +112,14 @@ stated prerequisite has already caused a production outage once.
   from `clientCompliance.ts`; and nothing under `src/supabase/functions`
   imports `shared/quality/issueRecommendations.ts`. When that test fails,
   first look for a shared module the server uses a small part of (it ships
-  whole) and for server code nothing calls; about 30 KB of unreferenced
-  exports are still in the graph. Past that the answer is the split in
-  `ROADMAP.md` (Stage E), not the guard.
+  whole). The server code nothing imports is gone, apart from a few small
+  helpers left in place in modules that guard something (the to-do attachment
+  types, the password vault, the public-URL check, the application
+  transitions).
+  What is left that production never runs is called by tests only, for
+  example `resolveRecipients` in `communication-business-logic.ts` (about
+  9 KB): taking it out means taking its tests out too. Past that the answer
+  is the split in `ROADMAP.md` (Stage E), not the guard.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,

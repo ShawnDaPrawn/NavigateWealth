@@ -11,7 +11,6 @@
  */
 import type { IntegrationConfig, IntegrationFieldBinding } from './integrations-core-types.ts';
 import type { SchemaField } from './integrations-types.ts';
-import type { PortalFlowField } from './integrations-portal-types.ts';
 import {
   buildIntegrationBindingsForFields,
   buildLegacyFieldMappingFromBindings,
@@ -108,20 +107,6 @@ export function fieldBindingsToMapping(
       ])
       .filter(([columnName, targetFieldId]) => columnName && targetFieldId),
   );
-}
-
-export function getPortalFieldColumnName(field: Partial<PortalFlowField>): string {
-  return normaliseColumnName(field.columnName || field.sourceHeader);
-}
-
-export function getPortalFieldDisplayName(field: Partial<PortalFlowField>): string {
-  return String(
-    field.targetFieldName ||
-      field.columnName ||
-      field.sourceHeader ||
-      field.targetFieldId ||
-      'Field',
-  ).trim();
 }
 
 export function normaliseIntegrationConfig(
