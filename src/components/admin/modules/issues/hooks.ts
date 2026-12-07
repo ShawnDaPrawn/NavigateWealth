@@ -12,7 +12,9 @@ import {
   fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
+  mergeQualityIssue,
   searchIssueEvents,
+  unmergeQualityIssue,
 } from './api';
 import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue';
 import {
@@ -75,6 +77,26 @@ export function useRemoveInboundFilter() {
   return useMutation({
     mutationFn: deleteInboundFilter,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qualityIssueKeys.filters() }),
+  });
+}
+
+/**
+ * Merging and unmerging change which events belong to which issue, so every
+ * event figure is read again. The list itself is reloaded by IssuesModule.
+ */
+export function useMergeIssue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ from, into }: { from: string; into: string }) => mergeQualityIssue(from, into),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qualityIssueKeys.all }),
+  });
+}
+
+export function useUnmergeIssue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: unmergeQualityIssue,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qualityIssueKeys.all }),
   });
 }
 

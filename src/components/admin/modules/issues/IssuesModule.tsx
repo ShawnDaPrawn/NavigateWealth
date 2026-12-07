@@ -199,6 +199,15 @@ export function IssuesModule() {
     }
   }
 
+  /**
+   * The open issue was merged into `primary`: show that one, and read the
+   * list again so the merged issue leaves it and the counts are added up.
+   */
+  function handleMerged(primary: string) {
+    setSelectedFingerprint(primary);
+    void loadIssues();
+  }
+
   async function refreshPendingCounts() {
     await queryClient.invalidateQueries({ queryKey: pendingCountsKeys.all });
   }
@@ -257,8 +266,11 @@ export function IssuesModule() {
         <IssueDetailSheet
           issue={selectedIssue}
           culprit={overview?.[selectedIssue.fingerprint]?.culprit}
+          issues={issues}
           onClose={() => setSelectedFingerprint(null)}
           onOpenIssue={openIssue}
+          onMerged={handleMerged}
+          onUnmerged={() => void loadIssues()}
           onSave={handleSaveWorkflow}
           onCreateTask={handleCreateTask}
         />

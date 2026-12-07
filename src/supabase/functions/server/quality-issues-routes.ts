@@ -46,6 +46,8 @@ import {
 } from './quality-issue-filters.ts';
 import { cleanInboundFilterInput } from '../../../shared/quality/inboundFilters.ts';
 import { eventSearchTerms } from '../../../shared/quality/issueEventSearch.ts';
+import { canMergeIssue } from '../../../shared/quality/issueMerges.ts';
+import { loadIssueMerges, mergeIssue, unmergeIssue } from './quality-issue-merges.ts';
 import { UUID_REGEX } from './shared-validation-utils.ts';
 import { verifySourceMapGrant } from './quality-issue-sourcemaps.ts';
 import {
@@ -288,6 +290,95 @@ app.patch(
     });
 
     return c.json({ success: true, workflow });
+  }),
+);
+
+/**
+ * Merge one issue into another: the same fault, filed twice because it was
+ * worded two ways. Both must be errors caught while the app runs and both
+ * must be on the list now, so a merge cannot point at something the admin
+ * cannot see. Nothing is rewritten (quality-issue-merges.ts); the list folds
+ * the two when it is read.
+ */
+app.post(
+  '/merges',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      from?: unknown;
+      into?: unknown;
+    } | null;
+    const from = cleanFingerprint(body?.from);
+    const into = cleanFingerprint(body?.into);
+    if (!from || !into || from === into) {
+      return c.json({ success: false, error: 'Choose two different issues to merge.' }, 400);
+    }
+
+    const { snapshot, workflowState } = await buildCurrentSnapshot();
+    const listed = new Map(snapshot.issues.map((issue) => [issue.fingerprint, issue]));
+    const source = listed.get(from);
+    const target = listed.get(into);
+    if (!source || !target) {
+      return c.json(
+        { success: false, error: 'One of those issues is no longer on the list.' },
+        404,
+      );
+    }
+    if (!canMergeIssue(source) || !canMergeIssue(target)) {
+      return c.json(
+        { success: false, error: 'Only errors caught while the app runs can be merged.' },
+        400,
+      );
+    }
+
+    const user = c.get('user') as { id?: string } | undefined;
+    const result = await mergeIssue(from, into, user?.id);
+    if (!result.ok) {
+      return c.json(
+        {
+          success: false,
+          error:
+            result.reason === 'full'
+              ? 'That issue already has as many issues merged into it as it can hold.'
+              : 'Those two are already one issue.',
+        },
+        result.reason === 'full' ? 409 : 400,
+      );
+    }
+
+    // The merged issue is now tracked under the other one, so its own to-do
+    // has nothing left to track. Best effort, as when an issue is resolved.
+    const linkedTaskId = workflowState[from]?.linkedTaskId;
+    if (linkedTaskId) {
+      try {
+        await settleLinkedIssueTask(linkedTaskId);
+      } catch (error) {
+        log.error('Could not archive the to-do of a merged issue', error as Error);
+      }
+    }
+
+    log.info('Quality issues merged', { from, into: result.primary, moved: result.merged.length });
+    return c.json({ success: true, primary: result.primary, merged: result.merged });
+  }),
+);
+
+/** Undo a merge: the issue stands as itself again, with everything reported since. */
+app.post(
+  '/merges/remove',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { fingerprint?: unknown } | null;
+    const fingerprint = cleanFingerprint(body?.fingerprint);
+    if (!fingerprint) {
+      return c.json({ success: false, error: 'A valid issue fingerprint is required' }, 400);
+    }
+    const merges = await loadIssueMerges();
+    if (!merges[fingerprint]) {
+      return c.json({ success: false, error: 'That issue is not merged into another.' }, 404);
+    }
+    await unmergeIssue(fingerprint);
+    log.info('Quality issue unmerged', { fingerprint, from: merges[fingerprint] });
+    return c.json({ success: true });
   }),
 );
 

@@ -1,12 +1,12 @@
 /**
- * Merging issues: what a merge writes, and how the list folds merged issues
- * into the one they were merged into.
+ * Merging issues: how the list folds merged issues into the one they were
+ * merged into. What a merge writes is decided in the database, by the
+ * function `merge_quality_issue`; its rules are tested against Postgres and
+ * recorded with its migration (supabase/migrations/README.md).
  *
  * WHAT MATTERS HERE
- * 1. Pointers never chain: merging into a merged issue goes to its primary,
- *    and what was merged into the issue being merged moves with it.
- * 2. Folding adds the counts up and loses no sighting, release or person.
- * 3. A merged issue is always shown under the fingerprint it was merged into,
+ * 1. Folding adds the counts up and loses no sighting, release or person.
+ * 2. A merged issue is always shown under the fingerprint it was merged into,
  *    which is where the database counts its events, even when the issue it
  *    was merged into has left the list.
  *
@@ -14,12 +14,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_MERGED_PER_ISSUE,
   aliasesOf,
   asIssueMergeMap,
   canMergeIssue,
   foldMergedIssues,
-  planIssueMerge,
   primaryOf,
 } from '../issueMerges';
 import type { QualityIssue } from '../qualityIssues';
@@ -71,45 +69,6 @@ describe('canMergeIssue', () => {
     expect(canMergeIssue({ source: 'runtime-server' })).toBe(true);
     expect(canMergeIssue({ source: 'build' })).toBe(false);
     expect(canMergeIssue({ source: 'audit' })).toBe(false);
-  });
-});
-
-describe('planIssueMerge', () => {
-  it('points one issue at another', () => {
-    expect(planIssueMerge({}, 'a', 'p')).toEqual({ ok: true, primary: 'p', aliases: ['a'] });
-  });
-
-  it('goes to the primary when the target is itself merged', () => {
-    expect(planIssueMerge({ p: 'root' }, 'a', 'p')).toEqual({
-      ok: true,
-      primary: 'root',
-      aliases: ['a'],
-    });
-  });
-
-  it('moves what was merged into the issue along with it', () => {
-    const plan = planIssueMerge({ x: 'a', y: 'a' }, 'a', 'p');
-    expect(plan.ok && plan.primary).toBe('p');
-    expect(plan.ok && [...plan.aliases].sort()).toEqual(['a', 'x', 'y']);
-  });
-
-  it('refuses a merge that changes nothing or would point an issue at itself', () => {
-    expect(planIssueMerge({}, 'a', 'a')).toEqual({ ok: false, reason: 'same' });
-    // Already merged into that issue.
-    expect(planIssueMerge({ a: 'p' }, 'a', 'p')).toEqual({ ok: false, reason: 'same' });
-    // The target is merged into the issue being merged.
-    expect(planIssueMerge({ p: 'a' }, 'a', 'p')).toEqual({ ok: false, reason: 'same' });
-    // Two aliases of the same primary.
-    expect(planIssueMerge({ a: 'p', b: 'p' }, 'a', 'b')).toEqual({ ok: false, reason: 'same' });
-  });
-
-  it('refuses to fold more issues into one than it holds', () => {
-    const merges = Object.fromEntries(
-      Array.from({ length: MAX_MERGED_PER_ISSUE }, (_, index) => [`alias-${index}`, 'p']),
-    );
-    expect(planIssueMerge(merges, 'a', 'p')).toEqual({ ok: false, reason: 'full' });
-    const { 'alias-0': _dropped, ...oneFewer } = merges;
-    expect(planIssueMerge(oneFewer, 'a', 'p').ok).toBe(true);
   });
 });
 

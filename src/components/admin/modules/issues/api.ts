@@ -128,6 +128,24 @@ export async function deleteInboundFilter(id: string): Promise<void> {
   await api.delete(`/quality-issues/filters/${encodeURIComponent(id)}`);
 }
 
+/**
+ * Merge one issue into another (the same fault, filed twice). Answers with
+ * the issue the two are now shown under, which is `into` unless that one was
+ * itself merged.
+ */
+export async function mergeQualityIssue(from: string, into: string): Promise<string> {
+  const response = await api.post<{ success: boolean; primary?: unknown }>(
+    '/quality-issues/merges',
+    { from, into },
+  );
+  return typeof response.primary === 'string' && response.primary ? response.primary : into;
+}
+
+/** Undo a merge: the issue stands as itself again. */
+export async function unmergeQualityIssue(fingerprint: string): Promise<void> {
+  await api.post('/quality-issues/merges/remove', { fingerprint });
+}
+
 export async function updateQualityIssueWorkflow(
   input: QualityIssueWorkflowUpdate,
 ): Promise<QualityIssueWorkflowState> {

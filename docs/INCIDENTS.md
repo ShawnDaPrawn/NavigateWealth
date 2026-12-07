@@ -12,6 +12,34 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-07 - A Merged Change Could Not Deploy: The Edge Function Went Over Its Size Guard
+
+- **Symptom:** `Deploy Supabase Edge Function` failed on #620 (`8a693d5d`)
+  before uploading anything: "Edge Function payload is 4.26 MB after
+  stripping, over the 4.25 MB guard". The SPA shipped #620; the server stayed
+  on #619. Nothing broke for a user, because #620's screen only reads a field
+  the older server does not send. The pull request after it (merge controls)
+  would have shown buttons whose routes did not exist.
+- **Cause:** the payload had been within a few kilobytes of the guard since
+  the guard was last raised (2026-11-29, Compliance module). Eight pull
+  requests of Issue Manager server code in two days used what was left; the
+  one that crossed the line added 5 KB.
+- **Why it was not caught:** the guard ran only in the deploy workflow, which
+  runs after the merge. `npm run verify` and the `Quality Check` workflow
+  measured the SPA bundle and never the function. Every gate was green.
+- **Fix:** the measurement now runs before the merge
+  (`node scripts/build/strip-edge-function.mjs --check`, called by
+  `src/__tests__/edge-function-payload.test.ts`; it writes nothing). Room was
+  made without changing behaviour: the server imported all of
+  `shared/compliance/clientCompliance.ts` (12 KB) to read one half of the
+  record, which now has a module of its own, and a screen-only helper left
+  `shared/quality/qualityIssues.ts`. 4.246 MB after, with the merge controls
+  in.
+- **Lesson:** a limit that is only checked after the merge will be found by
+  merging. If a deploy can refuse a change, the same check belongs in the
+  gates. And the room made here is about 4 KB: the function has to be split
+  (`ROADMAP.md`, Stage E) before the next server feature of any size.
+
 ### 2026-12-06 - The Issues Screen Kept Refilling With Reports Nobody Could Fix, And 112 Issue To-Dos Never Closed
 
 - **Symptom:** 155 stored issues and 112 open issue to-dos on the task board,

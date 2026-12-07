@@ -95,6 +95,25 @@ stated prerequisite has already caused a production outage once.
 
 ## Standing constraints
 
+- **The Edge Function is at its size limit. The next server feature needs the
+  function split first.** A deploy uploads every module the function imports
+  as source. Supabase refuses above 5 MB as it measures it, and the deploy
+  stops earlier, at a guard of 4.25 MB of stripped source
+  (`scripts/build/strip-edge-function.mjs`, which says why the guard cannot
+  be raised again). On 2026-12-07 the payload is 4.246 MB: about 4 KB of
+  room. The same measurement now runs in the unit suite
+  (`src/__tests__/edge-function-payload.test.ts`), so a change that goes over
+  fails before it merges instead of merging and then failing to deploy, which
+  is what #620 did (see `INCIDENTS.md`). Two things keep the payload down and
+  must not be undone: server code imports the firm's half of the client
+  compliance record from `shared/compliance/clientComplianceReview.ts`, not
+  from `clientCompliance.ts`; and nothing under `src/supabase/functions`
+  imports `shared/quality/issueRecommendations.ts`. When that test fails,
+  first look for a shared module the server uses a small part of (it ships
+  whole) and for server code nothing calls; about 30 KB of unreferenced
+  exports are still in the graph. Past that the answer is the split in
+  `ROADMAP.md` (Stage E), not the guard.
+
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,
   2,066 KV writes, one at a time) in one request, and every press of "Rebuild
@@ -1150,27 +1169,38 @@ is work not yet done, not budget.
     `POST /quality-issues/events/search` (admins only); the search travels
     in the body because it can be a user id. If the search fails the list
     says so and keeps the issues whose own text matches.
-  - **The list can show two issues as one.** An issue is one fingerprint,
-    and a fingerprint is built from the error's wording, so the same fault
-    worded two ways (Chrome and Safari do this) is filed twice. A merge is a
-    pointer in `quality_issue_merges` (migration `20261206204452`) from one
-    issue to another, and nothing is rewritten: the list folds the two when
-    it is read (`shared/quality/issueMerges.ts`), with the counts added up
-    under the issue merged into, which keeps its own status, owner and
-    notes; an issue's page reads the events of both; and the three database
-    functions that count events count a merged issue under the one it was
-    merged into (the search does so from migration `20261206231043`, which
-    joins this with the readable-frame search above). A merged issue is
-    always shown under the fingerprint it was merged into, which is where
-    the database counts its events, so a row and its activity are found
-    under one name: if the issue merged into has left the stored list (the
+  - **Two issues that are the same fault can be merged.** An issue is one
+    fingerprint, and a fingerprint is built from the error's wording, so the
+    same fault worded two ways (Chrome and Safari do this) is filed twice.
+    On an issue's page, "Merge into another issue…" folds it into another:
+    the list shows one row with the counts added up, the page shows the
+    events of both, and the issue merged into keeps its own status, owner
+    and notes. The to-do of the issue that was merged is archived. Each
+    merged issue is listed on the page with "Unmerge", which puts it back as
+    it was with everything reported since. Only errors caught while the app
+    runs can be merged; a CI finding is rebuilt on every run. A merge is a
+    pointer in `quality_issue_merges` (migration `20261206204452`) and
+    nothing is rewritten: the list is folded when it is read
+    (`shared/quality/issueMerges.ts`), and the three database functions that
+    count events count a merged issue under the one it was merged into (the
+    search does so from migration `20261206231043`, which joins this with
+    the readable-frame search above). A merged issue is always shown under
+    the fingerprint it was merged into, which is where the database counts
+    its events: if the issue merged into has left the stored list (the
     stores keep the most recent issues), the group is still one row under
     that fingerprint, with its status and owner, saying what the most
-    recently seen merged issue says. If the table cannot be read the list
-    still loads, unmerged.
+    recently seen merged issue says. Pointers never chain, and one issue
+    holds 25 merged issues at most. Both rules are kept by the database
+    function `merge_quality_issue` (migration `20261207004350`), which takes
+    a lock, reads the pointers and writes the merge in one transaction. The
+    Edge Function does not read the table and then write it: two admins
+    merging at the same moment did that from the same stale read and left a
+    pointer to a pointer. If the table cannot be read the list
+    still loads, unmerged. Served by
+    `POST /quality-issues/merges` and `POST /quality-issues/merges/remove`
+    (admins only).
 
-  Not done: the screen has no way to merge or unmerge yet, so the table is
-  empty and every list and count is what it was.
+  Not done: suggesting which issues to merge.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see

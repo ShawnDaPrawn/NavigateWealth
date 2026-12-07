@@ -12,7 +12,7 @@ import {
   COMPLIANCE_REVIEW_PROFILE_KEY,
   normalizeComplianceReview,
   type ComplianceReview,
-} from '../../../shared/compliance/clientCompliance.ts';
+} from '../../../shared/compliance/clientComplianceReview.ts';
 import {
   entityHasForeignPep,
   entityPepCategory,

@@ -44,6 +44,11 @@
  * - A size assertion fails the deploy BEFORE upload if the payload is back near
  *   the ceiling, so the next occurrence is a clear message here instead of an
  *   opaque 413 from the API.
+ * - `--check` measures and asserts the same thing without writing a file. The
+ *   unit suite runs it (`src/__tests__/edge-function-payload.test.ts`), so a
+ *   change that takes the payload over the guard fails before it merges. Until
+ *   2026-12-07 the guard ran only in the deploy, after the merge: #620 passed
+ *   every gate, merged, and then could not deploy.
  * - The workflow's existing blocking post-deploy smoke is the backstop: the
  *   deployed function must answer /health before the job is considered green.
  *
@@ -150,7 +155,9 @@ async function importGraph() {
 }
 
 async function main() {
-  assertDisposableCheckout();
+  // `--check`: measure and assert, write nothing. Safe on a working tree.
+  const checkOnly = process.argv.includes('--check');
+  if (!checkOnly) assertDisposableCheckout();
   const graph = await importGraph();
 
   const files = ROOTS.flatMap((root) => walk(root));
@@ -198,7 +205,7 @@ async function main() {
         // that if one ever does, it stays as valid as it was before stripping.
         jsx: 'preserve',
       });
-      writeFileSync(file, code);
+      if (!checkOnly) writeFileSync(file, code);
       after += Buffer.byteLength(code);
       if (!graph || graph.has(resolve(file))) {
         shipped += Buffer.byteLength(code);

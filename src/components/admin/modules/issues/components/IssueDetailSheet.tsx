@@ -18,8 +18,8 @@ import {
   getQualityIssueResponseSlaHours,
   isQualityIssuePastResponseSla,
   isQualityIssueSettled,
-  recommendQualityIssueActions,
 } from '../../../../../shared/quality/qualityIssues';
+import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
 import { shortRelease } from '../issueActivity';
 import {
@@ -51,6 +51,7 @@ import {
 } from '../issueIgnore';
 import { IssueActivity } from './IssueActivity';
 import { IssueEvents } from './IssueEvents';
+import { IssueMerging } from './IssueMerging';
 
 const WORKFLOW_STATUSES: QualityIssueStatus[] = ['open', 'acknowledged', 'resolved', 'ignored'];
 
@@ -236,13 +237,19 @@ function IssueReferenceDetails({ issue, culprit }: { issue: QualityIssue; culpri
 function IssueDetail({
   issue,
   culprit,
+  issues,
   onOpenIssue,
+  onMerged,
+  onUnmerged,
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue;
   culprit?: string;
+  issues: QualityIssue[];
   onOpenIssue: (fingerprint: string) => void;
+  onMerged: (primary: string) => void;
+  onUnmerged: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
@@ -534,6 +541,16 @@ function IssueDetail({
               ) : null}
             </section>
           </div>
+          {hasEvents ? (
+            <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
+              <IssueMerging
+                issue={issue}
+                issues={issues}
+                onMerged={onMerged}
+                onUnmerged={onUnmerged}
+              />
+            </div>
+          ) : null}
           <div className="rounded-xl border border-nw-line bg-white px-6 py-6">
             <IssueReferenceDetails issue={issue} culprit={culprit} />
           </div>
@@ -550,17 +567,26 @@ function IssueDetail({
 export function IssueDetailSheet({
   issue,
   culprit,
+  issues = [],
   onClose,
   onOpenIssue,
+  onMerged = () => {},
+  onUnmerged = () => {},
   onSave,
   onCreateTask,
 }: {
   issue: QualityIssue | null;
   /** The line of our code the newest event points at, when one is known. */
   culprit?: string;
+  /** Every issue on the list: what this one can be merged into. */
+  issues?: QualityIssue[];
   onClose: () => void;
   /** Open another issue from this one (an error on the same server request). */
   onOpenIssue: (fingerprint: string) => void;
+  /** This issue was merged into `primary`. */
+  onMerged?: (primary: string) => void;
+  /** An issue was unmerged from this one. */
+  onUnmerged?: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
   onCreateTask: (issue: QualityIssue) => Promise<void>;
 }) {
@@ -580,6 +606,9 @@ export function IssueDetailSheet({
         issue={issue}
         culprit={culprit}
         onOpenIssue={onOpenIssue}
+        issues={issues}
+        onMerged={onMerged}
+        onUnmerged={onUnmerged}
         onSave={onSave}
         onCreateTask={onCreateTask}
       />

@@ -12,10 +12,10 @@ import {
   MAX_ISSUE_RELEASES,
   mergeReleaseSightings,
   recordReleaseSighting,
-  recommendQualityIssueActions,
   summarizeQualityIssues,
   type QualityIssue,
 } from '../qualityIssues';
+import { recommendQualityIssueActions } from '../issueRecommendations';
 import { buildQualityIssueTaskPlan } from '../qualityIssueTasks';
 
 function issue(overrides: Partial<QualityIssue>): QualityIssue {
