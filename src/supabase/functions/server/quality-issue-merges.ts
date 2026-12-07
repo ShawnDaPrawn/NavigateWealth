@@ -1,10 +1,10 @@
 /**
  * Merged issues, server side: the pointers live in `quality_issue_merges`
- * (migration 20261206204452), which only this function reads. What a merge
- * means, and the folding of the list, is shared with the screen
- * (`shared/quality/issueMerges.ts`).
+ * (migration 20261206204452), which only this function reads and
+ * writes. What a merge means, and the folding of the list, is shared with the
+ * screen (`shared/quality/issueMerges.ts`).
  *
- * Nothing rewrites an issue or an event. A merge is one row per alias;
+ * Nothing here rewrites an issue or an event. A merge is one row per alias;
  * removing the row undoes it.
  */
 import { createModuleLogger } from './stderr-logger.ts';
@@ -12,6 +12,7 @@ import { getClient } from './quality-issue-events.ts';
 import {
   MAX_ISSUE_MERGES,
   asIssueMergeMap,
+  planIssueMerge,
   type IssueMergeMap,
 } from '../../../shared/quality/issueMerges.ts';
 
@@ -52,4 +53,45 @@ export async function loadIssueMergesOrNone(): Promise<IssueMergeMap> {
     });
     return {};
   }
+}
+
+export type MergeIssueResult =
+  { ok: true; primary: string; merged: string[] } | { ok: false; reason: 'same' | 'full' };
+
+/**
+ * Merge `from` into `into`. Anything already merged into `from` moves with
+ * it, and merging into an issue that is itself merged goes to its primary,
+ * so pointers never chain. `mergedBy` is the admin's user id; it stays in the
+ * table.
+ */
+export async function mergeIssue(
+  from: string,
+  into: string,
+  mergedBy?: string,
+): Promise<MergeIssueResult> {
+  const client = getClient();
+  if (!client) throw new Error('The merges table is not reachable from this environment.');
+
+  const plan = planIssueMerge(await loadIssueMerges(), from, into);
+  if (!plan.ok) return plan;
+
+  const { error } = await client.from(TABLE).upsert(
+    plan.aliases.map((alias) => ({
+      alias_fingerprint: alias,
+      primary_fingerprint: plan.primary,
+      merged_at: new Date().toISOString(),
+      merged_by: mergedBy ?? null,
+    })),
+    { onConflict: 'alias_fingerprint' },
+  );
+  if (error) throw new Error(`Merging issues failed: ${error.message}`);
+  return { ok: true, primary: plan.primary, merged: plan.aliases };
+}
+
+/** Undo one merge: the issue stands as itself again. Nothing happens for an issue that is not merged. */
+export async function unmergeIssue(alias: string): Promise<void> {
+  const client = getClient();
+  if (!client) throw new Error('The merges table is not reachable from this environment.');
+  const { error } = await client.from(TABLE).delete().eq('alias_fingerprint', alias);
+  if (error) throw new Error(`Unmerging an issue failed: ${error.message}`);
 }

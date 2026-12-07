@@ -68,6 +68,8 @@ import {
   createQualityIssueRemediationTask,
   deleteInboundFilter,
   fetchInboundFilters,
+  mergeQualityIssue,
+  unmergeQualityIssue,
   fetchIssueEvents,
   fetchIssueInsights,
   fetchIssueOverview,
@@ -270,6 +272,31 @@ describe('inbound filters', () => {
     expect(mockApiDelete).toHaveBeenCalledWith(
       '/quality-issues/filters/11111111-1111-4111-8111-111111111111',
     );
+  });
+});
+
+describe('merging issues', () => {
+  it('merges one issue into another and answers with the issue they are shown under', async () => {
+    mockApiPost.mockResolvedValue({ success: true, primary: 'fp-root', merged: ['fp-a'] });
+
+    expect(await mergeQualityIssue('fp-a', 'fp-b')).toBe('fp-root');
+    expect(mockApiPost).toHaveBeenCalledWith('/quality-issues/merges', {
+      from: 'fp-a',
+      into: 'fp-b',
+    });
+  });
+
+  it('falls back to the issue asked for when the answer names none', async () => {
+    mockApiPost.mockResolvedValue({ success: true });
+    expect(await mergeQualityIssue('fp-a', 'fp-b')).toBe('fp-b');
+  });
+
+  it('unmerges an issue', async () => {
+    mockApiPost.mockResolvedValue({ success: true });
+    await unmergeQualityIssue('fp-a');
+    expect(mockApiPost).toHaveBeenCalledWith('/quality-issues/merges/remove', {
+      fingerprint: 'fp-a',
+    });
   });
 });
 

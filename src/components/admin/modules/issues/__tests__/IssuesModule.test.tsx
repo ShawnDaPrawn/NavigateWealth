@@ -29,6 +29,8 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   createInboundFilter: vi.fn(),
   deleteInboundFilter: vi.fn(),
   searchIssueEvents: vi.fn(),
+  mergeQualityIssue: vi.fn(),
+  unmergeQualityIssue: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -41,6 +43,7 @@ import {
   fetchIssueInsights,
   fetchIssueOverview,
   fetchQualityIssuesSnapshot,
+  mergeQualityIssue,
   runQualityIssueAutomation,
   searchIssueEvents,
   updateQualityIssueWorkflow,
@@ -511,6 +514,73 @@ describe('IssuesModule', () => {
     expect(screen.queryByText('Searching events…')).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(searchIssueEvents).not.toHaveBeenCalled();
+  });
+
+  it('merges an issue into another, then shows the one it was merged into', async () => {
+    vi.mocked(mergeQualityIssue).mockResolvedValue(policiesError.fingerprint);
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    await screen.findByRole('heading', { level: 1, name: 'Calendar crashed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    // What the list answers with once the two are one issue.
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          ...policiesError,
+          occurrences: 2,
+          mergedIssues: [
+            {
+              fingerprint: calendarCrash.fingerprint,
+              source: calendarCrash.source,
+              title: calendarCrash.title,
+              message: calendarCrash.message,
+              summary: calendarCrash.summary,
+              occurrences: 1,
+              lastSeenAt: calendarCrash.lastSeenAt,
+            },
+          ],
+        },
+        fixedBug,
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Policies request failed/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge issues' }));
+
+    await waitFor(() =>
+      expect(mergeQualityIssue).toHaveBeenCalledWith(
+        calendarCrash.fingerprint,
+        policiesError.fingerprint,
+      ),
+    );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Policies request failed' }),
+    ).toBeTruthy();
+    // The merged issue is now listed on that page, with a way back.
+    expect(await screen.findByRole('button', { name: 'Unmerge Calendar crashed' })).toBeTruthy();
+    expect(fetchQualityIssuesSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('says on the list that an issue includes merged ones', async () => {
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          ...policiesError,
+          mergedIssues: [
+            {
+              fingerprint: 'fp-merged',
+              source: 'runtime-client',
+              title: 'Same fault, other wording',
+              message: 'x',
+              occurrences: 1,
+              lastSeenAt: hoursAgo(2),
+            },
+          ],
+        },
+      ]),
+    );
+    await renderLoaded();
+    expect(screen.getByText('Includes 1 merged issue')).toBeTruthy();
   });
 
   it('shows activity and releases only for errors caught while the app runs', async () => {
