@@ -32,6 +32,8 @@ import {
   normalizeWorkflowMap,
 } from './quality-issues-normalize.ts';
 import { reopenRecurringWorkflows, runIssueAutomation } from './quality-issues-automation.ts';
+import { foldMergedIssues, type IssueMergeMap } from '../../../shared/quality/issueMerges.ts';
+import { loadIssueMergesOrNone } from './quality-issue-merges.ts';
 import {
   loadReleaseRegister,
   withFixReleases,
@@ -53,6 +55,7 @@ export async function loadQualityIssueState(): Promise<{
   workflowState: Record<string, QualityIssueWorkflowState>;
   automation?: QualityIssueAutomationRun;
   releaseRegister: ReleaseRegister;
+  merges: IssueMergeMap;
 }> {
   const snapshot = (await kv.get(LATEST_SNAPSHOT_KEY)) as QualityIssueSnapshot | null;
   const runtimeIssues = mergeLegacyIssueList(
@@ -86,6 +89,7 @@ export async function loadQualityIssueState(): Promise<{
     workflowState: normalizeWorkflowMap(await kv.get(ISSUE_WORKFLOW_KEY)),
     automation: normalizeAutomationRun(await kv.get(AUTOMATION_STATE_KEY)),
     releaseRegister: await loadReleaseRegister(),
+    merges: await loadIssueMergesOrNone(),
   };
 }
 
@@ -105,6 +109,7 @@ export async function buildCurrentSnapshot(
     loadedState.baseSecurityFeedIssues,
     workflowState,
     register,
+    loadedState.merges,
   );
   const recurrence = reopenRecurringWorkflows(
     combinedSnapshot.issues,
@@ -121,6 +126,7 @@ export async function buildCurrentSnapshot(
       loadedState.baseSecurityFeedIssues,
       workflowState,
       register,
+      loadedState.merges,
     );
 
     log.warn('Resolved quality issues reopened after recurrence', {
@@ -158,6 +164,7 @@ export async function runAutomationOnCurrentState(actorLabel: string): Promise<{
     current.state.baseSecurityFeedIssues,
     result.workflowState,
     current.state.releaseRegister,
+    current.state.merges,
   );
 
   return {
@@ -172,6 +179,7 @@ export function combineSnapshots(
   securityFeedIssues: QualityIssue[],
   workflowState: Record<string, QualityIssueWorkflowState>,
   releaseRegister: ReleaseRegister = {},
+  merges: IssueMergeMap = {},
 ): QualityIssueSnapshot {
   const now = new Date().toISOString();
   // Each resolution's fix release, worked out for this read only.
@@ -187,11 +195,17 @@ export function combineSnapshots(
   const normalizedSecurityIssues = securityFeedIssues.map((issue, index) =>
     normalizeIssue(issue as unknown as Record<string, unknown>, index, now),
   );
-  const issues = coalesceQualityIssuesByFingerprint([
-    ...ciIssues,
-    ...normalizedRuntimeIssues,
-    ...normalizedSecurityIssues,
-  ]).map((issue) =>
+  // Merged issues are folded into their primary before the workflow is
+  // applied, so the primary's status, owner and notes stand for the group and
+  // a sighting of any of them counts as a sighting of the issue.
+  const issues = foldMergedIssues(
+    coalesceQualityIssuesByFingerprint([
+      ...ciIssues,
+      ...normalizedRuntimeIssues,
+      ...normalizedSecurityIssues,
+    ]),
+    merges,
+  ).map((issue) =>
     applyQualityIssueWorkflow(
       withRegisteredReleases(issue, releaseRegister),
       judgedBy[issue.fingerprint],

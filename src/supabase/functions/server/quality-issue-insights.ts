@@ -25,6 +25,8 @@ import {
   type IssueEventSearchResult,
 } from '../../../shared/quality/issueEventSearch.ts';
 import { getClient } from './quality-issue-events.ts';
+import { loadIssueMergesOrNone } from './quality-issue-merges.ts';
+import { aliasesOf, primaryOf, type IssueMergeMap } from '../../../shared/quality/issueMerges.ts';
 
 /** A fingerprint is at most 160 characters when the server writes one. */
 const MAX_FINGERPRINT_LENGTH = 240;
@@ -58,8 +60,9 @@ export async function loadIssueInsights(fingerprint: string): Promise<IssueInsig
 /**
  * The issues that have an event containing every term, with how many of
  * their events match. The database does the matching
- * (`search_quality_issue_events`, migrations `20261206201718` and
- * `20261206230552`). No terms, no search: an empty answer without a call.
+ * (`search_quality_issue_events`, last replaced by migration
+ * `20261206231043`), which names a merged issue by the one it was merged
+ * into. No terms, no search: an empty answer without a call.
  *
  * One more issue is asked for than a search can name. If it comes back, more
  * matched than are named here and the answer says so: the database sends the
@@ -124,14 +127,34 @@ function requestIdsOf(row: EventRow): string[] {
     : [];
 }
 
-function linkedFor(row: EventRow, others: EventRow[]): LinkedIssueEvent[] {
+/**
+ * A value inside a PostgREST `in.(…)` list. A fingerprint is built from an
+ * error's own text, so it can hold a comma, a bracket or a quote; quoting it
+ * keeps each one a single value.
+ */
+function quotedForFilter(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * `own` is the issue being read and `merges` the merge map: an event of an
+ * issue merged into this one is not "another issue", and a linked event is
+ * named by the issue it is shown under.
+ */
+function linkedFor(
+  row: EventRow,
+  others: EventRow[],
+  own: string,
+  merges: IssueMergeMap,
+): LinkedIssueEvent[] {
   const mine = new Set(requestIdsOf(row));
   if (mine.size === 0) return [];
   const seen = new Set<string>();
   const linked: LinkedIssueEvent[] = [];
   for (const other of others) {
-    const fingerprint = typeof other.fingerprint === 'string' ? other.fingerprint : '';
-    if (!fingerprint || seen.has(fingerprint)) continue;
+    const fingerprint =
+      typeof other.fingerprint === 'string' ? primaryOf(merges, other.fingerprint) : '';
+    if (!fingerprint || fingerprint === own || seen.has(fingerprint)) continue;
     if (!requestIdsOf(other).some((id) => mine.has(id))) continue;
     seen.add(fingerprint);
     linked.push({
@@ -149,7 +172,12 @@ function linkedFor(row: EventRow, others: EventRow[]): LinkedIssueEvent[] {
   return linked;
 }
 
-function toIssueEvent(row: EventRow, others: EventRow[]): IssueEvent | null {
+function toIssueEvent(
+  row: EventRow,
+  others: EventRow[],
+  own: string,
+  merges: IssueMergeMap,
+): IssueEvent | null {
   return asIssueEvent({
     id: row.id,
     occurredAt: row.occurred_at,
@@ -173,7 +201,7 @@ function toIssueEvent(row: EventRow, others: EventRow[]): IssueEvent | null {
     // Whether, not who: the id stays on the server.
     signedIn: typeof row.user_id === 'string' && row.user_id !== '',
     breadcrumbs: row.breadcrumbs,
-    linked: linkedFor(row, others),
+    linked: linkedFor(row, others, own, merges),
   });
 }
 
@@ -189,10 +217,14 @@ export async function listIssueEvents(
   const client = getClient();
   if (!client) throw new Error('The events table is not reachable from this environment.');
 
+  // The events of an issue are its own and those of every issue merged into it.
+  const merges = await loadIssueMergesOrNone();
+  const group = [fingerprint, ...aliasesOf(merges, fingerprint)];
+
   let query = client
     .from('quality_issue_events')
     .select(EVENT_COLUMNS)
-    .eq('fingerprint', fingerprint)
+    .in('fingerprint', group)
     .order('occurred_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(EVENTS_PAGE_SIZE + 1);
@@ -215,7 +247,7 @@ export async function listIssueEvents(
       .from('quality_issue_events')
       .select(LINKED_COLUMNS)
       .overlaps('request_ids', requestIds)
-      .neq('fingerprint', fingerprint)
+      .not('fingerprint', 'in', `(${group.map(quotedForFilter).join(',')})`)
       .order('occurred_at', { ascending: false })
       .limit(50);
     // A failed lookup costs the links, not the events.
@@ -225,7 +257,7 @@ export async function listIssueEvents(
   const last = page.at(-1);
   return {
     events: page.flatMap((row) => {
-      const event = toIssueEvent(row, others);
+      const event = toIssueEvent(row, others, fingerprint, merges);
       return event ? [event] : [];
     }),
     nextBefore: rows.length > EVENTS_PAGE_SIZE && last ? cursorOf(last) : undefined,

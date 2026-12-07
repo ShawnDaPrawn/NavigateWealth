@@ -32,7 +32,7 @@ const table = vi.hoisted(() => {
     const steps: Array<[string, ...unknown[]]> = [];
     state.calls.push(steps);
     const builder: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'neq', 'or', 'order', 'limit', 'overlaps']) {
+    for (const method of ['select', 'eq', 'in', 'not', 'or', 'order', 'limit', 'overlaps']) {
       builder[method] = (...args: unknown[]) => {
         steps.push([method, ...args]);
         return builder;
@@ -46,6 +46,15 @@ const table = vi.hoisted(() => {
 });
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
   createClient: vi.fn(() => ({ rpc, from: table.from })),
+}));
+// Which issues are merged is a table of its own (quality-issue-merges.test.ts).
+// Set per test here, so the queued results above are only ever event reads.
+const merged = vi.hoisted(() => ({ map: {} as Record<string, string> }));
+vi.mock('../quality-issue-merges.ts', () => ({
+  loadIssueMergesOrNone: vi.fn(async () => merged.map),
+  loadIssueMerges: vi.fn(async () => merged.map),
+  mergeIssue: vi.fn(),
+  unmergeIssue: vi.fn(),
 }));
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -77,6 +86,7 @@ const asAdmin = { headers: { 'x-test-role': 'admin' } };
 
 beforeEach(() => {
   rpc.mockReset();
+  merged.map = {};
   table.state.calls.length = 0;
   table.state.results.length = 0;
 });
@@ -230,7 +240,7 @@ describe('listIssueEvents', () => {
     expect(table.state.calls).toHaveLength(1);
     expect(table.state.calls[0]).toEqual(
       expect.arrayContaining([
-        ['eq', 'fingerprint', 'fp-1'],
+        ['in', 'fingerprint', ['fp-1']],
         ['order', 'occurred_at', { ascending: false }],
         ['order', 'id', { ascending: false }],
         ['limit', EVENTS_PAGE_SIZE + 1],
@@ -302,7 +312,7 @@ describe('listIssueEvents', () => {
     expect(table.state.calls[1]).toEqual(
       expect.arrayContaining([
         ['overlaps', 'request_ids', ['req-aaaaaa']],
-        ['neq', 'fingerprint', 'fp-1'],
+        ['not', 'fingerprint', 'in', '("fp-1")'],
       ]),
     );
     expect(page.events[0].linked).toEqual([
@@ -314,6 +324,94 @@ describe('listIssueEvents', () => {
       }),
     ]);
     expect(page.events[1].linked).toEqual([]);
+  });
+
+  it('reads the events of the issues merged into this one along with its own', async () => {
+    merged.map = { 'fp-safari': 'fp-1', 'fp-firefox': 'fp-1', unrelated: 'fp-9' };
+    table.state.results.push({
+      data: [
+        eventRow(2, { fingerprint: 'fp-safari', request_ids: ['req-aaaaaa'] }),
+        eventRow(1, { request_ids: ['req-aaaaaa'] }),
+      ],
+      error: null,
+    });
+    table.state.results.push({
+      data: [
+        {
+          id: 9,
+          fingerprint: 'server:alias',
+          source: 'runtime-server',
+          message: 'boom',
+          occurred_at: '2026-12-06T10:00:01+00:00',
+          request_ids: ['req-aaaaaa'],
+        },
+      ],
+      error: null,
+    });
+    // The server error on that request was itself merged into another issue.
+    merged.map['server:alias'] = 'server:fp';
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(table.state.calls[0]).toContainEqual([
+      'in',
+      'fingerprint',
+      ['fp-1', 'fp-safari', 'fp-firefox'],
+    ]);
+    // Events of the merged issues are this issue's own, not "another issue".
+    expect(table.state.calls[1]).toContainEqual([
+      'not',
+      'fingerprint',
+      'in',
+      '("fp-1","fp-safari","fp-firefox")',
+    ]);
+    expect(page.events).toHaveLength(2);
+    // A link names the issue the other event is shown under.
+    expect(page.events[0].linked.map((link) => link.fingerprint)).toEqual(['server:fp']);
+  });
+
+  it('keeps a fingerprint with a quote or a comma in it one value in the link filter', async () => {
+    table.state.results.push({
+      data: [eventRow(1, { request_ids: ['req-aaaaaa'] })],
+      error: null,
+    });
+    table.state.results.push({ data: [], error: null });
+
+    await listIssueEvents('runtime-client:say "hi", (x)\\y');
+
+    expect(table.state.calls[1]).toContainEqual([
+      'not',
+      'fingerprint',
+      'in',
+      '("runtime-client:say \\"hi\\", (x)\\\\y")',
+    ]);
+  });
+
+  it('does not link an event to the issue it is merged into', async () => {
+    // Read before the merge was known to the link query: the row comes back
+    // anyway and must not be shown as another issue.
+    merged.map = { 'fp-safari': 'fp-1' };
+    table.state.results.push({
+      data: [eventRow(1, { request_ids: ['req-aaaaaa'] })],
+      error: null,
+    });
+    table.state.results.push({
+      data: [
+        {
+          id: 9,
+          fingerprint: 'fp-safari',
+          source: 'runtime-client',
+          message: 'same fault',
+          occurred_at: '2026-12-06T10:00:01+00:00',
+          request_ids: ['req-aaaaaa'],
+        },
+      ],
+      error: null,
+    });
+
+    const page = await listIssueEvents('fp-1');
+
+    expect(page.events[0].linked).toEqual([]);
   });
 
   it('does not look for links when no event carries a request id', async () => {
