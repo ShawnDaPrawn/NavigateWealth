@@ -4,7 +4,7 @@
  */
 import type { IssueOverview } from '../../../../shared/quality/issueInsights';
 import { describeStoredIssue } from '../../../../shared/quality/issueLabels';
-import { canMergeIssue } from '../../../../shared/quality/issueMerges';
+import { MAX_MERGED_PER_ISSUE, canMergeIssue } from '../../../../shared/quality/issueMerges';
 import type { QualityIssue } from './types';
 
 /** How many suggestions the page shows. */
@@ -25,9 +25,21 @@ export function culpritCode(culprit: string | undefined): string | null {
 }
 
 /**
+ * Whether `target` has room for `issue`. An issue moves with everything
+ * already merged into it, and one issue holds MAX_MERGED_PER_ISSUE at most.
+ * The database refuses a merge past that; the screen does not offer one.
+ */
+export function canHoldMerge(target: QualityIssue, issue: QualityIssue): boolean {
+  const arriving = (issue.mergedIssues?.length ?? 0) + 1;
+  return (target.mergedIssues?.length ?? 0) + arriving <= MAX_MERGED_PER_ISSUE;
+}
+
+/**
  * Other issues whose newest event points at the same code as this one's:
  * likely the same fault under another wording. Seen most recently first.
- * A suggestion only; nothing is merged until someone says so.
+ * A suggestion only; nothing is merged until someone says so. An issue with
+ * no room for this one is left out: a suggestion has to be one that can be
+ * taken.
  */
 export function sameCodeIssues(
   issue: QualityIssue,
@@ -42,6 +54,7 @@ export function sameCodeIssues(
       (other) =>
         other.fingerprint !== issue.fingerprint &&
         canMergeIssue(other) &&
+        canHoldMerge(other, issue) &&
         culpritCode(overview[other.fingerprint]?.culprit) === code,
     )
     .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));

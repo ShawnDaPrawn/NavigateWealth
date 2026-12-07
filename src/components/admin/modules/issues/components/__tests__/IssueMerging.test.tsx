@@ -193,6 +193,28 @@ describe('IssueMerging', () => {
     );
   });
 
+  it('does not suggest an issue that already holds as many merged issues as it can', () => {
+    const full = makeIssue({
+      title: 'Holds the limit',
+      mergedIssues: Array.from({ length: 25 }, (_, index) => ({
+        fingerprint: `alias-${index}`,
+        source: 'runtime-client' as const,
+        title: `Alias ${index}`,
+        message: 'x',
+        occurrences: 1,
+        lastSeenAt: '2026-12-01T10:00:00Z',
+      })),
+    });
+    renderFor(safari, [safari, full], {
+      [safari.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:215 in loadEvents'),
+      [full.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:214 in loadEvents'),
+    });
+
+    // The server would answer 409: an offer that cannot be taken is not made.
+    expect(screen.queryByText('Possibly the same fault')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Merge into Holds the limit' })).toBeNull();
+  });
+
   it('suggests nothing when no other issue points at the same code', () => {
     renderFor(safari, everything, {
       [safari.fingerprint]: pointingAt('src/calendar/CalendarModule.tsx:215 in loadEvents'),

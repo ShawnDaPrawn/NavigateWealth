@@ -13,10 +13,11 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
-import { MAX_MERGED_PER_ISSUE, canMergeIssue } from '../../../../../shared/quality/issueMerges';
+import { canMergeIssue } from '../../../../../shared/quality/issueMerges';
 import { useMergeIssue, useUnmergeIssue } from '../hooks';
 import {
   MAX_MERGE_SUGGESTIONS,
+  canHoldMerge,
   culpritCode,
   mergeCandidates,
   sameCodeIssues,
@@ -226,8 +227,7 @@ export function IssueMerging({
           {shown.length > 0 ? (
             <ul className="space-y-1.5">
               {shown.map((other) => {
-                const full =
-                  (other.mergedIssues?.length ?? 0) + merged.length + 1 > MAX_MERGED_PER_ISSUE;
+                const full = !canHoldMerge(other, issue);
                 return (
                   <li key={other.fingerprint}>
                     <button

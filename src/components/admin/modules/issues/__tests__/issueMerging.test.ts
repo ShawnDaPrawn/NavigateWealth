@@ -93,6 +93,49 @@ describe('sameCodeIssues', () => {
     expect(sameCodeIssues(chrome, all, overview)).not.toContain(audit);
   });
 
+  it('leaves out an issue that cannot hold this one, and suggests the next that can', () => {
+    const parts = (count: number, label: string) =>
+      Array.from({ length: count }, (_, index) => ({
+        fingerprint: `${label}-${index}`,
+        source: 'runtime-client' as const,
+        title: `${label} ${index}`,
+        message: 'x',
+        occurrences: 1,
+        lastSeenAt: '2026-12-01T10:00:00Z',
+      }));
+    const here = 'src/calendar/CalendarModule.tsx:214 in loadEvents';
+    const full = makeIssue({
+      title: 'Holds the limit',
+      lastSeenAt: '2026-12-07T10:00:00Z',
+      mergedIssues: parts(25, 'full'),
+    });
+    const nearlyFull = makeIssue({
+      title: 'Room for one',
+      lastSeenAt: '2026-12-06T10:00:00Z',
+      mergedIssues: parts(24, 'nearly'),
+    });
+    const alone = makeIssue({ title: 'On its own', lastSeenAt: '2026-12-02T10:00:00Z' });
+    const group = makeIssue({
+      title: 'Brings two with it',
+      lastSeenAt: '2026-12-03T10:00:00Z',
+      mergedIssues: parts(2, 'mine'),
+    });
+    const issues = [alone, group, full, nearlyFull];
+    const pointing: IssueOverview = Object.fromEntries(
+      issues.map((issue) => [issue.fingerprint, entry(here)]),
+    );
+
+    // The server refuses a merge that would put more than 25 issues into one.
+    expect(sameCodeIssues(alone, issues, pointing).map((issue) => issue.title)).toEqual([
+      'Room for one',
+      'Brings two with it',
+    ]);
+    // An issue moves with what was merged into it: three do not fit in one place.
+    expect(sameCodeIssues(group, issues, pointing).map((issue) => issue.title)).toEqual([
+      'On its own',
+    ]);
+  });
+
   it('does not match two culprits that are only a file and different lines', () => {
     const a = makeIssue();
     const b = makeIssue();

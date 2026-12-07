@@ -1206,8 +1206,10 @@ is work not yet done, not budget.
     two browsers can land a line apart in one statement), each with "Merge
     into this", which still asks before anything is merged. It reads the
     activity the list already loaded, so an issue with no recent event, or
-    one whose stack could not be made readable, gets no suggestion.
-    (`issues/issueMerging.ts`.)
+    one whose stack could not be made readable, gets no suggestion. Nor is
+    an issue suggested that has no room for this one and what is merged
+    into it: the picker and the suggestions use one rule, the same 25 the
+    database enforces. (`issues/issueMerging.ts`.)
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see
