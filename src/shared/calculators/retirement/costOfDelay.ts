@@ -127,9 +127,10 @@ export const costOfDelayCalculator: CalculatorDefinition<CostOfDelayValues> = {
         { label: 'Cost of waiting', value: real(cost), format: 'currency', tone: 'bad' },
         { label: 'Starting now', value: real(now), format: 'currency', tone: 'ok' },
         {
-          label: `Starting in ${delay} ${delay === 1 ? 'year' : 'years'}`,
+          label: 'Starting later',
           value: real(later),
           format: 'currency',
+          meta: `In ${delay} ${delay === 1 ? 'year' : 'years'}`,
         },
         {
           label: 'Saving a month to catch up',
