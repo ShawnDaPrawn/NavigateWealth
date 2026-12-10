@@ -17,7 +17,6 @@ interface Deps {
   profileData: ProfileData;
   setAssetToDelete: Dispatch<SetStateAction<string | null>>;
   setAssetsInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
@@ -26,7 +25,6 @@ export function createAssetHandlers({
   profileData,
   setAssetToDelete,
   setAssetsInEditMode,
-  setHasChanges,
   setProfileData,
 }: Deps) {
   const addAsset = () => {
@@ -44,7 +42,6 @@ export function createAssetHandlers({
       assets: [...prev.assets, newAsset],
     }));
     setAssetsInEditMode((prev) => new Set([...prev, newAsset.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteAsset = (id: string) => {
@@ -63,7 +60,6 @@ export function createAssetHandlers({
       return newSet;
     });
     setAssetToDelete(null);
-    setHasChanges(true);
   };
 
   const updateAsset = (id: string, updates: Partial<Asset>) => {
@@ -71,7 +67,6 @@ export function createAssetHandlers({
       ...prev,
       assets: prev.assets.map((asset) => (asset.id === id ? { ...asset, ...updates } : asset)),
     }));
-    setHasChanges(true);
   };
 
   const saveAsset = (id: string) => {
