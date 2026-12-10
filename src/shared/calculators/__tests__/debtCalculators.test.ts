@@ -376,7 +376,10 @@ describe('debt payoff plan', () => {
     // Debt 2 has the highest rate, so it goes first, though debt 1 is the smallest.
     expect(result.tables[0].rows[0][0]).toBe('Debt 2');
     expect(figure(result, 'Interest paid')).toBeLessThan(
-      figure(result, 'Interest paying the smallest balance first'),
+      figure(result, 'Interest in the other order'),
+    );
+    expect(result.figures.find((f) => f.label === 'Interest in the other order')?.meta).toContain(
+      'Smallest balance first',
     );
     const snowball = payoff.compute({ ...payoff.defaults, method: 'snowball' });
     expect(snowball.tables[0].rows[0][0]).toBe('Debt 1');
