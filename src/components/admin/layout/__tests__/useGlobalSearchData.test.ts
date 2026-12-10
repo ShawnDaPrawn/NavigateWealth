@@ -198,6 +198,25 @@ describe('useGlobalSearchData — returned state', () => {
     expect(result.current.clients).toHaveLength(1);
   });
 
+  it('finds a client by client number, whole or by its digits', () => {
+    const client = {
+      id: 'c1',
+      firstName: 'Alice',
+      lastName: 'Smith',
+      email: 'alice@test.com',
+      clientNumber: 'NAV-ZA-0042',
+      type: 'client' as const,
+      status: 'active',
+      meta: 'Active',
+    };
+    for (const search of ['NAV-ZA-0042', 'nav-za-0042', '0042']) {
+      // The mock answers clients on the first useQuery call of each render.
+      setupBothQueries([client], []);
+      const { result } = renderHook(() => useGlobalSearchData(true, search));
+      expect(result.current.clients).toHaveLength(1);
+    }
+  });
+
   it('filters out clients that do not match search', () => {
     const client = {
       id: 'c1',

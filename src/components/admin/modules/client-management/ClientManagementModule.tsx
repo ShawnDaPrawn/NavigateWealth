@@ -371,8 +371,11 @@ export function ClientManagementModule() {
               <div className="max-w-[calc(100vw-9rem)] truncate text-sm text-muted-foreground sm:max-w-none">
                 {client.email}
               </div>
-              {/* On a phone the other columns are hidden; the account status shows here. */}
-              <div className="mt-1 sm:hidden">
+              {/* On a phone the other columns are hidden; the number and status show here. */}
+              <div className="mt-1 flex items-center gap-2 sm:hidden">
+                {client.clientNumber && (
+                  <span className="font-mono text-xs text-nw-text-2">{client.clientNumber}</span>
+                )}
                 <span className={cfg.badgeClass}>{cfg.label}</span>
               </div>
             </div>
@@ -380,6 +383,18 @@ export function ClientManagementModule() {
         );
       },
       width: '350px',
+    },
+    {
+      key: 'clientNumber',
+      title: 'Client no.',
+      hideOnMobile: true,
+      render: (clientNumber) =>
+        clientNumber ? (
+          <span className="font-mono text-sm text-nw-ink">{clientNumber as string}</span>
+        ) : (
+          <span className="text-muted-foreground">Not issued</span>
+        ),
+      width: '140px',
     },
     {
       key: 'idNumber',
@@ -686,7 +701,7 @@ export function ClientManagementModule() {
                       aria-hidden="true"
                     />
                     <Input
-                      placeholder="Search name, email or ID"
+                      placeholder="Search name, email, ID or client no."
                       aria-label="Search clients"
                       className="pl-8"
                       value={search}

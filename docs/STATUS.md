@@ -162,6 +162,16 @@ stated prerequisite has already caused a production outage once.
   account it may answer `Invalid login credentials` instead — which
   `errorHandler.ts` maps to invalid_credentials. `/verify-email` resends
   without depending on that classification.
+- **Client numbers (`NAV-ZA-0001`) are issued by the database, nowhere
+  else.** `client_numbers` is the record; the trigger
+  `kv_personal_info_client_number` issues the number on any write of
+  `user_profile:{id}:personal_info` for a sign-in user who is not staff, and
+  copies it onto the profile as `clientNumber`, overwriting whatever the write
+  carried. That copy is how the client list, the client page and the global
+  search have it with no Edge Function change. Do not generate, edit or reuse a
+  number in code: a number never changes, even when the client moves country
+  (migration `20261210180053_client_numbers.sql`). The super admin's staff
+  test profile has none, by design.
 - **CORS is not authorization.** `requireAuth` and route-level permission checks
   are the security boundary. Do not harden CORS in a way that bricks production
   when a secret is missing.

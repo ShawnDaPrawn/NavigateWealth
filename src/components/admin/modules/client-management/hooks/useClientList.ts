@@ -11,6 +11,7 @@ import { Client, ApiUser } from '../types';
 import { clientApi } from '../api';
 import { clientKeys } from './queryKeys';
 import { normalizeClientProfileKv } from '../normalizeClientProfileKv';
+import { readClientNumber } from '../utils';
 import { resolvePersonName } from '../../../../../utils/personName';
 import { parseContract, BaseClientSchema } from '../../../../../shared/contracts';
 import { ClientListEnvelopeSchema } from '../contracts';
@@ -48,6 +49,7 @@ function transformApiUser(user: ApiUser): Client {
     idNumber: personalIdentifier,
     createdAt: user.created_at,
     applicationNumber: user.application_number,
+    clientNumber: readClientNumber(rawProfile),
     applicationStatus: user.application_status || 'unknown',
     accountType: user.account_type,
     deleted: user.deleted || false,
