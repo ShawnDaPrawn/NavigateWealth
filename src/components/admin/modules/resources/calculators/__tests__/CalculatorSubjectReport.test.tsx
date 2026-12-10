@@ -218,6 +218,80 @@ describe("filling from a client's profile", () => {
     expect(screen.getByText('Capital at 65')).toBeTruthy();
   });
 
+  /** The profile figures, held back until the test lets them arrive. */
+  const heldProfile = (scenarios: unknown[] = []) => {
+    let arrive: () => void = () => {};
+    const profile = new Promise<{ data: Record<string, number> }>((resolve) => {
+      arrive = () =>
+        resolve({
+          data: {
+            currentAge: 52,
+            intendedRetirementAge: 63,
+            grossMonthlyIncome: 82000,
+            totalCurrentRetirementCapital: 1250000,
+          },
+        });
+    });
+    api.get.mockImplementation((url: string) =>
+      url.includes('/auto-populate') ? profile : Promise.resolve({ scenarios }),
+    );
+    return () => arrive();
+  };
+
+  it('keeps a figure the adviser typed while the profile was loading', async () => {
+    const arrive = heldProfile();
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    expect(screen.getByText("Loading the client's figures")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Current age'), { target: { value: '47' } });
+    arrive();
+
+    expect(await screen.findByText("Filled from the client's profile:")).toBeTruthy();
+    expect(screen.getByLabelText('Current age')).toHaveProperty('value', '47');
+    expect(screen.getByLabelText('Retirement age')).toHaveProperty('value', '63');
+    // The notice names only what was filled.
+    expect(
+      screen.getByText(/^Retirement age, Gross monthly income, Retirement savings now\./),
+    ).toBeTruthy();
+    expect(screen.queryByText("Loading the client's figures")).toBeNull();
+  });
+
+  it('leaves a scenario opened while the profile was loading as it was saved', async () => {
+    const arrive = heldProfile([
+      {
+        id: 's1',
+        clientId: 'client-1',
+        name: 'Retire at 60',
+        updatedAt: '2026-12-01T10:00:00Z',
+        inputs: { ...retirementPlannerCalculator.defaults, currentAge: 41, retirementAge: 60 },
+      },
+    ]);
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retire at 60' }));
+    expect(screen.getByLabelText('Current age')).toHaveProperty('value', '41');
+
+    arrive();
+    await waitFor(() => expect(screen.queryByText("Loading the client's figures")).toBeNull());
+    expect(screen.getByLabelText('Current age')).toHaveProperty('value', '41');
+    expect(screen.getByLabelText('Retirement age')).toHaveProperty('value', '60');
+    // Nothing was filled, and the profile was not empty: no notice either way.
+    expect(screen.queryByText("Filled from the client's profile:")).toBeNull();
+    expect(screen.queryByText("Nothing on the client's profile to fill in.")).toBeNull();
+  });
+
+  it('says so when the profile has nothing to fill in', async () => {
+    api.get.mockImplementation((url: string) =>
+      url.includes('/auto-populate')
+        ? Promise.resolve({ data: {} })
+        : Promise.resolve({ scenarios: [] }),
+    );
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    expect(await screen.findByText("Nothing on the client's profile to fill in.")).toBeTruthy();
+  });
+
   it('works out an age from a date of birth', () => {
     const today = new Date(2026, 11, 10);
     expect(ageFromDateOfBirth('1980-12-10', today)).toBe(46);

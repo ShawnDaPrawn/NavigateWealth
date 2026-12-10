@@ -23,17 +23,25 @@ export function ageFromDateOfBirth(value: unknown, today: Date): number | undefi
 
 export type PrefillState =
   | { status: 'idle' | 'loading' | 'error' }
-  /** The labels of the fields that were filled; empty when the profile had nothing. */
-  | { status: 'filled'; fields: string[] };
+  /**
+   * `fields` are the labels of the inputs that were filled. `found` counts the
+   * inputs the profile had a figure for, so "nothing on the profile" can be
+   * told from "the adviser had already set them".
+   */
+  | { status: 'filled'; fields: string[]; found: number };
 
 /**
  * When a client is chosen, fills the calculator's inputs from what the system
  * holds about them: once per client, and only the fields the profile has.
+ *
+ * The figures arrive after the screen is usable, so `apply` decides which of
+ * them still belong on it (the workspace keeps anything the adviser has set
+ * or opened in the meantime) and returns the keys it took.
  */
 export function usePrefill(
   calculator: CalculatorDefinition<CalculatorValues>,
   client: CalculatorClient | null,
-  apply: (values: Partial<CalculatorValues>) => void,
+  apply: (values: Partial<CalculatorValues>) => string[],
 ): PrefillState & { retry: () => void } {
   const prefill = calculator.prefill;
   const clientId = client?.id ?? '';
@@ -44,7 +52,11 @@ export function usePrefill(
     staleTime: 5 * 60 * 1000,
   });
 
-  const [filled, setFilled] = useState<{ clientId: string; fields: string[] } | null>(null);
+  const [filled, setFilled] = useState<{
+    clientId: string;
+    fields: string[];
+    found: number;
+  } | null>(null);
   const appliedFor = useRef('');
   const applyRef = useRef(apply);
   applyRef.current = apply;
@@ -57,10 +69,13 @@ export function usePrefill(
       ...query.data,
       ageFromDateOfBirth: ageFromDateOfBirth(personal.dateOfBirth, new Date()),
     });
-    applyRef.current(mapped as Partial<CalculatorValues>);
+    const taken = applyRef.current(mapped as Partial<CalculatorValues>);
     setFilled({
       clientId: client.id,
-      fields: calculator.fields.filter((field) => field.key in mapped).map((field) => field.label),
+      fields: calculator.fields
+        .filter((field) => taken.includes(field.key))
+        .map((field) => field.label),
+      found: Object.keys(mapped).length,
     });
   }, [prefill, client, query.data, calculator.fields]);
 
@@ -71,6 +86,8 @@ export function usePrefill(
   const retry = () => void query.refetch();
   if (!prefill || !client) return { status: 'idle', retry };
   if (query.isError) return { status: 'error', retry };
-  if (filled?.clientId === client.id) return { status: 'filled', fields: filled.fields, retry };
+  if (filled?.clientId === client.id) {
+    return { status: 'filled', fields: filled.fields, found: filled.found, retry };
+  }
   return { status: 'loading', retry };
 }
