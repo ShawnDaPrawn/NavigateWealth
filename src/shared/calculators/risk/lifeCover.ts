@@ -195,7 +195,7 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
           ? `With no household spending given, the income to replace is ${percentText(v.incomeReplacementRatio)} of take-home income: ${rands(annualNeed)} a year.`
           : 'With no one depending on the income, cover is needed only for debts, the funeral and estate costs.',
       `The capital is assumed to earn ${percentText(v.investmentReturn)} a year and to be drawn down over the ${years} years, with the income rising ${percentText(v.incomeEscalation)} a year. A lower return needs more capital.`,
-      `Estate costs are ${percentText(LIFE_COVER.ESTATE_COSTS_PERCENTAGE * 100)} of what the client owns less debts (the executor's tariff with VAT), and ${rands(LIFE_COVER.FUNERAL_FINAL_EXPENSES)} is allowed for the funeral and final expenses.`,
+      `Estate costs are the executor's tariff of 3.5% plus VAT, on what the client owns less debts, and ${rands(LIFE_COVER.FUNERAL_FINAL_EXPENSES)} is allowed for the funeral and final expenses.`,
       'Retirement fund death benefits are paid out by the fund trustees and are not counted here.',
     ];
 
