@@ -1,0 +1,322 @@
+/**
+ * The investment calculators, checked against figures worked out by hand.
+ *
+ * A return of 12.682503% a year is 1% a month, which keeps the sums short:
+ * R1,000 at the end of each month for a year grows to
+ * 1,000 × (1.01^12 − 1) ÷ 0.01 = R12,682.50.
+ */
+import { describe, expect, it } from 'vitest';
+import { TAX_YEAR } from '../../tax/taxYear';
+import {
+  educationFees,
+  educationFundingCalculator as education,
+  educationSavingNeeded,
+  runEducationFund,
+} from '../investment/educationFunding';
+import { feeImpactCalculator as fees } from '../investment/feeImpact';
+import { offshoreAllowanceCalculator as offshore } from '../investment/offshoreAllowance';
+import { taxFreeSavingsCalculator as tfsa } from '../investment/taxFreeSavings';
+import {
+  compareWrappers,
+  wrapperComparisonCalculator as wrappers,
+} from '../investment/wrapperComparison';
+import type { CalculatorResult } from '../types';
+
+const ONE_PERCENT_A_MONTH = 12.682503;
+
+const figure = (result: CalculatorResult, label: string) => {
+  const found = result.figures.find((f) => f.label.startsWith(label));
+  if (!found) throw new Error(`No figure "${label}"`);
+  return found.value;
+};
+
+describe('fee impact', () => {
+  it('compounds a lump sum at the return less each fee', () => {
+    const result = fees.compute({
+      lumpSum: 100_000,
+      monthlyContribution: 0,
+      years: 10,
+      annualReturn: 10,
+      feesA: 2,
+      feesB: 1,
+    });
+    // 100,000 × 1.08^10, × 1.09^10 and × 1.10^10.
+    expect(figure(result, 'First option')).toBeCloseTo(215_892.5, 1);
+    expect(figure(result, 'Second option')).toBeCloseTo(236_736.37, 1);
+    expect(figure(result, 'Difference at the end')).toBeCloseTo(20_843.87, 1);
+    expect(figure(result, 'Cost of fees, first option')).toBeCloseTo(259_374.25 - 215_892.5, 1);
+    expect(result.headline).toContain('the second option leaves R20,844 more');
+    expect(result.tables[0].rows).toHaveLength(10);
+  });
+
+  it('adds monthly contributions paid at the end of each month', () => {
+    const result = fees.compute({
+      lumpSum: 0,
+      monthlyContribution: 1000,
+      years: 1,
+      annualReturn: ONE_PERCENT_A_MONTH,
+      feesA: 0,
+      feesB: 0,
+    });
+    expect(figure(result, 'First option')).toBeCloseTo(12_682.5, 1);
+    expect(figure(result, 'Paid in over the term')).toBe(12_000);
+    expect(result.headline).toContain('the fees are the same');
+  });
+
+  it('asks for something to invest and a sensible fee', () => {
+    expect(fees.problem({ ...fees.defaults, lumpSum: 0, monthlyContribution: 0 })).toContain(
+      'amount invested now',
+    );
+    expect(fees.problem({ ...fees.defaults, feesA: 11 })).toContain('yearly fees');
+    expect(fees.problem({ ...fees.defaults, years: 0 })).toContain('1 and 60');
+  });
+});
+
+describe('tax-free savings', () => {
+  const T = TAX_YEAR.taxFreeSavings;
+  const empty = {
+    currentValue: 0,
+    contributedToDate: 0,
+    contributedThisYear: 0,
+    monthlyContribution: 5000,
+    years: 20,
+    annualReturn: 0,
+    annualFees: 0,
+    inflation: 0,
+  };
+
+  it('pays in no more than the yearly limit, and stops at the lifetime limit', () => {
+    const result = tfsa.compute(empty);
+    const rows = result.tables[0].rows;
+    // 5,000 a month is 60,000 a year: 14,000 over the 46,000 limit.
+    expect(rows[0].slice(0, 3)).toEqual([1, T.annualLimit, T.annualLimit]);
+    expect(rows[0][3]).toBeCloseTo(T.annualLimit, 6);
+    // Ten full years are 460,000, so year 11 has room for 40,000 and no more.
+    expect(rows[10][1]).toBe(40_000);
+    expect(rows[11][1]).toBe(0);
+    expect(figure(result, 'Lifetime limit reached in year')).toBe(11);
+    // With no return, the account is worth exactly what went in.
+    expect(figure(result, 'Value in 20 years')).toBeCloseTo(T.lifetimeLimit, 2);
+    expect(figure(result, 'Tax-free growth')).toBeCloseTo(0, 2);
+    expect(result.notes.join(' ')).toContain('R14,000 more than the yearly limit');
+    expect(result.notes.join(' ')).toContain('a penalty of R5,600');
+  });
+
+  it("takes this tax year's contributions off the room left", () => {
+    const result = tfsa.compute({
+      ...empty,
+      contributedToDate: 130_000,
+      contributedThisYear: 30_000,
+      monthlyContribution: 1000,
+    });
+    expect(figure(result, 'Room left this tax year')).toBe(16_000);
+    expect(figure(result, 'Room left in a lifetime')).toBe(370_000);
+    // 12,000 planned fits the 16,000 left.
+    expect(result.tables[0].rows[0][1]).toBe(12_000);
+    expect(result.notes.join(' ')).not.toContain('penalty of');
+  });
+
+  it('grows what is in the account at the return less fees', () => {
+    const result = tfsa.compute({
+      ...empty,
+      monthlyContribution: 1000,
+      years: 1,
+      annualReturn: ONE_PERCENT_A_MONTH + 1,
+      annualFees: 1,
+    });
+    expect(figure(result, 'Value in 1 years')).toBeCloseTo(12_682.5, 1);
+  });
+
+  it('rejects a year that is larger than the total', () => {
+    expect(
+      tfsa.problem({ ...tfsa.defaults, contributedToDate: 10_000, contributedThisYear: 20_000 }),
+    ).toContain('cannot be more');
+  });
+});
+
+describe('offshore allowance', () => {
+  it('fills the discretionary allowance first, then the foreign investment allowance', () => {
+    const result = offshore.compute(offshore.defaults);
+    // 2,000,000 less 250,000 used leaves 1,750,000; the other 1,250,000 of the 3,000,000 needs a PIN.
+    expect(figure(result, 'Discretionary allowance left')).toBe(1_750_000);
+    expect(figure(result, 'Transfer without tax clearance')).toBe(1_750_000);
+    expect(figure(result, 'Transfer needing a tax compliance PIN')).toBe(1_250_000);
+    expect(figure(result, 'Transfer needing Reserve Bank approval')).toBe(0);
+    expect(result.tables[0].rows[1]).toEqual([
+      'Foreign investment',
+      10_000_000,
+      0,
+      1_250_000,
+      8_750_000,
+    ]);
+  });
+
+  it('gives each adult both allowances and sends the rest for approval', () => {
+    const result = offshore.compute({
+      discretionaryUsed: 0,
+      foreignInvestmentUsed: 0,
+      plannedTransfer: 30_000_000,
+      adults: 2,
+    });
+    expect(figure(result, 'Transfer without tax clearance')).toBe(4_000_000);
+    expect(figure(result, 'Transfer needing a tax compliance PIN')).toBe(20_000_000);
+    expect(figure(result, 'Transfer needing Reserve Bank approval')).toBe(6_000_000);
+    expect(result.headline).toContain('R6,000,000 needs Reserve Bank approval');
+  });
+
+  it('says when a transfer needs no clearance, and what is left with none planned', () => {
+    expect(offshore.compute({ ...offshore.defaults, plannedTransfer: 500_000 }).headline).toContain(
+      'no tax clearance is needed',
+    );
+    expect(offshore.compute({ ...offshore.defaults, plannedTransfer: 0 }).headline).toContain(
+      'R1,750,000 can still go abroad',
+    );
+  });
+});
+
+describe('wrapper comparison', () => {
+  const oneYear = {
+    monthlyContribution: 1000,
+    years: 1,
+    marginalRate: 40,
+    retirementTaxRate: 20,
+    annualReturn: ONE_PERCENT_A_MONTH,
+    annualFees: 0,
+    interestShare: 0,
+  };
+  const named = (v: typeof oneYear) =>
+    Object.fromEntries(compareWrappers(v).map((wrapper) => [wrapper.label, wrapper]));
+
+  it('grosses up the retirement annuity contribution and taxes it on the way out', () => {
+    const ra = named(oneYear)['Retirement annuity'];
+    // 1,000 of take-home pay at 40% buys 1,666.67, which grows to 21,137.51.
+    expect(ra.invested).toBeCloseTo(1666.67, 2);
+    expect(ra.value).toBeCloseTo(21_137.51, 1);
+    // A third is a lump sum below the tax-free 550,000; the rest is taxed at 20%.
+    expect(ra.tax).toBeCloseTo((21_137.51 * 2 * 0.2) / 3, 1);
+    expect(ra.afterTax).toBeCloseTo(18_319.17, 1);
+  });
+
+  it('taxes growth in an endowment at 30% of the included gain, and nothing in tax-free savings', () => {
+    const all = named(oneYear);
+    expect(all['Tax-free savings'].afterTax).toBeCloseTo(12_682.5, 1);
+    // The gain of 682.50 × 40% inclusion × 30%.
+    expect(all.Endowment.tax).toBeCloseTo(81.9, 1);
+    // The same gain is under the R50,000 annual exclusion in a unit trust.
+    expect(all['Unit trust'].tax).toBe(0);
+    expect(all['Unit trust'].afterTax).toBeCloseTo(12_682.5, 1);
+  });
+
+  it('taxes interest each year, leaving no gain to tax at the end', () => {
+    const all = named({ ...oneYear, interestShare: 100 });
+    // After 40% tax the return is 7.6095%.
+    const monthly = Math.pow(1 + (ONE_PERCENT_A_MONTH / 100) * 0.6, 1 / 12) - 1;
+    const expected = (1000 * (Math.pow(1 + monthly, 12) - 1)) / monthly;
+    expect(all['Unit trust'].value).toBeCloseTo(expected, 2);
+    expect(all['Unit trust'].tax).toBeCloseTo(0, 6);
+    expect(all['Unit trust'].afterTax).toBeLessThan(all['Tax-free savings'].afterTax);
+  });
+
+  it('prefers the endowment to the unit trust only above a 30% marginal rate', () => {
+    const base = { ...wrappers.defaults, interestShare: 100 };
+    const high = Object.fromEntries(
+      compareWrappers({ ...base, marginalRate: 45 }).map((w) => [w.label, w.afterTax]),
+    );
+    const low = Object.fromEntries(
+      compareWrappers({ ...base, marginalRate: 18 }).map((w) => [w.label, w.afterTax]),
+    );
+    expect(high.Endowment).toBeGreaterThan(high['Unit trust']);
+    expect(low['Unit trust']).toBeGreaterThan(low.Endowment);
+  });
+
+  it('names the best and the worst, and flags a saving above the tax-free limit', () => {
+    const result = wrappers.compute({ ...wrappers.defaults, monthlyContribution: 5000 });
+    expect(result.headline).toMatch(/leaves the most at R[\d,]+ and .+ the least at R[\d,]+/);
+    expect(result.figures.filter((f) => f.tone === 'ok')).toHaveLength(1);
+    expect(result.notes.join(' ')).toContain('more than the tax-free savings limit of R3,833');
+    expect(wrappers.compute(wrappers.defaults).notes.join(' ')).toContain(
+      'lifetime limit of R500,000 is reached',
+    );
+  });
+
+  it('says when the retirement annuity contribution passes the deduction cap', () => {
+    const result = wrappers.compute({ ...wrappers.defaults, monthlyContribution: 30_000 });
+    expect(result.notes.join(' ')).toContain('more than the R430,000 that can be deducted');
+  });
+});
+
+describe('education funding', () => {
+  const university = {
+    childAge: 17,
+    schoolStartAge: 6,
+    schoolYears: 0,
+    schoolCostToday: 0,
+    universityStartAge: 18,
+    universityYears: 1,
+    universityCostToday: 100_000,
+    savedAlready: 0,
+    educationInflation: 10,
+    annualReturn: 0,
+    annualFees: 0,
+    contributionEscalation: 0,
+  };
+
+  it('grows each fee at education inflation from today', () => {
+    const due = educationFees(education.defaults);
+    // Ages 3 to 21.
+    expect(due).toHaveLength(19);
+    expect(due[0]).toBe(0);
+    // School at 6: 60,000 × 1.08^3. University at 18: 150,000 × 1.08^15.
+    expect(due[3]).toBeCloseTo(75_582.72, 1);
+    expect(due[15]).toBeCloseTo(475_825.37, 0);
+  });
+
+  it('solves the saving for one fee a year away', () => {
+    // 110,000 in a year: twelve savings with no return.
+    expect(figure(education.compute(university), 'Saving a month')).toBeCloseTo(110_000 / 12, 2);
+    // At 1% a month, 110,000 ÷ 12.6825.
+    expect(
+      figure(
+        education.compute({ ...university, annualReturn: ONE_PERCENT_A_MONTH }),
+        'Saving a month',
+      ),
+    ).toBeCloseTo(110_000 / 12.682503, 1);
+  });
+
+  it('needs no saving when the fund already covers the fees', () => {
+    const result = education.compute({ ...university, savedAlready: 110_000 });
+    expect(figure(result, 'Saving a month')).toBe(0);
+    expect(result.headline).toContain('no further saving is needed');
+  });
+
+  it('sets a fee already due apart from the saving for the rest', () => {
+    const result = education.compute({
+      ...university,
+      childAge: 18,
+      universityYears: 2,
+      savedAlready: 40_000,
+    });
+    // 100,000 due now against 40,000 saved; 110,000 next year from twelve savings.
+    expect(figure(result, "Short on this year's fees")).toBe(60_000);
+    expect(figure(result, 'Saving a month')).toBeCloseTo(110_000 / 12, 2);
+    expect(result.notes.join(' ')).toContain("R60,000 of this year's fees is not covered");
+  });
+
+  it('finds the least saving that pays every fee on the defaults', () => {
+    const due = educationFees(education.defaults);
+    const saving = educationSavingNeeded(education.defaults, due);
+    expect(saving).toBeGreaterThan(0);
+    expect(runEducationFund(education.defaults, due, saving).lowest).toBeGreaterThanOrEqual(-0.01);
+    expect(runEducationFund(education.defaults, due, saving - 1).lowest).toBeLessThan(0);
+    const result = education.compute(education.defaults);
+    expect(result.tables[0].rows).toHaveLength(19);
+    // Nothing is saved in the year the last fee is paid.
+    expect(result.tables[0].rows[18][2]).toBe(0);
+  });
+
+  it('asks for fees that are still to come', () => {
+    expect(education.problem({ ...university, childAge: 25 })).toContain('still to come');
+    expect(education.problem({ ...university, universityCostToday: 0 })).toContain('still to come');
+    expect(education.problem({ ...university, childAge: 31 })).toContain('from 0 to 30');
+  });
+});
