@@ -132,7 +132,7 @@ export function NewsletterDetail({
                   disabled={remove.isPending}
                   onSelect={() => void handleDelete()}
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden /> Delete newsletter…
+                  <Trash2 className="h-4 w-4" aria-hidden /> Delete newsletter
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -415,7 +415,7 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
                 disabled={!hasPdf || schedule.isPending}
               >
                 <CalendarClock className="h-4 w-4" aria-hidden />
-                {campaign.status === 'scheduled' ? 'Change the time' : 'Schedule…'}
+                {campaign.status === 'scheduled' ? 'Change the time' : 'Schedule'}
               </Button>
               <Button
                 onClick={() => setSendOpen(true)}

@@ -1,6 +1,6 @@
 /**
  * Provider form — a centred dialog; an empty name is caught before saving with
- * the form-error banner and fix-it text; editing offers "Delete…".
+ * the form-error banner and fix-it text; editing offers "Delete".
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -22,7 +22,7 @@ describe('ProviderFormDialog', () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it('offers Delete… when editing', () => {
+  it('offers Delete when editing', () => {
     const onDelete = vi.fn();
     render(
       <ProviderFormDialog
@@ -35,7 +35,7 @@ describe('ProviderFormDialog', () => {
       />,
     );
     expect(screen.getByRole('heading', { name: 'Edit provider' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onDelete).toHaveBeenCalled();
   });
 });

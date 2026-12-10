@@ -179,7 +179,7 @@ export function ConcernDialog({ onClose }: { onClose: () => void }) {
               Cancel
             </Button>
             <Button type="submit" disabled={send.isPending}>
-              {send.isPending ? 'Sending…' : 'Send to the compliance officer'}
+              {send.isPending ? 'Sending' : 'Send to the compliance officer'}
             </Button>
           </DialogFooter>
         </form>

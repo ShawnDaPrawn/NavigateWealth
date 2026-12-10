@@ -146,7 +146,7 @@ export function ContentSourceDialogs({
                   {discovering ? (
                     <div className="contents">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Detecting...
+                      Detecting
                     </div>
                   ) : (
                     <div className="contents">
@@ -373,7 +373,7 @@ export function ContentSourceDialogs({
               {saving ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-                  Saving...
+                  Saving
                 </div>
               ) : editingSource ? (
                 'Save Changes'
@@ -403,7 +403,7 @@ export function ContentSourceDialogs({
               disabled={deleting}
               className="bg-red-600 hover:bg-red-700"
             >
-              {deleting ? 'Deleting...' : 'Delete Source'}
+              {deleting ? 'Deleting' : 'Delete Source'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

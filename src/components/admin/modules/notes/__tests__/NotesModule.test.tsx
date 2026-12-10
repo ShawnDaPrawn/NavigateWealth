@@ -186,7 +186,7 @@ describe('NotesModule', () => {
     const bar = screen.getByRole('toolbar', { name: 'Bulk actions' });
     expect(bar.textContent).toContain('0 selected');
     expect(screen.getByRole('button', { name: 'Exit select' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Delete…/ }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: /Delete/ }).hasAttribute('disabled')).toBe(true);
   });
 
   it('keeps a linked note in the address while notes fail to load', () => {

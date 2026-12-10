@@ -304,7 +304,7 @@ export function QuoteContactForm({
           Back to services
         </Link>
         <button type="submit" className="nw-btn nwqc-submit" disabled={sending}>
-          {sending ? 'Submitting…' : continueLabel} <QuoteContactIcon name="arrowRight" size={18} />
+          {sending ? 'Submitting' : continueLabel} <QuoteContactIcon name="arrowRight" size={18} />
         </button>
       </div>
       <p className="nwqc-note">

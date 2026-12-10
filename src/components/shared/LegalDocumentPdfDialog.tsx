@@ -286,8 +286,8 @@ function LegalPdfViewerBody({
 
   const downloadLabel = exportProgress
     ? exportProgress.total > 1
-      ? `Preparing ${Math.min(exportProgress.done + 1, exportProgress.total)} of ${exportProgress.total}…`
-      : 'Preparing PDF…'
+      ? `Preparing ${Math.min(exportProgress.done + 1, exportProgress.total)} of ${exportProgress.total}`
+      : 'Preparing PDF'
     : 'Download PDF';
   const downloadDisabled = !previewReady || exportProgress !== null;
   const downloadIcon = exportProgress ? (

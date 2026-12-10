@@ -86,7 +86,7 @@ export const OptionsManager = ({ options = [], onChange, fieldName }: OptionsMan
         {options.length > 0 ? (
           <span className="truncate text-gray-700">{options.join(', ')}</span>
         ) : (
-          <span className="italic text-gray-400">Configure options...</span>
+          <span className="italic text-gray-400">Configure options</span>
         )}
         <Settings2 className="ml-2 h-3 w-3 shrink-0 text-gray-400" aria-hidden="true" />
       </Button>

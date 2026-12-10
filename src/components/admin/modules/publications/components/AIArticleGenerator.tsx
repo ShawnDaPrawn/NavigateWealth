@@ -291,7 +291,7 @@ export function AIArticleGenerator({
               {isGenerating ? (
                 <div className="contents">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Generating…
+                  Generating
                 </div>
               ) : (
                 <div className="contents">

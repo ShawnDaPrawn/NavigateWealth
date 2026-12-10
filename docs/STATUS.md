@@ -639,6 +639,7 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 | GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                                                                                                               |
 | GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages). **Floor back to 0 on 2026-12-06:** `npm audit` no longer reports it for the locked picomatch 4.0.4, and reports nothing else at any severity once the `glob` override below is in.                                                                                                                                               |
 | GHSA-c6wh      | **Fixed, 2026-12-06.** `glob` <=14.0.5 ignores an absolute `ignore` pattern when the working directory's path contains braces. It reached the tree only through `exceljs` 4.4.0 (its `archiver` and `unzipper` dependencies; `exceljs` has had no release since 2023) and was reported as six moderate findings. The browser loads `exceljs`'s prebuilt bundle and never runs that code; only the unit tests load the Node build. `package.json` `overrides` now pins `glob` to `^14.0.7` for the whole tree, where `exceljs` is its only user. If another package ever needs an older `glob`, scope the override rather than remove it. |
+| GHSA-2756      | **Fixed, 2026-12-10.** A zip-slip file write in `unzipper` <=0.12.3, published this week and reported as two high findings (`unzipper`, and `exceljs` 4.4.0 which depends on it). Only `exceljs`'s streaming workbook reader uses `unzipper`, and nothing here calls that reader: the app writes workbooks and reads them with `xlsx.load`. `package.json` `overrides` pins `exceljs`'s `unzipper` to `^0.12.5`, the first fixed line; the reader was checked against it. `npm audit` is clean at every severity again.                                                                                                                  |
 
 ### Closed by the September 2026 auth review
 
@@ -1180,7 +1181,7 @@ is work not yet done, not budget.
   - **Two issues that are the same fault can be merged.** An issue is one
     fingerprint, and a fingerprint is built from the error's wording, so the
     same fault worded two ways (Chrome and Safari do this) is filed twice.
-    On an issue's page, "Merge into another issue…" folds it into another:
+    On an issue's page, "Merge into another issue" folds it into another:
     the list shows one row with the counts added up, the page shows the
     events of both, and the issue merged into keeps its own status, owner
     and notes. The to-do of the issue that was merged is archived. Each

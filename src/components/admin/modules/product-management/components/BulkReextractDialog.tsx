@@ -335,7 +335,7 @@ export function BulkReextractDialog({
         <AlertDialogFooter>
           {bulkProgress ? (
             <Button variant="outline" disabled className="opacity-50">
-              Processing...
+              Processing
             </Button>
           ) : (
             <AlertDialogCancel>{bulkResults ? 'Close' : 'Cancel'}</AlertDialogCancel>
@@ -352,7 +352,7 @@ export function BulkReextractDialog({
               {isBulkExtracting ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  Processing...
+                  Processing
                 </div>
               ) : (
                 <div className="contents">

@@ -83,7 +83,7 @@ export function GlobalSearch() {
         aria-label="Search clients and staff (Cmd+K)"
       >
         <Search className="h-4 w-4" aria-hidden="true" />
-        <span>Search clients and staff…</span>
+        <span>Search clients and staff</span>
         <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border border-nw-line bg-white px-1.5 font-mono text-[10px] font-medium text-nw-text-3">
           <span className="text-xs">{'\u2318'}</span>K
         </kbd>

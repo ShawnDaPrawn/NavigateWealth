@@ -238,7 +238,7 @@ export function EnvelopeManagementTableRow({
                   {isPending && !portalReadOnly && (
                     <DropdownMenuItem onClick={onRecall}>
                       <Undo2 className="mr-2 h-4 w-4" />
-                      Recall…
+                      Recall
                     </DropdownMenuItem>
                   )}
                   {isDraft && !portalReadOnly && (
@@ -247,7 +247,7 @@ export function EnvelopeManagementTableRow({
                       onClick={onDelete}
                     >
                       <Trash2 className="mr-2 h-4 w-4" />
-                      Delete…
+                      Delete
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>

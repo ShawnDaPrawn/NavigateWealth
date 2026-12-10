@@ -973,8 +973,7 @@ function LegacyServicePageTemplate({ config, seoData, children }: ServicePageTem
                       disabled={isSubmitting}
                       className="w-full bg-primary text-white hover:bg-primary/90 hover:scale-[1.01] transition-all duration-200 shadow-md font-medium text-sm"
                     >
-                      <Phone className="mr-2 h-4 w-4" />{' '}
-                      {isSubmitting ? 'Sending…' : 'Call Me Back'}
+                      <Phone className="mr-2 h-4 w-4" /> {isSubmitting ? 'Sending' : 'Call Me Back'}
                     </Button>
                   </div>
                 </form>

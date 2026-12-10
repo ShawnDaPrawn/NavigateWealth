@@ -87,7 +87,7 @@ export function PrepareFormStudio({
   onSaveFields,
   onSendForSignature,
   sendActionLabel = 'Send',
-  sendActionBusyLabel = 'Sending...',
+  sendActionBusyLabel = 'Sending',
   isTemplate = false,
   onSignersChange,
   onEnvelopeUpdated,

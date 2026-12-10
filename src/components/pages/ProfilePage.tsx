@@ -170,7 +170,7 @@ export function ProfilePage() {
               {pm.isLoading ? (
                 <div className="contents">
                   <Activity className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
+                  Saving
                 </div>
               ) : (
                 <div className="contents">

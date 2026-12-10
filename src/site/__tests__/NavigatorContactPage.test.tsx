@@ -374,7 +374,7 @@ describe('Navigator contact form', () => {
     await renderPage();
     fill(VALID);
     fireEvent.click(within(form()).getByRole('button', { name: /Send Enquiry/ }));
-    const button = within(form()).getByRole('button', { name: /Sending…/ }) as HTMLButtonElement;
+    const button = within(form()).getByRole('button', { name: /Sending/ }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     await act(async () => {
       finish({ ok: true, json: async () => ({ success: true }) });

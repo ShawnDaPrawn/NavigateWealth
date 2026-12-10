@@ -310,6 +310,10 @@ jobs:
         # the `glob` override in package.json. The audit is clean at every
         # severity, so the headroom of 13 was hiding room for 13 new ones.
         #
+        # 2026-12-10: GHSA-2756-j7rr-9464, high, a zip-slip in `unzipper`
+        # <=0.12.3 (counted twice: unzipper and exceljs). Fixed by the
+        # `exceljs` > `unzipper` override in package.json; the floor stays 0.
+        #
         # `|| true` is retained on the audit command itself because npm audit
         # exits non-zero whenever ANY vulnerability exists (including moderate/low,
         # which are not gated) — the count, not the exit code, is authoritative.

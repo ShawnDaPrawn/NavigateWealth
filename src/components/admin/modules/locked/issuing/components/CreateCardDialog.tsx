@@ -138,7 +138,7 @@ export function CreateCardDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {isSubmitting ? 'Creating…' : 'Create card'}
+              {isSubmitting ? 'Creating' : 'Create card'}
             </Button>
           </DialogFooter>
         </form>

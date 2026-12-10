@@ -18,6 +18,12 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import eslintConfigPrettier from 'eslint-config-prettier';
 
+// A control whose label may not carry an ellipsis (GUIDELINES §8.5 rule 11):
+// every button, tab trigger and menu item, native or shared.
+const CONTROL =
+  'JSXElement[openingElement.name.name=/^(button|\\w*Button|AlertDialogAction|AlertDialogCancel|\\w*TabsTrigger|SegmentedTrigger|\\w*Menu\\w*Item|\\w*MenuSubTrigger)$/]';
+const ELLIPSIS = '(…|\\.\\.\\.|&hellip;)';
+
 export default tseslint.config(
   // 1. Global ignores: build output, deps, generated/build artifacts.
   {
@@ -129,6 +135,15 @@ export default tseslint.config(
             "JSXAttribute[name.name='type'][value.value='number'], JSXAttribute[name.name='type'] > JSXExpressionContainer > Literal[value='number']",
           message:
             'Use NumberInputField (components/ui/number-input) for numbers or CurrencyInputField (components/ui/currency-input) for rand amounts — never a native type="number" input.',
+        },
+        // No ellipsis in a button, tab or menu item (GUIDELINES §8.5 rule 11).
+        // "Publish…" and "Saving…" read as a clipped label. The label is the
+        // plain word: "Publish", "Saving". Text in a prop of the control (a
+        // tooltip, an aria-label) is not the label and is not checked.
+        {
+          selector: `${CONTROL} :matches(JSXText[value=/${ELLIPSIS}/], Literal[value=/${ELLIPSIS}/], TemplateElement[value.raw=/${ELLIPSIS}/]):not(${CONTROL} :matches(JSXAttribute, ArrowFunctionExpression, FunctionExpression) *)`,
+          message:
+            'No ellipsis in a button, tab or menu item (GUIDELINES §8.5 rule 11): write "Publish" and "Saving", not "Publish…" and "Saving…".',
         },
       ],
       '@typescript-eslint/no-restricted-imports': [

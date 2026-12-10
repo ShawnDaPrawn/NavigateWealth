@@ -558,7 +558,7 @@ export function NoteEditorModal({
                 {isSummarising ? (
                   <div className="contents">
                     <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />
-                    Summarising...
+                    Summarising
                   </div>
                 ) : localSummary ? (
                   <div className="contents">
@@ -720,7 +720,7 @@ export function NoteEditorModal({
                         onSelect={() => void handleDelete()}
                         className="text-red-600 focus:bg-red-50 focus:text-red-700"
                       >
-                        Delete…
+                        Delete
                       </DropdownMenuItem>
                     </>
                   )}
@@ -730,7 +730,7 @@ export function NoteEditorModal({
             <DsButton variant="primary" onClick={() => void handleSave()} disabled={isSaving}>
               {isSaving ? (
                 <>
-                  <Loader2 className="animate-spin" aria-hidden="true" /> Saving…
+                  <Loader2 className="animate-spin" aria-hidden="true" /> Saving
                 </>
               ) : isEditing ? (
                 'Save changes'
@@ -825,7 +825,7 @@ export function NoteEditorModal({
                 {isSummarising ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Summarising…
+                    Summarising
                   </>
                 ) : localSummary ? (
                   'Re-summarise'
@@ -978,7 +978,7 @@ export function NoteEditorModal({
               >
                 {isSaving ? (
                   <div className="contents">
-                    <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Saving...
+                    <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Saving
                   </div>
                 ) : (
                   <div className="contents">

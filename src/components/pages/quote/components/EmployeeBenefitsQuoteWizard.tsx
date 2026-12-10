@@ -317,7 +317,7 @@ export function EmployeeBenefitsQuoteWizard({
               {isSubmitting ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Submitting...
+                  Submitting
                 </div>
               ) : (
                 <div className="contents">

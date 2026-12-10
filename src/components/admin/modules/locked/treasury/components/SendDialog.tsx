@@ -193,7 +193,7 @@ export function SendDialog({
                 onClick={handleConfirm}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Sending…' : 'Confirm & send'}
+                {isSubmitting ? 'Sending' : 'Confirm & send'}
               </Button>
             </DialogFooter>
           </>

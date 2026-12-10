@@ -296,7 +296,7 @@ export function PlatformFeaturesCard() {
               ) : (
                 <RefreshCw className="h-3 w-3 mr-1.5" />
               )}
-              {indexMutation.isPending ? 'Indexing...' : hasIndex ? 'Re-index' : 'Index Articles'}
+              {indexMutation.isPending ? 'Indexing' : hasIndex ? 'Re-index' : 'Index Articles'}
             </Button>
 
             {hasIndex && (

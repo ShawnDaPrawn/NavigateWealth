@@ -90,7 +90,7 @@ export function RoAStepStart({
           </p>
           <Button onClick={onCreateNew} size="lg" className="px-8" disabled={isCreating}>
             <Plus className="h-4 w-4 mr-2" />
-            {isCreating ? 'Creating…' : 'Begin RoA draft'}
+            {isCreating ? 'Creating' : 'Begin RoA draft'}
           </Button>
         </CardContent>
       </Card>
@@ -205,7 +205,7 @@ export function RoAStepStart({
                         }}
                       >
                         <Trash2 className="h-4 w-4 mr-2" />
-                        {discardingDraftId === draft.id ? 'Discarding…' : 'Discard draft'}
+                        {discardingDraftId === draft.id ? 'Discarding' : 'Discard draft'}
                       </Button>
                     )}
                   </CardContent>

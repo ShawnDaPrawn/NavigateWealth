@@ -137,7 +137,7 @@ export function ConsentDialog({
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                Submitting...
+                Submitting
               </>
             ) : (
               <>

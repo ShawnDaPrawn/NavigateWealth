@@ -320,7 +320,7 @@ export function LegalPdfQaPage() {
               Re-run selected
             </Button>
             <Button onClick={runSuite} disabled={runningQueue.length > 0}>
-              {runningQueue.length > 0 ? 'Running suite...' : 'Run representative suite'}
+              {runningQueue.length > 0 ? 'Running suite' : 'Run representative suite'}
             </Button>
           </div>
         </div>

@@ -249,14 +249,14 @@ describe('Navigator verify-email page: the same behaviour as the live page', () 
     expect(nav).toEqual(live);
   });
 
-  it('shows "Sending…" on a disabled button while the resend is in flight', async () => {
+  it('shows "Sending" on a disabled button while the resend is in flight', async () => {
     const { legacy, navigator } = await inBothDesigns(async (design) => {
       const send = deferred<void>();
       h.resendVerificationEmail.mockReturnValue(send.promise);
       await renderPage(design, { email: 'thandi@example.com' });
       await screen.findByText('thandi@example.com');
       fireEvent.click(resendButton());
-      const button = screen.getByRole('button', { name: /Sending…/ }) as HTMLButtonElement;
+      const button = screen.getByRole('button', { name: /Sending/ }) as HTMLButtonElement;
       const disabled = button.disabled;
       fireEvent.click(button);
       await act(async () => {

@@ -565,7 +565,7 @@ export function WillManagementView({
                           disabled={downloadingWillId === will.id}
                         >
                           <Download className="h-4 w-4 mr-1" />
-                          {downloadingWillId === will.id ? '...' : 'PDF'}
+                          {downloadingWillId === will.id ? 'Preparing' : 'PDF'}
                         </Button>
 
                         {/* Attach or replace signed document */}
@@ -831,7 +831,7 @@ export function WillManagementView({
               {isAttaching ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Uploading...
+                  Uploading
                 </div>
               ) : (
                 <div className="contents">
@@ -875,7 +875,7 @@ export function WillManagementView({
               {isRemovingSigned ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Removing...
+                  Removing
                 </div>
               ) : (
                 <div className="contents">
@@ -919,7 +919,7 @@ export function WillManagementView({
               {isDiscarding ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Discarding...
+                  Discarding
                 </div>
               ) : (
                 <div className="contents">
