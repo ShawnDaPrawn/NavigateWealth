@@ -275,6 +275,15 @@ export interface CommunicationLog {
    */
   automated?: boolean;
   email_kind?: string;
+  /**
+   * Automated rows only: the delivery log's plain-text preview (links
+   * removed). The email itself is not kept. Null when none was stored.
+   */
+  preview?: string | null;
+  /** The preview was cut at the log's length limit. */
+  preview_truncated?: boolean;
+  /** A sensitive kind (one-time code, reset link): its content is never kept. */
+  preview_withheld?: boolean;
 }
 
 /** Paginated communication history from GET /communication/campaigns */

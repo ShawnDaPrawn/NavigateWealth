@@ -93,7 +93,8 @@ export function HistoryDialog({
       const matchesSearch =
         searchQuery === '' ||
         comm.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (comm.body && comm.body.toLowerCase().includes(searchQuery.toLowerCase()));
+        (comm.body && comm.body.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (comm.preview && comm.preview.toLowerCase().includes(searchQuery.toLowerCase()));
 
       const matchesCategory =
         filterCategory === 'All' ||
