@@ -63,6 +63,13 @@ function startOfDay(date: Date): Date {
   return d;
 }
 
+/** YYYY-MM-DD from a date's own calendar fields, never shifted to UTC. */
+function localDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function addDays(date: Date, days: number): Date {
   const d = new Date(date);
   d.setDate(d.getDate() + days);
@@ -114,7 +121,10 @@ function validateBookingDateTime(dateStr: string, timeStr: string): string | nul
   const minDayStart = startOfDay(minDate);
 
   if (bookingDayStart < minDayStart) {
-    const minDateStr = minDate.toISOString().split('T')[0];
+    // The date as the calendar shows it. toISOString() would convert this
+    // local midnight to UTC and name the day before wherever the clock is
+    // ahead of UTC, as it is in South Africa.
+    const minDateStr = localDateString(minDate);
     return `Booking date is too soon. The earliest available date is ${minDateStr}. Selected: ${dateStr}`;
   }
 
