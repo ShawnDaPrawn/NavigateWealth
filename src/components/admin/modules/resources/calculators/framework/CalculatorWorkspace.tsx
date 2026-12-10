@@ -8,7 +8,9 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  groupFields,
   restoreCalculatorValues,
+  visibleFields,
   type CalculatorDefinition,
   type CalculatorField,
   type CalculatorResult,
@@ -69,8 +71,9 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
     [calculator, values, problem],
   );
 
-  const facts = calculator.fields.filter((field) => !field.assumption);
-  const assumptions = calculator.fields.filter((field) => field.assumption);
+  const shown = visibleFields(calculator.fields, values);
+  const facts = shown.filter((field) => !field.assumption);
+  const assumptions = shown.filter((field) => field.assumption);
   // The inputs the adviser has set since this person was chosen. The client's
   // profile figures arrive later and must not replace any of them.
   const settled = useRef(new Set<string>());
@@ -181,12 +184,16 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
           )}
         </div>
 
-        <div className="fill flex flex-col gap-5" aria-live="polite">
+        <div className="fill flex flex-col gap-5">
           {result ? (
             <>
               <DsCard>
                 <DsCardBody>
-                  <p className="text-[15px] leading-relaxed text-nw-ink">{result.headline}</p>
+                  {/* Only the answer is announced: the tables under it change
+                      on every keystroke and would be re-read row by row. */}
+                  <p className="text-[15px] leading-relaxed text-nw-ink" aria-live="polite">
+                    {result.headline}
+                  </p>
                 </DsCardBody>
               </DsCard>
 
@@ -223,7 +230,9 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
             </>
           ) : (
             <DsCard>
-              <DsState title="Check the inputs">{problem}</DsState>
+              <div aria-live="polite">
+                <DsState title="Check the inputs">{problem}</DsState>
+              </div>
             </DsCard>
           )}
         </div>
@@ -247,14 +256,29 @@ function FieldCard({
     <DsCard>
       <DsCardHead title={title} />
       <DsCardBody className="flex flex-col gap-4">
-        {fields.map((field) => (
-          <FieldControl
-            key={field.key}
-            field={field}
-            value={values[field.key]}
-            onChange={(value) => onChange(field.key, value)}
-          />
-        ))}
+        {groupFields(fields).map((run) => {
+          const controls = run.fields.map((field) => (
+            <FieldControl
+              key={field.key}
+              field={field}
+              value={values[field.key]}
+              onChange={(value) => onChange(field.key, value)}
+            />
+          ));
+          // A rule between runs, so a field after a group never reads as part of it.
+          const runClass =
+            'flex min-w-0 flex-col gap-4 border-t border-nw-line-soft pt-4 first:border-0 first:pt-0';
+          return run.group ? (
+            <fieldset key={run.fields[0].key} className={runClass}>
+              <legend className="ds-lbl float-left w-full">{run.group}</legend>
+              {controls}
+            </fieldset>
+          ) : (
+            <div key={run.fields[0].key} className={runClass}>
+              {controls}
+            </div>
+          );
+        })}
       </DsCardBody>
     </DsCard>
   );
@@ -310,7 +334,7 @@ function FieldControl({
           <NumberInputField
             id={id}
             aria-describedby={helpId}
-            decimals={field.kind === 'percent' ? 2 : 0}
+            decimals={field.kind === 'percent' ? 2 : (field.decimals ?? 0)}
             // A return or an inflation rate can be negative; a count cannot.
             allowNegative={field.kind === 'percent'}
             value={typeof value === 'number' ? value : 0}

@@ -49,6 +49,40 @@ export interface CalculatorField<V extends CalculatorValues = CalculatorValues> 
   options?: ReadonlyArray<{ value: string; label: string }>;
   /** An assumption (a rate the adviser may leave alone) rather than a fact about the client. */
   assumption?: boolean;
+  /**
+   * The heading this field sits under. Fields that share a group and follow
+   * one another are drawn together, on the screen and in the report.
+   */
+  group?: string;
+  /**
+   * False while the other inputs make this field irrelevant: it is then left
+   * off the screen and the report. It keeps its value, so `compute` must not
+   * use a field its own `visible` would hide.
+   */
+  visible?: (values: V) => boolean;
+  /** Decimal places a `number` field takes. Whole numbers when omitted. */
+  decimals?: number;
+}
+
+/** The fields the current inputs call for, in order. */
+export function visibleFields<V extends CalculatorValues>(
+  fields: ReadonlyArray<CalculatorField<V>>,
+  values: V,
+): Array<CalculatorField<V>> {
+  return fields.filter((field) => field.visible?.(values) ?? true);
+}
+
+/** Consecutive fields that share a group, kept in the order they were written. */
+export function groupFields<F extends { group?: string }>(
+  fields: ReadonlyArray<F>,
+): Array<{ group: string | undefined; fields: F[] }> {
+  const runs: Array<{ group: string | undefined; fields: F[] }> = [];
+  for (const field of fields) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === field.group) last.fields.push(field);
+    else runs.push({ group: field.group, fields: [field] });
+  }
+  return runs;
 }
 
 export type CalculatorNumberFormat = 'currency' | 'percent' | 'number' | 'years' | 'months';

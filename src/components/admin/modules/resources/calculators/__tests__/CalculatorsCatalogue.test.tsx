@@ -81,6 +81,10 @@ describe('CalculatorsList', () => {
     expect(screen.getByRole('heading', { name: 'Bond repayment' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Inflation' })).toBeNull();
 
+    // What to have to hand and what comes out are searched too.
+    fireEvent.change(search, { target: { value: 'interest saved' } });
+    expect(screen.getByRole('heading', { name: 'Bond repayment' })).toBeTruthy();
+
     fireEvent.change(search, { target: { value: 'zzzz' } });
     expect(screen.getByText('No calculators match')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));

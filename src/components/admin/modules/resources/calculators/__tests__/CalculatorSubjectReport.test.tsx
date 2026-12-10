@@ -19,7 +19,9 @@ const { api, print } = vi.hoisted(() => ({
   print: vi.fn((_input: { subjectName: string }) => true),
 }));
 vi.mock('@/utils/api/client', () => ({ api }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}));
 vi.mock('@/components/shared/ClientPicker', () => ({
   ClientPicker: ({
     selectedClient,
@@ -46,6 +48,7 @@ vi.mock('../framework/report', async (original) => ({
   printCalculatorReport: print,
 }));
 
+import { toast } from 'sonner';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { buildCalculatorReportHtml, reportDate } from '../framework/report';
 import { ageFromDateOfBirth } from '../framework/usePrefill';
@@ -137,6 +140,86 @@ describe('saved scenarios', () => {
         inputs: inflationCalculator.defaults,
       }),
     );
+  });
+
+  // Review finding: saving under a name already in use left two scenarios of
+  // the same name, with nothing to tell them apart but the date.
+  it('replaces a scenario saved under the same name, after asking', async () => {
+    api.get.mockResolvedValue({
+      scenarios: [
+        { id: 's1', clientId: 'client-1', name: 'Baseline', updatedAt: '', inputs: { years: 5 } },
+      ],
+    });
+    api.post.mockResolvedValue({ scenario: { id: 's2' } });
+    api.delete.mockResolvedValue({ success: true });
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByRole('button', { name: 'Baseline' });
+
+    fireEvent.change(screen.getByLabelText('Save these inputs as'), {
+      target: { value: ' baseline ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace scenario' }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith(
+        '/resources/calculators/inflation/scenarios/client-1/s1',
+      ),
+    );
+    // The new one is saved first, under the name as it was first written, so
+    // a failed save can never lose the old inputs.
+    expect(api.post).toHaveBeenCalledWith(
+      '/resources/calculators/inflation/scenarios',
+      expect.objectContaining({ name: 'Baseline' }),
+    );
+    expect(api.post.mock.invocationCallOrder[0]).toBeLessThan(
+      api.delete.mock.invocationCallOrder[0],
+    );
+  });
+
+  // Review finding on the replace itself: when the new scenario saved but the
+  // old one could not be removed, the screen said the save had failed, and a
+  // retry replaced only the newest copy, leaving the stale one for good.
+  it('says so when the old copy could not be removed, and a retry clears every copy', async () => {
+    const old = { id: 's1', clientId: 'client-1', name: 'Baseline', updatedAt: '', inputs: {} };
+    const copy = { ...old, id: 's2' };
+    // The list as it is first read, then as the server has it after the save.
+    api.get.mockResolvedValueOnce({ scenarios: [old] });
+    api.get.mockResolvedValue({ scenarios: [copy, old] });
+    api.post.mockResolvedValue({ scenario: { id: 's2' } });
+    api.delete.mockRejectedValueOnce(new Error('network'));
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByRole('button', { name: 'Baseline' });
+
+    const replace = async () => {
+      fireEvent.change(screen.getByLabelText('Save these inputs as'), {
+        target: { value: 'Baseline' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Replace scenario' }));
+    };
+
+    await replace();
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.warning).mock.calls[0][0]).toMatch(/earlier copy/);
+
+    // The list now holds both copies. Replacing again removes both.
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Baseline' })).toHaveLength(2),
+    );
+    api.delete.mockResolvedValue({ success: true });
+    await replace();
+    await waitFor(() => expect(api.delete).toHaveBeenCalledTimes(3));
+    const removed = api.delete.mock.calls.slice(1).map((call) => call[0]);
+    expect(removed.sort()).toEqual([
+      '/resources/calculators/inflation/scenarios/client-1/s1',
+      '/resources/calculators/inflation/scenarios/client-1/s2',
+    ]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Scenario replaced'));
   });
 
   it('asks before deleting', async () => {
