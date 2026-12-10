@@ -31,7 +31,17 @@ vi.mock('@/components/shared/ClientPicker', () => ({
     onSelect: (client: unknown) => void;
   }) =>
     selectedClient ? (
-      <div>Picked {selectedClient.firstName}</div>
+      <div>
+        Picked {selectedClient.firstName}
+        <button
+          type="button"
+          onClick={() =>
+            onSelect({ id: 'client-2', firstName: 'Sipho', lastName: 'Dube', email: 's@x.co' })
+          }
+        >
+          Pick another client
+        </button>
+      </div>
     ) : (
       <button
         type="button"
@@ -117,7 +127,7 @@ describe('saved scenarios', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'High inflation' }));
     expect(api.get).toHaveBeenCalledWith('/resources/calculators/inflation/scenarios/client-1');
-    expect(screen.getByText('Cost in 10 years')).toBeTruthy();
+    expect(screen.getByText('In 10 years')).toBeTruthy();
     expect(screen.getByText('01 Dec 2026')).toBeTruthy();
   });
 
@@ -287,6 +297,58 @@ describe("filling from a client's profile", () => {
     expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
     // Not on the profile: the adviser's figure is left alone.
     expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+  });
+
+  it("does not leave one client's figures on screen under the next client", async () => {
+    api.get.mockImplementation((url: string) => {
+      if (url.includes('/client-1/auto-populate')) {
+        return Promise.resolve({
+          data: {
+            currentAge: 52,
+            grossMonthlyIncome: 82000,
+            totalCurrentRetirementCapital: 1250000,
+          },
+        });
+      }
+      // The second client's profile has an age and nothing else.
+      if (url.includes('/client-2/auto-populate'))
+        return Promise.resolve({ data: { currentAge: 31 } });
+      return Promise.resolve({ scenarios: [] });
+    });
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByText("Filled from the client's profile:");
+    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
+    // A figure typed for the first client goes too.
+    fireEvent.change(screen.getByLabelText('Monthly contributions'), {
+      target: { value: '25000' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick another client' }));
+    await waitFor(() => expect(screen.getByLabelText('Current age')).toHaveProperty('value', '31'));
+    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '500,000');
+    expect(screen.getByLabelText('Gross monthly income')).toHaveProperty('value', '50,000');
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+    expect(screen.getByText(/^Current age\./)).toBeTruthy();
+  });
+
+  it("goes back to the client's own figures on Reset, so the notice stays true", async () => {
+    api.get.mockImplementation((url: string) =>
+      url.includes('/auto-populate')
+        ? Promise.resolve({ data: { currentAge: 52, totalCurrentRetirementCapital: 1250000 } })
+        : Promise.resolve({ scenarios: [] }),
+    );
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByText("Filled from the client's profile:");
+    fireEvent.change(screen.getByLabelText('Current age'), { target: { value: '60' } });
+    fireEvent.change(screen.getByLabelText('Monthly contributions'), { target: { value: '9000' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(screen.getByLabelText('Current age')).toHaveProperty('value', '52'));
+    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+    expect(screen.getByText("Filled from the client's profile:")).toBeTruthy();
   });
 
   it('says so when the figures cannot be loaded, and still calculates', async () => {

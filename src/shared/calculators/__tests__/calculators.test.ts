@@ -75,6 +75,9 @@ describe('maths', () => {
   it('writes amounts and durations', () => {
     expect(rands(1234567.4)).toBe('R1,234,567');
     expect(rands(-500)).toBe('-R500');
+    // Rounding noise below half a rand is nothing, not "-R0".
+    expect(rands(-0.000001)).toBe('R0');
+    expect(rands(-0.4)).toBe('R0');
     expect(durationText(15)).toBe('1 year 3 months');
     expect(durationText(24)).toBe('2 years');
     expect(durationText(8)).toBe('8 months');
@@ -176,11 +179,25 @@ describe('savings goal', () => {
 describe('inflation', () => {
   it('inflates the cost and deflates the buying power', () => {
     const result = inflationCalculator.compute({ amount: 100_000, years: 20, inflation: 5 });
-    expect(figure(result, 'Cost in')).toBeCloseTo(265_329.77, 2);
+    expect(figure(result, 'Future cost')).toBeCloseTo(265_329.77, 2);
     expect(figure(result, 'Buying power of')).toBeCloseTo(37_688.95, 2);
     expect(figure(result, 'Buying power lost')).toBeCloseTo(62.31, 2);
     // Every five years, ending on the last year.
     expect(result.tables[0].rows.map((row) => row[0])).toEqual([5, 10, 15, 20]);
+  });
+
+  it('keeps its labels whatever the term, and writes one year as one year', () => {
+    const one = inflationCalculator.compute({ amount: 100_000, years: 1, inflation: 5 });
+    const twenty = inflationCalculator.compute({ amount: 100_000, years: 20, inflation: 5 });
+    expect(one.figures.map((f) => f.label)).toEqual(twenty.figures.map((f) => f.label));
+    expect(one.headline).toContain('in 1 year.');
+    expect(one.figures[0].meta).toBe('In 1 year');
+  });
+
+  it('does not report falling prices as buying power lost', () => {
+    const result = inflationCalculator.compute({ amount: 100_000, years: 20, inflation: -5 });
+    expect(figure(result, 'Buying power lost')).toBe(0);
+    expect(result.figures[2].meta).toBe('Prices fall, so the same rands buy 179% more');
   });
 });
 

@@ -121,7 +121,8 @@ describe('CalculatorWorkspace', () => {
   it('shows the answer for the starting inputs', () => {
     render(<CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Inflation' })).toBeTruthy();
-    expect(screen.getByText('Cost in 20 years')).toBeTruthy();
+    expect(screen.getByText('Future cost')).toBeTruthy();
+    expect(screen.getByText('In 20 years')).toBeTruthy();
     expect(screen.getAllByText('R265,330').length).toBeGreaterThan(0);
     expect(screen.getByText('How this is worked out')).toBeTruthy();
   });
@@ -129,18 +130,18 @@ describe('CalculatorWorkspace', () => {
   it('stacks the figures on a phone so a seven-figure amount is never clipped', () => {
     // Found in the browser at 360px: two figures a row cut "R1,590,004" short.
     render(<CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />);
-    const figures = screen.getByText('Cost in 20 years').closest('.ds-stats');
+    const figures = screen.getByText('Future cost').closest('.ds-stats');
     expect(figures?.className).toContain('max-sm:flex-col');
   });
 
   it('recalculates when an input changes, and resets', () => {
     render(<CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Years ahead'), { target: { value: '10' } });
-    expect(screen.getByText('Cost in 10 years')).toBeTruthy();
+    expect(screen.getByText('In 10 years')).toBeTruthy();
     expect(screen.getAllByText('R162,889').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-    expect(screen.getByText('Cost in 20 years')).toBeTruthy();
+    expect(screen.getByText('In 20 years')).toBeTruthy();
   });
 
   it('keeps the sign of a negative rate instead of turning a loss into a gain', () => {
@@ -157,7 +158,7 @@ describe('CalculatorWorkspace', () => {
     fireEvent.change(screen.getByLabelText('Years ahead'), { target: { value: '0' } });
     expect(screen.getByText('Check the inputs')).toBeTruthy();
     expect(screen.getByText('Enter a number of years between 1 and 80.')).toBeTruthy();
-    expect(screen.queryByText('Cost in 20 years')).toBeNull();
+    expect(screen.queryByText('Future cost')).toBeNull();
   });
 
   it('goes back to the catalogue', () => {
