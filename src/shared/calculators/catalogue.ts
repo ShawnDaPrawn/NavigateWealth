@@ -22,6 +22,13 @@ import { trustComparisonCalculator } from './estate/trustComparison';
 import { inflationCalculator } from './utilities/inflation';
 import { lifeCoverCalculator } from './risk/lifeCover';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
+import { annuityComparisonCalculator } from './retirement/annuityComparison';
+import { costOfDelayCalculator } from './retirement/costOfDelay';
+import { livingAnnuityCalculator } from './retirement/livingAnnuity';
+import { preservationCalculator } from './retirement/preservation';
+import { raTaxBenefitCalculator } from './retirement/raTaxBenefit';
+import { retirementLumpSumCalculator } from './retirement/retirementLumpSum';
+import { twoPotCalculator } from './retirement/twoPot';
 import { savingsGoalCalculator } from './investment/savingsGoal';
 import { savingsGrowthCalculator } from './investment/savingsGrowth';
 import { severeIllnessCalculator } from './risk/severeIllness';
@@ -34,6 +41,13 @@ export type CalculatorCard = Pick<
 
 export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> = [
   retirementPlannerCalculator,
+  livingAnnuityCalculator,
+  annuityComparisonCalculator,
+  retirementLumpSumCalculator,
+  twoPotCalculator,
+  preservationCalculator,
+  raTaxBenefitCalculator,
+  costOfDelayCalculator,
   lifeCoverCalculator,
   disabilityCoverCalculator,
   severeIllnessCalculator,
@@ -60,51 +74,6 @@ export function findCalculator(id: string): CalculatorDefinition<CalculatorValue
 }
 
 export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
-  // Retirement
-  {
-    id: 'living-annuity',
-    title: 'Living annuity drawdown',
-    area: 'retirement',
-    summary:
-      'Tests how long capital lasts at a chosen drawdown rate within the 2.5% to 17.5% band.',
-  },
-  {
-    id: 'annuity-comparison',
-    title: 'Living or life annuity',
-    area: 'retirement',
-    summary: 'Compares the income from a living annuity, a life annuity and a blend of the two.',
-  },
-  {
-    id: 'retirement-lump-sum',
-    title: 'Retirement lump sum',
-    area: 'retirement',
-    summary:
-      'Works out the tax on a retirement lump sum and compares cash against a higher pension.',
-  },
-  {
-    id: 'two-pot',
-    title: 'Two-pot withdrawal',
-    area: 'retirement',
-    summary: 'Shows the tax on a savings-pot withdrawal and what it costs at retirement.',
-  },
-  {
-    id: 'preservation',
-    title: 'Preserve or cash out',
-    area: 'retirement',
-    summary: 'Compares preserving a fund on changing jobs with cashing it out after tax.',
-  },
-  {
-    id: 'ra-tax-benefit',
-    title: 'Retirement annuity tax benefit',
-    area: 'retirement',
-    summary: 'Shows the tax deduction, the refund and the real cost of a retirement contribution.',
-  },
-  {
-    id: 'cost-of-delay',
-    title: 'Cost of delay',
-    area: 'retirement',
-    summary: 'Compares starting to save now with starting some years later.',
-  },
   // Investment
   {
     id: 'fee-impact',
