@@ -4,7 +4,7 @@
  * from a `CalculatorDefinition`, so a new calculator needs no screen of its
  * own.
  */
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -36,6 +36,7 @@ import {
   DsStat,
   DsStats,
   DsState,
+  Notice,
   PageHeader,
 } from '../../../../layout/page';
 import { BackLink } from '../../components/BackLink';
@@ -44,6 +45,7 @@ import { CalculatorSubjectCard } from './CalculatorSubject';
 import { EMPTY_SUBJECT, subjectName, type CalculatorSubject } from './subject';
 import { formatCalculatorNumber } from './format';
 import { printCalculatorReport, reportDate } from './report';
+import { usePrefill } from './usePrefill';
 
 interface CalculatorWorkspaceProps {
   calculator: CalculatorDefinition<CalculatorValues>;
@@ -69,9 +71,36 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
 
   const facts = calculator.fields.filter((field) => !field.assumption);
   const assumptions = calculator.fields.filter((field) => field.assumption);
-  const set = (key: string, value: CalculatorValue) =>
+  // The inputs the adviser has set since this person was chosen. The client's
+  // profile figures arrive later and must not replace any of them.
+  const settled = useRef(new Set<string>());
+  const set = (key: string, value: CalculatorValue) => {
+    settled.current.add(key);
     setValues((current) => ({ ...current, [key]: value }));
+  };
+  const changeSubject = (next: CalculatorSubject) => {
+    const sameClient =
+      next.kind === 'client' && subject.kind === 'client' && next.client?.id === subject.client?.id;
+    if (!sameClient) settled.current.clear();
+    setSubject(next);
+  };
+  const reset = () => {
+    settled.current.clear();
+    setValues(calculator.defaults);
+  };
+  const openScenario = (inputs: Record<string, unknown>) => {
+    // A scenario is the whole set of inputs: nothing from the profile goes over it.
+    for (const key of Object.keys(calculator.defaults)) settled.current.add(key);
+    setValues(restoreCalculatorValues(calculator, inputs));
+  };
   const client = subject.kind === 'client' ? subject.client : null;
+  const prefill = usePrefill(calculator, client, (profile) => {
+    const taken = Object.fromEntries(
+      Object.entries(profile).filter(([key]) => !settled.current.has(key)),
+    );
+    setValues((current) => ({ ...current, ...taken }) as CalculatorValues);
+    return Object.keys(taken);
+  });
 
   const download = () => {
     if (!result) return;
@@ -94,7 +123,7 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
         description={calculator.summary}
         actions={
           <>
-            <DsButton onClick={() => setValues(calculator.defaults)}>
+            <DsButton onClick={reset}>
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Reset
             </DsButton>
@@ -108,7 +137,35 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
 
       <div className="ds-split">
         <div className="flex w-full flex-col gap-5 lg:w-[380px] lg:flex-none">
-          <CalculatorSubjectCard subject={subject} onChange={setSubject} />
+          <CalculatorSubjectCard subject={subject} onChange={changeSubject} />
+          {prefill.status === 'loading' && (
+            <p className="ds-meta" role="status">
+              Loading the client&apos;s figures
+            </p>
+          )}
+          {prefill.status === 'filled' && prefill.fields.length > 0 && (
+            <Notice title="Filled from the client's profile:">
+              {prefill.fields.join(', ')}. Check each figure before relying on it.
+            </Notice>
+          )}
+          {prefill.status === 'filled' && prefill.found === 0 && (
+            <Notice title="Nothing on the client's profile to fill in.">
+              Enter the figures below.
+            </Notice>
+          )}
+          {prefill.status === 'error' && (
+            <Notice
+              kind="error"
+              title="The client's figures could not be loaded."
+              action={
+                <DsButton size="sm" onClick={prefill.retry}>
+                  Try again
+                </DsButton>
+              }
+            >
+              You can still enter them below.
+            </Notice>
+          )}
           <FieldCard title="Inputs" fields={facts} values={values} onChange={set} />
           {assumptions.length > 0 && (
             <FieldCard title="Assumptions" fields={assumptions} values={values} onChange={set} />
@@ -119,7 +176,7 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
               calculatorId={calculator.id}
               clientId={client.id}
               values={problem ? null : values}
-              onLoad={(inputs) => setValues(restoreCalculatorValues(calculator, inputs))}
+              onLoad={openScenario}
             />
           )}
         </div>

@@ -8,7 +8,6 @@ import { Search } from 'lucide-react';
 import {
   CALCULATORS,
   PLANNED_CALCULATORS,
-  RETIREMENT_PLANNER_CARD,
   type CalculatorCard,
 } from '../../../../../shared/calculators/catalogue';
 import { CALCULATOR_AREAS, type CalculatorArea } from '../../../../../shared/calculators/types';
@@ -30,7 +29,7 @@ interface CalculatorsListProps {
 
 type AreaFilter = CalculatorArea | 'all';
 
-const LIVE: ReadonlyArray<CalculatorCard> = [RETIREMENT_PLANNER_CARD, ...CALCULATORS];
+const LIVE: ReadonlyArray<CalculatorCard> = CALCULATORS;
 
 function matches(text: string, query: string) {
   return text.toLowerCase().includes(query);

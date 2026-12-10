@@ -4,6 +4,7 @@
  */
 
 import { api } from '../../../../utils/api/client';
+import type { CalculatorPrefillSource } from '../../../../shared/calculators/types';
 import {
   LegalDocumentDefinitionResponse,
   LegalDocumentDetailResponse,
@@ -56,6 +57,23 @@ export const calculatorScenariosApi = {
 
   async remove(calculatorId: string, clientId: string, scenarioId: string): Promise<void> {
     await api.delete(`/resources/calculators/${calculatorId}/scenarios/${clientId}/${scenarioId}`);
+  },
+};
+
+/**
+ * What the system already holds about a client, for a calculator to start
+ * from. Each source is the FNA auto-populate of the same name, so a calculator
+ * and its FNA read a client's figures the same way.
+ */
+export const calculatorPrefillApi: Record<
+  CalculatorPrefillSource,
+  (clientId: string) => Promise<Record<string, unknown>>
+> = {
+  async retirement(clientId) {
+    const response = await api.get<{ data?: Record<string, unknown> }>(
+      `/retirement-fna/client/${clientId}/auto-populate`,
+    );
+    return response.data ?? {};
   },
 };
 

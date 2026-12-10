@@ -4,7 +4,9 @@
  * calculator recalculates as its inputs change.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CALCULATORS, PLANNED_CALCULATORS } from '@/shared/calculators/catalogue';
 import { inflationCalculator } from '@/shared/calculators/inflation';
 import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
@@ -16,6 +18,15 @@ vi.mock('@/components/shared/ClientPicker', () => ({
 
 import { CalculatorsList } from '../CalculatorsList';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+
+function render(ui: ReactElement) {
+  const wrap = (node: ReactElement) => (
+    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = renderBare(wrap(ui));
+  return { ...view, rerender: (node: ReactElement) => view.rerender(wrap(node)) };
+}
 
 describe('CalculatorsList', () => {
   it('shows every live calculator with what it does', () => {

@@ -462,6 +462,8 @@ export const resourceKeys = {
     [...resourceKeys.legalDocument(slug), 'versions'] as const,
   calculatorScenarios: (calculatorId: string, clientId: string) =>
     [...resourceKeys.all, 'calculator-scenarios', calculatorId, clientId] as const,
+  calculatorPrefill: (source: string, clientId: string) =>
+    [...resourceKeys.all, 'calculator-prefill', source, clientId] as const,
 } as const;
 
 // ============================================================================

@@ -1,14 +1,13 @@
 /**
  * Every calculator, built and planned, in one list.
  *
- * `CALCULATORS` run in the shared workspace. `RETIREMENT_PLANNER_CARD`
- * describes the retirement planner, which still has a screen of its own.
- * `PLANNED_CALCULATORS` is the build list: shown to super admins only, marked
+ * `CALCULATORS` run in the shared workspace. `PLANNED_CALCULATORS` is the build list: shown to super admins only, marked
  * "Soon" (GUIDELINES §8.5 rule 8). Move an entry out of it when it is built.
  */
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
 import { bondRepaymentCalculator } from './bondRepayment';
 import { inflationCalculator } from './inflation';
+import { retirementPlannerCalculator } from './retirementPlanner';
 import { savingsGoalCalculator } from './savingsGoal';
 import { savingsGrowthCalculator } from './savingsGrowth';
 
@@ -19,32 +18,12 @@ export type CalculatorCard = Pick<
 >;
 
 export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> = [
+  retirementPlannerCalculator,
   savingsGrowthCalculator,
   savingsGoalCalculator,
   bondRepaymentCalculator,
   inflationCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
-
-export const RETIREMENT_PLANNER_CARD: CalculatorCard = {
-  id: 'retirement',
-  title: 'Retirement planner',
-  area: 'retirement',
-  summary:
-    'Projects retirement capital from current savings and contributions, and the income that capital can sustain.',
-  answers: 'How much capital will I retire with, and what income can it pay?',
-  needs: [
-    'Current age and retirement age',
-    'Current retirement savings',
-    'Contributions',
-    'Return, inflation and fees',
-  ],
-  gives: [
-    'Capital at retirement',
-    'Sustainable monthly income',
-    'Year-by-year projection',
-    'PDF report',
-  ],
-};
 
 export function findCalculator(id: string): CalculatorDefinition<CalculatorValues> | undefined {
   return CALCULATORS.find((calculator) => calculator.id === id);
