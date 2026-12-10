@@ -15,12 +15,7 @@ import {
   realRate,
   runOffLoan,
 } from '../maths';
-import {
-  CALCULATORS,
-  PLANNED_CALCULATORS,
-  RETIREMENT_PLANNER_CARD,
-  findCalculator,
-} from '../catalogue';
+import { CALCULATORS, PLANNED_CALCULATORS, findCalculator } from '../catalogue';
 import { CALCULATOR_AREAS } from '../types';
 import { bondRepaymentCalculator } from '../bondRepayment';
 import { inflationCalculator } from '../inflation';
@@ -220,16 +215,12 @@ describe('catalogue', () => {
   const areaIds = CALCULATOR_AREAS.map((area) => area.id);
 
   it('gives every calculator, built or planned, an id of its own', () => {
-    const ids = [
-      RETIREMENT_PLANNER_CARD.id,
-      ...CALCULATORS.map((c) => c.id),
-      ...PLANNED_CALCULATORS.map((c) => c.id),
-    ];
+    const ids = [...CALCULATORS.map((c) => c.id), ...PLANNED_CALCULATORS.map((c) => c.id)];
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('files every calculator under a known planning area', () => {
-    for (const c of [...CALCULATORS, ...PLANNED_CALCULATORS, RETIREMENT_PLANNER_CARD]) {
+    for (const c of [...CALCULATORS, ...PLANNED_CALCULATORS]) {
       expect(areaIds).toContain(c.area);
     }
   });

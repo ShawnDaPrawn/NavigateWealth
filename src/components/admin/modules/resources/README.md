@@ -51,8 +51,14 @@ as a page of its own (`?calculator=<id>`).
   result the screen shows, printed through the browser so text stays real).
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
   see it marked "Soon" (GUIDELINES §8.5 rule 8).
-- The retirement planner (`RetirementCalculator.tsx`) still has a screen and an
-  engine of its own. `docs/ROADMAP.md` §9c has the order of the remaining work.
+- A definition with `prefill` starts from the client's profile when a client
+  is chosen (`framework/usePrefill.ts`): only the fields the profile has, once
+  per client, with a notice naming what was filled. The figures come from the
+  FNA auto-populate of the same name, so a calculator and its FNA read a
+  client the same way.
+- The retirement planner (`src/shared/calculators/retirementPlanner.ts`) runs
+  the Retirement FNA's engine, so the two agree. `docs/ROADMAP.md` §9c has the
+  order of the remaining work.
 
 ## Printed forms
 

@@ -36,6 +36,7 @@ import {
   DsStat,
   DsStats,
   DsState,
+  Notice,
   PageHeader,
 } from '../../../../layout/page';
 import { BackLink } from '../../components/BackLink';
@@ -44,6 +45,7 @@ import { CalculatorSubjectCard } from './CalculatorSubject';
 import { EMPTY_SUBJECT, subjectName, type CalculatorSubject } from './subject';
 import { formatCalculatorNumber } from './format';
 import { printCalculatorReport, reportDate } from './report';
+import { usePrefill } from './usePrefill';
 
 interface CalculatorWorkspaceProps {
   calculator: CalculatorDefinition<CalculatorValues>;
@@ -72,6 +74,9 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
   const set = (key: string, value: CalculatorValue) =>
     setValues((current) => ({ ...current, [key]: value }));
   const client = subject.kind === 'client' ? subject.client : null;
+  const prefill = usePrefill(calculator, client, (filled) =>
+    setValues((current) => ({ ...current, ...filled }) as CalculatorValues),
+  );
 
   const download = () => {
     if (!result) return;
@@ -109,6 +114,29 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
       <div className="ds-split">
         <div className="flex w-full flex-col gap-5 lg:w-[380px] lg:flex-none">
           <CalculatorSubjectCard subject={subject} onChange={setSubject} />
+          {prefill.status === 'filled' &&
+            (prefill.fields.length > 0 ? (
+              <Notice title="Filled from the client's profile:">
+                {prefill.fields.join(', ')}. Check each figure before relying on it.
+              </Notice>
+            ) : (
+              <Notice title="Nothing on the client's profile to fill in.">
+                Enter the figures below.
+              </Notice>
+            ))}
+          {prefill.status === 'error' && (
+            <Notice
+              kind="error"
+              title="The client's figures could not be loaded."
+              action={
+                <DsButton size="sm" onClick={prefill.retry}>
+                  Try again
+                </DsButton>
+              }
+            >
+              You can still enter them below.
+            </Notice>
+          )}
           <FieldCard title="Inputs" fields={facts} values={values} onChange={set} />
           {assumptions.length > 0 && (
             <FieldCard title="Assumptions" fields={assumptions} values={values} onChange={set} />

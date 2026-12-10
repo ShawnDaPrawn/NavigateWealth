@@ -839,12 +839,11 @@ One slice per pull request, in this order:
    client for every calculator (this also repaired saving, which the route's
    validation had been refusing); a Navigator-layout report from any
    `CalculatorResult`.
-3. **The retirement planner on the shared engine.** Move it onto
-   `src/shared/fna-calculations/retirement.ts` so it agrees with the
-   Retirement FNA, pre-filled from the client's profile through the FNA
-   auto-populate endpoint, with required capital and shortfall. Its inline
-   engine, `RetirementReportTemplate` and the unused `RetirementSummaryPdf`
-   are retired.
+3. **The retirement planner on the shared engine** — done. It runs
+   `src/shared/fna-calculations/retirement.ts`, is pre-filled from the client's
+   profile, and shows capital needed, shortfall, the contribution that closes
+   it and how long the capital lasts. The old screen, its inline engine and
+   both old PDF templates are gone.
 4. **One assumptions table, then tax.** Move the tax-year tables out of
    `tax-planning-fna` into `src/shared/` so the FNAs and every calculator read
    the same figures, updated once after the Budget. Then income tax, capital

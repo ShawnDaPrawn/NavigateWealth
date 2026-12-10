@@ -108,7 +108,19 @@ export interface CalculatorDefinition<V extends CalculatorValues = CalculatorVal
    * fields. Only needed when a calculator's fields have been renamed.
    */
   restore?: (stored: Record<string, unknown>) => Partial<V>;
+  /**
+   * Fills inputs from what the system already holds about a client. `source`
+   * names where the figures come from; `map` turns them into this
+   * calculator's fields and leaves out anything the profile does not have.
+   */
+  prefill?: {
+    source: CalculatorPrefillSource;
+    map: (data: Record<string, unknown>) => Partial<V>;
+  };
 }
+
+/** Where a client's figures are read from: the FNA auto-populate of that name. */
+export type CalculatorPrefillSource = 'retirement';
 
 /**
  * Saved inputs laid over a calculator's defaults. A stored value is used only

@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { bondRepaymentCalculator } from '@/shared/calculators/bondRepayment';
 import { inflationCalculator } from '@/shared/calculators/inflation';
+import { retirementPlannerCalculator } from '@/shared/calculators/retirementPlanner';
 import {
   restoreCalculatorValues,
   type CalculatorDefinition,
@@ -47,6 +48,7 @@ vi.mock('../framework/report', async (original) => ({
 
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { buildCalculatorReportHtml, reportDate } from '../framework/report';
+import { ageFromDateOfBirth } from '../framework/usePrefill';
 
 const inflation = inflationCalculator as unknown as CalculatorDefinition<CalculatorValues>;
 
@@ -160,6 +162,68 @@ describe('saved scenarios', () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
     expect(await screen.findByText('Saved scenarios could not be loaded.')).toBeTruthy();
+  });
+});
+
+describe("filling from a client's profile", () => {
+  const planner = retirementPlannerCalculator as unknown as CalculatorDefinition<CalculatorValues>;
+  const renderPlanner = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <CalculatorWorkspace calculator={planner} onBack={vi.fn()} />
+      </QueryClientProvider>,
+    );
+  };
+
+  it('fills the inputs the profile has and says which', async () => {
+    api.get.mockImplementation((url: string) =>
+      url.includes('/auto-populate')
+        ? Promise.resolve({
+            data: {
+              currentAge: 52,
+              intendedRetirementAge: 63,
+              grossMonthlyIncome: 82000,
+              totalMonthlyContribution: 0,
+              totalCurrentRetirementCapital: 1250000,
+            },
+          })
+        : Promise.resolve({ scenarios: [] }),
+    );
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+
+    expect(await screen.findByText("Filled from the client's profile:")).toBeTruthy();
+    expect(api.get).toHaveBeenCalledWith('/retirement-fna/client/client-1/auto-populate');
+    expect(
+      screen.getByText(
+        /Current age, Retirement age, Gross monthly income, Retirement savings now\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Current age')).toHaveProperty('value', '52');
+    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
+    // Not on the profile: the adviser's figure is left alone.
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+  });
+
+  it('says so when the figures cannot be loaded, and still calculates', async () => {
+    api.get.mockImplementation((url: string) =>
+      url.includes('/auto-populate')
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ scenarios: [] }),
+    );
+    renderPlanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    expect(await screen.findByText("The client's figures could not be loaded.")).toBeTruthy();
+    expect(screen.getByText('Capital at 65')).toBeTruthy();
+  });
+
+  it('works out an age from a date of birth', () => {
+    const today = new Date(2026, 11, 10);
+    expect(ageFromDateOfBirth('1980-12-10', today)).toBe(46);
+    expect(ageFromDateOfBirth('1980-12-11', today)).toBe(45);
+    expect(ageFromDateOfBirth('not a date', today)).toBeUndefined();
+    expect(ageFromDateOfBirth(undefined, today)).toBeUndefined();
   });
 });
 

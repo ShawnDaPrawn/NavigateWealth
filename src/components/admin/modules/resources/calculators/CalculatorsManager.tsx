@@ -3,7 +3,6 @@ import { CALCULATORS, findCalculator } from '../../../../../shared/calculators/c
 import { useCurrentUserPermissions } from '../../personnel';
 import { useBreadcrumbTrail, useUrlState } from '../../../layout/page';
 import { CalculatorsList } from './CalculatorsList';
-import { RetirementCalculator } from './RetirementCalculator';
 import { CalculatorWorkspace } from './framework/CalculatorWorkspace';
 
 /**
@@ -11,12 +10,12 @@ import { CalculatorWorkspace } from './framework/CalculatorWorkspace';
  * (?calculator=<id>), so reload, Back and a pasted link return to it.
  */
 export function CalculatorsManager() {
-  const ids = useMemo(() => ['none', 'retirement', ...CALCULATORS.map((c) => c.id)], []);
+  const ids = useMemo(() => ['none', ...CALCULATORS.map((c) => c.id)], []);
   const [active, setActive] = useUrlState<string>('calculator', 'none', ids);
   const { isSuperAdmin } = useCurrentUserPermissions();
 
   const definition = findCalculator(active);
-  const openTitle = active === 'retirement' ? 'Retirement Planner' : definition?.title;
+  const openTitle = definition?.title;
 
   useBreadcrumbTrail(
     openTitle
@@ -24,9 +23,6 @@ export function CalculatorsManager() {
       : [{ label: 'Calculators' }],
   );
 
-  if (active === 'retirement') {
-    return <RetirementCalculator onBack={() => setActive('none')} />;
-  }
   if (definition) {
     // Keyed so one calculator's inputs never carry into the next.
     return (
