@@ -374,7 +374,7 @@ export function EnvelopesList({
               className="h-8 gap-1.5"
             >
               <Ban className="h-3.5 w-3.5" />
-              Void… ({voidableIds.length})
+              Void ({voidableIds.length})
             </Button>
           )}
         </div>
@@ -474,7 +474,7 @@ export function EnvelopesList({
                             {resumingEnvelopeId === envelope.id ? (
                               <div className="contents">
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                Loading...
+                                Loading
                               </div>
                             ) : (
                               <div className="contents">

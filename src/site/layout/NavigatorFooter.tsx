@@ -105,7 +105,7 @@ function NewsletterForm() {
         />
       </div>
       <button type="submit" className="nw-btn" disabled={busy}>
-        {busy ? 'Subscribing…' : 'Subscribe'}
+        {busy ? 'Subscribing' : 'Subscribe'}
         <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </form>

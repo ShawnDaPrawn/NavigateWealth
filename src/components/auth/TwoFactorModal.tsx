@@ -225,7 +225,7 @@ export function TwoFactorModal({
           {isVerifying ? (
             <div className="contents">
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              Verifying...
+              Verifying
             </div>
           ) : (
             'Verify Code'
@@ -246,7 +246,7 @@ export function TwoFactorModal({
               {isResending ? (
                 <div className="contents">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Sending...
+                  Sending
                 </div>
               ) : (
                 <div className="contents">

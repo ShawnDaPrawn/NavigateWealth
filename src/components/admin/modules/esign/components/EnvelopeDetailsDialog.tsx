@@ -398,7 +398,7 @@ export function EnvelopeDetailsDialog({
                       className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
                       title="Copy Envelope ID"
                     >
-                      {envelope.id.slice(0, 8)}…
+                      {envelope.id.slice(0, 8)}
                       {copiedId ? (
                         <Check className="h-3 w-3 text-green-600" />
                       ) : (

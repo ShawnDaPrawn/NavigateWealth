@@ -123,7 +123,7 @@ export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
         actions={
           section === 'playbooks' ? undefined : (
             <Button onClick={() => void handleSave()} disabled={saving || !settings}>
-              {updateSettings.isPending ? 'Saving…' : 'Save'}
+              {updateSettings.isPending ? 'Saving' : 'Save'}
             </Button>
           )
         }

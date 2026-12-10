@@ -694,7 +694,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
               >
                 {isGenerating ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Generating...
+                    <Loader2 className="h-4 w-4 animate-spin" /> Generating
                   </>
                 ) : (
                   <>
@@ -966,7 +966,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
             >
               {isCreating || isUpdating ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Saving...
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Saving
                 </>
               ) : editingTemplate ? (
                 'Save Changes'
@@ -998,7 +998,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
             >
               {isDeleting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Deleting...
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Deleting
                 </>
               ) : (
                 'Delete'

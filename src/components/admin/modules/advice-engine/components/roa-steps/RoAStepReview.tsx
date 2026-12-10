@@ -507,7 +507,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
                 >
                   <GitBranch className="h-4 w-4 mr-2" />
                   {isCloning
-                    ? 'Creating editable version…'
+                    ? 'Creating editable version'
                     : `Create editable v${draft.version + 1}`}
                 </Button>
               )}
@@ -597,7 +597,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
               {isGenerating ? (
                 <div className="flex items-center gap-2">
                   <div className="animate-spin rounded-full h-4 w-4 border-2 border-current border-t-transparent" />
-                  Generating...
+                  Generating
                 </div>
               ) : (
                 <div className="contents">

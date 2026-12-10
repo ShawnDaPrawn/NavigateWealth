@@ -135,7 +135,7 @@ export function ResourcesSignup({ variant, signup }: ResourcesSignupProps) {
           />
         </div>
         <button type="submit" className="nw-btn nwrs-nlbtn" disabled={busy}>
-          {busy ? 'Subscribing…' : 'Subscribe'}
+          {busy ? 'Subscribing' : 'Subscribe'}
         </button>
       </form>
       {dark ? null : <p className="nwrs-nlnote">{SIGNUP_NOTE}</p>}

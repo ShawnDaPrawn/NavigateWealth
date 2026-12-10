@@ -146,7 +146,7 @@ export function KnowledgeSourcesPanel({
             ) : (
               <RefreshCw className="h-3.5 w-3.5" />
             )}
-            {isRebuilding ? 'Rebuilding…' : 'Rebuild index'}
+            {isRebuilding ? 'Rebuilding' : 'Rebuild index'}
           </Button>
           <span className="text-[11px] text-gray-400" aria-live="polite">
             {isRebuilding

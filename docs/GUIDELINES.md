@@ -699,6 +699,12 @@ admin screen.
    may be lost in a redesign.
 10. **Simplicity first.** When two layouts do the same job, the simpler one
     wins.
+11. **No ellipsis in a button, tab or menu.** A label is the plain word:
+    "Publish", "Delete", "Saving". Never "Publish…" or "Saving…", in either
+    spelling ("…" or "..."). A label is never clipped to "Product Managem…"
+    either: the control is as wide as its label, the label wraps, or the row of
+    tabs scrolls (§8.6). **Enforced** for the ellipsis — ESLint
+    (`eslint.config.mjs` §3b), and for the sidebar — `Sidebar.test.tsx`.
 
 ### 8.6 Phone and tablet
 
@@ -1688,6 +1694,7 @@ compliance.
 
 | Section | Change                                                                                                                             |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| §8.5    | Added rule 11: no ellipsis in a button, tab or menu, and no clipped label.                                                         |
 | §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds.             |
 | §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests. |
 | §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                 |

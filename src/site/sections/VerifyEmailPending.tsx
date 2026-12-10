@@ -91,7 +91,7 @@ export function VerifyEmailPending({
       ) : (
         <button type="button" className="nw-btn nwve-resend" onClick={onResend} disabled={sending}>
           <VerifyEmailIcon name="refresh" size={16} className={sending ? 'nwve-spin' : undefined} />
-          {sending ? 'Sending…' : 'Resend verification email'}
+          {sending ? 'Sending' : 'Resend verification email'}
         </button>
       )}
 

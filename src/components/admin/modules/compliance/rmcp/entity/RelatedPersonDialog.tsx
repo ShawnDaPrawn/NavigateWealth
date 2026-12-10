@@ -461,7 +461,7 @@ function Body({
           Cancel
         </DsButton>
         <DsButton variant="primary" onClick={submit} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : person ? 'Save' : 'Add the person'}
+          {save.isPending ? 'Saving' : person ? 'Save' : 'Add the person'}
         </DsButton>
       </DialogFooter>
     </>

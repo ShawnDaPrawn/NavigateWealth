@@ -171,7 +171,7 @@ export function CVUploadModal({ isOpen, onClose }: CVUploadModalProps) {
               disabled={isSubmitting}
               className="flex-1 bg-purple-600 hover:bg-purple-700 text-white py-3"
             >
-              {isSubmitting ? 'Sending…' : 'Send My Details'}
+              {isSubmitting ? 'Sending' : 'Send My Details'}
             </Button>
             <Button
               type="button"

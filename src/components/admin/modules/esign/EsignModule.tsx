@@ -1058,7 +1058,7 @@ export function EsignModule() {
             onSendForSignature={templateBuilder ? handleSaveTemplate : handleSend}
             sendActionLabel={templateBuilder ? 'Save Template' : 'Send'}
             isTemplate={!!templateBuilder}
-            sendActionBusyLabel={templateBuilder ? 'Saving template...' : 'Sending...'}
+            sendActionBusyLabel={templateBuilder ? 'Saving template' : 'Sending'}
             onSignersChange={(next) => {
               // Phase 2: keep the wizard's signer list in sync with edits
               // performed via the studio's Recipients side-sheet so the
@@ -1156,7 +1156,7 @@ export function EsignModule() {
                   // empty template could send an envelope with no signers.
                   disabled: noRecipients,
                   busy: uploading || sending,
-                  busyLabel: 'Sending…',
+                  busyLabel: 'Sending',
                   icon: Send,
                 }
               : undefined
@@ -1166,7 +1166,7 @@ export function EsignModule() {
             onClick: handleRecipientsNext,
             disabled: noRecipients,
             busy: uploading,
-            busyLabel: 'Creating envelope…',
+            busyLabel: 'Creating envelope',
             icon: ArrowRight,
           }}
         >

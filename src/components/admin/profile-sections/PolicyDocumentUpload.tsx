@@ -532,7 +532,7 @@ export function PolicyDocumentUpload({
                   {isExtracting ? (
                     <div className="contents">
                       <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                      Extracting...
+                      Extracting
                     </div>
                   ) : (
                     <div className="contents">
@@ -671,7 +671,7 @@ export function PolicyDocumentUpload({
                 {isUploading ? (
                   <div className="contents">
                     <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                    Uploading...
+                    Uploading
                   </div>
                 ) : (
                   <div className="contents">

@@ -740,7 +740,7 @@ function DetailsSection({
               </DsButton>
             )}
             <DsButton variant="primary" disabled={!dirty || save.isPending} onClick={submit}>
-              {save.isPending ? 'Saving…' : 'Save details'}
+              {save.isPending ? 'Saving' : 'Save details'}
             </DsButton>
           </div>
         )}

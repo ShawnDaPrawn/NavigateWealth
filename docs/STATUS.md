@@ -1180,7 +1180,7 @@ is work not yet done, not budget.
   - **Two issues that are the same fault can be merged.** An issue is one
     fingerprint, and a fingerprint is built from the error's wording, so the
     same fault worded two ways (Chrome and Safari do this) is filed twice.
-    On an issue's page, "Merge into another issue…" folds it into another:
+    On an issue's page, "Merge into another issue" folds it into another:
     the list shows one row with the counts added up, the page shows the
     events of both, and the issue merged into keeps its own status, owner
     and notes. The to-do of the issue that was merged is archived. Each

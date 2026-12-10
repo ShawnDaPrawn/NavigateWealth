@@ -233,7 +233,7 @@ export function ClientGroupsTab({ onOpenGroup }: ClientGroupsTabProps) {
                             onClick={() => void handleDeleteAuto(group)}
                           >
                             <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                            Delete group…
+                            Delete group
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

@@ -332,7 +332,7 @@ export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
             {isSubmitting ? (
               <>
                 <span className="nwes-spin nwes-spin--light" aria-hidden="true" />
-                Submitting…
+                Submitting
               </>
             ) : isFieldsLocked ? (
               <>

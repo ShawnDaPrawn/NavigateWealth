@@ -522,7 +522,7 @@ describe('IssuesModule', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
     await screen.findByRole('heading', { level: 1, name: 'Calendar crashed' });
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
     // What the list answers with once the two are one issue.
     vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
       makeSnapshot([

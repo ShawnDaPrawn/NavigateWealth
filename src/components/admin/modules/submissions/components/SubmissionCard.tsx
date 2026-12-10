@@ -299,7 +299,7 @@ export function SubmissionCard({
                     }}
                     className="text-red-600 focus:bg-red-50 focus:text-red-700"
                   >
-                    Delete…
+                    Delete
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>

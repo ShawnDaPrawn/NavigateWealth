@@ -304,7 +304,7 @@ const cfg = STATUS_CONFIG[status];
           {/* Button */}
           <Button className="bg-primary text-white" disabled>
             <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            Saving...
+            Saving
           </Button>
           {/* Centered */}
           <div className="flex flex-col items-center gap-2 py-4">

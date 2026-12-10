@@ -233,7 +233,7 @@ function LegacyLoginPage() {
                 className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"
                 aria-hidden="true"
               ></span>
-              Signing in...
+              Signing in
             </span>
           ) : (
             <span className="flex items-center justify-center gap-2">

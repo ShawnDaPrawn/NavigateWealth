@@ -495,7 +495,7 @@ export function WillChatInterface({
                   {isLoading ? (
                     <div className="contents">
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Connecting to Agent...
+                      Connecting to Agent
                     </div>
                   ) : (
                     <div className="contents">
@@ -594,7 +594,7 @@ export function WillChatInterface({
                 {isDeleting ? (
                   <div className="contents">
                     <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                    Deleting...
+                    Deleting
                   </div>
                 ) : (
                   'Delete Session'
@@ -690,7 +690,7 @@ export function WillChatInterface({
                 ) : isSaving ? (
                   <div className="contents">
                     <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                    Saving...
+                    Saving
                   </div>
                 ) : (
                   <div className="contents">
@@ -812,7 +812,7 @@ export function WillChatInterface({
               {isSaving ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                  Saving...
+                  Saving
                 </div>
               ) : (
                 'Save Will'

@@ -710,7 +710,7 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             )}
             {isImporting
-              ? 'Importing…'
+              ? 'Importing'
               : `Import ${validCount} ${validCount === 1 ? 'client' : 'clients'}`}
           </Button>
         )}

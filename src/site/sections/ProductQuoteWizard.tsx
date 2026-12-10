@@ -141,7 +141,7 @@ export function ProductQuoteWizard({
               disabled={submitting}
               onClick={onSubmit}
             >
-              {submitting ? 'Submitting...' : 'Submit Quote Request'}
+              {submitting ? 'Submitting' : 'Submit Quote Request'}
             </button>
           )}
         </div>

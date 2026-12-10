@@ -423,7 +423,7 @@ export function PolicyTable({
                             {!policy.archived && (
                               <DropdownMenuItem onClick={() => onArchive(policy)}>
                                 <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
-                                Archive…
+                                Archive
                               </DropdownMenuItem>
                             )}
                             {policy.archived && onReinstate && (
@@ -438,7 +438,7 @@ export function PolicyTable({
                               onClick={() => onDelete(policy)}
                             >
                               <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                              Delete permanently…
+                              Delete permanently
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

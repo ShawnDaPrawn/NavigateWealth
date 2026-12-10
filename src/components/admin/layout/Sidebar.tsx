@@ -116,11 +116,11 @@ export function Sidebar({
 
   return (
     <div className="contents">
-      {/* Desktop sidebar: 248px, or a 64px rail when collapsed */}
+      {/* Desktop sidebar: 248px (AdminLayout's SIDEBAR_OPEN), or a rail when collapsed */}
       <aside
         className={cn(
           'hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:z-50 transition-[width] duration-200',
-          collapsed ? 'w-16' : 'w-62',
+          collapsed ? 'w-16' : 'w-[248px]',
         )}
         aria-label="Admin navigation"
       >
@@ -244,9 +244,11 @@ function SidebarContent({
           rail
             ? 'h-10 w-11 justify-center'
             : cn(
-                'w-full gap-2.5 px-2.5 text-left',
+                'w-full gap-2.5 px-2.5 py-1.5 text-left leading-tight',
                 // Phone and tablet drawer: 44px touch targets (design system).
-                isMobile ? 'h-11' : 'h-9',
+                // A minimum, not a fixed height: a name that does not fit on
+                // one line wraps and the row grows. It is never clipped.
+                isMobile ? 'min-h-11' : 'min-h-9',
               ),
           // Active: ivory, ink text and a 2px violet rail (the website's
           // dashboard navigation).
@@ -262,7 +264,7 @@ function SidebarContent({
             isActive ? 'text-nw-ink' : 'text-nw-muted group-hover/item:text-nw-ink',
           )}
         />
-        {!rail && <span className="min-w-0 flex-1 truncate">{config.label}</span>}
+        {!rail && <span className="min-w-0 flex-1">{config.label}</span>}
         {!rail && counted && (
           <span
             className={cn(

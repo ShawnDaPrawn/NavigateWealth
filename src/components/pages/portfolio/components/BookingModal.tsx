@@ -193,7 +193,7 @@ export function BookingModal({ open, onOpenChange }: BookingModalProps) {
                 {bookMutation.isPending ? (
                   <div className="contents">
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Submitting...
+                    Submitting
                   </div>
                 ) : (
                   'Book Meeting'

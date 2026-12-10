@@ -169,7 +169,7 @@ export function ClusterFormDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!name.trim() || isSubmitting}>
-              {isSubmitting ? 'Saving…' : 'Save'}
+              {isSubmitting ? 'Saving' : 'Save'}
             </Button>
           </DialogFooter>
         </form>

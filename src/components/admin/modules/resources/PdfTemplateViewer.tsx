@@ -180,7 +180,7 @@ export const PdfTemplateViewer = ({
                   ) : (
                     <FileText className="w-4 h-4" />
                   )}
-                  {wordExporting ? 'Generating...' : 'Download Word'}
+                  {wordExporting ? 'Generating' : 'Download Word'}
                 </button>
               )}
 
@@ -197,9 +197,9 @@ export const PdfTemplateViewer = ({
                   <Download className="w-4 h-4" />
                 )}
                 {pdfExporting
-                  ? 'Generating PDF...'
+                  ? 'Generating PDF'
                   : !pdfExportReady
-                    ? pdfPreparingLabel || 'Preparing PDF preview...'
+                    ? pdfPreparingLabel || 'Preparing PDF preview'
                     : primaryActionLabel ||
                       (renderPdfFromPreview ? 'Download PDF' : 'Print / Save as PDF')}
               </button>

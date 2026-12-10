@@ -153,7 +153,7 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
                 className="bg-purple-600 hover:bg-purple-700"
               >
                 <RefreshCw className={`w-4 h-4 mr-2 ${isRecalculating ? 'animate-spin' : ''}`} />
-                {isRecalculating ? 'Recalculating...' : 'Recalculate'}
+                {isRecalculating ? 'Recalculating' : 'Recalculate'}
               </Button>
             </div>
           </div>

@@ -483,7 +483,7 @@ export function LinkedInConnector({ onStatusChange }: LinkedInConnectorProps) {
             ) : (
               <ExternalLink className="h-4 w-4" />
             )}
-            {isConnecting ? 'Redirecting…' : 'Connect with LinkedIn'}
+            {isConnecting ? 'Redirecting' : 'Connect with LinkedIn'}
           </Button>
 
           <p className="text-[10px] text-muted-foreground mt-3">
@@ -695,7 +695,7 @@ export function LinkedInConnector({ onStatusChange }: LinkedInConnectorProps) {
               ) : (
                 <Send className="h-3.5 w-3.5" />
               )}
-              {isSharing ? 'Publishing…' : 'Publish to LinkedIn'}
+              {isSharing ? 'Publishing' : 'Publish to LinkedIn'}
             </Button>
           </DialogFooter>
         </DialogContent>

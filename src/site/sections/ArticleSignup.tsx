@@ -132,7 +132,7 @@ export function ArticleSignup() {
             />
           </div>
           <button type="submit" className="nw-btn nwar-signup-btn" disabled={busy}>
-            {busy ? 'Subscribing…' : 'Subscribe'}
+            {busy ? 'Subscribing' : 'Subscribe'}
           </button>
         </form>
       )}

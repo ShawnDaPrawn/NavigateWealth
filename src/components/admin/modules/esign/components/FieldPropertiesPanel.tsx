@@ -627,7 +627,7 @@ export function FieldPropertiesPanel({
               ) : rules.length === 0 ? (
                 <Button variant="outline" size="sm" className="w-full" onClick={addRule}>
                   <Plus className="h-3.5 w-3.5 mr-1.5" />
-                  Show this field only when…
+                  Show this field only when
                 </Button>
               ) : (
                 <div className="space-y-2">

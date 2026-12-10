@@ -80,7 +80,7 @@ interface KBEntryPageProps {
   entry?: KBEntry | null; // null = create mode
   onSubmit: (data: CreateKBEntryInput | UpdateKBEntryInput) => void;
   isSubmitting: boolean;
-  /** Replaces "Saving…" while a long save runs (e.g. a handbook in parts). */
+  /** Replaces "Saving" while a long save runs (e.g. a handbook in parts). */
   submittingLabel?: string;
 }
 
@@ -360,7 +360,7 @@ export function KBEntryPage({
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isSubmitting
-                ? (submittingLabel ?? (isLink ? 'Reading the page…' : 'Saving…'))
+                ? (submittingLabel ?? (isLink ? 'Reading the page' : 'Saving'))
                 : submitLabel}
             </Button>
           </>

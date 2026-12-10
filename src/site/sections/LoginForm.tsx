@@ -161,7 +161,7 @@ export function LoginForm({ form, showSwitchLink = true }: LoginFormProps) {
         {isSubmitting ? (
           <>
             <LoginSpinner />
-            Signing in...
+            Signing in
           </>
         ) : (
           <>

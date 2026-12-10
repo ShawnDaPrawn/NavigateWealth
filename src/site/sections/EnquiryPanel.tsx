@@ -282,7 +282,7 @@ export function EnquiryPanel({ options, defaultService }: EnquiryPanelProps) {
               />
             </div>
             <button type="submit" className="nw-btn nwen-submit" disabled={sending}>
-              {sending ? 'Sending…' : 'Book a Free Consultation'}
+              {sending ? 'Sending' : 'Book a Free Consultation'}
               {sending ? null : <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />}
             </button>
             <p className="nwen-note">

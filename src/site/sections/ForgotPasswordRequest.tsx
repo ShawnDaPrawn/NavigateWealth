@@ -88,7 +88,7 @@ export function ForgotPasswordRequest({
         aria-busy={loading ? true : undefined}
       >
         {loading ? <span className="nwfp-spin" aria-hidden="true" /> : null}
-        {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
+        {loading ? 'Sending Reset Link' : 'Send Reset Link'}
       </button>
 
       <Link to="/login" className="nw-outline nwfp-back">

@@ -112,7 +112,7 @@ describe('LibraryUploadDialog', () => {
 
   it('shows how far it has got and locks the controls while saving', () => {
     open({ isUploading: true, progress: { done: 1, total: 3 } });
-    expect(screen.getByRole('button', { name: 'Saving 2 of 3…' }).hasAttribute('disabled')).toBe(
+    expect(screen.getByRole('button', { name: 'Saving 2 of 3' }).hasAttribute('disabled')).toBe(
       true,
     );
     expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);

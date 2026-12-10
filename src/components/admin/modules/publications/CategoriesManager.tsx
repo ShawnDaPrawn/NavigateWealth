@@ -392,7 +392,7 @@ export function CategoriesManager() {
             </Button>
             <Button onClick={handleSaveForm} disabled={isProcessing}>
               <Save className="h-4 w-4 mr-2" />
-              {isProcessing ? 'Saving…' : 'Save category'}
+              {isProcessing ? 'Saving' : 'Save category'}
             </Button>
           </DialogFooter>
         </DialogContent>

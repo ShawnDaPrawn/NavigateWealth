@@ -545,8 +545,8 @@ function LegacyResetPasswordPage() {
             >
               {isLoading
                 ? isInviteFlow
-                  ? 'Setting up account...'
-                  : 'Resetting password...'
+                  ? 'Setting up account'
+                  : 'Resetting password'
                 : isInviteFlow
                   ? 'Create Account'
                   : 'Reset password'}
