@@ -55,11 +55,13 @@ describe('buildYearTabs', () => {
 
   it('shifts by one on 1 January with no stored configuration', () => {
     const years = [2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018];
-    const before = buildYearTabs(new Date('2026-12-31T23:59:00Z'), years);
+    // The reader's own clock decides the year, so these are local times: a UTC
+    // instant one minute before midnight is already next year in South Africa.
+    const before = buildYearTabs(new Date(2026, 11, 31, 23, 59), years);
     expect(before.primary).toEqual([2026, 2025, 2024, 2023]);
     expect(before.older).toEqual([2022, 2021, 2020, 2019, 2018]);
 
-    const after = buildYearTabs(new Date('2027-01-01T00:01:00Z'), years);
+    const after = buildYearTabs(new Date(2027, 0, 1, 0, 1), years);
     expect(after.primary).toEqual([2027, 2026, 2025, 2024]);
     expect(after.older).toEqual([2023, 2022, 2021, 2020, 2019]);
     expect(selectableYears(after)).not.toContain(2018);
