@@ -3,7 +3,7 @@
  * credit for contributions and expenses the scheme did not cover. The same
  * two functions the Tax Planning FNA uses.
  */
-import { additionalMedicalCredit, medicalSchemeCredit } from '../../tax/incomeTax';
+import { additionalMedicalCredit, medicalSchemeCredit, normalTax } from '../../tax/incomeTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import { isNumber, percentText, rands } from '../maths';
@@ -19,6 +19,25 @@ export interface MedicalCreditsValues {
 }
 
 const M = TAX_YEAR.medical;
+
+function headlineFor(c: {
+  total: number;
+  saved: number;
+  lost: number;
+  schemeCredit: number;
+  additional: number;
+}): string {
+  if (c.total === 0) return 'No medical tax credit is due on these figures.';
+  if (c.saved === 0) {
+    return `Medical tax credits come to ${rands(c.total)}, but at this income there is no tax to set them against, so they save nothing.`;
+  }
+  if (c.lost > 0) {
+    return `Medical tax credits come to ${rands(c.total)}, but the year's tax is ${rands(c.saved)}: that is what they save, and the other ${rands(c.lost)} is lost.`;
+  }
+  return c.additional > 0
+    ? `Medical tax credits take ${rands(c.total)} off the year's tax: ${rands(c.schemeCredit)} for the scheme and ${rands(c.additional)} for the additional expenses.`
+    : `Medical tax credits take ${rands(c.total)} off the year's tax, all of it the scheme fees credit.`;
+}
 
 export const medicalCreditsCalculator: CalculatorDefinition<MedicalCreditsValues> = {
   id: 'medical-credits',
@@ -94,6 +113,10 @@ export const medicalCreditsCalculator: CalculatorDefinition<MedicalCreditsValues
     if (v.members === 0 && v.monthlyContribution > 0) {
       return 'Enter the people the contribution covers.';
     }
+    // The scheme credit is for fees paid: members with no contribution earn none.
+    if (v.members > 0 && v.monthlyContribution === 0) {
+      return 'Enter the monthly scheme contribution.';
+    }
     return null;
   },
   compute(v) {
@@ -116,6 +139,9 @@ export const medicalCreditsCalculator: CalculatorDefinition<MedicalCreditsValues
       taxableIncome: v.taxableIncome,
     });
     const total = schemeCredit + additional;
+    // A credit takes tax to nothing and no further: the rest of it is lost.
+    const saved = Math.min(total, normalTax(v.taxableIncome, age));
+    const lost = total - saved;
     const qualifying = Math.max(0, excessContributions + v.outOfPocket - incomeThreshold);
 
     const notes = [
@@ -134,15 +160,24 @@ export const medicalCreditsCalculator: CalculatorDefinition<MedicalCreditsValues
     }
 
     return {
-      headline:
-        additional > 0
-          ? `Medical tax credits take ${rands(total)} off the year's tax: ${rands(schemeCredit)} for the scheme and ${rands(additional)} for the additional expenses.`
-          : `Medical tax credits take ${rands(total)} off the year's tax, all of it the scheme fees credit.`,
+      headline: headlineFor({ total, saved, lost, schemeCredit, additional }),
       figures: [
-        { label: 'Total medical tax credits', value: total, format: 'currency', tone: 'ok' },
-        { label: 'Tax saved a month', value: total / 12, format: 'currency' },
+        { label: 'Total medical tax credits', value: total, format: 'currency' },
+        { label: 'Tax saved in the year', value: saved, format: 'currency', tone: 'ok' },
+        { label: 'Tax saved a month', value: saved / 12, format: 'currency' },
         { label: 'Scheme fees credit', value: schemeCredit, format: 'currency' },
         { label: 'Additional medical expenses credit', value: additional, format: 'currency' },
+        ...(lost > 0
+          ? [
+              {
+                label: 'Credit that cannot be used',
+                value: lost,
+                format: 'currency' as const,
+                tone: 'warn' as const,
+                meta: 'More than the tax for the year',
+              },
+            ]
+          : []),
       ],
       tables: [
         {

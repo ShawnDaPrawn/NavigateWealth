@@ -118,8 +118,8 @@ export const travelAllowanceCalculator: CalculatorDefinition<TravelAllowanceValu
     if (v.businessKm > v.totalKm) {
       return 'Business kilometres cannot be more than the kilometres travelled.';
     }
-    if (!isNumber(v.monthlyAllowance) || v.monthlyAllowance < 0) {
-      return 'Enter a travel allowance of zero or more.';
+    if (!isNumber(v.monthlyAllowance) || v.monthlyAllowance <= 0) {
+      return 'Enter the monthly travel allowance.';
     }
     if (!isNumber(v.taxableIncome) || v.taxableIncome < 0) {
       return 'Enter a taxable income of zero or more.';

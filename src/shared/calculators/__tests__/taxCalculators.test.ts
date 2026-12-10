@@ -303,6 +303,47 @@ describe('donations tax', () => {
 });
 
 describe('medical tax credits', () => {
+  it('saves no more tax than there is to save', () => {
+    // At 70 on R150,000 there is no tax, so R33,975 of credits saves nothing.
+    const values = {
+      ...medical.defaults,
+      age: 70,
+      taxableIncome: 150_000,
+      members: 2,
+      monthlyContribution: 6_000,
+      outOfPocket: 30_000,
+    };
+    expect(medical.problem(values)).toBeNull();
+    const result = medical.compute(values);
+    expect(figure(result, 'Total medical tax credits')).toBeCloseTo(33_975, 0);
+    expect(figure(result, 'Tax saved in the year')).toBe(0);
+    expect(figure(result, 'Tax saved a month')).toBe(0);
+    expect(figure(result, 'Credit that cannot be used')).toBeCloseTo(33_975, 0);
+    expect(result.headline).toContain('no tax to set them against');
+
+    // With tax to spare, every rand of the credit is saved and nothing is lost.
+    const full = medical.compute(medical.defaults);
+    expect(figure(full, 'Tax saved in the year')).toBe(figure(full, 'Total medical tax credits'));
+    expect(full.figures.some((f) => f.label === 'Credit that cannot be used')).toBe(false);
+  });
+
+  it('asks for the contribution that earns the scheme credit', () => {
+    expect(medical.problem({ ...medical.defaults, monthlyContribution: 0 })).toBe(
+      'Enter the monthly scheme contribution.',
+    );
+  });
+
+  it('says there is no credit when nothing qualifies', () => {
+    const result = medical.compute({
+      ...medical.defaults,
+      members: 0,
+      monthlyContribution: 0,
+      outOfPocket: 10_000,
+    });
+    expect(figure(result, 'Total medical tax credits')).toBe(0);
+    expect(result.headline).toBe('No medical tax credit is due on these figures.');
+  });
+
   it('works a family of three under 65 by hand', () => {
     // Scheme credit (376 + 376 + 254) × 12 = R12,072.
     // Contributions R72,000 − 4 × R12,072 = R23,712; plus R30,000 expenses;
@@ -354,6 +395,18 @@ describe('medical tax credits', () => {
 });
 
 describe('provisional tax', () => {
+  it('does not credit PAYE with covering tax that is nil', () => {
+    const result = provisional.compute({
+      ...provisional.defaults,
+      taxableIncome: 90_000,
+      employeesTaxFirstHalf: 0,
+      employeesTaxYear: 0,
+    });
+    expect(figure(result, 'Tax for the year on the estimate')).toBe(0);
+    expect(result.headline).not.toContain('PAYE covers');
+    expect(result.headline).toContain('no tax is payable');
+  });
+
   it('splits the tax on a R900,000 estimate by hand', () => {
     // R259,783 + 41% × R13,000 = R265,113; less the R17,820 rebate = R247,293.
     // First: half, less R60,000 PAYE. Second: all, less R120,000 PAYE and the first.
@@ -416,6 +469,12 @@ describe('provisional tax', () => {
 });
 
 describe('travel allowance or company car', () => {
+  it('needs an allowance to compare with the car', () => {
+    expect(travel.problem({ ...travel.defaults, monthlyAllowance: 0 })).toBe(
+      'Enter the monthly travel allowance.',
+    );
+  });
+
   it('finds the deemed-cost band for a vehicle value', () => {
     expect(travelCostBand(115_000).fixed).toBe(38_344);
     expect(travelCostBand(115_001).fixed).toBe(68_487);
