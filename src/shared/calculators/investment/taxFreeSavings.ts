@@ -67,6 +67,21 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     { key: 'annualFees', label: 'Total yearly fees', kind: 'percent', assumption: true },
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
   ],
+  handOffs: [
+    {
+      to: 'wrapper-comparison',
+      label: 'Compare this with the other investment wrappers',
+      carry: (v) =>
+        v.monthlyContribution > 0
+          ? {
+              monthlyContribution: v.monthlyContribution,
+              years: v.years,
+              annualReturn: v.annualReturn,
+              annualFees: v.annualFees,
+            }
+          : null,
+    },
+  ],
   defaults: {
     currentValue: 120000,
     contributedToDate: 100000,

@@ -90,6 +90,19 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
       help: `Up to ${rands(E.abatement)}.`,
     },
   ],
+  handOffs: [
+    {
+      to: 'estate-liquidity',
+      label: 'Check the estate has the cash to pay this',
+      carry: (v) => ({
+        assets: v.assets,
+        liabilities: v.liabilities,
+        otherCosts: v.otherCosts,
+        executorFeePercent: v.executorFeePercent,
+        toSpouse: v.toSpouse,
+      }),
+    },
+  ],
   defaults: {
     assets: 12000000,
     policiesToBeneficiaries: 2000000,
