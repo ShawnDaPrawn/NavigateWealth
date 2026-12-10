@@ -9,7 +9,7 @@ import {
   RETIREMENT_DRAWDOWN,
   calculateRetirement,
 } from '../../fna-calculations/retirement';
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types';
 import {
   durationText,
   escalationProblem,
@@ -131,6 +131,24 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
       kind: 'percent',
       assumption: true,
       help: 'Contributions increase with salary.',
+    },
+  ],
+  handOffs: [
+    {
+      to: 'living-annuity',
+      label: 'Draw an income from the capital at retirement',
+      carry: (v, result) => {
+        const capital = figureValue(result, 'Capital at');
+        return capital && capital > 0
+          ? {
+              capital,
+              age: v.retirementAge,
+              annualReturn: v.postRetirementReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
     },
   ],
   defaults: {

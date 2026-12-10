@@ -1,0 +1,110 @@
+/**
+ * What each calculator hands to the next: the figure the adviser would
+ * otherwise copy across by hand.
+ */
+import { describe, expect, it } from 'vitest';
+import { findCalculator } from '../catalogue';
+import type { CalculatorValues } from '../types';
+
+function carry(from: string, to: string, changes: CalculatorValues = {}) {
+  const calculator = findCalculator(from);
+  if (!calculator) throw new Error(`No calculator "${from}"`);
+  const handOff = calculator.handOffs?.find((candidate) => candidate.to === to);
+  if (!handOff) throw new Error(`No hand-off from "${from}" to "${to}"`);
+  const values = { ...calculator.defaults, ...changes };
+  return handOff.carry(values, calculator.compute(values));
+}
+
+describe('hand-offs', () => {
+  it('takes what is left after a retirement lump sum into an annuity', () => {
+    // 6,000,000 less the 2,000,000 taken in cash.
+    expect(carry('retirement-lump-sum', 'living-annuity')).toEqual({ capital: 4_000_000 });
+    expect(carry('retirement-lump-sum', 'annuity-comparison')).toEqual({ capital: 4_000_000 });
+    // Nothing is left to annuitise when all of it is taken.
+    expect(
+      carry('retirement-lump-sum', 'living-annuity', { fundValue: 300_000, lumpSum: 300_000 }),
+    ).toBeNull();
+  });
+
+  it('takes the projected capital and the retirement age into a living annuity', () => {
+    const planner = findCalculator('retirement');
+    const result = planner?.compute(planner.defaults);
+    const capital = result?.figures.find((figure) => figure.label.startsWith('Capital at'))?.value;
+    expect(carry('retirement', 'living-annuity')).toEqual({
+      capital,
+      age: 65,
+      annualReturn: 8,
+      annualFees: 0,
+      inflation: 6,
+    });
+  });
+
+  it('takes income before the retirement deduction into the retirement annuity sum', () => {
+    // 50,000 × 12, with the 5,000 a month already contributed carried separately.
+    expect(carry('income-tax', 'ra-tax-benefit')).toEqual({
+      age: 40,
+      taxableIncome: 600_000,
+      existingMonthly: 5000,
+    });
+    // Capital gains tax starts from taxable income: 600,000 less the 60,000 deducted.
+    expect(carry('income-tax', 'capital-gains-tax')).toEqual({
+      owner: 'individual',
+      taxableIncome: 540_000,
+      age: 40,
+    });
+    expect(carry('income-tax', 'wrapper-comparison')).toEqual({ marginalRate: 36 });
+  });
+
+  it('takes the affordable loan into the repayment and rent-or-buy sums', () => {
+    const repayment = carry('bond-affordability', 'bond-repayment');
+    expect(repayment).toMatchObject({ interestRate: 10.75, termYears: 20 });
+    expect(repayment?.loanAmount).toBeCloseTo(2_363_999, 0);
+    const buy = carry('bond-affordability', 'rent-or-buy');
+    expect(buy).toMatchObject({ deposit: 200_000, interestRate: 10.75, termYears: 20 });
+    expect(buy?.price).toBeCloseTo(2_563_999, 0);
+    // No loan, nothing to carry.
+    expect(carry('bond-affordability', 'bond-repayment', { livingExpenses: 60_000 })).toBeNull();
+  });
+
+  it('carries an extra bond payment only when there is one', () => {
+    expect(carry('bond-repayment', 'bond-or-invest')).toEqual({
+      loanBalance: 1_500_000,
+      interestRate: 10.5,
+      yearsLeft: 20,
+    });
+    expect(carry('bond-repayment', 'bond-or-invest', { extraMonthly: 2500 })).toMatchObject({
+      extraMonthly: 2500,
+    });
+  });
+
+  it('sets an emergency fund from a budget without the saving', () => {
+    // 44,500 of spending less the 4,500 saved; 500 is left over to save.
+    expect(carry('budget', 'emergency-fund')).toEqual({
+      monthlyExpenses: 40_000,
+      saved: 60_000,
+      monthlySaving: 500,
+    });
+    // A budget that is short has nothing to put towards it.
+    expect(carry('budget', 'emergency-fund', { housing: 20_000 })).toMatchObject({
+      monthlySaving: 0,
+    });
+  });
+
+  it('projects the saving a goal needs', () => {
+    const goal = findCalculator('savings-goal');
+    const needed = goal
+      ?.compute(goal.defaults)
+      .figures.find((figure) => figure.label === 'Monthly saving needed')?.value;
+    expect(carry('savings-goal', 'savings-growth')).toMatchObject({
+      lumpSum: 50_000,
+      monthlyContribution: needed,
+      years: 10,
+    });
+    // The projection ends at the cost of the goal.
+    const growth = findCalculator('savings-growth');
+    const carried = carry('savings-goal', 'savings-growth');
+    const projected = growth?.compute({ ...growth.defaults, ...carried });
+    const cost = goal?.compute(goal.defaults).figures.find((f) => f.label.startsWith('Cost in'));
+    expect(projected?.figures[0].value).toBeCloseTo(cost?.value ?? 0, 0);
+  });
+});
