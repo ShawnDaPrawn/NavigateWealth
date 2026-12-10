@@ -70,9 +70,17 @@ export const SUMMARY_MODEL_ENV = 'OPENAI_SUMMARY_MODEL';
  *   2. it supports Structured Outputs (`json_schema`, strict) — the summary
  *      shape is enforced, not parsed hopefully;
  *   3. it is cheap enough to run over every client every week.
- * The cost-tier ("mini"-class) models are ranked above their full-size siblings
- * for that third reason: this is short, schema-constrained output over a handful
- * of documents, which is where the cheap tier is strongest.
+ *
+ * THE RANKING, checked live on 2026-12-10 against the account's model list
+ * with a record-of-advice PDF and this file's schema. Every entry down to
+ * gpt-5-mini read the PDF and returned schema-valid JSON on the Responses API.
+ * `gpt-6.2-sol` wrote the best entry of the ones compared (gpt-6.1-terra,
+ * gpt-6-luna, gpt-5-mini, gpt-4o): it kept the facts in the highlights, named
+ * the policy being replaced and listed both outstanding items, in about four
+ * seconds and under 200 output tokens. "Sol" is the everyday tier of each
+ * generation and is what Ask Vasco ranks first too (`vasco-surfaces.ts`), so
+ * the two features move together. Older generations follow, newest first, so
+ * an account without the 6.x line still gets the newest it has.
  *
  * TO REFINE THIS FOR THIS ACCOUNT: the first probe per function instance logs
  * `OpenAI models available to this account` with the real text-model list. Read
@@ -80,12 +88,23 @@ export const SUMMARY_MODEL_ENV = 'OPENAI_SUMMARY_MODEL';
  * needed in hand.
  */
 export const SUMMARY_MODEL_PREFERENCES: readonly string[] = [
+  'gpt-6.2-sol',
+  'gpt-6.1-sol',
+  'gpt-6-sol',
+  'gpt-5.6-sol',
+  'gpt-5.5',
   'gpt-5-mini',
-  'gpt-5',
   'gpt-4.1-mini',
-  'gpt-4.1',
   'gpt-4o-mini',
 ];
+
+/**
+ * Summaries are extraction, not problem-solving: the model reads what is
+ * written and restates it. Low effort answered the live test with no reasoning
+ * tokens spent and no loss in the entry, and keeps a weekly run over every
+ * client cheap.
+ */
+export const SUMMARY_REASONING_EFFORT = 'low' as const;
 
 /** Most files sent to the model in one summary. */
 export const MAX_ATTACHMENTS = 6;
@@ -554,7 +573,9 @@ export async function generateSummaryDraft(documents: DocumentForSummary[]): Pro
         ],
         model,
         maxOutputTokens: MAX_SUMMARY_OUTPUT_TOKENS,
+        // Only reaches the gpt-4o fallback; the GPT-5+ primary refuses it.
         temperature: 0.2,
+        reasoningEffort: SUMMARY_REASONING_EFFORT,
         jsonSchema: { name: 'client_document_summary', schema: SUMMARY_SCHEMA, strict: true },
       });
       servedBy = result.model || model;
