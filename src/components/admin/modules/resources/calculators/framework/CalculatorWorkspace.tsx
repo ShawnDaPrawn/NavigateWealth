@@ -1,0 +1,283 @@
+/**
+ * The one screen every calculator opens in: what the client told us on the
+ * left with the assumptions under it, the answer on the right. It renders
+ * from a `CalculatorDefinition`, so a new calculator needs no screen of its
+ * own.
+ */
+import { useId, useMemo, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import type {
+  CalculatorDefinition,
+  CalculatorField,
+  CalculatorResult,
+  CalculatorTable,
+  CalculatorValue,
+  CalculatorValues,
+} from '../../../../../../shared/calculators/types';
+import { CurrencyInputField } from '../../../../../ui/currency-input';
+import { NumberInputField } from '../../../../../ui/number-input';
+import { Label } from '../../../../../ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../../../ui/select';
+import { Switch } from '../../../../../ui/switch';
+import { cn } from '../../../../../ui/utils';
+import {
+  DsButton,
+  DsCard,
+  DsCardBody,
+  DsCardHead,
+  DsStat,
+  DsStats,
+  DsState,
+  PageHeader,
+} from '../../../../layout/page';
+import { BackLink } from '../../components/BackLink';
+import { formatCalculatorNumber } from './format';
+
+interface CalculatorWorkspaceProps {
+  calculator: CalculatorDefinition<CalculatorValues>;
+  onBack: () => void;
+}
+
+const TONE_CLASS = {
+  neutral: '',
+  ok: 'text-[color:var(--nw-success)]',
+  warn: 'text-nw-warn-dark',
+  bad: 'text-[color:var(--nw-danger)]',
+} as const;
+
+export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceProps) {
+  const [values, setValues] = useState<CalculatorValues>(calculator.defaults);
+
+  const problem = useMemo(() => calculator.problem(values), [calculator, values]);
+  const result = useMemo<CalculatorResult | null>(
+    () => (problem ? null : calculator.compute(values)),
+    [calculator, values, problem],
+  );
+
+  const facts = calculator.fields.filter((field) => !field.assumption);
+  const assumptions = calculator.fields.filter((field) => field.assumption);
+  const set = (key: string, value: CalculatorValue) =>
+    setValues((current) => ({ ...current, [key]: value }));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <BackLink label="Back to Calculators" onClick={onBack} />
+      <PageHeader
+        title={calculator.title}
+        description={calculator.summary}
+        actions={
+          <DsButton onClick={() => setValues(calculator.defaults)}>
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Reset
+          </DsButton>
+        }
+      />
+
+      <div className="ds-split">
+        <div className="flex w-full flex-col gap-5 lg:w-[380px] lg:flex-none">
+          <FieldCard title="Inputs" fields={facts} values={values} onChange={set} />
+          {assumptions.length > 0 && (
+            <FieldCard title="Assumptions" fields={assumptions} values={values} onChange={set} />
+          )}
+        </div>
+
+        <div className="fill flex flex-col gap-5" aria-live="polite">
+          {result ? (
+            <>
+              <DsCard>
+                <DsCardBody>
+                  <p className="text-[15px] leading-relaxed text-nw-ink">{result.headline}</p>
+                </DsCardBody>
+              </DsCard>
+
+              {/* One figure a row on a phone: two a row clips a seven-figure rand amount. */}
+              <DsStats className="max-sm:flex max-sm:flex-col">
+                {result.figures.map((figure) => (
+                  <DsStat
+                    key={figure.label}
+                    label={figure.label}
+                    value={
+                      <span className={TONE_CLASS[figure.tone ?? 'neutral']}>
+                        {formatCalculatorNumber(figure.value, figure.format)}
+                      </span>
+                    }
+                    meta={figure.meta}
+                  />
+                ))}
+              </DsStats>
+
+              {result.tables.map((table) => (
+                <ResultTable key={table.title} table={table} />
+              ))}
+
+              <DsCard>
+                <DsCardHead title="How this is worked out" />
+                <DsCardBody>
+                  <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-nw-text-2">
+                    {result.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </DsCardBody>
+              </DsCard>
+            </>
+          ) : (
+            <DsCard>
+              <DsState title="Check the inputs">{problem}</DsState>
+            </DsCard>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FieldCard({
+  title,
+  fields,
+  values,
+  onChange,
+}: {
+  title: string;
+  fields: ReadonlyArray<CalculatorField>;
+  values: CalculatorValues;
+  onChange: (key: string, value: CalculatorValue) => void;
+}) {
+  return (
+    <DsCard>
+      <DsCardHead title={title} />
+      <DsCardBody className="flex flex-col gap-4">
+        {fields.map((field) => (
+          <FieldControl
+            key={field.key}
+            field={field}
+            value={values[field.key]}
+            onChange={(value) => onChange(field.key, value)}
+          />
+        ))}
+      </DsCardBody>
+    </DsCard>
+  );
+}
+
+function FieldControl({
+  field,
+  value,
+  onChange,
+}: {
+  field: CalculatorField;
+  value: CalculatorValue;
+  onChange: (value: CalculatorValue) => void;
+}) {
+  const id = useId();
+  const helpId = field.help ? `${id}-help` : undefined;
+  const unit = field.kind === 'percent' ? '%' : field.unit;
+
+  if (field.kind === 'toggle') {
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={id}>{field.label}</Label>
+        <Switch id={id} checked={value === true} onCheckedChange={onChange} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{field.label}</Label>
+      {field.kind === 'select' ? (
+        <Select value={String(value)} onValueChange={onChange}>
+          <SelectTrigger id={id} aria-describedby={helpId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(field.options ?? []).map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : field.kind === 'currency' ? (
+        <CurrencyInputField
+          id={id}
+          aria-describedby={helpId}
+          value={typeof value === 'number' ? value : 0}
+          onValueChange={(next) => onChange(next ?? 0)}
+        />
+      ) : (
+        <div className="flex items-center gap-2">
+          <NumberInputField
+            id={id}
+            aria-describedby={helpId}
+            decimals={field.kind === 'percent' ? 2 : 0}
+            value={typeof value === 'number' ? value : 0}
+            onValueChange={(next) => onChange(next ?? 0)}
+          />
+          {unit && <span className="shrink-0 text-sm text-nw-text-3">{unit}</span>}
+        </div>
+      )}
+      {field.help && (
+        <p id={helpId} className="ds-meta">
+          {field.help}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ResultTable({ table }: { table: CalculatorTable }) {
+  return (
+    <DsCard>
+      <DsCardHead title={table.title} />
+      <div className="max-h-[480px] overflow-auto">
+        <table className="w-full min-w-[560px] border-collapse text-sm">
+          <thead className="sticky top-0 bg-white">
+            <tr>
+              {table.columns.map((column, index) => (
+                <th
+                  key={column.label}
+                  scope="col"
+                  className={cn(
+                    'border-b border-nw-line px-4 py-2.5 text-xs font-semibold text-nw-text-3',
+                    index === 0 ? 'text-left' : 'text-right',
+                  )}
+                >
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row, rowIndex) => (
+              <tr key={rowIndex} className="border-b border-nw-line-soft last:border-0">
+                {row.map((cell, index) => {
+                  const format = table.columns[index]?.format;
+                  return (
+                    <td
+                      key={index}
+                      className={cn(
+                        'px-4 py-2 tabular-nums text-nw-ink',
+                        index === 0 ? 'text-left' : 'text-right',
+                      )}
+                    >
+                      {typeof cell === 'number' && format
+                        ? formatCalculatorNumber(cell, format)
+                        : cell}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </DsCard>
+  );
+}

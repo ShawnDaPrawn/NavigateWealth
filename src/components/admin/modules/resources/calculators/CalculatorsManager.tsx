@@ -1,33 +1,47 @@
+import { useMemo } from 'react';
+import { CALCULATORS, findCalculator } from '../../../../../shared/calculators/catalogue';
+import { useCurrentUserPermissions } from '../../personnel';
+import { useBreadcrumbTrail, useUrlState } from '../../../layout/page';
 import { CalculatorsList } from './CalculatorsList';
 import { RetirementCalculator } from './RetirementCalculator';
-import { useBreadcrumbTrail, useUrlState } from '../../../layout/page';
+import { CalculatorWorkspace } from './framework/CalculatorWorkspace';
 
-const CALCULATORS = ['none', 'retirement'] as const;
-
-/** Calculator cards; the retirement planner opens as a page of its own (?calculator=retirement). */
+/**
+ * The calculator catalogue; one calculator opens as a page of its own
+ * (?calculator=<id>), so reload, Back and a pasted link return to it.
+ */
 export function CalculatorsManager() {
-  const [activeCalculator, setActiveCalculator] = useUrlState('calculator', 'none', CALCULATORS);
+  const ids = useMemo(() => ['none', 'retirement', ...CALCULATORS.map((c) => c.id)], []);
+  const [active, setActive] = useUrlState<string>('calculator', 'none', ids);
+  const { isSuperAdmin } = useCurrentUserPermissions();
+
+  const definition = findCalculator(active);
+  const openTitle = active === 'retirement' ? 'Retirement Planner' : definition?.title;
 
   useBreadcrumbTrail(
-    activeCalculator === 'retirement'
-      ? [
-          { label: 'Calculators', onClick: () => setActiveCalculator('none') },
-          { label: 'Retirement Planner' },
-        ]
+    openTitle
+      ? [{ label: 'Calculators', onClick: () => setActive('none') }, { label: openTitle }]
       : [{ label: 'Calculators' }],
   );
 
-  if (activeCalculator === 'retirement') {
-    return <RetirementCalculator onBack={() => setActiveCalculator('none')} />;
+  if (active === 'retirement') {
+    return <RetirementCalculator onBack={() => setActive('none')} />;
+  }
+  if (definition) {
+    // Keyed so one calculator's inputs never carry into the next.
+    return (
+      <CalculatorWorkspace
+        key={definition.id}
+        calculator={definition}
+        onBack={() => setActive('none')}
+      />
+    );
   }
 
   return (
     <CalculatorsList
-      onSelectCalculator={(id) =>
-        setActiveCalculator(
-          (CALCULATORS as readonly string[]).includes(id) ? (id as 'retirement') : 'none',
-        )
-      }
+      showPlanned={isSuperAdmin}
+      onSelectCalculator={(id) => setActive(ids.includes(id) ? id : 'none')}
     />
   );
 }
