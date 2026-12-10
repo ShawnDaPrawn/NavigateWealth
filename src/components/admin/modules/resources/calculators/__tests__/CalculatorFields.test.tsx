@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
+import { savingsGrowthCalculator } from '@/shared/calculators/investment/savingsGrowth';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
 
 vi.mock('@/utils/api/client', () => ({
@@ -122,6 +123,28 @@ describe('calculator fields', () => {
     expect(live[0].textContent).toContain('What costs R100,000 today');
     expect(live[0].querySelector('table')).toBeNull();
     expect(container.querySelector('table')).not.toBeNull();
+  });
+});
+
+// Browser finding at 360px: every table was at least 560px wide, so on a
+// phone a two-column working showed its labels and hid every amount until
+// the card was scrolled sideways.
+describe('result tables on a phone', () => {
+  it('lets a two-column table fit the card, and keeps a wide one scrolling inside it', () => {
+    const narrow = renderWorkspace();
+    const twoColumns = narrow.container.querySelector('table');
+    expect(twoColumns?.querySelectorAll('th')).toHaveLength(2);
+    expect(twoColumns?.className).not.toMatch(/min-w-/);
+    // Amounts stay on one line while a long label wraps.
+    expect(twoColumns?.querySelector('td:last-child')?.className).toMatch(/whitespace-nowrap/);
+    narrow.unmount();
+
+    const wide = renderWorkspace(
+      savingsGrowthCalculator as unknown as CalculatorDefinition<CalculatorValues>,
+    );
+    const manyColumns = wide.container.querySelector('table');
+    expect(manyColumns?.querySelectorAll('th').length).toBeGreaterThan(3);
+    expect(manyColumns?.className).toMatch(/min-w-\[560px\]/);
   });
 });
 
