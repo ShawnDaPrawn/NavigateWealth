@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
+  acceptsReasoningEffort,
   AiCallError,
   applyChatTokenLimit,
   callResponses,
@@ -19,6 +20,24 @@ describe('ai-model-config', () => {
     expect(isResponsesOnlyModel('o3-mini')).toBe(true);
     expect(isResponsesOnlyModel('gpt-4o')).toBe(false);
     expect(isResponsesOnlyModel('gpt-4o-mini')).toBe(false);
+  });
+
+  it('treats every generation after GPT-5 the same way', () => {
+    // Live 2026-12-10: gpt-6.x answers 400 to `temperature`. Matching gpt-5
+    // only sent it one, and every call fell back to gpt-4o.
+    expect(isResponsesOnlyModel('gpt-6.2-sol')).toBe(true);
+    expect(isResponsesOnlyModel('gpt-5.6-sol')).toBe(true);
+    expect(isResponsesOnlyModel('gpt-10')).toBe(true);
+    expect(isResponsesOnlyModel('gpt-4o')).toBe(false);
+  });
+
+  it('sends a reasoning effort only to models that take one', () => {
+    expect(acceptsReasoningEffort('gpt-6.2-sol')).toBe(true);
+    expect(acceptsReasoningEffort('gpt-5-mini')).toBe(true);
+    expect(acceptsReasoningEffort('o3')).toBe(true);
+    // Both refuse `reasoning.effort` outright.
+    expect(acceptsReasoningEffort('gpt-4o')).toBe(false);
+    expect(acceptsReasoningEffort('gpt-4.1')).toBe(false);
   });
 
   it('uses max_completion_tokens for Responses-only models on Chat Completions', () => {
@@ -431,5 +450,81 @@ describe('SubQ provider', () => {
 
     await expect(ask('gpt-4o')).resolves.toMatchObject({ text: 'responses answer' });
     expect(calls.map((c) => c.url)).toEqual(['https://api.openai.com/v1/responses']);
+  });
+});
+
+describe('Responses API request body', () => {
+  let bodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stub(responsesOk: boolean) {
+    bodies = [];
+    vi.stubGlobal('Deno', { env: { get: (n: string) => ({ OPENAI_API_KEY: 'k' })[n] } });
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      bodies.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.includes('/v1/responses') && responsesOk) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ output_text: '{}' }),
+          text: async () => '',
+        };
+      }
+      if (url.includes('/v1/responses')) {
+        return { ok: false, status: 400, json: async () => ({}), text: async () => 'bad' };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+        text: async () => '',
+      };
+    });
+  }
+
+  const ask = (model: string, fallbackModel?: string) =>
+    callResponses({
+      model,
+      fallbackModel,
+      messages: [{ role: 'user', content: 'hi' }],
+      maxOutputTokens: 500,
+      temperature: 0.2,
+      reasoningEffort: 'low',
+    });
+
+  it('sends a GPT-6 model a reasoning effort and no temperature', async () => {
+    stub(true);
+
+    await expect(ask('gpt-6.2-sol')).resolves.toMatchObject({ model: 'gpt-6.2-sol' });
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].body).toMatchObject({
+      model: 'gpt-6.2-sol',
+      max_output_tokens: 500,
+      reasoning: { effort: 'low' },
+    });
+    expect(bodies[0].body).not.toHaveProperty('temperature');
+  });
+
+  it('sends gpt-4o its temperature and no reasoning effort', async () => {
+    stub(true);
+
+    await ask('gpt-4o');
+
+    expect(bodies[0].body).toMatchObject({ model: 'gpt-4o', temperature: 0.2 });
+    expect(bodies[0].body).not.toHaveProperty('reasoning');
+  });
+
+  it('sends no temperature to a GPT-5+ fallback on Chat Completions', async () => {
+    stub(false);
+
+    await ask('gpt-6.2-sol', 'gpt-5-mini');
+
+    expect(bodies[1].url).toContain('/v1/chat/completions');
+    expect(bodies[1].body).toMatchObject({ model: 'gpt-5-mini', max_completion_tokens: 500 });
+    expect(bodies[1].body).not.toHaveProperty('temperature');
   });
 });
