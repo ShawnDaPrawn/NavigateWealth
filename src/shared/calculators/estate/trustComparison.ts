@@ -12,6 +12,7 @@
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   futureValue,
   isNumber,
   netReturnProblem,
@@ -209,18 +210,29 @@ export const trustComparisonCalculator: CalculatorDefinition<TrustComparisonValu
       "Not counted: transfer duty or securities transfer tax on the sale, tax on income the asset earns, and the higher capital gains tax a trust pays if it sells the asset and keeps the gain. A trust also takes the asset out of the client's control.",
     ];
 
+    const term = durationText(years * 12);
     return {
       headline:
         saving > 0
-          ? `After ${years} years the asset costs ${rands(end.personal.total)} in tax, duty and fees in the client's own name and ${rands(end.trust.total)} in a trust: the trust saves ${rands(saving)}.`
-          : `After ${years} years the asset costs ${rands(end.personal.total)} in tax, duty and fees in the client's own name and ${rands(end.trust.total)} in a trust: the trust costs ${rands(-saving)} more.`,
+          ? `After ${term} the asset costs ${rands(end.personal.total)} in tax, duty and fees in the client's own name and ${rands(end.trust.total)} in a trust: the trust saves ${rands(saving)}.`
+          : `After ${term} the asset costs ${rands(end.personal.total)} in tax, duty and fees in the client's own name and ${rands(end.trust.total)} in a trust: the trust costs ${rands(-saving)} more.`,
+      // Labels stay the same whatever the answer, so saved scenarios line up.
       figures: [
-        saving > 0
-          ? { label: 'The trust saves', value: saving, format: 'currency', tone: 'ok' }
-          : { label: 'The trust costs more by', value: -saving, format: 'currency', tone: 'warn' },
+        {
+          label: 'Saving in a trust',
+          value: saving,
+          format: 'currency',
+          tone: saving > 0 ? 'ok' : 'warn',
+          meta: saving > 0 ? undefined : 'The trust costs more',
+        },
         { label: 'Cost in own name', value: end.personal.total, format: 'currency' },
         { label: 'Cost in a trust', value: end.trust.total, format: 'currency' },
-        { label: `Asset value in ${years} years`, value: end.assetValue, format: 'currency' },
+        {
+          label: 'Asset value at the end',
+          value: end.assetValue,
+          format: 'currency',
+          meta: `After ${term}`,
+        },
         ...(aheadFrom !== null
           ? [
               {
@@ -233,7 +245,7 @@ export const trustComparisonCalculator: CalculatorDefinition<TrustComparisonValu
       ],
       tables: [
         {
-          title: `The two routes after ${years} years`,
+          title: `The two routes after ${term}`,
           columns: [
             { label: 'Cost' },
             { label: 'Own name', format: 'currency' },

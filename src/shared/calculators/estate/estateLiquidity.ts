@@ -204,9 +204,14 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
           ? `The estate needs ${rands(p.required)} in cash and has ${rands(p.available)}: it is ${rands(shortfall)} short. Life cover of ${rands(cover)} paid to the estate would close the gap.`
           : `The estate needs ${rands(p.required)} in cash and has ${rands(p.available)}, a surplus of ${rands(balance)}.`,
       figures: [
-        shortfall > 0
-          ? { label: 'Cash shortfall', value: shortfall, format: 'currency', tone: 'bad' }
-          : { label: 'Cash surplus', value: balance, format: 'currency', tone: 'ok' },
+        // One label whatever the answer, so saved scenarios line up.
+        {
+          label: 'Cash shortfall',
+          value: shortfall,
+          format: 'currency',
+          tone: shortfall > 0 ? 'bad' : 'ok',
+          meta: shortfall > 0 ? undefined : `A surplus of ${rands(balance)}`,
+        },
         { label: 'Cash the estate must find', value: p.required, format: 'currency' },
         { label: 'Cash the estate has', value: p.available, format: 'currency' },
         {
