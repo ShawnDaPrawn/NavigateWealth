@@ -23,7 +23,7 @@ import {
   navigateWealthPdfDocumentTitle,
 } from '../../../../../../utils/pdfPrintTitle';
 import { documentLogoUrl } from '../../templates/formDocument';
-import { formatCalculatorNumber } from './format';
+import { formatCalculatorInput, formatCalculatorNumber } from './format';
 
 export interface CalculatorReportInput {
   calculator: CalculatorDefinition<CalculatorValues>;
@@ -106,19 +106,7 @@ function inputRows(
     .map((run) => {
       const rows = run.fields
         .map((field) => {
-          const value = values[field.key];
-          let shown: string;
-          if (field.kind === 'currency' && typeof value === 'number') {
-            shown = formatCalculatorNumber(value, 'currency');
-          } else if (field.kind === 'percent' && typeof value === 'number') {
-            shown = `${Number(value.toFixed(2))}%`;
-          } else if (field.kind === 'toggle') {
-            shown = value === true ? 'Yes' : 'No';
-          } else if (field.kind === 'select') {
-            shown = field.options?.find((option) => option.value === value)?.label ?? String(value);
-          } else {
-            shown = field.unit ? `${value} ${unitWord(field.unit, value)}` : String(value);
-          }
+          const shown = formatCalculatorInput(field, values[field.key]);
           return `<tr><td>${e(field.label)}</td><td>${e(shown)}</td></tr>`;
         })
         .join('');
@@ -127,11 +115,6 @@ function inputRows(
         : rows;
     })
     .join('');
-}
-
-/** "year" for exactly one, "years" otherwise. Units are written in the plural. */
-function unitWord(unit: string, value: unknown): string {
-  return value === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit;
 }
 
 /** The whole report as one HTML document. Pure, so it can be tested. */
