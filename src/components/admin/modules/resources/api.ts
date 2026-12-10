@@ -75,6 +75,12 @@ export const calculatorPrefillApi: Record<
     );
     return response.data ?? {};
   },
+  async tax(clientId) {
+    const response = await api.post<{ data?: Record<string, unknown> }>(
+      `/tax-planning-fna/client/${clientId}/auto-populate`,
+    );
+    return response.data ?? {};
+  },
 };
 
 // ============================================================================

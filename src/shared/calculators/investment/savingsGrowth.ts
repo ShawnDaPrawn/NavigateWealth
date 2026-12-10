@@ -1,4 +1,4 @@
-import type { CalculatorDefinition, CalculatorTable } from './types';
+import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
   escalationProblem,
   futureValueOfMonthlyPayments,
@@ -10,7 +10,7 @@ import {
   presentValue,
   rands,
   rate,
-} from './maths';
+} from '../maths';
 
 export interface SavingsGrowthValues {
   [key: string]: number;

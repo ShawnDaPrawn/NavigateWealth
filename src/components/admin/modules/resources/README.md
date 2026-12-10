@@ -65,7 +65,13 @@ as a page of its own (`?calculator=<id>`).
   per client, with a notice naming what was filled. The figures come from the
   FNA auto-populate of the same name, so a calculator and its FNA read a
   client the same way.
-- The retirement planner (`src/shared/calculators/retirementPlanner.ts`) runs
+- Tax-year figures (brackets, rebates, exemptions, limits) come from
+  `src/shared/tax/taxYear.ts`, and the tax on an income from
+  `src/shared/tax/incomeTax.ts`. The Tax Planning FNA reads the same two
+  files, so a calculator and the FNA cannot disagree, and a Budget is applied
+  in one place. No calculator carries a tax figure of its own.
+- Definitions are filed by planning area: `src/shared/calculators/<area>/`.
+- The retirement planner (`retirement/retirementPlanner.ts`) runs
   the Retirement FNA's engine, so the two agree. `docs/ROADMAP.md` §9c has the
   order of the remaining work.
 

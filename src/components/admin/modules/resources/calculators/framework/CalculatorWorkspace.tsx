@@ -357,7 +357,14 @@ function ResultTable({ table }: { table: CalculatorTable }) {
     <DsCard>
       <DsCardHead title={table.title} />
       <div className="max-h-[480px] overflow-auto">
-        <table className="w-full min-w-[560px] border-collapse text-sm">
+        <table
+          className={cn(
+            'w-full border-collapse text-sm',
+            // Two columns fit a phone; more scroll inside the card (§8.6).
+            table.columns.length === 3 && 'min-w-[420px]',
+            table.columns.length > 3 && 'min-w-[560px]',
+          )}
+        >
           <thead className="sticky top-0 bg-white">
             <tr>
               {table.columns.map((column, index) => (
@@ -384,7 +391,7 @@ function ResultTable({ table }: { table: CalculatorTable }) {
                       key={index}
                       className={cn(
                         'px-4 py-2 tabular-nums text-nw-ink',
-                        index === 0 ? 'text-left' : 'text-right',
+                        index === 0 ? 'text-left' : 'whitespace-nowrap text-right',
                       )}
                     >
                       {typeof cell === 'number' && format

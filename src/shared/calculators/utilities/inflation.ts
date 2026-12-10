@@ -1,4 +1,4 @@
-import type { CalculatorDefinition, CalculatorTable } from './types';
+import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
   futureValue,
   inflationProblem,
@@ -7,7 +7,7 @@ import {
   presentValue,
   rands,
   rate,
-} from './maths';
+} from '../maths';
 
 export interface InflationValues {
   [key: string]: number;
