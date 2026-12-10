@@ -103,6 +103,32 @@ export interface CalculatorDefinition<V extends CalculatorValues = CalculatorVal
   /** The reason the inputs cannot be calculated, or null when they can. */
   problem: (values: V) => string | null;
   compute: (values: V) => CalculatorResult;
+  /**
+   * Maps inputs saved under an older shape of this calculator onto today's
+   * fields. Only needed when a calculator's fields have been renamed.
+   */
+  restore?: (stored: Record<string, unknown>) => Partial<V>;
+}
+
+/**
+ * Saved inputs laid over a calculator's defaults. A stored value is used only
+ * when the calculator still has that field and the value is of the same kind,
+ * so a scenario saved by an older version can never put text where a number
+ * belongs.
+ */
+export function restoreCalculatorValues<V extends CalculatorValues>(
+  calculator: Pick<CalculatorDefinition<V>, 'defaults' | 'restore'>,
+  stored: Record<string, unknown>,
+): V {
+  const source = { ...stored, ...(calculator.restore?.(stored) ?? {}) } as Record<string, unknown>;
+  const values = { ...calculator.defaults } as Record<string, CalculatorValue>;
+  for (const key of Object.keys(calculator.defaults)) {
+    const saved = source[key];
+    if (typeof saved !== typeof calculator.defaults[key]) continue;
+    if (typeof saved === 'number' && !Number.isFinite(saved)) continue;
+    values[key] = saved as CalculatorValue;
+  }
+  return values as V;
 }
 
 /** A calculator that is planned but not built. Shown to super admins only. */

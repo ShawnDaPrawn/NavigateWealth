@@ -834,15 +834,17 @@ One slice per pull request, in this order:
 
 1. **Framework, catalogue and the first calculators** — done: investment
    growth, savings goal, bond repayment, inflation.
-2. **Client source and the retirement planner.** Choose an existing client
-   (inputs pre-filled from the profile through the FNA auto-populate
-   endpoints) or model a person who is not on the system. Move the retirement
-   planner onto the shared engine (`src/shared/fna-calculations/retirement.ts`)
-   so it agrees with the Retirement FNA, and add required capital and
-   shortfall. Its own inline engine is retired.
-3. **One printed report.** A Navigator-layout PDF generated from any
-   `CalculatorResult`, replacing `RetirementReportTemplate` and the unused
-   `RetirementSummaryPdf`. Saved scenarios for every calculator.
+2. **Who it is for, saved scenarios and one printed report** — done. An
+   existing client or a person who is not on the system; scenarios saved per
+   client for every calculator (this also repaired saving, which the route's
+   validation had been refusing); a Navigator-layout report from any
+   `CalculatorResult`.
+3. **The retirement planner on the shared engine.** Move it onto
+   `src/shared/fna-calculations/retirement.ts` so it agrees with the
+   Retirement FNA, pre-filled from the client's profile through the FNA
+   auto-populate endpoint, with required capital and shortfall. Its inline
+   engine, `RetirementReportTemplate` and the unused `RetirementSummaryPdf`
+   are retired.
 4. **One assumptions table, then tax.** Move the tax-year tables out of
    `tax-planning-fna` into `src/shared/` so the FNAs and every calculator read
    the same figures, updated once after the Budget. Then income tax, capital
