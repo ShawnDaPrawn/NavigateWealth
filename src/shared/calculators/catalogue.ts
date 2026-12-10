@@ -5,11 +5,14 @@
  * "Soon" (GUIDELINES §8.5 rule 8). Move an entry out of it when it is built.
  */
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
-import { bondRepaymentCalculator } from './bondRepayment';
-import { inflationCalculator } from './inflation';
-import { retirementPlannerCalculator } from './retirementPlanner';
-import { savingsGoalCalculator } from './savingsGoal';
-import { savingsGrowthCalculator } from './savingsGrowth';
+import { bondRepaymentCalculator } from './debt/bondRepayment';
+import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
+import { incomeTaxCalculator } from './tax/incomeTax';
+import { investmentIncomeTaxCalculator } from './tax/investmentIncomeTax';
+import { inflationCalculator } from './utilities/inflation';
+import { retirementPlannerCalculator } from './retirement/retirementPlanner';
+import { savingsGoalCalculator } from './investment/savingsGoal';
+import { savingsGrowthCalculator } from './investment/savingsGrowth';
 
 /** What a card and the "about" dialog show before a calculator is opened. */
 export type CalculatorCard = Pick<
@@ -21,6 +24,9 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   retirementPlannerCalculator,
   savingsGrowthCalculator,
   savingsGoalCalculator,
+  incomeTaxCalculator,
+  capitalGainsTaxCalculator,
+  investmentIncomeTaxCalculator,
   bondRepaymentCalculator,
   inflationCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
@@ -139,24 +145,6 @@ export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
     summary: 'Works out the saving needed for school and university fees at education inflation.',
   },
   // Tax
-  {
-    id: 'income-tax',
-    title: 'Income tax',
-    area: 'tax',
-    summary: 'Works out income tax and take-home pay for the tax year.',
-  },
-  {
-    id: 'capital-gains-tax',
-    title: 'Capital gains tax',
-    area: 'tax',
-    summary: 'Works out the tax on selling an asset, with the exclusions that apply.',
-  },
-  {
-    id: 'investment-income-tax',
-    title: 'Interest and dividends tax',
-    area: 'tax',
-    summary: 'Applies the interest exemption and dividends tax to investment income.',
-  },
   {
     id: 'provisional-tax',
     title: 'Provisional tax',

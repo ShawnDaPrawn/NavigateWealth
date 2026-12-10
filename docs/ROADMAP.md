@@ -850,10 +850,11 @@ One slice per pull request, in this order:
    colour and "1 year"; saving under a name in use replaces that scenario.
    The contract gained what the remaining calculators need: grouped fields,
    fields that show only when called for, decimals.
-5. **One assumptions table, then tax.** Move the tax-year tables out of
-   `tax-planning-fna` into `src/shared/` so the FNAs and every calculator read
-   the same figures, updated once after the Budget. Then income tax, capital
-   gains tax, interest and dividends.
+5. **One assumptions table, then tax** — done. The tax-year figures are in
+   `src/shared/tax/taxYear.ts` (each block names its SARS page) and the tax on
+   an income in `src/shared/tax/incomeTax.ts`; the Tax Planning FNA and the
+   calculators both read them. Income tax (pre-filled from the client's tax
+   figures), capital gains tax, interest and dividends.
 6. **Tax, second half:** provisional tax, donations tax, medical credits,
    travel allowance.
 7. **Estate:** estate duty, estate liquidity, trust comparison (reusing the

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WIZARD_STEPS, TAX_YEAR_2026_2027, TAX_YEAR_2024_2025 } from '../constants';
+import { TAX_YEAR } from '@/shared/tax/taxYear';
+import { WIZARD_STEPS, TAX_YEAR_2026_2027 } from '../constants';
 
 describe('tax-planning-fna/constants', () => {
   it('WIZARD_STEPS has 4 steps', () => {
@@ -25,12 +26,9 @@ describe('tax-planning-fna/constants', () => {
     expect(TAX_YEAR_2026_2027.INTEREST_EXEMPTION_UNDER_65).toBeGreaterThan(0);
   });
 
-  it('TAX_YEAR_2026_2027 RA_ANNUAL_CAP is higher than 2024_2025', () => {
-    expect(TAX_YEAR_2026_2027.RA_ANNUAL_CAP).toBeGreaterThan(TAX_YEAR_2024_2025.RA_ANNUAL_CAP);
-  });
-
-  it('TAX_YEAR_2024_2025 is defined as fallback', () => {
-    expect(TAX_YEAR_2024_2025).toBeDefined();
-    expect(TAX_YEAR_2024_2025.DIVIDEND_WITHHOLDING_RATE).toBe(0.2);
+  it('reads its figures from the shared tax-year table', () => {
+    expect(TAX_YEAR_2026_2027.RA_ANNUAL_CAP).toBe(TAX_YEAR.retirementFundDeduction.annualCap);
+    expect(TAX_YEAR_2026_2027.TFSA_ANNUAL_LIMIT).toBe(TAX_YEAR.taxFreeSavings.annualLimit);
+    expect(TAX_YEAR_2026_2027.DIVIDEND_WITHHOLDING_RATE).toBe(TAX_YEAR.dividendsTaxRate);
   });
 });

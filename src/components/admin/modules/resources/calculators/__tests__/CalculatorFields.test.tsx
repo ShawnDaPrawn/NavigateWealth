@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
-import { inflationCalculator } from '@/shared/calculators/inflation';
+import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
 
 vi.mock('@/utils/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), put: vi.fn() },

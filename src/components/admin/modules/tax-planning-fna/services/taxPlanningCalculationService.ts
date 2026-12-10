@@ -5,29 +5,16 @@ import {
   TaxRecommendation,
 } from '../types';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
-
-/**
- * 2026/2027 Tax Brackets (Individuals)
- * Source: SARS — year of assessment 1 March 2026 to 28 February 2027
- */
-const TAX_BRACKETS = [
-  { threshold: 0, base: 0, rate: 0.18 },
-  { threshold: 245100, base: 44118, rate: 0.26 },
-  { threshold: 383100, base: 79998, rate: 0.31 },
-  { threshold: 530200, base: 125599, rate: 0.36 },
-  { threshold: 695800, base: 185215, rate: 0.39 },
-  { threshold: 887000, base: 259783, rate: 0.41 },
-  { threshold: 1878600, base: 666339, rate: 0.45 },
-];
-
-/**
- * 2026/2027 Rebates
- */
-const REBATES = {
-  PRIMARY: 17820,
-  SECONDARY: 9765,
-  TERTIARY: 3249,
-};
+import {
+  additionalMedicalCredit,
+  interestExemptionForAge,
+  marginalRate,
+  medicalSchemeCredit,
+  rebatesForAge,
+  retirementDeductionLimit,
+  taxBeforeRebates,
+} from '../../../../../shared/tax/incomeTax';
+import { TAX_YEAR } from '../../../../../shared/tax/taxYear';
 
 /** Optional numeric input → a finite, non-negative number (absent on older FNAs). */
 function amount(value: number | undefined): number {
@@ -60,8 +47,7 @@ export class TaxPlanningCalculationService {
     const allowableExpenses = rentalExpenses + businessExpenses;
 
     // 2) Interest Exemption
-    const exemptionCap =
-      inputs.age >= 65 ? TC.INTEREST_EXEMPTION_OVER_65 : TC.INTEREST_EXEMPTION_UNDER_65;
+    const exemptionCap = interestExemptionForAge(inputs.age);
 
     const interestExemption = Math.min(inputs.interestIncome, exemptionCap);
     const taxableInterest = inputs.interestIncome - interestExemption;
@@ -75,8 +61,7 @@ export class TaxPlanningCalculationService {
     const remuneration = inputs.employmentIncome + inputs.variableIncome;
     const taxableIncomeBeforeS11F = grossIncome - allowableExpenses - interestExemption;
     const retirementDeductionBase = Math.max(remuneration, taxableIncomeBeforeS11F);
-    const calculatedCap = retirementDeductionBase * TC.RA_DEDUCTION_RATE;
-    const maxAllowedRADeduction = Math.min(Math.max(0, calculatedCap), TC.RA_ANNUAL_CAP);
+    const maxAllowedRADeduction = retirementDeductionLimit(remuneration, taxableIncomeBeforeS11F);
 
     const totalRetirementContributions =
       amount(inputs.raContributions) + amount(inputs.employerFundContributions);
@@ -102,12 +87,11 @@ export class TaxPlanningCalculationService {
     const taxableIncome = Math.max(0, taxableIncomeBeforeS11F - actualRADeduction + includedGain);
 
     // 6) SARS Progressive Tax Tables
-    const incomeTaxBeforeRebates = this.lookupTaxTable(taxableIncome);
+    const incomeTaxBeforeRebates = taxBeforeRebates(taxableIncome);
 
     // 7) Rebates (age on the last day of the tax year)
-    let rebateTotal = REBATES.PRIMARY;
-    if (inputs.age >= 65) rebateTotal += REBATES.SECONDARY;
-    if (inputs.age >= 75) rebateTotal += REBATES.TERTIARY;
+    const rebates = rebatesForAge(inputs.age);
+    const rebateTotal = rebates.total;
 
     // 8) Medical Tax Credits — Section 6A (scheme fees) and Section 6B
     //    (additional medical expenses). 6B depends on taxable income for
@@ -138,7 +122,7 @@ export class TaxPlanningCalculationService {
     );
     const taxNoCGT = Math.max(
       0,
-      this.lookupTaxTable(taxableIncomeNoCGT) -
+      taxBeforeRebates(taxableIncomeNoCGT) -
         rebateTotal -
         medicalTaxCredits -
         additionalMedicalTaxCreditNoCGT,
@@ -160,9 +144,9 @@ export class TaxPlanningCalculationService {
 
     // Unused s11F capacity after ALL fund contributions (RA + employer fund).
     const raGap = Math.max(0, maxAllowedRADeduction - totalRetirementContributions);
-    const marginalRate = this.getMarginalRate(taxableIncome);
-    const raTaxSavingPotential = raGap * marginalRate;
-    const interestTaxLeakage = taxableInterest * marginalRate;
+    const marginal = marginalRate(taxableIncome);
+    const raTaxSavingPotential = raGap * marginal;
+    const interestTaxLeakage = taxableInterest * marginal;
     const tfsaRemainingLifetime = Math.max(
       0,
       TC.TFSA_LIFETIME_LIMIT - inputs.tfsaContributionsLifetime,
@@ -183,9 +167,9 @@ export class TaxPlanningCalculationService {
       actualRADeduction,
       taxableIncome,
       incomeTaxBeforeRebates,
-      primaryRebate: REBATES.PRIMARY,
-      secondaryRebate: inputs.age >= 65 ? REBATES.SECONDARY : 0,
-      tertiaryRebate: inputs.age >= 75 ? REBATES.TERTIARY : 0,
+      primaryRebate: rebates.primary,
+      secondaryRebate: rebates.secondary,
+      tertiaryRebate: rebates.tertiary,
       medicalTaxCredits,
       netIncomeTax,
       dividendTax,
@@ -201,7 +185,7 @@ export class TaxPlanningCalculationService {
       retirementDeductionBase,
       nonDeductibleRetirementContributions,
       additionalMedicalTaxCredit,
-      marginalRate,
+      marginalRate: marginal,
       tfsaRemainingThisYear,
       notes: this.buildNotes(inputs, {
         rentalExpenses,
@@ -224,7 +208,7 @@ export class TaxPlanningCalculationService {
     },
   ): string[] {
     const notes: string[] = [
-      "Rebates and the interest exemption use the client's age on the last day of the tax year (28 February 2027).",
+      `Rebates and the interest exemption use the client's age on the last day of the tax year (${TAX_YEAR.endsOn}).`,
     ];
 
     if (inputs.taxResidency === 'non_resident' || inputs.taxResidency === 'dual') {
@@ -258,92 +242,31 @@ export class TaxPlanningCalculationService {
   }
 
   /**
-   * Section 6A Medical Scheme Fees Tax Credit
-   * Main member + first dependant: R376/month each (2026/2027)
-   * Each additional dependant: R254/month
-   * Applied as a direct reduction of tax after rebates
+   * Section 6A medical scheme fees tax credit for the year. `totalMembers`
+   * counts everyone on the scheme, the main member included.
    */
   static calculateMedicalCredits(totalMembers: number): number {
-    const TC = TAX_YEAR_2026_2027;
-    if (totalMembers <= 0) return 0;
-
-    let monthlyCredit = 0;
-
-    // Main member always gets the primary credit
-    monthlyCredit += TC.MEDICAL_CREDIT_MAIN;
-
-    // First dependant (member 2) gets the first-dependant credit
-    if (totalMembers >= 2) {
-      monthlyCredit += TC.MEDICAL_CREDIT_FIRST_DEP;
-    }
-
-    // Additional dependants (member 3+) get the lower credit
-    if (totalMembers > 2) {
-      monthlyCredit += (totalMembers - 2) * TC.MEDICAL_CREDIT_ADDITIONAL;
-    }
-
-    // Annualise (12 months)
-    return monthlyCredit * 12;
+    return medicalSchemeCredit(totalMembers);
   }
 
   /**
-   * Section 6B Additional Medical Expenses Tax Credit
-   *
-   * Aged 65+, or the taxpayer / spouse / child has a disability:
-   *   33.3% × [(scheme contributions − 3 × s6A credit) + out-of-pocket expenses]
-   * Under 65 with no disability:
-   *   25% × [(scheme contributions − 4 × s6A credit) + out-of-pocket expenses
-   *          − 7.5% × taxable income]
-   * Each "excess contributions" part is floored at zero, and so is the credit.
-   * Applied after the s6A credit; it cannot make net tax negative.
+   * Section 6B additional medical expenses tax credit. Applied after the s6A
+   * credit; it cannot make net tax negative. The rule is in
+   * `shared/tax/incomeTax.ts`.
    */
   static calculateAdditionalMedicalCredit(
     inputs: TaxPlanningInputs,
     annualS6ACredit: number,
     taxableIncome: number,
   ): number {
-    const TC = TAX_YEAR_2026_2027;
-    const contributions = amount(inputs.medicalSchemeContributions);
-    const outOfPocket = amount(inputs.outOfPocketMedicalExpenses);
-    if (contributions === 0 && outOfPocket === 0) return 0;
-
-    if (inputs.age >= 65 || inputs.hasDisability === true) {
-      const excessContributions = Math.max(
-        0,
-        contributions - TC.S6B_CONTRIBUTION_MULTIPLE_65_OR_DISABLED * annualS6ACredit,
-      );
-      return TC.S6B_RATE_65_OR_DISABLED * (excessContributions + outOfPocket);
-    }
-
-    const excessContributions = Math.max(
-      0,
-      contributions - TC.S6B_CONTRIBUTION_MULTIPLE_UNDER_65 * annualS6ACredit,
-    );
-    const qualifying =
-      excessContributions +
-      outOfPocket -
-      TC.S6B_TAXABLE_INCOME_THRESHOLD * Math.max(0, taxableIncome);
-    return TC.S6B_RATE_UNDER_65 * Math.max(0, qualifying);
-  }
-
-  private static lookupTaxTable(taxableIncome: number): number {
-    if (taxableIncome <= 0) return 0;
-
-    const sortedBrackets = [...TAX_BRACKETS].sort((a, b) => b.threshold - a.threshold);
-    const bracket = sortedBrackets.find((b) => taxableIncome >= b.threshold);
-
-    if (!bracket) return 0;
-
-    const amountAbove = taxableIncome - bracket.threshold;
-    return bracket.base + amountAbove * bracket.rate;
-  }
-
-  private static getMarginalRate(taxableIncome: number): number {
-    if (taxableIncome <= 0) return 0.18;
-
-    const sortedBrackets = [...TAX_BRACKETS].sort((a, b) => b.threshold - a.threshold);
-    const bracket = sortedBrackets.find((b) => taxableIncome >= b.threshold);
-    return bracket ? bracket.rate : 0.18;
+    return additionalMedicalCredit({
+      age: inputs.age,
+      hasDisability: inputs.hasDisability === true,
+      contributions: amount(inputs.medicalSchemeContributions),
+      outOfPocket: amount(inputs.outOfPocketMedicalExpenses),
+      schemeCredit: annualS6ACredit,
+      taxableIncome,
+    });
   }
 
   static generateRecommendations(results: TaxCalculationResults): TaxRecommendation[] {

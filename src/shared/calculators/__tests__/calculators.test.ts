@@ -18,10 +18,10 @@ import {
 } from '../maths';
 import { CALCULATORS, PLANNED_CALCULATORS, findCalculator } from '../catalogue';
 import { CALCULATOR_AREAS } from '../types';
-import { bondRepaymentCalculator } from '../bondRepayment';
-import { inflationCalculator } from '../inflation';
-import { savingsGoalCalculator } from '../savingsGoal';
-import { savingsGrowthCalculator } from '../savingsGrowth';
+import { bondRepaymentCalculator } from '../debt/bondRepayment';
+import { inflationCalculator } from '../utilities/inflation';
+import { savingsGoalCalculator } from '../investment/savingsGoal';
+import { savingsGrowthCalculator } from '../investment/savingsGrowth';
 
 const figure = (result: { figures: Array<{ label: string; value: number }> }, label: string) => {
   const found = result.figures.find((f) => f.label.startsWith(label));
