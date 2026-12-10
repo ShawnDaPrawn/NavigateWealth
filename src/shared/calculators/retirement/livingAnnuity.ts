@@ -123,6 +123,7 @@ export const livingAnnuityCalculator: CalculatorDefinition<LivingAnnuityValues> 
         : `At ${percentText(v.drawdownRate)} the annuity starts at ${rands(first.income / 12)} a month. The income keeps pace with inflation until age ${run.cappedFromAge}, when it reaches the ${percentText(MAX)} ceiling and starts to fall.`,
       figures: [
         { label: 'Income a month to start', value: first.income / 12, format: 'currency' },
+        // One label whether the income lasts or not, so saved scenarios line up.
         sustainable
           ? {
               label: 'Income keeps pace with inflation to age',
@@ -132,23 +133,25 @@ export const livingAnnuityCalculator: CalculatorDefinition<LivingAnnuityValues> 
               meta: 'The end of this projection',
             }
           : {
-              label: 'Income starts to fall at age',
+              label: 'Income keeps pace with inflation to age',
               value: run.cappedFromAge as number,
               format: 'number',
               tone: (run.cappedFromAge as number) - age < 20 ? 'bad' : 'warn',
-              meta: `${(run.cappedFromAge as number) - age} years from now`,
+              meta: `Then it falls. ${(run.cappedFromAge as number) - age} years from now`,
             },
         ...(in20
           ? [
               {
-                label: `Capital at age ${in20.age}, in today's money`,
+                label: 'Capital after 20 years',
                 value: realCapital(in20),
                 format: 'currency' as const,
+                meta: `At age ${in20.age}, in today's money`,
               },
               {
-                label: `Income a month at age ${in20.age}, in today's money`,
+                label: 'Income a month after 20 years',
                 value: in20.realIncome / 12,
                 format: 'currency' as const,
+                meta: `At age ${in20.age}, in today's money`,
               },
             ]
           : []),
