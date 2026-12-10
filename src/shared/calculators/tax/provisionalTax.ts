@@ -148,9 +148,11 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
 
     return {
       headline:
-        provisional === 0
-          ? `On an estimated taxable income of ${rands(v.taxableIncome)}, PAYE covers the year's tax of ${rands(tax)} and no provisional payment is needed.`
-          : `On an estimated taxable income of ${rands(v.taxableIncome)}, the first payment is ${rands(first)} and the second is ${rands(second)}.`,
+        tax === 0
+          ? `On an estimated taxable income of ${rands(v.taxableIncome)}, no tax is payable for the year, so no provisional payment is needed.`
+          : provisional === 0
+            ? `On an estimated taxable income of ${rands(v.taxableIncome)}, PAYE covers the year's tax of ${rands(tax)} and no provisional payment is needed.`
+            : `On an estimated taxable income of ${rands(v.taxableIncome)}, the first payment is ${rands(first)} and the second is ${rands(second)}.`,
       figures: [
         { label: 'First payment, end of August', value: first, format: 'currency', tone: 'warn' },
         {
