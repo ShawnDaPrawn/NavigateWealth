@@ -11,10 +11,34 @@ const OUT_DIR = path.join(PROJECT_ROOT, 'public', 'img', 'optimized');
  * materially affect LCP/scrolling.
  */
 const TARGETS = [
-  // Navbar mega-menu panel images (portrait cards on the left of each dropdown)
+  // Legacy navbar mega-menu panel images (portrait cards on the left of each
+  // dropdown). The Navigator pages and share images use them as photos too.
   { hash: 'Services', label: 'services-menu', key: 'services-menu' },
   { hash: 'Solutions', label: 'solutions-menu', key: 'solutions-menu' },
   { hash: 'Company', label: 'company-menu', key: 'company-menu' },
+
+  // "Next step" card on the right of each Navigator dropdown. The card's photo
+  // slot is 270 x 120 (9:4) under `object-fit: cover`, so these are drawn at
+  // 2304 x 1024, the same shape: the whole picture shows and nothing is cropped.
+  // The portrait `*-menu` photos above lost two thirds of their height there.
+  {
+    hash: 'services-menu-card',
+    source: 'services-menu-card.jpg',
+    label: 'services-menu-card',
+    key: 'services-menu-card',
+  },
+  {
+    hash: 'solutions-menu-card',
+    source: 'solutions-menu-card.jpg',
+    label: 'solutions-menu-card',
+    key: 'solutions-menu-card',
+  },
+  {
+    hash: 'company-menu-card',
+    source: 'company-menu-card.jpg',
+    label: 'company-menu-card',
+    key: 'company-menu-card',
+  },
 
   // Home / Services cards (very large Figma exports)
   { hash: 'fc6a85769d1248cdde73b1d2252674e730f0655a', label: 'investment-consultation' },
@@ -167,6 +191,11 @@ async function fileExists(p) {
  *
  * Pass --force to rebuild regardless. That is what you want after changing a
  * quality setting or a width list, since neither is visible in an mtime.
+ *
+ * A fresh clone defeats the check: git stamps every file with the time it was
+ * checked out, in no useful order, so outputs can read as older than their
+ * sources and the whole set re-encodes. In a new checkout or a cloud session,
+ * run `touch public/img/optimized/*` first.
  */
 async function isUpToDate(out, src) {
   if (FORCE) return false;
