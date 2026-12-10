@@ -123,12 +123,14 @@ describe('estate liquidity', () => {
       ...liquidity.defaults,
       lifeCoverToEstate: liquidity.defaults.lifeCoverToEstate + expected,
     });
-    expect(Math.abs(figure(closed, 'Cash surplus'))).toBeLessThan(1);
+    expect(figure(closed, 'Cash shortfall')).toBeLessThan(1);
   });
 
   it('reports a surplus and asks for no cover', () => {
     const result = liquidity.compute({ ...liquidity.defaults, liquidAssets: 8_000_000 });
-    expect(figure(result, 'Cash surplus')).toBeCloseTo(8_000_000 + 1_000_000 - 4_758_600, 6);
+    // The same label as a shortfall, so two saved scenarios line up row by row.
+    expect(figure(result, 'Cash shortfall')).toBe(0);
+    expect(result.figures[0].meta).toBe('A surplus of R4,241,400');
     expect(figure(result, 'Life cover to close the gap')).toBe(0);
     expect(result.headline).toContain('a surplus of');
   });
@@ -164,7 +166,8 @@ describe('trust or personal ownership', () => {
     expect(at.trust.total).toBeCloseTo(351_000 + 1_050_000 + 500_000 + loanFee + loanDuty, 4);
 
     const result = trust.compute(trust.defaults);
-    expect(figure(result, 'The trust saves')).toBeCloseTo(at.personal.total - at.trust.total, 4);
+    expect(figure(result, 'Saving in a trust')).toBeCloseTo(at.personal.total - at.trust.total, 4);
+    expect(figure(result, 'Asset value at the end')).toBeCloseTo(at.assetValue, 4);
     expect(result.tables[1].rows).toHaveLength(20);
     expect(row(result, 0, 'Total')[1]).toBeCloseTo(at.personal.total, 4);
     expect(row(result, 0, 'Total')[2]).toBeCloseTo(at.trust.total, 4);
@@ -188,9 +191,16 @@ describe('trust or personal ownership', () => {
     expect(trust.problem({ ...values, officialRate: 900 })).toBeNull();
   });
 
+  it('writes one year as one year', () => {
+    const result = trust.compute({ ...trust.defaults, years: 1 });
+    expect(result.headline).toContain('After 1 year the asset');
+    expect(result.tables[0].title).toBe('The two routes after 1 year');
+  });
+
   it('says so when the trust costs more', () => {
     const result = trust.compute({ ...trust.defaults, growth: 0, years: 5 });
-    expect(figure(result, 'The trust costs more by')).toBeGreaterThan(0);
+    expect(figure(result, 'Saving in a trust')).toBeLessThan(0);
+    expect(result.figures[0].meta).toBe('The trust costs more');
     expect(result.headline).toContain('the trust costs');
     expect(result.figures.some((f) => f.label.startsWith('Trust ahead'))).toBe(false);
   });
