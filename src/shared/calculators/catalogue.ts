@@ -6,10 +6,13 @@
  */
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
 import { bondRepaymentCalculator } from './debt/bondRepayment';
+import { businessAssuranceCalculator } from './risk/businessAssurance';
 import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
+import { disabilityCoverCalculator } from './risk/disabilityCover';
 import { donationsTaxCalculator } from './tax/donationsTax';
 import { estateDutyCalculator } from './estate/estateDuty';
 import { estateLiquidityCalculator } from './estate/estateLiquidity';
+import { funeralCoverCalculator } from './risk/funeralCover';
 import { incomeTaxCalculator } from './tax/incomeTax';
 import { investmentIncomeTaxCalculator } from './tax/investmentIncomeTax';
 import { medicalCreditsCalculator } from './tax/medicalCredits';
@@ -17,9 +20,11 @@ import { provisionalTaxCalculator } from './tax/provisionalTax';
 import { travelAllowanceCalculator } from './tax/travelAllowance';
 import { trustComparisonCalculator } from './estate/trustComparison';
 import { inflationCalculator } from './utilities/inflation';
+import { lifeCoverCalculator } from './risk/lifeCover';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
 import { savingsGoalCalculator } from './investment/savingsGoal';
 import { savingsGrowthCalculator } from './investment/savingsGrowth';
+import { severeIllnessCalculator } from './risk/severeIllness';
 
 /** What a card and the "about" dialog show before a calculator is opened. */
 export type CalculatorCard = Pick<
@@ -29,6 +34,11 @@ export type CalculatorCard = Pick<
 
 export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> = [
   retirementPlannerCalculator,
+  lifeCoverCalculator,
+  disabilityCoverCalculator,
+  severeIllnessCalculator,
+  funeralCoverCalculator,
+  businessAssuranceCalculator,
   savingsGrowthCalculator,
   savingsGoalCalculator,
   incomeTaxCalculator,
@@ -94,37 +104,6 @@ export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
     title: 'Cost of delay',
     area: 'retirement',
     summary: 'Compares starting to save now with starting some years later.',
-  },
-  // Risk and insurance
-  {
-    id: 'life-cover',
-    title: 'Life cover need',
-    area: 'risk',
-    summary: 'Adds up debt, income replacement, education and estate costs, less existing cover.',
-  },
-  {
-    id: 'disability-cover',
-    title: 'Disability and income protection need',
-    area: 'risk',
-    summary: 'Works out the lump sum and monthly income needed if the client cannot work.',
-  },
-  {
-    id: 'severe-illness',
-    title: 'Severe illness cover need',
-    area: 'risk',
-    summary: 'Estimates the cover needed for treatment, recovery time and lifestyle changes.',
-  },
-  {
-    id: 'funeral-cover',
-    title: 'Funeral and final expenses',
-    area: 'risk',
-    summary: 'Estimates the cash a family needs straight after a death.',
-  },
-  {
-    id: 'business-assurance',
-    title: 'Business assurance',
-    area: 'risk',
-    summary: 'Sizes buy-and-sell, key person and contingent liability cover for a business.',
   },
   // Investment
   {
