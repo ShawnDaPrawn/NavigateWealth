@@ -460,6 +460,8 @@ export const resourceKeys = {
   legalDocument: (slug: string) => [...resourceKeys.legalDocuments(), slug] as const,
   legalDocumentVersions: (slug: string) =>
     [...resourceKeys.legalDocument(slug), 'versions'] as const,
+  calculatorScenarios: (calculatorId: string, clientId: string) =>
+    [...resourceKeys.all, 'calculator-scenarios', calculatorId, clientId] as const,
 } as const;
 
 // ============================================================================

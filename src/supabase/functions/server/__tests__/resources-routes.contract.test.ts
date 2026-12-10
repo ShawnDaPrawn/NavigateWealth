@@ -235,7 +235,7 @@ describe('resources-routes: the admin routes beside it are NOT public', () => {
   });
 });
 
-describe('resources-routes: saved retirement scenarios are admin-only', () => {
+describe('resources-routes: saved calculator scenarios are admin-only', () => {
   // These read, save and delete a NAMED client's scenarios by id. They were
   // requireAuth, which any self-registered client passes; the only caller is
   // the admin panel's calculator.
@@ -243,6 +243,10 @@ describe('resources-routes: saved retirement scenarios are admin-only', () => {
     ['GET', '/calculators/retirement/scenarios/client-a'],
     ['POST', '/calculators/retirement/scenarios'],
     ['DELETE', '/calculators/retirement/scenarios/client-a/scenario-1'],
+    // One set of routes serves every calculator.
+    ['GET', '/calculators/bond-repayment/scenarios/client-a'],
+    ['POST', '/calculators/bond-repayment/scenarios'],
+    ['DELETE', '/calculators/bond-repayment/scenarios/client-a/scenario-1'],
   ])('%s %s refuses a signed-in client', async (method, path) => {
     const res = await app.request(path, {
       method,

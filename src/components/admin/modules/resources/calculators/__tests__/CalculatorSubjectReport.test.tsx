@@ -1,0 +1,244 @@
+/**
+ * Who a calculation is for, a client's saved scenarios and the printed
+ * report: the three things every calculator shares.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { bondRepaymentCalculator } from '@/shared/calculators/bondRepayment';
+import { inflationCalculator } from '@/shared/calculators/inflation';
+import {
+  restoreCalculatorValues,
+  type CalculatorDefinition,
+  type CalculatorValues,
+} from '@/shared/calculators/types';
+
+const { api, print } = vi.hoisted(() => ({
+  api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), put: vi.fn() },
+  print: vi.fn((_input: { subjectName: string }) => true),
+}));
+vi.mock('@/utils/api/client', () => ({ api }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/components/shared/ClientPicker', () => ({
+  ClientPicker: ({
+    selectedClient,
+    onSelect,
+  }: {
+    selectedClient: { firstName: string } | null;
+    onSelect: (client: unknown) => void;
+  }) =>
+    selectedClient ? (
+      <div>Picked {selectedClient.firstName}</div>
+    ) : (
+      <button
+        type="button"
+        onClick={() =>
+          onSelect({ id: 'client-1', firstName: 'Thandi', lastName: 'Mokoena', email: 't@x.co' })
+        }
+      >
+        Pick client
+      </button>
+    ),
+}));
+vi.mock('../framework/report', async (original) => ({
+  ...(await original<typeof import('../framework/report')>()),
+  printCalculatorReport: print,
+}));
+
+import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+import { buildCalculatorReportHtml, reportDate } from '../framework/report';
+
+const inflation = inflationCalculator as unknown as CalculatorDefinition<CalculatorValues>;
+
+function renderWorkspace() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CalculatorWorkspace calculator={inflation} onBack={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.get.mockResolvedValue({ scenarios: [] });
+});
+
+describe('who a calculation is for', () => {
+  it('prints for a person who is not on the system, under the name typed', () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'New person' }));
+    fireEvent.change(screen.getByLabelText('Name on the report'), {
+      target: { value: 'Pieter Botha' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(print.mock.calls[0][0]).toMatchObject({ subjectName: 'Pieter Botha' });
+    // Nothing is saved for a person who is not a client.
+    expect(screen.queryByText('Saved scenarios')).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('prints for an existing client under their name', () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(print.mock.calls[0][0]).toMatchObject({ subjectName: 'Thandi Mokoena' });
+  });
+
+  it('does not offer a report while the inputs cannot be calculated', () => {
+    renderWorkspace();
+    fireEvent.change(screen.getByLabelText('Years ahead'), { target: { value: '0' } });
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('saved scenarios', () => {
+  it("lists the client's scenarios for this calculator and reopens one", async () => {
+    api.get.mockResolvedValue({
+      scenarios: [
+        {
+          id: 's1',
+          clientId: 'client-1',
+          name: 'High inflation',
+          updatedAt: '2026-12-01T10:00:00Z',
+          inputs: { amount: 50000, years: 10, inflation: 8 },
+        },
+      ],
+    });
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'High inflation' }));
+    expect(api.get).toHaveBeenCalledWith('/resources/calculators/inflation/scenarios/client-1');
+    expect(screen.getByText('Cost in 10 years')).toBeTruthy();
+    expect(screen.getByText('01 Dec 2026')).toBeTruthy();
+  });
+
+  it('saves the inputs on screen under a name', async () => {
+    api.post.mockResolvedValue({ scenario: { id: 's2' } });
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByText('Nothing saved for this client in this calculator yet.');
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Save these inputs as'), {
+      target: { value: 'Baseline' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/resources/calculators/inflation/scenarios', {
+        clientId: 'client-1',
+        name: 'Baseline',
+        inputs: inflationCalculator.defaults,
+      }),
+    );
+  });
+
+  it('asks before deleting', async () => {
+    api.get.mockResolvedValue({
+      scenarios: [{ id: 's1', clientId: 'client-1', name: 'Old', updatedAt: '', inputs: {} }],
+    });
+    api.delete.mockResolvedValue({ success: true });
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Old' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete scenario' }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith(
+        '/resources/calculators/inflation/scenarios/client-1/s1',
+      ),
+    );
+  });
+
+  it('says so when they cannot be loaded', async () => {
+    api.get.mockRejectedValue(new Error('offline'));
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    expect(await screen.findByText('Saved scenarios could not be loaded.')).toBeTruthy();
+  });
+});
+
+describe('restoreCalculatorValues', () => {
+  it('keeps saved values the calculator still has and drops the rest', () => {
+    const restored = restoreCalculatorValues(inflationCalculator, {
+      amount: 250000,
+      years: '12', // wrong kind: ignored
+      inflation: Number.NaN, // unusable: ignored
+      retired: true, // no such field: ignored
+    });
+    expect(restored).toEqual({ amount: 250000, years: 20, inflation: 5 });
+  });
+
+  it("applies a calculator's own mapping for inputs saved under old names", () => {
+    const restored = restoreCalculatorValues(
+      {
+        defaults: { loan: 0, rate: 10 },
+        restore: (stored) => ({ loan: Number(stored.principal) }),
+      },
+      { principal: 900000, rate: 11.5 },
+    );
+    expect(restored).toEqual({ loan: 900000, rate: 11.5 });
+  });
+});
+
+describe('the printed report', () => {
+  const values = { ...bondRepaymentCalculator.defaults, extraMonthly: 1000 };
+  const html = buildCalculatorReportHtml({
+    calculator: bondRepaymentCalculator as unknown as CalculatorDefinition<CalculatorValues>,
+    values,
+    result: bondRepaymentCalculator.compute(values),
+    subjectName: 'Thandi <Mokoena>',
+    preparedOn: '10 Dec 2026',
+    logoUrl: '/brand-assets/navigate-wealth-primary.svg',
+  });
+
+  it('names the calculator, the person and the date', () => {
+    expect(html).toContain('<h1>Bond repayment</h1>');
+    expect(html).toContain('Prepared for <b>Thandi &lt;Mokoena&gt;</b> · 10 Dec 2026');
+    expect(html).toContain(
+      '<title>Navigate Wealth - Bond repayment - Thandi &lt;Mokoena&gt;</title>',
+    );
+  });
+
+  it('shows the answer, every figure and the inputs that produced them', () => {
+    expect(html).toContain('The instalment is R14,976 a month');
+    for (const label of ['Monthly instalment', 'Total interest', 'Paid off in', 'Interest saved']) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain('<td>Loan amount</td><td>R1,500,000</td>');
+    expect(html).toContain('<td>Interest rate</td><td>10.5%</td>');
+    expect(html).toContain('<td>Term</td><td>20 years</td>');
+    expect(html).toContain('How this is worked out');
+  });
+
+  it('carries the regulatory footer and the Navigator faces, not the admin theme', () => {
+    expect(html).toContain('Authorised Financial Services Provider – FSP 54606');
+    expect(html).toContain('Registration Number: 2024/071953/07');
+    expect(html).toContain("'NWR Newsreader'");
+    expect(html).not.toContain('nw-admin');
+  });
+
+  it('prints without a name when nobody is named', () => {
+    const anonymous = buildCalculatorReportHtml({
+      calculator: inflation,
+      values: inflationCalculator.defaults,
+      result: inflationCalculator.compute(inflationCalculator.defaults),
+      subjectName: '  ',
+      preparedOn: '10 Dec 2026',
+      logoUrl: '/logo.svg',
+    });
+    expect(anonymous).not.toContain('Prepared for');
+    expect(anonymous).toContain('<p class="meta">10 Dec 2026</p>');
+    // A table's rows are printed formatted.
+    expect(anonymous).toContain('<td>20 years</td><td>R265,330</td><td>R37,689</td>');
+  });
+
+  it('writes dates as dd MMM yyyy', () => {
+    expect(reportDate(new Date(2026, 11, 5))).toBe('05 Dec 2026');
+  });
+});
