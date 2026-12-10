@@ -52,14 +52,14 @@ export const severeIllnessCalculator: CalculatorDefinition<SevereIllnessValues> 
           ? `Cover of ${rands(illness.grossNeed)} is needed, ${years} years of gross income, and ${rands(illness.existingCover.total)} is in place: a shortfall of ${rands(illness.netShortfall)}.`
           : `Cover of ${rands(illness.grossNeed)} is needed, ${years} years of gross income, and ${rands(illness.existingCover.total)} is in place.`,
       figures: [
-        illness.netShortfall > 0
-          ? {
-              label: 'Cover shortfall',
-              value: illness.netShortfall,
-              format: 'currency',
-              tone: 'bad',
-            }
-          : { label: 'Cover above the need', value: surplus, format: 'currency', tone: 'ok' },
+        // One label whatever the answer, so saved scenarios line up.
+        {
+          label: 'Cover shortfall',
+          value: Math.max(0, illness.netShortfall),
+          format: 'currency',
+          tone: illness.netShortfall > 0 ? 'bad' : 'ok',
+          meta: illness.netShortfall > 0 ? undefined : `${rands(surplus)} more cover than the need`,
+        },
         { label: 'Cover needed', value: illness.grossNeed, format: 'currency' },
         { label: 'Cover in place', value: illness.existingCover.total, format: 'currency' },
         { label: 'Gross income a year', value: illness.grossAnnualIncome, format: 'currency' },
