@@ -41,6 +41,24 @@ describe('income tax', () => {
     );
   });
 
+  it('refuses retirement contributions larger than the income they come from', () => {
+    // R15,000 a month out of a R10,000 salary printed a take-home pay of -R5,100.
+    expect(
+      incomeTax.problem({
+        ...incomeTax.defaults,
+        monthlySalary: 10_000,
+        monthlyRetirementContribution: 15_000,
+      }),
+    ).toBe('Retirement contributions cannot be more than the income.');
+    expect(
+      incomeTax.problem({
+        ...incomeTax.defaults,
+        monthlySalary: 10_000,
+        monthlyRetirementContribution: 10_000,
+      }),
+    ).toBeNull();
+  });
+
   it('adds up the brackets to the tax on the tables', () => {
     const result = incomeTax.compute(incomeTax.defaults);
     const brackets = result.tables[1];
@@ -120,13 +138,13 @@ describe('capital gains tax', () => {
     expect(figure(result, 'Capital gain')).toBe(700_000);
     expect(figure(result, 'Excluded')).toBe(50_000);
     expect(figure(result, 'Added to taxable income')).toBe(260_000);
-    expect(figure(result, 'Tax on the gain')).toBeCloseTo(98_526, 6);
+    expect(figure(result, 'Capital gains tax')).toBeCloseTo(98_526, 6);
     expect(figure(result, 'Kept after tax')).toBeCloseTo(1_500_000 - 98_526, 6);
   });
 
   it('excludes the first R3 million on the home the owner lives in', () => {
     const small = cgt.compute({ ...cgt.defaults, asset: 'primary-residence' });
-    expect(figure(small, 'Tax on the gain')).toBe(0);
+    expect(figure(small, 'Capital gains tax')).toBe(0);
     const large = cgt.compute({
       ...cgt.defaults,
       asset: 'primary-residence',
@@ -148,17 +166,18 @@ describe('capital gains tax', () => {
 
   it('taxes a company and a trust at a flat rate with no exclusion', () => {
     const company = cgt.compute({ ...cgt.defaults, owner: 'company' });
-    expect(figure(company, 'Tax on the gain')).toBeCloseTo(700_000 * 0.8 * 0.27, 6);
+    expect(figure(company, 'Capital gains tax')).toBeCloseTo(700_000 * 0.8 * 0.27, 6);
     expect(company.figures.some((f) => f.label === 'Excluded')).toBe(false);
     const trust = cgt.compute({ ...cgt.defaults, owner: 'trust' });
-    expect(figure(trust, 'Tax on the gain')).toBeCloseTo(252_000, 6);
+    expect(figure(trust, 'Capital gains tax')).toBeCloseTo(252_000, 6);
     expect(figure(trust, 'Tax as a share of the gain')).toBeCloseTo(36, 6);
   });
 
   it('charges nothing on a loss, and says it carries forward', () => {
     const result = cgt.compute({ ...cgt.defaults, proceeds: 500_000 });
     expect(figure(result, 'Capital loss')).toBe(300_000);
-    expect(figure(result, 'Tax on the sale')).toBe(0);
+    // The same label as a sale at a gain, so two saved scenarios line up.
+    expect(figure(result, 'Capital gains tax')).toBe(0);
     expect(result.notes.join(' ')).toContain('carries forward');
   });
 

@@ -89,6 +89,9 @@ describe('income tax', () => {
 
   it('counts the medical scheme credit per member', () => {
     expect(medicalSchemeCredit(0)).toBe(0);
+    // No member count is no credit. The FNA once gave one member's credit here.
+    expect(medicalSchemeCredit(undefined as unknown as number)).toBe(0);
+    expect(medicalSchemeCredit(Number.NaN)).toBe(0);
     expect(medicalSchemeCredit(1)).toBe(376 * 12);
     expect(medicalSchemeCredit(2)).toBe(752 * 12);
     expect(medicalSchemeCredit(4)).toBe((752 + 2 * 254) * 12);

@@ -119,7 +119,7 @@ export const capitalGainsTaxCalculator: CalculatorDefinition<CapitalGainsTaxValu
             : `The sale makes a capital loss of ${rands(-gain)}, so no tax is payable on it.`,
         figures: [
           { label: 'Capital loss', value: -gain, format: 'currency' },
-          { label: 'Tax on the sale', value: 0, format: 'currency', tone: 'ok' },
+          { label: 'Capital gains tax', value: 0, format: 'currency', tone: 'ok' },
           { label: 'Kept after tax', value: v.proceeds, format: 'currency' },
         ],
         tables: [],
@@ -212,7 +212,7 @@ export const capitalGainsTaxCalculator: CalculatorDefinition<CapitalGainsTaxValu
           ? [{ label: 'Excluded', value: exclusions, format: 'currency' as const }]
           : []),
         { label: 'Added to taxable income', value: included, format: 'currency' },
-        { label: 'Tax on the gain', value: tax, format: 'currency', tone: 'warn' },
+        { label: 'Capital gains tax', value: tax, format: 'currency', tone: 'warn' },
         {
           label: 'Tax as a share of the gain',
           value: (tax / gain) * 100,
