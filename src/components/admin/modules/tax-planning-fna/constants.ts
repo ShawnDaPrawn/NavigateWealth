@@ -4,6 +4,7 @@
  */
 
 import { TAX_YEAR } from '../../../../shared/tax/taxYear';
+import { formatCurrencyWhole } from '../../../../utils/currencyFormatter';
 import { buildFNAWizardSteps } from '../fna';
 
 // ==================== WIZARD STEPS ====================
@@ -22,6 +23,14 @@ export const WIZARD_STEPS = buildFNAWizardSteps({
 // ==================== TAX CONSTANTS ====================
 
 const T = TAX_YEAR;
+
+/**
+ * "R430,000 / 27.5%", as the input form words the retirement fund limit. The
+ * percentage is rounded here because 0.275 * 100 is 27.500000000000004.
+ */
+export const RETIREMENT_FUND_LIMIT_TEXT = `${formatCurrencyWhole(
+  T.retirementFundDeduction.annualCap,
+)} / ${Number((T.retirementFundDeduction.rate * 100).toFixed(2))}%`;
 
 /**
  * The tax year's figures under the names this module has always used. The

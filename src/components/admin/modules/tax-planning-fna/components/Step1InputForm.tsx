@@ -20,6 +20,7 @@ import { NumberInputField } from '../../../../ui/number-input';
 import { useFormPrefill } from '../../form-prefill';
 import { FNAStepNavigation } from '../../fna';
 import { TAX_YEAR } from '../../../../../shared/tax/taxYear';
+import { RETIREMENT_FUND_LIMIT_TEXT } from '../constants';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
 
 interface Step1Props {
@@ -341,8 +342,7 @@ export function Step1InputForm({
                   />
                   <p className="text-xs text-muted-foreground">
                     Employee and employer contributions (incl. the employer fringe benefit). They
-                    share the same {formatCurrencyWhole(TAX_YEAR.retirementFundDeduction.annualCap)}{' '}
-                    / {TAX_YEAR.retirementFundDeduction.rate * 100}% limit as RAs.
+                    share the same {RETIREMENT_FUND_LIMIT_TEXT} limit as RAs.
                   </p>
                 </div>
 
