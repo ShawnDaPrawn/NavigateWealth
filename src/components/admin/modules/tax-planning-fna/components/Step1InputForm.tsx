@@ -19,6 +19,8 @@ import { CurrencyInputField } from '../../../../ui/currency-input';
 import { NumberInputField } from '../../../../ui/number-input';
 import { useFormPrefill } from '../../form-prefill';
 import { FNAStepNavigation } from '../../fna';
+import { TAX_YEAR } from '../../../../../shared/tax/taxYear';
+import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
 
 interface Step1Props {
   clientId?: string;
@@ -140,7 +142,7 @@ export function Step1InputForm({
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6">
               <div className="space-y-2">
-                <Label>Age on 28 February 2027</Label>
+                <Label>Age on {TAX_YEAR.endsOn}</Label>
                 <NumberInputField
                   value={formData.age}
                   onValueChange={(v) => handleChange('age', v ?? 0)}
@@ -339,7 +341,8 @@ export function Step1InputForm({
                   />
                   <p className="text-xs text-muted-foreground">
                     Employee and employer contributions (incl. the employer fringe benefit). They
-                    share the same R430,000 / 27.5% limit as RAs.
+                    share the same {formatCurrencyWhole(TAX_YEAR.retirementFundDeduction.annualCap)}{' '}
+                    / {TAX_YEAR.retirementFundDeduction.rate * 100}% limit as RAs.
                   </p>
                 </div>
 
@@ -360,7 +363,9 @@ export function Step1InputForm({
                     value={formData.tfsaContributionsThisYear ?? 0}
                     onValueChange={(v) => handleChange('tfsaContributionsThisYear', v ?? 0)}
                   />
-                  <p className="text-xs text-muted-foreground">Annual limit R46,000</p>
+                  <p className="text-xs text-muted-foreground">
+                    Annual limit {formatCurrencyWhole(TAX_YEAR.taxFreeSavings.annualLimit)}
+                  </p>
                 </div>
               </div>
             </CardContent>

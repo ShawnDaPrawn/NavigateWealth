@@ -154,16 +154,18 @@ export interface CalculatorDefinition<V extends CalculatorValues = CalculatorVal
 }
 
 /** Where a client's figures are read from: the FNA auto-populate of that name. */
-export type CalculatorPrefillSource = 'retirement';
+export type CalculatorPrefillSource = 'retirement' | 'tax';
 
 /**
  * Saved inputs laid over a calculator's defaults. A stored value is used only
- * when the calculator still has that field and the value is of the same kind,
- * so a scenario saved by an older version can never put text where a number
- * belongs.
+ * when the calculator still has that field, the value is of the same kind and,
+ * for a choice, it is still one of the options: a scenario saved by an older
+ * version can never put text where a number belongs, or select a choice that
+ * no longer exists.
  */
 export function restoreCalculatorValues<V extends CalculatorValues>(
-  calculator: Pick<CalculatorDefinition<V>, 'defaults' | 'restore'>,
+  calculator: Pick<CalculatorDefinition<V>, 'defaults' | 'restore'> &
+    Partial<Pick<CalculatorDefinition<V>, 'fields'>>,
   stored: Record<string, unknown>,
 ): V {
   const source = { ...stored, ...(calculator.restore?.(stored) ?? {}) } as Record<string, unknown>;
@@ -172,6 +174,8 @@ export function restoreCalculatorValues<V extends CalculatorValues>(
     const saved = source[key];
     if (typeof saved !== typeof calculator.defaults[key]) continue;
     if (typeof saved === 'number' && !Number.isFinite(saved)) continue;
+    const options = calculator.fields?.find((field) => field.key === key)?.options;
+    if (options && !options.some((option) => option.value === saved)) continue;
     values[key] = saved as CalculatorValue;
   }
   return values as V;
