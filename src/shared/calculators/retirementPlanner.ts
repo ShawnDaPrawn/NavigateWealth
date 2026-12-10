@@ -10,7 +10,16 @@ import {
   calculateRetirement,
 } from '../fna-calculations/retirement';
 import type { CalculatorDefinition, CalculatorTable } from './types';
-import { isNumber, monthlyEffectiveRate, percentText, rands, rate } from './maths';
+import {
+  escalationProblem,
+  inflationProblem,
+  isNumber,
+  monthlyEffectiveRate,
+  netReturnProblem,
+  percentText,
+  rands,
+  rate,
+} from './maths';
 
 export interface RetirementPlannerValues {
   [key: string]: number;
@@ -156,7 +165,12 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
     if (!isNumber(v.replacementRatio) || v.replacementRatio <= 0 || v.replacementRatio > 200) {
       return 'Enter the income needed in retirement as a percentage of gross income.';
     }
-    return null;
+    return (
+      netReturnProblem(v.preRetirementReturn, v.annualFees) ??
+      netReturnProblem(v.postRetirementReturn, v.annualFees) ??
+      inflationProblem(v.inflation) ??
+      escalationProblem(v.salaryEscalation, 'a yearly salary increase')
+    );
   },
   compute(v) {
     const fees = rate(v.annualFees || 0);

@@ -46,20 +46,57 @@ export function CalculatorScenarios({
     queryFn: () => calculatorScenariosApi.list(calculatorId, clientId),
   });
 
+  // Saved first and the old copies removed after, so a failed save never
+  // loses the inputs that were there. The server has no update, so the two
+  // steps cannot be one: when the save lands but a removal does not, the
+  // scenario is saved and the screen says an earlier copy is still listed.
+  // Replacing removes every scenario of that name, so the next save under it
+  // clears a copy left behind this way.
   const save = useMutation({
-    mutationFn: () =>
-      calculatorScenariosApi.save(calculatorId, {
+    mutationFn: async (replacing: CalculatorScenario[]) => {
+      await calculatorScenariosApi.save(calculatorId, {
         clientId,
-        name: name.trim(),
+        name: replacing[0]?.name ?? name.trim(),
         inputs: values ?? {},
-      }),
-    onSuccess: () => {
-      toast.success('Scenario saved');
+      });
+      const removals = await Promise.allSettled(
+        replacing.map((old) => calculatorScenariosApi.remove(calculatorId, clientId, old.id)),
+      );
+      return { leftBehind: removals.some((removal) => removal.status === 'rejected') };
+    },
+    onSuccess: ({ leftBehind }, replacing) => {
+      if (leftBehind) {
+        toast.warning(
+          'Scenario saved, but the earlier copy could not be removed. Delete it from the list.',
+        );
+      } else {
+        toast.success(replacing.length > 0 ? 'Scenario replaced' : 'Scenario saved');
+      }
       setName('');
       void queryClient.invalidateQueries({ queryKey });
     },
-    onError: () => toast.error('The scenario could not be saved. Try again.'),
+    onError: () => {
+      toast.error('The scenario could not be saved. Try again.');
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
+
+  const askSave = async () => {
+    const wanted = name.trim().toLowerCase();
+    if (!wanted || !values) return;
+    const sameName = (scenarios.data ?? []).filter(
+      (scenario) => scenario.name.trim().toLowerCase() === wanted,
+    );
+    if (sameName.length > 0) {
+      const ok = await confirm({
+        title: `Replace "${sameName[0].name}"?`,
+        description: 'A scenario with this name is already saved. Its inputs are replaced.',
+        confirmLabel: 'Replace scenario',
+      });
+      if (!ok) return;
+    }
+    save.mutate(sameName);
+  };
 
   const remove = useMutation({
     mutationFn: (scenarioId: string) =>
@@ -89,7 +126,7 @@ export function CalculatorScenarios({
           className="flex flex-col gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim() && values) save.mutate();
+            void askSave();
           }}
         >
           <Label htmlFor={nameId}>Save these inputs as</Label>

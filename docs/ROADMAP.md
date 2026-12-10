@@ -844,24 +844,33 @@ One slice per pull request, in this order:
    profile, and shows capital needed, shortfall, the contribution that closes
    it and how long the capital lasts. The old screen, its inline engine and
    both old PDF templates are gone.
-4. **One assumptions table, then tax.** Move the tax-year tables out of
+4. **Review of slices 1 to 3** — done. Every percentage has a range (inflation
+   of −100% divided by zero in the retirement planner); only the answer is
+   announced to a screen reader, not the tables; the report prints a figure's
+   colour and "1 year"; saving under a name in use replaces that scenario.
+   The contract gained what the remaining calculators need: grouped fields,
+   fields that show only when called for, decimals.
+5. **One assumptions table, then tax.** Move the tax-year tables out of
    `tax-planning-fna` into `src/shared/` so the FNAs and every calculator read
    the same figures, updated once after the Budget. Then income tax, capital
-   gains tax, interest and dividends, provisional tax, donations tax, medical
-   credits, travel allowance.
-5. **Estate:** estate duty, estate liquidity, trust comparison (reusing the
+   gains tax, interest and dividends.
+6. **Tax, second half:** provisional tax, donations tax, medical credits,
+   travel allowance.
+7. **Estate:** estate duty, estate liquidity, trust comparison (reusing the
    estate FNA's rules).
-6. **Risk needs:** life, disability and income protection, severe illness,
+8. **Risk needs:** life, disability and income protection, severe illness,
    funeral, business assurance (reusing `fna-calculations/riskPlanning.ts`).
-7. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
+9. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
    tax, two-pot, preserve or cash out, retirement annuity tax benefit, cost of
    delay.
-8. **Investment and debt:** fee impact, tax-free savings, wrapper comparison,
-   offshore allowance, education funding; budget, bond affordability, bond or
-   invest, debt payoff, vehicle finance, emergency fund, rent or buy; the
-   remaining everyday tools.
-9. **Scenario comparison and hand-off**, so a figure from one calculator opens
-   as the input of the next.
+10. **Investment:** fee impact, tax-free savings, wrapper comparison, offshore
+    allowance, education funding.
+11. **Debt and cash flow:** budget, bond affordability, bond or invest, debt
+    payoff, vehicle finance, emergency fund, rent or buy.
+12. **Everyday tools, scenario comparison and hand-off:** present and future
+    value, real return, the late-joiner penalty; a client's saved scenarios
+    side by side; a figure from one calculator opening as the input of the
+    next.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

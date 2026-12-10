@@ -1,5 +1,13 @@
 import type { CalculatorDefinition, CalculatorTable } from './types';
-import { futureValue, isNumber, percentText, presentValue, rands, rate } from './maths';
+import {
+  futureValue,
+  inflationProblem,
+  isNumber,
+  percentText,
+  presentValue,
+  rands,
+  rate,
+} from './maths';
 
 export interface InflationValues {
   [key: string]: number;
@@ -29,8 +37,7 @@ export const inflationCalculator: CalculatorDefinition<InflationValues> = {
     if (!isNumber(v.years) || v.years < 1 || v.years > 80) {
       return 'Enter a number of years between 1 and 80.';
     }
-    if (!isNumber(v.inflation) || v.inflation <= -100) return 'Enter an inflation rate.';
-    return null;
+    return inflationProblem(v.inflation);
   },
   compute(v) {
     const years = Math.round(v.years);

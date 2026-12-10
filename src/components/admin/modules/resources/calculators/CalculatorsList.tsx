@@ -52,7 +52,8 @@ export function CalculatorsList({ onSelectCalculator, showPlanned = false }: Cal
               (!needle ||
                 matches(c.title, needle) ||
                 matches(c.summary, needle) ||
-                matches(c.answers, needle)),
+                matches(c.answers, needle) ||
+                [...c.needs, ...c.gives].some((line) => matches(line, needle))),
           ),
           planned: showPlanned
             ? PLANNED_CALCULATORS.filter(
