@@ -145,7 +145,12 @@ export const annuityComparisonCalculator: CalculatorDefinition<AnnuityComparison
       };
     });
     const first = rows[0];
-    const crossover = rows.find((row) => row.life > row.living && row.age > age);
+    // The first age from which the life annuity pays more in every later year.
+    const lastBehind = rows.reduce(
+      (last, row, index) => (row.life > row.living ? last : index),
+      -1,
+    );
+    const aheadFrom = rows[lastBehind + 1];
     const at85 = rows.find((row) => row.age === Math.max(85, age + 10)) ?? rows[rows.length - 1];
 
     const notes = [
@@ -162,20 +167,21 @@ export const annuityComparisonCalculator: CalculatorDefinition<AnnuityComparison
         { label: 'Life annuity a month to start', value: first.life / 12, format: 'currency' },
         { label: 'Living annuity a month to start', value: first.living / 12, format: 'currency' },
         { label: 'Blend a month to start', value: first.blend / 12, format: 'currency' },
-        ...(crossover
+        ...(aheadFrom
           ? [
               {
                 label: 'Life annuity pays more from age',
-                value: crossover.age,
+                value: aheadFrom.age,
                 format: 'number' as const,
+                meta: lastBehind === -1 ? 'From the start' : 'And in every year after it',
               },
             ]
           : []),
         {
-          label: `Living annuity capital at age ${at85.age}`,
+          label: 'Living annuity capital left',
           value: at85.capital,
           format: 'currency',
-          meta: "In today's money. A life annuity leaves none.",
+          meta: `At age ${at85.age}, in today's money. A life annuity leaves none.`,
         },
       ],
       tables: [
