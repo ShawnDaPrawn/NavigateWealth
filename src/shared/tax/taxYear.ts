@@ -91,6 +91,63 @@ export const TAX_YEAR = {
     },
   },
 
+  /** sars.gov.za/tax-rates/donations-tax */
+  donationsTax: {
+    rate: 0.2,
+    /** On cumulative taxable donations since 1 March 2018 above this. */
+    higherRate: 0.25,
+    higherRateAbove: 30_000_000,
+    /** s56(2)(b): a natural person's donations each year. */
+    annualExemption: 150_000,
+    /** s56(2)(a): casual gifts by a company or a trust each year. */
+    casualGiftExemption: 20_000,
+  },
+
+  /** Fourth Schedule. sars.gov.za/types-of-tax/provisional-tax */
+  provisionalTax: {
+    /**
+     * No provisional tax where interest, dividends, rent and remuneration
+     * from an unregistered employer together stay at or under this, and the
+     * person carries on no business.
+     */
+    passiveIncomeExemption: 30_000,
+    /** Above this actual taxable income the stricter accuracy test applies. */
+    largeTaxpayerAbove: 1_000_000,
+    /** The second estimate must reach this share of actual taxable income. */
+    accuracy: { standard: 0.9, large: 0.8 },
+    underestimationPenaltyRate: 0.2,
+    latePaymentPenaltyRate: 0.1,
+  },
+
+  /**
+   * Travel allowance: the deemed cost of a vehicle by its value including
+   * VAT (Government Notice 7182, Gazette 54228, 27 February 2026). `upTo` is
+   * the top of each band; the last band has none. Fuel and maintenance are
+   * rand a kilometre.
+   */
+  travel: {
+    costTable: [
+      { upTo: 115_000, fixed: 38_344, fuel: 1.329, maintenance: 0.491 },
+      { upTo: 230_000, fixed: 68_487, fuel: 1.484, maintenance: 0.614 },
+      { upTo: 345_000, fixed: 98_689, fuel: 1.612, maintenance: 0.678 },
+      { upTo: 460_000, fixed: 125_393, fuel: 1.734, maintenance: 0.74 },
+      { upTo: 575_000, fixed: 152_097, fuel: 1.855, maintenance: 0.869 },
+      { upTo: 690_000, fixed: 180_078, fuel: 2.128, maintenance: 1.02 },
+      { upTo: 805_000, fixed: 208_106, fuel: 2.165, maintenance: 1.145 },
+      { upTo: null, fixed: 237_679, fuel: 2.201, maintenance: 1.269 },
+    ] as ReadonlyArray<{ upTo: number | null; fixed: number; fuel: number; maintenance: number }>,
+    /** Reimbursement at or under this rate a kilometre is not taxed. */
+    simplifiedRatePerKm: 4.95,
+    /** The share of an allowance or a company-car benefit PAYE is withheld on. */
+    payeInclusion: 0.8,
+    /** Where at least 80% of the use is for business. */
+    payeInclusionMostlyBusiness: 0.2,
+    /** Company car: the monthly benefit as a share of the car's value. */
+    companyCarMonthlyRate: 0.035,
+    /** Where the car was bought with a maintenance plan. */
+    companyCarMonthlyRateWithPlan: 0.0325,
+  },
+
   /** Tax inside an individual-policyholder endowment. */
   endowmentWrapperRate: 0.3,
   companyTaxRate: 0.27,

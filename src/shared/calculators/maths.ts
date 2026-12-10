@@ -128,10 +128,15 @@ export function escalationProblem(percent: number, what = 'a yearly increase'): 
 
 /** "R1,234,567": whole rands, for sentences. Screens format figures themselves. */
 export function rands(amount: number): string {
-  const whole = Math.round(Math.abs(amount))
+  return `${amount < 0 ? '-' : ''}R${numberText(Math.abs(amount))}`;
+}
+
+/** "12,000": a whole number with thousands separators, for sentences. */
+export function numberText(value: number): string {
+  const whole = Math.round(Math.abs(value))
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${amount < 0 ? '-' : ''}R${whole}`;
+  return `${value < 0 ? '-' : ''}${whole}`;
 }
 
 /** "7.5%" from a typed percentage; trailing zeros dropped. */

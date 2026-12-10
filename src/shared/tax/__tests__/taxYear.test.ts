@@ -140,4 +140,16 @@ describe('income tax', () => {
     expect(retirementDeductionLimit(5_000_000, 5_000_000)).toBe(430_000);
     expect(retirementDeductionLimit(0, -10)).toBe(0);
   });
+  it('keeps the travel cost table in rising bands, the last one open-ended', () => {
+    const table = TAX_YEAR.travel.costTable;
+    expect(table[table.length - 1].upTo).toBeNull();
+    for (let i = 1; i < table.length; i++) {
+      const previous = table[i - 1];
+      expect(previous.upTo).not.toBeNull();
+      if (table[i].upTo !== null) expect(table[i].upTo).toBeGreaterThan(previous.upTo as number);
+      expect(table[i].fixed).toBeGreaterThan(previous.fixed);
+      expect(table[i].fuel).toBeGreaterThan(previous.fuel);
+      expect(table[i].maintenance).toBeGreaterThan(previous.maintenance);
+    }
+  });
 });
