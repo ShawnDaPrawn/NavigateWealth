@@ -27,6 +27,9 @@ import { provisionalTaxCalculator } from './tax/provisionalTax';
 import { travelAllowanceCalculator } from './tax/travelAllowance';
 import { trustComparisonCalculator } from './estate/trustComparison';
 import { inflationCalculator } from './utilities/inflation';
+import { lateJoinerPenaltyCalculator } from './utilities/lateJoinerPenalty';
+import { realReturnCalculator } from './utilities/realReturn';
+import { timeValueCalculator } from './utilities/timeValue';
 import { lifeCoverCalculator } from './risk/lifeCover';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
 import { annuityComparisonCalculator } from './retirement/annuityComparison';
@@ -91,30 +94,17 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   vehicleFinanceCalculator,
   emergencyFundCalculator,
   inflationCalculator,
+  timeValueCalculator,
+  realReturnCalculator,
+  lateJoinerPenaltyCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
 
 export function findCalculator(id: string): CalculatorDefinition<CalculatorValues> | undefined {
   return CALCULATORS.find((calculator) => calculator.id === id);
 }
 
-export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
-  // Everyday tools
-  {
-    id: 'time-value',
-    title: 'Present and future value',
-    area: 'utilities',
-    summary: 'Solves for present value, future value, payment, rate or term.',
-  },
-  {
-    id: 'real-return',
-    title: 'Real return',
-    area: 'utilities',
-    summary: 'Converts a return to its value after inflation, and back.',
-  },
-  {
-    id: 'late-joiner-penalty',
-    title: 'Medical aid late-joiner penalty',
-    area: 'utilities',
-    summary: 'Estimates the late-joiner penalty on a medical scheme contribution.',
-  },
-];
+/**
+ * The build list. Empty: every calculator planned in docs/ROADMAP.md §9c is
+ * built. Put the next one here first, so super admins see it marked "Soon".
+ */
+export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [];

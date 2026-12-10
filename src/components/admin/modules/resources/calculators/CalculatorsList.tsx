@@ -10,7 +10,11 @@ import {
   PLANNED_CALCULATORS,
   type CalculatorCard,
 } from '../../../../../shared/calculators/catalogue';
-import { CALCULATOR_AREAS, type CalculatorArea } from '../../../../../shared/calculators/types';
+import {
+  CALCULATOR_AREAS,
+  type CalculatorArea,
+  type PlannedCalculator,
+} from '../../../../../shared/calculators/types';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +29,8 @@ interface CalculatorsListProps {
   onSelectCalculator: (id: string) => void;
   /** Super admins also see the calculators that are planned but not built. */
   showPlanned?: boolean;
+  /** The build list. The catalogue's own unless a test passes another. */
+  planned?: ReadonlyArray<PlannedCalculator>;
 }
 
 type AreaFilter = CalculatorArea | 'all';
@@ -35,7 +41,11 @@ function matches(text: string, query: string) {
   return text.toLowerCase().includes(query);
 }
 
-export function CalculatorsList({ onSelectCalculator, showPlanned = false }: CalculatorsListProps) {
+export function CalculatorsList({
+  onSelectCalculator,
+  showPlanned = false,
+  planned = PLANNED_CALCULATORS,
+}: CalculatorsListProps) {
   const [query, setQuery] = useState('');
   const [area, setArea] = useState<AreaFilter>('all');
   const [about, setAbout] = useState<CalculatorCard | null>(null);
@@ -56,7 +66,7 @@ export function CalculatorsList({ onSelectCalculator, showPlanned = false }: Cal
                 [...c.needs, ...c.gives].some((line) => matches(line, needle))),
           ),
           planned: showPlanned
-            ? PLANNED_CALCULATORS.filter(
+            ? planned.filter(
                 (c) =>
                   c.area === a.id &&
                   (!needle || matches(c.title, needle) || matches(c.summary, needle)),
@@ -64,7 +74,7 @@ export function CalculatorsList({ onSelectCalculator, showPlanned = false }: Cal
             : [],
         }))
         .filter((group) => group.live.length + group.planned.length > 0),
-    [area, needle, showPlanned],
+    [area, needle, showPlanned, planned],
   );
 
   const areaOptions = useMemo(
@@ -73,10 +83,10 @@ export function CalculatorsList({ onSelectCalculator, showPlanned = false }: Cal
       ...CALCULATOR_AREAS.filter(
         (a) =>
           LIVE.some((c) => c.area === a.id) ||
-          (showPlanned && PLANNED_CALCULATORS.some((c) => c.area === a.id)),
+          (showPlanned && planned.some((c) => c.area === a.id)),
       ).map((a) => ({ value: a.id as AreaFilter, label: a.label })),
     ],
-    [showPlanned],
+    [showPlanned, planned],
   );
 
   return (
