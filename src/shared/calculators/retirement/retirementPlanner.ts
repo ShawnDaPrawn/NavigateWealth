@@ -8,8 +8,8 @@ import {
   RETIREMENT_DEFAULT_ASSUMPTIONS as D,
   RETIREMENT_DRAWDOWN,
   calculateRetirement,
-} from '../fna-calculations/retirement';
-import type { CalculatorDefinition, CalculatorTable } from './types';
+} from '../../fna-calculations/retirement';
+import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
   escalationProblem,
   inflationProblem,
@@ -19,7 +19,7 @@ import {
   percentText,
   rands,
   rate,
-} from './maths';
+} from '../maths';
 
 export interface RetirementPlannerValues {
   [key: string]: number;

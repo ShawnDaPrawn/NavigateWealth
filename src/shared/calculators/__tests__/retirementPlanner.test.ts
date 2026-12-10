@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { calculateRetirement } from '../../fna-calculations/retirement';
-import { retirementPlannerCalculator as planner } from '../retirementPlanner';
+import { retirementPlannerCalculator as planner } from '../retirement/retirementPlanner';
 import { restoreCalculatorValues } from '../types';
 
 const base = planner.defaults;

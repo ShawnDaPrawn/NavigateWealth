@@ -5,9 +5,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { bondRepaymentCalculator } from '@/shared/calculators/bondRepayment';
-import { inflationCalculator } from '@/shared/calculators/inflation';
-import { retirementPlannerCalculator } from '@/shared/calculators/retirementPlanner';
+import { bondRepaymentCalculator } from '@/shared/calculators/debt/bondRepayment';
+import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
+import { retirementPlannerCalculator } from '@/shared/calculators/retirement/retirementPlanner';
 import {
   restoreCalculatorValues,
   type CalculatorDefinition,

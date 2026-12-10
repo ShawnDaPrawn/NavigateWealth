@@ -8,7 +8,7 @@ import type { ReactElement } from 'react';
 import { fireEvent, render as renderBare, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CALCULATORS, PLANNED_CALCULATORS } from '@/shared/calculators/catalogue';
-import { inflationCalculator } from '@/shared/calculators/inflation';
+import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
 import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
 
 // The real picker loads every client on mount; the workspace only needs its choice.
