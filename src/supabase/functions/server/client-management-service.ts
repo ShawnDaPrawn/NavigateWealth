@@ -34,8 +34,12 @@ import {
   resolveClientLastName,
 } from './client-display-name.ts';
 import { mgetBatched } from './kv-batch.ts';
-import { listDeliveriesForClient } from './email-delivery-log.ts';
-import { emailKindLabel, KINDS_IN_CAMPAIGN_HISTORY } from '../../../shared/email/emailKinds.ts';
+import { EMAIL_PREVIEW_LENGTH, listDeliveriesForClient } from './email-delivery-log.ts';
+import {
+  emailKindLabel,
+  isSensitiveEmailKind,
+  KINDS_IN_CAMPAIGN_HISTORY,
+} from '../../../shared/email/emailKinds.ts';
 
 const log = createModuleLogger('clients-service');
 
@@ -740,6 +744,11 @@ export class ClientsService {
           ...(r.error ? { email_error: r.error } : {}),
           automated: true,
           email_kind: r.kind,
+          // The log keeps a plain-text preview, not the email itself: what the
+          // profile can show of an automated email's content.
+          preview: r.preview,
+          preview_truncated: !!r.preview && r.preview.length >= EMAIL_PREVIEW_LENGTH,
+          preview_withheld: isSensitiveEmailKind(r.kind),
         }));
     } catch (error) {
       log.error('Could not read the email delivery log for a client', error as Error, {
