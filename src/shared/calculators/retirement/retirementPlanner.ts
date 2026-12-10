@@ -11,6 +11,7 @@ import {
 } from '../../fna-calculations/retirement';
 import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types';
 import {
+  durationText,
   escalationProblem,
   inflationProblem,
   isNumber,
@@ -345,7 +346,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
           label: 'Income the capital sustains',
           value: sustainableMonthlyToday + Math.max(0, v.otherMonthlyRetirementIncome),
           format: 'currency',
-          meta: `A month in today's money, for ${yearsIn} years`,
+          meta: `A month in today's money, for ${durationText(yearsIn * 12)}`,
         },
         {
           label: 'First-year drawdown',

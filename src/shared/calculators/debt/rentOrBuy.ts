@@ -6,6 +6,7 @@ import { TAX_YEAR } from '../../tax/taxYear';
 import { transferDutyOn } from '../../tax/transferDuty';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   escalationProblem,
   isNumber,
   loanInstalment,
@@ -236,8 +237,8 @@ export const rentOrBuyCalculator: CalculatorDefinition<RentOrBuyValues> = {
 
     return {
       headline: buyingWins
-        ? `After ${horizon} years buying leaves ${rands(difference)} more than renting: ${rands(last.buyer)} against ${rands(last.renter)}.${result.aheadFrom !== null && result.aheadFrom > 1 ? ` Buying is ahead from year ${result.aheadFrom}.` : ''}`
-        : `After ${horizon} years renting and investing leaves ${rands(-difference)} more than buying: ${rands(last.renter)} against ${rands(last.buyer)}.`,
+        ? `After ${durationText(horizon * 12)} buying leaves ${rands(difference)} more than renting: ${rands(last.buyer)} against ${rands(last.renter)}.${result.aheadFrom !== null && result.aheadFrom > 1 ? ` Buying is ahead from year ${result.aheadFrom}.` : ''}`
+        : `After ${durationText(horizon * 12)} renting and investing leaves ${rands(-difference)} more than buying: ${rands(last.renter)} against ${rands(last.buyer)}.`,
       figures: [
         {
           label: 'Net worth after buying',

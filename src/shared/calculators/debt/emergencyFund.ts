@@ -98,7 +98,7 @@ export const emergencyFundCalculator: CalculatorDefinition<EmergencyFundValues> 
     return {
       headline:
         gap <= 0
-          ? `The ${rands(v.saved)} set aside already covers ${v.monthsOfCover} months of expenses, a target of ${rands(target)}.`
+          ? `The ${rands(v.saved)} set aside already covers ${durationText(v.monthsOfCover)} of expenses, a target of ${rands(target)}.`
           : months === null
             ? `The target is ${rands(target)} and ${rands(gap)} is still short. Without a monthly saving it is not reached.`
             : `The target is ${rands(target)} and ${rands(gap)} is still short. Saving ${rands(v.monthlySaving)} a month reaches it in ${durationText(months)}.`,
@@ -132,7 +132,7 @@ export const emergencyFundCalculator: CalculatorDefinition<EmergencyFundValues> 
           rows: [3, 6, 9, 12].map((cover) => {
             const coverTarget = v.monthlyExpenses * cover;
             return [
-              `${cover} months`,
+              `${durationText(cover)}`,
               coverTarget,
               Math.max(0, coverTarget - v.saved),
               timeText(monthsToReach(coverTarget, v.saved, v.monthlySaving, annual)),

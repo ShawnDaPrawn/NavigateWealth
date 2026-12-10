@@ -3,7 +3,7 @@
  * what the balloon costs.
  */
 import type { CalculatorDefinition, CalculatorTable } from '../types';
-import { isNumber, percentProblem, percentText, rands, rate } from '../maths';
+import { durationText, isNumber, percentProblem, percentText, rands, rate } from '../maths';
 
 export interface VehicleFinanceValues {
   [key: string]: number;
@@ -155,8 +155,8 @@ export const vehicleFinanceCalculator: CalculatorDefinition<VehicleFinanceValues
     return {
       headline:
         balloon > 0
-          ? `The instalment is ${rands(monthlyCost)} a month with fees, and ${rands(balloon)} is still owed at the end of ${months} months. With no balloon it would be ${rands(plain.instalment + v.monthlyFee)} a month and nothing owed.`
-          : `The instalment is ${rands(monthlyCost)} a month with fees over ${months} months, and the vehicle costs ${rands(totalCost)} in all.`,
+          ? `The instalment is ${rands(monthlyCost)} a month with fees, and ${rands(balloon)} is still owed at the end of ${durationText(months)}. With no balloon it would be ${rands(plain.instalment + v.monthlyFee)} a month and nothing owed.`
+          : `The instalment is ${rands(monthlyCost)} a month with fees over ${durationText(months)}, and the vehicle costs ${rands(totalCost)} in all.`,
       figures: [
         {
           label: 'Monthly instalment',

@@ -275,6 +275,74 @@ describe('catalogue', () => {
     }
   });
 
+  // Saved scenarios are compared row by row, and a row is found by its label
+  // (framework/compare.ts). A label that carries an input ("Capital at 65"),
+  // or that swaps with the answer ("Shortfall" / "Surplus"), splits one row
+  // into two with a dash in each. What varies belongs in `meta` and `tone`.
+  it('keeps every figure label fixed while the inputs change', () => {
+    const moved: string[] = [];
+    for (const calculator of CALCULATORS) {
+      const base = calculator.compute(calculator.defaults).figures.map((f) => f.label);
+      const tries: Record<string, unknown>[] = [];
+      for (const field of calculator.fields) {
+        const value = calculator.defaults[field.key];
+        if (typeof value === 'number') {
+          const steps =
+            field.kind === 'currency'
+              ? [0, value * 0.25, value * 4 + 1_000_000]
+              : [value + 1, value + 5, Math.max(0, value - 5), value / 2];
+          for (const step of steps) tries.push({ ...calculator.defaults, [field.key]: step });
+        } else if (typeof value === 'boolean') {
+          tries.push({ ...calculator.defaults, [field.key]: !value });
+        } else if (field.options) {
+          for (const option of field.options) {
+            tries.push({ ...calculator.defaults, [field.key]: option.value });
+          }
+        }
+      }
+      for (const values of tries) {
+        if (calculator.problem(values as never)) continue;
+        const labels = calculator.compute(values as never).figures.map((f) => f.label);
+        // A figure that comes and goes changes the count, which is fine: the
+        // comparison shows a dash. The same count with another label is the fault.
+        if (labels.length !== base.length) continue;
+        labels.forEach((label, index) => {
+          if (label !== base[index]) moved.push(`${calculator.id}: "${base[index]}" / "${label}"`);
+        });
+      }
+    }
+    expect([...new Set(moved)]).toEqual([]);
+  });
+
+  it('writes one year as "1 year" and one month as "1 month"', () => {
+    const wrong: string[] = [];
+    for (const calculator of CALCULATORS) {
+      for (const field of calculator.fields) {
+        if (field.kind !== 'number') continue;
+        const values = { ...calculator.defaults, [field.key]: 1 };
+        // An age of 1 is not a term; ages are checked by their own tests.
+        if (calculator.problem(values as never)) continue;
+        const result = calculator.compute(values as never);
+        const text = [
+          result.headline,
+          ...result.notes,
+          ...result.figures.flatMap((f) => [f.label, f.meta ?? '']),
+          ...result.tables.flatMap((t) => [
+            t.title ?? '',
+            ...t.columns.map((c) => c.label),
+            ...t.rows.map((r) => String(r[0])),
+          ]),
+        ];
+        for (const line of text) {
+          if (/(^|[^\d.,])1 (years|months)\b/.test(line)) {
+            wrong.push(`${calculator.id} (${field.key} = 1): ${line.slice(0, 90)}`);
+          }
+        }
+      }
+    }
+    expect([...new Set(wrong)]).toEqual([]);
+  });
+
   it('gives every calculator, built or planned, an id of its own', () => {
     const ids = [...CALCULATORS.map((c) => c.id), ...PLANNED_CALCULATORS.map((c) => c.id)];
     expect(new Set(ids).size).toBe(ids.length);
