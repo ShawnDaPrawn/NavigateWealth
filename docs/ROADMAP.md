@@ -872,8 +872,9 @@ One slice per pull request, in this order:
    retirement annuity tax benefit, cost of delay. The lump sum tables are in
    the tax-year table and `src/shared/tax/lumpSumTax.ts` applies them
    cumulatively.
-10. **Investment:** fee impact, tax-free savings, wrapper comparison, offshore
-    allowance, education funding.
+10. **Investment** — done. Fee impact, tax-free savings, wrapper comparison,
+    offshore allowance, education funding. The exchange control allowances
+    joined the tax-year table.
 11. **Debt and cash flow:** budget, bond affordability, bond or invest, debt
     payoff, vehicle finance, emergency fund, rent or buy.
 12. **Everyday tools, scenario comparison and hand-off:** present and future

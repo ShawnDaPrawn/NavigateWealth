@@ -203,6 +203,17 @@ export const TAX_YEAR = {
     companyCarMonthlyRateWithPlan: 0.0325,
   },
 
+  /**
+   * Exchange control, per adult for a calendar year: the single discretionary
+   * allowance, which needs no tax clearance (R2 million from 8 April 2026,
+   * SARB Exchange Control Circular 6/2026), and the foreign investment
+   * allowance, which needs a SARS tax compliance PIN.
+   */
+  exchangeControl: {
+    singleDiscretionaryAllowance: 2_000_000,
+    foreignInvestmentAllowance: 10_000_000,
+  },
+
   /** Tax inside an individual-policyholder endowment. */
   endowmentWrapperRate: 0.3,
   companyTaxRate: 0.27,
