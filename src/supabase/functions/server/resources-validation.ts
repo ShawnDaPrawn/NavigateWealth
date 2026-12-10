@@ -21,20 +21,17 @@ export const CreateResourceSchema = z
 
 export const UpdateResourceSchema = CreateResourceSchema.partial();
 
-export const RetirementScenarioSchema = z.object({
-  clientId: z.string().min(1, 'Client ID is required'),
-  scenario: z
-    .object({
-      id: z.string().optional(),
-      name: z.string().min(1).max(200),
-      currentAge: z.number().int().min(18).max(100).optional(),
-      retirementAge: z.number().int().min(40).max(100).optional(),
-      currentSavings: z.number().nonnegative().optional(),
-      monthlyContribution: z.number().nonnegative().optional(),
-      expectedReturn: z.number().min(0).max(100).optional(),
-      inflationRate: z.number().min(0).max(100).optional(),
-    })
-    .passthrough(),
+/** The id of a calculator in src/shared/calculators/catalogue.ts. */
+export const CalculatorIdSchema = z.string().regex(/^[a-z0-9-]{1,60}$/, 'Unknown calculator');
+
+/**
+ * A saved calculator scenario: the inputs an adviser modelled for a client.
+ * Results are not stored; they are recalculated from the inputs when opened.
+ */
+export const CalculatorScenarioSchema = z.object({
+  clientId: z.string().min(1, 'Client ID is required').max(100),
+  name: z.string().trim().min(1, 'Scenario name is required').max(200),
+  inputs: z.record(z.string().max(60), z.union([z.number(), z.string().max(200), z.boolean()])),
 });
 
 export const UpsertLegalDocumentDraftSchema = z.object({

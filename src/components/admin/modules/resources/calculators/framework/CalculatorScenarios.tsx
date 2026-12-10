@@ -1,0 +1,161 @@
+/**
+ * A client's saved scenarios for the open calculator: save the current
+ * inputs under a name, reopen one, or delete it.
+ */
+import { useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import type { CalculatorValues } from '../../../../../../shared/calculators/types';
+import { resourceKeys } from '../../../../../../utils/queryKeys';
+import { Input } from '../../../../../ui/input';
+import { Label } from '../../../../../ui/label';
+import {
+  DsButton,
+  DsCard,
+  DsCardBody,
+  DsCardHead,
+  Notice,
+  useConfirm,
+} from '../../../../layout/page';
+import { calculatorScenariosApi, type CalculatorScenario } from '../../api';
+import { reportDate } from './report';
+
+interface CalculatorScenariosProps {
+  calculatorId: string;
+  clientId: string;
+  /** The inputs on screen, saved as they are. Null while they cannot be calculated. */
+  values: CalculatorValues | null;
+  onLoad: (inputs: CalculatorScenario['inputs']) => void;
+}
+
+export function CalculatorScenarios({
+  calculatorId,
+  clientId,
+  values,
+  onLoad,
+}: CalculatorScenariosProps) {
+  const nameId = useId();
+  const [name, setName] = useState('');
+  const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
+  const queryKey = resourceKeys.calculatorScenarios(calculatorId, clientId);
+
+  const scenarios = useQuery({
+    queryKey,
+    queryFn: () => calculatorScenariosApi.list(calculatorId, clientId),
+  });
+
+  const save = useMutation({
+    mutationFn: () =>
+      calculatorScenariosApi.save(calculatorId, {
+        clientId,
+        name: name.trim(),
+        inputs: values ?? {},
+      }),
+    onSuccess: () => {
+      toast.success('Scenario saved');
+      setName('');
+      void queryClient.invalidateQueries({ queryKey });
+    },
+    onError: () => toast.error('The scenario could not be saved. Try again.'),
+  });
+
+  const remove = useMutation({
+    mutationFn: (scenarioId: string) =>
+      calculatorScenariosApi.remove(calculatorId, clientId, scenarioId),
+    onSuccess: () => {
+      toast.success('Scenario deleted');
+      void queryClient.invalidateQueries({ queryKey });
+    },
+    onError: () => toast.error('The scenario could not be deleted. Try again.'),
+  });
+
+  const askDelete = async (scenario: CalculatorScenario) => {
+    const ok = await confirm({
+      title: `Delete "${scenario.name}"?`,
+      description: 'The saved inputs are removed. This cannot be undone.',
+      confirmLabel: 'Delete scenario',
+      destructive: true,
+    });
+    if (ok) remove.mutate(scenario.id);
+  };
+
+  return (
+    <DsCard>
+      <DsCardHead title="Saved scenarios" />
+      <DsCardBody className="flex flex-col gap-4">
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (name.trim() && values) save.mutate();
+          }}
+        >
+          <Label htmlFor={nameId}>Save these inputs as</Label>
+          <div className="flex gap-2">
+            <Input
+              id={nameId}
+              value={name}
+              maxLength={200}
+              autoComplete="off"
+              onChange={(event) => setName(event.target.value)}
+            />
+            <DsButton type="submit" disabled={!name.trim() || !values || save.isPending}>
+              Save
+            </DsButton>
+          </div>
+        </form>
+
+        {scenarios.isError ? (
+          <Notice
+            kind="error"
+            title="Saved scenarios could not be loaded."
+            action={
+              <DsButton size="sm" onClick={() => void scenarios.refetch()}>
+                Try again
+              </DsButton>
+            }
+          />
+        ) : scenarios.isLoading ? (
+          <p className="ds-meta">Loading saved scenarios</p>
+        ) : (scenarios.data ?? []).length === 0 ? (
+          <p className="ds-meta">Nothing saved for this client in this calculator yet.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {(scenarios.data ?? []).map((scenario) => (
+              <li
+                key={scenario.id}
+                className="flex items-center gap-2 border-b border-nw-line-soft py-1.5 last:border-0"
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 truncate rounded text-left text-sm font-medium text-nw-ink hover:text-nw-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+                  onClick={() => {
+                    onLoad(scenario.inputs);
+                    toast.success(`Opened "${scenario.name}"`);
+                  }}
+                >
+                  {scenario.name}
+                </button>
+                <span className="ds-meta shrink-0">
+                  {scenario.updatedAt ? reportDate(new Date(scenario.updatedAt)) : ''}
+                </span>
+                <DsButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Delete ${scenario.name}`}
+                  disabled={remove.isPending}
+                  onClick={() => void askDelete(scenario)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </DsButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DsCardBody>
+      {confirmDialog}
+    </DsCard>
+  );
+}

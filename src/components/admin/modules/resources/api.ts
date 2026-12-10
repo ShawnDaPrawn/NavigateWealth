@@ -20,6 +20,46 @@ import {
 } from './types';
 
 // ============================================================================
+// CALCULATOR SCENARIOS
+// ============================================================================
+
+/** The inputs an adviser saved for a client in one calculator. */
+export interface CalculatorScenario {
+  id: string;
+  clientId: string;
+  name: string;
+  inputs: Record<string, number | string | boolean>;
+  updatedAt: string;
+}
+
+export const calculatorScenariosApi = {
+  async list(calculatorId: string, clientId: string): Promise<CalculatorScenario[]> {
+    const response = await api.get<{ scenarios?: CalculatorScenario[] }>(
+      `/resources/calculators/${calculatorId}/scenarios/${clientId}`,
+    );
+    // Scenarios saved before inputs were stored have nothing to reopen.
+    return (response.scenarios ?? []).filter(
+      (scenario) => scenario && typeof scenario.inputs === 'object' && scenario.inputs !== null,
+    );
+  },
+
+  async save(
+    calculatorId: string,
+    scenario: Pick<CalculatorScenario, 'clientId' | 'name' | 'inputs'>,
+  ): Promise<CalculatorScenario> {
+    const response = await api.post<{ scenario: CalculatorScenario }>(
+      `/resources/calculators/${calculatorId}/scenarios`,
+      scenario,
+    );
+    return response.scenario;
+  },
+
+  async remove(calculatorId: string, clientId: string, scenarioId: string): Promise<void> {
+    await api.delete(`/resources/calculators/${calculatorId}/scenarios/${clientId}/${scenarioId}`);
+  },
+};
+
+// ============================================================================
 // RESOURCES API
 // ============================================================================
 

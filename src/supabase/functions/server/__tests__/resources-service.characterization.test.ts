@@ -96,7 +96,7 @@ const ROUTED_METHODS = [
   'createLegalDocumentDraft',
   'createResource',
   'deleteResource',
-  'deleteRetirementScenario',
+  'deleteCalculatorScenario',
   'duplicateLegalDocumentVersionToDraft',
   'duplicateResource',
   'fetchRSSFeed',
@@ -105,13 +105,13 @@ const ROUTED_METHODS = [
   'getLegalDocumentAdmin',
   'getLegalDocumentDefinition',
   'getLegalDocumentPublic',
-  'getRetirementScenarios',
+  'getCalculatorScenarios',
   'listLegalDocumentDefinitions',
   'listLegalDocumentVersions',
   'migrateLegacyLegalDocumentToDraft',
   'migratePriorityLegacyLegalDocuments',
   'publishLegalDocumentDraft',
-  'saveRetirementScenario',
+  'saveCalculatorScenario',
   'seedLegalDocuments',
   'updateLegalDocumentDraft',
   'updateResource',
@@ -295,31 +295,35 @@ describe('zip tools (moves file)', () => {
   });
 });
 
-describe('retirement scenarios', () => {
-  it('writes under calculator:retirement:client:{clientId}:{id} and stamps timestamps', async () => {
-    const saved = await service.saveRetirementScenario({ clientId: 'c1' });
+describe('calculator scenarios', () => {
+  it('writes under calculator:{calculatorId}:client:{clientId}:{id} and stamps timestamps', async () => {
+    const saved = await service.saveCalculatorScenario('retirement', { clientId: 'c1' });
 
     expect(saved.createdAt).toEqual(expect.any(String));
     expect(saved.updatedAt).toEqual(expect.any(String));
+    expect(saved.calculatorId).toBe('retirement');
     expect(kv.set).toHaveBeenCalledWith(
       `calculator:retirement:client:c1:${saved.id}`,
       expect.anything(),
     );
   });
 
-  it('returns a client scenarios newest-updated first', async () => {
+  it('returns a client scenarios for one calculator, newest-updated first', async () => {
     kvStore.set('calculator:retirement:client:c1:a', { id: 'a', updatedAt: '2024-01-01' });
     kvStore.set('calculator:retirement:client:c1:b', { id: 'b', updatedAt: '2026-01-01' });
     kvStore.set('calculator:retirement:client:c2:z', { id: 'z', updatedAt: '2027-01-01' });
+    // Another client whose id starts the same, and another calculator.
+    kvStore.set('calculator:retirement:client:c10:y', { id: 'y', updatedAt: '2027-01-01' });
+    kvStore.set('calculator:bond-repayment:client:c1:x', { id: 'x', updatedAt: '2027-01-01' });
 
-    const scenarios = await service.getRetirementScenarios('c1');
+    const scenarios = await service.getCalculatorScenarios('retirement', 'c1');
 
     expect(scenarios.map((s) => s.id)).toEqual(['b', 'a']);
   });
 
   it('deletes exactly the addressed scenario key', async () => {
-    await service.deleteRetirementScenario('c1', 'a');
+    await service.deleteCalculatorScenario('bond-repayment', 'c1', 'a');
 
-    expect(kv.del).toHaveBeenCalledWith('calculator:retirement:client:c1:a');
+    expect(kv.del).toHaveBeenCalledWith('calculator:bond-repayment:client:c1:a');
   });
 });

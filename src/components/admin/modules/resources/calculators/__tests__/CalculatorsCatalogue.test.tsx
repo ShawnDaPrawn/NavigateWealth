@@ -8,6 +8,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { CALCULATORS, PLANNED_CALCULATORS } from '@/shared/calculators/catalogue';
 import { inflationCalculator } from '@/shared/calculators/inflation';
 import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
+
+// The real picker loads every client on mount; the workspace only needs its choice.
+vi.mock('@/components/shared/ClientPicker', () => ({
+  ClientPicker: () => <div>Client picker</div>,
+}));
+
 import { CalculatorsList } from '../CalculatorsList';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 

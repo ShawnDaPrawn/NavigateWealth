@@ -5,14 +5,16 @@
  * own.
  */
 import { useId, useMemo, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import type {
-  CalculatorDefinition,
-  CalculatorField,
-  CalculatorResult,
-  CalculatorTable,
-  CalculatorValue,
-  CalculatorValues,
+import { Download, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  restoreCalculatorValues,
+  type CalculatorDefinition,
+  type CalculatorField,
+  type CalculatorResult,
+  type CalculatorTable,
+  type CalculatorValue,
+  type CalculatorValues,
 } from '../../../../../../shared/calculators/types';
 import { CurrencyInputField } from '../../../../../ui/currency-input';
 import { NumberInputField } from '../../../../../ui/number-input';
@@ -37,7 +39,11 @@ import {
   PageHeader,
 } from '../../../../layout/page';
 import { BackLink } from '../../components/BackLink';
+import { CalculatorScenarios } from './CalculatorScenarios';
+import { CalculatorSubjectCard } from './CalculatorSubject';
+import { EMPTY_SUBJECT, subjectName, type CalculatorSubject } from './subject';
 import { formatCalculatorNumber } from './format';
+import { printCalculatorReport, reportDate } from './report';
 
 interface CalculatorWorkspaceProps {
   calculator: CalculatorDefinition<CalculatorValues>;
@@ -53,6 +59,7 @@ const TONE_CLASS = {
 
 export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceProps) {
   const [values, setValues] = useState<CalculatorValues>(calculator.defaults);
+  const [subject, setSubject] = useState<CalculatorSubject>(EMPTY_SUBJECT);
 
   const problem = useMemo(() => calculator.problem(values), [calculator, values]);
   const result = useMemo<CalculatorResult | null>(
@@ -64,6 +71,20 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
   const assumptions = calculator.fields.filter((field) => field.assumption);
   const set = (key: string, value: CalculatorValue) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const client = subject.kind === 'client' ? subject.client : null;
+
+  const download = () => {
+    if (!result) return;
+    const opened = printCalculatorReport({
+      calculator,
+      values,
+      result,
+      subjectName: subjectName(subject),
+      preparedOn: reportDate(new Date()),
+    });
+    if (opened) toast.info('Choose "Save as PDF" in the print window.');
+    else toast.error('The report window was blocked. Allow pop-ups for this site and try again.');
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,18 +93,34 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
         title={calculator.title}
         description={calculator.summary}
         actions={
-          <DsButton onClick={() => setValues(calculator.defaults)}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Reset
-          </DsButton>
+          <>
+            <DsButton onClick={() => setValues(calculator.defaults)}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Reset
+            </DsButton>
+            <DsButton variant="primary" disabled={!result} onClick={download}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download PDF
+            </DsButton>
+          </>
         }
       />
 
       <div className="ds-split">
         <div className="flex w-full flex-col gap-5 lg:w-[380px] lg:flex-none">
+          <CalculatorSubjectCard subject={subject} onChange={setSubject} />
           <FieldCard title="Inputs" fields={facts} values={values} onChange={set} />
           {assumptions.length > 0 && (
             <FieldCard title="Assumptions" fields={assumptions} values={values} onChange={set} />
+          )}
+          {client && (
+            <CalculatorScenarios
+              key={client.id}
+              calculatorId={calculator.id}
+              clientId={client.id}
+              values={problem ? null : values}
+              onLoad={(inputs) => setValues(restoreCalculatorValues(calculator, inputs))}
+            />
           )}
         </div>
 

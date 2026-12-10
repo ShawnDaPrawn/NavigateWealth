@@ -43,6 +43,12 @@ as a page of its own (`?calculator=<id>`).
 - The card and its "About" dialog come from the definition's `summary`,
   `answers`, `needs` and `gives`, so what a calculator does is readable before
   it is opened.
+- Every calculator shares three things, all in `framework/`: who it is for
+  (`CalculatorSubject`: an existing client, or a person who is not on the
+  system), a client's saved scenarios (`CalculatorScenarios`, stored per
+  calculator through `/resources/calculators/:calculatorId/scenarios`), and the
+  printed report (`report.ts`: one Navigator-look layout built from the same
+  result the screen shows, printed through the browser so text stays real).
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
   see it marked "Soon" (GUIDELINES §8.5 rule 8).
 - The retirement planner (`RetirementCalculator.tsx`) still has a screen and an
