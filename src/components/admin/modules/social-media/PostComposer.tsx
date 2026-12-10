@@ -387,11 +387,11 @@ export function PostComposer({
             </Button>
             <Button variant="outline" disabled={!canSubmit} onClick={() => setShowSchedule(true)}>
               <CalendarIcon className="h-4 w-4 mr-2" />
-              Schedule…
+              Schedule
             </Button>
             <Button disabled={!canSubmit} onClick={() => submit('now')}>
               <Send className="h-4 w-4 mr-2" />
-              {busy ? 'Sending…' : 'Publish now'}
+              {busy ? 'Sending' : 'Publish now'}
             </Button>
           </div>
         </div>

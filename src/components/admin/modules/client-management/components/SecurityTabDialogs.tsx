@@ -116,7 +116,7 @@ export function SecurityTabDialogs({
               {activeAction === 'suspend' ? (
                 <div className="contents">
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Suspending...
+                  Suspending
                 </div>
               ) : (
                 <div className="contents">
@@ -148,7 +148,7 @@ export function SecurityTabDialogs({
               {activeAction === 'unsuspend' ? (
                 <div className="contents">
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Unsuspending...
+                  Unsuspending
                 </div>
               ) : (
                 <div className="contents">
@@ -232,7 +232,7 @@ export function SecurityTabDialogs({
               {activeAction === 'password' ? (
                 <div className="contents">
                   <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                  Resetting...
+                  Resetting
                 </div>
               ) : (
                 <div className="contents">

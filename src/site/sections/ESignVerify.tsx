@@ -177,7 +177,7 @@ export function ESignOtpCard(props: OtpVerificationOptions) {
         }
       >
         {isVerifying && <Spinner />}
-        {isVerifying ? 'Verifying...' : 'Verify & Continue'}
+        {isVerifying ? 'Verifying' : 'Verify & Continue'}
       </button>
 
       {sessionData?.otp_required && (
@@ -254,7 +254,7 @@ export function ESignKbaCard({
         disabled={isVerifying}
       >
         {isVerifying && <Spinner />}
-        {isVerifying ? 'Verifying identity…' : 'Verify identity'}
+        {isVerifying ? 'Verifying identity' : 'Verify identity'}
       </button>
 
       <p className="nwes-note">

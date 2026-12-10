@@ -455,7 +455,7 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
               {isGeneratingBundle ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating Bundle...
+                  Generating Bundle
                 </>
               ) : (
                 <>

@@ -181,7 +181,7 @@ export function BulkRemindDialog({
               {loading ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Generating Preview...
+                  Generating Preview
                 </div>
               ) : (
                 <div className="contents">
@@ -199,7 +199,7 @@ export function BulkRemindDialog({
               {loading ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Sending...
+                  Sending
                 </div>
               ) : (
                 <div className="contents">
@@ -390,7 +390,7 @@ export function BulkVoidDialog({
               {loading ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Generating Preview...
+                  Generating Preview
                 </div>
               ) : (
                 <div className="contents">
@@ -409,7 +409,7 @@ export function BulkVoidDialog({
               {loading ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Voiding...
+                  Voiding
                 </div>
               ) : (
                 <div className="contents">

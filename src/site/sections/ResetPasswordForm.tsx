@@ -255,8 +255,8 @@ export function ResetPasswordForm({
         {loading ? <span className="nwrp-spin" aria-hidden="true" /> : null}
         {loading
           ? invite
-            ? 'Setting up account...'
-            : 'Resetting password...'
+            ? 'Setting up account'
+            : 'Resetting password'
           : invite
             ? 'Create Account'
             : 'Reset password'}

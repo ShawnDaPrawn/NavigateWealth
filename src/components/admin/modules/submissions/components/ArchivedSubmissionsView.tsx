@@ -198,7 +198,7 @@ export function ArchivedSubmissionsView({
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="outline" size="sm">
-                            Restore to…
+                            Restore to
                             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -241,7 +241,7 @@ export function ArchivedSubmissionsView({
                             onSelect={() => void handleDelete(s)}
                             className="text-red-600 focus:bg-red-50 focus:text-red-700"
                           >
-                            Delete permanently…
+                            Delete permanently
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

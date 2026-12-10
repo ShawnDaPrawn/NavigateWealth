@@ -238,7 +238,7 @@ export function EntryDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? 'Saving…' : entry ? 'Save changes' : 'Add entry'}
+              {pending ? 'Saving' : entry ? 'Save changes' : 'Add entry'}
             </Button>
           </DialogFooter>
         </form>

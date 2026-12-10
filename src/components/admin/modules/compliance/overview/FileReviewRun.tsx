@@ -354,7 +354,7 @@ export function FileReviewRun({
       >
         <DsButton onClick={() => void leave()}>Cancel</DsButton>
         <DsButton variant="primary" disabled={save.isPending} onClick={finish}>
-          {save.isPending ? 'Saving…' : 'Finish review'}
+          {save.isPending ? 'Saving' : 'Finish review'}
         </DsButton>
       </StickyFooter>
       {confirmDialog}

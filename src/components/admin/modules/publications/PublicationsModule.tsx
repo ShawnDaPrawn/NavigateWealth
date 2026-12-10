@@ -461,7 +461,7 @@ export function PublicationsModule() {
           actions={
             <>
               <DsButton onClick={handleRefresh} disabled={isRefreshing}>
-                {isRefreshing ? 'Refreshing…' : 'Refresh'}
+                {isRefreshing ? 'Refreshing' : 'Refresh'}
               </DsButton>
               <DsButton variant="primary" onClick={handleCreateNew} disabled={!canCreate}>
                 New article

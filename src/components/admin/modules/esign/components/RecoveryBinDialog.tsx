@@ -153,7 +153,7 @@ export function RecoveryBinDialog({
           {loading ? (
             <div className="contents">
               <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              Refreshing…
+              Refreshing
             </div>
           ) : (
             <div className="contents">

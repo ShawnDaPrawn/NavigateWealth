@@ -324,7 +324,7 @@ export function SubmissionInviteModal({ open, onClose }: SubmissionInviteModalPr
                   {sending ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      Sending invitation…
+                      Sending invitation
                     </>
                   ) : (
                     <>

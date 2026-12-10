@@ -315,7 +315,7 @@ export function UploadComplianceDocumentDialog({
             Cancel
           </Button>
           <Button type="button" disabled={submitting} onClick={submit}>
-            {submitting ? 'Uploading…' : 'Upload'}
+            {submitting ? 'Uploading' : 'Upload'}
           </Button>
         </DialogFooter>
       </DialogContent>

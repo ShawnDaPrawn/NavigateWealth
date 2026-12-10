@@ -208,7 +208,7 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
                 </div>
                 {client.idNumber && (
                   <Badge variant="outline" className="text-[10px] shrink-0">
-                    {client.idNumber.slice(0, 6)}...
+                    {client.idNumber.slice(0, 6)}
                   </Badge>
                 )}
               </button>

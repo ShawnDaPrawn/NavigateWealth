@@ -577,7 +577,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                             {article.status === 'published' && (
                               <DropdownMenuItem onSelect={() => setResendArticle(article)}>
                                 <Mail className="h-4 w-4" aria-hidden="true" />
-                                Resend by email…
+                                Resend by email
                               </DropdownMenuItem>
                             )}
                             <DropdownMenuItem onSelect={() => handleDuplicate(article.id)}>
@@ -599,7 +599,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                                 }}
                               >
                                 <Archive className="h-4 w-4" aria-hidden="true" />
-                                Archive…
+                                Archive
                               </DropdownMenuItem>
                             )}
                             <DropdownMenuSeparator />
@@ -615,7 +615,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                               }}
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              Delete…
+                              Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

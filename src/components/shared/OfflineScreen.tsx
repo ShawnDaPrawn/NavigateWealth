@@ -221,7 +221,7 @@ export function OfflineScreen({ enabled = true }: OfflineScreenProps) {
                 {checking ? (
                   <>
                     <Loader2 className="nwo-spin" aria-hidden="true" />
-                    Checking…
+                    Checking
                   </>
                 ) : (
                   <>

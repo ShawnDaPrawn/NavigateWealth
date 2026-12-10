@@ -51,7 +51,7 @@ export function FNAIntakeConsentDialog({
             disabled={isSubmitting}
             className="bg-primary text-primary-foreground"
           >
-            {isSubmitting ? 'Submitting…' : 'Submit for review'}
+            {isSubmitting ? 'Submitting' : 'Submit for review'}
           </Button>
         </DialogFooter>
       </DialogContent>

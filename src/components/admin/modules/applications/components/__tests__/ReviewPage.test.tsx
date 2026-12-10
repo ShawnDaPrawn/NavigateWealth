@@ -109,7 +109,7 @@ describe('ReviewPage', () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(onApprove).toHaveBeenCalledWith(app);
-    fireEvent.click(screen.getByRole('button', { name: 'Reject…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(onDecline).toHaveBeenCalledWith(app);
   });
 

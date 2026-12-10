@@ -161,7 +161,7 @@ export function EntityDocumentsDialog({ open, onOpenChange, entity }: EntityDocu
                       disabled={upload.isPending}
                     >
                       <Upload className="h-4 w-4 mr-1" />
-                      {upload.isPending && pendingType === slot.value ? 'Uploading…' : 'Upload'}
+                      {upload.isPending && pendingType === slot.value ? 'Uploading' : 'Upload'}
                     </Button>
                   </div>
                   {slotDocs.map((doc) => (

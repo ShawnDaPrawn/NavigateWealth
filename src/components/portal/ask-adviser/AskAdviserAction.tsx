@@ -132,7 +132,7 @@ export function AskAdviserAction({ sent, onSend }: AskAdviserActionProps) {
           ) : (
             <UserRoundCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
           )}
-          {isSending ? 'Sending…' : 'Send to my adviser'}
+          {isSending ? 'Sending' : 'Send to my adviser'}
         </Button>
         <Button
           type="button"

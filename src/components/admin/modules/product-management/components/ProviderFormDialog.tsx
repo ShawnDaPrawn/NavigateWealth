@@ -35,7 +35,7 @@ interface ProviderFormDialogProps {
   onSave: (data: SaveProviderRequest) => Promise<void>;
   isSaving: boolean;
   title?: string;
-  /** Editing only: "Delete…" in the footer hands over to the delete confirmation. */
+  /** Editing only: "Delete" in the footer hands over to the delete confirmation. */
   onDelete?: () => void;
 }
 
@@ -275,7 +275,7 @@ export function ProviderFormDialog({
               className="text-red-600 hover:bg-red-50 hover:text-red-700"
               onClick={onDelete}
             >
-              Delete…
+              Delete
             </Button>
           ) : (
             <span />
@@ -283,7 +283,7 @@ export function ProviderFormDialog({
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={handleSubmit} className="bg-purple-600 hover:bg-purple-700" disabled={isSaving}>
-            {isSaving ? 'Saving...' : (initialData ? 'Save changes' : 'Add provider')}
+            {isSaving ? 'Saving' : (initialData ? 'Save changes' : 'Add provider')}
           </Button>
           </div>
         </DialogFooter>

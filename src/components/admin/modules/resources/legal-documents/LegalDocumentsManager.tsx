@@ -245,7 +245,7 @@ export default function LegalDocumentsManager() {
                 onClick={() => migratePriorityMutation.mutate()}
                 disabled={migratePriorityMutation.isPending}
               >
-                {migratePriorityMutation.isPending ? 'Preparing…' : 'Prepare priority drafts'}
+                {migratePriorityMutation.isPending ? 'Preparing' : 'Prepare priority drafts'}
               </DsButton>
             ) : undefined
           }

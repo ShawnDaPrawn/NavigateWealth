@@ -373,7 +373,7 @@ function ZipSettingsSection({
       >
         {processing ? (
           <div className="contents">
-            <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> Processing...
+            <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> Processing
           </div>
         ) : (
           <div className="contents">

@@ -332,7 +332,7 @@ export function LegalDocumentDialog({ open, onOpenChange, document }: LegalDocum
                     className="bg-neutral-950 text-white hover:bg-neutral-800 disabled:cursor-wait disabled:opacity-80"
                   >
                     <Download className="mr-2 h-4 w-4" />
-                    {pdfDownloading ? 'Preparing PDF...' : 'Download PDF'}
+                    {pdfDownloading ? 'Preparing PDF' : 'Download PDF'}
                   </Button>
                 )}
               </div>

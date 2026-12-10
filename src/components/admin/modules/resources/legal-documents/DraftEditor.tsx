@@ -346,7 +346,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
               disabled={saveMutation.isPending || !sourceHtml.trim() || !versionNumber.trim()}
             >
               <Save className="mr-2 h-4 w-4" />
-              {saveMutation.isPending ? 'Saving…' : 'Save draft'}
+              {saveMutation.isPending ? 'Saving' : 'Save draft'}
             </Button>
             <Button
               type="button"
@@ -361,7 +361,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
               }
             >
               <FileText className="mr-2 h-4 w-4" />
-              {publishMutation.isPending ? 'Publishing…' : 'Publish live'}
+              {publishMutation.isPending ? 'Publishing' : 'Publish live'}
             </Button>
           </div>
         </div>

@@ -85,7 +85,7 @@ export function VersionList({
                 onClick={() => onPublish(version.id)}
                 disabled={actionVersionId === version.id}
               >
-                {actionVersionId === version.id ? 'Publishing…' : 'Publish Draft'}
+                {actionVersionId === version.id ? 'Publishing' : 'Publish Draft'}
               </Button>
             ) : (
               <Button
@@ -96,7 +96,7 @@ export function VersionList({
                 disabled={actionVersionId === version.id}
               >
                 <Copy className="mr-2 h-4 w-4" />
-                {actionVersionId === version.id ? 'Creating draft…' : 'Create Draft Copy'}
+                {actionVersionId === version.id ? 'Creating draft' : 'Create Draft Copy'}
               </Button>
             )}
 
@@ -111,7 +111,7 @@ export function VersionList({
                   disabled={actionVersionId === version.id}
                 >
                   <Archive className="mr-2 h-4 w-4" />
-                  {actionVersionId === version.id ? 'Archiving…' : 'Archive'}
+                  {actionVersionId === version.id ? 'Archiving' : 'Archive'}
                 </Button>
               )}
           </div>

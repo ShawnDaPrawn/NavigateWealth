@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
 import type { AdminModule, PendingCounts } from '../types';
@@ -110,6 +112,32 @@ describe('admin Sidebar', () => {
     expect(
       within(desktopNav()).getByRole('button', { name: 'Marketing' }).getAttribute('aria-expanded'),
     ).toBe('false');
+  });
+
+  it('never clips a module name', () => {
+    // The admin's root font size is 14px, so a rem width (`w-62`) came out at
+    // 217px, not the design's 248px, and "Product Management" was cut to
+    // "Product Managem…". The width is in px, and a name that still does not
+    // fit wraps and grows its row instead of being cut.
+    renderSidebar();
+    const aside = desktopNav();
+    expect(aside.className).toContain('w-[248px]');
+    expect(aside.className).not.toMatch(/\bw-62\b/);
+
+    const item = within(aside).getByRole('button', { name: 'Product Management' });
+    const label = within(item).getByText('Product Management');
+    expect(label.className).not.toMatch(/truncate|text-ellipsis|whitespace-nowrap|line-clamp/);
+    expect(item.className).toMatch(/\bmin-h-9\b/);
+    expect(item.className).not.toMatch(/(^|\s)h-9(\s|$)/);
+  });
+
+  it('keeps the page clear of the sidebar: the same width on both', () => {
+    const layout = readFileSync(
+      path.join(process.cwd(), 'src/components/admin/AdminLayout.tsx'),
+      'utf8',
+    );
+    expect(layout).toContain("const SIDEBAR_OPEN = '248px'");
+    expect(layout).toContain("'lg:ml-[248px]'");
   });
 
   it('collapses to a rail with labelled icons', () => {
