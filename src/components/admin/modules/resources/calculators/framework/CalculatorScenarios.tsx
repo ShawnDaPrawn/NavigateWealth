@@ -46,20 +46,45 @@ export function CalculatorScenarios({
     queryFn: () => calculatorScenariosApi.list(calculatorId, clientId),
   });
 
+  // Saved first and the old one removed after, so a failed save never loses
+  // the inputs that were there.
   const save = useMutation({
-    mutationFn: () =>
-      calculatorScenariosApi.save(calculatorId, {
+    mutationFn: async (replacing: CalculatorScenario | undefined) => {
+      const saved = await calculatorScenariosApi.save(calculatorId, {
         clientId,
-        name: name.trim(),
+        name: replacing?.name ?? name.trim(),
         inputs: values ?? {},
-      }),
-    onSuccess: () => {
-      toast.success('Scenario saved');
+      });
+      if (replacing) await calculatorScenariosApi.remove(calculatorId, clientId, replacing.id);
+      return saved;
+    },
+    onSuccess: (_saved, replacing) => {
+      toast.success(replacing ? 'Scenario replaced' : 'Scenario saved');
       setName('');
       void queryClient.invalidateQueries({ queryKey });
     },
-    onError: () => toast.error('The scenario could not be saved. Try again.'),
+    onError: () => {
+      toast.error('The scenario could not be saved. Try again.');
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
+
+  const askSave = async () => {
+    const wanted = name.trim().toLowerCase();
+    if (!wanted || !values) return;
+    const sameName = (scenarios.data ?? []).find(
+      (scenario) => scenario.name.trim().toLowerCase() === wanted,
+    );
+    if (sameName) {
+      const ok = await confirm({
+        title: `Replace "${sameName.name}"?`,
+        description: 'A scenario with this name is already saved. Its inputs are replaced.',
+        confirmLabel: 'Replace scenario',
+      });
+      if (!ok) return;
+    }
+    save.mutate(sameName);
+  };
 
   const remove = useMutation({
     mutationFn: (scenarioId: string) =>
@@ -89,7 +114,7 @@ export function CalculatorScenarios({
           className="flex flex-col gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim() && values) save.mutate();
+            void askSave();
           }}
         >
           <Label htmlFor={nameId}>Save these inputs as</Label>

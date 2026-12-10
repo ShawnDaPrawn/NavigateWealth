@@ -1,6 +1,8 @@
 import type { CalculatorDefinition, CalculatorTable } from './types';
 import {
+  escalationProblem,
   futureValueOfMonthlyPayments,
+  inflationProblem,
   isNumber,
   monthlyEffectiveRate,
   netReturnProblem,
@@ -66,7 +68,11 @@ export const savingsGrowthCalculator: CalculatorDefinition<SavingsGrowthValues> 
     if (v.lumpSum <= 0 && v.monthlyContribution <= 0) {
       return 'Enter an amount invested now, a monthly contribution, or both.';
     }
-    return netReturnProblem(v.annualReturn, v.annualFees);
+    return (
+      netReturnProblem(v.annualReturn, v.annualFees) ??
+      escalationProblem(v.contributionEscalation, 'a yearly contribution increase') ??
+      inflationProblem(v.inflation)
+    );
   },
   compute(v) {
     const years = Math.round(v.years);

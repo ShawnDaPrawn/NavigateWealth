@@ -1,7 +1,9 @@
 import type { CalculatorDefinition } from './types';
 import {
+  escalationProblem,
   futureValue,
   futureValueOfMonthlyPayments,
+  inflationProblem,
   isNumber,
   monthlyEffectiveRate,
   netReturnProblem,
@@ -67,7 +69,11 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
     if (!isNumber(v.years) || v.years < 1 || v.years > 60) {
       return 'Enter a number of years between 1 and 60.';
     }
-    return netReturnProblem(v.annualReturn, v.annualFees);
+    return (
+      netReturnProblem(v.annualReturn, v.annualFees) ??
+      escalationProblem(v.contributionEscalation, 'a yearly contribution increase') ??
+      inflationProblem(v.inflation)
+    );
   },
   compute(v) {
     const years = Math.round(v.years);

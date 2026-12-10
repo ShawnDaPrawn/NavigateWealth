@@ -139,6 +139,43 @@ describe('saved scenarios', () => {
     );
   });
 
+  // Review finding: saving under a name already in use left two scenarios of
+  // the same name, with nothing to tell them apart but the date.
+  it('replaces a scenario saved under the same name, after asking', async () => {
+    api.get.mockResolvedValue({
+      scenarios: [
+        { id: 's1', clientId: 'client-1', name: 'Baseline', updatedAt: '', inputs: { years: 5 } },
+      ],
+    });
+    api.post.mockResolvedValue({ scenario: { id: 's2' } });
+    api.delete.mockResolvedValue({ success: true });
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
+    await screen.findByRole('button', { name: 'Baseline' });
+
+    fireEvent.change(screen.getByLabelText('Save these inputs as'), {
+      target: { value: ' baseline ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace scenario' }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith(
+        '/resources/calculators/inflation/scenarios/client-1/s1',
+      ),
+    );
+    // The new one is saved first, under the name as it was first written, so
+    // a failed save can never lose the old inputs.
+    expect(api.post).toHaveBeenCalledWith(
+      '/resources/calculators/inflation/scenarios',
+      expect.objectContaining({ name: 'Baseline' }),
+    );
+    expect(api.post.mock.invocationCallOrder[0]).toBeLessThan(
+      api.delete.mock.invocationCallOrder[0],
+    );
+  });
+
   it('asks before deleting', async () => {
     api.get.mockResolvedValue({
       scenarios: [{ id: 's1', clientId: 'client-1', name: 'Old', updatedAt: '', inputs: {} }],

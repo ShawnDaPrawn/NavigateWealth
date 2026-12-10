@@ -92,9 +92,38 @@ export function runOffLoan(principal: number, annualRate: number, payment: numbe
 export function netReturnProblem(returnPercent: number, feesPercent = 0): string | null {
   if (!isNumber(returnPercent) || !isNumber(feesPercent)) return 'Enter the return and the fees.';
   if (feesPercent < 0) return 'Fees cannot be negative.';
+  if (returnPercent > 100) return 'Enter a return of 100% a year or less.';
   return returnPercent - feesPercent <= -100
     ? 'Enter a return and fees that leave something invested.'
     : null;
+}
+
+/**
+ * The reason a typed percentage cannot be used, or null when it can. `what`
+ * finishes the sentence "Enter …": "an inflation rate", "a yearly increase".
+ * Every percentage a calculator compounds or divides by needs a range: −100%
+ * divides by zero, and anything below it flips the sign of the amount each
+ * year.
+ */
+export function percentProblem(
+  percent: number,
+  what: string,
+  min: number,
+  max: number,
+): string | null {
+  return isNumber(percent) && percent >= min && percent <= max
+    ? null
+    : `Enter ${what} between ${percentText(min)} and ${percentText(max)}.`;
+}
+
+/** Inflation between −20% and 50% a year. */
+export function inflationProblem(percent: number): string | null {
+  return percentProblem(percent, 'an inflation rate', -20, 50);
+}
+
+/** A yearly increase (a contribution, a salary, a cost) between −20% and 50%. */
+export function escalationProblem(percent: number, what = 'a yearly increase'): string | null {
+  return percentProblem(percent, what, -20, 50);
 }
 
 /** "R1,234,567": whole rands, for sentences. Screens format figures themselves. */
