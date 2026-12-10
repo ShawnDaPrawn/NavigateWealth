@@ -116,7 +116,7 @@ describe('living annuity drawdown', () => {
   it('reports the starting income and when it starts to fall', () => {
     const result = living.compute(living.defaults);
     expect(figure(result, 'Income a month to start')).toBeCloseTo(250_000 / 12, 6);
-    const fallsAt = figure(result, 'Income starts to fall at age');
+    const fallsAt = figure(result, 'Income keeps pace with inflation to age');
     const table = result.tables[0];
     expect(table.rows).toHaveLength(36);
     const cappedRow = table.rows.find((r) => r[0] === fallsAt);
@@ -128,6 +128,21 @@ describe('living annuity drawdown', () => {
     const result = living.compute({ ...living.defaults, drawdownRate: 2.5 });
     expect(figure(result, 'Income keeps pace with inflation to age')).toBe(100);
     expect(result.headline).toContain('keeps pace with inflation to age 100');
+  });
+
+  it('keeps its labels whether the income lasts or not, so saved scenarios line up', () => {
+    const falls = living.compute(living.defaults);
+    const lasts = living.compute({ ...living.defaults, drawdownRate: 2.5 });
+    const older = living.compute({ ...living.defaults, age: 70 });
+    expect(falls.figures[1].label).toBe(lasts.figures[1].label);
+    expect(falls.figures[1].meta).toMatch(/^Then it falls\. \d+ years from now$/);
+    // No label carries an age: the age is in the note under the figure.
+    for (const result of [falls, lasts, older]) {
+      for (const f of result.figures) expect(f.label).not.toMatch(/age \d/);
+    }
+    expect(falls.figures.find((f) => f.label === 'Capital after 20 years')?.meta).toBe(
+      "At age 85, in today's money",
+    );
   });
 
   it('keeps the drawdown inside the band', () => {
@@ -154,6 +169,37 @@ describe('living or life annuity', () => {
       expect(blend).toBeGreaterThanOrEqual(Math.min(life, own) - 1e-6);
       expect(blend).toBeLessThanOrEqual(Math.max(life, own) + 1e-6);
     }
+  });
+
+  it('says from when the life annuity stays ahead, not the second year whatever happens', () => {
+    const from = (values: typeof comparison.defaults) =>
+      comparison.compute(values).figures.find((f) => f.label === 'Life annuity pays more from age');
+    // Ahead from the first year: 7.5% against a 5% drawdown, both rising with inflation.
+    expect(from(comparison.defaults)?.value).toBe(65);
+    expect(from(comparison.defaults)?.meta).toBe('From the start');
+    // A level life annuity is ahead at first and is overtaken, so there is no such age.
+    const level = comparison.compute({ ...comparison.defaults, lifeAnnuityIncrease: 0 });
+    const rows = level.tables[0].rows as number[][];
+    const last = rows[rows.length - 1];
+    if (last[1] <= last[2])
+      expect(from({ ...comparison.defaults, lifeAnnuityIncrease: 0 })).toBeUndefined();
+    // Behind at first, ahead later: the age is the first from which it stays ahead.
+    const late = { ...comparison.defaults, lifeAnnuityRate: 4, drawdownRate: 8 };
+    const lateRows = comparison.compute(late).tables[0].rows as number[][];
+    const age = from(late)?.value as number;
+    expect(age).toBeGreaterThan(65);
+    for (const r of lateRows) {
+      if (r[0] >= age) expect(r[1]).toBeGreaterThan(r[2]);
+    }
+    expect(lateRows.find((r) => r[0] === age - 1)?.[1]).toBeLessThanOrEqual(
+      lateRows.find((r) => r[0] === age - 1)?.[2] as number,
+    );
+  });
+
+  it('keeps one label for the capital left, whatever the age', () => {
+    const at65 = comparison.compute(comparison.defaults);
+    const at80 = comparison.compute({ ...comparison.defaults, age: 80 });
+    expect(at65.figures.map((f) => f.label)).toEqual(at80.figures.map((f) => f.label));
   });
 
   it('erodes a level life annuity by inflation', () => {
@@ -243,6 +289,22 @@ describe('preserve or cash out', () => {
     expect(row(result, 0, 'At retirement')[2]).toBeCloseTo(800_000 * growth, 3);
   });
 
+  it('is about the vested part, and says how a savings pot withdrawal is taxed', () => {
+    // The whole amount goes through the withdrawal table. A savings pot
+    // withdrawal is taxed as income instead, so it does not belong in this sum.
+    const field = preservation.fields.find((f) => f.key === 'cashAmount');
+    expect(field?.label).toBe('Vested amount that can be taken in cash');
+    expect(field?.help).toContain('savings pot');
+    const result = preservation.compute(preservation.defaults);
+    expect(result.notes.join(' ')).toContain('A savings pot withdrawal is taxed as income');
+  });
+
+  it('writes one year as one year', () => {
+    const result = preservation.compute({ ...preservation.defaults, yearsToRetirement: 1 });
+    expect(result.headline).toContain('over 1 year.');
+    expect(row(result, 0, 'At retirement')[0]).toBe("At retirement in 1 year, in today's money");
+  });
+
   it('pushes a second withdrawal into the higher bands', () => {
     const result = preservation.compute({
       ...preservation.defaults,
@@ -285,7 +347,8 @@ describe('cost of delay', () => {
     const fv = (months: number) => (3_000 * (Math.pow(1 + i, months) - 1)) / i;
     const result = delay.compute(values);
     expect(figure(result, 'Starting now')).toBeCloseTo(fv(360), 2);
-    expect(figure(result, 'Starting in 5 years')).toBeCloseTo(fv(300), 2);
+    expect(figure(result, 'Starting later')).toBeCloseTo(fv(300), 2);
+    expect(result.figures.find((f) => f.label === 'Starting later')?.meta).toBe('In 5 years');
     expect(figure(result, 'Cost of waiting')).toBeCloseTo(fv(360) - fv(300), 2);
     // Saving the catch-up amount for the shorter term reaches the same total.
     const catchUp = figure(result, 'Saving a month to catch up');

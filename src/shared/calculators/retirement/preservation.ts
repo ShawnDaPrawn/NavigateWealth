@@ -5,6 +5,7 @@ import { withdrawalLumpSumTax } from '../../tax/lumpSumTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import {
+  durationText,
   futureValue,
   inflationProblem,
   isNumber,
@@ -46,9 +47,9 @@ export const preservationCalculator: CalculatorDefinition<PreservationValues> = 
   fields: [
     {
       key: 'cashAmount',
-      label: 'Amount that can be taken in cash',
+      label: 'Vested amount that can be taken in cash',
       kind: 'currency',
-      help: 'The vested and savings parts of the fund. The retirement part must stay invested.',
+      help: 'The vested part of the fund. A savings pot withdrawal is taxed as income, not on this table, and the retirement part must stay invested.',
     },
     {
       key: 'earlierLumpSums',
@@ -90,9 +91,10 @@ export const preservationCalculator: CalculatorDefinition<PreservationValues> = 
     const preservedReal = presentValue(preserved, rate(v.inflation), years);
     const cashInvestedReal = presentValue(futureValue(cash, net, years), rate(v.inflation), years);
     const taxFreeAtRetirement = L.retirementTable[1].threshold;
+    const term = durationText(years * 12);
 
     return {
-      headline: `Cashing out ${rands(v.cashAmount)} costs ${rands(tax)} in tax and leaves ${rands(cash)}. Preserved, the full amount grows to ${rands(preservedReal)} in today's money over ${years} years.`,
+      headline: `Cashing out ${rands(v.cashAmount)} costs ${rands(tax)} in tax and leaves ${rands(cash)}. Preserved, the full amount grows to ${rands(preservedReal)} in today's money over ${term}.`,
       figures: [
         { label: 'Cash in hand', value: cash, format: 'currency' },
         { label: 'Tax on cashing out', value: tax, format: 'currency', tone: 'warn' },
@@ -127,13 +129,14 @@ export const preservationCalculator: CalculatorDefinition<PreservationValues> = 
             ['Amount', v.cashAmount, v.cashAmount],
             ['Tax now', tax, 0],
             ['Available now', cash, 0],
-            [`At retirement in ${years} years, in today's money`, cashInvestedReal, preservedReal],
+            [`At retirement in ${term}, in today's money`, cashInvestedReal, preservedReal],
           ],
         },
       ],
       notes: [
         `Withdrawal lump sum table for the ${TAX_YEAR.label} tax year: the first ${rands(L.withdrawalTable[1].threshold)} of withdrawals in a lifetime is tax free, then ${percentText(L.withdrawalTable[1].rate * 100)}, ${percentText(L.withdrawalTable[2].rate * 100)} and ${percentText(L.withdrawalTable[3].rate * 100)}.`,
         `A transfer to a preservation fund, a new employer's fund or a retirement annuity is not taxed. A preservation fund allows one withdrawal of the vested part before retirement.`,
+        "A savings pot withdrawal is taxed as income at the member's own rate, not on this table, and does not count against these bands. The two-pot calculator works that out.",
         `Cashing out also uses up the ${rands(taxFreeAtRetirement)} that is tax free on retirement lump sums: every rand withdrawn now counts against it later.`,
         `The "cash out" column at retirement assumes all the cash is invested at the same return, with no tax on its growth. Spent, it is worth nothing at retirement. Returns are ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, with inflation at ${percentText(v.inflation)}.`,
       ],
