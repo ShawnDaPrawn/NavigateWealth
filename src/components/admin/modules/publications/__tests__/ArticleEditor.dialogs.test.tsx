@@ -75,16 +75,16 @@ beforeEach(() => {
 });
 
 describe('the publish confirmation dialog', () => {
-  it('is absent until Publish… is clicked', () => {
+  it('is absent until Publish is clicked', () => {
     render(<ArticleEditor onBack={noop} onSaved={noop} />);
 
     expect(screen.queryByText(/notify newsletter subscribers/i)).toBeNull();
   });
 
-  it('opens on Publish…, carrying the notify-subscribers choice', () => {
+  it('opens on Publish, carrying the notify-subscribers choice', () => {
     render(<ArticleEditor onBack={noop} onSaved={noop} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /publish…/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^publish$/i }));
 
     // The dialog is the only place this toggle lives.
     expect(screen.getAllByText(/notify newsletter subscribers/i).length).toBeGreaterThan(0);
@@ -93,7 +93,7 @@ describe('the publish confirmation dialog', () => {
   it('starts with notifying subscribers unticked, so emailing readers is opt-in', () => {
     render(<ArticleEditor onBack={noop} onSaved={noop} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /publish…/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^publish$/i }));
 
     const notify = screen.getByRole('checkbox', { name: /notify newsletter subscribers/i });
     expect(notify.getAttribute('aria-checked')).toBe('false');

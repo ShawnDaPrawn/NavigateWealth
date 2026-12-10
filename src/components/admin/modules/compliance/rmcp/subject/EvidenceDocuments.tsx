@@ -150,7 +150,7 @@ export function EvidenceDocuments({
                   disabled={opening === document.id}
                   onClick={() => void view(document)}
                 >
-                  {opening === document.id ? 'Opening…' : 'View'}
+                  {opening === document.id ? 'Opening' : 'View'}
                 </DsButton>
                 {canChange && (
                   <DsButton

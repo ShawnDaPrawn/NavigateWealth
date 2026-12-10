@@ -590,7 +590,7 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
                 {isProcessing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />{' '}
-                    {bundleMode ? 'Generating Bundle...' : 'Generating...'}
+                    {bundleMode ? 'Generating Bundle' : 'Generating'}
                   </>
                 ) : (
                   <>

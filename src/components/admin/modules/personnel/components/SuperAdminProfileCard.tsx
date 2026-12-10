@@ -223,7 +223,7 @@ export function SuperAdminProfileCard({
               </Button>
               <Button type="submit" disabled={saving}>
                 {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {saving ? 'Saving…' : 'Save changes'}
+                {saving ? 'Saving' : 'Save changes'}
               </Button>
             </DialogFooter>
           </form>

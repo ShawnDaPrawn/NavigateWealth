@@ -622,9 +622,9 @@ export function ArticleEditor({
   }
 
   const saveLabel = isSaving
-    ? 'Saving…'
+    ? 'Saving'
     : imageUploadInProgress
-      ? 'Uploading image…'
+      ? 'Uploading image'
       : article?.status === 'published'
         ? 'Update article'
         : 'Save draft';
@@ -687,7 +687,7 @@ export function ArticleEditor({
                 </Button>
                 <Button onClick={handlePublishClick} disabled={busy}>
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  {imageUploadInProgress ? 'Uploading image…' : 'Publish…'}
+                  {imageUploadInProgress ? 'Uploading image' : 'Publish'}
                 </Button>
               </>
             ) : (
@@ -705,7 +705,7 @@ export function ArticleEditor({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={handleScheduleClick} disabled={busy}>
                   <Clock className="h-4 w-4" aria-hidden="true" />
-                  Schedule…
+                  Schedule
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

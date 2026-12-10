@@ -145,7 +145,7 @@ export function CreateCardholderPage({
               Cancel
             </Button>
             <Button type="submit" form={FORM_ID} disabled={isSubmitting}>
-              {isSubmitting ? 'Creating…' : 'Create cardholder'}
+              {isSubmitting ? 'Creating' : 'Create cardholder'}
             </Button>
           </>
         }

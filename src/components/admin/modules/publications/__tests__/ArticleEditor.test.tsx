@@ -113,10 +113,10 @@ describe('ArticleEditor', () => {
     expect(screen.getByRole('button', { name: /history/i })).toBeTruthy();
   });
 
-  it('shows Publish… and Save draft, with Schedule under the more menu', () => {
+  it('shows Publish and Save draft, with Schedule under the more menu', () => {
     render(<ArticleEditor onBack={noop} onSaved={noop} />);
 
-    expect(screen.getByRole('button', { name: /publish…/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^publish$/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /more article actions/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /save draft/i })).toBeTruthy();
   });

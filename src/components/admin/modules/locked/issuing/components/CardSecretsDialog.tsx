@@ -102,7 +102,7 @@ export function CardSecretsDialog({
             </p>
             <Button onClick={onReveal} disabled={isLoading}>
               <Eye className="h-4 w-4 mr-1" />
-              {isLoading ? 'Revealing…' : 'Reveal card number'}
+              {isLoading ? 'Revealing' : 'Reveal card number'}
             </Button>
           </div>
         )}

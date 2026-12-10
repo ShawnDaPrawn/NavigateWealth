@@ -76,7 +76,7 @@ export function ClientFNAHub({
           </span>
           {onRetryStatus && (
             <Button variant="outline" size="sm" onClick={onRetryStatus} disabled={isStatusLoading}>
-              {isStatusLoading ? 'Retrying…' : 'Retry'}
+              {isStatusLoading ? 'Retrying' : 'Retry'}
             </Button>
           )}
         </div>

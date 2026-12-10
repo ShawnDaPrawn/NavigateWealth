@@ -273,7 +273,7 @@ export function AccountTypeSelectionPage() {
                       {isLoading && selectedType === 'personal' ? (
                         <div className="flex items-center gap-2">
                           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>Setting up your account...</span>
+                          <span>Setting up your account</span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">

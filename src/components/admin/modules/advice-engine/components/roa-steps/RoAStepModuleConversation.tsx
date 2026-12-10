@@ -388,7 +388,7 @@ function ModuleConversationPanel({
                 )}
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
                   <Upload className="h-4 w-4" />
-                  {uploadingId === upload.id ? 'Uploading...' : 'Attach file'}
+                  {uploadingId === upload.id ? 'Uploading' : 'Attach file'}
                   <input
                     type="file"
                     className="hidden"

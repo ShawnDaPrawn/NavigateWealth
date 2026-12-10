@@ -366,7 +366,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
             {triggeringAll ? (
               <div className="contents">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Running...
+                Running
               </div>
             ) : (
               <div className="contents">
@@ -496,7 +496,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                     {isTriggering ? (
                       <div className="contents">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Running...
+                        Running
                       </div>
                     ) : (
                       <div className="contents">

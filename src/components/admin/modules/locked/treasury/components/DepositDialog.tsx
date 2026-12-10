@@ -110,7 +110,7 @@ export function DepositDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {isSubmitting ? 'Processing…' : 'Deposit'}
+              {isSubmitting ? 'Processing' : 'Deposit'}
             </Button>
           </DialogFooter>
         </form>

@@ -554,7 +554,7 @@ export function ReviewPage({
       </div>
 
       {/* Decision bar */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-nw-line bg-white/95 backdrop-blur lg:left-[248px]">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-nw-line bg-white/95 backdrop-blur lg:left-(--sidebar-width)">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-6 py-3 lg:px-8">
           {hasUnsaved ? (
             <p className="flex items-center gap-2 text-sm text-amber-800">
@@ -581,7 +581,7 @@ export function ReviewPage({
                   onClick={() => onDecline(selectedApplication)}
                   disabled={hasUnsaved}
                 >
-                  Reject…
+                  Reject
                 </Button>
                 <Button onClick={() => onApprove(selectedApplication)} disabled={hasUnsaved}>
                   Approve

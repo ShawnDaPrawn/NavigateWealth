@@ -124,7 +124,7 @@ const MODE_CONFIG: Record<
     headerIcon: <Mail className="h-5 w-5 text-white" />,
     submitLabel: 'Send Invitation',
     submitIcon: <Mail className="h-4 w-4" />,
-    submittingLabel: 'Sending…',
+    submittingLabel: 'Sending',
   },
   create: {
     headerTitle: 'Create Account',
@@ -132,7 +132,7 @@ const MODE_CONFIG: Record<
     headerIcon: <KeyRound className="h-5 w-5 text-white" />,
     submitLabel: 'Create Account',
     submitIcon: <UserPlus className="h-4 w-4" />,
-    submittingLabel: 'Creating…',
+    submittingLabel: 'Creating',
   },
 };
 

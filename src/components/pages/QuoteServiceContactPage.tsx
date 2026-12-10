@@ -420,7 +420,7 @@ function LegacyQuoteServiceContactPage() {
                     {isSubmitting ? (
                       <div className="contents">
                         <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                        Submitting...
+                        Submitting
                       </div>
                     ) : selectedService === 'estate-planning' && estateChoice === 'will' ? (
                       <div className="contents">

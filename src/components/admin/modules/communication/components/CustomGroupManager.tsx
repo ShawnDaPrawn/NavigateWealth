@@ -579,7 +579,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
               {isDeleting ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Deleting...
+                  Deleting
                 </div>
               ) : (
                 <div className="contents">

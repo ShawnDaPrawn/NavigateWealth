@@ -205,7 +205,7 @@ export function ClientAvatar({
             disabled={!pending || upload.isPending}
           >
             {upload.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {upload.isPending ? 'Saving…' : 'Save photo'}
+            {upload.isPending ? 'Saving' : 'Save photo'}
           </Button>
         </DialogFooter>
       </DialogContent>

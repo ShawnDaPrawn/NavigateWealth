@@ -178,7 +178,7 @@ export function RelationshipSection({
                     )
                   }
                 >
-                  {save.isPending ? 'Saving…' : 'Save'}
+                  {save.isPending ? 'Saving' : 'Save'}
                 </DsButton>
               </div>
             </>
@@ -306,7 +306,7 @@ export function EndRelationshipSection({
         {access.canEdit ? (
           <div>
             <DsButton variant="danger" onClick={start}>
-              Decline or end the relationship…
+              Decline or end the relationship
             </DsButton>
           </div>
         ) : (
@@ -359,7 +359,7 @@ export function EndRelationshipSection({
           <DialogFooter>
             <DsButton onClick={() => setOpen(false)}>Cancel</DsButton>
             <DsButton variant="danger" onClick={() => void submit()} disabled={end.isPending}>
-              {end.isPending ? 'Recording…' : 'End relationship'}
+              {end.isPending ? 'Recording' : 'End relationship'}
             </DsButton>
           </DialogFooter>
         </DialogContent>

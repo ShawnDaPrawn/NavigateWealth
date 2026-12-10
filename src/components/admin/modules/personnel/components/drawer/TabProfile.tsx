@@ -295,7 +295,7 @@ export function TabProfile({
                 ) : (
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                {isResending ? 'Sending…' : 'Resend invitation'}
+                {isResending ? 'Sending' : 'Resend invitation'}
               </Button>
               <Button
                 type="button"
@@ -310,7 +310,7 @@ export function TabProfile({
                 ) : (
                   <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                {isCancelling ? 'Cancelling…' : 'Cancel invitation'}
+                {isCancelling ? 'Cancelling' : 'Cancel invitation'}
               </Button>
             </span>
           }
@@ -506,7 +506,7 @@ export function TabProfile({
                 onClick={() => void handleRestore()}
               >
                 <LockOpen className="h-4 w-4" aria-hidden="true" />
-                {isRestoring ? 'Restoring…' : 'Restore access'}
+                {isRestoring ? 'Restoring' : 'Restore access'}
               </Button>
             ) : (
               <Button
@@ -575,7 +575,7 @@ export function TabProfile({
               onClick={submitSuspend}
             >
               {isSuspending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              {isSuspending ? 'Suspending…' : 'Suspend access'}
+              {isSuspending ? 'Suspending' : 'Suspend access'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -616,7 +616,7 @@ export function TabProfile({
               }
             >
               {isSendingReset && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              {isSendingReset ? 'Sending…' : 'Send reset link'}
+              {isSendingReset ? 'Sending' : 'Send reset link'}
             </Button>
           </DialogFooter>
         </DialogContent>

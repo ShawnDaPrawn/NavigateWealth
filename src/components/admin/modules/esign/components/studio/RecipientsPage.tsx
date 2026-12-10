@@ -58,7 +58,7 @@ export function RecipientsPage({ signers, onSave, onClose, signingMode }: Recipi
             {saving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Saving…
+                Saving
               </>
             ) : (
               'Done'

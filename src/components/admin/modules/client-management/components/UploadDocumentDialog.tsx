@@ -778,7 +778,7 @@ export function UploadDocumentDialog({
               <div className="contents">
                 <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
 
-                {uploadType === 'document' ? 'Uploading…' : 'Adding…'}
+                {uploadType === 'document' ? 'Uploading' : 'Adding'}
               </div>
             ) : (
               <div className="contents">

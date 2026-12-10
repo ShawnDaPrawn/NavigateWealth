@@ -389,7 +389,7 @@ export function SubmissionPage({
                 onSelect={() => void handleDelete()}
                 className="text-red-600 focus:bg-red-50 focus:text-red-700"
               >
-                Delete…
+                Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -472,7 +472,7 @@ export function SubmissionPage({
               disabled={downloading}
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              {downloading ? 'Generating…' : 'Download PDF'}
+              {downloading ? 'Generating' : 'Download PDF'}
             </Button>
           </div>
         </section>
@@ -549,7 +549,7 @@ export function SubmissionPage({
               onClick={() => void handleSaveNotes()}
               disabled={savingNotes || notes === (submission.notes ?? '')}
             >
-              {savingNotes ? 'Saving…' : 'Save notes'}
+              {savingNotes ? 'Saving' : 'Save notes'}
             </Button>
           </div>
         </section>

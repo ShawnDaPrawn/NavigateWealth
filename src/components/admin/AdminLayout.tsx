@@ -21,8 +21,12 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
-/** Sidebar widths from the design system: 248px open, 64px rail. */
-const SIDEBAR_OPEN = '15.5rem';
+/**
+ * Sidebar widths: 248px open (the design system's figure), a 4rem rail.
+ * The open width is in px, not rem: the admin's root font size is 14px, so
+ * `15.5rem` came out at 217px and the longest module names were clipped.
+ */
+const SIDEBAR_OPEN = '248px';
 const SIDEBAR_RAIL = '4rem';
 
 export function AdminLayout({ activeModule, onModuleChange, children }: AdminLayoutProps) {
@@ -81,7 +85,7 @@ export function AdminLayout({ activeModule, onModuleChange, children }: AdminLay
       <div
         className={cn(
           'flex h-full flex-col transition-[margin] duration-200',
-          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-62',
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-[248px]',
         )}
       >
         {/* Top bar: breadcrumb and global search */}

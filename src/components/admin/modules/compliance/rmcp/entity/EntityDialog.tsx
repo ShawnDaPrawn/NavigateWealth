@@ -94,7 +94,7 @@ function Body({
           Cancel
         </DsButton>
         <DsButton variant="primary" onClick={submit} disabled={create.isPending}>
-          {create.isPending ? 'Adding…' : `Add the ${kindWord(kind)}`}
+          {create.isPending ? 'Adding' : `Add the ${kindWord(kind)}`}
         </DsButton>
       </DialogFooter>
     </>

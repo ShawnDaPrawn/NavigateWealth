@@ -250,7 +250,7 @@ function ReportScreen({
         <div className="flex flex-wrap items-center gap-2">
           <DsButton onClick={() => void downloadPdf()} disabled={downloading}>
             <Download className="size-4" aria-hidden="true" />
-            {downloading ? 'Preparing…' : 'Download PDF'}
+            {downloading ? 'Preparing' : 'Download PDF'}
           </DsButton>
           <DsButton onClick={print}>
             <Printer className="size-4" aria-hidden="true" />

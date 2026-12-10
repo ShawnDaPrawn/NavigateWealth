@@ -91,7 +91,7 @@ import { Loader2 } from 'lucide-react';
           <Button variant="destructive">Destructive</Button>
           <Button disabled className="bg-primary text-white">
             <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            Loading...
+            Loading
           </Button>
         </div>
       ),

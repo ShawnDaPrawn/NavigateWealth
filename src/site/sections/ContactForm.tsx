@@ -300,7 +300,7 @@ export function ContactForm({
         />
       </div>
       <button type="submit" className="nw-btn nwct-submit" disabled={sending}>
-        {sending ? 'Sending…' : 'Send Enquiry'} <ContactIcon name="send" size={16} />
+        {sending ? 'Sending' : 'Send Enquiry'} <ContactIcon name="send" size={16} />
       </button>
       <p className="nwct-note">
         We respond within 24 hours on business days. Your details are used only to respond to you,

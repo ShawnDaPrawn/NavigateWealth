@@ -179,7 +179,7 @@ export function IssueMerging({
       {!picking ? (
         <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
           <GitMerge className="h-4 w-4" aria-hidden="true" />
-          Merge into another issue…
+          Merge into another issue
         </Button>
       ) : target ? (
         <div className="space-y-3 rounded-lg border border-nw-line bg-gray-50 p-3">

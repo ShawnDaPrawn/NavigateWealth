@@ -742,7 +742,7 @@ export function SingleClientForm({ onSuccess, onClose }: SingleClientFormProps) 
                       {isSubmitting ? (
                         <div className="contents">
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Working...
+                          Working
                         </div>
                       ) : (
                         <div className="contents">
@@ -1030,7 +1030,7 @@ export function SingleClientForm({ onSuccess, onClose }: SingleClientFormProps) 
             {isSubmitting ? (
               <div className="contents">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creating...
+                Creating
               </div>
             ) : (
               <div className="contents">

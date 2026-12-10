@@ -325,7 +325,7 @@ export function SignupForm({
         {isLoading ? (
           <>
             <LoginSpinner />
-            Creating account...
+            Creating account
           </>
         ) : (
           <>

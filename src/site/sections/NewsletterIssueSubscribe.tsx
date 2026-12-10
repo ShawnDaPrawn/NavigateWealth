@@ -133,7 +133,7 @@ export function NewsletterIssueSubscribe() {
             />
           </div>
           <button type="submit" className="nw-btn nwni-sub-btn" disabled={busy}>
-            {busy ? 'Subscribing…' : 'Subscribe'}
+            {busy ? 'Subscribing' : 'Subscribe'}
           </button>
         </form>
       )}

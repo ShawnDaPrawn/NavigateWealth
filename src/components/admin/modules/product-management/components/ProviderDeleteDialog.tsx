@@ -104,7 +104,7 @@ export function ProviderDeleteDialog({
           >
             {isDeleting ? (
               <div className="contents">
-                <span className="mr-2">Deleting...</span>
+                <span className="mr-2">Deleting</span>
                 <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (

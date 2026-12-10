@@ -184,7 +184,7 @@ export function PublishProgressDialog({
               </Button>
               <Button onClick={handlePublishConfirm} disabled={publishDialogBusy}>
                 {publishDialogBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {publishDialogBusy ? 'Publishing…' : 'Publish now'}
+                {publishDialogBusy ? 'Publishing' : 'Publish now'}
               </Button>
             </DialogFooter>
           </>

@@ -389,7 +389,7 @@ export function PacketsDialog({
           >
             {starting ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-2" /> Starting…
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-2" /> Starting
               </>
             ) : (
               <>

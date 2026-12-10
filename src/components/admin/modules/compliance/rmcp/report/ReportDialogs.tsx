@@ -145,7 +145,7 @@ export function ApproveDialog({ open, onOpenChange, model }: DialogProps) {
         <DialogFooter>
           <DsButton onClick={() => onOpenChange(false)}>Cancel</DsButton>
           <DsButton variant="primary" onClick={submit} disabled={approve.isPending}>
-            {approve.isPending ? 'Approving…' : 'Approve'}
+            {approve.isPending ? 'Approving' : 'Approve'}
           </DsButton>
         </DialogFooter>
       </DialogContent>
@@ -208,7 +208,7 @@ export function SendBackDialog({
         <DialogFooter>
           <DsButton onClick={() => onOpenChange(false)}>Cancel</DsButton>
           <DsButton variant="primary" onClick={submit} disabled={sendBack.isPending}>
-            {sendBack.isPending ? 'Sending…' : 'Send back'}
+            {sendBack.isPending ? 'Sending' : 'Send back'}
           </DsButton>
         </DialogFooter>
       </DialogContent>
