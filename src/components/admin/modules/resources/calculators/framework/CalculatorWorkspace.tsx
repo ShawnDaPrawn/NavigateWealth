@@ -217,6 +217,8 @@ function FieldControl({
             id={id}
             aria-describedby={helpId}
             decimals={field.kind === 'percent' ? 2 : 0}
+            // A return or an inflation rate can be negative; a count cannot.
+            allowNegative={field.kind === 'percent'}
             value={typeof value === 'number' ? value : 0}
             onValueChange={(next) => onChange(next ?? 0)}
           />

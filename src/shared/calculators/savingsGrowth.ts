@@ -3,6 +3,7 @@ import {
   futureValueOfMonthlyPayments,
   isNumber,
   monthlyEffectiveRate,
+  netReturnProblem,
   percentText,
   presentValue,
   rands,
@@ -65,9 +66,7 @@ export const savingsGrowthCalculator: CalculatorDefinition<SavingsGrowthValues> 
     if (v.lumpSum <= 0 && v.monthlyContribution <= 0) {
       return 'Enter an amount invested now, a monthly contribution, or both.';
     }
-    if (v.annualReturn - v.annualFees <= -100)
-      return 'Enter a return and fees that leave something invested.';
-    return null;
+    return netReturnProblem(v.annualReturn, v.annualFees);
   },
   compute(v) {
     const years = Math.round(v.years);

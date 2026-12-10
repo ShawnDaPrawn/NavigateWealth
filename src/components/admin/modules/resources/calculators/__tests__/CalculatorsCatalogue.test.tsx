@@ -106,6 +106,15 @@ describe('CalculatorWorkspace', () => {
     expect(screen.getByText('Cost in 20 years')).toBeTruthy();
   });
 
+  it('keeps the sign of a negative rate instead of turning a loss into a gain', () => {
+    // Review finding: "-5" was read as 5, because number fields reject a minus sign.
+    render(<CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Inflation'), { target: { value: '-5' } });
+    expect(screen.getByLabelText('Inflation')).toHaveProperty('value', '-5');
+    // Prices fall: R100,000 of goods costs less in 20 years, not more.
+    expect(screen.getAllByText('R35,849').length).toBeGreaterThan(0);
+  });
+
   it('says what to fix instead of showing a stale answer', () => {
     render(<CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Years ahead'), { target: { value: '0' } });

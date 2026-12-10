@@ -84,6 +84,19 @@ export function runOffLoan(principal: number, annualRate: number, payment: numbe
   return { months, totalInterest, repays: balance <= 0.005 };
 }
 
+/**
+ * The reason a return less fees cannot be used, or null when it can. A net
+ * return of −100% or worse has no monthly equivalent, and every figure built
+ * on it would be meaningless.
+ */
+export function netReturnProblem(returnPercent: number, feesPercent = 0): string | null {
+  if (!isNumber(returnPercent) || !isNumber(feesPercent)) return 'Enter the return and the fees.';
+  if (feesPercent < 0) return 'Fees cannot be negative.';
+  return returnPercent - feesPercent <= -100
+    ? 'Enter a return and fees that leave something invested.'
+    : null;
+}
+
 /** "R1,234,567": whole rands, for sentences. Screens format figures themselves. */
 export function rands(amount: number): string {
   const whole = Math.round(Math.abs(amount))

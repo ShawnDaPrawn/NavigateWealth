@@ -9,6 +9,7 @@ import {
   futureValueOfMonthlyPayments,
   loanInstalment,
   monthlyEffectiveRate,
+  netReturnProblem,
   presentValue,
   rands,
   realRate,
@@ -154,6 +155,16 @@ describe('savings goal', () => {
       inflation: values.inflation,
     });
     expect(figure(check, 'Value after')).toBeCloseTo(goalThen, 0);
+  });
+
+  it('refuses fees that leave nothing invested instead of recommending R0 a month', () => {
+    // Review finding: fees of 150% made the monthly rate NaN and the answer R0.
+    expect(
+      savingsGoalCalculator.problem({ ...savingsGoalCalculator.defaults, annualFees: 150 }),
+    ).toMatch(/leave something invested/);
+    expect(netReturnProblem(10, 1.5)).toBeNull();
+    expect(netReturnProblem(-20, 0)).toBeNull();
+    expect(netReturnProblem(10, -1)).toMatch(/cannot be negative/);
   });
 
   it('needs nothing more when existing savings already cover the goal', () => {

@@ -4,6 +4,7 @@ import {
   futureValueOfMonthlyPayments,
   isNumber,
   monthlyEffectiveRate,
+  netReturnProblem,
   percentText,
   rands,
   rate,
@@ -66,7 +67,7 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
     if (!isNumber(v.years) || v.years < 1 || v.years > 60) {
       return 'Enter a number of years between 1 and 60.';
     }
-    return null;
+    return netReturnProblem(v.annualReturn, v.annualFees);
   },
   compute(v) {
     const years = Math.round(v.years);
