@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAX_YEAR } from '@/shared/tax/taxYear';
-import { WIZARD_STEPS, TAX_YEAR_2026_2027 } from '../constants';
+import { RETIREMENT_FUND_LIMIT_TEXT, WIZARD_STEPS, TAX_YEAR_2026_2027 } from '../constants';
 
 describe('tax-planning-fna/constants', () => {
   it('WIZARD_STEPS has 4 steps', () => {
@@ -24,6 +24,11 @@ describe('tax-planning-fna/constants', () => {
     expect(TAX_YEAR_2026_2027.RA_DEDUCTION_RATE).toBe(0.275);
     expect(TAX_YEAR_2026_2027.CGT_INCLUSION_RATE_INDIVIDUAL).toBe(0.4);
     expect(TAX_YEAR_2026_2027.INTEREST_EXEMPTION_UNDER_65).toBeGreaterThan(0);
+  });
+
+  it('words the retirement fund limit without a floating point tail', () => {
+    // 0.275 * 100 is 27.500000000000004 in JavaScript, and the form printed it.
+    expect(RETIREMENT_FUND_LIMIT_TEXT).toBe('R430,000 / 27.5%');
   });
 
   it('reads its figures from the shared tax-year table', () => {
