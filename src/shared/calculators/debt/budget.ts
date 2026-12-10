@@ -97,6 +97,20 @@ export const budgetCalculator: CalculatorDefinition<BudgetValues> = {
     { key: 'vehicleFinance', label: 'Vehicle finance', kind: 'currency', group: DEBTS },
     { key: 'otherDebt', label: 'Cards, accounts and loans', kind: 'currency', group: DEBTS },
   ],
+  handOffs: [
+    {
+      to: 'emergency-fund',
+      label: 'Set an emergency fund from this spending',
+      carry: (v) => {
+        const spending =
+          v.housing + v.transport + v.household + v.insurance + v.debtRepayments + v.otherSpending;
+        const left = v.salary + v.otherIncome - spending - v.saving;
+        return spending > 0
+          ? { monthlyExpenses: spending, saved: v.cash, monthlySaving: Math.max(0, left) }
+          : null;
+      },
+    },
+  ],
   defaults: {
     salary: 45000,
     otherIncome: 0,

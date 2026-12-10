@@ -11,7 +11,7 @@ import {
   taxThreshold,
 } from '../../tax/incomeTax';
 import { TAX_YEAR } from '../../tax/taxYear';
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types';
 import { isNumber, percentText, rands } from '../maths';
 
 export interface IncomeTaxValues {
@@ -103,6 +103,35 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
       label: 'People on the medical scheme',
       kind: 'number',
       help: 'The taxpayer and dependants. 0 if the taxpayer pays for no scheme.',
+    },
+  ],
+  handOffs: [
+    {
+      to: 'ra-tax-benefit',
+      label: 'See what a retirement annuity contribution saves',
+      carry: (v) => ({
+        age: v.age,
+        taxableIncome: v.monthlySalary * 12 + v.annualBonus + v.otherAnnualIncome,
+        existingMonthly: v.monthlyRetirementContribution,
+      }),
+    },
+    {
+      to: 'capital-gains-tax',
+      label: 'Work out capital gains tax at this income',
+      carry: (v, result) => {
+        const taxableIncome = figureValue(result, 'Taxable income');
+        return taxableIncome === undefined
+          ? null
+          : { owner: 'individual', taxableIncome, age: v.age };
+      },
+    },
+    {
+      to: 'wrapper-comparison',
+      label: 'Compare investment wrappers at this marginal rate',
+      carry: (_v, result) => {
+        const marginalRate = figureValue(result, 'Marginal rate');
+        return marginalRate === undefined ? null : { marginalRate };
+      },
     },
   ],
   defaults: {
