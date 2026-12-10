@@ -1,0 +1,114 @@
+/**
+ * The calculator contract.
+ *
+ * Every calculator in the app is one `CalculatorDefinition`: what it is for,
+ * the inputs it asks for and a pure `compute` that turns those inputs into a
+ * result. The admin workspace, the printed report and (later) the client
+ * portal all render from this one shape, so a calculator is written once and
+ * looks and behaves the same wherever it is opened.
+ *
+ * Definitions are pure: no I/O, no clock, no UI imports. Amounts in a result
+ * are raw numbers with a format, never pre-formatted strings, so the screen
+ * and the report format them the same way.
+ */
+
+/** The planning areas calculators are grouped under, in display order. */
+export const CALCULATOR_AREAS = [
+  { id: 'retirement', label: 'Retirement' },
+  { id: 'risk', label: 'Risk and insurance' },
+  { id: 'investment', label: 'Investment' },
+  { id: 'tax', label: 'Tax' },
+  { id: 'estate', label: 'Estate' },
+  { id: 'debt', label: 'Debt and cash flow' },
+  { id: 'utilities', label: 'Everyday tools' },
+] as const;
+
+export type CalculatorArea = (typeof CALCULATOR_AREAS)[number]['id'];
+
+export type CalculatorValue = number | string | boolean;
+export type CalculatorValues = Record<string, CalculatorValue>;
+
+export type CalculatorFieldKind =
+  /** Rand amount. */
+  | 'currency'
+  /** A percentage typed as 7.5 for 7.5%. */
+  | 'percent'
+  /** A plain number: an age, a count of years or months. */
+  | 'number'
+  | 'select'
+  | 'toggle';
+
+export interface CalculatorField<V extends CalculatorValues = CalculatorValues> {
+  key: keyof V & string;
+  label: string;
+  kind: CalculatorFieldKind;
+  /** One line under the control, only where the label alone could mislead. */
+  help?: string;
+  /** Word shown after a number: "years", "months". */
+  unit?: string;
+  options?: ReadonlyArray<{ value: string; label: string }>;
+  /** An assumption (a rate the adviser may leave alone) rather than a fact about the client. */
+  assumption?: boolean;
+}
+
+export type CalculatorNumberFormat = 'currency' | 'percent' | 'number' | 'years' | 'months';
+
+export type CalculatorTone = 'neutral' | 'ok' | 'warn' | 'bad';
+
+/** A headline figure. */
+export interface CalculatorFigure {
+  label: string;
+  value: number;
+  format: CalculatorNumberFormat;
+  /** One short line under the figure. */
+  meta?: string;
+  tone?: CalculatorTone;
+}
+
+export interface CalculatorTableColumn {
+  label: string;
+  /** Omitted for a text column. */
+  format?: CalculatorNumberFormat;
+}
+
+export interface CalculatorTable {
+  title: string;
+  columns: CalculatorTableColumn[];
+  rows: Array<Array<number | string>>;
+}
+
+export interface CalculatorResult {
+  /** The answer in one plain sentence. */
+  headline: string;
+  figures: CalculatorFigure[];
+  tables: CalculatorTable[];
+  /** The assumptions and limits a reader needs to interpret the figures. */
+  notes: string[];
+}
+
+export interface CalculatorDefinition<V extends CalculatorValues = CalculatorValues> {
+  id: string;
+  title: string;
+  area: CalculatorArea;
+  /** What it does, in one sentence. Shown on the card before it is opened. */
+  summary: string;
+  /** The client question it answers. */
+  answers: string;
+  /** What the adviser needs to hand: shown before opening. */
+  needs: string[];
+  /** What comes out: shown before opening. */
+  gives: string[];
+  fields: ReadonlyArray<CalculatorField<V>>;
+  defaults: V;
+  /** The reason the inputs cannot be calculated, or null when they can. */
+  problem: (values: V) => string | null;
+  compute: (values: V) => CalculatorResult;
+}
+
+/** A calculator that is planned but not built. Shown to super admins only. */
+export interface PlannedCalculator {
+  id: string;
+  title: string;
+  area: CalculatorArea;
+  summary: string;
+}

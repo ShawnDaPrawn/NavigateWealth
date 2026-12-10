@@ -29,6 +29,25 @@ parameters kept: see `movedLinks.ts`.
 Permissions for forms are still the `resources` capabilities (create, edit,
 delete): the server checks those on the forms endpoints.
 
+## Calculators
+
+`calculators/CalculatorsManager.tsx` shows the catalogue; one calculator opens
+as a page of its own (`?calculator=<id>`).
+
+- A calculator is a pure `CalculatorDefinition` in `src/shared/calculators/`
+  (the contract is `types.ts`): what it is for, its fields, and a `compute`
+  that returns a headline sentence, figures, tables and notes as raw numbers.
+  `framework/CalculatorWorkspace.tsx` renders any definition, so a new
+  calculator needs no screen of its own: add the definition, list it in
+  `catalogue.ts`, and test its maths.
+- The card and its "About" dialog come from the definition's `summary`,
+  `answers`, `needs` and `gives`, so what a calculator does is readable before
+  it is opened.
+- `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
+  see it marked "Soon" (GUIDELINES §8.5 rule 8).
+- The retirement planner (`RetirementCalculator.tsx`) still has a screen and an
+  engine of its own. `docs/ROADMAP.md` §9c has the order of the remaining work.
+
 ## Printed forms
 
 A built form prints on the Navigate Wealth letterhead

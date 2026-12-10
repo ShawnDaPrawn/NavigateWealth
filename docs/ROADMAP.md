@@ -821,6 +821,52 @@ In order:
 
 ---
 
+## 9c. Calculators (feature track)
+
+Resources › Calculators is being built out from one calculator to the full
+planning set. The contract is in `src/shared/calculators/types.ts`: a
+calculator is one pure `CalculatorDefinition`, and the admin workspace
+(`resources/calculators/framework/`) renders any definition. The build list is
+`PLANNED_CALCULATORS` in `src/shared/calculators/catalogue.ts`; an entry moves
+to `CALCULATORS` when it is built.
+
+One slice per pull request, in this order:
+
+1. **Framework, catalogue and the first calculators** — done: investment
+   growth, savings goal, bond repayment, inflation.
+2. **Client source and the retirement planner.** Choose an existing client
+   (inputs pre-filled from the profile through the FNA auto-populate
+   endpoints) or model a person who is not on the system. Move the retirement
+   planner onto the shared engine (`src/shared/fna-calculations/retirement.ts`)
+   so it agrees with the Retirement FNA, and add required capital and
+   shortfall. Its own inline engine is retired.
+3. **One printed report.** A Navigator-layout PDF generated from any
+   `CalculatorResult`, replacing `RetirementReportTemplate` and the unused
+   `RetirementSummaryPdf`. Saved scenarios for every calculator.
+4. **One assumptions table, then tax.** Move the tax-year tables out of
+   `tax-planning-fna` into `src/shared/` so the FNAs and every calculator read
+   the same figures, updated once after the Budget. Then income tax, capital
+   gains tax, interest and dividends, provisional tax, donations tax, medical
+   credits, travel allowance.
+5. **Estate:** estate duty, estate liquidity, trust comparison (reusing the
+   estate FNA's rules).
+6. **Risk needs:** life, disability and income protection, severe illness,
+   funeral, business assurance (reusing `fna-calculations/riskPlanning.ts`).
+7. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
+   tax, two-pot, preserve or cash out, retirement annuity tax benefit, cost of
+   delay.
+8. **Investment and debt:** fee impact, tax-free savings, wrapper comparison,
+   offshore allowance, education funding; budget, bond affordability, bond or
+   invest, debt payoff, vehicle finance, emergency fund, rent or buy; the
+   remaining everyday tools.
+9. **Scenario comparison and hand-off**, so a figure from one calculator opens
+   as the input of the next.
+
+Client-facing versions follow the client portal (§8.7); the definitions are in
+`src/shared/` so the portal can render the same calculators.
+
+---
+
 ## 10. Suggested sequencing
 
 Dependency-ordered, not calendar-ordered; each cell is a stream of small PRs
