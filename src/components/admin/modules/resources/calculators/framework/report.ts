@@ -11,10 +11,12 @@
 import interFontUrl from '../../../../../../site/fonts/inter-latin-wght-normal.woff2?url';
 import newsreaderFontUrl from '../../../../../../site/fonts/newsreader-latin-standard-normal.woff2?url';
 import { COMPANY } from '../../../../../../config/companyFacts';
-import type {
-  CalculatorDefinition,
-  CalculatorResult,
-  CalculatorValues,
+import {
+  groupFields,
+  visibleFields,
+  type CalculatorDefinition,
+  type CalculatorResult,
+  type CalculatorValues,
 } from '../../../../../../shared/calculators/types';
 import {
   escapeHtmlText,
@@ -72,6 +74,7 @@ h1 { font-family: 'NWR Newsreader', Georgia, 'Times New Roman', serif; font-weig
 .figure .k { font-size: 6.8pt; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .figure .v { font-size: 13.5pt; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1mm; }
 .figure .m { font-size: 7.6pt; color: var(--muted); margin-top: 0.5mm; }
+.figure.ok .v { color: #15803d; } .figure.warn .v { color: #92400e; } .figure.bad .v { color: #b91c1c; }
 h2 { font-size: 10.5pt; font-weight: 600; color: var(--ink); margin: 6mm 0 2.5mm; break-after: avoid; }
 table.data { width: 100%; border-collapse: collapse; font-size: 8.6pt; font-variant-numeric: tabular-nums; }
 table.data thead { display: table-header-group; }
@@ -82,6 +85,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; padding
 table.data th:last-child, table.data td:last-child { padding-right: 0; }
 table.data tr { break-inside: avoid; }
 table.inputs td:first-child { color: var(--text); }
+table.inputs tr.group th { text-align: left; padding: 3mm 0 1mm; border-bottom: 0; font-size: 7.2pt; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 ul.notes { margin: 0; padding-left: 4.5mm; font-size: 8.6pt; color: var(--text); }
 ul.notes li { margin-bottom: 1mm; }
@@ -95,25 +99,39 @@ function inputRows(
   values: CalculatorValues,
   assumption: boolean,
 ): string {
-  return calculator.fields
-    .filter((field) => Boolean(field.assumption) === assumption)
-    .map((field) => {
-      const value = values[field.key];
-      let shown: string;
-      if (field.kind === 'currency' && typeof value === 'number') {
-        shown = formatCalculatorNumber(value, 'currency');
-      } else if (field.kind === 'percent' && typeof value === 'number') {
-        shown = `${Number(value.toFixed(2))}%`;
-      } else if (field.kind === 'toggle') {
-        shown = value === true ? 'Yes' : 'No';
-      } else if (field.kind === 'select') {
-        shown = field.options?.find((option) => option.value === value)?.label ?? String(value);
-      } else {
-        shown = field.unit ? `${value} ${field.unit}` : String(value);
-      }
-      return `<tr><td>${e(field.label)}</td><td>${e(shown)}</td></tr>`;
+  const fields = visibleFields(calculator.fields, values).filter(
+    (field) => Boolean(field.assumption) === assumption,
+  );
+  return groupFields(fields)
+    .map((run) => {
+      const rows = run.fields
+        .map((field) => {
+          const value = values[field.key];
+          let shown: string;
+          if (field.kind === 'currency' && typeof value === 'number') {
+            shown = formatCalculatorNumber(value, 'currency');
+          } else if (field.kind === 'percent' && typeof value === 'number') {
+            shown = `${Number(value.toFixed(2))}%`;
+          } else if (field.kind === 'toggle') {
+            shown = value === true ? 'Yes' : 'No';
+          } else if (field.kind === 'select') {
+            shown = field.options?.find((option) => option.value === value)?.label ?? String(value);
+          } else {
+            shown = field.unit ? `${value} ${unitWord(field.unit, value)}` : String(value);
+          }
+          return `<tr><td>${e(field.label)}</td><td>${e(shown)}</td></tr>`;
+        })
+        .join('');
+      return run.group
+        ? `<tr class="group"><th colspan="2">${e(run.group)}</th></tr>${rows}`
+        : rows;
     })
     .join('');
+}
+
+/** "year" for exactly one, "years" otherwise. Units are written in the plural. */
+function unitWord(unit: string, value: unknown): string {
+  return value === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit;
 }
 
 /** The whole report as one HTML document. Pure, so it can be tested. */
@@ -127,7 +145,7 @@ export function buildCalculatorReportHtml(input: CalculatorReportInput): string 
   const figures = result.figures
     .map(
       (figure) =>
-        `<div class="figure"><div class="k">${e(figure.label)}</div><div class="v">${e(
+        `<div class="figure${figure.tone && figure.tone !== 'neutral' ? ` ${figure.tone}` : ''}"><div class="k">${e(figure.label)}</div><div class="v">${e(
           formatCalculatorNumber(figure.value, figure.format),
         )}</div>${figure.meta ? `<div class="m">${e(figure.meta)}</div>` : ''}</div>`,
     )

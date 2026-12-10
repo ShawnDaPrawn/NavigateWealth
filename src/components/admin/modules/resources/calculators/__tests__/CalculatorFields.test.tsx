@@ -1,0 +1,158 @@
+/**
+ * The controls a definition can ask for: grouped fields, a field that shows
+ * only while another input calls for it, toggles and decimals. Checked with a
+ * definition written for the test, so the screen is tested apart from any one
+ * calculator's maths.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
+import { inflationCalculator } from '@/shared/calculators/inflation';
+
+vi.mock('@/utils/api/client', () => ({
+  api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), put: vi.fn() },
+}));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/components/shared/ClientPicker', () => ({ ClientPicker: () => null }));
+
+import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+import { buildCalculatorReportHtml } from '../framework/report';
+
+interface LoanValues {
+  [key: string]: number | string | boolean;
+  amount: number;
+  hasDeposit: boolean;
+  deposit: number;
+  years: number;
+  rate: number;
+}
+
+const loan: CalculatorDefinition<LoanValues> = {
+  id: 'test-loan',
+  title: 'Test loan',
+  area: 'debt',
+  summary: 'A definition that exists to exercise the controls.',
+  answers: 'Does the screen draw every kind of field?',
+  needs: ['An amount'],
+  gives: ['A figure'],
+  fields: [
+    { key: 'amount', label: 'Price', kind: 'currency', group: 'The purchase' },
+    { key: 'hasDeposit', label: 'Paying a deposit', kind: 'toggle', group: 'The purchase' },
+    {
+      key: 'deposit',
+      label: 'Deposit',
+      kind: 'currency',
+      group: 'The purchase',
+      visible: (v) => v.hasDeposit,
+    },
+    { key: 'years', label: 'Term', kind: 'number', unit: 'years', decimals: 1, group: 'The loan' },
+    { key: 'rate', label: 'Rate', kind: 'percent', assumption: true },
+  ],
+  defaults: { amount: 100000, hasDeposit: false, deposit: 20000, years: 1, rate: 10 },
+  problem: () => null,
+  compute: (v) => ({
+    headline: `Borrowing ${v.amount - (v.hasDeposit ? v.deposit : 0)} over ${v.years} years.`,
+    figures: [
+      {
+        label: 'Borrowed',
+        value: v.amount - (v.hasDeposit ? v.deposit : 0),
+        format: 'currency',
+        tone: 'bad',
+      },
+    ],
+    tables: [
+      {
+        title: 'Schedule',
+        columns: [
+          { label: 'Year', format: 'number' },
+          { label: 'Owed', format: 'currency' },
+        ],
+        rows: [[1, 0]],
+      },
+    ],
+    notes: ['A note.'],
+  }),
+};
+
+const erased = loan as unknown as CalculatorDefinition<CalculatorValues>;
+
+function renderWorkspace(calculator = erased) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('calculator fields', () => {
+  it('keeps the fields of a group together under its heading', () => {
+    renderWorkspace();
+    const purchase = screen.getByRole('group', { name: 'The purchase' });
+    expect(purchase.contains(screen.getByLabelText('Price'))).toBe(true);
+    expect(purchase.contains(screen.getByLabelText('Term'))).toBe(false);
+    expect(screen.getByRole('group', { name: 'The loan' })).toBeTruthy();
+  });
+
+  it('shows a field only while the inputs call for it, and uses it only then', () => {
+    renderWorkspace();
+    expect(screen.queryByLabelText('Deposit')).toBeNull();
+    expect(screen.getAllByText('R100,000').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Paying a deposit' }));
+    expect(screen.getByLabelText('Deposit')).toBeTruthy();
+    expect(screen.getAllByText('R80,000').length).toBeGreaterThan(0);
+  });
+
+  it('takes a decimal where the definition allows one', () => {
+    renderWorkspace();
+    fireEvent.change(screen.getByLabelText('Term'), { target: { value: '2.5' } });
+    expect(screen.getByText('Borrowing 100000 over 2.5 years.')).toBeTruthy();
+  });
+
+  // Review finding: the whole answer column was a live region, so a screen
+  // reader re-read every row of the year-by-year table on each keystroke.
+  it('announces the answer, not the tables under it', () => {
+    const { container } = renderWorkspace(
+      inflationCalculator as unknown as CalculatorDefinition<CalculatorValues>,
+    );
+    const live = container.querySelectorAll('[aria-live]');
+    expect(live).toHaveLength(1);
+    expect(live[0].textContent).toContain('What costs R100,000 today');
+    expect(live[0].querySelector('table')).toBeNull();
+    expect(container.querySelector('table')).not.toBeNull();
+  });
+});
+
+describe('the printed report', () => {
+  const html = (values: LoanValues) =>
+    buildCalculatorReportHtml({
+      calculator: erased,
+      values,
+      result: loan.compute(values),
+      subjectName: '',
+      preparedOn: '10 Dec 2026',
+      logoUrl: 'logo.svg',
+    });
+
+  it('leaves out an input the screen is not showing', () => {
+    expect(html(loan.defaults)).not.toContain('<td>Deposit</td>');
+    expect(html({ ...loan.defaults, hasDeposit: true })).toContain('<td>Deposit</td>');
+  });
+
+  it('writes one year as "1 year"', () => {
+    // Review finding: a one-year term printed as "1 years".
+    expect(html(loan.defaults)).toContain('<td>1 year</td>');
+    expect(html({ ...loan.defaults, years: 3 })).toContain('<td>3 years</td>');
+  });
+
+  it('carries the colour of a figure the screen marks as good or bad', () => {
+    // Review finding: a shortfall printed in the same ink as every other figure.
+    expect(html(loan.defaults)).toContain('class="figure bad"');
+  });
+
+  it('keeps grouped inputs under their group', () => {
+    expect(html(loan.defaults)).toContain('The purchase');
+  });
+});

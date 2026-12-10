@@ -10,6 +10,7 @@ import {
   loanInstalment,
   monthlyEffectiveRate,
   netReturnProblem,
+  percentProblem,
   presentValue,
   rands,
   realRate,
@@ -211,6 +212,17 @@ describe('bond repayment', () => {
   });
 });
 
+describe('percentProblem', () => {
+  it('accepts a percentage inside the range and names the range when outside it', () => {
+    expect(percentProblem(5, 'an inflation rate', -20, 50)).toBeNull();
+    expect(percentProblem(-20, 'an inflation rate', -20, 50)).toBeNull();
+    expect(percentProblem(-100, 'an inflation rate', -20, 50)).toBe(
+      'Enter an inflation rate between -20% and 50%.',
+    );
+    expect(percentProblem(Number.NaN, 'an inflation rate', -20, 50)).not.toBeNull();
+  });
+});
+
 describe('catalogue', () => {
   const areaIds = CALCULATOR_AREAS.map((area) => area.id);
 
@@ -247,6 +259,33 @@ describe('catalogue', () => {
       }
     },
   );
+
+  // Review finding: inflation of -100% divided by zero inside the retirement
+  // planner and printed R0 for every today's-money figure, and a yearly
+  // increase of -150% flipped the sign of a contribution every year.
+  it.each(CALCULATORS.map((c) => [c.id, c] as const))(
+    '%s refuses a percentage no calculation can use instead of printing nonsense',
+    (_id, calculator) => {
+      for (const field of calculator.fields.filter((f) => f.kind === 'percent')) {
+        for (const value of [-100, -150, 1000]) {
+          const problem = calculator.problem({ ...calculator.defaults, [field.key]: value });
+          expect(problem, `${field.label} = ${value}`).not.toBeNull();
+        }
+      }
+    },
+  );
+
+  it('keeps every field a control the screen can draw', () => {
+    for (const calculator of CALCULATORS) {
+      for (const field of calculator.fields) {
+        if (field.kind === 'select') expect(field.options?.length, field.label).toBeGreaterThan(1);
+        const fallback = calculator.defaults[field.key];
+        expect(typeof fallback, field.label).toBe(
+          field.kind === 'select' ? 'string' : field.kind === 'toggle' ? 'boolean' : 'number',
+        );
+      }
+    }
+  });
 
   it('finds a calculator by id', () => {
     expect(findCalculator('inflation')?.title).toBe('Inflation');
