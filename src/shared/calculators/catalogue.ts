@@ -7,8 +7,12 @@
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
 import { bondRepaymentCalculator } from './debt/bondRepayment';
 import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
+import { donationsTaxCalculator } from './tax/donationsTax';
 import { incomeTaxCalculator } from './tax/incomeTax';
 import { investmentIncomeTaxCalculator } from './tax/investmentIncomeTax';
+import { medicalCreditsCalculator } from './tax/medicalCredits';
+import { provisionalTaxCalculator } from './tax/provisionalTax';
+import { travelAllowanceCalculator } from './tax/travelAllowance';
 import { inflationCalculator } from './utilities/inflation';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
 import { savingsGoalCalculator } from './investment/savingsGoal';
@@ -27,6 +31,10 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   incomeTaxCalculator,
   capitalGainsTaxCalculator,
   investmentIncomeTaxCalculator,
+  provisionalTaxCalculator,
+  medicalCreditsCalculator,
+  donationsTaxCalculator,
+  travelAllowanceCalculator,
   bondRepaymentCalculator,
   inflationCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
@@ -143,31 +151,6 @@ export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
     title: 'Education funding',
     area: 'investment',
     summary: 'Works out the saving needed for school and university fees at education inflation.',
-  },
-  // Tax
-  {
-    id: 'provisional-tax',
-    title: 'Provisional tax',
-    area: 'tax',
-    summary: 'Estimates the two provisional tax payments for the year.',
-  },
-  {
-    id: 'donations-tax',
-    title: 'Donations tax',
-    area: 'tax',
-    summary: 'Works out donations tax after the annual exemption.',
-  },
-  {
-    id: 'medical-credits',
-    title: 'Medical tax credits',
-    area: 'tax',
-    summary: 'Works out medical scheme and additional medical expense tax credits.',
-  },
-  {
-    id: 'travel-allowance',
-    title: 'Travel allowance or company car',
-    area: 'tax',
-    summary: 'Compares the tax on a travel allowance with a company car.',
   },
   // Estate
   {

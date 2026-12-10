@@ -4,8 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { capitalGainsTaxCalculator as cgt } from '../tax/capitalGainsTax';
+import { donationsTaxCalculator as donations } from '../tax/donationsTax';
 import { incomeTaxCalculator as incomeTax } from '../tax/incomeTax';
 import { investmentIncomeTaxCalculator as investmentIncome } from '../tax/investmentIncomeTax';
+import { medicalCreditsCalculator as medical } from '../tax/medicalCredits';
+import { provisionalTaxCalculator as provisional } from '../tax/provisionalTax';
+import { travelAllowanceCalculator as travel, travelCostBand } from '../tax/travelAllowance';
 import { restoreCalculatorValues, type CalculatorResult } from '../types';
 
 const figure = (result: CalculatorResult, label: string) => {
@@ -216,5 +220,230 @@ describe('interest and dividends tax', () => {
     expect(
       investmentIncome.problem({ ...investmentIncome.defaults, interest: 0, localDividends: 0 }),
     ).toMatch(/interest or the dividends/);
+  });
+});
+
+describe('donations tax', () => {
+  it('taxes what is above the R150,000 exemption at 20%', () => {
+    const result = donations.compute(donations.defaults);
+    expect(figure(result, 'Covered by the exemption')).toBe(150_000);
+    expect(figure(result, 'Taxable donation')).toBe(350_000);
+    expect(figure(result, 'Donations tax')).toBeCloseTo(70_000, 6);
+    expect(figure(result, 'Cost to the donor')).toBeCloseTo(570_000, 6);
+    expect(figure(result, 'Exemption left')).toBe(0);
+  });
+
+  it('charges nothing inside the exemption and says what is left of it', () => {
+    const result = donations.compute({ ...donations.defaults, donation: 100_000 });
+    expect(figure(result, 'Donations tax')).toBe(0);
+    expect(figure(result, 'Exemption left')).toBe(50_000);
+    expect(result.headline).toContain('R50,000 of the exemption is left');
+  });
+
+  it('lets earlier donations of the year use the exemption first', () => {
+    const result = donations.compute({
+      ...donations.defaults,
+      donation: 100_000,
+      earlierThisYear: 100_000,
+    });
+    expect(figure(result, 'Covered by the exemption')).toBe(50_000);
+    expect(figure(result, 'Donations tax')).toBeCloseTo(10_000, 6);
+  });
+
+  it('gives a company or a trust only the R20,000 casual gift exemption', () => {
+    const result = donations.compute({ ...donations.defaults, donor: 'entity' });
+    expect(figure(result, 'Taxable donation')).toBe(480_000);
+    expect(figure(result, 'Donations tax')).toBeCloseTo(96_000, 6);
+  });
+
+  it('charges 25% on lifetime taxable donations above R30 million', () => {
+    // R2,150,000 less the exemption is R2 million: R1 million reaches the
+    // R30 million mark at 20%, and the second million is at 25%.
+    const straddling = donations.compute({
+      ...donations.defaults,
+      donation: 2_150_000,
+      lifetimeTaxable: 29_000_000,
+    });
+    expect(figure(straddling, 'Donations tax')).toBeCloseTo(450_000, 6);
+    expect(straddling.tables[0].rows.map((r) => r[0])).toContain('Tax at 25% on R1,000,000');
+
+    // Earlier donations this year above the exemption count towards the mark.
+    const above = donations.compute({
+      ...donations.defaults,
+      donation: 400_000,
+      earlierThisYear: 1_150_000,
+      lifetimeTaxable: 29_000_000,
+    });
+    expect(figure(above, 'Donations tax')).toBeCloseTo(100_000, 6);
+  });
+
+  it('needs a donation', () => {
+    expect(donations.problem({ ...donations.defaults, donation: 0 })).toMatch(/amount/);
+    expect(donations.problem({ ...donations.defaults, earlierThisYear: -1 })).not.toBeNull();
+  });
+});
+
+describe('medical tax credits', () => {
+  it('works a family of three under 65 by hand', () => {
+    // Scheme credit (376 + 376 + 254) × 12 = R12,072.
+    // Contributions R72,000 − 4 × R12,072 = R23,712; plus R30,000 expenses;
+    // less 7.5% × R600,000 = R45,000: R8,712 at 25% = R2,178.
+    const result = medical.compute(medical.defaults);
+    expect(figure(result, 'Scheme fees credit')).toBe(12_072);
+    expect(figure(result, 'Additional medical expenses credit')).toBeCloseTo(2_178, 6);
+    expect(figure(result, 'Total medical tax credits')).toBeCloseTo(14_250, 6);
+    expect(figure(result, 'Tax saved a month')).toBeCloseTo(14_250 / 12, 6);
+    expect(row(result, 0, 'Amount the credit is worked on')[1]).toBeCloseTo(8_712, 6);
+  });
+
+  it('uses the more generous rule from 65, with no income threshold', () => {
+    // Scheme credit 752 × 12 = R9,024. R60,000 − 3 × R9,024 = R32,928;
+    // plus R20,000: R52,928 at 33.3% = R17,625.02.
+    const values = {
+      ...medical.defaults,
+      age: 66,
+      members: 2,
+      monthlyContribution: 5_000,
+      outOfPocket: 20_000,
+    };
+    const result = medical.compute(values);
+    expect(figure(result, 'Scheme fees credit')).toBe(9_024);
+    expect(figure(result, 'Additional medical expenses credit')).toBeCloseTo(17_625.024, 6);
+    expect(result.tables[0].rows.some((r) => String(r[0]).includes('of taxable income'))).toBe(
+      false,
+    );
+    // A disability gives the same rule under 65.
+    const disabled = medical.compute({ ...values, age: 40, hasDisability: true });
+    expect(figure(disabled, 'Additional medical expenses credit')).toBeCloseTo(17_625.024, 6);
+  });
+
+  it('says how far short the expenses are when there is no additional credit', () => {
+    const result = medical.compute({ ...medical.defaults, outOfPocket: 10_000 });
+    expect(figure(result, 'Additional medical expenses credit')).toBe(0);
+    // R45,000 − R23,712 − R10,000.
+    expect(result.notes.join(' ')).toContain('R11,288 higher');
+    expect(result.headline).toContain('all of it the scheme fees credit');
+  });
+
+  it('needs the people a contribution covers', () => {
+    expect(medical.problem({ ...medical.defaults, members: 0 })).toMatch(/people/);
+    expect(
+      medical.problem({ ...medical.defaults, members: 0, monthlyContribution: 0, outOfPocket: 0 }),
+    ).not.toBeNull();
+    expect(medical.problem({ ...medical.defaults, members: 0, monthlyContribution: 0 })).toBeNull();
+  });
+});
+
+describe('provisional tax', () => {
+  it('splits the tax on a R900,000 estimate by hand', () => {
+    // R259,783 + 41% × R13,000 = R265,113; less the R17,820 rebate = R247,293.
+    // First: half, less R60,000 PAYE. Second: all, less R120,000 PAYE and the first.
+    const result = provisional.compute(provisional.defaults);
+    expect(figure(result, 'Tax for the year on the estimate')).toBeCloseTo(247_293, 6);
+    expect(figure(result, 'First payment')).toBeCloseTo(63_646.5, 6);
+    expect(figure(result, 'Second payment')).toBeCloseTo(63_646.5, 6);
+    // 80% test: R900,000 ÷ 0.8.
+    expect(figure(result, 'Actual income the estimate covers')).toBeCloseTo(1_125_000, 6);
+  });
+
+  it('uses the 90% test for a smaller estimate, and the medical credit', () => {
+    // R79,998 + 31% × R116,900 = R116,237; less R17,820 = R98,417.
+    const values = {
+      ...provisional.defaults,
+      taxableIncome: 500_000,
+      employeesTaxFirstHalf: 0,
+      employeesTaxYear: 0,
+    };
+    const result = provisional.compute(values);
+    expect(figure(result, 'First payment')).toBeCloseTo(49_208.5, 6);
+    expect(figure(result, 'Second payment')).toBeCloseTo(49_208.5, 6);
+    expect(figure(result, 'Actual income the estimate covers')).toBeCloseTo(500_000 / 0.9, 6);
+
+    const withScheme = provisional.compute({ ...values, medicalMembers: 2 });
+    expect(figure(withScheme, 'Tax for the year on the estimate')).toBeCloseTo(98_417 - 9_024, 6);
+  });
+
+  it('asks for nothing when PAYE covers the tax, and says what is refunded', () => {
+    const result = provisional.compute({ ...provisional.defaults, taxableIncome: 500_000 });
+    expect(figure(result, 'First payment')).toBe(0);
+    expect(figure(result, 'Second payment')).toBe(0);
+    expect(result.headline).toContain('no provisional payment is needed');
+    expect(result.notes.join(' ')).toContain('R21,583 more');
+  });
+
+  it('says when the basic amount protects the estimate', () => {
+    const result = provisional.compute({
+      ...provisional.defaults,
+      taxableIncome: 500_000,
+      basicAmount: 450_000,
+    });
+    expect(result.notes.join(' ')).toContain('at least the basic amount of R450,000');
+    const large = provisional.compute({ ...provisional.defaults, basicAmount: 450_000 });
+    expect(large.notes.join(' ')).toContain('at least the basic amount');
+    const over = provisional.compute({
+      ...provisional.defaults,
+      taxableIncome: 1_200_000,
+      basicAmount: 450_000,
+    });
+    expect(over.notes.join(' ')).not.toContain('at least the basic amount');
+  });
+
+  it('does not take more PAYE in six months than in the year', () => {
+    expect(
+      provisional.problem({ ...provisional.defaults, employeesTaxFirstHalf: 130_000 }),
+    ).toMatch(/first six months/);
+    expect(provisional.problem({ ...provisional.defaults, taxableIncome: 0 })).not.toBeNull();
+  });
+});
+
+describe('travel allowance or company car', () => {
+  it('finds the deemed-cost band for a vehicle value', () => {
+    expect(travelCostBand(115_000).fixed).toBe(38_344);
+    expect(travelCostBand(115_001).fixed).toBe(68_487);
+    expect(travelCostBand(805_000).fixed).toBe(208_106);
+    expect(travelCostBand(805_001).fixed).toBe(237_679);
+    expect(travelCostBand(2_000_000).fixed).toBe(237_679);
+  });
+
+  it('works both options by hand', () => {
+    // Band R345,001 to R460,000: R125,393 ÷ 30,000 km + R1.734 + R0.74 a km.
+    const perKm = 125_393 / 30_000 + 1.734 + 0.74;
+    const taxed = 96_000 - 12_000 * perKm;
+    const result = travel.compute(travel.defaults);
+    // R700,000 and both additions sit in the 39% bracket.
+    expect(figure(result, 'Tax on the travel allowance')).toBeCloseTo(taxed * 0.39, 4);
+    // 3.5% × R450,000 × 12 = R189,000, less the 40% business share.
+    expect(row(result, 1, 'Benefit at 3.5%')[1]).toBeCloseTo(189_000, 6);
+    expect(row(result, 1, 'Benefit taxed')[1]).toBeCloseTo(113_400, 6);
+    expect(figure(result, 'Tax on the company car')).toBeCloseTo(44_226, 4);
+    expect(figure(result, 'Business share')).toBeCloseTo(40, 6);
+    expect(result.headline).toContain('the travel allowance costs');
+    expect(row(result, 0, '12,000 business kilometres')[0]).toContain('at R6.65 each');
+  });
+
+  it('uses 3.25% for a car with a maintenance plan', () => {
+    const result = travel.compute({ ...travel.defaults, maintenancePlan: true });
+    // R175,500 × 60% × 39%.
+    expect(figure(result, 'Tax on the company car')).toBeCloseTo(41_067, 4);
+  });
+
+  it('stops the deduction at the allowance', () => {
+    const result = travel.compute({ ...travel.defaults, businessKm: 30_000 });
+    expect(figure(result, 'Tax on the travel allowance')).toBe(0);
+    expect(figure(result, 'Tax on the company car')).toBe(0);
+    expect(result.notes.join(' ')).toContain('The deduction stops at the allowance');
+    expect(result.headline).toContain('the same');
+  });
+
+  it('taxes everything when there is no business travel', () => {
+    const result = travel.compute({ ...travel.defaults, businessKm: 0 });
+    expect(figure(result, 'Tax on the travel allowance')).toBeCloseTo(96_000 * 0.39, 4);
+    // R189,000 takes the income past R887,000: the last R2,000 is at 41%.
+    expect(figure(result, 'Tax on the company car')).toBeCloseTo(187_000 * 0.39 + 2_000 * 0.41, 4);
+  });
+
+  it('checks the kilometres', () => {
+    expect(travel.problem({ ...travel.defaults, businessKm: 40_000 })).toMatch(/cannot be more/);
+    expect(travel.problem({ ...travel.defaults, totalKm: 0 })).not.toBeNull();
   });
 });
