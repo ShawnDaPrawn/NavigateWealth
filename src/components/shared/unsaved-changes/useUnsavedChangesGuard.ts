@@ -68,6 +68,19 @@ export function useUnsavedChangesGuard({
     action?.();
   }, [clearPending]);
 
+  /**
+   * The person has answered (saved, or chose to discard), so nothing is
+   * unsaved any more. `isDirty` only says so after the next render, and the
+   * action they were waiting for runs before that. It usually passes through
+   * another check on its way (the registry in `useUrlState`, the router
+   * blocker), which read the old value and asked the same question again:
+   * the dialog stayed open after "Save & Leave" and after "Discard Changes".
+   * The next render sets the ref from `isDirty` again either way.
+   */
+  const markResolved = useCallback(() => {
+    isDirtyRef.current = false;
+  }, []);
+
   const openDialog = useCallback((action: () => void) => {
     pendingActionRef.current = action;
     setDialogOpen(true);
@@ -93,12 +106,15 @@ export function useUnsavedChangesGuard({
 
   const handleDiscard = useCallback(() => {
     onDiscard();
+    markResolved();
     if (blocker.state === 'blocked') {
+      // The page may stay mounted after the navigation (a change of ?tab=).
+      closeDialog();
       blocker.proceed();
       return;
     }
     runPendingAction();
-  }, [blocker, onDiscard, runPendingAction]);
+  }, [blocker, closeDialog, markResolved, onDiscard, runPendingAction]);
 
   const handleSaveAndLeave = useCallback(async () => {
     setIsSaving(true);
@@ -112,7 +128,9 @@ export function useUnsavedChangesGuard({
         return;
       }
 
+      markResolved();
       if (blocker.state === 'blocked') {
+        closeDialog();
         blocker.proceed();
         return;
       }
@@ -121,7 +139,7 @@ export function useUnsavedChangesGuard({
     } finally {
       setIsSaving(false);
     }
-  }, [blocker, closeDialog, onSave, runPendingAction]);
+  }, [blocker, closeDialog, markResolved, onSave, runPendingAction]);
 
   useEffect(() => {
     if (blocker.state === 'blocked' && enabled && isDirtyRef.current) {
