@@ -13,14 +13,12 @@ import { toast } from 'sonner';
 import { ProfileData } from '../../types';
 
 interface Deps {
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setProofOfResidenceInEditMode: Dispatch<SetStateAction<boolean>>;
   setProofOfResidenceToDelete: Dispatch<SetStateAction<boolean>>;
 }
 
 export function createProofOfResidenceHandlers({
-  setHasChanges,
   setProfileData,
   setProofOfResidenceInEditMode,
   setProofOfResidenceToDelete,
@@ -46,7 +44,6 @@ export function createProofOfResidenceHandlers({
       proofOfResidenceFileName: file.name,
     }));
     setProofOfResidenceInEditMode(false);
-    setHasChanges(true);
   };
 
   const editProofOfResidence = () => {
@@ -69,7 +66,6 @@ export function createProofOfResidenceHandlers({
     }));
     setProofOfResidenceToDelete(false);
     setProofOfResidenceInEditMode(false);
-    setHasChanges(true);
   };
 
   return {

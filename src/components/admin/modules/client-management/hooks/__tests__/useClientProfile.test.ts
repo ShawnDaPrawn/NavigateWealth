@@ -615,4 +615,141 @@ describe('useClientProfile', () => {
       'Acme: Occupational duties must add up to 100% (currently 70%)',
     );
   });
+
+  // "You have unsaved changes" has to be true when it is shown. Until 2026-12
+  // it came back by itself a few seconds after every save, and the editor
+  // asked "save before leaving?" with nothing to save.
+  describe('unsaved changes', () => {
+    const STORED = {
+      firstName: 'Aaron',
+      lastName: 'Teng',
+      email: 'aaron@example.com',
+      residentialCity: 'Pretoria',
+      height: 180,
+    };
+
+    async function openStored() {
+      mockFetchQuery.mockResolvedValue({ ...STORED });
+      mockFetchClientProfile.mockResolvedValue({ success: true, data: { ...STORED } });
+      mockUpdateClientProfile.mockResolvedValue(undefined);
+      const hook = renderHook(({ client }) => useClientProfile(client), {
+        initialProps: { client: MINIMAL_CLIENT },
+      });
+      await waitFor(() => expect(hook.result.current.state.profileData.firstName).toBe('Aaron'));
+      expect(hook.result.current.state.hasChanges).toBe(false);
+      return hook;
+    }
+
+    it('is not a change when a field is put back as it was', async () => {
+      const { result } = await openStored();
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Irene'));
+      expect(result.current.state.hasChanges).toBe(true);
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Pretoria'));
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('is not a change when a stored number is typed back in', async () => {
+      const { result } = await openStored();
+      act(() => result.current.actions.handleInputChange('height', '181'));
+      expect(result.current.state.hasChanges).toBe(true);
+      // An input hands back text, the record holds a number.
+      act(() => result.current.actions.handleInputChange('height', '180'));
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('is not a change when a new row is added and cancelled', async () => {
+      const { result } = await openStored();
+      act(() => result.current.actions.addBankAccount());
+      expect(result.current.state.hasChanges).toBe(true);
+      const id = result.current.state.profileData.bankAccounts[0].id;
+      act(() => result.current.actions.updateBankAccount(id, { accountType: '' as never }));
+      act(() => result.current.actions.cancelEditBankAccount(id));
+      expect(result.current.state.profileData.bankAccounts).toHaveLength(0);
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('restores what was on screen for a client with no stored profile', async () => {
+      const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      act(() => result.current.actions.handleInputChange('firstName', 'Alice'));
+      expect(result.current.state.hasChanges).toBe(true);
+      act(() => result.current.actions.handleDiscard());
+      expect(result.current.state.profileData.firstName).toBe('Jane');
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('finishes a save without waiting for the client list to reload', async () => {
+      const { result } = await openStored();
+      mockInvalidateQueries.mockReturnValue(new Promise(() => undefined));
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Irene'));
+      let saved = false;
+      await act(async () => {
+        saved = await result.current.actions.handleSave();
+      });
+      expect(saved).toBe(true);
+      expect(result.current.state.saving).toBe(false);
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    // The order production runs in: the save goes through, the drawer
+    // refetches the client's record and hands the editor a new object, and
+    // only then does the (much larger) client list finish reloading.
+    it('stays saved when the record reloads before the client list does', async () => {
+      const { result, rerender } = await openStored();
+      let listReloaded: () => void = () => undefined;
+      mockInvalidateQueries.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
+        queryKey.length === 1
+          ? new Promise<void>((resolve) => {
+              listReloaded = resolve;
+            })
+          : Promise.resolve(),
+      );
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Irene'));
+
+      let save: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        save = result.current.actions.handleSave();
+      });
+      await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalled());
+      const sent = mockUpdateClientProfile.mock.calls[0]?.[1] as Record<string, unknown>;
+      expect(sent.residentialCity).toBe('Irene');
+
+      // The record changed, so the editor reloads the profile (now the saved one).
+      mockFetchQuery.mockResolvedValue({ ...sent });
+      rerender({ client: { ...MINIMAL_CLIENT } });
+      await waitFor(() => expect(mockFetchQuery).toHaveBeenCalledTimes(2));
+      await act(async () => undefined);
+
+      await act(async () => {
+        listReloaded();
+        await save;
+      });
+      await act(async () => undefined);
+
+      expect(result.current.state.profileData.residentialCity).toBe('Irene');
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('keeps unsaved edits when the record changes behind the editor', async () => {
+      const { result, rerender } = await openStored();
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Irene'));
+
+      rerender({ client: { ...MINIMAL_CLIENT } });
+      await waitFor(() => expect(mockFetchQuery).toHaveBeenCalledTimes(2));
+      await act(async () => undefined);
+
+      expect(result.current.state.profileData.residentialCity).toBe('Irene');
+      expect(result.current.state.hasChanges).toBe(true);
+      act(() => result.current.actions.handleDiscard());
+      expect(result.current.state.profileData.residentialCity).toBe('Pretoria');
+    });
+
+    it('takes the reloaded record when nothing is unsaved', async () => {
+      const { result, rerender } = await openStored();
+      mockFetchQuery.mockResolvedValue({ ...STORED, residentialCity: 'Durban' });
+      rerender({ client: { ...MINIMAL_CLIENT } });
+      await waitFor(() => expect(result.current.state.profileData.residentialCity).toBe('Durban'));
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+  });
 });

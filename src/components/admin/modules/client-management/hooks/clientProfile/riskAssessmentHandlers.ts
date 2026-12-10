@@ -13,15 +13,10 @@ import { ProfileData } from '../../types';
 
 interface Deps {
   setAssessmentStarted: Dispatch<SetStateAction<boolean>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
-export function createRiskAssessmentHandlers({
-  setAssessmentStarted,
-  setHasChanges,
-  setProfileData,
-}: Deps) {
+export function createRiskAssessmentHandlers({ setAssessmentStarted, setProfileData }: Deps) {
   const updateRiskQuestion = (questionNumber: number, score: number) => {
     setProfileData((prev) => {
       const updatedAssessment = {
@@ -78,7 +73,6 @@ export function createRiskAssessmentHandlers({
         },
       };
     });
-    setHasChanges(true);
   };
 
   const resetRiskAssessment = () => {
@@ -102,7 +96,6 @@ export function createRiskAssessmentHandlers({
       },
     }));
     setAssessmentStarted(false);
-    setHasChanges(true);
   };
 
   return {

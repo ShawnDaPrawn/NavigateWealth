@@ -17,7 +17,6 @@ interface Deps {
   profileData: ProfileData;
   setChronicConditionToDelete: Dispatch<SetStateAction<string | null>>;
   setChronicConditionsInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
@@ -26,7 +25,6 @@ export function createChronicConditionHandlers({
   profileData,
   setChronicConditionToDelete,
   setChronicConditionsInEditMode,
-  setHasChanges,
   setProfileData,
 }: Deps) {
   const addChronicCondition = () => {
@@ -43,7 +41,6 @@ export function createChronicConditionHandlers({
       chronicConditions: [...prev.chronicConditions, newCondition],
     }));
     setChronicConditionsInEditMode((prev) => new Set([...prev, newCondition.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteChronicCondition = (id: string) => {
@@ -64,7 +61,6 @@ export function createChronicConditionHandlers({
       return newSet;
     });
     setChronicConditionToDelete(null);
-    setHasChanges(true);
   };
 
   const updateChronicCondition = (id: string, updates: Partial<ChronicCondition>) => {
@@ -74,7 +70,6 @@ export function createChronicConditionHandlers({
         condition.id === id ? { ...condition, ...updates } : condition,
       ),
     }));
-    setHasChanges(true);
   };
 
   const saveChronicCondition = (id: string) => {

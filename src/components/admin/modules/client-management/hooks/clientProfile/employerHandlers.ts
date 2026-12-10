@@ -21,7 +21,6 @@ interface Deps {
   profileData: ProfileData;
   setEmployerToDelete: Dispatch<SetStateAction<string | null>>;
   setEmployersInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setSelfEmployedInEditMode: Dispatch<SetStateAction<boolean>>;
 }
@@ -31,7 +30,6 @@ export function createEmployerHandlers({
   profileData,
   setEmployerToDelete,
   setEmployersInEditMode,
-  setHasChanges,
   setProfileData,
   setSelfEmployedInEditMode,
 }: Deps) {
@@ -47,7 +45,6 @@ export function createEmployerHandlers({
       employers: withPrimaryEmployer([...prev.employers, newEmployer]),
     }));
     setEmployersInEditMode((prev) => new Set([...prev, newEmployer.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteEmployer = (id: string) => {
@@ -69,7 +66,6 @@ export function createEmployerHandlers({
       return newSet;
     });
     setEmployerToDelete(null);
-    setHasChanges(true);
   };
 
   const updateEmployer = (id: string, updates: Partial<Employer>) => {
@@ -79,7 +75,6 @@ export function createEmployerHandlers({
         employer.id === id ? { ...employer, ...updates } : employer,
       ),
     }));
-    setHasChanges(true);
   };
 
   /** Make `id` the client's primary employer; every other becomes secondary. */
@@ -88,7 +83,6 @@ export function createEmployerHandlers({
       ...prev,
       employers: withPrimaryEmployer(prev.employers, id),
     }));
-    setHasChanges(true);
   };
 
   const saveEmployer = (id: string) => {

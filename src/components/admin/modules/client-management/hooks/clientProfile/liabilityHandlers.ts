@@ -15,7 +15,6 @@ import { ProfileData, Liability } from '../../types';
 interface Deps {
   liabilityToDelete: string | null;
   profileData: ProfileData;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setLiabilitiesInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setLiabilityToDelete: Dispatch<SetStateAction<string | null>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -24,7 +23,6 @@ interface Deps {
 export function createLiabilityHandlers({
   liabilityToDelete,
   profileData,
-  setHasChanges,
   setLiabilitiesInEditMode,
   setLiabilityToDelete,
   setProfileData,
@@ -45,7 +43,6 @@ export function createLiabilityHandlers({
       liabilities: [...prev.liabilities, newLiability],
     }));
     setLiabilitiesInEditMode((prev) => new Set([...prev, newLiability.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteLiability = (id: string) => {
@@ -64,7 +61,6 @@ export function createLiabilityHandlers({
       return newSet;
     });
     setLiabilityToDelete(null);
-    setHasChanges(true);
   };
 
   const updateLiability = (id: string, updates: Partial<Liability>) => {
@@ -74,7 +70,6 @@ export function createLiabilityHandlers({
         liability.id === id ? { ...liability, ...updates } : liability,
       ),
     }));
-    setHasChanges(true);
   };
 
   const saveLiability = (id: string) => {

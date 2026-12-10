@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { clientApi, getClientProfileQueryOptions } from '../api';
@@ -13,6 +13,7 @@ import { createBankAccountHandlers } from './clientProfile/bankAccountHandlers';
 import { createRiskAssessmentHandlers } from './clientProfile/riskAssessmentHandlers';
 import { createAssetHandlers } from './clientProfile/assetHandlers';
 import { createLiabilityHandlers } from './clientProfile/liabilityHandlers';
+import { createProfileSnapshot } from './clientProfile/profileSnapshot';
 import {
   employersOccupationalDutiesError,
   normalizeProfileExtensionFields,
@@ -40,40 +41,11 @@ function extensionFieldsFrom(record: unknown) {
   };
 }
 
-/**
- * Create a stable, comparable snapshot of profile data for dirty detection.
- * Sorts object keys recursively to ensure consistent serialisation regardless
- * of property insertion order. Excludes transient/UI-only fields.
- *
- * §7.1 — Pure utility for derived state.
- */
-function createProfileSnapshot(data: ProfileData): string {
-  return JSON.stringify(data, (_, value) => {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      // Sort keys for deterministic serialisation
-      return Object.keys(value)
-        .sort()
-        .reduce((sorted: Record<string, unknown>, key) => {
-          sorted[key] = value[key];
-          return sorted;
-        }, {});
-    }
-    return value;
-  });
-}
-
 export function useClientProfile(clientData: Client, onSave?: (data: ProfileData) => void) {
   const queryClient = useQueryClient();
-  const [hasChanges, setHasChanges] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Track a snapshot of loaded data to compare against for dirty detection.
-  const [loadedProfileSnapshot, setLoadedProfileSnapshot] = useState<string | null>(null);
-  const loadedProfileDataRef = useRef<ProfileData | null>(null);
-  // Flag to trigger snapshot capture after profileData has been updated from the server
-  const [snapshotPending, setSnapshotPending] = useState(false);
 
   const initialPersonalInfo = clientData.profile?.personalInformation;
 
@@ -172,6 +144,40 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     ...extensionFieldsFrom(initialPersonalInfo),
   });
 
+  /**
+   * The profile as last loaded or saved: what "unsaved" is measured against,
+   * and what Cancel restores.
+   *
+   * It is only ever set in the same step as `profileData`, to the same value
+   * (`settle`). Until 2026-12 the two were set apart: a save waited for the
+   * client list to reload and then recorded what it had sent, by which time
+   * the editor had already reloaded the record in a slightly different shape.
+   * The two no longer matched, so "You have unsaved changes" came back a few
+   * seconds after every save and stayed.
+   */
+  const [baseline, setBaseline] = useState<ProfileData>(profileData);
+  const settle = useCallback((next: ProfileData) => {
+    setProfileData(next);
+    setBaseline(next);
+  }, []);
+
+  /**
+   * True only when the profile on screen differs from the baseline. Derived,
+   * never set: a field changed and changed back, or a row added and removed,
+   * is not a change (`createProfileSnapshot` says what is).
+   */
+  const baselineSnapshot = useMemo(() => createProfileSnapshot(baseline), [baseline]);
+  const hasChanges = useMemo(
+    () => createProfileSnapshot(profileData) !== baselineSnapshot,
+    [profileData, baselineSnapshot],
+  );
+  // For the loader below, which finishes after an await and must see these as
+  // they are then, not as they were when it started.
+  const profileDataRef = useRef(profileData);
+  profileDataRef.current = profileData;
+  const hasChangesRef = useRef(hasChanges);
+  hasChangesRef.current = hasChanges;
+
   // Edit mode tracking states
   const [assetsInEditMode, setAssetsInEditMode] = useState<Set<string>>(new Set());
   const [liabilitiesInEditMode, setLiabilitiesInEditMode] = useState<Set<string>>(new Set());
@@ -224,7 +230,8 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     }
   }, [profileData.riskAssessment, allQuestionsAnswered]);
 
-  // Load profile data from backend when client changes
+  // Load the profile when the editor opens, and again whenever the client's
+  // record changes behind it (the drawer refetches the record after any save).
   useEffect(() => {
     const loadClientProfile = async () => {
       if (!clientData) return;
@@ -237,45 +244,52 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
       try {
         const profile = await queryClient.fetchQuery(getClientProfileQueryOptions(userId));
-        if (profile) {
-          const grossAnnual =
-            profile.grossAnnualIncome ??
-            (profile.grossMonthlyIncome || profile.grossIncome || 0) * 12;
-          const netAnnual =
-            profile.netAnnualIncome ?? (profile.netMonthlyIncome || profile.netIncome || 0) * 12;
-
-          setProfileData((prev) => ({
-            ...prev,
-            ...profile,
-            grossAnnualIncome: grossAnnual,
-            netAnnualIncome: netAnnual,
-            // Ensure arrays are properly initialized
-            identityDocuments: profile.identityDocuments || [],
-            employers: profile.employers || [],
-            chronicConditions: profile.chronicConditions || [],
-            familyMembers: profile.familyMembers || [],
-            bankAccounts: profile.bankAccounts || [],
-            assets: profile.assets || [],
-            liabilities: profile.liabilities || [],
-            budgetExpenses: profile.budgetExpenses || [],
-            // Ensure identity fields are not undefined/null
-            idCountry: profile.idCountry || 'South Africa',
-            idNumber: profile.idNumber || '',
-            passportCountry: profile.passportCountry || '',
-            passportNumber: profile.passportNumber || '',
-            employmentCountry: profile.employmentCountry || '',
-            workPermitNumber: profile.workPermitNumber || '',
-            ...extensionFieldsFrom(profile),
-          }));
-          setSnapshotPending(true);
+        // Edits not saved yet win over a reload. Without this, a record that
+        // changed behind the editor replaced what the adviser was typing.
+        if (hasChangesRef.current) return;
+        const prev = profileDataRef.current;
+        if (!profile) {
+          // No stored profile yet: what is on screen is the starting point.
+          settle(prev);
+          return;
         }
+        const grossAnnual =
+          profile.grossAnnualIncome ??
+          (profile.grossMonthlyIncome || profile.grossIncome || 0) * 12;
+        const netAnnual =
+          profile.netAnnualIncome ?? (profile.netMonthlyIncome || profile.netIncome || 0) * 12;
+
+        settle({
+          ...prev,
+          ...profile,
+          grossAnnualIncome: grossAnnual,
+          netAnnualIncome: netAnnual,
+          // Ensure arrays are properly initialized
+          identityDocuments: profile.identityDocuments || [],
+          employers: profile.employers || [],
+          chronicConditions: profile.chronicConditions || [],
+          familyMembers: profile.familyMembers || [],
+          bankAccounts: profile.bankAccounts || [],
+          assets: profile.assets || [],
+          liabilities: profile.liabilities || [],
+          budgetExpenses: profile.budgetExpenses || [],
+          // Ensure identity fields are not undefined/null
+          idCountry: profile.idCountry || 'South Africa',
+          idNumber: profile.idNumber || '',
+          passportCountry: profile.passportCountry || '',
+          passportNumber: profile.passportNumber || '',
+          employmentCountry: profile.employmentCountry || '',
+          workPermitNumber: profile.workPermitNumber || '',
+          ...extensionFieldsFrom(profile),
+        });
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : 'Unknown error';
         setError(errorMessage);
+        if (hasChangesRef.current) return;
         // Fallback to clientData
         const personalInfo = clientData.profile?.personalInformation;
-        setProfileData((prev) => ({
-          ...prev,
+        settle({
+          ...profileDataRef.current,
           ...(personalInfo || {}),
           firstName: personalInfo?.firstName || clientData.firstName || '',
           lastName: personalInfo?.lastName || clientData.lastName || '',
@@ -296,48 +310,14 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
           employmentCountry: personalInfo?.employmentCountry || '',
           workPermitNumber: personalInfo?.workPermitNumber || '',
           ...extensionFieldsFrom(personalInfo),
-        }));
+        });
       } finally {
-        setHasChanges(false);
         setLoading(false);
       }
     };
 
     loadClientProfile();
-  }, [clientData, queryClient]);
-
-  // Capture snapshot of merged profileData after server data has been applied.
-  // Runs once after load, and again after save. The snapshot represents the
-  // "last known clean" state for dirty detection.
-  useEffect(() => {
-    if (snapshotPending) {
-      const snapshot = createProfileSnapshot(profileData);
-      setLoadedProfileSnapshot(snapshot);
-      loadedProfileDataRef.current = { ...profileData };
-      setSnapshotPending(false);
-      setHasChanges(false);
-    }
-  }, [snapshotPending, profileData]);
-
-  /**
-   * Snapshot-based dirty detection.
-   *
-   * Compares the current profileData against the last-loaded (or last-saved)
-   * snapshot. This is the authoritative source for `hasChanges`:
-   * - If the user edits a field then reverts it, `hasChanges` returns to `false`
-   * - If the user adds an entity then removes it, `hasChanges` returns to `false`
-   * - After save, the snapshot is updated so `hasChanges` resets correctly
-   *
-   * Individual mutation handlers still call `setHasChanges(true)` for immediate
-   * feedback, but this effect reconciles the true state on the next render cycle.
-   */
-  useEffect(() => {
-    // Skip during initial load or while a snapshot capture is pending
-    if (!loadedProfileSnapshot || snapshotPending || loading) return;
-    const currentSnapshot = createProfileSnapshot(profileData);
-    const isDirty = currentSnapshot !== loadedProfileSnapshot;
-    setHasChanges(isDirty);
-  }, [profileData, loadedProfileSnapshot, snapshotPending, loading]);
+  }, [clientData, queryClient, settle]);
 
   const handleInputChange = (
     field: keyof ProfileData,
@@ -362,7 +342,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     }
 
     setProfileData((prev) => ({ ...prev, ...updates }));
-    setHasChanges(true);
   };
 
   const handleSave = async (): Promise<boolean> => {
@@ -401,17 +380,15 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
         getClientProfileQueryOptions(userId).queryKey,
         profilePayload as ProfileData,
       );
-      setProfileData(profilePayload as ProfileData);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: clientKeys.lists() }),
-        // The open profile's own record (header name, ID number, email).
-        queryClient.invalidateQueries({ queryKey: clientKeys.detail(userId) }),
-      ]);
+      settle(profilePayload as ProfileData);
+      // The client list and the open profile's own record (header name, ID
+      // number, email) follow in the background. The save is finished once the
+      // server has it: waiting for the whole list here kept "Saving…" on
+      // screen for as long as the list took to reload.
+      void queryClient.invalidateQueries({ queryKey: clientKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: clientKeys.detail(userId) });
 
       toast.success('Profile updated successfully');
-      setLoadedProfileSnapshot(createProfileSnapshot(profilePayload as ProfileData));
-      loadedProfileDataRef.current = profilePayload as ProfileData;
-      setHasChanges(false);
       if (onSave) onSave(profilePayload as ProfileData);
       return true;
     } catch (error) {
@@ -423,11 +400,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   };
 
   const handleDiscard = useCallback(() => {
-    const baseline = loadedProfileDataRef.current;
-    if (!baseline) return;
-
-    setProfileData({ ...baseline });
-    setHasChanges(false);
+    setProfileData(baseline);
     setIncomeValidationError('');
     setAssetsInEditMode(new Set());
     setLiabilitiesInEditMode(new Set());
@@ -447,7 +420,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setIdentityDocToDelete(null);
     setProofOfResidenceToDelete(false);
     setProofOfBankToDelete(null);
-  }, []);
+  }, [baseline]);
 
   // ── Collection editors ─────────────────────────────────────────────
   // Each group is a plain factory over the state this hook owns; see
@@ -466,7 +439,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     getDocumentTypeIcon,
   } = createIdentityDocumentHandlers({
     profileData,
-    setHasChanges,
     setIdentityDocToDelete,
     setIdentityDocsInEditMode,
     setProfileData,
@@ -479,7 +451,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteProofOfResidence,
     removeProofOfResidence,
   } = createProofOfResidenceHandlers({
-    setHasChanges,
     setProfileData,
     setProofOfResidenceInEditMode,
     setProofOfResidenceToDelete,
@@ -502,7 +473,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     profileData,
     setEmployerToDelete,
     setEmployersInEditMode,
-    setHasChanges,
     setProfileData,
     setSelfEmployedInEditMode,
   });
@@ -520,7 +490,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     profileData,
     setChronicConditionToDelete,
     setChronicConditionsInEditMode,
-    setHasChanges,
     setProfileData,
   });
 
@@ -537,7 +506,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     profileData,
     setFamilyMemberToDelete,
     setFamilyMembersInEditMode,
-    setHasChanges,
     setProfileData,
   });
 
@@ -558,14 +526,12 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     proofOfBankToDelete,
     setBankAccountToDelete,
     setBankAccountsInEditMode,
-    setHasChanges,
     setProfileData,
     setProofOfBankToDelete,
   });
 
   const { updateRiskQuestion, resetRiskAssessment } = createRiskAssessmentHandlers({
     setAssessmentStarted,
-    setHasChanges,
     setProfileData,
   });
 
@@ -582,7 +548,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     profileData,
     setAssetToDelete,
     setAssetsInEditMode,
-    setHasChanges,
     setProfileData,
   });
 
@@ -597,7 +562,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   } = createLiabilityHandlers({
     liabilityToDelete,
     profileData,
-    setHasChanges,
     setLiabilitiesInEditMode,
     setLiabilityToDelete,
     setProfileData,
@@ -633,7 +597,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     },
     actions: {
       setProfileData,
-      setHasChanges,
       handleInputChange,
       handleSave,
       handleDiscard,
