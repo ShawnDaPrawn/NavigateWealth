@@ -63,6 +63,42 @@ export const TAX_YEAR = {
   /** s11F: pension, provident and retirement annuity contributions together. */
   retirementFundDeduction: { rate: 0.275, annualCap: 430_000 },
 
+  /**
+   * Lump sums from retirement funds. Each table is applied to the lump sums
+   * of a lifetime added together, and the tax already worked on the earlier
+   * ones is taken off. sars.gov.za/tax-rates/income-tax/retirement-lump-sum-benefits
+   */
+  retirementLumpSums: {
+    /** On retirement, death or retrenchment. */
+    retirementTable: [
+      { threshold: 0, base: 0, rate: 0 },
+      { threshold: 550_000, base: 0, rate: 0.18 },
+      { threshold: 770_000, base: 39_600, rate: 0.27 },
+      { threshold: 1_155_000, base: 143_550, rate: 0.36 },
+    ] as ReadonlyArray<TaxBracket>,
+    /** On resignation, and on a withdrawal before retirement. */
+    withdrawalTable: [
+      { threshold: 0, base: 0, rate: 0 },
+      { threshold: 27_500, base: 0, rate: 0.18 },
+      { threshold: 726_000, base: 125_730, rate: 0.27 },
+      { threshold: 1_089_000, base: 223_740, rate: 0.36 },
+    ] as ReadonlyArray<TaxBracket>,
+    /** The most of a fund that can be taken in cash at retirement. */
+    maxCashShare: 1 / 3,
+    /** A fund worth this or less can be taken wholly in cash. */
+    deMinimis: 360_000,
+  },
+
+  /** Living annuity: the yearly income as a share of the capital. */
+  livingAnnuity: { minDrawdown: 0.025, maxDrawdown: 0.175, commutationThreshold: 150_000 },
+
+  /**
+   * Two-pot system (from 1 September 2024): the share of each contribution
+   * that goes to the savings pot, and the least that can be withdrawn from it,
+   * once in a tax year, taxed as income.
+   */
+  twoPot: { savingsShare: 1 / 3, minWithdrawal: 2_000 },
+
   /** sars.gov.za/types-of-tax/personal-income-tax/tax-free-investments */
   taxFreeSavings: { annualLimit: 46_000, lifetimeLimit: 500_000, excessPenaltyRate: 0.4 },
 
