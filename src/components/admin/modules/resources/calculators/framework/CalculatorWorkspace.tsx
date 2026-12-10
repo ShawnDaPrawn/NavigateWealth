@@ -299,9 +299,21 @@ function FieldControl({
 
   if (field.kind === 'toggle') {
     return (
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id}>{field.label}</Label>
-        <Switch id={id} checked={value === true} onCheckedChange={onChange} />
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor={id}>{field.label}</Label>
+          <Switch
+            id={id}
+            aria-describedby={helpId}
+            checked={value === true}
+            onCheckedChange={onChange}
+          />
+        </div>
+        {field.help && (
+          <p id={helpId} className="ds-meta">
+            {field.help}
+          </p>
+        )}
       </div>
     );
   }
