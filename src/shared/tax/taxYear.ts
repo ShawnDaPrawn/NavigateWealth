@@ -149,6 +149,20 @@ export const TAX_YEAR = {
     abatement: 3_500_000,
   },
 
+  /**
+   * Transfer duty on the value of a property, paid by the buyer. Each band is
+   * `base` plus `rate` on the value above the band before it.
+   * sars.gov.za/tax-rates/transfer-duty
+   */
+  transferDuty: [
+    { upTo: 1_210_000, base: 0, rate: 0 },
+    { upTo: 1_663_800, base: 0, rate: 0.03 },
+    { upTo: 2_329_300, base: 13_614, rate: 0.06 },
+    { upTo: 2_994_800, base: 53_544, rate: 0.08 },
+    { upTo: 13_310_000, base: 106_784, rate: 0.11 },
+    { upTo: null, base: 1_241_456, rate: 0.13 },
+  ],
+
   /** Value-added tax, added to an executor's or a conveyancer's fee. */
   vatRate: 0.15,
 
