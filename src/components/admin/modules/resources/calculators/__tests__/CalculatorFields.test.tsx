@@ -39,7 +39,13 @@ const loan: CalculatorDefinition<LoanValues> = {
   gives: ['A figure'],
   fields: [
     { key: 'amount', label: 'Price', kind: 'currency', group: 'The purchase' },
-    { key: 'hasDeposit', label: 'Paying a deposit', kind: 'toggle', group: 'The purchase' },
+    {
+      key: 'hasDeposit',
+      label: 'Paying a deposit',
+      kind: 'toggle',
+      group: 'The purchase',
+      help: 'Cash put down on the day.',
+    },
     {
       key: 'deposit',
       label: 'Deposit',
@@ -104,6 +110,13 @@ describe('calculator fields', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Paying a deposit' }));
     expect(screen.getByLabelText('Deposit')).toBeTruthy();
     expect(screen.getAllByText('R80,000').length).toBeGreaterThan(0);
+  });
+
+  it('explains a toggle the same way as any other field', () => {
+    renderWorkspace();
+    const toggle = screen.getByRole('switch', { name: 'Paying a deposit' });
+    const help = screen.getByText('Cash put down on the day.');
+    expect(toggle.getAttribute('aria-describedby')).toBe(help.id);
   });
 
   it('takes a decimal where the definition allows one', () => {
