@@ -10,7 +10,14 @@ import {
   normaliseRiskInput,
 } from '../../fna-calculations/riskPlanning';
 import type { CalculatorDefinition } from '../types';
-import { escalationProblem, isNumber, percentProblem, percentText, rands } from '../maths';
+import {
+  durationText,
+  escalationProblem,
+  isNumber,
+  percentProblem,
+  percentText,
+  rands,
+} from '../maths';
 
 export interface LifeCoverValues {
   [key: string]: number;
@@ -194,7 +201,11 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
         : income.basis === 'income-replacement-ratio'
           ? `With no household spending given, the income to replace is ${percentText(v.incomeReplacementRatio)} of take-home income: ${rands(annualNeed)} a year.`
           : 'With no one depending on the income, cover is needed only for debts, the funeral and estate costs.',
-      `The capital is assumed to earn ${percentText(v.investmentReturn)} a year and to be drawn down over the ${years} years, with the income rising ${percentText(v.incomeEscalation)} a year. A lower return needs more capital.`,
+      ...(years > 0
+        ? [
+            `The capital is assumed to earn ${percentText(v.investmentReturn)} a year and to be drawn down over the ${durationText(years * 12)}, with the income rising ${percentText(v.incomeEscalation)} a year. A lower return needs more capital.`,
+          ]
+        : []),
       `Estate costs are the executor's tariff of 3.5% plus VAT, on what the client owns less debts, and ${rands(LIFE_COVER.FUNERAL_FINAL_EXPENSES)} is allowed for the funeral and final expenses.`,
       'Retirement fund death benefits are paid out by the fund trustees and are not counted here.',
     ];
@@ -205,9 +216,14 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
           ? `The family needs ${rands(need)} of capital and ${rands(life.existingCover.total)} of cover is in place: a shortfall of ${rands(life.netShortfall)}.`
           : `The family needs ${rands(need)} of capital and ${rands(life.existingCover.total)} of cover is in place, ${rands(surplus)} more than the need.`,
       figures: [
-        life.netShortfall > 0
-          ? { label: 'Cover shortfall', value: life.netShortfall, format: 'currency', tone: 'bad' }
-          : { label: 'Cover above the need', value: surplus, format: 'currency', tone: 'ok' },
+        // One label whatever the answer, so saved scenarios line up.
+        {
+          label: 'Cover shortfall',
+          value: Math.max(0, life.netShortfall),
+          format: 'currency',
+          tone: life.netShortfall > 0 ? 'bad' : 'ok',
+          meta: life.netShortfall > 0 ? undefined : `${rands(surplus)} more cover than the need`,
+        },
         { label: 'Capital the family needs', value: need, format: 'currency' },
         { label: 'Life cover in place', value: life.existingCover.total, format: 'currency' },
         {

@@ -174,19 +174,15 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
           ? `The lump sum needed is ${rands(lump.grossNeed)} against ${rands(lump.existingCover.total)} in place, a shortfall of ${rands(lump.netShortfall)}. Income protection is ${rands(income.permanent.netShortfall)} a month short.`
           : `The lump sum needed is ${rands(lump.grossNeed)} and ${rands(lump.existingCover.total)} is in place. Income protection is ${rands(income.permanent.netShortfall)} a month short.`,
       figures: [
-        lump.netShortfall > 0
-          ? {
-              label: 'Lump-sum shortfall',
-              value: lump.netShortfall,
-              format: 'currency',
-              tone: 'bad',
-            }
-          : {
-              label: 'Lump-sum cover above the need',
-              value: lumpSurplus,
-              format: 'currency',
-              tone: 'ok',
-            },
+        // One label whatever the answer, so saved scenarios line up.
+        {
+          label: 'Lump-sum shortfall',
+          value: Math.max(0, lump.netShortfall),
+          format: 'currency',
+          tone: lump.netShortfall > 0 ? 'bad' : 'ok',
+          meta:
+            lump.netShortfall > 0 ? undefined : `${rands(lumpSurplus)} more cover than the need`,
+        },
         { label: 'Lump sum needed', value: lump.grossNeed, format: 'currency' },
         {
           label: 'Income protection shortfall, a month',

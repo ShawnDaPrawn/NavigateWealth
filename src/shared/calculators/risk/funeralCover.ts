@@ -110,16 +110,25 @@ export const funeralCoverCalculator: CalculatorDefinition<FuneralCoverValues> = 
     const inPlace = v.funeralCover + v.accessibleCash;
     const shortfall = Math.max(0, need - inPlace);
     const surplus = Math.max(0, inPlace - need);
+    const when =
+      months === 0
+        ? 'for the funeral'
+        : `in the first ${months === 1 ? 'month' : `${months} months`}`;
 
     return {
       headline:
         shortfall > 0
-          ? `The family needs ${rands(need)} in cash in the first ${months === 1 ? 'month' : `${months} months`} and can reach ${rands(inPlace)}: ${rands(shortfall)} short.`
-          : `The family needs ${rands(need)} in cash in the first ${months === 1 ? 'month' : `${months} months`} and can reach ${rands(inPlace)}, which covers it.`,
+          ? `The family needs ${rands(need)} in cash ${when} and can reach ${rands(inPlace)}: ${rands(shortfall)} short.`
+          : `The family needs ${rands(need)} in cash ${when} and can reach ${rands(inPlace)}, which covers it.`,
       figures: [
-        shortfall > 0
-          ? { label: 'Cash shortfall', value: shortfall, format: 'currency', tone: 'bad' }
-          : { label: 'Cash to spare', value: surplus, format: 'currency', tone: 'ok' },
+        // One label whatever the answer, so saved scenarios line up.
+        {
+          label: 'Cash shortfall',
+          value: shortfall,
+          format: 'currency',
+          tone: shortfall > 0 ? 'bad' : 'ok',
+          meta: shortfall > 0 ? undefined : `${rands(surplus)} to spare`,
+        },
         { label: 'Cash needed', value: need, format: 'currency' },
         { label: 'Funeral and memorial', value: ceremony, format: 'currency' },
         {

@@ -16,6 +16,8 @@ const figure = (result: CalculatorResult, label: string) => {
   if (!found) throw new Error(`No figure "${label}"`);
   return found.value;
 };
+const meta = (result: CalculatorResult, label: string) =>
+  result.figures.find((f) => f.label.startsWith(label))?.meta;
 const row = (result: CalculatorResult, table: number, label: string) => {
   const found = result.tables[table].rows.find((r) => String(r[0]).startsWith(label));
   if (!found) throw new Error(`No row "${label}"`);
@@ -75,8 +77,14 @@ describe('life cover need', () => {
 
   it('reports cover above the need', () => {
     const result = life.compute({ ...life.defaults, existingCover: 20_000_000 });
-    expect(figure(result, 'Cover above the need')).toBeGreaterThan(0);
-    expect(result.figures.some((f) => f.label === 'Cover shortfall')).toBe(false);
+    // The same label as a shortfall, so two saved scenarios line up row by row.
+    expect(figure(result, 'Cover shortfall')).toBe(0);
+    expect(meta(result, 'Cover shortfall')).toMatch(/^R[\d,]+ more cover than the need$/);
+  });
+
+  it('does not talk of drawing capital down over no years', () => {
+    const result = life.compute({ ...life.defaults, yearsOfSupport: 0 });
+    expect(result.notes.join(' ')).not.toContain('0 years');
   });
 });
 
@@ -148,7 +156,8 @@ describe('severe illness cover need', () => {
     expect(figure(edge, 'Years of income covered')).toBe(2);
     const high = illness.compute({ grossMonthlyIncome: 200_000, existingCover: 20_000_000 });
     expect(figure(high, 'Cover needed')).toBe(12_000_000);
-    expect(figure(high, 'Cover above the need')).toBe(8_000_000);
+    expect(figure(high, 'Cover shortfall')).toBe(0);
+    expect(meta(high, 'Cover shortfall')).toBe('R8,000,000 more cover than the need');
   });
 });
 
@@ -168,8 +177,15 @@ describe('funeral and final expenses', () => {
       funeralCover: 250_000,
       monthsToBridge: 1,
     });
-    expect(figure(result, 'Cash to spare')).toBe(280_000 - 125_000);
+    expect(figure(result, 'Cash shortfall')).toBe(0);
+    expect(meta(result, 'Cash shortfall')).toBe('R155,000 to spare');
     expect(result.headline).toContain('first month');
+  });
+
+  it('words a funeral with no months to bridge', () => {
+    const result = funeral.compute({ ...funeral.defaults, monthsToBridge: 0 });
+    expect(result.headline).not.toContain('0 months');
+    expect(result.headline).toContain('for the funeral');
   });
 
   it('needs a cost to work on', () => {
