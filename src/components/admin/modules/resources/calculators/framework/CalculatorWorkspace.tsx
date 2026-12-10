@@ -5,7 +5,7 @@
  * own.
  */
 import { useId, useMemo, useRef, useState } from 'react';
-import { Download, RotateCcw } from 'lucide-react';
+import { ArrowRight, Download, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   groupFields,
@@ -45,7 +45,12 @@ import { BackLink } from '../../components/BackLink';
 import { CalculatorScenarios } from './CalculatorScenarios';
 import { CalculatorSubjectCard } from './CalculatorSubject';
 import { ScenarioComparisonCard } from './ScenarioComparison';
-import { EMPTY_SUBJECT, subjectName, type CalculatorSubject } from './subject';
+import {
+  EMPTY_SUBJECT,
+  subjectName,
+  type CalculatorCarry,
+  type CalculatorSubject,
+} from './subject';
 import { formatCalculatorNumber } from './format';
 import { printCalculatorReport, reportDate } from './report';
 import { usePrefill } from './usePrefill';
@@ -53,6 +58,16 @@ import { usePrefill } from './usePrefill';
 interface CalculatorWorkspaceProps {
   calculator: CalculatorDefinition<CalculatorValues>;
   onBack: () => void;
+  /** Where the back link goes. "Calculators" unless this was opened from another calculator. */
+  backTo?: string;
+  /** Inputs and the person brought from another calculator. Read once, when the screen opens. */
+  carried?: CalculatorCarry;
+  /** Opens another calculator with inputs from this one's answer. Without it no hand-offs are offered. */
+  onHandOff?: (
+    to: string,
+    values: CalculatorValues,
+    from: { values: CalculatorValues; subject: CalculatorSubject },
+  ) => void;
 }
 
 const TONE_CLASS = {
@@ -62,9 +77,28 @@ const TONE_CLASS = {
   bad: 'text-[color:var(--nw-danger)]',
 } as const;
 
-export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceProps) {
-  const [values, setValues] = useState<CalculatorValues>(calculator.defaults);
-  const [subject, setSubject] = useState<CalculatorSubject>(EMPTY_SUBJECT);
+export function CalculatorWorkspace({
+  calculator,
+  onBack,
+  backTo = 'Calculators',
+  carried,
+  onHandOff,
+}: CalculatorWorkspaceProps) {
+  // What was brought across, limited to the fields this calculator has.
+  const broughtKeys = useMemo(
+    () =>
+      carried
+        ? Object.keys(calculator.defaults).filter(
+            (key) => carried.values[key] !== undefined && carried.fromTitle !== '',
+          )
+        : [],
+    [calculator, carried],
+  );
+  const [values, setValues] = useState<CalculatorValues>(() =>
+    carried ? restoreCalculatorValues(calculator, carried.values) : calculator.defaults,
+  );
+  const [subject, setSubject] = useState<CalculatorSubject>(carried?.subject ?? EMPTY_SUBJECT);
+  const [showBrought, setShowBrought] = useState(broughtKeys.length > 0);
   const [comparing, setComparing] = useState(false);
 
   const problem = useMemo(() => calculator.problem(values), [calculator, values]);
@@ -73,12 +107,25 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
     [calculator, values, problem],
   );
 
+  // The calculators this answer leads to, each with what it would open with.
+  const handOffs = useMemo(
+    () =>
+      result && onHandOff
+        ? (calculator.handOffs ?? []).flatMap((handOff) => {
+            const carry = handOff.carry(values, result);
+            return carry ? [{ to: handOff.to, label: handOff.label, values: carry }] : [];
+          })
+        : [],
+    [calculator, values, result, onHandOff],
+  );
+
   const shown = visibleFields(calculator.fields, values);
   const facts = shown.filter((field) => !field.assumption);
   const assumptions = shown.filter((field) => field.assumption);
   // The inputs the adviser has set since this person was chosen. The client's
   // profile figures arrive later and must not replace any of them.
-  const settled = useRef(new Set<string>());
+  // Figures brought from another calculator count as set: they are the point of arriving here.
+  const settled = useRef(new Set<string>(carried ? Object.keys(carried.values) : []));
   const set = (key: string, value: CalculatorValue) => {
     settled.current.add(key);
     setValues((current) => ({ ...current, [key]: value }));
@@ -96,6 +143,7 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
   const reset = () => {
     settled.current.clear();
     setValues(calculator.defaults);
+    setShowBrought(false);
   };
   const openScenario = (inputs: Record<string, unknown>) => {
     // A scenario is the whole set of inputs: nothing from the profile goes over it.
@@ -126,7 +174,7 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink label="Back to Calculators" onClick={onBack} />
+      <BackLink label={`Back to ${backTo}`} onClick={onBack} />
       <PageHeader
         title={calculator.title}
         description={calculator.summary}
@@ -147,6 +195,15 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
       <div className="ds-split">
         <div className="flex w-full flex-col gap-5 lg:w-[380px] lg:flex-none">
           <CalculatorSubjectCard subject={subject} onChange={changeSubject} />
+          {showBrought && carried && (
+            <Notice title={`Brought from ${carried.fromTitle}:`}>
+              {calculator.fields
+                .filter((field) => broughtKeys.includes(field.key))
+                .map((field) => field.label)
+                .join(', ')}
+              . The rest are this calculator&apos;s own starting figures.
+            </Notice>
+          )}
           {prefill.status === 'loading' && (
             <p className="ds-meta" role="status">
               Loading the client&apos;s figures
@@ -241,6 +298,25 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
                   </ul>
                 </DsCardBody>
               </DsCard>
+
+              {handOffs.length > 0 && (
+                <DsCard>
+                  <DsCardHead title="Take this further" />
+                  <DsCardBody className="flex flex-col items-start gap-2">
+                    {handOffs.map((handOff) => (
+                      <DsButton
+                        key={`${handOff.to} ${handOff.label}`}
+                        // A step is a sentence: it wraps inside the card on a phone (§8.6).
+                        className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left"
+                        onClick={() => onHandOff?.(handOff.to, handOff.values, { values, subject })}
+                      >
+                        {handOff.label}
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </DsButton>
+                    ))}
+                  </DsCardBody>
+                </DsCard>
+              )}
             </>
           ) : (
             <DsCard>
