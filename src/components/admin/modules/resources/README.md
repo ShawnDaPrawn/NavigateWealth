@@ -54,8 +54,9 @@ as a page of its own (`?calculator=<id>`).
   (`CalculatorSubject`: an existing client, or a person who is not on the
   system), a client's saved scenarios (`CalculatorScenarios`, stored per
   calculator through `/resources/calculators/:calculatorId/scenarios`; saving
-  under a name already in use replaces that scenario, after asking), and the
-  printed report (`report.ts`: one Navigator-look layout built from the same
+  under a name already in use replaces that scenario, after asking: the new
+  one is saved and then every scenario of that name is removed, because the
+  server has no update), and the printed report (`report.ts`: one Navigator-look layout built from the same
   result the screen shows, printed through the browser so text stays real).
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
   see it marked "Soon" (GUIDELINES §8.5 rule 8).
