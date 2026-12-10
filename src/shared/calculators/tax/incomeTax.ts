@@ -124,8 +124,10 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
     if (amounts.some((amount) => !isNumber(amount) || amount < 0)) {
       return 'Enter amounts of zero or more.';
     }
-    if (v.monthlySalary * 12 + v.annualBonus + v.otherAnnualIncome <= 0) {
-      return 'Enter a salary or other income.';
+    const income = v.monthlySalary * 12 + v.annualBonus + v.otherAnnualIncome;
+    if (income <= 0) return 'Enter a salary or other income.';
+    if (v.monthlyRetirementContribution * 12 > income) {
+      return 'Retirement contributions cannot be more than the income.';
     }
     if (!isNumber(v.medicalMembers) || v.medicalMembers < 0 || v.medicalMembers > 20) {
       return 'Enter between 0 and 20 people on the medical scheme.';
