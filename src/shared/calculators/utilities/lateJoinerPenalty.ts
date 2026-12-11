@@ -113,8 +113,11 @@ export const lateJoinerPenaltyCalculator: CalculatorDefinition<LateJoinerValues>
     const toLowerBand = band ? bandYears - band.from + 1 : 0;
     const lowerRate = band ? lateJoinerRate(band.from - 1) : 0;
 
+    const rule = `Someone who joins a medical scheme at ${LATE_JOINER_AGE} or older is a late joiner. The years in the penalty band are the age on joining, less ${LATE_JOINER_AGE}, less the years of earlier cover that can be proved`;
     const notes = [
-      `Someone who joins a medical scheme at ${LATE_JOINER_AGE} or older is a late joiner. The years in the penalty band are the age on joining, less ${LATE_JOINER_AGE}, less the years of earlier cover that can be proved: here ${Math.floor(v.age)} − ${LATE_JOINER_AGE} − ${Math.floor(covered)} = ${Math.floor(v.age) - LATE_JOINER_AGE - Math.floor(covered)}.`,
+      exempt || bandYears <= 0
+        ? `${rule}.`
+        : `${rule}: here ${Math.floor(v.age)} − ${LATE_JOINER_AGE} − ${Math.floor(covered)} = ${bandYears}.`,
       "The percentages are the most a scheme may add. A scheme may charge less, and its rules say what it does. The penalty is on the late joiner's own contribution, not on the rest of the family's.",
       'Once set, the penalty stays for as long as the person is a member, and is worked out again on the new contribution each time contributions change.',
       'Earlier cover is proved with certificates of membership from the schemes concerned. Cover that cannot be proved is not counted.',

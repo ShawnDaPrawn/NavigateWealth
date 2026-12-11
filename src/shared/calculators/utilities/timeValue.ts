@@ -220,9 +220,16 @@ export const timeValueCalculator: CalculatorDefinition<TimeValueValues> = {
     const present = unknown === 'presentValue' ? solved : v.presentValue;
     const payment = unknown === 'payment' ? solved : v.payment;
     const annual = unknown === 'annualRate' ? solved : rate(v.annualRate);
-    const years = unknown === 'years' ? solved : v.years;
-    const months = Math.round(years * 12);
-    const end = unknown === 'futureValue' ? solved : v.futureValue;
+    // A solved term runs to the month in which the amount is first reached:
+    // payments land at month end, so the month before falls short of it.
+    const months = unknown === 'years' ? Math.ceil(solved * 12 - 1e-9) : Math.round(v.years * 12);
+    const years = unknown === 'years' ? months / 12 : v.years;
+    const end =
+      unknown === 'futureValue'
+        ? solved
+        : unknown === 'years'
+          ? valueAfter(present, payment, annual, years)
+          : v.futureValue;
     const paidIn = present + payment * months;
     const termText = durationText(months);
     const rateText = percentText(annual * 100);
@@ -232,7 +239,7 @@ export const timeValueCalculator: CalculatorDefinition<TimeValueValues> = {
       presentValue: `${rands(present)} is needed now to reach ${rands(end)} in ${termText} at ${rateText} a year, with ${rands(payment)} paid in each month.`,
       payment: `${rands(payment)} a month reaches ${rands(end)} in ${termText} at ${rateText} a year, starting from ${rands(present)}.`,
       annualRate: `A rate of ${rateText} a year turns ${rands(present)} now and ${rands(payment)} a month into ${rands(end)} in ${termText}.`,
-      years: `${rands(present)} now and ${rands(payment)} a month reach ${rands(end)} in ${termText} at ${rateText} a year.`,
+      years: `${rands(present)} now and ${rands(payment)} a month reach ${rands(v.futureValue)} in ${termText} at ${rateText} a year, and stand at ${rands(end)} by then.`,
     };
 
     const table: CalculatorTable = {
@@ -289,7 +296,7 @@ export const timeValueCalculator: CalculatorDefinition<TimeValueValues> = {
         "Amounts are in the money of the day. To work in today's money, enter a rate after inflation.",
         ...(unknown === 'years'
           ? [
-              'The term is counted in months, and the last part-month is rounded to the nearest whole one.',
+              'The term is counted in whole months, to the month in which the amount at the end is first reached.',
             ]
           : []),
       ],

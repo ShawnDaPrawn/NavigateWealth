@@ -101,6 +101,26 @@ describe('present and future value', () => {
     expect(asTerm.headline).toContain('in 2 years');
   });
 
+  it('counts a solved term to the month the amount is reached, not the nearest month', () => {
+    // R2,000 a month at 9% is R24,975 after 12 months: R26,000 comes in month 13.
+    const result = timeValue.compute({
+      solveFor: 'years',
+      presentValue: 0,
+      futureValue: 26_000,
+      payment: 2_000,
+      annualRate: 9,
+      years: 0,
+    });
+    expect(result.figures[0]).toMatchObject({ label: 'Term', value: 13 });
+    expect(result.headline).toContain('1 year 1 month');
+    const paidIn = result.figures.find((f) => f.label === 'Paid in over the term')?.value ?? 0;
+    const growth = result.figures.find((f) => f.label === 'Growth')?.value ?? 0;
+    const atEnd = result.figures.find((f) => f.label === 'Amount at the end')?.value ?? 0;
+    expect(paidIn).toBe(26_000);
+    expect(atEnd).toBeGreaterThanOrEqual(26_000);
+    expect(growth).toBeCloseTo(atEnd - paidIn, 6);
+  });
+
   it('checks only the fields in use', () => {
     expect(timeValue.problem({ ...timeValue.defaults, solveFor: 'years', years: -5 })).toBeNull();
     expect(timeValue.problem({ ...timeValue.defaults, years: -5 })).toContain('term');
@@ -180,6 +200,18 @@ describe('medical aid late-joiner penalty', () => {
     expect(result.figures.find((f) => f.label.startsWith('More years'))?.meta).toContain('5%');
     expect(result.tables[0].rows[1][0]).toBe('5 to 14 years (this case)');
     expect(result.tables[0].rows[3]).toEqual(['25 years or more', '75%', 3_150]);
+  });
+
+  it('shows the worked sum only when there are years in the band', () => {
+    const sum = (result: CalculatorResult) => result.notes.find((note) => note.includes('here '));
+    expect(sum(lateJoiner.compute(lateJoiner.defaults))).toContain('= 11.');
+    for (const values of [
+      { ...lateJoiner.defaults, age: 60, coveredSince2001: true },
+      { ...lateJoiner.defaults, age: 52, yearsCovered: 30 },
+      { ...lateJoiner.defaults, age: 30, yearsCovered: 0 },
+    ]) {
+      expect(sum(lateJoiner.compute(values))).toBeUndefined();
+    }
   });
 
   it('charges nothing under 35, with enough cover, or with cover since before April 2001', () => {
