@@ -5,7 +5,14 @@
  * "Soon" (GUIDELINES §8.5 rule 8). Move an entry out of it when it is built.
  */
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
+import { bondAffordabilityCalculator } from './debt/bondAffordability';
+import { bondOrInvestCalculator } from './debt/bondOrInvest';
 import { bondRepaymentCalculator } from './debt/bondRepayment';
+import { budgetCalculator } from './debt/budget';
+import { debtPayoffCalculator } from './debt/debtPayoff';
+import { emergencyFundCalculator } from './debt/emergencyFund';
+import { rentOrBuyCalculator } from './debt/rentOrBuy';
+import { vehicleFinanceCalculator } from './debt/vehicleFinance';
 import { businessAssuranceCalculator } from './risk/businessAssurance';
 import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
 import { disabilityCoverCalculator } from './risk/disabilityCover';
@@ -75,7 +82,14 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   estateDutyCalculator,
   estateLiquidityCalculator,
   trustComparisonCalculator,
+  budgetCalculator,
   bondRepaymentCalculator,
+  bondAffordabilityCalculator,
+  bondOrInvestCalculator,
+  rentOrBuyCalculator,
+  debtPayoffCalculator,
+  vehicleFinanceCalculator,
+  emergencyFundCalculator,
   inflationCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
 
@@ -84,49 +98,6 @@ export function findCalculator(id: string): CalculatorDefinition<CalculatorValue
 }
 
 export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
-  // Debt and cash flow
-  {
-    id: 'budget',
-    title: 'Budget and net worth',
-    area: 'debt',
-    summary: 'Sets income against expenses and assets against liabilities.',
-  },
-  {
-    id: 'bond-affordability',
-    title: 'Bond affordability',
-    area: 'debt',
-    summary: 'Works out the home loan an income supports, with transfer and bond costs.',
-  },
-  {
-    id: 'bond-or-invest',
-    title: 'Pay the bond or invest',
-    area: 'debt',
-    summary: 'Compares paying extra into a home loan with investing the same amount.',
-  },
-  {
-    id: 'debt-payoff',
-    title: 'Debt payoff plan',
-    area: 'debt',
-    summary: 'Orders debts for repayment and shows when each is cleared.',
-  },
-  {
-    id: 'vehicle-finance',
-    title: 'Vehicle finance',
-    area: 'debt',
-    summary: 'Works out a vehicle instalment with a deposit and a balloon payment.',
-  },
-  {
-    id: 'emergency-fund',
-    title: 'Emergency fund',
-    area: 'debt',
-    summary: 'Sets an emergency fund target from monthly expenses and how long to build it.',
-  },
-  {
-    id: 'rent-or-buy',
-    title: 'Rent or buy',
-    area: 'debt',
-    summary: 'Compares the long-term cost of renting with buying a home.',
-  },
   // Everyday tools
   {
     id: 'time-value',
