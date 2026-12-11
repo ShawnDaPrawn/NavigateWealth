@@ -87,7 +87,7 @@ describe('InvestmentINAWizard', () => {
   it('gathers information on Step 1, starting with the client overview', async () => {
     render(<InvestmentINAWizard open onClose={noop} clientId="c-1" />);
 
-    await waitFor(() => expect(screen.getAllByText('Client Overview').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('Client overview').length).toBeGreaterThan(0));
     expect(screen.getByRole('button', { name: /Run calculation/ })).toBeTruthy();
   });
 

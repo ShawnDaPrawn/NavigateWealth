@@ -14,14 +14,15 @@ import { Label } from '../../../../ui/label';
 import { Button } from '../../../../ui/button';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
+import { SegmentedList } from '../../../layout/page';
 import { User, Wallet, Info, Loader2, TrendingUp, PiggyBank } from 'lucide-react';
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { NumberInputField } from '../../../../ui/number-input';
 import { RetirementFNAInputs, RetirementFNAAdjustments } from '../types';
 import { DEFAULT_RETIREMENT_ASSUMPTIONS } from '../utils/calculation-engine';
 import { useFormPrefill } from '../../form-prefill';
-import { FNAStepNavigation } from '../../fna';
+import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
+import type { FNAStep1Problem } from '../../fna';
 
 interface Step1InputFormProps {
   clientId?: string;
@@ -69,6 +70,31 @@ function toPercent(fraction: number | undefined): number {
   return Math.round((fraction ?? 0) * 10000) / 100;
 }
 
+type RetirementStep1Tab = 'profile' | 'financial';
+
+const RETIREMENT_STEP1_TAB_LABELS: Record<RetirementStep1Tab, string> = {
+  profile: 'Client profile',
+  financial: 'Financial position',
+};
+
+/** The first thing stopping Step 1 from being submitted, or null. */
+function findRetirementStep1Problem(
+  data: Partial<RetirementFNAInputs>,
+  intakeMode: boolean,
+): { tab: RetirementStep1Tab; message: string } | null {
+  // Age is required; the calculation never assumes one.
+  if (!data.currentAge || data.currentAge < 18) {
+    return { tab: 'profile', message: 'Enter the client’s current age (18 or older)' };
+  }
+  if (!data.retirementAge || data.retirementAge <= data.currentAge) {
+    return { tab: 'profile', message: 'Retirement age must be after the current age' };
+  }
+  if (!intakeMode && !(data.currentGrossMonthlyIncome ?? 0) && !(data.currentMonthlyIncome ?? 0)) {
+    return { tab: 'financial', message: 'Enter the gross monthly income (or at least net income)' };
+  }
+  return null;
+}
+
 export function Step1InputForm({
   clientId,
   initialData,
@@ -102,7 +128,9 @@ export function Step1InputForm({
   });
 
   const [loading, _setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Set by a refused "Run calculation". From then on the notice follows the
+  // inputs, so it clears as soon as the adviser fixes what it names.
+  const [checked, setChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('profile');
   const [prefillStarted, setPrefillStarted] = useState(false);
 
@@ -134,31 +162,19 @@ export function Step1InputForm({
     setAssumptions((prev) => ({ ...prev, [field]: value }));
   };
 
+  const found = checked ? findRetirementStep1Problem(data, intakeMode) : null;
+  const problem: FNAStep1Problem | null = found
+    ? { section: found.tab, label: RETIREMENT_STEP1_TAB_LABELS[found.tab], detail: found.message }
+    : null;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-
-    // Basic Validation — age is required; the calculation never assumes one.
-    if (!data.currentAge || data.currentAge < 18) {
-      setError("Please enter the client's current age (must be 18+)");
-      setActiveTab('profile');
+    const next = findRetirementStep1Problem(data, intakeMode);
+    if (next) {
+      setChecked(true);
+      setActiveTab(next.tab);
       return;
     }
-    if (!data.retirementAge || data.retirementAge <= data.currentAge) {
-      setError('Retirement age must be greater than current age');
-      setActiveTab('profile');
-      return;
-    }
-    if (
-      !intakeMode &&
-      !(data.currentGrossMonthlyIncome ?? 0) &&
-      !(data.currentMonthlyIncome ?? 0)
-    ) {
-      setError("Enter the client's gross monthly income (or at least net income)");
-      setActiveTab('financial');
-      return;
-    }
-
     onNext(data as RetirementFNAInputs, assumptions);
   };
 
@@ -176,17 +192,19 @@ export function Step1InputForm({
   return (
     <div className="space-y-6">
       {!intakeMode && PrefillUI}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <FNAStep1Problems problems={problem ? [problem] : []} onOpen={setActiveTab} />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <SegmentedList aria-label="Information sections">
-            <SegmentedTrigger value="profile">Client profile</SegmentedTrigger>
-            <SegmentedTrigger value="financial">Financial position</SegmentedTrigger>
+            {(Object.keys(RETIREMENT_STEP1_TAB_LABELS) as RetirementStep1Tab[]).map((tab) => (
+              <FNASectionTrigger
+                key={tab}
+                value={tab}
+                label={RETIREMENT_STEP1_TAB_LABELS[tab]}
+                hasProblem={problem?.section === tab}
+              />
+            ))}
           </SegmentedList>
 
           <TabsContent value="profile" className="space-y-6 mt-6">
