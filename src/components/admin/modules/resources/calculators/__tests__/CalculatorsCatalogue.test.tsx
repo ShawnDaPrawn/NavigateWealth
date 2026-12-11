@@ -7,9 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { fireEvent, render as renderBare, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CALCULATORS, PLANNED_CALCULATORS } from '@/shared/calculators/catalogue';
+import { CALCULATORS } from '@/shared/calculators/catalogue';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
-import type { CalculatorDefinition, CalculatorValues } from '@/shared/calculators/types';
+import type {
+  CalculatorDefinition,
+  CalculatorValues,
+  PlannedCalculator,
+} from '@/shared/calculators/types';
 
 // The real picker loads every client on mount; the workspace only needs its choice.
 vi.mock('@/components/shared/ClientPicker', () => ({
@@ -39,14 +43,26 @@ describe('CalculatorsList', () => {
   });
 
   it('hides planned calculators from staff and marks them Soon for super admins', () => {
-    const planned = PLANNED_CALCULATORS[0];
-    const { rerender } = render(<CalculatorsList onSelectCalculator={vi.fn()} />);
+    // The build list is empty now that every calculator on it is built, so
+    // the rule is checked with one of its own.
+    const buildList: PlannedCalculator[] = [
+      {
+        id: 'not-built-yet',
+        title: 'Not built yet',
+        area: 'utilities',
+        summary: 'A calculator that is on the build list.',
+      },
+    ];
+    const planned = buildList[0];
+    const { rerender } = render(
+      <CalculatorsList onSelectCalculator={vi.fn()} planned={buildList} />,
+    );
     expect(screen.queryByRole('heading', { name: planned.title })).toBeNull();
     expect(screen.queryByText('Soon')).toBeNull();
 
-    rerender(<CalculatorsList onSelectCalculator={vi.fn()} showPlanned />);
+    rerender(<CalculatorsList onSelectCalculator={vi.fn()} showPlanned planned={buildList} />);
     expect(screen.getByRole('heading', { name: planned.title })).toBeTruthy();
-    expect(screen.getAllByText('Soon')).toHaveLength(PLANNED_CALCULATORS.length);
+    expect(screen.getAllByText('Soon')).toHaveLength(1);
     // A planned calculator cannot be opened.
     expect(screen.queryByRole('button', { name: `Open ${planned.title}` })).toBeNull();
   });
