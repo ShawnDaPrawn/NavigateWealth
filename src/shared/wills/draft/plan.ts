@@ -1,20 +1,23 @@
 /**
- * The plan of a will: every clause code writes for a set of answers, in the
- * order it is read.
+ * The plan of a will: every clause a set of answers requires, in the order it
+ * is read.
  *
- * `planWill` turns answers the rules have passed into the document's skeleton:
- * the opening words, the fixed clauses and the attestation. Nothing here calls
- * a model, and nothing in a clause is a name: people are tokens until the will
- * is written out (`tokens.ts`).
+ * `planWill` turns answers the rules have passed into the document's skeleton.
+ * A fixed clause arrives complete. A drafted clause arrives as the list of
+ * things it must say, for a model to put into sentences (`draftTasks.ts`).
+ * Nothing here calls a model, and nothing in a clause is a name: people,
+ * assets, amounts and shares are tokens until the will is written out
+ * (`tokens.ts`).
  *
- * The gifts of particular things and the rest of the estate are not in the
- * plan yet. They differ too much from one client to the next for a fixed
- * clause, and are planned as tasks for a model (ROADMAP §9d).
+ * The server drafts from this plan, checks each draft against its task
+ * (`checkDraft.ts`) and writes the will out. The questionnaire can show the
+ * plan to the client as the outline of the will they are about to receive.
  *
  * Pure.
  */
 import type { WillAnswers } from '../answers.ts';
 import type { WillAssessment } from '../assess.ts';
+import { type DraftedClause, giftsClause, residueClause } from './draftTasks.ts';
 import {
   ATTESTATION,
   type ClauseContext,
@@ -31,7 +34,7 @@ import {
 } from './fixedClauses.ts';
 import { tokensFor, type WillTokens } from './tokens.ts';
 
-export type PlannedClause = FixedClause;
+export type PlannedClause = FixedClause | DraftedClause;
 
 export interface WillPlan {
   title: string;
@@ -61,6 +64,8 @@ export function planWill(answers: WillAnswers, assessment: WillAssessment): Will
     familyClause(context),
     executorClause(context),
     meaningClause(),
+    giftsClause(context),
+    residueClause(context),
     youngHeirsClause(context),
     guardianClause(context),
     protectionClause(context),
