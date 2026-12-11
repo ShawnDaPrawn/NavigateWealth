@@ -25,7 +25,7 @@ import {
   type WrittenWill,
 } from '../../../shared/wills/index.ts';
 import type { AskClaude } from './claude.ts';
-import { DRAFTING_SYSTEM, draftingMessage, redraftMessage } from './prompts.ts';
+import { DRAFTING_SYSTEM, draftingMessage, redraftMessage, type LabelOf } from './prompts.ts';
 
 export type AssessmentSummary = Pick<
   WillAssessment,
@@ -74,12 +74,30 @@ const DraftAnswer = z.object({
 
 type Drafted = Map<string, string[]>;
 
+/**
+ * What each item is called in a request: `item-1`, `item-2`, ... in the order
+ * of the will, and the same in the redraft as in the first draft.
+ *
+ * An item's own id never leaves this function. A gift's id is `bequest:<id>`,
+ * and that `<id>` is whatever the client's browser sent, so it could spell
+ * out a name or an identity number (GUIDELINES §24.2).
+ */
+function labelItems(items: readonly DraftItem[]): LabelOf {
+  const labels = new Map(items.map((item, index) => [item.id, `item-${index + 1}`]));
+  return (item) => {
+    const label = labels.get(item.id);
+    if (!label) throw new Error('An item was sent for drafting that is not part of this will');
+    return label;
+  };
+}
+
 /** One drafting request. An item the model left out comes back with no paragraphs. */
 async function draft(
   ask: AskClaude,
   purpose: 'draft' | 'redraft',
   user: string,
   items: readonly DraftItem[],
+  labelOf: LabelOf,
 ): Promise<Drafted> {
   const answer = await ask({
     purpose,
@@ -88,8 +106,9 @@ async function draft(
     schema: DRAFT_SCHEMA,
     read: (value) => DraftAnswer.parse(value),
   });
+  // The answer names each item by its label; the will keeps it under its id.
   const written = new Map(answer.items.map((item) => [item.id, item.paragraphs]));
-  return new Map(items.map((item) => [item.id, written.get(item.id) ?? []]));
+  return new Map(items.map((item) => [item.id, written.get(labelOf(item)) ?? []]));
 }
 
 /** What is wrong with a set of drafted items, if anything. */
@@ -120,7 +139,9 @@ export async function draftWill(
   const plan = planWill(answers, full);
   const items = plan.clauses.flatMap((clause) => (clause.kind === 'drafted' ? clause.items : []));
 
-  const drafted = await draft(ask, 'draft', draftingMessage(items), items);
+  const labelOf = labelItems(items);
+
+  const drafted = await draft(ask, 'draft', draftingMessage(items, labelOf), items, labelOf);
   let findings = examine(items, drafted);
 
   if (findings.length > 0) {
@@ -132,7 +153,13 @@ export async function draftWill(
         .filter((finding) => finding.itemId === item.id)
         .map((finding) => finding.problem),
     }));
-    const redrafted = await draft(ask, 'redraft', redraftMessage(corrections), failed);
+    const redrafted = await draft(
+      ask,
+      'redraft',
+      redraftMessage(corrections, labelOf),
+      failed,
+      labelOf,
+    );
     for (const [id, paragraphs] of redrafted) drafted.set(id, paragraphs);
     // The items that passed the first time are not read again.
     findings = examine(failed, drafted);

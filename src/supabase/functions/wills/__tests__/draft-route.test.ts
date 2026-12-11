@@ -7,7 +7,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MiddlewareHandler } from 'hono';
 
-import { assessWill, planWill, type DraftItem } from '../../../../shared/wills/index';
+import { assessWill, planWill } from '../../../../shared/wills/index';
 import { simpleWill, TODAY } from '../../../../shared/wills/__tests__/fixtures';
 
 const denoEnv = new Map<string, string>();
@@ -51,18 +51,20 @@ const allow: MiddlewareHandler = async (_c, next) => {
 /** Answers every drafting request with a paragraph that passes the check. */
 function drafter() {
   const answers = simpleWill();
-  const items = new Map(
-    planWill(answers, assessWill(answers, TODAY))
-      .clauses.flatMap((clause) => (clause.kind === 'drafted' ? clause.items : []))
-      .map((item): [string, DraftItem] => [item.id, item]),
+  const items = planWill(answers, assessWill(answers, TODAY)).clauses.flatMap((clause) =>
+    clause.kind === 'drafted' ? clause.items : [],
   );
   const ask = vi.fn<AskClaude>(async (question) => {
-    const ids = [...question.user.matchAll(/^Item (\S+) \(/gm)].map((match) => match[1]);
+    // A request names each item by its place in the will: item-1, item-2, ...
+    const labels = [...question.user.matchAll(/^Item id: (\S+)$/gm)].map((match) => match[1]);
     return question.read({
-      items: ids.map((id) => ({
-        id,
-        paragraphs: [`I leave my estate to ${items.get(id)?.requiredTokens.join(' and ')}.`],
-      })),
+      items: labels.map((label) => {
+        const item = items[Number(label.replace('item-', '')) - 1];
+        return {
+          id: label,
+          paragraphs: [`I leave my estate to ${item.requiredTokens.join(' and ')}.`],
+        };
+      }),
     });
   });
   return ask;

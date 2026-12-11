@@ -31,21 +31,32 @@ function itemsOf(answers: WillAnswers): DraftItem[] {
   );
 }
 
+/** The items a request names, by the label each goes by in it (`item-1`, ...). */
+const labelsIn = (user: string): string[] =>
+  [...user.matchAll(/^Item id: (\S+)$/gm)].map((match) => match[1]);
+
 /**
  * Stands in for the model. Each request is answered by the next writer in
- * `script`, for exactly the items the request names.
+ * `script`, for exactly the items the request names. `ids` is the will's own
+ * id for each of those items, which the request itself never carries.
  */
 function scripted(answers: WillAnswers, script: Write[]) {
-  const items = new Map(itemsOf(answers).map((item) => [item.id, item]));
+  const items = itemsOf(answers);
+  const itemCalled = (label: string) => items[Number(label.replace('item-', '')) - 1];
   const asked: Array<{ purpose: string; system: string; user: string; ids: string[] }> = [];
   const ask: AskClaude = async (question) => {
-    const ids = [...question.user.matchAll(/^Item (\S+) \(/gm)].map((match) => match[1]);
-    asked.push({ purpose: question.purpose, system: question.system, user: question.user, ids });
+    const labels = labelsIn(question.user);
+    asked.push({
+      purpose: question.purpose,
+      system: question.system,
+      user: question.user,
+      ids: labels.map((label) => itemCalled(label).id),
+    });
     const write = script[asked.length - 1];
     if (!write)
       throw new Error(`The model was asked a ${question.purpose} the test did not expect`);
     return question.read({
-      items: ids.map((id) => ({ id, paragraphs: write(items.get(id) as DraftItem) })),
+      items: labels.map((label) => ({ id: label, paragraphs: write(itemCalled(label)) })),
     });
   };
   return { ask, asked };
@@ -96,6 +107,36 @@ describe('draftWill', () => {
     ]) {
       expect(sent).not.toContain(secret);
     }
+  });
+
+  it('never sends an id the client chose, in the draft or the redraft', async () => {
+    // A gift's id comes from the browser, and nothing stops it spelling out a
+    // name and an identity number.
+    const id = 'Thandi-Mokoena-8001015009087';
+    const answers = simpleWill({
+      bequests: [bequest(), bequest({ id, description: 'my gold watch' })],
+    });
+    const { ask, asked } = scripted(answers, [
+      (item) => (item.id === `bequest:${id}` ? withFigure(item) : sound(item)),
+      sound,
+    ]);
+
+    const outcome = await draftWill(answers, TODAY, ask);
+
+    expect(outcome.status).toBe('ready');
+    expect(asked.map((request) => request.purpose)).toEqual(['draft', 'redraft']);
+    expect(labelsIn(asked[0].user)).toEqual(['item-1', 'item-2', 'item-3']);
+    // The redraft calls the item what the first request called it.
+    expect(labelsIn(asked[1].user)).toEqual(['item-2']);
+    expect(asked[1].ids).toEqual([`bequest:${id}`]);
+    for (const request of asked) {
+      for (const secret of [id, 'Thandi', 'Mokoena', '8001015009087', 'bequest:']) {
+        expect(request.user).not.toContain(secret);
+      }
+    }
+    if (outcome.status !== 'ready') return;
+    const text = outcome.will.clauses.flatMap((clause) => clause.paragraphs).join('\n');
+    expect(text).toContain('my gold watch');
   });
 
   it('asks no model when the answers have a blocker', async () => {
@@ -164,8 +205,9 @@ describe('draftWill', () => {
     const ask: AskClaude = async (question) => {
       purposes.push(question.purpose);
       const residue = items.get('residue') as DraftItem;
-      // Both times, the answer covers the residue and forgets the gift.
-      return question.read({ items: [{ id: 'residue', paragraphs: sound(residue) }] });
+      // Both times, the answer covers the residue (the second item) and
+      // forgets the gift.
+      return question.read({ items: [{ id: 'item-2', paragraphs: sound(residue) }] });
     };
 
     const outcome = await draftWill(answers, TODAY, ask);

@@ -6,6 +6,10 @@
  * the drafting tasks (`src/shared/wills/draft/draftTasks.ts`), and those hold
  * tokens in place of every name, asset, amount and share.
  *
+ * An item is sent under a label the caller makes (`LabelOf`), never under its
+ * own id: a gift's id is `bequest:<id>`, and that `<id>` was chosen by the
+ * client's browser, so it could spell out a name or an identity number.
+ *
  * The prompt explains the tokens and the reason for each rule, because the
  * draft is checked by code afterwards (`checkDraft`) and a model that knows
  * why a rule exists breaks it less often than one handed a list.
@@ -50,22 +54,26 @@ What to write
 
 Shape
 
-- For each item, return its id exactly as given, and its paragraphs.
+- Each item has an id, such as item-1. For each item, return its id exactly as given, and its paragraphs.
 - Each paragraph becomes one numbered paragraph of the will. Start with the gift itself. Give each separate provision that follows (what happens if a person dies first, who pays a bond, a condition the law attaches) a paragraph of its own. Most items need two to four paragraphs.
 - Write no headings, no numbering, no lists and no notes to the reader. Return every item you were given, once, and no others.`;
 
-const itemBlock = (item: DraftItem): string =>
+/** What an item is called in a request. Never its own id; see the top of this file. */
+export type LabelOf = (item: DraftItem) => string;
+
+const itemBlock = (item: DraftItem, labelOf: LabelOf): string =>
   [
-    `Item ${item.id} (${item.about})`,
+    `Item id: ${labelOf(item)}`,
+    `About: ${item.about}`,
     'Requirements:',
     ...item.requirements.map((requirement, index) => `${index + 1}. ${requirement}`),
   ].join('\n');
 
 /** The first drafting request: every item the will needs. */
-export function draftingMessage(items: readonly DraftItem[]): string {
+export function draftingMessage(items: readonly DraftItem[], labelOf: LabelOf): string {
   return [
     `Draft the following ${items.length === 1 ? 'item' : `${items.length} items`}.`,
-    ...items.map(itemBlock),
+    ...items.map((item) => itemBlock(item, labelOf)),
   ].join('\n\n');
 }
 
@@ -79,12 +87,12 @@ export interface Correction {
 }
 
 /** The one redraft: only the items that failed, each with what was wrong. */
-export function redraftMessage(corrections: readonly Correction[]): string {
+export function redraftMessage(corrections: readonly Correction[], labelOf: LabelOf): string {
   return [
     'An earlier draft of the following was checked and has to be corrected. For each item you are given the requirements again, the earlier paragraphs, and what was wrong with them. Write the item again in full so that it meets every requirement and none of the problems remains. Keep what was right.',
     ...corrections.map(({ item, paragraphs, problems }) =>
       [
-        itemBlock(item),
+        itemBlock(item, labelOf),
         'Earlier paragraphs:',
         ...paragraphs.map((paragraph) => `- ${paragraph}`),
         'What was wrong:',
