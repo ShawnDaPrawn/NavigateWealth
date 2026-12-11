@@ -29,7 +29,7 @@ describe('FNAWizardShell', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Investments/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    const current = screen.getByText('System auto-calculation').closest('li');
+    const current = screen.getByText('Calculation').closest('li');
     expect(current?.getAttribute('aria-current')).toBe('step');
     expect(screen.getByText('body')).toBeTruthy();
   });
@@ -41,11 +41,15 @@ describe('FNAWizardShell', () => {
       </FNAWizardShell>,
     );
     // One text node, so the step title itself is not on the page twice.
-    expect(screen.getByText('Step 3 of 4 · Adviser manual adjustment')).toBeTruthy();
-    expect(screen.getAllByText('Adviser manual adjustment')).toHaveLength(1);
-    // Earlier steps read as done, later ones keep their description.
+    expect(screen.getByText('Step 3 of 4 · Adjustments')).toBeTruthy();
+    expect(screen.getAllByText('Adjustments')).toHaveLength(1);
+    // Earlier steps read as done. The current step says what to do in it, not
+    // "In progress", and later ones keep their description.
     expect(screen.getAllByText('Done')).toHaveLength(2);
-    expect(screen.getByText('In progress')).toBeTruthy();
+    expect(screen.queryByText('In progress')).toBeNull();
+    const current = screen.getByText('Adjustments').closest('li');
+    expect(current?.textContent).toContain('Optional: change a figure, with a reason');
+    expect(screen.getByText('Check the result and publish it')).toBeTruthy();
   });
 
   it('shows the loading state instead of the step body', () => {
@@ -92,7 +96,7 @@ describe('FNAWizardShell — breadcrumb', () => {
       'Policies',
       'Risk planning',
       'Risk Planning FNA',
-      'Information gathering',
+      'Client details',
     ]);
     unmount();
     expect(setTrail.mock.calls.at(-1)?.[0]).toEqual(base);
@@ -105,7 +109,7 @@ describe('FNAStepNavigation', () => {
     render(<FNAStepNavigation step={1} onNext={onNext} />);
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(screen.getByText('Step 1 of 4')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Next: System auto-calculation/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Run calculation/ }));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
@@ -114,7 +118,7 @@ describe('FNAStepNavigation', () => {
     render(<FNAStepNavigation step={3} onBack={onBack} onNext={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Back$/ }));
     expect(onBack).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: /Next: Finalise & publish/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Next: Review & publish/ })).toBeTruthy();
   });
 
   it('publishes from Step 4 and disables everything while busy', () => {

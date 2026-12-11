@@ -25,6 +25,10 @@ export function PrefillBanner({
   onReapply,
   onRefreshFromPolicies,
 }: PrefillBannerProps) {
+  // With nothing matched, "Review matches" and "Re-apply" have nothing to show
+  // or apply. Only "Load from policies" can still find something, so it is the
+  // one action offered.
+  const nothingMatched = !loading && matchCount === 0 && appliedCount === 0;
   const profileEditUrl = clientId
     ? `/admin?module=clients&clientId=${encodeURIComponent(clientId)}`
     : '/admin?module=clients';
@@ -60,11 +64,11 @@ export function PrefillBanner({
                 Review them before they fill the form.
               </>
             )}
-            {!loading && matchCount === 0 && appliedCount === 0 && 'No client data to match yet.'}
+            {nothingMatched && 'Nothing in the client record matches this form yet.'}
           </span>
         </span>
         <div className="flex flex-wrap gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
-          {onReview && (
+          {onReview && !nothingMatched && (
             <Button
               type="button"
               size="sm"
@@ -93,7 +97,7 @@ export function PrefillBanner({
               Load from policies
             </Button>
           )}
-          {onReapply && (
+          {onReapply && !nothingMatched && (
             <Button
               type="button"
               size="sm"
@@ -107,7 +111,7 @@ export function PrefillBanner({
           )}
         </div>
       </div>
-      {!loading && matchCount === 0 && appliedCount === 0 && missingProfileHints.length > 0 && (
+      {nothingMatched && missingProfileHints.length > 0 && (
         <div className="flex items-start gap-2.5 rounded-lg border border-nw-warn-line bg-nw-warn-bg px-4 py-3 text-sm text-nw-warn-dark">
           <Info className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
           <span>

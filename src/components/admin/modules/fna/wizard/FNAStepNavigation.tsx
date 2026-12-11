@@ -47,9 +47,10 @@ export function FNAStepNavigation({
   const label = nextLabel ?? FNA_WIZARD_NEXT_LABELS[step];
 
   // Sticks to the bottom of the window while the step scrolls, so the way on
-  // is always in reach. On a phone the actions stack full width, primary on top.
+  // is always in reach. Solid white: a see-through bar showed the figures
+  // scrolling under it as a blur. On a phone the actions stack full width, primary on top.
   return (
-    <div className="sticky bottom-0 z-10 -mb-px flex flex-col-reverse gap-2 border-t border-nw-line bg-white/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-white/85 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="sticky bottom-0 z-10 -mb-px flex flex-col-reverse gap-2 border-t border-nw-line bg-white py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       {onBack && backLabel ? (
         <Button
           type="button"

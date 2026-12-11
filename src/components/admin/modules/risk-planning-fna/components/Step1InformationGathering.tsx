@@ -339,9 +339,25 @@ export function Step1InformationGathering({
     onNext(inputData);
   };
 
+  const visibleTabs = STEP1_TABS.filter((tab) => !intakeMode || !ADVISER_ONLY_TABS.has(tab.value));
+  const errorCountFor = (tab: (typeof STEP1_TABS)[number]) =>
+    tab.fields.filter((name) => name in form.formState.errors).length;
+  const tabsWithErrors = form.formState.isSubmitted
+    ? visibleTabs.filter((tab) => errorCountFor(tab) > 0)
+    : [];
+
+  // "Run calculation" checks every section, not only the one on screen. When
+  // something is missing, open the first section that has it so the field and
+  // its message are in view, rather than leaving the adviser on a tab that
+  // looks complete.
+  const onInvalid = (errors: Partial<Record<string, unknown>>) => {
+    const first = visibleTabs.find((tab) => tab.fields.some((name) => name in errors));
+    if (first) setActiveTab(first.value);
+  };
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
         {!intakeMode && PrefillUI}
         {intakeMode && (
           <Alert>
@@ -352,19 +368,29 @@ export function Step1InformationGathering({
           </Alert>
         )}
 
-        {/* Validation Summary - show errors if form is submitted */}
-        {Object.keys(form.formState.errors).length > 0 && form.formState.isSubmitted && (
+        {/* Which sections still need something. Each field shows its own message. */}
+        {tabsWithErrors.length > 0 && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription className="text-sm">
-              <div className="font-semibold mb-1">Please fix the following errors:</div>
-              <ul className="list-disc list-inside space-y-1 text-xs">
-                {Object.entries(form.formState.errors).map(([key, error]) => (
-                  <li key={key}>
-                    {key.replace(/([A-Z])/g, ' $1').trim()}: {error.message}
-                  </li>
-                ))}
-              </ul>
+              <p className="font-semibold">Some details are missing or need a change.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {tabsWithErrors.map((tab) => {
+                  const count = errorCountFor(tab);
+                  return (
+                    <Button
+                      key={tab.value}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="bg-white"
+                      onClick={() => setActiveTab(tab.value)}
+                    >
+                      {tab.label}: {count} field{count === 1 ? '' : 's'}
+                    </Button>
+                  );
+                })}
+              </div>
             </AlertDescription>
           </Alert>
         )}
@@ -372,27 +398,23 @@ export function Step1InformationGathering({
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 flex-1">
             <SegmentedList aria-label="Information sections">
-              {STEP1_TABS.filter((tab) => !intakeMode || !ADVISER_ONLY_TABS.has(tab.value)).map(
-                (tab) => {
-                  const hasError =
-                    form.formState.isSubmitted &&
-                    tab.fields.some((name) => name in form.formState.errors);
-                  return (
-                    <SegmentedTrigger key={tab.value} value={tab.value} className="gap-1.5">
-                      {tab.label}
-                      {hasError && (
-                        <>
-                          <span
-                            className="h-1.5 w-1.5 rounded-full bg-[var(--nw-danger)]"
-                            aria-hidden="true"
-                          />
-                          <span className="sr-only">(has errors)</span>
-                        </>
-                      )}
-                    </SegmentedTrigger>
-                  );
-                },
-              )}
+              {visibleTabs.map((tab) => {
+                const hasError = tabsWithErrors.includes(tab);
+                return (
+                  <SegmentedTrigger key={tab.value} value={tab.value} className="gap-1.5">
+                    {tab.label}
+                    {hasError && (
+                      <>
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-[var(--nw-danger)]"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only">(has errors)</span>
+                      </>
+                    )}
+                  </SegmentedTrigger>
+                );
+              })}
             </SegmentedList>
 
             <TabsContent value="income" className="mt-5">

@@ -11,10 +11,10 @@ import {
 describe('FNA wizard flow', () => {
   it('is the same four steps, in order, for every wizard', () => {
     expect(FNA_WIZARD_FLOW.map((s) => s.title)).toEqual([
-      'Information gathering',
-      'System auto-calculation',
-      'Adviser manual adjustment',
-      'Finalise & publish',
+      'Client details',
+      'Calculation',
+      'Adjustments',
+      'Review & publish',
     ]);
     expect(FNA_WIZARD_FLOW.map((s) => s.step)).toEqual([1, 2, 3, 4]);
   });
@@ -27,7 +27,7 @@ describe('FNA wizard flow', () => {
   });
 
   it('labels navigation identically everywhere', () => {
-    expect(FNA_WIZARD_NEXT_LABELS[1]).toBe('Next: System auto-calculation');
+    expect(FNA_WIZARD_NEXT_LABELS[1]).toBe('Run calculation');
     expect(FNA_WIZARD_NEXT_LABELS[4]).toBe('Publish FNA');
     expect(backLabelFor(1)).toBeNull();
     expect(backLabelFor(2)).toBe('Back');

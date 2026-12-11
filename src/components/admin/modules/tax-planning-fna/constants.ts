@@ -14,10 +14,10 @@ import { buildFNAWizardSteps } from '../fna';
  * titles and order come from the fna module and are the same in every wizard.
  */
 export const WIZARD_STEPS = buildFNAWizardSteps({
-  1: 'Confirm client profile and income streams',
-  2: 'Deterministic tax projection engine',
-  3: 'Scenario modelling and overrides',
-  4: 'Generate recommendations and advice',
+  1: "Confirm the client's income and profile",
+  2: 'Check the projected tax',
+  3: 'Optional: model a change or override a figure',
+  4: 'Check the result and publish it',
 });
 
 // ==================== TAX CONSTANTS ====================

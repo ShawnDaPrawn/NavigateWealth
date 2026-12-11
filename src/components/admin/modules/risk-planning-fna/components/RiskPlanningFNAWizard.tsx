@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../../../auth/AuthContext';
 import { FNAWizardShell, resolveInitialFNAStep, useFNAPublish } from '../../fna';
 import type { FNAWizardProps, FNAWizardStepNumber } from '../../fna';
 import { calculateRiskAnalysis } from '../utils';
@@ -20,14 +21,19 @@ import { Step3ManualAdjustment } from './Step3ManualAdjustment';
 import { Step4Finalise } from './Step4Finalise';
 import type { WizardState, InformationGatheringInput, Adjustments, FinalRiskNeed } from '../types';
 
-const CALCULATED_BY = 'Current User'; // TODO: take from the auth context
+/**
+ * The adviser named on the analysis ("Calculated by", "Overridden by"). It is
+ * stored with the FNA and printed on the published copy and its PDF, so it is
+ * the signed-in adviser, never a placeholder.
+ */
+function adviserNameOf(user: { firstName?: string; lastName?: string; email?: string } | null) {
+  return [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Adviser';
+}
 
-function buildInitialRiskState({
-  clientId,
-  clientName,
-  startAtStep,
-  intakePrefill,
-}: FNAWizardProps): WizardState {
+function buildInitialRiskState(
+  { clientId, clientName, startAtStep, intakePrefill }: FNAWizardProps,
+  calculatedBy: string,
+): WizardState {
   const currentStep = resolveInitialFNAStep(startAtStep, intakePrefill);
   const inputData = intakePrefill ? (intakePrefill as unknown as InformationGatheringInput) : null;
 
@@ -37,21 +43,23 @@ function buildInitialRiskState({
     clientName,
     inputData,
     calculations:
-      currentStep === 2 && inputData ? calculateRiskAnalysis(inputData, CALCULATED_BY) : null,
+      currentStep === 2 && inputData ? calculateRiskAnalysis(inputData, calculatedBy) : null,
     adjustments: {},
   };
 }
 
 export function RiskPlanningFNAWizard(props: FNAWizardProps) {
   const { clientId, clientName, open, onClose, onFNAComplete } = props;
-  const [state, setState] = useState<WizardState>(() => buildInitialRiskState(props));
+  const { user } = useAuth();
+  const adviserName = adviserNameOf(user);
+  const [state, setState] = useState<WizardState>(() => buildInitialRiskState(props, adviserName));
   const queryClient = useQueryClient();
   const { isPublishing, publish } = useFNAPublish({ fnaType: 'risk', onFNAComplete, onClose });
 
   const goTo = (currentStep: FNAWizardStepNumber) => setState((prev) => ({ ...prev, currentStep }));
 
   const handleStep1Submit = (inputData: InformationGatheringInput) => {
-    const calculations = calculateRiskAnalysis(inputData, CALCULATED_BY);
+    const calculations = calculateRiskAnalysis(inputData, adviserName);
     setState((prev) => ({ ...prev, inputData, calculations, currentStep: 2 }));
   };
 
@@ -101,6 +109,7 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
           <Step3ManualAdjustment
             calculations={state.calculations}
             initialAdjustments={state.adjustments}
+            adviserName={adviserName}
             onNext={handleStep3Submit}
             onBack={() => goTo(2)}
           />
