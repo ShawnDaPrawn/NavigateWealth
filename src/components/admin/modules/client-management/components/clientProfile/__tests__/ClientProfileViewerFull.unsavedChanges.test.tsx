@@ -176,3 +176,29 @@ describe('ClientProfileViewerFull — leaving a section', () => {
     expect(stored.residentialAddressLine1).toBe('Unit 30');
   }, 30000);
 });
+
+describe("ClientProfileViewerFull — a row's Save", () => {
+  it('stores the row, and leaving afterwards does not ask', async () => {
+    const { router } = renderViewer();
+    fireEvent.click(await screen.findByRole('button', { name: 'Health info' }));
+    const card = await screen.findByRole('region', { name: 'Health information' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Add condition' }));
+    fireEvent.change(await screen.findByLabelText(/Name of Condition/), {
+      target: { value: 'Hypertension' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(1));
+    expect(stored.chronicConditions).toEqual([
+      expect.objectContaining({ conditionName: 'Hypertension' }),
+    ]);
+    await waitFor(() => expect(screen.queryByText('You have unsaved changes')).toBeNull());
+
+    leaveForEmployment();
+
+    await waitFor(() => expect(router.state.location.search).toBe('?psec=employment'));
+    expect(dialog()).toBeNull();
+    expect(mockApiPost).toHaveBeenCalledTimes(1);
+  }, 30000);
+});

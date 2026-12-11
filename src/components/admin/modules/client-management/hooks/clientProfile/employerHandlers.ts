@@ -85,20 +85,20 @@ export function createEmployerHandlers({
     }));
   };
 
-  const saveEmployer = (id: string) => {
+  const saveEmployer = (id: string): boolean => {
     const employer = profileData.employers.find((e) => e.id === id);
 
     if (!employer?.employerName || !employer?.jobTitle || !employer?.industry) {
       toast.error(
         'Please fill in all required fields (Employer Name, Job Title, and Industry) before saving',
       );
-      return;
+      return false;
     }
 
     const dutiesError = occupationalDutiesError(employer.occupationalDuties);
     if (dutiesError) {
       toast.error(dutiesError);
-      return;
+      return false;
     }
 
     setEmployersInEditMode((prev) => {
@@ -106,6 +106,7 @@ export function createEmployerHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editEmployer = (id: string) => {
@@ -135,14 +136,15 @@ export function createEmployerHandlers({
     });
   };
 
-  const saveSelfEmployed = () => {
+  const saveSelfEmployed = (): boolean => {
     if (!profileData.selfEmployedIndustry || !profileData.selfEmployedDescription) {
       toast.error(
         'Please fill in all required fields (Industry and Business Description) before saving',
       );
-      return;
+      return false;
     }
     setSelfEmployedInEditMode(false);
+    return true;
   };
 
   const cancelEditSelfEmployed = () => {
