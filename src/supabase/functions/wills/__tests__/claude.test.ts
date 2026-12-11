@@ -89,7 +89,7 @@ describe('what a request carries', () => {
       messages: [{ role: 'user', content: question.user }],
     });
     expect(body.max_tokens).toBeGreaterThan(4000);
-    expect(options).toEqual({ timeout: REQUEST_TIMEOUT_MS });
+    expect(options).toMatchObject({ timeout: REQUEST_TIMEOUT_MS });
   });
 
   it('takes the model from WILLS_CLAUDE_MODEL when an operator has set one', async () => {
@@ -119,6 +119,50 @@ describe('the time a draft is allowed', () => {
     await createAskClaude({ messages, finishBy: 40_000, now: () => 10_000 })(question);
 
     expect(create.mock.calls[0]).toMatchObject([{}, { timeout: 30_000 }]);
+  });
+
+  it('stops the whole request at the deadline, retries included', async () => {
+    // The SDK applies its timeout to each attempt and tries a timed-out
+    // request again, so the timeout alone lets a request run past the
+    // deadline. The signal is what ends it: the SDK never retries past one.
+    vi.useFakeTimers();
+    try {
+      const create = vi.fn(
+        (_body: unknown, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () =>
+              reject(new Anthropic.APIUserAbortError()),
+            );
+          }),
+      );
+      const messages = { create } as unknown as ClaudeMessages;
+      const ask = createAskClaude({ messages, finishBy: Date.now() + 30_000 });
+
+      const failure = ask(question).catch((error) => error);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(create.mock.calls[0][1].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(create.mock.calls[0][1].signal.aborted).toBe(true);
+      expect(await failure).toMatchObject({ name: 'ClaudeRequestError', problem: 'too_slow' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no timer running once a request has been answered', async () => {
+    vi.useFakeTimers();
+    try {
+      const { create, messages } = client(() => reply());
+
+      await createAskClaude({ messages })(question);
+
+      const [, options] = create.mock.calls[0] as unknown as [unknown, { signal: AbortSignal }];
+      expect(options.signal.aborted).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not start a request it has no time for', async () => {
@@ -164,6 +208,7 @@ describe('a request that gets no answer', () => {
     ['busy', () => providerError(429)],
     ['busy', () => providerError(529)],
     ['too_slow', () => new Anthropic.APIConnectionTimeoutError()],
+    ['too_slow', () => new Anthropic.APIUserAbortError()],
     ['unavailable', () => providerError(500)],
     ['unavailable', () => new Anthropic.APIConnectionError({ message: 'socket hang up' })],
     ['unavailable', () => new TypeError('fetch failed')],

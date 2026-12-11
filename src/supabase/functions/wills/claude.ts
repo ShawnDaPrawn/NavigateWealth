@@ -36,7 +36,7 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 /** Room for the model's thinking and a long will's clauses. */
 const MAX_TOKENS = 16000;
 
-/** The longest one request is given when the caller sets no time of its own. */
+/** The longest one request is given, retries included, however long the caller allows. */
 export const REQUEST_TIMEOUT_MS = 100_000;
 
 /** A request with less time left than this is not started. */
@@ -123,8 +123,8 @@ export function willsModel(): string {
 function clientFromEnvironment(): ClaudeMessages {
   const apiKey = env('ANTHROPIC_API_KEY');
   if (!apiKey) throw new ClaudeRequestError('not_configured', 'ANTHROPIC_API_KEY is not set');
-  // One retry, by the SDK, for a dropped connection or a 5xx. More would run
-  // into the time the whole draft is allowed.
+  // One retry, by the SDK, for a dropped connection or a 5xx. The deadline in
+  // `createAskClaude` ends the request whichever attempt it is on.
   return new Anthropic({ apiKey, maxRetries: 1 }).beta.messages;
 }
 
@@ -147,7 +147,11 @@ function requestError(error: unknown): ClaudeRequestError {
   if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.OverloadedError) {
     return new ClaudeRequestError('busy', detail);
   }
-  if (error instanceof Anthropic.APIConnectionTimeoutError) {
+  // An abort is always the deadline below: nothing else holds the signal.
+  if (
+    error instanceof Anthropic.APIConnectionTimeoutError ||
+    error instanceof Anthropic.APIUserAbortError
+  ) {
     return new ClaudeRequestError('too_slow', detail);
   }
   return new ClaudeRequestError('unavailable', detail);
@@ -165,6 +169,13 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskClaude {
     if (timeout < SHORTEST_USEFUL_MS) {
       throw new ClaudeRequestError('too_slow', `no time left for the ${question.purpose} request`);
     }
+
+    // The SDK's `timeout` is for one attempt, and it tries a request that
+    // timed out again with the same allowance. The signal is what holds the
+    // whole operation, retries and the wait between them included, to the
+    // time the caller gave: the SDK does not retry past an abort.
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), timeout);
 
     let response;
     try {
@@ -186,12 +197,14 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskClaude {
           system: [{ type: 'text', text: question.system, cache_control: { type: 'ephemeral' } }],
           messages: [{ role: 'user', content: question.user }],
         },
-        { timeout },
+        { timeout, signal: deadline.signal },
       );
     } catch (error: unknown) {
       const failure = requestError(error);
       console.error(`[WILLS] claude ${question.purpose}: ${failure.message}`);
       throw failure;
+    } finally {
+      clearTimeout(timer);
     }
 
     console.log(
