@@ -157,7 +157,7 @@ export function ResendPackDialog({
             disabled={sending}
             className="bg-[#6d28d9] hover:bg-[#5b21b6]"
           >
-            {sending ? 'Sending...' : 'Send Email'}
+            {sending ? 'Sending' : 'Send Email'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -345,7 +345,7 @@ export function EmailComposeDialog({
             {sending ? (
               <div className="contents">
                 <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                Sending...
+                Sending
               </div>
             ) : (
               <div className="contents">

@@ -17,7 +17,8 @@ import {
   CreateResourceSchema,
   UpsertLegalDocumentDraftSchema,
   UpdateResourceSchema,
-  RetirementScenarioSchema,
+  CalculatorIdSchema,
+  CalculatorScenarioSchema,
 } from './resources-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
@@ -601,54 +602,62 @@ app.patch(
 // CALCULATORS (Admin)
 //
 // requireAdmin, not requireAuth: these read, write and delete a NAMED client's
-// saved retirement scenarios by id, and requireAuth is passed by any
-// self-registered client. The only caller is the admin panel's calculator.
+// saved calculator scenarios by id, and requireAuth is passed by any
+// self-registered client. The only caller is the admin panel's calculators.
+// One set of routes serves every calculator; :calculatorId is the id in
+// src/shared/calculators/catalogue.ts ("retirement", "bond-repayment", ...).
 // ============================================================================
 
 /**
- * GET /resources/calculators/retirement/scenarios/:clientId
- * Get retirement scenarios for a client
+ * GET /resources/calculators/:calculatorId/scenarios/:clientId
+ * A client's saved scenarios for one calculator
  */
 app.get(
-  '/calculators/retirement/scenarios/:clientId',
+  '/calculators/:calculatorId/scenarios/:clientId',
   requireAdmin,
   asyncHandler(async (c) => {
+    const calculatorId = CalculatorIdSchema.safeParse(c.req.param('calculatorId'));
+    if (!calculatorId.success) return c.json({ error: 'Unknown calculator' }, 400);
     const clientId = c.req.param('clientId')!;
-    const scenarios = await service.getRetirementScenarios(clientId);
+    const scenarios = await service.getCalculatorScenarios(calculatorId.data, clientId);
     return c.json({ scenarios });
   }),
 );
 
 /**
- * POST /resources/calculators/retirement/scenarios
- * Save retirement scenario
+ * POST /resources/calculators/:calculatorId/scenarios
+ * Save a calculator scenario
  */
 app.post(
-  '/calculators/retirement/scenarios',
+  '/calculators/:calculatorId/scenarios',
   requireAdmin,
   asyncHandler(async (c) => {
+    const calculatorId = CalculatorIdSchema.safeParse(c.req.param('calculatorId'));
+    if (!calculatorId.success) return c.json({ error: 'Unknown calculator' }, 400);
     const body = await c.req.json();
-    const parsed = RetirementScenarioSchema.safeParse(body);
+    const parsed = CalculatorScenarioSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
-    const scenario = await service.saveRetirementScenario(parsed.data);
+    const scenario = await service.saveCalculatorScenario(calculatorId.data, { ...parsed.data });
     return c.json({ scenario });
   }),
 );
 
 /**
- * DELETE /resources/calculators/retirement/scenarios/:clientId/:scenarioId
- * Delete retirement scenario
+ * DELETE /resources/calculators/:calculatorId/scenarios/:clientId/:scenarioId
+ * Delete a calculator scenario
  */
 app.delete(
-  '/calculators/retirement/scenarios/:clientId/:scenarioId',
+  '/calculators/:calculatorId/scenarios/:clientId/:scenarioId',
   requireAdmin,
   asyncHandler(async (c) => {
+    const calculatorId = CalculatorIdSchema.safeParse(c.req.param('calculatorId'));
+    if (!calculatorId.success) return c.json({ error: 'Unknown calculator' }, 400);
     const clientId = c.req.param('clientId')!;
     const scenarioId = c.req.param('scenarioId')!;
 
-    await service.deleteRetirementScenario(clientId, scenarioId);
+    await service.deleteCalculatorScenario(calculatorId.data, clientId, scenarioId);
     return c.json({ success: true });
   }),
 );

@@ -645,7 +645,7 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
           onClick: handleRecipientsNext,
           disabled: wizardData.signers.length === 0,
           busy: uploading,
-          busyLabel: 'Creating envelope…',
+          busyLabel: 'Creating envelope',
           icon: ArrowRight,
         }}
       >

@@ -157,6 +157,76 @@ export const PROBES = [
 ];
 
 /**
+ * The will builder's function, deployed and checked after the main one
+ * (`node scripts/ops/post-deploy-smoke.mjs --function wills`).
+ */
+export const WILLS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/wills`;
+
+/**
+ * The same two questions as the table above, asked of the `wills` function:
+ * did it boot, and does its one route refuse a caller with no session. The
+ * gateway's JWT check is off for this function (supabase/config.toml), so the
+ * 401s below can only come from the function's own guard.
+ *
+ * @type {Probe[]}
+ */
+export const WILLS_PROBES = [
+  {
+    name: 'wills liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'wills' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'wills assess unauthenticated',
+    surface: 'gated',
+    path: '/assess',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'wills assess anon-key-as-bearer',
+    surface: 'gated',
+    path: '/assess',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
+/**
+ * What `--function <name>` selects. With no flag the main function is checked,
+ * as it always was.
+ */
+export const FUNCTIONS = {
+  'make-server-91ed8379': { probes: PROBES, baseUrl: undefined },
+  wills: { probes: WILLS_PROBES, baseUrl: process.env.NW_WILLS_FUNCTION_URL ?? WILLS_BASE },
+};
+
+/**
+ * @param {string[]} argv
+ * @returns {keyof typeof FUNCTIONS}
+ */
+export function functionFromArgs(argv) {
+  const flag = argv.indexOf('--function');
+  if (flag === -1) return 'make-server-91ed8379';
+  const name = argv[flag + 1];
+  if (!name || !Object.hasOwn(FUNCTIONS, name)) {
+    throw new Error(
+      `--function needs one of: ${Object.keys(FUNCTIONS).join(', ')} (got ${JSON.stringify(name)})`,
+    );
+  }
+  return /** @type {keyof typeof FUNCTIONS} */ (name);
+}
+
+/**
  * @param {Probe} probe
  * @param {{ status: number, body: unknown }} response
  * @returns {string[]}
@@ -385,7 +455,8 @@ function invokedDirectly() {
 }
 
 async function main() {
-  const { failed, baseUrl } = await runSmoke();
+  const target = FUNCTIONS[functionFromArgs(process.argv.slice(2))];
+  const { failed, baseUrl } = await runSmoke({ probes: target.probes, baseUrl: target.baseUrl });
   if (failed > 0) {
     process.stdout.write(
       `\nPost-deploy smoke failed (${failed} probe(s)) against ${baseUrl}.\n` +

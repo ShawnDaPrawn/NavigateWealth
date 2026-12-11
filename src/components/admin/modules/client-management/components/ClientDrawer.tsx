@@ -1,5 +1,14 @@
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, Download, KeyRound, Loader2, MoreHorizontal, RefreshCw } from 'lucide-react';
+import {
+  ChevronLeft,
+  Copy,
+  Download,
+  Fingerprint,
+  KeyRound,
+  Loader2,
+  MoreHorizontal,
+  RefreshCw,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
@@ -19,6 +28,7 @@ import {
 } from '../../../../ui/dialog';
 import { invalidateClientPolicies } from '../../../../../shared/api/clientPolicies';
 import { deriveAccountStatus } from '../utils';
+import { clientHeaderPills, type HeaderPillTone } from './clientHeaderStatus';
 import { CLIENT_PAGE_PARAMS, CLIENT_TABS, type ClientTab } from './clientPageParams';
 import type { OverviewActions } from './ClientOverviewTab';
 import { Crumbs } from './Crumbs';
@@ -492,10 +502,10 @@ function ClientWorkspace({
     }
   };
 
-  const accountStatus = deriveAccountStatus(client);
-  const approved = client.applicationStatus === 'approved';
-  const shortId =
-    client.id.length > 12 ? `${client.id.slice(0, 4)}…${client.id.slice(-4)}` : client.id;
+  const pills = clientHeaderPills(
+    deriveAccountStatus(client),
+    client.applicationStatus === 'approved',
+  );
   const joined = client.createdAt
     ? new Date(client.createdAt).toLocaleDateString('en-ZA', {
         day: 'numeric',
@@ -504,12 +514,22 @@ function ClientWorkspace({
       })
     : null;
 
-  const copyClientId = async () => {
+  const meta = [
+    client.preferredName && client.preferredName !== client.firstName
+      ? `“${client.preferredName}”`
+      : null,
+    client.email,
+    joined ? `Joined ${joined}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const copyText = async (text: string, what: string) => {
     try {
-      await navigator.clipboard.writeText(client.id);
-      toast.success('Client ID copied');
+      await navigator.clipboard.writeText(text);
+      toast.success(`${what} copied`);
     } catch {
-      toast.error('Could not copy the client ID');
+      toast.error(`Could not copy the ${what.toLowerCase()}`);
     }
   };
 
@@ -525,42 +545,31 @@ function ClientWorkspace({
             editable={canEdit}
           />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-nw-ink">
                 {client.firstName} {client.lastName}
               </h1>
-              <StatusPill
-                tone={
-                  accountStatus === 'active'
-                    ? 'green'
-                    : accountStatus === 'suspended'
-                      ? 'amber'
-                      : 'red'
-                }
-              >
-                {ACCOUNT_LABEL[accountStatus]}
-              </StatusPill>
-              <StatusPill tone={approved ? 'violet' : 'gray'}>
-                {approved ? 'Approved' : 'In application'}
-              </StatusPill>
+              {pills.map((pill) => (
+                <StatusPill key={pill.label} tone={pill.tone}>
+                  {pill.label}
+                </StatusPill>
+              ))}
             </div>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-sm text-nw-text-3">
-              {client.preferredName && client.preferredName !== client.firstName && (
-                <span>“{client.preferredName}” ·</span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-nw-text-3">
+              {client.clientNumber && (
+                <button
+                  type="button"
+                  onClick={() => void copyText(client.clientNumber as string, 'Client number')}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-nw-line bg-nw-surface px-1.5 py-0.5 font-mono text-xs font-medium tracking-wide text-nw-ink transition-colors hover:border-nw-line-strong hover:bg-nw-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+                  title="Copy client number"
+                  aria-label={`Copy client number ${client.clientNumber}`}
+                >
+                  {client.clientNumber}
+                  <Copy className="h-3 w-3 text-nw-text-3" aria-hidden="true" />
+                </button>
               )}
-              <span>{client.email}</span>
-              <span>·</span>
-              <button
-                type="button"
-                onClick={() => void copyClientId()}
-                className="rounded font-mono text-xs hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-                title={client.id}
-                aria-label={`Copy client ID ${client.id}`}
-              >
-                Client ID {shortId}
-              </button>
-              {joined && <span>· Joined {joined}</span>}
-            </p>
+              <span className="min-w-0 break-words">{meta}</span>
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -595,6 +604,10 @@ function ClientWorkspace({
               <DropdownMenuItem onClick={() => setKeysOpen(true)}>
                 <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
                 Key inspector
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void copyText(client.id, 'Internal ID')}>
+                <Fingerprint className="mr-2 h-4 w-4" aria-hidden="true" />
+                Copy internal ID
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -740,24 +753,15 @@ const TAB_LABELS: Record<ClientTab, string> = {
   notes: 'Notes',
 };
 
-const ACCOUNT_LABEL = { active: 'Active', suspended: 'Suspended', closed: 'Closed' } as const;
-
-const PILL_TONES = {
+const PILL_TONES: Record<HeaderPillTone, string> = {
   green: 'border-green-200 bg-green-50 text-green-700',
   amber: 'border-amber-200 bg-amber-50 text-nw-amber-700',
   red: 'border-red-200 bg-red-50 text-red-700',
-  violet: 'border-violet-200 bg-nw-violet-50 text-nw-violet-600',
   gray: 'border-gray-200 bg-gray-50 text-nw-text-2',
-} as const;
+};
 
 /** A small status pill next to the client's name. */
-function StatusPill({
-  tone,
-  children,
-}: {
-  tone: keyof typeof PILL_TONES;
-  children: React.ReactNode;
-}) {
+function StatusPill({ tone, children }: { tone: HeaderPillTone; children: React.ReactNode }) {
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${PILL_TONES[tone]}`}

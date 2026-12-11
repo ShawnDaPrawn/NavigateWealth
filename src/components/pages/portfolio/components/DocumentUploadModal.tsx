@@ -254,7 +254,7 @@ export function DocumentUploadModal({ open, onOpenChange }: DocumentUploadModalP
                 {uploadMutation.isPending ? (
                   <div className="contents">
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Uploading...
+                    Uploading
                   </div>
                 ) : (
                   'Upload Document'

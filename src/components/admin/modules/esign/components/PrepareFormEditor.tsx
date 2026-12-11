@@ -387,7 +387,7 @@ export function PrepareFormEditor({
               {saving ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                  Saving...
+                  Saving
                 </div>
               ) : (
                 <div className="contents">
@@ -405,7 +405,7 @@ export function PrepareFormEditor({
               {sending ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                  Sending...
+                  Sending
                 </div>
               ) : (
                 <div className="contents">

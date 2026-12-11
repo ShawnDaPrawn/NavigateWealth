@@ -230,7 +230,7 @@ export function DetailShell({
                     >
                       <Sparkles className="mr-2 h-4 w-4" />
                       {migrateMutation.isPending
-                        ? 'Preparing draft…'
+                        ? 'Preparing draft'
                         : migrationState === 'draft-ready'
                           ? 'Migration draft ready'
                           : 'Create migration draft'}

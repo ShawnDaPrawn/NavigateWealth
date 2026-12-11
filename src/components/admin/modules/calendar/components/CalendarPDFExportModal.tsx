@@ -377,7 +377,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
             className="bg-purple-600 hover:bg-purple-700"
           >
             {isGenerating ? (
-              <span>Generating…</span>
+              <span>Generating</span>
             ) : (
               <div className="contents">
                 <Download className="h-4 w-4 mr-2" />

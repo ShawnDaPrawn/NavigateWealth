@@ -32,6 +32,8 @@ export interface SearchableAccount {
   firstName: string;
   lastName: string;
   email: string;
+  /** NAV-ZA-0001; clients only, and only once one is issued. */
+  clientNumber?: string;
   type: 'client' | 'personnel';
   status: string;
   meta: string;
@@ -55,6 +57,7 @@ function clientToSearchable(client: Client): SearchableAccount {
     firstName: client.firstName,
     lastName: client.lastName,
     email: client.email ?? '',
+    clientNumber: client.clientNumber,
     type: 'client',
     status: statusLabel,
     meta: capitalize(statusLabel),
@@ -88,11 +91,13 @@ function includesSearch(account: SearchableAccount, normalizedSearch: string): b
   const fn = (account.firstName ?? '').toLowerCase();
   const ln = (account.lastName ?? '').toLowerCase();
   const em = (account.email ?? '').toLowerCase();
+  const no = (account.clientNumber ?? '').toLowerCase();
   return (
     fn.includes(normalizedSearch) ||
     ln.includes(normalizedSearch) ||
     `${fn} ${ln}`.includes(normalizedSearch) ||
-    em.includes(normalizedSearch)
+    em.includes(normalizedSearch) ||
+    no.includes(normalizedSearch)
   );
 }
 

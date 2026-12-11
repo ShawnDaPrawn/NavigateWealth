@@ -17,15 +17,24 @@ name. It is the only goals store: the old standalone Goal Planner was removed.
 Every wizard runs the same four steps, defined once in
 `src/components/admin/modules/fna/wizard/fnaWizardFlow.ts`:
 
-| Step | Title                     | What happens                                        |
-| ---- | ------------------------- | --------------------------------------------------- |
-| 1    | Information Gathering     | Client data, prefilled from the client keys         |
-| 2    | System Auto-Calculation   | Formula-driven results; nothing editable            |
-| 3    | Adviser Manual Adjustment | Overrides, each with a recorded reason              |
-| 4    | Finalise & Publish        | Review, adviser notes, publish to the client record |
+| Step | Title            | What happens                                        |
+| ---- | ---------------- | --------------------------------------------------- |
+| 1    | Client details   | Client data, prefilled from the client keys         |
+| 2    | Calculation      | Formula-driven results; nothing editable            |
+| 3    | Adjustments      | Optional overrides, each with a recorded reason     |
+| 4    | Review & publish | Review, adviser notes, publish to the client record |
+
+The titles were "Information Gathering", "System Auto-Calculation", "Adviser
+Manual Adjustment" and "Finalise & Publish" until 2026-12; advisers read the
+middle two as two jobs they had to do. The split they record is unchanged: the
+system's figure, then the adviser's override with its reason. Step 1's button
+is "Run calculation", because that is what it does.
 
 A wizard may give each step its own one-line description
 (`buildFNAWizardSteps`), but not its own titles, order or navigation labels.
+The description is what the step is for, in plain words ("Optional: change a
+cover amount, with a reason"), and the stepper shows it under the current
+step in place of "In progress".
 
 The pieces every wizard uses, all exported from the `fna` module barrel:
 
@@ -36,9 +45,11 @@ The pieces every wizard uses, all exported from the `fna` module barrel:
   becomes "Step n of 4 · &lt;title&gt;" over a four-part progress bar.
 - `FNAStepNavigation` — the footer each step ends with: "Back" on the left
   ("Step 1 of 4" on Step 1), the step's primary action on the right. It is
-  sticky to the bottom of the window, and on a phone its buttons stack full
+  sticky to the bottom of the window on a solid white background, and on a phone its buttons stack full
   width. The client intake portal reuses the Step 1 forms and is the only
   caller that relabels the primary action.
+- `FNASectionTrigger`, `FNAStep1Problems` — the tabs of a Step 1 split into
+  sections, and the one notice naming what stops "Run calculation" in each.
 - `FNAFormPanel`, `FNAFormSection`, `FNAFieldHint` — the Step 1 form layout:
   one card, sections divided by hairlines, each section's title down the left
   and its fields to the right (stacked on a phone). A derived value (an annual
@@ -47,7 +58,8 @@ The pieces every wizard uses, all exported from the `fna` module barrel:
   still use cards and can move over one at a time.
 - `PrefillBanner` (form-prefill module) — the one notice at the top of every
   Step 1: how many client values were found, "Review n matches", "Load from
-  policies", "Re-apply". Step 1 forms do not add their own "use Review matches"
+  policies", "Re-apply". When nothing matched, only "Load from policies" is
+  offered; the other two would have nothing to show or apply. Step 1 forms do not add their own "use Review matches"
   or "Next step" notices; the footer already names the next step.
 - `useFNAPublish` — the Step 4 sequence: publishing flag, success and failure
   messages, `onFNAComplete(fnaId)`, close.
@@ -76,7 +88,7 @@ Publishing ends with `onFNAComplete(fnaId)`. Wherever the wizard was opened,
 the adviser lands on the client's Policy Details → that analysis's category →
 FNA list, with the new FNA highlighted:
 
-- From a policy category tab, `PolicyCategoryTab` opens its own FNA list.
+- From a policy category tab, `PolicyCategoryTab` scrolls to its own FNA list.
 - From an accepted client intake, `ClientManagementModule` opens the client
   drawer with `fnaFocus` (`FNA_POLICY_CATEGORY` maps the analysis to its
   category).
@@ -91,7 +103,11 @@ routes that do not exist, so their published FNAs answered 404. Every call but
 the list also takes the client id, because an FNA created from a client intake
 has an id that does not name its client; the server authorizes that client and
 builds the key from it. Every category with an FNA, Estate Planning included,
-has an "FNA" button that opens the list.
+shows its FNA list on the category page itself, under the policies, with "Run
+new FNA" in the list's heading (`FNAManagementView`). There is no separate FNA
+page or "All FNAs" button. The Portfolio overview shows each category's FNA as
+a status ("FNA published 05 Dec 2026", "No FNA yet") that opens the category
+at that list.
 
 Every type has a server route behind each call. Investment INA, Estate and Tax
 store a session under its client (`<prefix>:client:<clientId>:<id>`) and share
@@ -171,6 +187,17 @@ Two tests hold this in place:
 - Add client values to the registry, not to the wizard. Reuse a shared key if
   the fact is shared; add it to `FNA_CLIENT_KEYS` the moment a second analysis
   needs it.
+- Name the signed-in adviser wherever the analysis records who did something
+  ("Calculated by", "Overridden by"). It is stored with the FNA and printed on
+  the published copy and its PDF. Risk Planning recorded the literal text
+  "Current User" until 2026-12; FNAs published before then still show it.
+- When a Step 1 split into sections refuses "Run calculation", open the
+  first section with a problem, mark its tab (`FNASectionTrigger`) and name
+  the section and the problem in words in `FNAStep1Problems`, whose button
+  opens the section. Derive the notice from the inputs once a run has been
+  refused, so it clears as soon as the problem is fixed, and raise no toast
+  as well. Every wizard's Step 1 does this: Risk, Medical Aid, Estate,
+  Investment, Retirement and Tax.
 
 ## Calculation engines
 

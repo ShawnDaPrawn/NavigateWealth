@@ -40,6 +40,13 @@ export interface Client extends BaseClient {
   /** True when `email` and `signInEmail` differ — a linked household record. */
   emailIsShared?: boolean;
   applicationNumber?: string;
+  /**
+   * The client's readable number, `NAV-ZA-0001`. Issued once by the database
+   * and copied onto the profile (migration 20261210180053_client_numbers.sql).
+   * Absent for staff test profiles and for the moment before a new client's
+   * profile is first written.
+   */
+  clientNumber?: string;
   applicationStatus: string;
   accountType?: string;
   deleted: boolean;

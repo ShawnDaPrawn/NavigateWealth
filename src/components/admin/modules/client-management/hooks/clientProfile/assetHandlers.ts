@@ -17,7 +17,6 @@ interface Deps {
   profileData: ProfileData;
   setAssetToDelete: Dispatch<SetStateAction<string | null>>;
   setAssetsInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
@@ -26,7 +25,6 @@ export function createAssetHandlers({
   profileData,
   setAssetToDelete,
   setAssetsInEditMode,
-  setHasChanges,
   setProfileData,
 }: Deps) {
   const addAsset = () => {
@@ -44,7 +42,6 @@ export function createAssetHandlers({
       assets: [...prev.assets, newAsset],
     }));
     setAssetsInEditMode((prev) => new Set([...prev, newAsset.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteAsset = (id: string) => {
@@ -63,7 +60,6 @@ export function createAssetHandlers({
       return newSet;
     });
     setAssetToDelete(null);
-    setHasChanges(true);
   };
 
   const updateAsset = (id: string, updates: Partial<Asset>) => {
@@ -71,22 +67,21 @@ export function createAssetHandlers({
       ...prev,
       assets: prev.assets.map((asset) => (asset.id === id ? { ...asset, ...updates } : asset)),
     }));
-    setHasChanges(true);
   };
 
-  const saveAsset = (id: string) => {
+  const saveAsset = (id: string): boolean => {
     const asset = profileData.assets.find((a) => a.id === id);
 
     if (!asset?.type || !asset?.name || !asset?.ownershipType) {
       toast.error(
         'Please fill in all required fields (Asset Type, Asset Name, and Ownership Type) before saving',
       );
-      return;
+      return false;
     }
 
     if (asset.type === 'Other' && !asset.customType) {
       toast.error('For "Other" asset types, please specify the custom asset type');
-      return;
+      return false;
     }
 
     setAssetsInEditMode((prev) => {
@@ -94,6 +89,7 @@ export function createAssetHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editAsset = (id: string) => {

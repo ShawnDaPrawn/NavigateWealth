@@ -186,7 +186,7 @@ export function DocumentEditor({
 
             <Button variant="outline" onClick={handleSave} disabled={saving || !hasUnsavedChanges}>
               {saving ? (
-                <span>Saving...</span>
+                <span>Saving</span>
               ) : (
                 <div className="contents">
                   <Save className="h-4 w-4 mr-1" />
@@ -201,7 +201,7 @@ export function DocumentEditor({
               className="bg-purple-600 hover:bg-purple-700"
             >
               {sending ? (
-                <span>Sending...</span>
+                <span>Sending</span>
               ) : (
                 <div className="contents">
                   <Send className="h-4 w-4 mr-1" />

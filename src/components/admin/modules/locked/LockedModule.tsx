@@ -250,7 +250,7 @@ function AccessGate({ onUnlocked }: { onUnlocked: () => void }) {
               </p>
             )}
             <Button type="submit" className="w-full" disabled={lockedOut || checking || !code}>
-              {checking ? 'Verifying…' : 'Unlock'}
+              {checking ? 'Verifying' : 'Unlock'}
             </Button>
           </form>
         </CardContent>

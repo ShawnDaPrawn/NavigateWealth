@@ -151,7 +151,7 @@ export function ConfirmDialog({
               disabled={isLoading}
               aria-label={isLoading ? 'Processing' : confirmLabel}
             >
-              {isLoading ? 'Processing...' : confirmLabel}
+              {isLoading ? 'Processing' : confirmLabel}
             </Button>
           </div>
         </div>

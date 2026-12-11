@@ -103,13 +103,17 @@ export function CommunicationDetailDialog({
             )}
 
             {/* Body */}
-            <div className="prose prose-sm max-w-none p-4 bg-slate-50 rounded-md border text-slate-800">
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: DOMPurify.sanitize(communication.content || communication.body || ''),
-                }}
-              />
-            </div>
+            {communication.automated ? (
+              <AutomatedEmailContent communication={communication} />
+            ) : (
+              <div className="prose prose-sm max-w-none p-4 bg-slate-50 rounded-md border text-slate-800">
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: DOMPurify.sanitize(communication.content || communication.body || ''),
+                  }}
+                />
+              </div>
+            )}
 
             {/* Attachments */}
             {communication.attachments && communication.attachments.length > 0 && (
@@ -188,5 +192,44 @@ export function CommunicationDetailDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * What the email delivery log kept of an automated email: a plain-text
+ * preview with links removed, never the email itself. Rendered as text, and
+ * says plainly when there is nothing to show and why.
+ */
+function AutomatedEmailContent({ communication }: { communication: CommunicationLog }) {
+  const preview = communication.preview?.trim();
+
+  if (!preview) {
+    return (
+      <div
+        className="p-4 bg-slate-50 rounded-md border text-sm text-muted-foreground"
+        data-testid="automated-email-no-content"
+      >
+        {communication.preview_withheld
+          ? 'The content of this email is not kept: it carried a one-time code or a secure link.'
+          : 'The content of this email was not recorded. It was sent before the delivery log kept a copy of the text.'}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div
+        className="p-4 bg-slate-50 rounded-md border text-sm text-slate-800 whitespace-pre-wrap break-words"
+        data-testid="automated-email-preview"
+      >
+        {preview}
+        {communication.preview_truncated && '…'}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {communication.preview_truncated
+          ? 'The opening of the email as sent, in plain text with links removed. The full email is not kept.'
+          : 'The text of the email as sent, in plain text with links removed.'}
+      </p>
+    </div>
   );
 }

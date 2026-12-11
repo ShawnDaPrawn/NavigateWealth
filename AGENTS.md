@@ -102,6 +102,8 @@ Merging to `main` deploys. Nothing else does.
   `main` that touches `src/supabase/functions/**`. The entrypoint is
   `supabase/functions/make-server-91ed8379/index.ts`, which imports
   `src/supabase/functions/server/index.tsx`.
+- **The will builder's function** (`wills`): the same workflow deploys it
+  after the main function, from `supabase/functions/wills/index.ts`.
 - **Frontend**: Vercel deploys `main`.
 
 When the owner says "deploy", finish the shipping steps so the PR merges, then
@@ -158,8 +160,8 @@ boundary. `docs/STATUS.md` lists this and the other deliberate fallbacks.
 
 - The Vite dev server opens on port 3000, not 5173.
 - `npm test` runs the backend suites too.
-- `tsconfig.typecheck.json` excludes the Edge Function, so only
-  `npm run typecheck:deno` type-checks `server/`.
+- `tsconfig.typecheck.json` excludes the Edge Functions, so only
+  `npm run typecheck:deno` type-checks `server/` and `wills/`.
 
 `@` maps to `./src`. Section numbers in `docs/GUIDELINES.md` are cited across
 the source and are permanent; never renumber them. `docs/README.md` indexes

@@ -240,7 +240,7 @@ export function InviteDialog({ open, onOpenChange, onInviteSent }: InviteDialogP
           </Button>
           <Button onClick={handleSubmit} disabled={sending} className="gap-2">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            {sending ? 'Sending…' : 'Send invitation'}
+            {sending ? 'Sending' : 'Send invitation'}
           </Button>
         </DialogFooter>
       </DialogContent>

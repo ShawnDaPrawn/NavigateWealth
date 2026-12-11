@@ -246,7 +246,7 @@ export function FilterPresetBar({
             className="text-[13px]"
           >
             <BookmarkPlus className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-            Save current filters…
+            Save current filters
           </DropdownMenuItem>
           {presets.length === 0 && (
             <p className="px-2 py-1.5 text-xs text-nw-text-3">

@@ -105,7 +105,7 @@ describe('IssueMerging', () => {
     vi.mocked(mergeQualityIssue).mockResolvedValue(chrome.fingerprint);
     renderFor(safari);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
     fireEvent.change(screen.getByLabelText('Merge into'), { target: { value: 'cannot read' } });
     expect(screen.queryByRole('button', { name: /Policies request failed/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Cannot read properties of undefined/ }));
@@ -125,13 +125,13 @@ describe('IssueMerging', () => {
   it('lets the choice be changed or dropped before anything is merged', () => {
     renderFor(safari);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
     fireEvent.click(screen.getByRole('button', { name: /Policies request failed/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose another' }));
     expect(screen.getByLabelText('Merge into')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Merge into another issue…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Merge into another issue' })).toBeTruthy();
     expect(mergeQualityIssue).not.toHaveBeenCalled();
   });
 
@@ -139,7 +139,7 @@ describe('IssueMerging', () => {
     vi.mocked(mergeQualityIssue).mockRejectedValue(new Error('Those two are already one issue.'));
     renderFor(safari);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
     fireEvent.click(screen.getByRole('button', { name: /Policies request failed/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Merge issues' }));
 
@@ -153,7 +153,7 @@ describe('IssueMerging', () => {
 
   it('says there is nothing to merge into when this is the only such issue', () => {
     renderFor(safari, [safari, audit]);
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
     expect(screen.getByText('There is no other issue to merge this one into.')).toBeTruthy();
   });
 
@@ -163,7 +163,7 @@ describe('IssueMerging', () => {
     );
     renderFor(safari, [safari, ...many]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
 
     expect(screen.getAllByRole('button', { name: /Crash number/ })).toHaveLength(6);
     expect(screen.getByText(/Showing the 6 seen most recently of 9/)).toBeTruthy();
@@ -268,7 +268,7 @@ describe('IssueMerging', () => {
     });
     renderFor(safari, [safari, full]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Merge into another issue' }));
 
     const option = screen.getByRole('button', { name: /Holds the limit/ });
     expect(option.hasAttribute('disabled')).toBe(true);

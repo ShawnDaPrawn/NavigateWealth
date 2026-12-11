@@ -525,7 +525,7 @@ export function FormsWorkspace({
                     ) : (
                       <Scale className="h-4 w-4 mr-2" />
                     )}
-                    {seedingLegal ? 'Seeding...' : 'Seed legal documents'}
+                    {seedingLegal ? 'Seeding' : 'Seed legal documents'}
                   </DropdownMenuItem>
                 </div>
               )}

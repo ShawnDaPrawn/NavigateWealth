@@ -177,7 +177,7 @@ export function VascoHandoffDialog({
                       />
                     </div>
                     <button type="submit" className="nw-btn nwav-submit" disabled={submitting}>
-                      {submitting ? 'Submitting...' : 'Request Callback'}
+                      {submitting ? 'Submitting' : 'Request Callback'}
                     </button>
                     <p className="nwav-ho-note">
                       Your information will be shared with Navigate Wealth only.

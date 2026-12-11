@@ -259,7 +259,7 @@ export function CareersCvDialog({ open, onOpenChange, returnFocusTo }: CareersCv
                   </div>
                   <div className="nwcr-form-actions">
                     <button type="submit" className="nw-btn nwcr-send" disabled={sending}>
-                      {sending ? 'Sending…' : 'Send My Details'}
+                      {sending ? 'Sending' : 'Send My Details'}
                     </button>
                     <Dialog.Close className="nw-outline nwcr-cancel" disabled={sending}>
                       Cancel

@@ -402,7 +402,7 @@ export function EnvelopeInspector({
                   className="ds-meta inline-flex items-center gap-1 font-mono hover:text-nw-ink"
                   title="Copy envelope ID"
                 >
-                  · {envelope.id.slice(0, 8)}…
+                  · {envelope.id.slice(0, 8)}
                   <Copy className="h-3 w-3" aria-hidden="true" />
                   <span className="sr-only">Copy envelope ID</span>
                 </button>
@@ -445,7 +445,7 @@ export function EnvelopeInspector({
                               onClick={() => setVoidDialogOpen(true)}
                               className="text-destructive focus:text-destructive"
                             >
-                              <Ban className="mr-2 h-4 w-4" /> Void…
+                              <Ban className="mr-2 h-4 w-4" /> Void
                             </DropdownMenuItem>
                           </div>
                         )}
@@ -477,7 +477,7 @@ export function EnvelopeInspector({
                 </DropdownMenu>
                 {isActive && onSendReminder && (
                   <DsButton variant="primary" onClick={handleResend} disabled={reminding}>
-                    {reminding ? 'Sending…' : 'Send reminder'}
+                    {reminding ? 'Sending' : 'Send reminder'}
                   </DsButton>
                 )}
                 {isDraft && onResumePrepare && (
@@ -488,7 +488,7 @@ export function EnvelopeInspector({
                   >
                     {resumingEnvelopeId === envelope.id ? (
                       <>
-                        <Loader2 className="animate-spin" aria-hidden="true" /> Loading…
+                        <Loader2 className="animate-spin" aria-hidden="true" /> Loading
                       </>
                     ) : (
                       'Continue editing'

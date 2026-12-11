@@ -411,7 +411,7 @@ function LegacySignupPage() {
             className="text-purple-600 hover:text-purple-700 hover:underline underline-offset-2 cursor-pointer font-medium transition-colors duration-150"
             disabled={legalViewer.loadingSlug === 'terms-of-use'}
           >
-            {legalViewer.loadingSlug === 'terms-of-use' ? 'Loading...' : 'Terms of Service'}
+            {legalViewer.loadingSlug === 'terms-of-use' ? 'Loading' : 'Terms of Service'}
           </button>{' '}
           and{' '}
           <button
@@ -420,7 +420,7 @@ function LegacySignupPage() {
             className="text-purple-600 hover:text-purple-700 hover:underline underline-offset-2 cursor-pointer font-medium transition-colors duration-150"
             disabled={legalViewer.loadingSlug === 'privacy-notice'}
           >
-            {legalViewer.loadingSlug === 'privacy-notice' ? 'Loading...' : 'Privacy Policy'}
+            {legalViewer.loadingSlug === 'privacy-notice' ? 'Loading' : 'Privacy Policy'}
           </button>
           . Your data is protected under POPIA.
         </div>
@@ -437,7 +437,7 @@ function LegacySignupPage() {
                 className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"
                 aria-hidden="true"
               ></span>
-              Creating account...
+              Creating account
             </span>
           ) : (
             <span className="flex items-center justify-center gap-2">

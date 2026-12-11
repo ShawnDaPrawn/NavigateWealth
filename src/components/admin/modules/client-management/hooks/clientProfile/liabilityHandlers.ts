@@ -15,7 +15,6 @@ import { ProfileData, Liability } from '../../types';
 interface Deps {
   liabilityToDelete: string | null;
   profileData: ProfileData;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setLiabilitiesInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setLiabilityToDelete: Dispatch<SetStateAction<string | null>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -24,7 +23,6 @@ interface Deps {
 export function createLiabilityHandlers({
   liabilityToDelete,
   profileData,
-  setHasChanges,
   setLiabilitiesInEditMode,
   setLiabilityToDelete,
   setProfileData,
@@ -45,7 +43,6 @@ export function createLiabilityHandlers({
       liabilities: [...prev.liabilities, newLiability],
     }));
     setLiabilitiesInEditMode((prev) => new Set([...prev, newLiability.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteLiability = (id: string) => {
@@ -64,7 +61,6 @@ export function createLiabilityHandlers({
       return newSet;
     });
     setLiabilityToDelete(null);
-    setHasChanges(true);
   };
 
   const updateLiability = (id: string, updates: Partial<Liability>) => {
@@ -74,22 +70,21 @@ export function createLiabilityHandlers({
         liability.id === id ? { ...liability, ...updates } : liability,
       ),
     }));
-    setHasChanges(true);
   };
 
-  const saveLiability = (id: string) => {
+  const saveLiability = (id: string): boolean => {
     const liability = profileData.liabilities.find((l) => l.id === id);
 
     if (!liability?.type || !liability?.name || !liability?.provider) {
       toast.error(
         'Please fill in all required fields (Liability Type, Liability Name, and Provider) before saving',
       );
-      return;
+      return false;
     }
 
     if (liability.type === 'Other' && !liability.customType) {
       toast.error('For "Other" liability types, please specify the custom liability type');
-      return;
+      return false;
     }
 
     setLiabilitiesInEditMode((prev) => {
@@ -97,6 +92,7 @@ export function createLiabilityHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editLiability = (id: string) => {

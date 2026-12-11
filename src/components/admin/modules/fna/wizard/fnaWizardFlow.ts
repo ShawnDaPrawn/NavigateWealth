@@ -4,10 +4,15 @@
  * Every analysis (Risk, Medical, Retirement, Tax, Investment INA, Estate) runs
  * the same four steps in the same order:
  *
- *   1. Information Gathering    — client data, prefilled from the client keys
- *   2. System Auto-Calculation  — formula-driven, no edits
- *   3. Adviser Manual Adjustment — overrides, each with a recorded reason
- *   4. Finalise & Publish
+ *   1. Client details   — client data, prefilled from the client keys
+ *   2. Calculation      — formula-driven, no edits
+ *   3. Adjustments      — optional overrides, each with a recorded reason
+ *   4. Review & publish
+ *
+ * The titles are plain words on purpose: advisers read "System
+ * auto-calculation" and "Adviser manual adjustment" as two things they had to
+ * do. The split they record (the system's figure, then the adviser's
+ * override with a reason) is unchanged.
  *
  * Steps may not be skipped, and all prior data flows forward. The step titles,
  * their order and the navigation labels live here so they cannot drift apart
@@ -34,30 +39,30 @@ export const FNA_WIZARD_FLOW: readonly FNAWizardFlowStep[] = [
   {
     step: 1,
     id: 'information',
-    title: 'Information gathering',
-    shortTitle: 'Information',
-    description: 'Confirm client information from the client record',
+    title: 'Client details',
+    shortTitle: 'Details',
+    description: "Confirm the client's figures",
   },
   {
     step: 2,
     id: 'calculation',
-    title: 'System auto-calculation',
+    title: 'Calculation',
     shortTitle: 'Calculation',
-    description: 'Review the formula-driven results',
+    description: "Check the system's figures",
   },
   {
     step: 3,
     id: 'adjustment',
-    title: 'Adviser manual adjustment',
+    title: 'Adjustments',
     shortTitle: 'Adjustments',
-    description: 'Apply overrides with a recorded reason',
+    description: 'Optional: change a figure, with a reason',
   },
   {
     step: 4,
     id: 'finalise',
-    title: 'Finalise & publish',
-    shortTitle: 'Finalise',
-    description: 'Review and publish the analysis',
+    title: 'Review & publish',
+    shortTitle: 'Review',
+    description: 'Check the result and publish it',
   },
 ] as const;
 
@@ -65,9 +70,9 @@ export const FNA_WIZARD_STEP_COUNT = FNA_WIZARD_FLOW.length;
 
 /** Primary footer action of each step. Identical in every wizard. */
 export const FNA_WIZARD_NEXT_LABELS: Record<FNAWizardStepNumber, string> = {
-  1: 'Next: System auto-calculation',
-  2: 'Next: Adviser manual adjustment',
-  3: 'Next: Finalise & publish',
+  1: 'Run calculation',
+  2: 'Next: Adjustments',
+  3: 'Next: Review & publish',
   4: 'Publish FNA',
 };
 

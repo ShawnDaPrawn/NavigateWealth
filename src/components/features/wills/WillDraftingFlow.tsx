@@ -546,7 +546,7 @@ export function WillDraftingFlow({ clientDetails, onComplete, onBack }: WillDraf
               {isSubmitting ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving Draft...
+                  Saving Draft
                 </div>
               ) : (
                 <div className="contents">

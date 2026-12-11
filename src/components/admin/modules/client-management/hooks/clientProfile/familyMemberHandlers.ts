@@ -17,7 +17,6 @@ interface Deps {
   profileData: ProfileData;
   setFamilyMemberToDelete: Dispatch<SetStateAction<string | null>>;
   setFamilyMembersInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
@@ -26,7 +25,6 @@ export function createFamilyMemberHandlers({
   profileData,
   setFamilyMemberToDelete,
   setFamilyMembersInEditMode,
-  setHasChanges,
   setProfileData,
 }: Deps) {
   const addFamilyMember = () => {
@@ -48,7 +46,6 @@ export function createFamilyMemberHandlers({
       familyMembers: [...prev.familyMembers, newMember],
     }));
     setFamilyMembersInEditMode((prev) => new Set([...prev, newMember.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteFamilyMember = (id: string) => {
@@ -67,7 +64,6 @@ export function createFamilyMemberHandlers({
       return newSet;
     });
     setFamilyMemberToDelete(null);
-    setHasChanges(true);
   };
 
   const updateFamilyMember = (id: string, updates: Partial<FamilyMember>) => {
@@ -77,15 +73,14 @@ export function createFamilyMemberHandlers({
         member.id === id ? { ...member, ...updates } : member,
       ),
     }));
-    setHasChanges(true);
   };
 
-  const saveFamilyMember = (id: string) => {
+  const saveFamilyMember = (id: string): boolean => {
     const member = profileData.familyMembers.find((m) => m.id === id);
 
     if (!member?.fullName || !member?.relationship) {
       toast.error('Please fill in all required fields (Full Name and Relationship) before saving');
-      return;
+      return false;
     }
 
     setFamilyMembersInEditMode((prev) => {
@@ -93,6 +88,7 @@ export function createFamilyMemberHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editFamilyMember = (id: string) => {

@@ -224,7 +224,7 @@ export function ReportsTable({
                           onClick={() => onRunReport(report)}
                           disabled={isRunning}
                         >
-                          {isRunning ? 'Running…' : 'Run'}
+                          {isRunning ? 'Running' : 'Run'}
                         </DsButton>
                         <DsButton
                           size="sm"

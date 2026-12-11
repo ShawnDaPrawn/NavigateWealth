@@ -139,7 +139,7 @@ export function ResubscribeForm({ initialEmail }: { initialEmail: string }) {
           aria-describedby={error ? `${id}-error` : undefined}
         />
         <button type="submit" className="nw-btn nwnl-submit" disabled={busy}>
-          {busy ? 'Subscribing…' : 'Subscribe'}
+          {busy ? 'Subscribing' : 'Subscribe'}
         </button>
       </div>
       {error ? (

@@ -2,6 +2,20 @@ import { Client, ClientFilters } from './types';
 import { CONFIG, PERSONNEL_ROLES } from './constants';
 import type { KPIStatus } from './constants';
 
+/** `NAV-` + ISO country code + firm-wide sequence of at least four digits. */
+const CLIENT_NUMBER_PATTERN = /^NAV-[A-Z]{2}-\d{4,}$/;
+
+/**
+ * The client number on a raw `user_profile:{id}:personal_info` value, or
+ * undefined when there is none. Read from the raw profile, not the normalised
+ * one: normalising moves flat fields under `personalInformation`.
+ */
+export function readClientNumber(rawProfile: unknown): string | undefined {
+  if (!rawProfile || typeof rawProfile !== 'object') return undefined;
+  const value = (rawProfile as Record<string, unknown>).clientNumber;
+  return typeof value === 'string' && CLIENT_NUMBER_PATTERN.test(value) ? value : undefined;
+}
+
 function normalizeClientStatus(value: string | undefined): string | undefined {
   const normalized = value?.trim().toLowerCase();
   return normalized || undefined;
@@ -389,7 +403,8 @@ export const filterClients = (clients: Client[], filters: ClientFilters): Client
         client.firstName.toLowerCase().includes(searchTerm) ||
         client.lastName.toLowerCase().includes(searchTerm) ||
         client.email.toLowerCase().includes(searchTerm) ||
-        (client.idNumber && client.idNumber.toLowerCase().includes(searchTerm))
+        (client.idNumber && client.idNumber.toLowerCase().includes(searchTerm)) ||
+        (client.clientNumber && client.clientNumber.toLowerCase().includes(searchTerm))
       );
     }
     return true;
@@ -398,6 +413,7 @@ export const filterClients = (clients: Client[], filters: ClientFilters): Client
 
 export const generateClientCSV = (clients: Client[]) => {
   const csvHeader = [
+    'Client number',
     'Name',
     'Email',
     'ID/Passport',
@@ -416,10 +432,12 @@ export const generateClientCSV = (clients: Client[]) => {
       acctStatus === 'active' ? 'Active' : acctStatus === 'suspended' ? 'Suspended' : 'Closed';
 
     // Escape quotes and wrap in quotes
-    const row = [name, email, id, date, appStatus, acctLabel].map((val) => {
-      const stringVal = String(val);
-      return stringVal.includes(',') ? `"${stringVal}"` : stringVal;
-    });
+    const row = [client.clientNumber ?? '', name, email, id, date, appStatus, acctLabel].map(
+      (val) => {
+        const stringVal = String(val);
+        return stringVal.includes(',') ? `"${stringVal}"` : stringVal;
+      },
+    );
 
     return row.join(',');
   });

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { resolve } from 'node:path';
+import sharp from 'sharp';
 
 vi.mock('../../components/layout/Logo', () => ({
   Logo: () => <img alt="Navigate Wealth" data-testid="current-logo" />,
@@ -87,6 +89,23 @@ describe('NavigatorHeader', () => {
       expect(img.getAttribute('alt')).toBe('');
     }
   });
+
+  // The card's photo sits in a wide 272 x 120 slot under `object-fit: cover`.
+  // The first photos were portrait (1086 x 1448), so the slot showed a third of
+  // each one and cut heads off at the frame. A photo drawn to the slot's own
+  // shape is the only kind that shows whole.
+  it.each(['Services', 'Solutions', 'Company'])(
+    'gives the %s menu card a photo in the shape of its slot',
+    async (label) => {
+      renderHeader();
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      const img = document.querySelector('.nwh-mm-card-media img') as HTMLImageElement;
+      const slot = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
+      const file = resolve(process.cwd(), 'public', `.${img.getAttribute('src')}`);
+      const { width = 0, height = 1 } = await sharp(file).metadata();
+      expect(Math.abs(width / height - slot) / slot).toBeLessThan(0.03);
+    },
+  );
 
   it('closes an open menu on Escape, a second click, or an outside click', () => {
     renderHeader();

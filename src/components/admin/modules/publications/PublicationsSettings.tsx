@@ -438,7 +438,7 @@ export function PublicationsSettings() {
                       ) : (
                         <Save className="h-4 w-4 mr-1.5" />
                       )}
-                      {pressSaving ? 'Saving...' : 'Save Press Stats'}
+                      {pressSaving ? 'Saving' : 'Save Press Stats'}
                     </Button>
                   </div>
                 </div>
@@ -479,7 +479,7 @@ export function PublicationsSettings() {
                   ) : (
                     <Download className="h-4 w-4 mr-2" />
                   )}
-                  {exporting ? 'Exporting...' : 'Export'}
+                  {exporting ? 'Exporting' : 'Export'}
                 </Button>
               </div>
 
@@ -499,7 +499,7 @@ export function PublicationsSettings() {
                   ) : (
                     <Upload className="h-4 w-4 mr-2" />
                   )}
-                  {importing ? 'Importing...' : 'Import'}
+                  {importing ? 'Importing' : 'Import'}
                 </Button>
               </div>
             </CardContent>
@@ -542,7 +542,7 @@ export function PublicationsSettings() {
                   ) : (
                     <Trash2 className="h-4 w-4 mr-2" />
                   )}
-                  {clearing ? 'Deleting…' : 'Clear drafts'}
+                  {clearing ? 'Deleting' : 'Clear drafts'}
                 </Button>
               </div>
             </CardContent>

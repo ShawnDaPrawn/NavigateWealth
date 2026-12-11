@@ -542,7 +542,7 @@ export function UploadTab({
               ) : (
                 <FileAxis3D className="w-4 h-4 mr-2" />
               )}
-              {isProcessing ? 'Processing...' : 'Process & Preview'}
+              {isProcessing ? 'Processing' : 'Process & Preview'}
             </Button>
           </div>
         ) : (

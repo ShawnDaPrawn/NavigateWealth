@@ -330,7 +330,7 @@ export function Step3Review({
           className="gap-2"
         >
           {isSending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {isSending ? 'Processing…' : sendLabel(draft.scheduling)}
+          {isSending ? 'Processing' : sendLabel(draft.scheduling)}
         </Button>
       </div>
     </div>

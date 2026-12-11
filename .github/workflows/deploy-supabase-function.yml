@@ -29,6 +29,9 @@ on:
       # FNA calculation engines shared by the wizards and the Edge Function,
       # which stores the results — a change to one alone must redeploy.
       - 'src/shared/fna-calculations/**'
+      # The will rules and wording, shared by the browser and the `wills`
+      # function, which reads and drafts from them.
+      - 'src/shared/wills/**'
       - 'supabase/functions/**'
       - 'supabase/config.toml'
       - '.github/workflows/deploy-supabase-function.yml'
@@ -177,6 +180,51 @@ jobs:
           fi
           echo "Using $SMOKE"
           node "$SMOKE"
+
+      # The will builder's own function (docs/ROADMAP.md §9d). It exists because
+      # the main function is at its size limit, so it is small and separate.
+      #
+      # After the main deploy and its smoke, never before: a problem here must
+      # not leave the main function undeployed or unchecked. A rollback to a
+      # revision from before this function existed skips both steps and leaves
+      # the deployed `wills` function as it is.
+      - name: Deploy wills
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/wills/index.ts ]; then
+            echo "This revision has no wills function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          # Same flags and the same spaced retries as the main deploy above,
+          # for the same reason: the deploy endpoint fails now and then on
+          # code that deploys unchanged a minute later.
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy wills --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The wills function did not deploy after $max attempts. The main function is deployed and checked; only the will builder is behind."
+          exit "$status"
+
+      # Health must be 200 and the gated route 401. A red result here means the
+      # will builder is broken or open; the main function is not affected.
+      - name: Check the deployed wills function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/wills/index.ts ]; then
+            echo "This revision has no wills function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function wills
 
       - name: Post-deploy form prefill API smoke
         if: success()

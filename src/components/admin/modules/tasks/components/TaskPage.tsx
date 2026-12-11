@@ -542,7 +542,7 @@ export function TaskPage({
                       onSelect={() => void handleDelete()}
                       className="text-red-600 focus:bg-red-50 focus:text-red-700"
                     >
-                      Delete…
+                      Delete
                     </DropdownMenuItem>
                   </>
                 )}
@@ -553,7 +553,7 @@ export function TaskPage({
             {isSaving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Saving…
+                Saving
               </>
             ) : mode === 'create' ? (
               'Create task'

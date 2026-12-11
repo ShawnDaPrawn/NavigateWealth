@@ -228,9 +228,11 @@ export class ResourcesService {
   // ============================================================================
 
   /**
-   * Save retirement scenario
+   * Save a calculator scenario for a client. Scenarios are keyed by
+   * calculator, so each calculator lists only its own.
    */
-  async saveRetirementScenario(
+  async saveCalculatorScenario(
+    calculatorId: string,
     scenario: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
     if (!scenario.id) {
@@ -240,22 +242,30 @@ export class ResourcesService {
       scenario.createdAt = new Date().toISOString();
     }
     scenario.updatedAt = new Date().toISOString();
+    scenario.calculatorId = calculatorId;
 
-    const key = `calculator:retirement:client:${scenario.clientId}:${scenario.id}`;
+    const key = `calculator:${calculatorId}:client:${scenario.clientId}:${scenario.id}`;
     await kv.set(key, scenario);
 
-    log.success('Retirement scenario saved', { id: scenario.id, clientId: scenario.clientId });
+    log.success('Calculator scenario saved', {
+      id: scenario.id,
+      calculatorId,
+      clientId: scenario.clientId,
+    });
     return scenario;
   }
 
   /**
-   * Get retirement scenarios for client
+   * A client's saved scenarios for one calculator, newest first.
    */
-  async getRetirementScenarios(clientId: string): Promise<Record<string, unknown>[]> {
-    const prefix = `calculator:retirement:client:${clientId}`;
+  async getCalculatorScenarios(
+    calculatorId: string,
+    clientId: string,
+  ): Promise<Record<string, unknown>[]> {
+    // The trailing colon keeps client "ab" from matching client "abc".
+    const prefix = `calculator:${calculatorId}:client:${clientId}:`;
     const scenarios = (await kv.getByPrefix(prefix)) as Record<string, unknown>[];
 
-    // Sort by updated date desc
     scenarios.sort(
       (a, b) =>
         new Date((b.updatedAt as string) || 0).getTime() -
@@ -265,13 +275,14 @@ export class ResourcesService {
     return scenarios;
   }
 
-  /**
-   * Delete retirement scenario
-   */
-  async deleteRetirementScenario(clientId: string, scenarioId: string): Promise<void> {
-    const key = `calculator:retirement:client:${clientId}:${scenarioId}`;
+  async deleteCalculatorScenario(
+    calculatorId: string,
+    clientId: string,
+    scenarioId: string,
+  ): Promise<void> {
+    const key = `calculator:${calculatorId}:client:${clientId}:${scenarioId}`;
     await kv.del(key);
-    log.success('Retirement scenario deleted', { id: scenarioId, clientId });
+    log.success('Calculator scenario deleted', { id: scenarioId, calculatorId, clientId });
   }
 
   // ==========================================================================

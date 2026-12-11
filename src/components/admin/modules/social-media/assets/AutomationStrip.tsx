@@ -103,10 +103,10 @@ export function AutomationStrip({
           disabled={Boolean(runningJob)}
           onClick={() => onRunJob('render-images')}
         >
-          {runningJob === 'render-images' ? 'Rendering…' : 'Render images now'}
+          {runningJob === 'render-images' ? 'Rendering' : 'Render images now'}
         </DsButton>
         <DsButton size="sm" disabled={Boolean(runningJob)} onClick={() => onRunJob('sync-buffer')}>
-          {runningJob === 'sync-buffer' ? 'Syncing…' : 'Sync Buffer now'}
+          {runningJob === 'sync-buffer' ? 'Syncing' : 'Sync Buffer now'}
         </DsButton>
         <DsButton size="sm" variant="ghost" onClick={onOpenSettings}>
           Settings &amp; playbooks

@@ -78,17 +78,17 @@ describe('InvestmentINAWizard', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'Investment Goals' })),
     );
-    expect(screen.getByText('Information gathering')).toBeTruthy();
-    expect(screen.getByText('System auto-calculation')).toBeTruthy();
-    expect(screen.getByText('Adviser manual adjustment')).toBeTruthy();
-    expect(screen.getByText('Finalise & publish')).toBeTruthy();
+    expect(screen.getByText('Client details')).toBeTruthy();
+    expect(screen.getByText('Calculation')).toBeTruthy();
+    expect(screen.getByText('Adjustments')).toBeTruthy();
+    expect(screen.getByText('Review & publish')).toBeTruthy();
   });
 
   it('gathers information on Step 1, starting with the client overview', async () => {
     render(<InvestmentINAWizard open onClose={noop} clientId="c-1" />);
 
-    await waitFor(() => expect(screen.getAllByText('Client Overview').length).toBeGreaterThan(0));
-    expect(screen.getByRole('button', { name: /Next: System auto-calculation/ })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('Client overview').length).toBeGreaterThan(0));
+    expect(screen.getByRole('button', { name: /Run calculation/ })).toBeTruthy();
   });
 
   it('takes client values only through the review prefill, and only records from auto-populate', async () => {

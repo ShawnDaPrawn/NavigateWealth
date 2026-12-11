@@ -126,7 +126,7 @@ export function EntityFormPage({
               </Button>
               {typeChosen && (
                 <Button type="submit" form={FORM_ID} disabled={isSubmitting}>
-                  {isSubmitting ? 'Saving…' : entity ? 'Save changes' : 'Add entity'}
+                  {isSubmitting ? 'Saving' : entity ? 'Save changes' : 'Add entity'}
                 </Button>
               )}
             </>

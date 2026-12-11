@@ -21,7 +21,6 @@ interface Deps {
   profileData: ProfileData;
   setEmployerToDelete: Dispatch<SetStateAction<string | null>>;
   setEmployersInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setSelfEmployedInEditMode: Dispatch<SetStateAction<boolean>>;
 }
@@ -31,7 +30,6 @@ export function createEmployerHandlers({
   profileData,
   setEmployerToDelete,
   setEmployersInEditMode,
-  setHasChanges,
   setProfileData,
   setSelfEmployedInEditMode,
 }: Deps) {
@@ -47,7 +45,6 @@ export function createEmployerHandlers({
       employers: withPrimaryEmployer([...prev.employers, newEmployer]),
     }));
     setEmployersInEditMode((prev) => new Set([...prev, newEmployer.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteEmployer = (id: string) => {
@@ -69,7 +66,6 @@ export function createEmployerHandlers({
       return newSet;
     });
     setEmployerToDelete(null);
-    setHasChanges(true);
   };
 
   const updateEmployer = (id: string, updates: Partial<Employer>) => {
@@ -79,7 +75,6 @@ export function createEmployerHandlers({
         employer.id === id ? { ...employer, ...updates } : employer,
       ),
     }));
-    setHasChanges(true);
   };
 
   /** Make `id` the client's primary employer; every other becomes secondary. */
@@ -88,23 +83,22 @@ export function createEmployerHandlers({
       ...prev,
       employers: withPrimaryEmployer(prev.employers, id),
     }));
-    setHasChanges(true);
   };
 
-  const saveEmployer = (id: string) => {
+  const saveEmployer = (id: string): boolean => {
     const employer = profileData.employers.find((e) => e.id === id);
 
     if (!employer?.employerName || !employer?.jobTitle || !employer?.industry) {
       toast.error(
         'Please fill in all required fields (Employer Name, Job Title, and Industry) before saving',
       );
-      return;
+      return false;
     }
 
     const dutiesError = occupationalDutiesError(employer.occupationalDuties);
     if (dutiesError) {
       toast.error(dutiesError);
-      return;
+      return false;
     }
 
     setEmployersInEditMode((prev) => {
@@ -112,6 +106,7 @@ export function createEmployerHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editEmployer = (id: string) => {
@@ -141,14 +136,15 @@ export function createEmployerHandlers({
     });
   };
 
-  const saveSelfEmployed = () => {
+  const saveSelfEmployed = (): boolean => {
     if (!profileData.selfEmployedIndustry || !profileData.selfEmployedDescription) {
       toast.error(
         'Please fill in all required fields (Industry and Business Description) before saving',
       );
-      return;
+      return false;
     }
     setSelfEmployedInEditMode(false);
+    return true;
   };
 
   const cancelEditSelfEmployed = () => {

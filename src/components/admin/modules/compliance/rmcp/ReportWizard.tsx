@@ -413,7 +413,7 @@ function WizardBody({
               !readOnly && (
                 <DsButton variant="primary" disabled={!canFinalise} onClick={() => void submit()}>
                   {finalise.isPending
-                    ? 'Finalising…'
+                    ? 'Finalising'
                     : needsApproval
                       ? 'Send for approval'
                       : 'Finalise report'}

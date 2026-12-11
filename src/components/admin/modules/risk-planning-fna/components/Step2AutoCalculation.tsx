@@ -18,6 +18,7 @@ import { DisabilityCoverResult } from './step2/DisabilityCoverResult';
 import { SevereIllnessCoverResult } from './step2/SevereIllnessCoverResult';
 import { IncomeProtectionResult } from './step2/IncomeProtectionResult';
 import { FNAStepNavigation } from '../../fna';
+import { formatCalculatedAt } from '../utils';
 
 interface Step2Props {
   calculations: RiskCalculations;
@@ -33,8 +34,7 @@ export function Step2AutoCalculation({ calculations, onNext, onBack }: Step2Prop
       <Alert>
         <Info className="h-4 w-4" />
         <AlertDescription className="text-sm">
-          All calculations below are system-generated and cannot be edited in this step. You will
-          have the opportunity to apply manual overrides in Step 3.
+          The system&apos;s figures, read only. To change one, use Adjustments in the next step.
         </AlertDescription>
       </Alert>
 
@@ -45,8 +45,8 @@ export function Step2AutoCalculation({ calculations, onNext, onBack }: Step2Prop
 
       {/* Metadata */}
       <div className="text-xs text-muted-foreground text-right">
-        <p>Calculated: {new Date(metadata.calculatedAt).toLocaleString()}</p>
-        <p>System Version: {metadata.systemVersion}</p>
+        <p>Calculated: {formatCalculatedAt(metadata.calculatedAt)}</p>
+        <p>System version: {metadata.systemVersion}</p>
       </div>
 
       <FNAStepNavigation step={2} onBack={onBack} onNext={onNext} />

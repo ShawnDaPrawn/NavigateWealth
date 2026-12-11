@@ -233,7 +233,7 @@ export function BulkActionsBar({
           disabled={none || isBusy}
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Delete…
+          Delete
         </Button>
         <Button
           variant="ghost"

@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import type { AppUser } from '../../utils/auth/types';
@@ -44,8 +44,6 @@ vi.mock('../../components/auth/AuthContext', () => ({
 
 const { default: VerificationSuccessPage } =
   await import('../../components/pages/VerificationSuccessPage');
-// Loaded up front so the lazy page resolves at once under fake timers.
-await import('../pages/NavigatorVerificationSuccessPage');
 const { logger } = await import('../../utils/logger');
 const { COMPANY } = await import('../../config/companyFacts');
 
@@ -109,6 +107,8 @@ async function renderPage(design: Design, auth: FakeAuth) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const view = render(tree());
   await screen.findByText('Email Verified Successfully!');
+  // The countdown is running before any test advances the clock.
+  expect(vi.getTimerCount()).toBe(1);
   return view;
 }
 
@@ -154,6 +154,21 @@ async function countDown(design: Design, auth: FakeAuth, ctaText: string) {
     loggerInfo: vi.mocked(logger.info).mock.calls,
   };
 }
+
+// React.lazy starts loading only on its first render, and that render
+// suspends even when the module is already imported. Its retry then commits
+// outside act(): on a busy runner React's scheduler can paint the page and
+// yield before the effect that starts the countdown, so findByText resolved
+// with no interval yet, the first tick(1000) advanced nothing and the count
+// came out one second behind (5, 5, 4, 3, 2 and no redirect). Rendering the
+// page once here settles the lazy import, so every test below renders it
+// synchronously inside render()'s act(), effects included, like the live page.
+beforeAll(async () => {
+  h.design = 'navigator';
+  render(tree());
+  await screen.findByText('Email Verified Successfully!');
+  cleanup();
+});
 
 beforeEach(() => {
   vi.spyOn(logger, 'info').mockImplementation(() => {});

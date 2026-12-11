@@ -4,6 +4,8 @@
  */
 
 import { z } from 'zod';
+import { TAX_YEAR } from '../../../../shared/tax/taxYear';
+import { formatCurrencyWhole } from '../../../../utils/currencyFormatter';
 
 // ==================== INPUT VALIDATION ====================
 
@@ -39,7 +41,10 @@ export const TaxPlanningInputSchema = z.object({
   rentalExpenses: positiveNumber.optional(),
   businessExpenses: positiveNumber.optional(),
   tfsaContributionsThisYear: positiveNumber
-    .refine((val) => val <= 46000, 'TFSA contributions this year cannot exceed R46,000')
+    .refine(
+      (val) => val <= TAX_YEAR.taxFreeSavings.annualLimit,
+      `TFSA contributions this year cannot exceed ${formatCurrencyWhole(TAX_YEAR.taxFreeSavings.annualLimit)}`,
+    )
     .optional(),
   medicalSchemeContributions: positiveNumber.optional(),
   outOfPocketMedicalExpenses: positiveNumber.optional(),

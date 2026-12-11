@@ -3,7 +3,7 @@
  * Comprehensive policy management with 8 financial planning categories
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -69,11 +69,32 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when opened on an FNA
   }, []);
 
+  // What the overview asked for when it opened a category: the add-policy form
+  // or the FNA list. Cleared when the rail opens a category.
+  const [entry, setEntry] = useState<{ tab: PolicyView; action: 'add' | 'fna' } | null>(null);
+  const openFromOverview = (tab: string, action?: 'add' | 'fna') => {
+    setEntry(action ? { tab: tab as PolicyView, action } : null);
+    setActivePolicyTab(tab as PolicyView);
+  };
+
+  // The category reads it once, as it opens; clear it so Back to that category
+  // later does not open the form again.
+  useEffect(() => {
+    if (entry && activePolicyTab === entry.tab) setEntry(null);
+  }, [entry, activePolicyTab]);
+
   /** The focus props for one category tab: its FNA list open, the new FNA highlighted. */
-  const focusFor = (categorySubtabId: string) =>
-    fnaFocus?.categorySubtabId === categorySubtabId
+  const focusFor = (categorySubtabId: string) => ({
+    ...(fnaFocus?.categorySubtabId === categorySubtabId
       ? { openFNAListOnMount: true, highlightFnaId: fnaFocus.fnaId }
-      : {};
+      : {}),
+    ...(entry?.tab === categorySubtabId && entry.action === 'fna'
+      ? { openFNAListOnMount: true }
+      : {}),
+    ...(entry?.tab === categorySubtabId && entry.action === 'add'
+      ? { openAddPolicyOnMount: true }
+      : {}),
+  });
 
   // Derive the actual client display name
   const clientDisplayName =
@@ -129,7 +150,10 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
       <li key={id}>
         <button
           type="button"
-          onClick={() => setActivePolicyTab(id)}
+          onClick={() => {
+            setEntry(null);
+            setActivePolicyTab(id);
+          }}
           aria-current={active ? 'page' : undefined}
           className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 ${
             active
@@ -151,7 +175,9 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
     <div className={railHidden ? '' : 'grid gap-6 lg:grid-cols-[220px_1fr]'}>
       <nav
         aria-label="Policy categories"
-        className="lg:sticky lg:top-4 lg:self-start"
+        // min-w-0: on a phone the rail scrolls sideways inside its own row
+        // instead of widening the page to the width of every category.
+        className="min-w-0 lg:sticky lg:top-4 lg:self-start"
         hidden={railHidden}
       >
         <ul className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -213,9 +239,9 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
             showComparison={false}
-            onRunFNA={(categoryId) => setActivePolicyTab(categoryId as PolicyView)}
-            onAddPolicy={(categoryId) => setActivePolicyTab(categoryId as PolicyView)}
-            onViewDetails={(categoryId) => setActivePolicyTab(categoryId as PolicyView)}
+            onRunFNA={(categoryId) => openFromOverview(categoryId, 'fna')}
+            onAddPolicy={(categoryId) => openFromOverview(categoryId, 'add')}
+            onViewDetails={(categoryId) => openFromOverview(categoryId)}
           />
         )}
 
@@ -228,6 +254,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Life insurance, disability cover, and income protection"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('risk-planning')}
           />
         )}
@@ -241,6 +268,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-red-500"
             description="Healthcare coverage and medical scheme memberships"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('medical-aid')}
           />
         )}
@@ -254,6 +282,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-green-600"
             description="Pension funds, retirement annuities, and preservation funds"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('retirement')}
           />
         )}
@@ -267,6 +296,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Unit trusts, tax-free savings, and offshore investments"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('investments')}
           />
         )}
@@ -280,6 +310,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-blue-600"
             description="Employer-sponsored benefits and group schemes"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('employee-benefits')}
           />
         )}
@@ -293,6 +324,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Tax-efficient investment strategies and planning"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('tax-planning')}
           />
         )}

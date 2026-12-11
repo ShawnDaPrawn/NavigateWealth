@@ -359,7 +359,7 @@ export function ComplianceTab({ selectedClient }: ComplianceTabProps) {
                 ) : (
                   <Save className="h-4 w-4" aria-hidden="true" />
                 )}
-                {saving ? 'Saving…' : 'Save changes'}
+                {saving ? 'Saving' : 'Save changes'}
               </Button>
             </div>
           </div>

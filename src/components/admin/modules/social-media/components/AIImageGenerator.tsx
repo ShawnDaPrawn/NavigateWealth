@@ -472,7 +472,7 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
               {isGeneratingImage ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating (~15s)...
+                  Generating (~15s)
                 </>
               ) : (
                 <>

@@ -197,7 +197,7 @@ describe('Navigator forgot-password page', () => {
       ),
     );
     await request('navigator', 'thandi@example.com');
-    const busy = await screen.findByRole('button', { name: 'Sending Reset Link...' });
+    const busy = await screen.findByRole('button', { name: 'Sending Reset Link' });
     expect(busy.hasAttribute('disabled')).toBe(true);
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect((screen.getByLabelText('Email Address') as HTMLInputElement).disabled).toBe(true);

@@ -254,7 +254,7 @@ export function Footer() {
                 disabled={isSubscribing}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground px-6 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubscribing ? 'Subscribing...' : 'Subscribe'}
+                {isSubscribing ? 'Subscribing' : 'Subscribe'}
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </form>

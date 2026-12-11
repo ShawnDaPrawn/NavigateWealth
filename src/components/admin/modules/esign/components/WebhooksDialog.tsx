@@ -366,7 +366,7 @@ export function WebhooksDialog({ open, onOpenChange, inline = false }: WebhooksD
                     disabled={busy}
                     className="bg-purple-600 hover:bg-purple-700 text-white"
                   >
-                    {busy ? 'Creating…' : 'Create'}
+                    {busy ? 'Creating' : 'Create'}
                   </Button>
                 </div>
               </div>

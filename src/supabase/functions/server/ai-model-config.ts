@@ -230,12 +230,25 @@ export async function resolvePreferredModel(
 }
 
 /**
- * GPT-5 family (and the o-series reasoning models) are served through the
- * Responses API and reject a custom `temperature`, using `max_output_tokens`
- * instead of `max_tokens`.
+ * GPT-5 and every later generation (and the o-series reasoning models) are
+ * served through the Responses API and reject a custom `temperature`, using
+ * `max_output_tokens` instead of `max_tokens`.
+ *
+ * "Every later generation" matters: this matched `gpt-5` only, so a `gpt-6.x`
+ * id was sent `temperature`, answered 400 "Unsupported parameter:
+ * 'temperature' is not supported with this model" (checked live on
+ * 2026-12-10), and every call quietly fell back to gpt-4o.
  */
 export function isResponsesOnlyModel(model: string): boolean {
-  return /^(gpt-5|o\d|gpt-4\.1)/i.test(model);
+  return /^(gpt-(?:[5-9]|\d{2,})|o\d|gpt-4\.1)/i.test(model);
+}
+
+/**
+ * True when the model takes a `reasoning` setting. gpt-4o and gpt-4.1 reject it
+ * ("Unsupported parameter: 'reasoning.effort'"), so it is only ever sent here.
+ */
+export function acceptsReasoningEffort(model: string): boolean {
+  return /^(gpt-(?:[5-9]|\d{2,})|o\d)/i.test(model);
 }
 
 /**
@@ -340,6 +353,11 @@ export interface CallResponsesOptions {
   temperature?: number;
   /** When set, requests OpenAI Structured Outputs constrained to this schema. */
   jsonSchema?: JsonSchemaFormat;
+  /**
+   * How long a reasoning model thinks before answering. Sent only on the
+   * Responses API and only to models that accept it; ignored otherwise.
+   */
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   model?: string;
   fallbackModel?: string;
 }
@@ -457,7 +475,10 @@ function buildChatBody(options: CallResponsesOptions, model: string): Record<str
   // be 1"), found by a live call after the first release. Sending one made
   // every SubQ request fail and silently fall back to OpenAI, so a feature
   // switched to SubQ never actually used it. Omit it and take SubQ's default.
-  if (!isSubqModel(model)) body.temperature = options.temperature ?? 0.7;
+  // GPT-5 and later refuse it too, so a fallback pointed at one must not send it.
+  if (!isSubqModel(model) && !isResponsesOnlyModel(model)) {
+    body.temperature = options.temperature ?? 0.7;
+  }
   const outputTokens = options.maxOutputTokens ?? 2000;
   if (isSubqModel(model)) {
     body.max_tokens = outputTokens + SUBQ_REASONING_TOKEN_ALLOWANCE;
@@ -525,6 +546,9 @@ async function tryOpenAIResponses(
     if (options.maxOutputTokens) body.max_output_tokens = options.maxOutputTokens;
     if (options.temperature != null && !isResponsesOnlyModel(model)) {
       body.temperature = options.temperature;
+    }
+    if (options.reasoningEffort && acceptsReasoningEffort(model)) {
+      body.reasoning = { effort: options.reasoningEffort };
     }
     if (options.jsonSchema) {
       body.text = {

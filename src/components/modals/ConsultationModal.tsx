@@ -789,7 +789,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
                     {isSubmitting ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Booking...
+                        Booking
                       </>
                     ) : (
                       <>

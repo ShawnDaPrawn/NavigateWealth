@@ -39,21 +39,47 @@ function render(ui: ReactElement, url = '/') {
   );
 }
 
-vi.mock('../PolicyCategoryTab', () => ({
-  PolicyCategoryTab: (props: {
-    categorySubtabId: string;
-    openFNAListOnMount?: boolean;
-    highlightFnaId?: string;
+// Like the real tab, it reads the open-on-mount props once, as it opens.
+vi.mock('../PolicyCategoryTab', async () => {
+  const { useState } = await import('react');
+  return {
+    PolicyCategoryTab: (live: {
+      categorySubtabId: string;
+      openFNAListOnMount?: boolean;
+      openAddPolicyOnMount?: boolean;
+      highlightFnaId?: string;
+      clientDisplayName?: string;
+    }) => {
+      const [props] = useState(live);
+      return (
+        <div
+          data-testid={`category-${props.categorySubtabId}`}
+          data-client-name={props.clientDisplayName ?? ''}
+        >
+          {props.openAddPolicyOnMount
+            ? 'add-policy form open'
+            : props.openFNAListOnMount
+              ? props.highlightFnaId
+                ? `FNA list open, highlighting ${props.highlightFnaId}`
+                : 'FNA list open'
+              : 'policies'}
+        </div>
+      );
+    },
+  };
+});
+vi.mock('../PolicyOverviewTab', () => ({
+  PolicyOverviewTab: (props: {
+    onRunFNA: (id: string) => void;
+    onAddPolicy: (id: string) => void;
+    onViewDetails: (id: string) => void;
   }) => (
-    <div data-testid={`category-${props.categorySubtabId}`}>
-      {props.openFNAListOnMount
-        ? `FNA list open, highlighting ${props.highlightFnaId}`
-        : 'policies'}
+    <div data-testid="overview">
+      <button onClick={() => props.onAddPolicy('medical-aid')}>overview add</button>
+      <button onClick={() => props.onRunFNA('retirement')}>overview fna</button>
+      <button onClick={() => props.onViewDetails('tax-planning')}>overview open</button>
     </div>
   ),
-}));
-vi.mock('../PolicyOverviewTab', () => ({
-  PolicyOverviewTab: () => <div data-testid="overview" />,
 }));
 
 const { PolicyDetailsSection } = await import('../PolicyDetailsSection');
@@ -70,6 +96,9 @@ describe('PolicyDetailsSection FNA focus', () => {
   it('shows the categories as a rail with counts, the open one in the address', async () => {
     render(<PolicyDetailsSection selectedClient={CLIENT} />);
     const rail = screen.getByRole('navigation', { name: 'Policy categories' });
+    // On a phone the rail scrolls in its own row; without min-w-0 it widened
+    // the page to every category's width (found at 390px, 2026-12-11).
+    expect(rail.className).toContain('min-w-0');
     await waitFor(() => expect(rail.textContent).toContain('Retirement planning2'));
     expect(rail.textContent).toContain('Risk planning1');
     fireEvent.click(screen.getByRole('button', { name: /Medical aid/ }));
@@ -77,6 +106,36 @@ describe('PolicyDetailsSection FNA focus', () => {
     expect(screen.getByTestId('search').textContent).toBe('?pcat=medical-aid');
     fireEvent.click(screen.getByRole('button', { name: 'Compare all policies' }));
     expect(await screen.findByTestId('compare')).toBeTruthy();
+  });
+
+  it.each([
+    ['overview add', 'medical-aid', 'add-policy form open'],
+    ['overview fna', 'retirement', 'FNA list open'],
+    ['overview open', 'tax-planning', 'policies'],
+  ])('the overview\'s "%s" opens %s with %s', async (button, category, shown) => {
+    render(<PolicyDetailsSection selectedClient={CLIENT} />);
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect((await screen.findByTestId(`category-${category}`)).textContent).toBe(shown);
+  });
+
+  // The FNA wizard and the FNA list read the client's name from here; without
+  // it the wizard header said only "Draft" (found 2026-12-11).
+  it.each(['risk-planning', 'medical-aid', 'retirement', 'investments', 'tax-planning'])(
+    'gives the %s category the client name',
+    async (category) => {
+      render(<PolicyDetailsSection selectedClient={CLIENT} />, `/?pcat=${category}`);
+      const tab = await screen.findByTestId(`category-${category}`);
+      expect(tab.getAttribute('data-client-name')).toBe('Thandi Nkosi');
+    },
+  );
+
+  it('opens a category from the rail plainly, after the overview asked for the form', async () => {
+    render(<PolicyDetailsSection selectedClient={CLIENT} />);
+    fireEvent.click(screen.getByRole('button', { name: 'overview add' }));
+    await screen.findByTestId('category-medical-aid');
+    fireEvent.click(screen.getByRole('button', { name: /Portfolio overview/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Medical aid/ }));
+    expect((await screen.findByTestId('category-medical-aid')).textContent).toBe('policies');
   });
 
   it('opens the category named in the address', async () => {

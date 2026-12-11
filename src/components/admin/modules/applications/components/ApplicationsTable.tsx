@@ -301,7 +301,7 @@ export function ApplicationsTable({
           onSelect={() => onDecline(app)}
           className="text-red-600 focus:bg-red-50 focus:text-red-700"
         >
-          Reject…
+          Reject
         </DropdownMenuItem>,
       );
     }

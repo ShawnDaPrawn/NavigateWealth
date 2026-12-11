@@ -315,6 +315,40 @@ describe('read side', () => {
     ]);
   });
 
+  it("returns each of a client's emails with its stored preview", async () => {
+    db.state.selectResult = {
+      data: [
+        {
+          id: 'r1',
+          created_at: '2026-11-24T10:01:00Z',
+          kind: 'publication_notification',
+          recipient: 'michael@example.com',
+          subject: 'New article',
+          status: 'sent',
+          error: null,
+          provider_message_id: 'sg-1',
+          preview: 'Hi Michael, a new article. Read it [link]',
+        },
+        {
+          id: 'r2',
+          created_at: '2026-11-24T09:00:00Z',
+          kind: 'esign_code',
+          recipient: 'michael@example.com',
+          subject: 'E-sign: verification code',
+          status: 'sent',
+          error: null,
+          provider_message_id: 'sg-2',
+          preview: null,
+        },
+      ],
+      error: null,
+    };
+    const rows = await listDeliveriesForClient('8af4df44-1eb2-4924-95d8-7643a9b8bfec', undefined);
+    const select = db.state.calls.find((c) => c[0] === 'select');
+    expect(String(select?.[1])).toContain('preview');
+    expect(rows.map((r) => r.preview)).toEqual(['Hi Michael, a new article. Read it [link]', null]);
+  });
+
   it('reads only attributed rows when there is no usable sign-in address', async () => {
     const id = '8af4df44-1eb2-4924-95d8-7643a9b8bfec';
     await listDeliveriesForClient(id, undefined);

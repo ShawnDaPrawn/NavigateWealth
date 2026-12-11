@@ -81,7 +81,7 @@ export function KbaVerificationStep({
             {isVerifying ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Verifying identity…
+                Verifying identity
               </>
             ) : (
               'Verify identity'

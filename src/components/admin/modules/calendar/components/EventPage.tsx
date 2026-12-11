@@ -581,7 +581,7 @@ export function EventPage({
               onSelect={() => onDelete(event.id)}
               className="text-red-600 focus:bg-red-50 focus:text-red-700"
             >
-              Delete…
+              Delete
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -631,7 +631,7 @@ export function EventPage({
                 </Button>
                 {deleteMenu}
                 <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? 'Saving…' : isEditing ? 'Save changes' : 'Create event'}
+                  {isSubmitting ? 'Saving' : isEditing ? 'Save changes' : 'Create event'}
                 </Button>
               </>
             )}

@@ -340,7 +340,7 @@ function RequirementDialog({
         <DialogFooter>
           <DsButton onClick={onClose}>Cancel</DsButton>
           <DsButton variant="primary" onClick={submit} disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : approval && status === 'done' ? 'Approve' : 'Save'}
+            {save.isPending ? 'Saving' : approval && status === 'done' ? 'Approve' : 'Save'}
           </DsButton>
         </DialogFooter>
       </DialogContent>

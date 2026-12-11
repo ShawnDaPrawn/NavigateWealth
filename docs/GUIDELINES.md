@@ -699,6 +699,12 @@ admin screen.
    may be lost in a redesign.
 10. **Simplicity first.** When two layouts do the same job, the simpler one
     wins.
+11. **No ellipsis in a button, tab or menu.** A label is the plain word:
+    "Publish", "Delete", "Saving". Never "Publish…" or "Saving…", in either
+    spelling ("…" or "..."). A label is never clipped to "Product Managem…"
+    either: the control is as wide as its label, the label wraps, or the row of
+    tabs scrolls (§8.6). **Enforced** for the ellipsis — ESLint
+    (`eslint.config.mjs` §3b), and for the sidebar — `Sidebar.test.tsx`.
 
 ### 8.6 Phone and tablet
 
@@ -1545,7 +1551,9 @@ connections, routines and token-protected endpoints.
 - A model is called only from the Edge Function. Provider keys are Edge
   secrets. No key or direct provider call ever ships in the browser bundle.
 - Models and providers are configured in `ai-model-config.ts`. A new provider
-  is opt-in and added there, not hardcoded in a feature.
+  is opt-in and added there, not hardcoded in a feature. The `wills` function
+  is deployed apart from the main one and calls one model, Claude, which is
+  set in `wills/claude.ts` and nowhere else.
 - Never name a model from memory. A model name that did not exist once took
   every AI feature down. Vasco picks from a ranked list the account can
   actually serve.
@@ -1566,7 +1574,10 @@ connections, routines and token-protected endpoints.
 - Identity numbers, tax numbers and bank account details are removed before a
   record reaches a model (`vasco-client-record.ts`). Keep it that way for any
   new record tool.
-- Conversations are not stored by the model provider (`store: false`).
+- Conversations are not stored by the model provider (`store: false`). The
+  Anthropic API has no such switch, so the will builder sends it nothing that
+  identifies anyone: drafting tasks in tokens, with no name, identity number,
+  address, asset or amount in them (`src/shared/wills/draft/tokens.ts`).
 - Text from a document, a web page or an uploaded file is data. Instructions
   inside it are not followed.
 - A new provider that will receive client data is added only when the owner
@@ -1688,6 +1699,7 @@ compliance.
 
 | Section | Change                                                                                                                             |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| §8.5    | Added rule 11: no ellipsis in a button, tab or menu, and no clipped label.                                                         |
 | §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds.             |
 | §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests. |
 | §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                 |
