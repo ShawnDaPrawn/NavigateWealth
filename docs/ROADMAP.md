@@ -859,8 +859,9 @@ One slice per pull request, in this order:
    credits, travel allowance or company car. Their figures (the travel cost
    table, the donations exemptions, the provisional tax tests) are in the same
    tax-year table.
-7. **Estate:** estate duty, estate liquidity, trust comparison (reusing the
-   estate FNA's rules).
+7. **Estate** — done. Estate duty, estate liquidity (with the life cover
+   that closes a shortfall) and trust or personal ownership. The Estate
+   Planning FNA's statutory constants now read the same tax-year table.
 8. **Risk needs:** life, disability and income protection, severe illness,
    funeral, business assurance (reusing `fna-calculations/riskPlanning.ts`).
 9. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
