@@ -29,7 +29,6 @@ function renderList(props: Partial<React.ComponentProps<typeof FNAManagementView
       loadFNAs={loadFNAs}
       onCreateNew={vi.fn()}
       onViewFNA={vi.fn()}
-      onClose={vi.fn()}
       {...props}
     />,
   );
@@ -47,10 +46,10 @@ describe('FNAManagementView', () => {
 
   it('highlights the FNA that was just published', async () => {
     renderList({ highlightFnaId: 'new' });
-    await screen.findByText('New');
+    await screen.findByText('Just published');
     const highlighted = document.querySelectorAll('[data-highlighted]');
     expect(highlighted).toHaveLength(1);
-    expect(highlighted[0].textContent).toContain('New');
+    expect(highlighted[0].textContent).toContain('Just published');
   });
 
   it('loads once, even when the parent passes a new loader each render', async () => {
@@ -65,7 +64,6 @@ describe('FNAManagementView', () => {
         loadFNAs={next}
         onCreateNew={vi.fn()}
         onViewFNA={vi.fn()}
-        onClose={vi.fn()}
       />,
     );
     await screen.findAllByRole('row');
@@ -75,8 +73,22 @@ describe('FNAManagementView', () => {
 
   it('names the FNA type in the empty state', async () => {
     renderList({ loadFNAs: vi.fn(async () => []) });
-    expect(
-      await screen.findByText(/running your first Retirement FNA for this client/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Run the first Retirement FNA for Thandi Nkosi/)).toBeTruthy();
+  });
+
+  it('is a card on the category page: its title, the run button, no way "back"', async () => {
+    const onCreateNew = vi.fn();
+    renderList({ onCreateNew });
+    expect(await screen.findByRole('region', { name: 'Retirement Planning FNAs' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /back/i })).toBeNull();
+    screen.getByRole('button', { name: 'Run new FNA' }).click();
+    expect(onCreateNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens an FNA from its row', async () => {
+    const onViewFNA = vi.fn();
+    renderList({ onViewFNA });
+    (await screen.findByRole('button', { name: 'View FNA version 2' })).click();
+    expect(onViewFNA).toHaveBeenCalledWith('new');
   });
 });

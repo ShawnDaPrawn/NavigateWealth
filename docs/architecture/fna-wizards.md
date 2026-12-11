@@ -76,7 +76,7 @@ Publishing ends with `onFNAComplete(fnaId)`. Wherever the wizard was opened,
 the adviser lands on the client's Policy Details → that analysis's category →
 FNA list, with the new FNA highlighted:
 
-- From a policy category tab, `PolicyCategoryTab` opens its own FNA list.
+- From a policy category tab, `PolicyCategoryTab` scrolls to its own FNA list.
 - From an accepted client intake, `ClientManagementModule` opens the client
   drawer with `fnaFocus` (`FNA_POLICY_CATEGORY` maps the analysis to its
   category).
@@ -91,7 +91,11 @@ routes that do not exist, so their published FNAs answered 404. Every call but
 the list also takes the client id, because an FNA created from a client intake
 has an id that does not name its client; the server authorizes that client and
 builds the key from it. Every category with an FNA, Estate Planning included,
-has an "FNA" button that opens the list.
+shows its FNA list on the category page itself, under the policies, with "Run
+new FNA" in the list's heading (`FNAManagementView`). There is no separate FNA
+page or "All FNAs" button. The Portfolio overview shows each category's FNA as
+a status ("FNA published 05 Dec 2026", "No FNA yet") that opens the category
+at that list.
 
 Every type has a server route behind each call. Investment INA, Estate and Tax
 store a session under its client (`<prefix>:client:<clientId>:<id>`) and share

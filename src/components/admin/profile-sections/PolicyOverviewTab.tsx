@@ -15,6 +15,8 @@ import {
   Info,
   Loader2,
   Building2,
+  ChevronRight,
+  Plus,
 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
 import { withNavigateWealthPrintTitle } from '../../../utils/pdfPrintTitle';
@@ -29,11 +31,12 @@ import {
 } from '../../../shared/api/clientPolicies';
 import { fnaKeys } from '../../../utils/queryKeys';
 import { PolicyComparisonPanel } from './PolicyComparisonPanel';
-import { DsButton } from '../layout/page';
+import { DsButton, DsCount, ErrorState } from '../layout/page';
+import { formatDate } from '../../../shared/formatting/format';
 
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 
-// Define the order as requested
+// The same order as the category rail beside the overview.
 const SECTIONS = [
   {
     id: 'risk-planning',
@@ -64,6 +67,13 @@ const SECTIONS = [
     color: 'text-blue-600',
   },
   {
+    id: 'employee-benefits',
+    categoryId: 'employee_benefits',
+    label: 'Employee Benefits',
+    icon: Briefcase,
+    color: 'text-purple-600',
+  },
+  {
     id: 'tax-planning',
     categoryId: 'tax_planning',
     label: 'Tax Planning',
@@ -77,21 +87,19 @@ const SECTIONS = [
     icon: Landmark,
     color: 'text-gray-600',
   },
-  {
-    id: 'employee-benefits',
-    categoryId: 'employee_benefits',
-    label: 'Employee Benefits',
-    icon: Briefcase,
-    color: 'text-purple-600',
-  },
 ];
+
+type OverviewSectionConfig = (typeof SECTIONS)[number];
 
 interface PolicyOverviewTabProps {
   clientId: string;
   /** Used for Save-as-PDF default filename when printing the overview */
   clientDisplayName?: string;
+  /** Open the category on its FNA list. */
   onRunFNA?: (categoryId: string) => void;
+  /** Open the category with the add-policy form open. */
   onAddPolicy?: (categoryId: string) => void;
+  /** Open the category. */
   onViewDetails?: (categoryId: string) => void;
   /** 'full' (default) renders standalone with header; 'embedded' omits header and tightens spacing for use inside another panel */
   variant?: 'full' | 'embedded';
@@ -104,10 +112,15 @@ export function PolicyOverviewTab({
   clientDisplayName,
   onRunFNA,
   onAddPolicy,
+  onViewDetails,
   variant = 'full',
   showComparison = true,
 }: PolicyOverviewTabProps) {
   const isEmbedded = variant === 'embedded';
+  // The shared policies query (one request for every section): the full
+  // overview needs it up front to tell the categories with policies from the
+  // ones without.
+  const policiesQuery = useQuery(clientPoliciesQueryOptions(clientId));
 
   const handlePrintOverview = () => {
     const name = clientDisplayName?.trim();
@@ -115,31 +128,88 @@ export function PolicyOverviewTab({
     withNavigateWealthPrintTitle(suffix, () => window.print());
   };
 
+  if (isEmbedded) {
+    return (
+      <div className="space-y-4">
+        {SECTIONS.map((section) => (
+          <OverviewSection
+            key={section.id}
+            section={section}
+            clientId={clientId}
+            variant={variant}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  const allPolicies = (policiesQuery.data ?? EMPTY_POLICIES) as unknown as PolicyRecord[];
+  const withPolicies = SECTIONS.filter(
+    (section) => policiesInSection(allPolicies, section.categoryId).length > 0,
+  );
+  const withoutPolicies = SECTIONS.filter((section) => !withPolicies.includes(section));
+  const sectionActions = (section: OverviewSectionConfig) => ({
+    onOpen: () => onViewDetails?.(section.id),
+    onOpenFna: () => onRunFNA?.(section.id),
+    onAddPolicy: () => onAddPolicy?.(section.id),
+  });
+
   return (
-    <div className={isEmbedded ? 'space-y-4' : 'space-y-4'}>
-      {!isEmbedded && (
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-nw-ink">Financial portfolio overview</h2>
-            <p className="ds-meta">Every policy on file, by category.</p>
-          </div>
-          <DsButton onClick={handlePrintOverview}>Download report</DsButton>
+    <div className="space-y-4">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-nw-ink">Financial portfolio overview</h2>
+          <p className="ds-meta">Every policy on file, by category.</p>
         </div>
-      )}
+        <DsButton onClick={handlePrintOverview}>Download report</DsButton>
+      </div>
 
       {/* Cross-Policy Comparison */}
-      {!isEmbedded && showComparison && <PolicyComparisonPanel clientId={clientId} />}
+      {showComparison && <PolicyComparisonPanel clientId={clientId} />}
 
-      {SECTIONS.map((section) => (
-        <OverviewSection
-          key={section.id}
-          section={section}
-          clientId={clientId}
-          onRunFNA={() => onRunFNA?.(section.id)}
-          onAddPolicy={() => onAddPolicy?.(section.id)}
-          variant={variant}
+      {policiesQuery.isError && !policiesQuery.data ? (
+        <ErrorState
+          title="Couldn't load policies"
+          description="This client's policies could not be loaded."
+          onRetry={() => void policiesQuery.refetch()}
+          details={policiesQuery.error instanceof Error ? policiesQuery.error.message : undefined}
         />
-      ))}
+      ) : !policiesQuery.data ? (
+        <section className="ds-card overflow-hidden" aria-busy="true">
+          <div className="ds-card-b flex justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-nw-text-3" aria-label="Loading" />
+          </div>
+        </section>
+      ) : (
+        <>
+          {withPolicies.map((section) => (
+            <OverviewSection
+              key={section.id}
+              section={section}
+              clientId={clientId}
+              variant={variant}
+              {...sectionActions(section)}
+            />
+          ))}
+          {withoutPolicies.length > 0 && (
+            <section className="ds-card overflow-hidden" aria-label="Categories with no policies">
+              <div className="ds-card-h">
+                <h3>{withPolicies.length === 0 ? 'No policies on file yet' : 'No policies yet'}</h3>
+              </div>
+              <ul className="divide-y divide-nw-line-soft">
+                {withoutPolicies.map((section) => (
+                  <EmptyCategoryRow
+                    key={section.id}
+                    section={section}
+                    clientId={clientId}
+                    {...sectionActions(section)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -148,17 +218,18 @@ export function PolicyOverviewTab({
 // Sub-component for individual sections (fetches its own data)
 // ----------------------------------------------------------------------
 
-interface OverviewSectionProps {
-  section: {
-    id: string;
-    categoryId: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    color: string;
-  };
+interface SectionActions {
+  /** Open the category. */
+  onOpen?: () => void;
+  /** Open the category on its FNA list. */
+  onOpenFna?: () => void;
+  /** Open the category with the add-policy form open. */
+  onAddPolicy?: () => void;
+}
+
+interface OverviewSectionProps extends SectionActions {
+  section: OverviewSectionConfig;
   clientId: string;
-  onRunFNA: () => void;
-  onAddPolicy: () => void;
   variant: 'full' | 'embedded';
 }
 
@@ -170,6 +241,17 @@ const COMPOSITE_SUBCATEGORIES: Record<string, readonly string[]> = {
   investments: ['investments_voluntary', 'investments_guaranteed'],
   employee_benefits: ['employee_benefits_risk', 'employee_benefits_retirement'],
 };
+
+/**
+ * The policies a section shows: its own category and every sub-category its
+ * tables split into, the same set the category rail counts.
+ */
+function policiesInSection(all: readonly PolicyRecord[], categoryId: string): PolicyRecord[] {
+  const seen = new Set<string>();
+  return [categoryId, ...(COMPOSITE_SUBCATEGORIES[categoryId] ?? [])]
+    .flatMap((id) => filterPoliciesForCategory(all, id))
+    .filter((policy) => (seen.has(policy.id) ? false : (seen.add(policy.id), true)));
+}
 
 /** A category's columns: the stored schema, else the built-in default. */
 function schemaFieldsFor(
@@ -208,13 +290,17 @@ function unwrapFnaResults(
   return (results as Record<string, unknown> | undefined) ?? null;
 }
 
-function OverviewSection({
-  section,
-  clientId,
-  onRunFNA,
-  onAddPolicy,
-  variant,
-}: OverviewSectionProps) {
+/** The section's latest published FNA (for Investments, the goals analysis). */
+function useLatestPublishedFna(sectionId: string, clientId: string) {
+  return useQuery({
+    queryKey: [...fnaKeys.latestPublished(clientId), sectionId],
+    queryFn: () => fetchLatestPublishedFna(sectionId, clientId),
+    enabled: hasFNASupport(sectionId),
+    staleTime: 0,
+  });
+}
+
+function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: OverviewSectionProps) {
   const Icon = section.icon;
   const isEmbedded = variant === 'embedded';
 
@@ -229,12 +315,7 @@ function OverviewSection({
   const policiesQuery = useQuery(clientPoliciesQueryOptions(clientId));
   // For Investments the published FNA is the goals analysis, which also says
   // which policies fund which goal.
-  const fnaQuery = useQuery({
-    queryKey: [...fnaKeys.latestPublished(clientId), section.id],
-    queryFn: () => fetchLatestPublishedFna(section.id, clientId),
-    enabled: hasFNASupport(section.id),
-    staleTime: 0,
-  });
+  const fnaQuery = useLatestPublishedFna(section.id, clientId);
 
   const tableStructure = useMemo(
     () => schemaFieldsFor(schemasQuery.data, section.categoryId),
@@ -252,7 +333,7 @@ function OverviewSection({
   );
   const policies = useMemo(
     () =>
-      filterPoliciesForCategory(
+      policiesInSection(
         (policiesQuery.data ?? EMPTY_POLICIES) as unknown as PolicyRecord[],
         section.categoryId,
       ),
@@ -675,40 +756,118 @@ function OverviewSection({
   }
 
   return (
-    // CM-Policies: each category is a plain card — its name, then Add policy and
-    // the FNA in the header.
+    // A category with policies: its name and count, whether it has a published
+    // FNA, and one way in. Adding a policy and running an FNA happen on the
+    // category itself.
     <section className="ds-card overflow-hidden" aria-label={section.label}>
-      <div className="ds-card-h flex-wrap">
+      <div className="ds-card-h">
         <h3 className="flex items-center gap-2">
-          <Icon className={`h-4 w-4 ${section.color}`} aria-hidden="true" />
+          <Icon className="h-4 w-4 text-nw-text-3" aria-hidden="true" />
           {section.label}
+          <DsCount>{policies.length}</DsCount>
         </h3>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="ds-meta">
-            {policies.length} {policies.length === 1 ? 'policy' : 'policies'}
-          </span>
-          {hasFNASupport(section.id) && (
-            <DsButton size="sm" onClick={onRunFNA}>
-              {section.id === 'investments' ? 'Open goals' : 'Open FNA'}
+        <div className="flex flex-wrap items-center gap-2">
+          <FnaStatus
+            sectionId={section.id}
+            label={section.label}
+            query={fnaQuery}
+            onOpen={onOpenFna}
+          />
+          {onOpen && (
+            <DsButton size="sm" variant="ghost" onClick={onOpen}>
+              Open
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </DsButton>
           )}
-          <DsButton size="sm" variant="primary" onClick={onAddPolicy}>
-            Add policy
-          </DsButton>
         </div>
       </div>
       <div className="ds-card-b">
         {hasError ? (
           <span className="text-[13.5px] text-red-700">Failed to load data. Please try again.</span>
-        ) : policies.length === 0 ? (
-          <span className="ds-meta">
-            No policies yet
-            {tableStructure.length === 0 ? ' · product structure not configured' : ''}
-          </span>
         ) : (
           renderContent()
         )}
       </div>
     </section>
+  );
+}
+
+// ----------------------------------------------------------------------
+// A category with no policies: one row in the "No policies yet" card
+// ----------------------------------------------------------------------
+
+function EmptyCategoryRow({
+  section,
+  clientId,
+  onOpen,
+  onOpenFna,
+  onAddPolicy,
+}: SectionActions & { section: OverviewSectionConfig; clientId: string }) {
+  const Icon = section.icon;
+  const fnaQuery = useLatestPublishedFna(section.id, clientId);
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full min-w-0 items-center gap-2 rounded text-left text-sm font-medium text-nw-ink hover:text-nw-violet sm:w-auto sm:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+      >
+        <Icon className="h-4 w-4 shrink-0 text-nw-text-3" aria-hidden="true" />
+        {section.label}
+      </button>
+      <FnaStatus sectionId={section.id} label={section.label} query={fnaQuery} onOpen={onOpenFna} />
+      {onAddPolicy && (
+        <DsButton
+          size="sm"
+          variant="ghost"
+          className="ml-auto sm:ml-0"
+          onClick={onAddPolicy}
+          aria-label={`Add policy: ${section.label}`}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add policy
+        </DsButton>
+      )}
+    </li>
+  );
+}
+
+// ----------------------------------------------------------------------
+// The category's FNA, as a status that opens its FNA list
+// ----------------------------------------------------------------------
+
+function FnaStatus({
+  sectionId,
+  label,
+  query,
+  onOpen,
+}: {
+  sectionId: string;
+  label: string;
+  query: ReturnType<typeof useLatestPublishedFna>;
+  onOpen?: () => void;
+}) {
+  if (!hasFNASupport(sectionId) || query.isPending || query.isError) return null;
+  const noun = sectionId === 'investments' ? 'Goals analysis' : 'FNA';
+  const fna = query.data;
+  const when = fna
+    ? [fna.publishedAt, fna.updatedAt, fna.createdAt].find(
+        (value): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value)),
+      )
+    : undefined;
+  const text = fna
+    ? `${noun} published${when ? ` ${formatDate(when, { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}`
+    : `No ${noun === 'FNA' ? 'FNA' : 'goals analysis'} yet`;
+  const className = `ds-pill ${fna ? 'ok' : ''}`;
+  if (!onOpen) return <span className={className}>{text}</span>;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${label}: ${text}. Open the ${noun === 'FNA' ? 'FNAs' : 'goals analyses'}`}
+      className={`${className} cursor-pointer transition-colors hover:border-nw-control-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60`}
+    >
+      {text}
+    </button>
   );
 }

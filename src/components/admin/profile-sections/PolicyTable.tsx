@@ -217,8 +217,8 @@ export function PolicyTable({
   const { bg: footerBgClass, cell: footerCellClass } = getFooterColors();
 
   return (
-    <div className="space-y-2 mt-4">
-      <h4 className="text-sm font-semibold text-gray-700 ml-1">{title}</h4>
+    <div className="space-y-2 mt-4 first:mt-0">
+      {title && <h4 className="text-sm font-semibold text-gray-700 ml-1">{title}</h4>}
       <div className="border rounded-md overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
