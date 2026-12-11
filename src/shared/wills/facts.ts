@@ -8,6 +8,8 @@ import type { WillAnswers, WillPerson } from './answers.ts';
 import { birthDateFromSaId } from './saId.ts';
 import { WILL_LAW } from './willLaw.ts';
 
+const CHILD_RELATIONSHIPS = new Set(['child', 'stepchild', 'grandchild']);
+
 /** Whole years between two YYYY-MM-DD dates. */
 export function ageOn(dateOfBirth: string, today: string): number {
   const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
@@ -37,6 +39,12 @@ export interface WillFacts {
   possibleBeneficiaryIds: ReadonlySet<string>;
   /** People under 18 today who inherit, or are named to inherit in someone's place. */
   minorBeneficiaryIds: readonly string[];
+  /**
+   * Everyone whose age changes what the will must say: a child, anyone who may
+   * inherit, and anyone appointed to act. An unknown age is never read as
+   * "adult"; the rules ask for it instead.
+   */
+  ageRequiredIds: ReadonlySet<string>;
   /** Descendants not named in the will can inherit in an heir's place. */
   descendantsMayInherit: boolean;
 }
@@ -68,6 +76,19 @@ export function deriveFacts(answers: WillAnswers, today: string): WillFacts {
   }
   for (const personId of answers.residue.fallbackPersonIds) possibleBeneficiaryIds.add(personId);
 
+  const ageRequiredIds = new Set([
+    ...possibleBeneficiaryIds,
+    ...answers.people
+      .filter((person) => CHILD_RELATIONSHIPS.has(person.relationship))
+      .map((person) => person.id),
+    ...[
+      answers.coExecutorPersonId,
+      answers.guardians?.guardianPersonId,
+      answers.guardians?.alternateGuardianPersonId,
+      ...(answers.minors?.trusteePersonIds ?? []),
+    ].filter((personId): personId is string => Boolean(personId)),
+  ]);
+
   return {
     today,
     testatorAge: ageOn(answers.testator.dateOfBirth, today),
@@ -79,6 +100,7 @@ export function deriveFacts(answers: WillAnswers, today: string): WillFacts {
     beneficiaryIds,
     possibleBeneficiaryIds,
     minorBeneficiaryIds: [...possibleBeneficiaryIds].filter(isMinor),
+    ageRequiredIds,
     descendantsMayInherit:
       answers.residue.ifHeirPredeceases === 'descendants' ||
       answers.bequests.some((bequest) => bequest.ifBeneficiaryPredeceases === 'descendants'),

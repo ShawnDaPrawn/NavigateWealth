@@ -102,7 +102,21 @@ describe('one changed answer raises one named issue', () => {
       }),
     ],
     [
-      'CHILD_BIRTH_DATE_MISSING',
+      'PERSON_ID_BIRTH_DATE_MISMATCH',
+      'an heir whose identity number says 2015 and whose date says 1980',
+      simpleWill({
+        people: withPeople(
+          person({
+            id: 'niece',
+            idType: 'sa_id',
+            idNumber: '1503205123088',
+            dateOfBirth: '1980-01-01',
+          }),
+        ),
+      }),
+    ],
+    [
+      'BIRTH_DATE_MISSING',
       'a child with no date of birth',
       simpleWill({
         people: withPeople(person({ id: 'son', relationship: 'child' })),
@@ -568,6 +582,59 @@ describe('a reference to someone who is not listed', () => {
       'ghost-trustee',
     ]);
     expect(assessWill(everywhere, TODAY).canIssue).toBe(false);
+  });
+});
+
+describe('an age nobody gave', () => {
+  const missing = (answers: WillAnswers) =>
+    assessWill(answers, TODAY)
+      .issues.filter((issue) => issue.code === 'BIRTH_DATE_MISSING')
+      .map((issue) => issue.subjectId);
+  const stranger = person({ id: 'stranger' });
+
+  it('is asked for when the person inherits, directly or in someone’s place', () => {
+    const people = [...simpleWill().people, stranger];
+    expect(
+      missing(simpleWill({ people, bequests: [bequest({ beneficiaryPersonIds: ['stranger'] })] })),
+    ).toEqual(['stranger']);
+
+    const asFallback = simpleWill({ people });
+    asFallback.residue.fallbackPersonIds = ['stranger'];
+    expect(missing(asFallback)).toEqual(['stranger']);
+    expect(assessWill(asFallback, TODAY).canIssue).toBe(false);
+  });
+
+  it('is asked for when the person is appointed to act', () => {
+    const people = [...familyWill().people, stranger];
+    expect(missing(familyWill({ people, coExecutorPersonId: 'stranger' }))).toEqual(['stranger']);
+    expect(
+      missing(
+        familyWill({ people, guardians: { otherParentAlive: 'no', guardianPersonId: 'stranger' } }),
+      ),
+    ).toEqual(['stranger']);
+    expect(
+      missing(
+        familyWill({
+          people,
+          minors: { method: 'testamentary_trust', vestingAge: 21, trusteePersonIds: ['stranger'] },
+        }),
+      ),
+    ).toEqual(['stranger']);
+  });
+
+  it('is not asked for a second time when the identity number is the thing mistyped', () => {
+    const mistyped = person({ id: 'stranger', idType: 'sa_id', idNumber: '8506150123080' });
+    const answers = simpleWill({ people: [...simpleWill().people, mistyped] });
+    answers.residue.fallbackPersonIds = ['stranger'];
+    const codes = assessWill(answers, TODAY)
+      .issues.filter((issue) => issue.subjectId === 'stranger')
+      .map((issue) => issue.code);
+    expect(codes).toEqual(['PERSON_ID_INVALID']);
+  });
+
+  it('is not asked for when the person is only listed, or is an organisation', () => {
+    expect(missing(simpleWill({ people: [...simpleWill().people, stranger] }))).toEqual([]);
+    expect(missing(simpleWill())).toEqual([]);
   });
 });
 

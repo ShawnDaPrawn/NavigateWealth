@@ -68,7 +68,12 @@ export const WILL_ISSUES = define({
     section: 'family',
     title: 'An identity number is not valid',
   },
-  CHILD_BIRTH_DATE_MISSING: {
+  PERSON_ID_BIRTH_DATE_MISMATCH: {
+    severity: 'blocker',
+    section: 'family',
+    title: 'An identity number and a date of birth disagree',
+  },
+  BIRTH_DATE_MISSING: {
     severity: 'blocker',
     section: 'family',
     title: 'A date of birth is missing',

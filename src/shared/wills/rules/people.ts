@@ -12,8 +12,6 @@ import { raise, type WillIssue } from '../issues.ts';
 import { readSaId, saIdMatchesBirthDate } from '../saId.ts';
 import { PRIMARY_EXECUTOR, WILL_LAW } from '../willLaw.ts';
 
-const CHILD_RELATIONSHIPS = new Set(['child', 'stepchild', 'grandchild']);
-
 export function identityIssues(answers: WillAnswers, facts: WillFacts): WillIssue[] {
   const issues: WillIssue[] = [];
   const { testator } = answers;
@@ -67,7 +65,9 @@ export function peopleIssues(answers: WillAnswers, facts: WillFacts): WillIssue[
     seen.add(person.id);
 
     if (person.kind !== 'person') continue;
-    if (person.idType === 'sa_id' && person.idNumber && !readSaId(person.idNumber).valid) {
+    const idMistyped =
+      person.idType === 'sa_id' && person.idNumber ? !readSaId(person.idNumber).valid : false;
+    if (idMistyped) {
       issues.push(
         raise(
           'PERSON_ID_INVALID',
@@ -76,11 +76,27 @@ export function peopleIssues(answers: WillAnswers, facts: WillFacts): WillIssue[
         ),
       );
     }
-    if (CHILD_RELATIONSHIPS.has(person.relationship) && !facts.ages.has(person.id)) {
+    if (
+      person.idType === 'sa_id' &&
+      person.idNumber &&
+      person.dateOfBirth &&
+      readSaId(person.idNumber).valid &&
+      !saIdMatchesBirthDate(person.idNumber, person.dateOfBirth)
+    ) {
       issues.push(
         raise(
-          'CHILD_BIRTH_DATE_MISSING',
-          `We need the date of birth of ${person.fullName} to know whether they are a minor, which changes how their inheritance is looked after.`,
+          'PERSON_ID_BIRTH_DATE_MISMATCH',
+          `The identity number for ${person.fullName} does not match the date of birth you gave, so one of them is mistyped. Their age decides how the will treats them.`,
+          person.id,
+        ),
+      );
+    }
+    // A mistyped identity number is one mistake: it is not reported twice.
+    if (!idMistyped && facts.ageRequiredIds.has(person.id) && !facts.ages.has(person.id)) {
+      issues.push(
+        raise(
+          'BIRTH_DATE_MISSING',
+          `We need the date of birth of ${person.fullName}, or their South African identity number, to know whether they are 18 or older. A minor's inheritance has to be looked after for them, and a minor cannot be appointed to act.`,
           person.id,
         ),
       );

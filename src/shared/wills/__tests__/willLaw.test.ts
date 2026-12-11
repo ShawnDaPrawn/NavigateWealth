@@ -34,6 +34,27 @@ describe('the answers schema', () => {
     expect(odd.success).toBe(false);
   });
 
+  it('refuses a date of birth that is not a real date', () => {
+    for (const dateOfBirth of ['1980-99-99', '2023-02-30', '1900-02-29', '80-01-01']) {
+      const answers = simpleWill();
+      answers.testator = {
+        ...answers.testator,
+        idType: 'passport',
+        idNumber: 'A1234567',
+        dateOfBirth,
+      };
+      expect(WillAnswersSchema.safeParse(answers).success, dateOfBirth).toBe(false);
+    }
+    const leapDay = simpleWill();
+    leapDay.testator = {
+      ...leapDay.testator,
+      idType: 'passport',
+      idNumber: 'A1234567',
+      dateOfBirth: '2000-02-29',
+    };
+    expect(WillAnswersSchema.safeParse(leapDay).success).toBe(true);
+  });
+
   it('refuses a share of nothing and a version it does not know', () => {
     const zeroShare = simpleWill();
     zeroShare.residue.heirs[0].sharePercent = 0;
