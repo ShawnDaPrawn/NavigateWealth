@@ -956,18 +956,25 @@ One slice per pull request, in this order:
 4. **The `wills` function** — done. A second Edge Function, deployed and
    checked after the main one by the same workflow. `POST /wills/assess` is
    the server's own reading of a set of answers, on South Africa's date.
-   Admins only until slice 7 opens it to clients.
-5. **Claude:** the Anthropic client and model in the `wills` function, the
-   drafting pass over the tasks from slice 3, `checkDraft` and one redraft, the
-   review pass, and the will written out in full. Needs `ANTHROPIC_API_KEY` as
-   an Edge Function secret; without it the route says it is not set up.
-6. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
+   Admins only until slice 9 opens it to clients.
+5. **The Claude client** — done. `wills/claude.ts`: the one place the will
+   builder calls a model. A fixed prompt, a message in tokens and a JSON
+   schema go in; a parsed answer or a named failure comes out, inside the time
+   the caller allows. `POST /wills/drafting/check` asks one question about
+   nobody and says whether drafting works. Needs `ANTHROPIC_API_KEY` as an
+   Edge Function secret; without it the route says drafting is not set up.
+6. **Drafting:** the drafting pass over the tasks from slice 3, `checkDraft`
+   and one redraft of what fails it, and the will written out in full by
+   `POST /wills/draft`.
+7. **The review pass:** a second request that reads each drafted item against
+   its requirements before the will is written out.
+8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
    verification code, and the public `/verify` page reading it.
-7. **The portal questionnaire:** draft, review and download, at phone and
+9. **The portal questionnaire:** draft, review and download, at phone and
    desktop widths (GUIDELINES §8.7), behind the admin setting.
-8. **Updates and review:** reopening a will with what changed on the profile,
-   uploading the signed copy, the adviser review queue.
-9. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+10. **Updates and review:** reopening a will with what changed on the profile,
+    uploading the signed copy, the adviser review queue.
+11. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation

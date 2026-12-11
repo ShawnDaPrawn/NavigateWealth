@@ -33,10 +33,12 @@ import {
   type RequestContext,
 } from '../server/request-context.ts';
 import { registerAssessRoute } from './assess-route.ts';
+import { registerDraftingCheckRoute } from './check-route.ts';
+import { createAskClaude, type AskFor } from './claude.ts';
 import { southAfricanDate } from './sa-date.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.0.0';
+export const WILLS_VERSION = '1.1.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -56,6 +58,8 @@ export interface WillsAppOptions {
   guard?: MiddlewareHandler;
   /** Today's date in South Africa, as YYYY-MM-DD. A test passes a fixed day. */
   today?: () => string;
+  /** How a request reaches Claude. A test passes a stand-in; nothing else does. */
+  askFor?: AskFor;
 }
 
 /** The signed-in user a request was made as, when the guard set one. */
@@ -97,6 +101,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   const app = new Hono();
   const guard = options.guard ?? requireAdmin;
   const today = options.today ?? (() => southAfricanDate());
+  const askFor = options.askFor ?? ((finishBy) => createAskClaude({ finishBy }));
 
   // The same allow-list as the main function, read from the same variable.
   // Unset means the browser's origin is reflected: see `cors-origin.ts` for
@@ -190,6 +195,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   // Everything registered from here on is behind the guard.
   app.use('/wills/*', guard);
   registerAssessRoute(app, today);
+  registerDraftingCheckRoute(app, askFor);
 
   return app;
 }
