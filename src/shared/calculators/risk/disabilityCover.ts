@@ -160,7 +160,27 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
     const loss = lump.capitalisedIncomeLoss;
     const term = loss.termYears ?? 0;
     const costs = lump.additionalDisabilityCosts;
-    const lumpSurplus = Math.max(0, lump.existingCover.total - lump.grossNeed);
+    // The engine keeps cents; the calculator shows whole rands. Each row is
+    // rounded once and the lump sum is built from the rows as shown.
+    const grossLoss = Math.round(loss.grossCapitalisedLoss ?? 0);
+    const ipOffset = Math.min(grossLoss, Math.round(loss.permanentIPOffset ?? 0));
+    const lumpNeed =
+      grossLoss -
+      ipOffset +
+      costs.homeModifications +
+      costs.vehicleAdaptation +
+      costs.medicalEquipment +
+      costs.onceOffCareCosts;
+    const lumpCover = Math.round(lump.existingCover.total);
+    const lumpShortfall = Math.max(0, lumpNeed - lumpCover);
+    const lumpSurplus = Math.max(0, lumpCover - lumpNeed);
+    const monthly = (part: { calculatedNeed: number; existingCover: { total: number } }) => {
+      const need = Math.round(part.calculatedNeed);
+      const cover = Math.round(part.existingCover.total);
+      return { need, cover, shortfall: Math.max(0, need - cover) };
+    };
+    const temporary = monthly(income.temporary);
+    const permanent = monthly(income.permanent);
 
     const notes = [
       'The same method as the Risk Planning analysis: the present value of the income lost to retirement age, less the value of income protection already in place, plus once-off costs.',
@@ -177,36 +197,35 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
 
     return {
       headline:
-        lump.netShortfall > 0
-          ? `The lump sum needed is ${rands(lump.grossNeed)} against ${rands(lump.existingCover.total)} in place, a shortfall of ${rands(lump.netShortfall)}. Income protection is ${rands(income.permanent.netShortfall)} a month short.`
-          : `The lump sum needed is ${rands(lump.grossNeed)} and ${rands(lump.existingCover.total)} is in place. Income protection is ${rands(income.permanent.netShortfall)} a month short.`,
+        lumpShortfall > 0
+          ? `The lump sum needed is ${rands(lumpNeed)} against ${rands(lumpCover)} in place, a shortfall of ${rands(lumpShortfall)}. Income protection is ${rands(permanent.shortfall)} a month short.`
+          : `The lump sum needed is ${rands(lumpNeed)} and ${rands(lumpCover)} is in place. Income protection is ${rands(permanent.shortfall)} a month short.`,
       figures: [
         // One label whatever the answer, so saved scenarios line up.
         {
           label: 'Lump-sum shortfall',
-          value: Math.max(0, lump.netShortfall),
+          value: lumpShortfall,
           format: 'currency',
-          tone: lump.netShortfall > 0 ? 'bad' : 'ok',
-          meta:
-            lump.netShortfall > 0 ? undefined : `${rands(lumpSurplus)} more cover than the need`,
+          tone: lumpShortfall > 0 ? 'bad' : 'ok',
+          meta: lumpShortfall > 0 ? undefined : `${rands(lumpSurplus)} more cover than the need`,
         },
-        { label: 'Lump sum needed', value: lump.grossNeed, format: 'currency' },
+        { label: 'Lump sum needed', value: lumpNeed, format: 'currency' },
         {
           label: 'Income protection shortfall, a month',
-          value: income.permanent.netShortfall,
+          value: permanent.shortfall,
           format: 'currency',
-          tone: income.permanent.netShortfall > 0 ? 'bad' : 'ok',
+          tone: permanent.shortfall > 0 ? 'bad' : 'ok',
           meta: 'To retirement age',
         },
         {
           label: 'Temporary income shortfall, a month',
-          value: income.temporary.netShortfall,
+          value: temporary.shortfall,
           format: 'currency',
-          tone: income.temporary.netShortfall > 0 ? 'warn' : 'ok',
+          tone: temporary.shortfall > 0 ? 'warn' : 'ok',
         },
         {
           label: 'Income protection needed, a month',
-          value: income.permanent.calculatedNeed,
+          value: permanent.need,
           format: 'currency',
         },
       ],
@@ -215,18 +234,18 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
           title: 'How the lump sum is built up',
           columns: [{ label: 'Item' }, { label: 'Amount', format: 'currency' }],
           rows: [
-            [
-              `Income lost over ${durationText(term * 12)}, in today's money`,
-              loss.grossCapitalisedLoss ?? 0,
-            ],
-            ['Less: value of income protection in place', -(loss.permanentIPOffset ?? 0)],
+            [`Income lost over ${durationText(term * 12)}, in today's money`, grossLoss],
+            ['Less: value of income protection in place', -ipOffset],
+            ...(costs.homeModifications > 0
+              ? [['Home modifications', costs.homeModifications] as [string, number]]
+              : []),
             ['Vehicle adaptation', costs.vehicleAdaptation],
             ['Medical equipment', costs.medicalEquipment],
             ['Care', costs.onceOffCareCosts],
-            ['Lump sum needed', lump.grossNeed],
-            ['Less: lump-sum cover in place', -lump.existingCover.total],
-            lump.netShortfall > 0
-              ? ['Shortfall', lump.netShortfall]
+            ['Lump sum needed', lumpNeed],
+            ['Less: lump-sum cover in place', -lumpCover],
+            lumpShortfall > 0
+              ? ['Shortfall', lumpShortfall]
               : ['Cover above the need', lumpSurplus],
           ],
         },
@@ -239,18 +258,8 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
             { label: 'Shortfall', format: 'currency' },
           ],
           rows: [
-            [
-              'While recovering',
-              income.temporary.calculatedNeed,
-              income.temporary.existingCover.total,
-              income.temporary.netShortfall,
-            ],
-            [
-              'To retirement age',
-              income.permanent.calculatedNeed,
-              income.permanent.existingCover.total,
-              income.permanent.netShortfall,
-            ],
+            ['While recovering', temporary.need, temporary.cover, temporary.shortfall],
+            ['To retirement age', permanent.need, permanent.cover, permanent.shortfall],
           ],
         },
       ],

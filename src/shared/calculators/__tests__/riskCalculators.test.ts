@@ -119,16 +119,17 @@ describe('life cover need', () => {
 describe('disability and income protection need', () => {
   it('works the lump sum and the monthly income by hand', () => {
     // R540,000 a year for 25 years, less R240,000 a year of income protection
-    // rising at the same 6%, plus R500,000 of once-off costs.
-    const lost = annuity(540_000, 25, 0.1, 0.06);
-    const offset = annuity(240_000, 25, 0.1, 0.06);
+    // rising at the same 6%, plus R500,000 of once-off costs. Each row is
+    // shown in whole rands, and the lump sum is built from the rows.
+    const lost = Math.round(annuity(540_000, 25, 0.1, 0.06));
+    const offset = Math.round(annuity(240_000, 25, 0.1, 0.06));
     const need = lost - offset + 500_000;
 
     const result = disability.compute(disability.defaults);
-    expect(row(result, 0, 'Income lost over 25 years')[1]).toBeCloseTo(lost, 4);
-    expect(row(result, 0, 'Less: value of income protection')[1]).toBeCloseTo(-offset, 4);
-    expect(figure(result, 'Lump sum needed')).toBeCloseTo(need, 4);
-    expect(figure(result, 'Lump-sum shortfall')).toBeCloseTo(need - 1_000_000, 4);
+    expect(row(result, 0, 'Income lost over 25 years')[1]).toBe(lost);
+    expect(row(result, 0, 'Less: value of income protection')[1]).toBe(-offset);
+    expect(figure(result, 'Lump sum needed')).toBe(need);
+    expect(figure(result, 'Lump-sum shortfall')).toBe(need - 1_000_000);
     expect(figure(result, 'Income protection needed')).toBe(45_000);
     expect(figure(result, 'Income protection shortfall')).toBe(25_000);
     expect(figure(result, 'Temporary income shortfall')).toBe(25_000);
@@ -136,14 +137,12 @@ describe('disability and income protection need', () => {
 
   it('values a level benefit at less than one that rises with inflation', () => {
     const level = disability.compute({ ...disability.defaults, permanentEscalation: 'level' });
-    expect(row(level, 0, 'Less: value of income protection')[1]).toBeCloseTo(
-      -annuity(240_000, 25, 0.1, 0),
-      4,
+    expect(row(level, 0, 'Less: value of income protection')[1]).toBe(
+      -Math.round(annuity(240_000, 25, 0.1, 0)),
     );
     const fixed = disability.compute({ ...disability.defaults, permanentEscalation: 'fixed-3' });
-    expect(row(fixed, 0, 'Less: value of income protection')[1]).toBeCloseTo(
-      -annuity(240_000, 25, 0.1, 0.03),
-      4,
+    expect(row(fixed, 0, 'Less: value of income protection')[1]).toBe(
+      -Math.round(annuity(240_000, 25, 0.1, 0.03)),
     );
   });
 
