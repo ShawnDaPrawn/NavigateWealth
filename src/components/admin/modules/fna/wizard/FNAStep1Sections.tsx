@@ -7,6 +7,8 @@
  *
  * - `FNASectionTrigger` — a section tab that carries a red dot (and "has
  *   problems" for screen readers) while something in it stops the calculation.
+ *   It is the containing block of that text, so a tab scrolled off a narrow
+ *   strip does not carry it past the edge of the page.
  * - `FNAStep1Problems` — one notice above the form naming each section with a
  *   problem as a button that opens it ("Income & personal: 3 fields"). It
  *   scrolls into view when it appears (not as its text changes), so it is
@@ -41,7 +43,7 @@ export function FNASectionTrigger({
   hasProblem?: boolean;
 }) {
   return (
-    <SegmentedTrigger value={value} className="gap-1.5">
+    <SegmentedTrigger value={value} className="relative gap-1.5">
       {label}
       {hasProblem && (
         <>

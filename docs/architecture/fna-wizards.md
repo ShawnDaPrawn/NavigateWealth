@@ -196,8 +196,8 @@ Two tests hold this in place:
   the section and the problem in words in `FNAStep1Problems`, whose button
   opens the section. Derive the notice from the inputs once a run has been
   refused, so it clears as soon as the problem is fixed, and raise no toast
-  as well. Risk, Estate, Investment, Retirement and Tax do this; Medical's
-  Step 1 has no sections.
+  as well. Every wizard's Step 1 does this: Risk, Medical Aid, Estate,
+  Investment, Retirement and Tax.
 
 ## Calculation engines
 

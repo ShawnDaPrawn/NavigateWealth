@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@/test/utils';
-import { FNAStep1Problems } from '../FNAStep1Sections';
+import { Tabs } from '@/components/ui/tabs';
+import { SegmentedList } from '@/components/admin/layout/page';
+import { FNASectionTrigger, FNAStep1Problems } from '../FNAStep1Sections';
 
 describe('FNAStep1Problems', () => {
   it('renders nothing without problems', () => {
@@ -74,5 +76,25 @@ describe('FNAStep1Problems', () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+});
+
+describe('FNASectionTrigger', () => {
+  // Medical Aid's five tabs scroll sideways at 390px. The screen-reader text
+  // of a tab with a problem is positioned absolutely, and when the tab was
+  // scrolled off the strip it escaped it and widened the page by 18px (found
+  // in the browser, 2026-12-11). The tab must be its containing block.
+  it('keeps its "has problems" text inside the tab', () => {
+    render(
+      <Tabs value="a">
+        <SegmentedList aria-label="Information sections">
+          <FNASectionTrigger value="a" label="Household" />
+          <FNASectionTrigger value="b" label="Late joiner penalty" hasProblem />
+        </SegmentedList>
+      </Tabs>,
+    );
+    const tab = screen.getByRole('tab', { name: /^Late joiner penalty/ });
+    expect(tab.textContent).toContain('(has problems)');
+    expect(tab.className.split(/\s+/)).toContain('relative');
   });
 });
