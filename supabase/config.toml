@@ -13,3 +13,11 @@ project_id = "vpjmdsltwrnpefzcgdmz"
 # Phase 1 deliverable (Plan §0.1 step 5): split health into an
 # unauthenticated sibling function so this can flip to `verify_jwt = true`.
 verify_jwt = false
+
+[functions.wills]
+# The will builder's function (src/supabase/functions/wills). The gateway's JWT
+# check is off here for the same reason as above: `/wills/health` answers
+# without a session, so the deploy can check the function is up. Every other
+# route sits behind the main function's own sign-in checks, installed in
+# `src/supabase/functions/wills/app.ts` before any route is registered.
+verify_jwt = false

@@ -140,6 +140,43 @@ describe('post-deploy smoke probes', () => {
   });
 });
 
+describe('the wills function probes', () => {
+  const probes = callSmoke('smoke.WILLS_PROBES') as Probe[];
+
+  it('asks whether it booted and whether its route refuses a caller with no session', () => {
+    expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
+      ['/health'],
+    );
+    const gated = probes.filter((probe) => probe.surface === 'gated');
+    expect(gated.length).toBeGreaterThanOrEqual(2);
+    for (const probe of gated) expect(probe.expectedStatus, probe.name).toBe(401);
+    expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
+      'AUTH_INVALID',
+      'AUTH_REQUIRED',
+    ]);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    // The probe and the app have no import relationship, and this check blocks
+    // the deploy job: a probe that expects a field the app never sends would
+    // mark every healthy deploy failed.
+    const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/wills/app.ts'), 'utf8');
+    const health = probes.find((probe) => probe.path === '/health');
+
+    expect(app).toContain("app.get('/wills/health'");
+    expect(app).toContain(`status: '${health!.json!.status}'`);
+    expect(app).toContain(`service: '${health!.json!.service}'`);
+    expect(callSmoke('smoke.WILLS_BASE')).toMatch(/\/functions\/v1\/wills$/);
+  });
+
+  it('is chosen by --function wills, and the main function stays the default', () => {
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'wills'])")).toBe('wills');
+    expect(callSmoke('smoke.functionFromArgs([])')).toBe('make-server-91ed8379');
+    expect(() => callSmoke("smoke.functionFromArgs(['--function', 'willz'])")).toThrow();
+    expect(callSmoke('smoke.FUNCTIONS.wills.probes.length')).toBe(probes.length);
+  });
+});
+
 describe('evaluateProbe', () => {
   it('accepts a matching 401 envelope', () => {
     expect(
@@ -225,6 +262,23 @@ describe('deploy workflow wires the smoke as blocking', () => {
       ?.split('Post-deploy form prefill')[0];
     expect(blockingStep, 'blocking step missing').toBeTruthy();
     expect(blockingStep).not.toContain('continue-on-error');
+  });
+
+  it('deploys and checks the wills function after the main one, and blocks on it', () => {
+    expect(workflow).toMatch(
+      /Blocking post-deploy smoke[\s\S]*Deploy wills[\s\S]*post-deploy-smoke\.mjs --function wills/,
+    );
+    const willsSteps = workflow
+      .split('- name: Deploy wills')[1]
+      ?.split('Post-deploy form prefill')[0];
+    expect(willsSteps, 'wills steps missing').toBeTruthy();
+    expect(willsSteps).not.toContain('continue-on-error');
+    // A rollback to a revision from before the function existed skips it.
+    expect(willsSteps!.match(/if \[ ! -f supabase\/functions\/wills\/index\.ts \]/g)).toHaveLength(
+      2,
+    );
+    // A change to the shared will code alone redeploys.
+    expect(workflow).toContain("- 'src/shared/wills/**'");
   });
 
   it('rolls back by dispatching a revision SHA, not --ref <sha>', () => {
