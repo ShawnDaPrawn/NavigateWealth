@@ -162,6 +162,18 @@ describe('emergency fund', () => {
       'Not reached',
     ]);
   });
+
+  it('works the target and the words on the same whole months', () => {
+    // 1.5 months was a target of R45,000 described as "2 months" of expenses.
+    const result = emergency.compute({
+      ...plain,
+      monthlyExpenses: 30_000,
+      monthsOfCover: 1.5,
+      saved: 100_000,
+    });
+    expect(figure(result, 'Target')).toBe(60_000);
+    expect(result.headline).toContain('covers 2 months of expenses, a target of R60,000');
+  });
 });
 
 describe('vehicle finance', () => {
@@ -263,6 +275,12 @@ describe('bond affordability', () => {
       loanInstalment(loan, 0.14, 12),
       6,
     );
+  });
+
+  it('states the term the loan was worked over', () => {
+    // 18 months, not "2 years".
+    const notes = affordability.compute({ ...buyer, termYears: 1.5 }).notes.join(' ');
+    expect(notes).toContain('repays over 1 year 6 months');
   });
 
   it('says when nothing is left for a loan', () => {
@@ -387,6 +405,21 @@ describe('debt payoff plan', () => {
       'Smallest balance first',
     ]);
     expect(figure(result, 'Interest saved')).toBeGreaterThan(0);
+  });
+
+  it('refuses a minimum that would take more than 100 years to clear a debt', () => {
+    // R50 a month on R100,000 at 0% is 2,000 months; R100 at 1% about 2,150.
+    for (const [rate1, payment1] of [
+      [0, 50],
+      [1, 100],
+    ]) {
+      expect(payoff.problem({ ...payoff.defaults, balance1: 100_000, rate1, payment1 })).toContain(
+        'more than 100 years',
+      );
+    }
+    expect(
+      payoff.problem({ ...payoff.defaults, balance1: 100_000, rate1: 0, payment1: 84 }),
+    ).toBeNull();
   });
 
   it('refuses a minimum that does not cover the interest', () => {

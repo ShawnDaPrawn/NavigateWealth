@@ -114,7 +114,7 @@ export const bondAffordabilityCalculator: CalculatorDefinition<BondAffordability
 
     const notes = [
       `Two limits are applied and the lower one is used: ${percentText(v.repaymentShare)} of income before tax, and what is left of income after tax once living expenses and other debt are paid.`,
-      `The loan is what that instalment repays over ${durationText(Math.round(v.termYears) * 12)} at ${percentText(v.interestRate)}, compounded monthly.`,
+      `The loan is what that instalment repays over ${durationText(months)} at ${percentText(v.interestRate)}, compounded monthly.`,
       `Transfer duty is on the purchase price: nothing up to ${rands(transferDutyThreshold())}, then a rising scale. None is paid where the seller charges VAT, as a developer does.`,
       "The conveyancers' fees for the transfer and for registering the bond are paid on top, with deeds office fees. There is no fixed tariff, so ask for a quote.",
       'A bank makes its own assessment from bank statements, a credit record and its own view of expenses, and may lend less.',

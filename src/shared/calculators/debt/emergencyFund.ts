@@ -87,7 +87,9 @@ export const emergencyFundCalculator: CalculatorDefinition<EmergencyFundValues> 
   },
   compute(v) {
     const annual = rate(v.interestRate);
-    const target = v.monthlyExpenses * v.monthsOfCover;
+    // Whole months, so the target and the words describe the same cover.
+    const cover = Math.round(v.monthsOfCover);
+    const target = v.monthlyExpenses * cover;
     const gap = Math.max(0, target - v.saved);
     const months = monthsToReach(target, v.saved, v.monthlySaving, annual);
     const coveredNow = v.saved / v.monthlyExpenses;
@@ -98,7 +100,7 @@ export const emergencyFundCalculator: CalculatorDefinition<EmergencyFundValues> 
     return {
       headline:
         gap <= 0
-          ? `The ${rands(v.saved)} set aside already covers ${durationText(v.monthsOfCover)} of expenses, a target of ${rands(target)}.`
+          ? `The ${rands(v.saved)} set aside already covers ${durationText(cover)} of expenses, a target of ${rands(target)}.`
           : months === null
             ? v.monthlySaving > 0
               ? `The target is ${rands(target)} and ${rands(gap)} is still short. Saving ${rands(v.monthlySaving)} a month does not reach it within 100 years.`
