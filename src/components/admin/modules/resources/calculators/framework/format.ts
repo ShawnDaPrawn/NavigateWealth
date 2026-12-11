@@ -10,7 +10,8 @@ export function formatCalculatorNumber(value: number, format: CalculatorNumberFo
   if (!Number.isFinite(value)) return '—';
   switch (format) {
     case 'currency':
-      return formatCurrencyWhole(value);
+      // Rounding noise under half a rand below zero is R0, not "-R0".
+      return formatCurrencyWhole(Math.round(value) === 0 ? 0 : value);
     case 'percent':
       return `${Number(value.toFixed(1))}%`;
     case 'years':

@@ -19,6 +19,7 @@ vi.mock('@/components/shared/ClientPicker', () => ({ ClientPicker: () => null })
 
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { buildCalculatorReportHtml } from '../framework/report';
+import { formatCalculatorNumber } from '../framework/format';
 
 interface LoanValues {
   [key: string]: number | string | boolean;
@@ -190,5 +191,15 @@ describe('the printed report', () => {
 
   it('keeps grouped inputs under their group', () => {
     expect(html(loan.defaults)).toContain('The purchase');
+  });
+});
+
+describe('a figure on the screen and in the report', () => {
+  it('writes rounding noise below half a rand as R0, not -R0', () => {
+    // Found in review: growth of -1e-11 at a 0% return showed as "-R0" in a table.
+    expect(formatCalculatorNumber(-1e-11, 'currency')).toBe('R0');
+    expect(formatCalculatorNumber(-0.4, 'currency')).toBe('R0');
+    expect(formatCalculatorNumber(-0.6, 'currency')).toBe('-R1');
+    expect(formatCalculatorNumber(-0.04, 'percent')).toBe('0%');
   });
 });

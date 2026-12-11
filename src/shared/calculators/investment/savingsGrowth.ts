@@ -1,5 +1,6 @@
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   escalationProblem,
   futureValueOfMonthlyPayments,
   inflationProblem,
@@ -113,9 +114,14 @@ export const savingsGrowthCalculator: CalculatorDefinition<SavingsGrowthValues> 
 
     const today = presentValue(balance, inflation, years);
     return {
-      headline: `After ${years} years the investment is projected at ${rands(balance)}, which buys what ${rands(today)} buys today.`,
+      headline: `After ${durationText(years * 12)} the investment is projected at ${rands(balance)}, which buys what ${rands(today)} buys today.`,
       figures: [
-        { label: `Value after ${years} years`, value: balance, format: 'currency' },
+        {
+          label: 'Value at the end',
+          value: balance,
+          format: 'currency',
+          meta: `After ${durationText(years * 12)}`,
+        },
         { label: "In today's money", value: today, format: 'currency' },
         { label: 'Total paid in', value: totalContributed, format: 'currency' },
         {
