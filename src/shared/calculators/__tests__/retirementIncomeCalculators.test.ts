@@ -8,6 +8,7 @@ import {
   taxFreeRetirementLumpSumLeft,
   withdrawalLumpSumTax,
 } from '../../tax/lumpSumTax';
+import { normalTax } from '../../tax/incomeTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import { annuityComparisonCalculator as comparison } from '../retirement/annuityComparison';
 import { costOfDelayCalculator as delay } from '../retirement/costOfDelay';
@@ -337,6 +338,30 @@ describe('retirement annuity tax benefit', () => {
   it('stops at the R430,000 cap on a large income', () => {
     const result = ra.compute({ ...ra.defaults, taxableIncome: 3_000_000, existingMonthly: 0 });
     expect(row(result, 0, 'Deduction limit')[1]).toBe(430_000);
+  });
+
+  it('leaves a taxable capital gain out of the limit but taxes it', () => {
+    // R100,000 of other income and R400,000 of taxable gain: the limit is
+    // 27.5% of R100,000, not of R500,000, so only R27,500 of R60,000 is deductible.
+    const values = {
+      ...ra.defaults,
+      taxableIncome: 500_000,
+      capitalGain: 400_000,
+      existingMonthly: 0,
+    };
+    const result = ra.compute(values);
+    expect(row(result, 0, 'Deduction limit')[1]).toBe(27_500);
+    expect(figure(result, 'Deductible this year')).toBe(27_500);
+    expect(row(result, 0, 'Tax without the new contribution')[1]).toBe(normalTax(500_000, 40));
+    expect(figure(result, 'Tax saved in the year')).toBe(
+      normalTax(500_000, 40) - normalTax(472_500, 40),
+    );
+  });
+
+  it('asks for a gain no larger than the taxable income', () => {
+    expect(ra.problem({ ...ra.defaults, capitalGain: -1 })).toMatch(/gain/);
+    expect(ra.problem({ ...ra.defaults, capitalGain: 900_001 })).toMatch(/gain/);
+    expect(ra.problem({ ...ra.defaults, capitalGain: 900_000 })).toBeNull();
   });
 });
 
