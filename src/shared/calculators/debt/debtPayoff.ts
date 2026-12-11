@@ -208,6 +208,16 @@ export const debtPayoffCalculator: CalculatorDefinition<DebtPayoffValues> = {
       if (payment <= (balance * rate(percent)) / 12) {
         return `The minimum payment on debt ${slot} does not cover its interest of ${rands((balance * rate(percent)) / 12)} a month, so it would never be paid off.`;
       }
+      // Each debt gets at least its own minimum in every plan, so if the
+      // minimum clears it within the limit, every plan does.
+      const alone = payOffDebts(
+        [{ name: `Debt ${slot}`, balance, rate: rate(percent), payment }],
+        0,
+        'none',
+      );
+      if (alone.months === null) {
+        return `At its minimum payment, debt ${slot} would take more than 100 years to pay off. Enter a larger minimum payment.`;
+      }
     }
     return any ? null : 'Enter at least one debt.';
   },
