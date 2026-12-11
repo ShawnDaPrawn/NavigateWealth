@@ -42,8 +42,10 @@ interface FNAWizardShellProps {
 }
 
 /**
- * The four steps as one compact row: number, title and state, joined by a
- * hairline. On a phone it collapses to "Step n of 4 · <title>" over a
+ * The four steps as one compact row: number, title and what the step is for
+ * ("Done" once passed), joined by a hairline. The current step is marked by
+ * its filled number and violet line, so its line says what to do in it, not
+ * "In progress". On a phone it collapses to "Step n of 4 · <title>" over a
  * four-part progress bar, so it never wraps into a wall of boxes.
  */
 export function FNAWizardStepper({
@@ -111,7 +113,7 @@ export function FNAWizardStepper({
                     isActive ? 'font-medium text-nw-violet' : 'text-nw-muted'
                   }`}
                 >
-                  {isActive ? 'In progress' : isCompleted ? 'Done' : step.description}
+                  {isCompleted ? 'Done' : step.description}
                 </span>
               </span>
               {!isLast && (

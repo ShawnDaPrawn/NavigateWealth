@@ -16,7 +16,7 @@ import { Button } from '../../../../ui/button';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { Separator } from '../../../../ui/separator';
 import { Badge } from '../../../../ui/badge';
-import { formatCurrency } from '../utils';
+import { formatCalculatedAt, formatCurrency } from '../utils';
 import { COMPLIANCE_DISCLAIMERS } from '../constants';
 import type { RiskCalculations, Adjustments, FinalRiskNeed } from '../types';
 import { RiskPlanningFNAPdfExport } from './RiskPlanningFNAPdfExport';
@@ -406,9 +406,9 @@ export function Step4Finalise({
 
       {/* Metadata */}
       <div className="text-xs text-muted-foreground">
-        <p>Calculated: {new Date(calculations.metadata.calculatedAt).toLocaleString()}</p>
-        <p>System Version: {calculations.metadata.systemVersion}</p>
-        <p>Calculated By: {calculations.metadata.calculatedBy}</p>
+        <p>Calculated: {formatCalculatedAt(calculations.metadata.calculatedAt)}</p>
+        <p>System version: {calculations.metadata.systemVersion}</p>
+        <p>Calculated by: {calculations.metadata.calculatedBy}</p>
       </div>
 
       <FNAStepNavigation
