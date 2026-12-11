@@ -143,12 +143,22 @@ describe('estate liquidity', () => {
 });
 
 describe('trust or personal ownership', () => {
+  it('charges 25% on deemed donations once they pass R30 million in total', () => {
+    // R50m at 8.25% is R4,125,000 a year, R3,975,000 after the exemption:
+    // R79.5m over 20 years. 20% of R30m plus 25% of R49.5m.
+    const at = compareTrust({ ...trust.defaults, assetValue: 50_000_000 }, 20);
+    expect(at.trust.donationsTax).toBe(6_000_000 + 12_375_000);
+    // Below the mark, 20% throughout.
+    expect(compareTrust(trust.defaults, 20).trust.donationsTax).toBe(1_050_000);
+  });
+
   it('works both routes after 20 years by hand', () => {
     const value = 5_000_000 * Math.pow(1.08, 20);
     // Own name: CGT on death at 40% × 45%, executor 4.025%, duty 20% of the rest.
-    const deathTax = (value - 3_000_000 - 440_000) * 0.18;
-    const fee = value * 0.04025;
-    const estateDuty = (value - deathTax - fee) * 0.2;
+    // Each tax and fee is carried in whole rands.
+    const deathTax = Math.round((value - 3_000_000 - 440_000) * 0.18);
+    const fee = Math.round(value * 0.04025);
+    const estateDuty = Math.round((value - deathTax - fee) * 0.2);
     // Trust: CGT on the sale now, s7C donations tax, running costs, and the
     // R5 million loan in the estate.
     const transferTax = (2_000_000 - 50_000) * 0.18;
