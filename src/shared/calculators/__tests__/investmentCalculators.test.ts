@@ -96,7 +96,7 @@ describe('tax-free savings', () => {
     expect(rows[11][1]).toBe(0);
     expect(figure(result, 'Lifetime limit reached in year')).toBe(11);
     // With no return, the account is worth exactly what went in.
-    expect(figure(result, 'Value in 20 years')).toBeCloseTo(T.lifetimeLimit, 2);
+    expect(figure(result, 'Value at the end')).toBeCloseTo(T.lifetimeLimit, 2);
     expect(figure(result, 'Tax-free growth')).toBeCloseTo(0, 2);
     expect(result.notes.join(' ')).toContain('R14,000 more than the yearly limit');
     expect(result.notes.join(' ')).toContain('a penalty of R5,600');
@@ -124,7 +124,39 @@ describe('tax-free savings', () => {
       annualReturn: ONE_PERCENT_A_MONTH + 1,
       annualFees: 1,
     });
-    expect(figure(result, 'Value in 1 years')).toBeCloseTo(12_682.5, 1);
+    expect(figure(result, 'Value at the end')).toBeCloseTo(12_682.5, 1);
+    expect(result.figures[0].meta).toBe('In 1 year');
+    expect(result.headline).toContain('in 1 year,');
+  });
+
+  it('leaves no more room this year than the lifetime limit allows', () => {
+    // R490,000 of the R500,000 is used: R10,000 can still go in, not R46,000.
+    const result = tfsa.compute({
+      ...empty,
+      contributedToDate: 490_000,
+      monthlyContribution: 1000,
+    });
+    expect(figure(result, 'Room left this tax year')).toBe(10_000);
+    expect(figure(result, 'Room left in a lifetime')).toBe(10_000);
+    expect(result.tables[0].rows[0][1]).toBe(10_000);
+  });
+
+  it('does not call a plan over the limit because of what was paid in earlier this year', () => {
+    // R30,000 paid in and R3,800 a month is only over if twelve more months
+    // fall in this tax year, which the calculator cannot know.
+    const result = tfsa.compute({
+      ...empty,
+      contributedToDate: 30_000,
+      contributedThisYear: 30_000,
+      monthlyContribution: 3_800,
+    });
+    const notes = result.notes.join(' ');
+    expect(notes).not.toContain('a penalty of');
+    expect(notes).toContain('R16,000 of room is left');
+    expect(notes).toContain('4 months at R3,800 a month');
+    const room = result.figures.find((f) => f.label === 'Room left this tax year');
+    expect(room?.meta).toBe('Used up in 4 months at this saving');
+    expect(room?.tone).toBe('warn');
   });
 
   it('rejects a year that is larger than the total', () => {

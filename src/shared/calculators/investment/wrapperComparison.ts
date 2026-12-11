@@ -10,6 +10,7 @@ import { retirementLumpSumTax } from '../../tax/lumpSumTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import {
+  durationText,
   futureValueOfMonthlyPayments,
   isNumber,
   monthlyEffectiveRate,
@@ -232,7 +233,7 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
     }
 
     return {
-      headline: `After ${years} years and after tax, ${best.label.toLowerCase()} leaves the most at ${rands(best.afterTax)} and ${worst.label.toLowerCase()} the least at ${rands(worst.afterTax)}, for the same ${rands(v.monthlyContribution)} a month of take-home pay.`,
+      headline: `After ${durationText(years * 12)} and after tax, ${best.label.toLowerCase()} leaves the most at ${rands(best.afterTax)} and ${worst.label.toLowerCase()} the least at ${rands(worst.afterTax)}, for the same ${rands(v.monthlyContribution)} a month of take-home pay.`,
       figures: wrappers.map((wrapper) => ({
         label: wrapper.label,
         value: wrapper.afterTax,
@@ -242,7 +243,7 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
       })),
       tables: [
         {
-          title: `After ${years} years`,
+          title: `After ${durationText(years * 12)}`,
           columns: [
             { label: 'Wrapper' },
             { label: 'Invested a month', format: 'currency' },
