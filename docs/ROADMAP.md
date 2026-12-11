@@ -879,10 +879,13 @@ One slice per pull request, in this order:
     pay the bond or invest, rent or buy, debt payoff plan, vehicle finance,
     emergency fund. The transfer duty table joined the tax-year table, applied
     by `src/shared/tax/transferDuty.ts`.
-12. **Everyday tools, scenario comparison and hand-off:** present and future
-    value, real return, the late-joiner penalty; a client's saved scenarios
-    side by side; a figure from one calculator opening as the input of the
-    next.
+12. **Everyday tools** — done. Present and future value (any one of the
+    five worked out from the other four), real return, and the medical aid
+    late-joiner penalty. The build list in `catalogue.ts` is empty.
+13. **Scenarios side by side:** a client's saved scenarios for one calculator
+    in one table, the inputs that differ and the figures that follow.
+14. **Hand-off:** a figure from one calculator opening as the input of the
+    next, with the same client.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

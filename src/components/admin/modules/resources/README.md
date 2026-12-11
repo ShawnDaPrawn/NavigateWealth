@@ -56,24 +56,34 @@ as a page of its own (`?calculator=<id>`).
   calculator through `/resources/calculators/:calculatorId/scenarios`; saving
   under a name already in use replaces that scenario, after asking: the new
   one is saved and then every scenario of that name is removed, because the
-  server has no update), and the printed report (`report.ts`: one Navigator-look layout built from the same
-  result the screen shows, printed through the browser so text stays real).
+  server has no update), and the printed report (`report.ts`: one
+  Navigator-look layout built from the same result the screen shows, printed
+  through the browser so text stays real).
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
-  see it marked "Soon" (GUIDELINES §8.5 rule 8).
+  see it marked "Soon" (GUIDELINES §8.5 rule 8). It is empty: everything
+  planned in `docs/ROADMAP.md` §9c is built. The next calculator goes on it
+  first.
 - A definition with `prefill` starts from the client's profile when a client
   is chosen (`framework/usePrefill.ts`): only the fields the profile has, once
   per client, with a notice naming what was filled. The figures come from the
   FNA auto-populate of the same name, so a calculator and its FNA read a
   client the same way.
-- Tax-year figures (brackets, rebates, exemptions, limits) come from
-  `src/shared/tax/taxYear.ts`, and the tax on an income from
-  `src/shared/tax/incomeTax.ts`. The Tax Planning FNA reads the same two
-  files, so a calculator and the FNA cannot disagree, and a Budget is applied
-  in one place. No calculator carries a tax figure of its own.
+- Tax-year figures (brackets, rebates, exemptions, limits, the lump sum,
+  transfer duty and travel tables, the exchange control allowances) come from
+  `src/shared/tax/taxYear.ts`. Beside it, one file applies each table:
+  `incomeTax.ts`, `lumpSumTax.ts`, `transferDuty.ts`. The Tax Planning and
+  Estate Planning FNAs read the same table, so a calculator and an FNA cannot
+  disagree, and a Budget is applied in one place. No calculator carries a tax
+  figure of its own.
+- Where an FNA already has the sum, the calculator calls it instead of
+  repeating it: the risk needs calculators run
+  `src/shared/fna-calculations/riskPlanning.ts`, and the retirement planner
+  the Retirement FNA's engine.
+- The medical aid late-joiner penalty bands are regulation 13 of the Medical
+  Schemes Act regulations, not a tax-year figure, and live with their
+  calculator (`utilities/lateJoinerPenalty.ts`).
 - Definitions are filed by planning area: `src/shared/calculators/<area>/`.
-- The retirement planner (`retirement/retirementPlanner.ts`) runs
-  the Retirement FNA's engine, so the two agree. `docs/ROADMAP.md` §9c has the
-  order of the remaining work.
+- `docs/ROADMAP.md` §9c has what is built and what follows.
 
 ## Printed forms
 
