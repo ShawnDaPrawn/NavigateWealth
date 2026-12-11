@@ -33,18 +33,19 @@ const annuity = (payment: number, years: number, i: number, g: number) => {
 describe('life cover need', () => {
   it('works the capital need by hand', () => {
     // Income to replace: spending R480,000 less the spouse's R180,000 a year.
-    const incomeCapital = annuity(300_000, 18, 0.1, 0.06);
-    const educationCapital = annuity(72_000, 18, 0.1, 0.08);
+    // Each row is shown in whole rands, and the need is built from the rows.
+    const incomeCapital = Math.round(annuity(300_000, 18, 0.1, 0.06));
+    const educationCapital = Math.round(annuity(72_000, 18, 0.1, 0.08));
     // Debts, R100,000 funeral, and 4.025% of (R3.5m − R1.8m).
-    const immediate = 1_800_000 + 100_000 + 1_700_000 * 0.04025;
+    const immediate = 1_800_000 + 100_000 + 68_425;
     const need = immediate + incomeCapital + educationCapital - 300_000;
 
     const result = life.compute(life.defaults);
-    expect(row(result, 0, 'Estate costs')[1]).toBeCloseTo(68_425, 6);
-    expect(row(result, 0, 'Capital to replace the income')[1]).toBeCloseTo(incomeCapital, 4);
-    expect(row(result, 0, 'Capital for education')[1]).toBeCloseTo(educationCapital, 4);
-    expect(figure(result, 'Capital the family needs')).toBeCloseTo(need, 4);
-    expect(figure(result, 'Cover shortfall')).toBeCloseTo(need - 1_500_000, 4);
+    expect(row(result, 0, 'Estate costs')[1]).toBe(68_425);
+    expect(row(result, 0, 'Capital to replace the income')[1]).toBe(incomeCapital);
+    expect(row(result, 0, 'Capital for education')[1]).toBe(educationCapital);
+    expect(figure(result, 'Capital the family needs')).toBe(need);
+    expect(figure(result, 'Cover shortfall')).toBe(need - 1_500_000);
     expect(figure(result, 'Income to replace')).toBe(300_000);
   });
 
@@ -80,6 +81,33 @@ describe('life cover need', () => {
     // The same label as a shortfall, so two saved scenarios line up row by row.
     expect(figure(result, 'Cover shortfall')).toBe(0);
     expect(meta(result, 'Cover shortfall')).toMatch(/^R[\d,]+ more cover than the need$/);
+  });
+
+  it('builds the need from the rows as shown, so the table adds up to the rand', () => {
+    const cases = [
+      life.defaults,
+      { ...life.defaults, investmentReturn: 9.3, incomeEscalation: 5.7, educationInflation: 7.1 },
+      { ...life.defaults, liquidAssets: 123_457, existingCover: 2_345_679, yearsOfSupport: 7 },
+      { ...life.defaults, existingCover: 9_000_000 },
+    ];
+    for (const values of cases) {
+      const result = life.compute(values);
+      const amount = (label: string) => Number(row(result, 0, label)[1]);
+      for (const r of result.tables[0].rows) expect(Number.isInteger(r[1])).toBe(true);
+      const total =
+        amount('Debts to clear') +
+        amount('Funeral') +
+        amount('Estate costs') +
+        amount('Capital to replace') +
+        amount('Capital for education');
+      expect(amount('Total capital needed')).toBe(total);
+      expect(amount('Capital the family needs')).toBe(total + amount('Less: cash'));
+      expect(figure(result, 'Capital the family needs')).toBe(amount('Capital the family needs'));
+      const gap = amount('Capital the family needs') + amount('Less: life cover');
+      expect(figure(result, 'Cover shortfall')).toBe(Math.max(0, gap));
+      const last = result.tables[0].rows.at(-1)!;
+      expect(Number(last[1])).toBe(Math.abs(gap));
+    }
   });
 
   it('does not talk of drawing capital down over no years', () => {

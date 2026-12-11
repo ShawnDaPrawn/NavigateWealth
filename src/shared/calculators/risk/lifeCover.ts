@@ -190,9 +190,21 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
       }),
     );
     const income = life.incomeReplacementCapital;
-    const need = life.grossNeed;
-    const surplus = Math.max(0, life.existingCover.total - need);
-    const annualNeed = income.annualIncomeNeed ?? 0;
+    // The engine keeps cents; the calculator shows whole rands. Each row is
+    // rounded once and the totals are built from the rows as shown, so the
+    // table adds up to the rand.
+    const debts = Math.round(life.immediateCapital.outstandingDebt);
+    const funeral = Math.round(life.immediateCapital.funeralFinalExpenses);
+    const estateCosts = Math.round(life.immediateCapital.estateCosts);
+    const incomeCapital = Math.round(income.total);
+    const educationCapital = Math.round(life.educationCapital.total);
+    const totalCapital = debts + funeral + estateCosts + incomeCapital + educationCapital;
+    const liquidOffset = Math.min(totalCapital, Math.round(life.liquidAssetsOffset ?? 0));
+    const need = Math.max(0, totalCapital - liquidOffset);
+    const cover = Math.round(life.existingCover.total);
+    const shortfall = Math.max(0, need - cover);
+    const surplus = Math.max(0, cover - need);
+    const annualNeed = Math.round(income.annualIncomeNeed ?? 0);
 
     const notes = [
       'The same capital needs method as the Risk Planning analysis: the present value of what the family needs, less what it already has.',
@@ -212,20 +224,20 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
 
     return {
       headline:
-        life.netShortfall > 0
-          ? `The family needs ${rands(need)} of capital and ${rands(life.existingCover.total)} of cover is in place: a shortfall of ${rands(life.netShortfall)}.`
-          : `The family needs ${rands(need)} of capital and ${rands(life.existingCover.total)} of cover is in place, ${rands(surplus)} more than the need.`,
+        shortfall > 0
+          ? `The family needs ${rands(need)} of capital and ${rands(cover)} of cover is in place: a shortfall of ${rands(shortfall)}.`
+          : `The family needs ${rands(need)} of capital and ${rands(cover)} of cover is in place, ${rands(surplus)} more than the need.`,
       figures: [
         // One label whatever the answer, so saved scenarios line up.
         {
           label: 'Cover shortfall',
-          value: Math.max(0, life.netShortfall),
+          value: shortfall,
           format: 'currency',
-          tone: life.netShortfall > 0 ? 'bad' : 'ok',
-          meta: life.netShortfall > 0 ? undefined : `${rands(surplus)} more cover than the need`,
+          tone: shortfall > 0 ? 'bad' : 'ok',
+          meta: shortfall > 0 ? undefined : `${rands(surplus)} more cover than the need`,
         },
         { label: 'Capital the family needs', value: need, format: 'currency' },
-        { label: 'Life cover in place', value: life.existingCover.total, format: 'currency' },
+        { label: 'Life cover in place', value: cover, format: 'currency' },
         {
           label: 'Income to replace, a year',
           value: annualNeed,
@@ -238,18 +250,16 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
           title: 'How the need is built up',
           columns: [{ label: 'Item' }, { label: 'Amount', format: 'currency' }],
           rows: [
-            ['Debts to clear', life.immediateCapital.outstandingDebt],
-            ['Funeral and final expenses', life.immediateCapital.funeralFinalExpenses],
-            ['Estate costs', life.immediateCapital.estateCosts],
-            ['Capital to replace the income', income.total],
-            ['Capital for education', life.educationCapital.total],
-            ['Total capital needed', life.totalCapitalNeed ?? need],
-            ['Less: cash and investments', -(life.liquidAssetsOffset ?? 0)],
+            ['Debts to clear', debts],
+            ['Funeral and final expenses', funeral],
+            ['Estate costs', estateCosts],
+            ['Capital to replace the income', incomeCapital],
+            ['Capital for education', educationCapital],
+            ['Total capital needed', totalCapital],
+            ['Less: cash and investments', -liquidOffset],
             ['Capital the family needs', need],
-            ['Less: life cover in place', -life.existingCover.total],
-            life.netShortfall > 0
-              ? ['Shortfall', life.netShortfall]
-              : ['Cover above the need', surplus],
+            ['Less: life cover in place', -cover],
+            shortfall > 0 ? ['Shortfall', shortfall] : ['Cover above the need', surplus],
           ],
         },
       ],
