@@ -301,6 +301,13 @@ describe('one changed answer raises one named issue', () => {
     ],
 
     // Bequests
+    [
+      'DUPLICATE_BEQUEST',
+      'two gifts under one id',
+      simpleWill({
+        bequests: [bequest(), bequest({ type: 'vehicle', description: 'my car' })],
+      }),
+    ],
     ['BEQUEST_NO_BENEFICIARY', 'a gift to nobody', gift({ beneficiaryPersonIds: [] })],
     ['CASH_AMOUNT_MISSING', 'a cash gift with no amount', gift({ type: 'cash' })],
     [
