@@ -7,6 +7,13 @@ import { ESTATE_PLANNING_CONSTANTS } from '../constants';
 
 export type EstateStep1Tab = 'family' | 'will' | 'records';
 
+/** The Step 1 sections, in order, as their tabs name them. */
+export const ESTATE_STEP1_TAB_LABELS: Record<EstateStep1Tab, string> = {
+  family: 'Family',
+  will: 'Will & structures',
+  records: 'Estate records',
+};
+
 const NESTED_FIELDS = ['familyInfo', 'willInfo', 'assumptions'] as const;
 
 export function buildDefaultEstateInputs(): EstatePlanningInputs {
@@ -99,10 +106,10 @@ export function findEstateStep1Problem(
   inputs: EstatePlanningInputs,
 ): { tab: EstateStep1Tab; message: string } | null {
   if (!inputs.familyInfo.fullName.trim()) {
-    return { tab: 'family', message: 'Please provide the client’s full name' };
+    return { tab: 'family', message: 'Enter the client’s full name' };
   }
   if (!inputs.familyInfo.age || inputs.familyInfo.age <= 0) {
-    return { tab: 'family', message: 'Please provide the client’s age' };
+    return { tab: 'family', message: 'Enter the client’s age' };
   }
   return null;
 }

@@ -8,11 +8,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../ui/tabs';
-import { Alert, AlertDescription } from '../../../../ui/alert';
-import { FNAStepNavigation } from '../../fna';
+import { Tabs, TabsContent } from '../../../../ui/tabs';
+import { SegmentedList } from '../../../layout/page';
+import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
+import type { FNAStep1Problem } from '../../fna';
 import { useFormPrefill } from '../../form-prefill';
 import type { InvestmentINAInputs } from '../types';
 import {
@@ -43,7 +42,17 @@ export function Step1InformationGathering({
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<INAStep1Tab>('overview');
   const [prefillStarted, setPrefillStarted] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Set by a refused "Run calculation". From then on the notice follows the
+  // inputs, so it clears as soon as the adviser fixes what it names.
+  const [checked, setChecked] = useState(false);
+  const found = checked ? findINAStep1Problem(inputs) : null;
+  const problem: FNAStep1Problem | null = found
+    ? {
+        section: found.tab,
+        label: INA_STEP1_TABS.find((tab) => tab.id === found.tab)?.label ?? found.tab,
+        detail: found.message,
+      }
+    : null;
 
   // The review stays available throughout; only the automatic start is gated.
   const { PrefillUI, startPrefill } = useFormPrefill({
@@ -61,14 +70,12 @@ export function Step1InformationGathering({
   }, [autoStartPrefill, clientId, prefillStarted, startPrefill]);
 
   const handleNext = () => {
-    const found = findINAStep1Problem(inputs);
-    if (found) {
-      setActiveTab(found.tab);
-      setProblem(found.message);
-      toast.error(found.message);
+    const next = findINAStep1Problem(inputs);
+    if (next) {
+      setChecked(true);
+      setActiveTab(next.tab);
       return;
     }
-    setProblem(null);
     onNext();
   };
 
@@ -76,25 +83,26 @@ export function Step1InformationGathering({
     <div className="space-y-6">
       {PrefillUI}
 
-      {problem && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-sm">{problem}</AlertDescription>
-        </Alert>
-      )}
+      <FNAStep1Problems
+        problems={problem ? [problem] : []}
+        onOpen={(tab) => setActiveTab(tab as INAStep1Tab)}
+      />
 
       <Tabs
         value={activeTab}
         onValueChange={(tab) => setActiveTab(tab as INAStep1Tab)}
         className="w-full"
       >
-        <TabsList className="w-full h-auto p-1">
+        <SegmentedList aria-label="Information sections">
           {INA_STEP1_TABS.map((tab) => (
-            <TabsTrigger key={tab.id} value={tab.id} className="text-sm px-6 py-2.5">
-              {tab.label}
-            </TabsTrigger>
+            <FNASectionTrigger
+              key={tab.id}
+              value={tab.id}
+              label={tab.label}
+              hasProblem={problem?.section === tab.id}
+            />
           ))}
-        </TabsList>
+        </SegmentedList>
 
         <TabsContent value="overview" className="mt-6">
           <ClientOverviewSection inputs={inputs} updateInputs={onChange} />

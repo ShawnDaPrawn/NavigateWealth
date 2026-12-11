@@ -10,15 +10,15 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
+import { SegmentedList } from '../../../layout/page';
 import { TaxPlanningInputs } from '../types';
 import { ArrowRight, Info, User, Wallet, Calculator, HeartPulse } from 'lucide-react';
 import { Switch } from '../../../../ui/switch';
-import { toast } from 'sonner';
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { NumberInputField } from '../../../../ui/number-input';
 import { useFormPrefill } from '../../form-prefill';
-import { FNAStepNavigation } from '../../fna';
+import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
+import type { FNAStep1Problem } from '../../fna';
 import { TAX_YEAR } from '../../../../../shared/tax/taxYear';
 import { RETIREMENT_FUND_LIMIT_TEXT } from '../constants';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
@@ -30,6 +30,26 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (inputs: TaxPlanningInputs) => void;
+}
+
+type TaxStep1Tab = 'profile' | 'financial';
+
+const TAX_STEP1_TAB_LABELS: Record<TaxStep1Tab, string> = {
+  profile: 'Client profile',
+  financial: 'Financial data',
+};
+
+/** The first thing stopping Step 1 from being submitted, or null. */
+function findTaxStep1Problem(
+  data: TaxPlanningInputs,
+): { tab: TaxStep1Tab; message: string } | null {
+  if (!(data.age > 0 && data.age <= 120)) {
+    return { tab: 'profile', message: 'Enter a valid age' };
+  }
+  if (data.employmentIncome < 0) {
+    return { tab: 'financial', message: 'Employment income cannot be negative' };
+  }
+  return null;
 }
 
 export function Step1InputForm({
@@ -91,17 +111,21 @@ export function Step1InputForm({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = () => {
-    // Basic Validation
-    if (formData.age < 0 || formData.age > 120) {
-      toast.error('Please enter a valid age');
-      return;
-    }
-    if (formData.employmentIncome < 0) {
-      toast.error('Income cannot be negative');
-      return;
-    }
+  // Set by a refused "Run calculation". From then on the notice follows the
+  // inputs, so it clears as soon as the adviser fixes what it names.
+  const [checked, setChecked] = useState(false);
+  const found = checked ? findTaxStep1Problem(formData) : null;
+  const problem: FNAStep1Problem | null = found
+    ? { section: found.tab, label: TAX_STEP1_TAB_LABELS[found.tab], detail: found.message }
+    : null;
 
+  const handleSubmit = () => {
+    const next = findTaxStep1Problem(formData);
+    if (next) {
+      setChecked(true);
+      setActiveTab(next.tab);
+      return;
+    }
     onNext(formData);
   };
 
@@ -113,21 +137,27 @@ export function Step1InputForm({
       <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 flex gap-3 items-start text-blue-800">
         <Info className="w-5 h-5 shrink-0 mt-0.5" />
         <div>
-          <h4 className="font-semibold text-sm">
-            {intakeMode ? 'Your tax information' : 'Information Gathering'}
-          </h4>
-          <p className="text-sm mt-1 text-blue-700">
+          {intakeMode && <h4 className="font-semibold text-sm">Your tax information</h4>}
+          <p className={intakeMode ? 'text-sm mt-1 text-blue-700' : 'text-sm text-blue-700'}>
             {intakeMode
               ? 'Share your profile and annual income figures. Your adviser will apply tax rules and calculations after review.'
-              : "Confirm the client's profile and annual gross income streams below. Do not apply any tax tables or calculations yet—enter raw gross figures."}
+              : 'Enter gross annual figures, before tax. The calculation applies the tax tables.'}
           </p>
         </div>
       </div>
 
+      <FNAStep1Problems problems={problem ? [problem] : []} onOpen={setActiveTab} />
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <SegmentedList aria-label="Information sections">
-          <SegmentedTrigger value="profile">Client profile</SegmentedTrigger>
-          <SegmentedTrigger value="financial">Financial data</SegmentedTrigger>
+          {(Object.keys(TAX_STEP1_TAB_LABELS) as TaxStep1Tab[]).map((tab) => (
+            <FNASectionTrigger
+              key={tab}
+              value={tab}
+              label={TAX_STEP1_TAB_LABELS[tab]}
+              hasProblem={problem?.section === tab}
+            />
+          ))}
         </SegmentedList>
 
         <TabsContent value="profile" className="space-y-6 mt-6">

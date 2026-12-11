@@ -15,7 +15,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
+import { SegmentedList } from '../../../layout/page';
 import { Form } from '../../../../ui/form';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { DEFAULT_FORM_VALUES } from '../constants';
@@ -31,7 +31,7 @@ import { DependantsForm } from './step1/DependantsForm';
 import { ExistingCoverForm } from './step1/ExistingCoverForm';
 import { AssumptionsForm } from './step1/AssumptionsForm';
 import { useFormPrefill } from '../../form-prefill';
-import { FNAStepNavigation } from '../../fna';
+import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
 import { formatCurrency } from '../utils';
 
 interface Step1Props {
@@ -369,52 +369,29 @@ export function Step1InformationGathering({
         )}
 
         {/* Which sections still need something. Each field shows its own message. */}
-        {tabsWithErrors.length > 0 && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-sm">
-              <p className="font-semibold">Some details are missing or need a change.</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {tabsWithErrors.map((tab) => {
-                  const count = errorCountFor(tab);
-                  return (
-                    <Button
-                      key={tab.value}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="bg-white"
-                      onClick={() => setActiveTab(tab.value)}
-                    >
-                      {tab.label}: {count} field{count === 1 ? '' : 's'}
-                    </Button>
-                  );
-                })}
-              </div>
-            </AlertDescription>
-          </Alert>
-        )}
+        <FNAStep1Problems
+          problems={tabsWithErrors.map((tab) => {
+            const count = errorCountFor(tab);
+            return {
+              section: tab.value,
+              label: tab.label,
+              detail: `${count} field${count === 1 ? '' : 's'}`,
+            };
+          })}
+          onOpen={setActiveTab}
+        />
 
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 flex-1">
             <SegmentedList aria-label="Information sections">
-              {visibleTabs.map((tab) => {
-                const hasError = tabsWithErrors.includes(tab);
-                return (
-                  <SegmentedTrigger key={tab.value} value={tab.value} className="gap-1.5">
-                    {tab.label}
-                    {hasError && (
-                      <>
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-[var(--nw-danger)]"
-                          aria-hidden="true"
-                        />
-                        <span className="sr-only">(has errors)</span>
-                      </>
-                    )}
-                  </SegmentedTrigger>
-                );
-              })}
+              {visibleTabs.map((tab) => (
+                <FNASectionTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  label={tab.label}
+                  hasProblem={tabsWithErrors.includes(tab)}
+                />
+              ))}
             </SegmentedList>
 
             <TabsContent value="income" className="mt-5">
