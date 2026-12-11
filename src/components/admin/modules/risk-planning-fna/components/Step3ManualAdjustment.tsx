@@ -41,6 +41,8 @@ import { FNAStepNavigation } from '../../fna';
 interface Step3Props {
   calculations: RiskCalculations;
   initialAdjustments: Adjustments;
+  /** Recorded on each override as "Overridden by"; the signed-in adviser. */
+  adviserName?: string;
   onNext: (adjustments: Adjustments) => void;
   onBack: () => void;
 }
@@ -61,6 +63,7 @@ interface OverrideFormData {
 export function Step3ManualAdjustment({
   calculations,
   initialAdjustments,
+  adviserName = 'Adviser',
   onNext,
   onBack,
 }: Step3Props) {
@@ -98,7 +101,7 @@ export function Step3ManualAdjustment({
       reason: overrideForm.reason.trim(),
       classification: overrideForm.classification as OverrideClassification,
       overriddenAt: new Date().toISOString(),
-      overriddenBy: 'Current User', // TODO: Get from auth context
+      overriddenBy: adviserName,
     };
 
     setAdjustments({

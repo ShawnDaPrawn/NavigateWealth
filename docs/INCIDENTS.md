@@ -12,6 +12,44 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-10 - The Client Profile Asked "Save Before Leaving?" With Nothing To Save
+
+- **Symptom:** in a client's Personal details, "You have unsaved changes" came
+  back a few seconds after every save, so leaving the section or the tab asked
+  to save again, and a section nobody had touched opened as a form. In the
+  dialog, "Save & Leave" saved and then asked again without leaving, and
+  "Discard Changes" did the same. "Saving…" stayed up for several seconds.
+- **Cause:** three defects in one flow. (1) `useClientProfile.handleSave`
+  waited for the whole client list to reload and only then recorded what it
+  had sent as the "last saved" copy. The drawer had already refetched the
+  client's record by then and the editor had reloaded the profile from it in a
+  slightly different shape (the compliance record normalised), so the two
+  copies no longer matched and the editor read as changed for good. (2)
+  `hasChanges` was a flag set by hand in 45 places and reconciled by an effect,
+  compared exactly: a stored `180` against a typed `'180'` was a change. (3)
+  `useUnsavedChangesGuard` ran the action a person was waiting for while its
+  `isDirty` ref still held the old value; the action passes a second check on
+  its way (`useUrlState` asks the registry), which reopened the dialog.
+- **Why it was not caught:** the viewer's test mocked `useClientProfile`, the
+  hook's test mocked the query client (so every reload resolved at once and in
+  order), and jsdom re-renders between the save and the second check where a
+  browser does not. Each layer's tests passed. Reproducing it took the real
+  drawer in Chromium with the client list mounted behind it and slow.
+- **Fix:** the baseline is set in the same step as the profile, to the same
+  value, on load and on save (`settle`); `hasChanges` is derived from comparing
+  the two (`clientProfile/profileSnapshot.ts` says what counts as a change);
+  the save no longer waits for the list; a reload behind the editor no longer
+  replaces edits not saved yet; the guard treats the question as answered
+  before it runs the action. Pinned by `useClientProfile.test.ts` ("unsaved
+  changes"), `ClientProfileViewerFull.unsavedChanges.test.tsx` (real hook) and
+  `useUnsavedChangesGuard.test.ts`.
+- **Lesson:** "is anything unsaved?" is a comparison, not a flag: derive it,
+  and set the two things it compares together. And a value read from a ref is
+  only as fresh as the last render, so code that acts between two renders must
+  not trust it. The per-row "Save" inside a section (a bank account, an
+  employer) closed the row and stored nothing until "Save changes"; since
+  2026-12-11 it stores the profile (`storeAfter` in `useClientProfile.ts`).
+
 ### 2026-12-07 - A Merged Change Could Not Deploy: The Edge Function Went Over Its Size Guard
 
 - **Symptom:** `Deploy Supabase Edge Function` failed on #620 (`8a693d5d`)

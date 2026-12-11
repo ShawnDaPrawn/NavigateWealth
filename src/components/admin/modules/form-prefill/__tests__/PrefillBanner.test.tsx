@@ -26,4 +26,38 @@ describe('PrefillBanner', () => {
       (screen.getByRole('button', { name: 'Review matches' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
+
+  it('offers only "Load from policies" when nothing in the client record matched', () => {
+    const onRefresh = vi.fn();
+    render(
+      <PrefillBanner
+        matchCount={0}
+        appliedCount={0}
+        onReview={vi.fn()}
+        onReapply={vi.fn()}
+        onRefreshFromPolicies={onRefresh}
+      />,
+    );
+    expect(screen.getByText('Nothing in the client record matches this form yet.')).toBeTruthy();
+    // "Review matches" and "Re-apply" would have nothing to show or apply.
+    expect(screen.queryByRole('button', { name: /Review/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Re-apply' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Load from policies' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps every action once something has matched', () => {
+    render(
+      <PrefillBanner
+        matchCount={2}
+        appliedCount={2}
+        onReview={vi.fn()}
+        onReapply={vi.fn()}
+        onRefreshFromPolicies={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Review matches' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Re-apply' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load from policies' })).toBeTruthy();
+  });
 });

@@ -179,7 +179,7 @@ function LegacyVerifyEmailPage() {
                   <RefreshCw
                     className={`mr-2 h-4 w-4 ${resendState === 'sending' ? 'animate-spin' : ''}`}
                   />
-                  {resendState === 'sending' ? 'Sending…' : 'Resend verification email'}
+                  {resendState === 'sending' ? 'Sending' : 'Resend verification email'}
                 </Button>
               )}
 

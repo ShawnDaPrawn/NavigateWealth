@@ -537,7 +537,7 @@ export function SecuritySettingsPage() {
                       {isLoading ? (
                         <div className="contents">
                           <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                          Updating...
+                          Updating
                         </div>
                       ) : (
                         <div className="contents">
@@ -715,7 +715,7 @@ export function SecuritySettingsPage() {
                             {isLoading ? (
                               <div className="contents">
                                 <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                                Verifying...
+                                Verifying
                               </div>
                             ) : (
                               <div className="contents">
@@ -739,7 +739,7 @@ export function SecuritySettingsPage() {
                           {isLoading ? (
                             <div className="contents">
                               <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                              Sending Codes...
+                              Sending Codes
                             </div>
                           ) : (
                             <div className="contents">

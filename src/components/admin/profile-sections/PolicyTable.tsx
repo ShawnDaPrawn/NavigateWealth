@@ -217,8 +217,8 @@ export function PolicyTable({
   const { bg: footerBgClass, cell: footerCellClass } = getFooterColors();
 
   return (
-    <div className="space-y-2 mt-4">
-      <h4 className="text-sm font-semibold text-gray-700 ml-1">{title}</h4>
+    <div className="space-y-2 mt-4 first:mt-0">
+      {title && <h4 className="text-sm font-semibold text-gray-700 ml-1">{title}</h4>}
       <div className="border rounded-md overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
@@ -423,7 +423,7 @@ export function PolicyTable({
                             {!policy.archived && (
                               <DropdownMenuItem onClick={() => onArchive(policy)}>
                                 <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
-                                Archive…
+                                Archive
                               </DropdownMenuItem>
                             )}
                             {policy.archived && onReinstate && (
@@ -438,7 +438,7 @@ export function PolicyTable({
                               onClick={() => onDelete(policy)}
                             >
                               <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                              Delete permanently…
+                              Delete permanently
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

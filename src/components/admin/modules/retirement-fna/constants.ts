@@ -13,7 +13,7 @@ import { buildFNAWizardSteps } from '../fna';
  */
 export const WIZARD_STEPS = buildFNAWizardSteps({
   1: 'Client profile and financial position',
-  2: 'Automated retirement projections',
-  3: 'Override assumptions if needed',
-  4: 'Review and publish analysis',
+  2: 'Check the retirement projection',
+  3: 'Optional: change an assumption',
+  4: 'Check the result and publish it',
 });

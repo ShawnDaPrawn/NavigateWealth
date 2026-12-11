@@ -455,7 +455,7 @@ describe('Navigator booking details and sending', () => {
     fill(VALID);
     pressContinue();
     fireEvent.click(within(card()).getByRole('button', { name: /Confirm Booking/ }));
-    const button = within(card()).getByRole('button', { name: /Booking…/ }) as HTMLButtonElement;
+    const button = within(card()).getByRole('button', { name: /Booking/ }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     await act(async () => {
       finish({ success: true });

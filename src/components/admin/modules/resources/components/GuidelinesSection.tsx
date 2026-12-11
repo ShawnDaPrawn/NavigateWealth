@@ -243,7 +243,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
                 Cancel
               </DsButton>
               <DsButton size="sm" variant="primary" onClick={handleSaveVoice} disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? 'Saving' : 'Save'}
               </DsButton>
             </div>
           )}

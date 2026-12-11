@@ -289,6 +289,18 @@ export async function listGroupDeliveries(groupKey: string): Promise<DeliveryRow
 }
 
 /**
+ * A row of one client's history. It carries the stored preview so the profile
+ * can show what the email said; a batch's recipients list does not need it.
+ */
+export interface ClientDeliveryRow extends DeliveryRow {
+  /** Plain text, links removed, at most PREVIEW_LENGTH; null when not kept. */
+  preview: string | null;
+}
+
+/** Longest preview the log keeps: a preview this long was cut short. */
+export const EMAIL_PREVIEW_LENGTH = PREVIEW_LENGTH;
+
+/**
  * Every email sent to one client, newest first: rows attributed to them, plus
  * unattributed rows sent to their own sign-in address.
  *
@@ -301,7 +313,7 @@ export async function listDeliveriesForClient(
   clientId: string,
   signInEmail: string | undefined,
   limit = 200,
-): Promise<DeliveryRow[]> {
+): Promise<ClientDeliveryRow[]> {
   if (!UUID_RE.test(clientId)) return [];
   const address = (signInEmail ?? '').trim().toLowerCase();
   // PostgREST filter grammar: commas and parentheses would break the list.
@@ -311,10 +323,13 @@ export async function listDeliveriesForClient(
     : `client_id.eq.${clientId}`;
   const { data, error } = await requireClient()
     .from(TABLE)
-    .select(ROW_COLUMNS)
+    .select(`${ROW_COLUMNS}, preview`)
     .or(filter)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw new Error(`client deliveries query failed: ${error.message}`);
-  return ((data ?? []) as StoredRow[]).map(toDeliveryRowView);
+  return ((data ?? []) as (StoredRow & { preview: string | null })[]).map((r) => ({
+    ...toDeliveryRowView(r),
+    preview: r.preview ?? null,
+  }));
 }

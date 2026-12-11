@@ -169,7 +169,7 @@ function RegisterBody({
               }
             >
               <Download className="size-4" aria-hidden="true" />
-              {download.busy ? 'Preparing…' : 'Download as Excel'}
+              {download.busy ? 'Preparing' : 'Download as Excel'}
             </DsButton>
           )}
           {!locked && manual && access.canCreate && (

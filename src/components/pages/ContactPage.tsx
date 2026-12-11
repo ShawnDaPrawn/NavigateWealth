@@ -468,7 +468,7 @@ function LegacyContactPage() {
                               {isSubmitting ? (
                                 <div className="contents">
                                   <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                                  Submitting...
+                                  Submitting
                                 </div>
                               ) : (
                                 <div className="contents">

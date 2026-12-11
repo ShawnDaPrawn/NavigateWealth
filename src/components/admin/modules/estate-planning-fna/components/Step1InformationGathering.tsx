@@ -9,7 +9,6 @@
 
 import { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
 import { Input } from '../../../../ui/input';
@@ -24,12 +23,14 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
-import { FNAStepNavigation } from '../../fna';
+import { SegmentedList } from '../../../layout/page';
+import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
+import type { FNAStep1Problem } from '../../fna';
 import { useFormPrefill } from '../../form-prefill';
 import type { EstatePlanningInputs, FamilyInformation, WillInformation } from '../types';
 import { formatCurrency } from '../utils';
 import {
+  ESTATE_STEP1_TAB_LABELS,
   findEstateStep1Problem,
   mergePrefillIntoEstateInputs,
   type EstateStep1Tab,
@@ -75,7 +76,13 @@ export function Step1InformationGathering({
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<EstateStep1Tab>('family');
   const [prefillStarted, setPrefillStarted] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Set by a refused "Run calculation". From then on the notice follows the
+  // inputs, so it clears as soon as the adviser fixes what it names.
+  const [checked, setChecked] = useState(false);
+  const found = checked ? findEstateStep1Problem(inputs) : null;
+  const problem: FNAStep1Problem | null = found
+    ? { section: found.tab, label: ESTATE_STEP1_TAB_LABELS[found.tab], detail: found.message }
+    : null;
 
   // The review stays available throughout; only the automatic start is gated.
   const { PrefillUI, startPrefill } = useFormPrefill({
@@ -98,14 +105,12 @@ export function Step1InformationGathering({
     onChange({ ...inputs, willInfo: { ...inputs.willInfo, ...updates } });
 
   const handleNext = () => {
-    const found = findEstateStep1Problem(inputs);
-    if (found) {
-      setActiveTab(found.tab);
-      setProblem(found.message);
-      toast.error(found.message);
+    const next = findEstateStep1Problem(inputs);
+    if (next) {
+      setChecked(true);
+      setActiveTab(next.tab);
       return;
     }
-    setProblem(null);
     onNext();
   };
 
@@ -120,12 +125,10 @@ export function Step1InformationGathering({
     <div className="space-y-6">
       {PrefillUI}
 
-      {problem && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-sm">{problem}</AlertDescription>
-        </Alert>
-      )}
+      <FNAStep1Problems
+        problems={problem ? [problem] : []}
+        onOpen={(tab) => setActiveTab(tab as EstateStep1Tab)}
+      />
 
       <Tabs
         value={activeTab}
@@ -133,9 +136,14 @@ export function Step1InformationGathering({
         className="w-full"
       >
         <SegmentedList aria-label="Information sections">
-          <SegmentedTrigger value="family">Family</SegmentedTrigger>
-          <SegmentedTrigger value="will">Will &amp; structures</SegmentedTrigger>
-          <SegmentedTrigger value="records">Estate records</SegmentedTrigger>
+          {(Object.keys(ESTATE_STEP1_TAB_LABELS) as EstateStep1Tab[]).map((tab) => (
+            <FNASectionTrigger
+              key={tab}
+              value={tab}
+              label={ESTATE_STEP1_TAB_LABELS[tab]}
+              hasProblem={problem?.section === tab}
+            />
+          ))}
         </SegmentedList>
 
         <TabsContent value="family" className="mt-6">

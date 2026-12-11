@@ -83,7 +83,7 @@ export function GlobalSearch() {
         aria-label="Search clients and staff (Cmd+K)"
       >
         <Search className="h-4 w-4" aria-hidden="true" />
-        <span>Search clients and staff…</span>
+        <span>Search clients and staff</span>
         <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border border-nw-line bg-white px-1.5 font-mono text-[10px] font-medium text-nw-text-3">
           <span className="text-xs">{'\u2318'}</span>K
         </kbd>
@@ -93,11 +93,11 @@ export function GlobalSearch() {
         open={open}
         onOpenChange={setOpen}
         title="Account Search"
-        description="Search for client and personnel accounts by name or email."
+        description="Search for client and personnel accounts by name, email or client number."
       >
         <CommandInput
           {...searchInputGuard}
-          placeholder="Search by name or email..."
+          placeholder="Search by name, email or client number"
           value={searchValue}
           onValueChange={setSearchValue}
         />
@@ -197,7 +197,7 @@ function AccountItem({ account, onSelect }: AccountItemProps) {
 
   return (
     <CommandItem
-      value={`${displayName} ${account.email}`}
+      value={`${displayName} ${account.email} ${account.clientNumber ?? ''}`}
       onSelect={() => onSelect(account)}
       className="flex items-center gap-3 py-2.5 px-2 cursor-pointer"
     >
@@ -207,7 +207,12 @@ function AccountItem({ account, onSelect }: AccountItemProps) {
 
       <div className="flex flex-col min-w-0 flex-1">
         <span className="text-sm font-medium text-gray-900 truncate">{displayName}</span>
-        <span className="text-xs text-muted-foreground truncate">{account.email}</span>
+        <span className="text-xs text-muted-foreground truncate">
+          {account.clientNumber ? (
+            <span className="font-mono">{account.clientNumber} · </span>
+          ) : null}
+          {account.email}
+        </span>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

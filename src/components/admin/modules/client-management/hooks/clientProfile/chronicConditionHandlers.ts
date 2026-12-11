@@ -17,7 +17,6 @@ interface Deps {
   profileData: ProfileData;
   setChronicConditionToDelete: Dispatch<SetStateAction<string | null>>;
   setChronicConditionsInEditMode: Dispatch<SetStateAction<Set<string>>>;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
 }
 
@@ -26,7 +25,6 @@ export function createChronicConditionHandlers({
   profileData,
   setChronicConditionToDelete,
   setChronicConditionsInEditMode,
-  setHasChanges,
   setProfileData,
 }: Deps) {
   const addChronicCondition = () => {
@@ -40,10 +38,12 @@ export function createChronicConditionHandlers({
     };
     setProfileData((prev) => ({
       ...prev,
+      // The list only shows while this is on: "Add condition" on the Health
+      // card used to add a row nobody could see.
+      hasChronicConditions: true,
       chronicConditions: [...prev.chronicConditions, newCondition],
     }));
     setChronicConditionsInEditMode((prev) => new Set([...prev, newCondition.id]));
-    setHasChanges(true);
   };
 
   const confirmDeleteChronicCondition = (id: string) => {
@@ -64,7 +64,6 @@ export function createChronicConditionHandlers({
       return newSet;
     });
     setChronicConditionToDelete(null);
-    setHasChanges(true);
   };
 
   const updateChronicCondition = (id: string, updates: Partial<ChronicCondition>) => {
@@ -74,15 +73,14 @@ export function createChronicConditionHandlers({
         condition.id === id ? { ...condition, ...updates } : condition,
       ),
     }));
-    setHasChanges(true);
   };
 
-  const saveChronicCondition = (id: string) => {
+  const saveChronicCondition = (id: string): boolean => {
     const condition = profileData.chronicConditions.find((c) => c.id === id);
 
     if (!condition?.conditionName) {
       toast.error('Please enter the name of the condition before saving');
-      return;
+      return false;
     }
 
     setChronicConditionsInEditMode((prev) => {
@@ -90,6 +88,7 @@ export function createChronicConditionHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editChronicCondition = (id: string) => {

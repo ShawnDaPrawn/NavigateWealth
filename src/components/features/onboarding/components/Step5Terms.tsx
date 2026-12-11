@@ -122,7 +122,7 @@ function LegalLink({
       ) : (
         <ExternalLink className="h-3 w-3" />
       )}
-      {isLoading ? 'Loading...' : label}
+      {isLoading ? 'Loading' : label}
     </button>
   );
 }

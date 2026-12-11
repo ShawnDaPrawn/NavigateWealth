@@ -413,7 +413,7 @@ export function ESignDialogs(p: ESignDialogsProps) {
             disabled={!p.consentAccepted || p.isSubmitting}
           >
             {p.isSubmitting && <Spinner />}
-            {p.isSubmitting ? 'Submitting...' : 'Submit signature'}
+            {p.isSubmitting ? 'Submitting' : 'Submit signature'}
           </button>
         </div>
       </Sheet>

@@ -189,7 +189,7 @@ export function RenewalAlertScanner() {
               {isScanning ? (
                 <div className="contents">
                   <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                  Scanning...
+                  Scanning
                 </div>
               ) : (
                 <div className="contents">
@@ -207,7 +207,7 @@ export function RenewalAlertScanner() {
                 {isCreating ? (
                   <div className="contents">
                     <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    Creating...
+                    Creating
                   </div>
                 ) : (
                   <div className="contents">

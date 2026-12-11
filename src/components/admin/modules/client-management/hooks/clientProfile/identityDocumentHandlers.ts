@@ -15,7 +15,6 @@ import { IdCard, FileText, CreditCard, Home, ReceiptText } from 'lucide-react';
 
 interface Deps {
   profileData: ProfileData;
-  setHasChanges: Dispatch<SetStateAction<boolean>>;
   setIdentityDocToDelete: Dispatch<SetStateAction<string | null>>;
   setIdentityDocsInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -23,7 +22,6 @@ interface Deps {
 
 export function createIdentityDocumentHandlers({
   profileData,
-  setHasChanges,
   setIdentityDocToDelete,
   setIdentityDocsInEditMode,
   setProfileData,
@@ -61,7 +59,6 @@ export function createIdentityDocumentHandlers({
       identityDocuments: [...prev.identityDocuments, newDoc],
     }));
     setIdentityDocsInEditMode((prev) => new Set([...prev, newDoc.id]));
-    setHasChanges(true);
   };
 
   const handleDocumentUpload = (id: string, event: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,7 +93,6 @@ export function createIdentityDocumentHandlers({
           : doc,
       ),
     }));
-    setHasChanges(true);
     toast.success(`Document "${file.name}" uploaded successfully`);
   };
 
@@ -107,7 +103,6 @@ export function createIdentityDocumentHandlers({
         doc.id === id ? { ...doc, ...updates } : doc,
       ),
     }));
-    setHasChanges(true);
   };
 
   const confirmDeleteIdentityDocument = (id: string) => {
@@ -125,16 +120,15 @@ export function createIdentityDocumentHandlers({
       return newSet;
     });
     setIdentityDocToDelete(null);
-    setHasChanges(true);
   };
 
-  const saveIdentityDocument = (id: string) => {
+  const saveIdentityDocument = (id: string): boolean => {
     const doc = profileData.identityDocuments.find((d) => d.id === id);
 
     if (doc?.type === 'national-id') {
       if (!doc.number || !doc.fileName) {
         toast.error('Please fill in the ID number and upload the document before saving');
-        return;
+        return false;
       }
     }
 
@@ -144,7 +138,7 @@ export function createIdentityDocumentHandlers({
       !doc.fileName
     ) {
       toast.error('Please upload the document before saving');
-      return;
+      return false;
     }
 
     setIdentityDocsInEditMode((prev) => {
@@ -152,6 +146,7 @@ export function createIdentityDocumentHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const cancelEditIdentityDocument = (id: string) => {

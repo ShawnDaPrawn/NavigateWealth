@@ -144,7 +144,7 @@ export function NotificationPrefsDialog({
           disabled={loading || saving}
           className="bg-purple-600 hover:bg-purple-700 text-white"
         >
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving' : 'Save'}
         </Button>
       </SurfaceFooter>
     </Surface>

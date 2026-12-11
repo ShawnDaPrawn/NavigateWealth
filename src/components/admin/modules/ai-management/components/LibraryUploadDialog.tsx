@@ -194,7 +194,7 @@ export function LibraryUploadDialog({
               <Upload className="h-4 w-4" />
             )}
             {isUploading && progress
-              ? `Saving ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+              ? `Saving ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`
               : files.length === 0
                 ? 'Upload'
                 : `Upload ${plural(files.length, 'file')} to ${chosen.name}`}

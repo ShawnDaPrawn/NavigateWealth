@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@/test/utils';
 import { CurrencyInputField } from '../currency-input';
@@ -88,6 +88,23 @@ describe('CurrencyInputField', () => {
     const { rerender } = render(<CurrencyInputField aria-label="Amount" value={100} />);
     rerender(<CurrencyInputField aria-label="Amount" value={1500000} />);
     expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('1,500,000');
+  });
+
+  it('shows a value from outside in the same commit as the rest of the screen', () => {
+    // Read the field the moment React commits, before any passive effect runs.
+    // A prefill that put the figure on screen one render later showed its
+    // "Filled from the client's profile" notice beside the old figure.
+    const seen: string[] = [];
+    function Filled({ value }: { value: number }) {
+      const ref = useRef<HTMLInputElement>(null);
+      useLayoutEffect(() => {
+        seen.push(ref.current?.value ?? '');
+      }, [value]);
+      return <CurrencyInputField ref={ref} aria-label="Amount" value={value} />;
+    }
+    const { rerender } = render(<Filled value={100} />);
+    rerender(<Filled value={1500000} />);
+    expect(seen).toEqual(['100', '1,500,000']);
   });
 });
 

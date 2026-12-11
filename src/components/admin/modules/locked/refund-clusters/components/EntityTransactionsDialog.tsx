@@ -390,7 +390,7 @@ export function EntityTransactionsDialog({
                 </Button>
                 <Button type="submit" disabled={createTxn.isPending || updateTxn.isPending}>
                   {createTxn.isPending || updateTxn.isPending
-                    ? 'Saving…'
+                    ? 'Saving'
                     : form.id
                       ? 'Save Changes'
                       : 'Add Transaction'}

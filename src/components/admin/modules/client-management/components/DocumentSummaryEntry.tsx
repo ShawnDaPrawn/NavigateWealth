@@ -254,7 +254,7 @@ export function DocumentSummaryEntry({
                 Cancel
               </Button>
               <Button onClick={handleSave} disabled={saving || !draft.summary.trim()}>
-                {saving ? 'Saving…' : 'Save summary'}
+                {saving ? 'Saving' : 'Save summary'}
               </Button>
             </DialogFooter>
           </DialogContent>

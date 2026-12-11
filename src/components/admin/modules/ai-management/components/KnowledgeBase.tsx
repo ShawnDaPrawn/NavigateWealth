@@ -338,7 +338,7 @@ export function KnowledgeBase() {
         isSubmitting={createEntry.isPending || updateEntry.isPending || createInParts.isPending}
         submittingLabel={
           savingParts
-            ? `Saving part ${Math.min(savingParts.done + 1, savingParts.total)} of ${savingParts.total}…`
+            ? `Saving part ${Math.min(savingParts.done + 1, savingParts.total)} of ${savingParts.total}`
             : undefined
         }
       />

@@ -64,14 +64,14 @@ describe('AskAdviserAction', () => {
     openForm();
     click('Send to my adviser');
 
-    const sending = await screen.findByRole('button', { name: 'Sending…' });
+    const sending = await screen.findByRole('button', { name: 'Sending' });
     expect((sending as HTMLButtonElement).disabled).toBe(true);
     expect((noteField() as HTMLTextAreaElement).disabled).toBe(true);
     fireEvent.click(sending);
     expect(onSend).toHaveBeenCalledTimes(1);
 
     finish();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sending…' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sending' })).toBeNull());
   });
 
   it('shows the server’s own words when it refuses, and keeps the note', async () => {

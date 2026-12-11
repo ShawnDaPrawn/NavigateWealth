@@ -54,7 +54,7 @@ export function InitializePublications({ onInitialized }: InitializePublications
       ) : null}
       <Button onClick={() => void handleInitialize()} disabled={isInitializing} className="mt-1">
         {isInitializing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-        {isInitializing ? 'Setting up…' : error ? 'Try again' : 'Initialise publications'}
+        {isInitializing ? 'Setting up' : error ? 'Try again' : 'Initialise publications'}
       </Button>
     </div>
   );

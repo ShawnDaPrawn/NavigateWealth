@@ -580,7 +580,7 @@ export function DocumentMappingTab() {
                                     }
                                   >
                                     {isBulkExtracting && bulkReextractProvider?.id === provider.id
-                                      ? 'Scanning…'
+                                      ? 'Scanning'
                                       : 'Bulk re-extract'}
                                   </DsButton>
                                 )}
@@ -590,7 +590,7 @@ export function DocumentMappingTab() {
                                   disabled={isSaving}
                                   onClick={() => handleSave(provider.id, provider.name)}
                                 >
-                                  {isSaving ? 'Saving…' : 'Save mappings'}
+                                  {isSaving ? 'Saving' : 'Save mappings'}
                                 </DsButton>
                               </div>
                             </div>

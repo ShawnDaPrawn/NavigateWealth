@@ -14,6 +14,8 @@ export { FNAStatusBadge } from './components/FNAStatusBadge';
 export { FNAWizardShell, FNAWizardStepper } from './wizard/FNAWizardShell';
 export { FNAStepNavigation } from './wizard/FNAStepNavigation';
 export { FNAFormPanel, FNAFormSection, FNAFieldHint } from './wizard/FNAFormSection';
+export { FNASectionTrigger, FNAStep1Problems } from './wizard/FNAStep1Sections';
+export type { FNAStep1Problem } from './wizard/FNAStep1Sections';
 export { FNAAssumptionOverrides } from './wizard/FNAAssumptionOverrides';
 export {
   hasAssumptionOverrides,

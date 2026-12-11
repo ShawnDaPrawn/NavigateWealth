@@ -684,7 +684,7 @@ const FormBuilderWorkspace = ({
                   ) : (
                     <Save className="h-4 w-4 mr-2" />
                   )}
-                  {isSaving ? 'Saving...' : isLetterMode ? 'Save Letter' : 'Save Template'}
+                  {isSaving ? 'Saving' : isLetterMode ? 'Save Letter' : 'Save Template'}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" className="text-xs">

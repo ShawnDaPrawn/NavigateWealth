@@ -821,6 +821,169 @@ In order:
 
 ---
 
+## 9c. Calculators (feature track)
+
+Resources › Calculators is being built out from one calculator to the full
+planning set. The contract is in `src/shared/calculators/types.ts`: a
+calculator is one pure `CalculatorDefinition`, and the admin workspace
+(`resources/calculators/framework/`) renders any definition. The build list is
+`PLANNED_CALCULATORS` in `src/shared/calculators/catalogue.ts`; an entry moves
+to `CALCULATORS` when it is built.
+
+One slice per pull request, in this order:
+
+1. **Framework, catalogue and the first calculators** — done: investment
+   growth, savings goal, bond repayment, inflation.
+2. **Who it is for, saved scenarios and one printed report** — done. An
+   existing client or a person who is not on the system; scenarios saved per
+   client for every calculator (this also repaired saving, which the route's
+   validation had been refusing); a Navigator-layout report from any
+   `CalculatorResult`.
+3. **The retirement planner on the shared engine** — done. It runs
+   `src/shared/fna-calculations/retirement.ts`, is pre-filled from the client's
+   profile, and shows capital needed, shortfall, the contribution that closes
+   it and how long the capital lasts. The old screen, its inline engine and
+   both old PDF templates are gone.
+4. **Review of slices 1 to 3** — done. Every percentage has a range (inflation
+   of −100% divided by zero in the retirement planner); only the answer is
+   announced to a screen reader, not the tables; the report prints a figure's
+   colour and "1 year"; saving under a name in use replaces that scenario.
+   The contract gained what the remaining calculators need: grouped fields,
+   fields that show only when called for, decimals.
+5. **One assumptions table, then tax** — done. The tax-year figures are in
+   `src/shared/tax/taxYear.ts` (each block names its SARS page) and the tax on
+   an income in `src/shared/tax/incomeTax.ts`; the Tax Planning FNA and the
+   calculators both read them. Income tax (pre-filled from the client's tax
+   figures), capital gains tax, interest and dividends.
+6. **Tax, second half** — done. Provisional tax, donations tax, medical
+   credits, travel allowance or company car. Their figures (the travel cost
+   table, the donations exemptions, the provisional tax tests) are in the same
+   tax-year table.
+7. **Estate** — done. Estate duty, estate liquidity (with the life cover
+   that closes a shortfall) and trust or personal ownership. The Estate
+   Planning FNA's statutory constants now read the same tax-year table.
+8. **Risk needs** — done. Life, disability and income protection, and severe
+   illness run on the Risk Planning FNA's engine
+   (`fna-calculations/riskPlanning.ts`), so a calculator and the analysis give
+   the same answer, to the rand; funeral and final expenses and business
+   assurance are their own sums.
+9. **Retirement income** — done. Living annuity drawdown, living or life
+   annuity, retirement lump sum, two-pot withdrawal, preserve or cash out,
+   retirement annuity tax benefit, cost of delay. The lump sum tables are in
+   the tax-year table and `src/shared/tax/lumpSumTax.ts` applies them
+   cumulatively.
+10. **Investment** — done. Fee impact, tax-free savings, wrapper comparison,
+    offshore allowance, education funding. The exchange control allowances
+    joined the tax-year table.
+11. **Debt and cash flow** — done. Budget and net worth, bond affordability,
+    pay the bond or invest, rent or buy, debt payoff plan, vehicle finance,
+    emergency fund. The transfer duty table joined the tax-year table, applied
+    by `src/shared/tax/transferDuty.ts`.
+12. **Everyday tools** — done. Present and future value (any one of the
+    five worked out from the other four), real return, and the medical aid
+    late-joiner penalty. The build list in `catalogue.ts` is empty.
+13. **Scenarios side by side** — done. A client's saved scenarios for one
+    calculator in one table: the inputs that differ and the figures that
+    follow. On screen only; it is not in the printed report.
+14. **Hand-off:** a figure from one calculator opening as the input of the
+    next, with the same client.
+
+Client-facing versions follow the client portal (§8.7); the definitions are in
+`src/shared/` so the portal can render the same calculators.
+
+## 9d. The will builder (feature track)
+
+A signed-in client drafts and updates their own will in the portal. A
+questionnaire gathers the details, Claude drafts the will inside a frame the
+code controls, and the issued document carries a verification code. It replaces
+the admin will chat on OpenAI (`will-chat-service.ts`), which decides a will is
+finished by finding the words "LAST WILL AND TESTAMENT" in a reply.
+
+**How a will is written.** The rules in `src/shared/wills/` read the answers
+and decide what the will must contain. The fixed clauses (revocation, executor
+appointment and fee, security, attestation) are inserted by code and never
+written by a model. Claude drafts the clauses that vary, as structured output,
+from people and assets identified by token, so no name, identity number or
+address reaches the model (GUIDELINES §24.2). Code validates the draft, a
+second model pass reviews it against the answers, and only then is the PDF
+rendered, stored and fingerprinted.
+
+**Decided by the owner (11 December 2026).**
+
+- The first executor is Wealthfront (Pty) Ltd, trading as Navigate Wealth. The
+  client may add one co-executor, who must be a natural person.
+- The will fixes the executor's fee at 3.5% of the gross value of the assets
+  and 6% of the income collected after death, plus VAT where applicable, paid
+  to Wealthfront. The figures are in `src/shared/wills/willLaw.ts`.
+- A will the rules class as complex is drafted but held for an adviser before
+  the client receives it. Simple and family wills are issued at once.
+- The builder ships dark: hidden from clients behind an admin setting until an
+  attorney has read the fixed clauses, and switched on by the owner.
+
+**Two limits in law that shape it.** A will cannot be signed electronically
+(Electronic Communications and Transactions Act 25 of 2002 s4(4)), so the
+client prints it and signs in ink before two witnesses; the e-sign module is
+not used. An updated will has no effect until it is signed, so the earlier
+signed will stays in force and the portal says so.
+
+**It has its own Edge Function.** The main function has no room for a
+feature (`STATUS.md`, "Standing constraints"). The will builder's server side
+is the `wills` function (`src/supabase/functions/wills`), with its own
+entrypoint and deploy step. It imports the main function's sign-in checks,
+CORS list and error handler; nothing under `src/supabase/functions/server`
+imports it or `src/shared/wills/`, and `wills-function-graph.test.ts` fails if
+either side starts to.
+
+One slice per pull request, in this order:
+
+1. **Answers and rules** — done. `src/shared/wills/`: the answers schema, the
+   legal table, and `assessWill`, which returns every issue with its level
+   (blocker, review, warning, note), the will's complexity and whether it is
+   held. `assess.test.ts` has a case for every issue in the catalogue and
+   fails when one is added without a case.
+2. **Fixed clauses and the plan** — done. `src/shared/wills/draft/`: the
+   clauses code writes (revocation, family, executor and fee, how the will is
+   read, a young heir's inheritance, guardian, protection of inheritances,
+   wishes, attestation), `planWill`, which lists the ones a set of answers
+   requires in reading order, and the tokens that stand for people, assets,
+   amounts and shares until the will is written out. The header of
+   `fixedClauses.ts` lists the drafting decisions for the attorney.
+3. **The drafting tasks** — done. `draftTasks.ts`: what a model is asked to
+   write for each gift and for the rest of the estate, as one requirement per
+   thing the clause must say, in tokens. `checkDraft` refuses a draft that
+   drops or adds a token, mistypes one, writes a figure of its own or runs
+   long. `draftTasks.test.ts` fails if a name, a number or a description
+   reaches the tasks.
+4. **The `wills` function** — done. A second Edge Function, deployed and
+   checked after the main one by the same workflow. `POST /wills/assess` is
+   the server's own reading of a set of answers, on South Africa's date.
+   Admins only until slice 9 opens it to clients.
+5. **The Claude client** — done. `wills/claude.ts`: the one place the will
+   builder calls a model. A fixed prompt, a message in tokens and a JSON
+   schema go in; a parsed answer or a named failure comes out, inside the time
+   the caller allows. `POST /wills/drafting/check` asks one question about
+   nobody and says whether drafting works. Needs `ANTHROPIC_API_KEY` as an
+   Edge Function secret; without it the route says drafting is not set up.
+6. **Drafting:** the drafting pass over the tasks from slice 3, `checkDraft`
+   and one redraft of what fails it, and the will written out in full by
+   `POST /wills/draft`.
+7. **The review pass:** a second request that reads each drafted item against
+   its requirements before the will is written out.
+8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
+   verification code, and the public `/verify` page reading it.
+9. **The portal questionnaire:** draft, review and download, at phone and
+   desktop widths (GUIDELINES §8.7), behind the admin setting.
+10. **Updates and review:** reopening a will with what changed on the profile,
+    uploading the signed copy, the adviser review queue.
+11. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+
+**Open on the owner's desk.** An attorney's read of the fixed clauses, and
+confirmation that Wealthfront may administer estates for a fee (Regulation
+R910 of 1968 limits who may). Neither blocks a slice; both come before the
+setting is switched on.
+
+---
+
 ## 10. Suggested sequencing
 
 Dependency-ordered, not calendar-ordered; each cell is a stream of small PRs

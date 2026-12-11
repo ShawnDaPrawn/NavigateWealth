@@ -305,6 +305,20 @@ describe('which model it asks for', () => {
     expect(callResponses).toHaveBeenCalledWith(expect.objectContaining({ model: last }));
   });
 
+  it('asks for the newest generation first, with low reasoning effort', async () => {
+    // The account this feature runs on serves the 6.x line; summaries were
+    // still coming from gpt-4o because the list stopped at gpt-5-mini.
+    servedModels = ['gpt-4o', 'gpt-5-mini', 'gpt-6.1-sol', 'gpt-6.2-sol'];
+    respondOk();
+
+    await generateSummaryDraft([doc()]);
+
+    expect(SUMMARY_MODEL_PREFERENCES[0]).toBe('gpt-6.2-sol');
+    expect(callResponses).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gpt-6.2-sol', reasoningEffort: 'low' }),
+    );
+  });
+
   it('stays on the shared default when the account serves none of them', async () => {
     // The worst case of a stale preference list is a no-op, not a regression.
     servedModels = ['whisper-1', 'text-embedding-3-small'];

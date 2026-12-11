@@ -641,7 +641,7 @@ export function ClientProfileViewerFull({
                 ) : (
                   <Save className="h-4 w-4" aria-hidden="true" />
                 )}
-                {state.saving ? 'Saving…' : 'Save changes'}
+                {state.saving ? 'Saving' : 'Save changes'}
               </Button>
             </div>
           </div>

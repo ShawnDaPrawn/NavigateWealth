@@ -401,7 +401,7 @@ describe('Navigator quote contact lead', () => {
     await renderPage();
     fill(VALID, form());
     fireEvent.click(within(form()).getByRole('button', { name: /Continue to Quote Details/ }));
-    const button = within(form()).getByRole('button', { name: /Submitting…/ }) as HTMLButtonElement;
+    const button = within(form()).getByRole('button', { name: /Submitting/ }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     await act(async () => {
       finish({ ok: true, json: async () => OK_REPLY });

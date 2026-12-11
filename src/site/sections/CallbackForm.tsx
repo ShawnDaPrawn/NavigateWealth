@@ -342,7 +342,7 @@ export function CallbackForm({
       </div>
       <button type="submit" className="nw-btn nwc-submit" disabled={sending}>
         <ServiceIcon name="phone" size={16} />
-        {sending ? 'Sending…' : 'Call Me Back'}
+        {sending ? 'Sending' : 'Call Me Back'}
       </button>
       {variant === 'jump' ? (
         <p className="nwc-note">

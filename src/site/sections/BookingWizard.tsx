@@ -475,7 +475,7 @@ export function BookingWizard({
                   disabled={sending}
                   onClick={next}
                 >
-                  {step === 4 ? (sending ? 'Booking…' : 'Confirm Booking') : 'Continue'}
+                  {step === 4 ? (sending ? 'Booking' : 'Confirm Booking') : 'Continue'}
                   <BookingIcon name="arrowRight" size={16} />
                 </button>
               </div>

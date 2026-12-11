@@ -35,7 +35,7 @@ export function DashboardFooter() {
         disabled={isLoading}
         className="inline-flex items-center gap-1 text-white transition-colors hover:text-purple-400 disabled:cursor-wait disabled:opacity-80"
       >
-        {isLoading ? 'Loading...' : label}
+        {isLoading ? 'Loading' : label}
         <ExternalLink className="h-3 w-3" />
       </button>
     );

@@ -111,7 +111,7 @@ export function ProductQuoteDetails({
           disabled={!valid || submitting}
         >
           {submitting ? (
-            'Submitting...'
+            'Submitting'
           ) : (
             <>
               {/* The board's runtime sets the service in its own span, so the

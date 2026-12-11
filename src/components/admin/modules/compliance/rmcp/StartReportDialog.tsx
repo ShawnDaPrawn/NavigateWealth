@@ -466,7 +466,7 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
               disabled={!picked || !reasonText || frameworkOff || create.isPending}
               onClick={start}
             >
-              {create.isPending ? 'Starting…' : 'Start report'}
+              {create.isPending ? 'Starting' : 'Start report'}
             </DsButton>
           ) : null}
         </DialogFooter>

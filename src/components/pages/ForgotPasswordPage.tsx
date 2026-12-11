@@ -213,7 +213,7 @@ function LegacyForgotPasswordPage() {
                 className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"
                 aria-hidden="true"
               ></span>
-              Sending Reset Link...
+              Sending Reset Link
             </span>
           ) : (
             'Send Reset Link'

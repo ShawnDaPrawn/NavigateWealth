@@ -97,7 +97,7 @@ export function PersonnelDrawer({
                 disabled={!profileForm.dirty || profileForm.saving}
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
-                {profileForm.saving ? 'Saving…' : 'Save'}
+                {profileForm.saving ? 'Saving' : 'Save'}
               </Button>
             )}
             {tab === 'permissions' && (
@@ -107,7 +107,7 @@ export function PersonnelDrawer({
                 onClick={() => savePermissionsRef.current?.()}
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
-                {permissionsForm.saving ? 'Saving…' : 'Save'}
+                {permissionsForm.saving ? 'Saving' : 'Save'}
               </Button>
             )}
             {tab === 'commission' && (
@@ -117,7 +117,7 @@ export function PersonnelDrawer({
                 onClick={() => saveCommissionRef.current?.()}
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
-                {commissionForm.saving ? 'Saving…' : 'Save'}
+                {commissionForm.saving ? 'Saving' : 'Save'}
               </Button>
             )}
           </div>

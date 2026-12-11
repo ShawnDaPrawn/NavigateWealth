@@ -46,7 +46,7 @@ export function RegistersLanding({ pages }: { pages: CompliancePages }) {
             onClick={() => void download.downloadAll(access.canApprove)}
           >
             <Download className="size-4" aria-hidden="true" />
-            {download.busy ? 'Preparing…' : 'Download all registers'}
+            {download.busy ? 'Preparing' : 'Download all registers'}
           </DsButton>
         </div>
       </DsCard>

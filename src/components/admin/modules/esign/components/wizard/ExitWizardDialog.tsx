@@ -90,7 +90,7 @@ export function ExitWizardDialog({
               {saving ? (
                 <div className="contents">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving draft…
+                  Saving draft
                 </div>
               ) : (
                 <div className="contents">
