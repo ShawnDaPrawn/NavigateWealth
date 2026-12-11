@@ -57,20 +57,23 @@ export function compareTrust(v: TrustComparisonValues, years: number): TrustComp
   const cgtRate = CG.inclusionRate.individual * rate(v.marginalRate);
   const assetValue = futureValue(v.assetValue, rate(v.growth), years);
 
+  // Every tax and cost is in whole rands, so the totals add up as shown.
   // In the client's name: the whole value is in the estate.
-  const deathTax = Math.max(0, assetValue - v.baseCost - CG.deathExclusion) * cgtRate;
+  const deathTax = Math.round(Math.max(0, assetValue - v.baseCost - CG.deathExclusion) * cgtRate);
   const personalFee = executorFee(assetValue, DEFAULT_EXECUTOR_FEE_PERCENT);
-  const personalDuty = Math.max(0, assetValue - deathTax - personalFee) * DUTY;
+  const personalDuty = Math.round(Math.max(0, assetValue - deathTax - personalFee) * DUTY);
 
   // In a trust: tax on the sale now, then only the loan is in the estate.
-  const transferTax = Math.max(0, v.assetValue - v.baseCost - CG.annualExclusion) * cgtRate;
+  const transferTax = Math.round(
+    Math.max(0, v.assetValue - v.baseCost - CG.annualExclusion) * cgtRate,
+  );
   const yearlyDonation = v.interestCharged
     ? 0
-    : Math.max(0, v.assetValue * rate(v.officialRate) - D.annualExemption) * D.rate;
+    : Math.round(Math.max(0, v.assetValue * rate(v.officialRate) - D.annualExemption) * D.rate);
   const donationsTax = yearlyDonation * years;
-  const runningCosts = v.trustRunningCost * years;
+  const runningCosts = Math.round(v.trustRunningCost) * years;
   const trustFee = executorFee(v.assetValue, DEFAULT_EXECUTOR_FEE_PERCENT);
-  const trustDuty = Math.max(0, v.assetValue - trustFee) * DUTY;
+  const trustDuty = Math.round(Math.max(0, v.assetValue - trustFee) * DUTY);
 
   return {
     assetValue,
