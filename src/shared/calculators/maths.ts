@@ -60,6 +60,29 @@ export function loanInstalment(principal: number, annualRate: number, months: nu
   return (principal * monthly) / (1 - Math.pow(1 + monthly, -months));
 }
 
+/** The loan a level monthly `payment` repays over `months`: the instalment sum turned round. */
+export function loanFromInstalment(payment: number, annualRate: number, months: number): number {
+  if (months <= 0) return 0;
+  const monthly = annualRate / 12;
+  if (Math.abs(monthly) < 1e-9) return payment * months;
+  return (payment * (1 - Math.pow(1 + monthly, -months))) / monthly;
+}
+
+/** What is still owed on a loan after `months` payments of `payment`, never below zero. */
+export function loanBalanceAfter(
+  principal: number,
+  annualRate: number,
+  payment: number,
+  months: number,
+): number {
+  const monthly = annualRate / 12;
+  let balance = principal;
+  for (let month = 0; month < months && balance > 0; month++) {
+    balance = Math.max(0, balance * (1 + monthly) - payment);
+  }
+  return balance;
+}
+
 export interface LoanRunOff {
   /** Months until the balance reaches zero. */
   months: number;

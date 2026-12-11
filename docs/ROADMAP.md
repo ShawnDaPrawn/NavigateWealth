@@ -875,8 +875,10 @@ One slice per pull request, in this order:
 10. **Investment** — done. Fee impact, tax-free savings, wrapper comparison,
     offshore allowance, education funding. The exchange control allowances
     joined the tax-year table.
-11. **Debt and cash flow:** budget, bond affordability, bond or invest, debt
-    payoff, vehicle finance, emergency fund, rent or buy.
+11. **Debt and cash flow** — done. Budget and net worth, bond affordability,
+    pay the bond or invest, rent or buy, debt payoff plan, vehicle finance,
+    emergency fund. The transfer duty table joined the tax-year table, applied
+    by `src/shared/tax/transferDuty.ts`.
 12. **Everyday tools, scenario comparison and hand-off:** present and future
     value, real return, the late-joiner penalty; a client's saved scenarios
     side by side; a figure from one calculator opening as the input of the
