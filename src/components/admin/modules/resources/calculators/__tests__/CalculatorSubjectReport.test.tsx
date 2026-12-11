@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { bondRepaymentCalculator } from '@/shared/calculators/debt/bondRepayment';
+import { debtPayoffCalculator } from '@/shared/calculators/debt/debtPayoff';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
 import { retirementPlannerCalculator } from '@/shared/calculators/retirement/retirementPlanner';
 import {
@@ -552,6 +553,22 @@ describe('the printed report', () => {
     });
     expect(long).not.toContain('<section class="keep">');
     expect(long).toContain('<section><h2>');
+  });
+
+  it('keeps each group of inputs on one page', () => {
+    // A debt's balance, rate and payment were split across a page break.
+    const grouped = buildCalculatorReportHtml({
+      calculator: debtPayoffCalculator as unknown as CalculatorDefinition<CalculatorValues>,
+      values: debtPayoffCalculator.defaults,
+      result: debtPayoffCalculator.compute(debtPayoffCalculator.defaults),
+      subjectName: '',
+      preparedOn: '10 Dec 2026',
+      logoUrl: '/logo.svg',
+    });
+    expect(grouped).toContain('<tbody class="group"><tr class="group"><th colspan="2">Debt 3</th>');
+    expect(grouped).toContain('table.inputs tbody.group { break-inside: avoid; }');
+    // Each group closes before the next opens.
+    expect(grouped).not.toMatch(/<\/tr><tr class="group">/);
   });
 
   it('writes dates as dd MMM yyyy', () => {

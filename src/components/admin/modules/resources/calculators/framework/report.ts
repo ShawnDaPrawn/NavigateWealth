@@ -113,6 +113,7 @@ section.keep { break-inside: avoid; }
 table.data tbody tr:nth-child(2), table.data tbody tr:nth-last-child(-n+2) { break-before: avoid; }
 table.inputs td:first-child { color: var(--text); }
 table.inputs tr.group th { text-align: left; padding: 3mm 0 1mm; border-bottom: 0; font-size: 7.2pt; }
+table.inputs tbody.group { break-inside: avoid; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 ul.notes { margin: 0; padding-left: 4.5mm; font-size: 8.6pt; color: var(--text); }
 ul.notes li { margin-bottom: 1mm; }
@@ -137,9 +138,11 @@ function inputRows(
           return `<tr><td>${e(field.label)}</td><td>${e(shown)}</td></tr>`;
         })
         .join('');
+      // Each run is its own row group, so a named group (a debt, a child)
+      // is not split across a page break.
       return run.group
-        ? `<tr class="group"><th colspan="2">${e(run.group)}</th></tr>${rows}`
-        : rows;
+        ? `<tbody class="group"><tr class="group"><th colspan="2">${e(run.group)}</th></tr>${rows}</tbody>`
+        : `<tbody>${rows}</tbody>`;
     })
     .join('');
 }
@@ -185,8 +188,8 @@ export function buildCalculatorReportHtml(input: CalculatorReportInput): string 
     .join('');
 
   const inputsBlock = assumptions
-    ? `<div class="two"><div><h2>Inputs</h2><table class="data inputs"><tbody>${facts}</tbody></table></div><div><h2>Assumptions</h2><table class="data inputs"><tbody>${assumptions}</tbody></table></div></div>`
-    : `<h2>Inputs</h2><table class="data inputs"><tbody>${facts}</tbody></table>`;
+    ? `<div class="two"><div><h2>Inputs</h2><table class="data inputs">${facts}</table></div><div><h2>Assumptions</h2><table class="data inputs">${assumptions}</table></div></div>`
+    : `<h2>Inputs</h2><table class="data inputs">${facts}</table>`;
 
   return `<!doctype html>
 <html lang="en">
