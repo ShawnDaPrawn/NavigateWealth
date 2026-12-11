@@ -3,6 +3,7 @@
  */
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   futureValue,
   futureValueOfMonthlyPayments,
   isNumber,
@@ -112,12 +113,23 @@ export const feeImpactCalculator: CalculatorDefinition<FeeImpactValues> = {
     return {
       headline:
         difference < 1
-          ? `Both options grow to ${rands(a)} over ${years} years: the fees are the same.`
-          : `Over ${years} years the investment grows to ${rands(a)} at ${percentText(v.feesA)} and ${rands(b)} at ${percentText(v.feesB)}: the ${lower} option leaves ${rands(difference)} more.`,
+          ? `Both options grow to ${rands(a)} over ${durationText(years * 12)}: the fees are the same.`
+          : `Over ${durationText(years * 12)} the investment grows to ${rands(a)} at ${percentText(v.feesA)} and ${rands(b)} at ${percentText(v.feesB)}: the ${lower} option leaves ${rands(difference)} more.`,
       figures: [
         { label: 'Difference at the end', value: difference, format: 'currency', tone: 'warn' },
-        { label: `First option, at ${percentText(v.feesA)}`, value: a, format: 'currency' },
-        { label: `Second option, at ${percentText(v.feesB)}`, value: b, format: 'currency' },
+        // The fee is under the label, so saved scenarios line up whatever it is.
+        {
+          label: 'First option',
+          value: a,
+          format: 'currency',
+          meta: `At ${percentText(v.feesA)} a year in fees`,
+        },
+        {
+          label: 'Second option',
+          value: b,
+          format: 'currency',
+          meta: `At ${percentText(v.feesB)} a year in fees`,
+        },
         {
           label: 'Cost of fees, first option',
           value: free - a,
