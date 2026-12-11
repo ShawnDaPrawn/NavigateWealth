@@ -12,7 +12,14 @@ import {
   normaliseRiskInput,
 } from '../../fna-calculations/riskPlanning';
 import type { CalculatorDefinition } from '../types';
-import { escalationProblem, isNumber, percentProblem, percentText, rands } from '../maths';
+import {
+  durationText,
+  escalationProblem,
+  isNumber,
+  percentProblem,
+  percentText,
+  rands,
+} from '../maths';
 
 export interface DisabilityCoverValues {
   [key: string]: number | string;
@@ -158,7 +165,7 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
     const notes = [
       'The same method as the Risk Planning analysis: the present value of the income lost to retirement age, less the value of income protection already in place, plus once-off costs.',
       `Once-off costs allowed for: ${rands(DISABILITY_COVER.VEHICLE_ADAPTATION)} to adapt a vehicle, ${rands(DISABILITY_COVER.MEDICAL_EQUIPMENT)} for medical equipment and ${rands(DISABILITY_COVER.ONCE_OFF_CARE_COSTS)} for care.`,
-      `The capital is assumed to earn ${percentText(v.investmentReturn)} a year, with the income rising ${percentText(v.incomeEscalation)} a year, over the ${term} years to age ${Math.round(v.retirementAge)}.`,
+      `The capital is assumed to earn ${percentText(v.investmentReturn)} a year, with the income rising ${percentText(v.incomeEscalation)} a year, over the ${durationText(term * 12)} to age ${Math.round(v.retirementAge)}.`,
       'Income protection is worked on all of take-home income. Temporary and permanent benefits cover different periods, so one is not set off against the other.',
       'This assumes total and permanent disability as an insurer defines it.',
     ];
@@ -208,7 +215,10 @@ export const disabilityCoverCalculator: CalculatorDefinition<DisabilityCoverValu
           title: 'How the lump sum is built up',
           columns: [{ label: 'Item' }, { label: 'Amount', format: 'currency' }],
           rows: [
-            [`Income lost over ${term} years, in today's money`, loss.grossCapitalisedLoss ?? 0],
+            [
+              `Income lost over ${durationText(term * 12)}, in today's money`,
+              loss.grossCapitalisedLoss ?? 0,
+            ],
             ['Less: value of income protection in place', -(loss.permanentIPOffset ?? 0)],
             ['Vehicle adaptation', costs.vehicleAdaptation],
             ['Medical equipment', costs.medicalEquipment],
