@@ -34,7 +34,7 @@ describe('retirement planner', () => {
         salaryEscalation: 0.07,
       },
     );
-    expect(figure(base, 'Capital at 65').value).toBeCloseTo(fna.projectedCapital, 6);
+    expect(figure(base, 'Capital at retirement').value).toBeCloseTo(fna.projectedCapital, 6);
     expect(figure(base, 'Capital needed').value).toBeCloseTo(fna.requiredCapital, 6);
     expect(figure(base, 'Shortfall').value).toBeCloseTo(fna.capitalShortfall, 6);
     expect(figure(base, 'Extra monthly contribution').value).toBeCloseTo(
@@ -47,7 +47,7 @@ describe('retirement planner', () => {
     const table = rows(base);
     const atRetirement = table[65 - 40 - 1];
     expect(atRetirement[0]).toBe(65);
-    expect(atRetirement[4]).toBeCloseTo(figure(base, 'Capital at 65').value, 2);
+    expect(atRetirement[4]).toBeCloseTo(figure(base, 'Capital at retirement').value, 2);
     // First year: twelve contributions, escalating monthly from R7,500.
     expect(table[0][1]).toBeGreaterThan(7_500 * 12);
     expect(table[0][1]).toBeLessThan(7_500 * 12 * 1.07);
@@ -59,12 +59,12 @@ describe('retirement planner', () => {
     const funded = { ...base, monthlyContribution: base.monthlyContribution + extra };
     const result = planner.compute(funded);
     expect(result.headline).toMatch(/^On track/);
-    expect(figure(funded, 'Surplus').value).toBeCloseTo(0, 0);
+    expect(figure(funded, 'Shortfall').value).toBe(0);
     // Fully funded capital pays the target income for the whole period and
     // ends at nothing: the drawdown path and the engine's annuity agree.
     const last = rows(funded).at(-1)!;
     expect(last[0]).toBe(65 + 25);
-    expect(Math.abs(last[4])).toBeLessThan(figure(funded, 'Capital at 65').value * 1e-6);
+    expect(Math.abs(last[4])).toBeLessThan(figure(funded, 'Capital at retirement').value * 1e-6);
     expect(figure(funded, 'Capital lasts to age').value).toBe(90);
     expect(figure(funded, 'Income the capital sustains').value).toBeCloseTo(
       figure(funded, 'Target monthly income').value,
@@ -90,8 +90,8 @@ describe('retirement planner', () => {
 
   it('takes fees off the returns', () => {
     const withFees = { ...base, annualFees: 1.5 };
-    expect(figure(withFees, 'Capital at 65').value).toBeLessThan(
-      figure(base, 'Capital at 65').value,
+    expect(figure(withFees, 'Capital at retirement').value).toBeLessThan(
+      figure(base, 'Capital at retirement').value,
     );
     expect(planner.compute(withFees).notes.join(' ')).toMatch(/Fees of 1.5% a year/);
   });
