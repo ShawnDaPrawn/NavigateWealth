@@ -13,9 +13,9 @@
  * by the attorney who reviews the clause library.
  *
  * Estate duty and capital gains figures are not here. They belong to the
- * estate planning calculator (`estate-planning-fna/constants.ts`) and the
- * tax-year table (`shared/tax/taxYear.ts`), which the will builder reads when
- * it estimates what an estate will cost to wind up.
+ * tax-year table (`shared/tax/taxYear.ts`) and the estate calculators
+ * (`shared/calculators/estate/estateMaths.ts`), which the will builder reads
+ * when it estimates what an estate will cost to wind up.
  *
  * Pure data: no imports, no clock.
  */
