@@ -862,11 +862,16 @@ One slice per pull request, in this order:
 7. **Estate** — done. Estate duty, estate liquidity (with the life cover
    that closes a shortfall) and trust or personal ownership. The Estate
    Planning FNA's statutory constants now read the same tax-year table.
-8. **Risk needs:** life, disability and income protection, severe illness,
-   funeral, business assurance (reusing `fna-calculations/riskPlanning.ts`).
-9. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
-   tax, two-pot, preserve or cash out, retirement annuity tax benefit, cost of
-   delay.
+8. **Risk needs** — done. Life, disability and income protection, and severe
+   illness run on the Risk Planning FNA's engine
+   (`fna-calculations/riskPlanning.ts`), so a calculator and the analysis give
+   the same answer, to the rand; funeral and final expenses and business
+   assurance are their own sums.
+9. **Retirement income** — done. Living annuity drawdown, living or life
+   annuity, retirement lump sum, two-pot withdrawal, preserve or cash out,
+   retirement annuity tax benefit, cost of delay. The lump sum tables are in
+   the tax-year table and `src/shared/tax/lumpSumTax.ts` applies them
+   cumulatively.
 10. **Investment:** fee impact, tax-free savings, wrapper comparison, offshore
     allowance, education funding.
 11. **Debt and cash flow:** budget, bond affordability, bond or invest, debt

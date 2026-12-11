@@ -6,10 +6,13 @@
  */
 import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from './types';
 import { bondRepaymentCalculator } from './debt/bondRepayment';
+import { businessAssuranceCalculator } from './risk/businessAssurance';
 import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
+import { disabilityCoverCalculator } from './risk/disabilityCover';
 import { donationsTaxCalculator } from './tax/donationsTax';
 import { estateDutyCalculator } from './estate/estateDuty';
 import { estateLiquidityCalculator } from './estate/estateLiquidity';
+import { funeralCoverCalculator } from './risk/funeralCover';
 import { incomeTaxCalculator } from './tax/incomeTax';
 import { investmentIncomeTaxCalculator } from './tax/investmentIncomeTax';
 import { medicalCreditsCalculator } from './tax/medicalCredits';
@@ -17,9 +20,18 @@ import { provisionalTaxCalculator } from './tax/provisionalTax';
 import { travelAllowanceCalculator } from './tax/travelAllowance';
 import { trustComparisonCalculator } from './estate/trustComparison';
 import { inflationCalculator } from './utilities/inflation';
+import { lifeCoverCalculator } from './risk/lifeCover';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
+import { annuityComparisonCalculator } from './retirement/annuityComparison';
+import { costOfDelayCalculator } from './retirement/costOfDelay';
+import { livingAnnuityCalculator } from './retirement/livingAnnuity';
+import { preservationCalculator } from './retirement/preservation';
+import { raTaxBenefitCalculator } from './retirement/raTaxBenefit';
+import { retirementLumpSumCalculator } from './retirement/retirementLumpSum';
+import { twoPotCalculator } from './retirement/twoPot';
 import { savingsGoalCalculator } from './investment/savingsGoal';
 import { savingsGrowthCalculator } from './investment/savingsGrowth';
+import { severeIllnessCalculator } from './risk/severeIllness';
 
 /** What a card and the "about" dialog show before a calculator is opened. */
 export type CalculatorCard = Pick<
@@ -29,6 +41,18 @@ export type CalculatorCard = Pick<
 
 export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> = [
   retirementPlannerCalculator,
+  livingAnnuityCalculator,
+  annuityComparisonCalculator,
+  retirementLumpSumCalculator,
+  twoPotCalculator,
+  preservationCalculator,
+  raTaxBenefitCalculator,
+  costOfDelayCalculator,
+  lifeCoverCalculator,
+  disabilityCoverCalculator,
+  severeIllnessCalculator,
+  funeralCoverCalculator,
+  businessAssuranceCalculator,
   savingsGrowthCalculator,
   savingsGoalCalculator,
   incomeTaxCalculator,
@@ -50,82 +74,6 @@ export function findCalculator(id: string): CalculatorDefinition<CalculatorValue
 }
 
 export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
-  // Retirement
-  {
-    id: 'living-annuity',
-    title: 'Living annuity drawdown',
-    area: 'retirement',
-    summary:
-      'Tests how long capital lasts at a chosen drawdown rate within the 2.5% to 17.5% band.',
-  },
-  {
-    id: 'annuity-comparison',
-    title: 'Living or life annuity',
-    area: 'retirement',
-    summary: 'Compares the income from a living annuity, a life annuity and a blend of the two.',
-  },
-  {
-    id: 'retirement-lump-sum',
-    title: 'Retirement lump sum',
-    area: 'retirement',
-    summary:
-      'Works out the tax on a retirement lump sum and compares cash against a higher pension.',
-  },
-  {
-    id: 'two-pot',
-    title: 'Two-pot withdrawal',
-    area: 'retirement',
-    summary: 'Shows the tax on a savings-pot withdrawal and what it costs at retirement.',
-  },
-  {
-    id: 'preservation',
-    title: 'Preserve or cash out',
-    area: 'retirement',
-    summary: 'Compares preserving a fund on changing jobs with cashing it out after tax.',
-  },
-  {
-    id: 'ra-tax-benefit',
-    title: 'Retirement annuity tax benefit',
-    area: 'retirement',
-    summary: 'Shows the tax deduction, the refund and the real cost of a retirement contribution.',
-  },
-  {
-    id: 'cost-of-delay',
-    title: 'Cost of delay',
-    area: 'retirement',
-    summary: 'Compares starting to save now with starting some years later.',
-  },
-  // Risk and insurance
-  {
-    id: 'life-cover',
-    title: 'Life cover need',
-    area: 'risk',
-    summary: 'Adds up debt, income replacement, education and estate costs, less existing cover.',
-  },
-  {
-    id: 'disability-cover',
-    title: 'Disability and income protection need',
-    area: 'risk',
-    summary: 'Works out the lump sum and monthly income needed if the client cannot work.',
-  },
-  {
-    id: 'severe-illness',
-    title: 'Severe illness cover need',
-    area: 'risk',
-    summary: 'Estimates the cover needed for treatment, recovery time and lifestyle changes.',
-  },
-  {
-    id: 'funeral-cover',
-    title: 'Funeral and final expenses',
-    area: 'risk',
-    summary: 'Estimates the cash a family needs straight after a death.',
-  },
-  {
-    id: 'business-assurance',
-    title: 'Business assurance',
-    area: 'risk',
-    summary: 'Sizes buy-and-sell, key person and contingent liability cover for a business.',
-  },
   // Investment
   {
     id: 'fee-impact',
