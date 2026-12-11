@@ -344,13 +344,19 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setProfileData((prev) => ({ ...prev, ...updates }));
   };
 
+  // A save already on its way. A second click on a row's Save, or on the bar,
+  // must not send the profile twice.
+  const savingRef = useRef(false);
+
   const handleSave = async (): Promise<boolean> => {
+    if (savingRef.current) return false;
     const dutiesError = employersOccupationalDutiesError(profileData.employers);
     if (dutiesError) {
       toast.error(dutiesError);
       return false;
     }
     try {
+      savingRef.current = true;
       setSaving(true);
       const userId = clientData.id;
       if (!userId) {
@@ -395,6 +401,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       toast.error(`Failed to save: ${error instanceof Error ? error.message : 'Unknown error'}`);
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -432,7 +439,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     updateIdentityDocument,
     confirmDeleteIdentityDocument,
     removeIdentityDocument,
-    saveIdentityDocument,
+    saveIdentityDocument: closeIdentityDocument,
     cancelEditIdentityDocument,
     editIdentityDocument,
     getDocumentTypeLabel,
@@ -447,7 +454,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   const {
     handleProofOfResidenceUpload,
     editProofOfResidence,
-    saveProofOfResidence,
+    saveProofOfResidence: closeProofOfResidence,
     confirmDeleteProofOfResidence,
     removeProofOfResidence,
   } = createProofOfResidenceHandlers({
@@ -462,10 +469,10 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     removeEmployer,
     updateEmployer,
     setPrimaryEmployer,
-    saveEmployer,
+    saveEmployer: closeEmployer,
     editEmployer,
     cancelEditEmployer,
-    saveSelfEmployed,
+    saveSelfEmployed: closeSelfEmployed,
     cancelEditSelfEmployed,
     editSelfEmployed,
   } = createEmployerHandlers({
@@ -482,7 +489,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteChronicCondition,
     removeChronicCondition,
     updateChronicCondition,
-    saveChronicCondition,
+    saveChronicCondition: closeChronicCondition,
     editChronicCondition,
     cancelEditChronicCondition,
   } = createChronicConditionHandlers({
@@ -498,7 +505,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteFamilyMember,
     removeFamilyMember,
     updateFamilyMember,
-    saveFamilyMember,
+    saveFamilyMember: closeFamilyMember,
     editFamilyMember,
     cancelEditFamilyMember,
   } = createFamilyMemberHandlers({
@@ -514,7 +521,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteBankAccount,
     removeBankAccount,
     updateBankAccount,
-    saveBankAccount,
+    saveBankAccount: closeBankAccount,
     editBankAccount,
     cancelEditBankAccount,
     handleProofOfBankUpload,
@@ -540,7 +547,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteAsset,
     removeAsset,
     updateAsset,
-    saveAsset,
+    saveAsset: closeAsset,
     editAsset,
     cancelEditAsset,
   } = createAssetHandlers({
@@ -556,7 +563,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteLiability,
     removeLiability,
     updateLiability,
-    saveLiability,
+    saveLiability: closeLiability,
     editLiability,
     cancelEditLiability,
   } = createLiabilityHandlers({
@@ -566,6 +573,35 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setLiabilityToDelete,
     setProfileData,
   });
+
+  /**
+   * A row's "Save" (a bank account, an employer, a document, ...) stores the
+   * profile. Until 2026-12 it only closed the row, and nothing reached the
+   * server until "Save changes" at the bottom of the section: an adviser who
+   * pressed "Save" was then told the profile had unsaved changes.
+   *
+   * The row closes only when it is complete (each `close*` checks and says
+   * what is missing). The whole profile is then stored, as "Save changes"
+   * would, so a row and anything else edited with it are saved together. A row
+   * opened and closed without a change sends nothing. If the store fails, the
+   * change stays on screen with "You have unsaved changes".
+   */
+  const storeAfter =
+    <A extends unknown[]>(closeRow: (...args: A) => boolean) =>
+    async (...args: A): Promise<boolean> => {
+      if (!closeRow(...args)) return false;
+      if (!hasChanges) return true;
+      return handleSave();
+    };
+  const saveIdentityDocument = storeAfter(closeIdentityDocument);
+  const saveProofOfResidence = storeAfter(closeProofOfResidence);
+  const saveEmployer = storeAfter(closeEmployer);
+  const saveSelfEmployed = storeAfter(closeSelfEmployed);
+  const saveChronicCondition = storeAfter(closeChronicCondition);
+  const saveFamilyMember = storeAfter(closeFamilyMember);
+  const saveBankAccount = storeAfter(closeBankAccount);
+  const saveAsset = storeAfter(closeAsset);
+  const saveLiability = storeAfter(closeLiability);
 
   return {
     state: {
