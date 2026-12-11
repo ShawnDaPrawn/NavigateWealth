@@ -137,21 +137,22 @@ export const travelAllowanceCalculator: CalculatorDefinition<TravelAllowanceValu
     const band = travelCostBand(v.vehicleValue);
     const fixedPerKm = band.fixed / v.totalKm;
     const costPerKm = fixedPerKm + band.fuel + band.maintenance;
-    const allowance = v.monthlyAllowance * 12;
-    const businessCost = v.businessKm * costPerKm;
+    // Each step is in whole rands, so the tables add up as shown.
+    const allowance = Math.round(v.monthlyAllowance * 12);
+    const businessCost = Math.round(v.businessKm * costPerKm);
     const deduction = Math.min(allowance, businessCost);
     const allowanceTaxable = allowance - deduction;
-    const allowanceTax = taxOn(allowanceTaxable);
+    const allowanceTax = Math.round(taxOn(allowanceTaxable));
     const unusedCost = businessCost - deduction;
 
     // Company car.
     const monthlyRate = v.maintenancePlan
       ? T.companyCarMonthlyRateWithPlan
       : T.companyCarMonthlyRate;
-    const benefit = v.vehicleValue * monthlyRate * 12;
-    const businessReduction = benefit * businessShare;
+    const benefit = Math.round(v.vehicleValue * monthlyRate * 12);
+    const businessReduction = Math.round(benefit * businessShare);
     const carTaxable = benefit - businessReduction;
-    const carTax = taxOn(carTaxable);
+    const carTax = Math.round(taxOn(carTaxable));
 
     const difference = Math.abs(allowanceTax - carTax);
     const lower = allowanceTax <= carTax ? 'travel allowance' : 'company car';

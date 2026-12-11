@@ -19,14 +19,15 @@ export interface EstateDuty {
 /** Duty on a dutiable amount: 20% up to R30 million, 25% above. */
 export function estateDutyOn(dutiableAmount: number): EstateDuty {
   const amount = Math.max(0, dutiableAmount);
-  const atLowerRate = Math.min(amount, E.higherRateAbove) * E.rate;
-  const atHigherRate = Math.max(0, amount - E.higherRateAbove) * E.higherRate;
+  // Whole rands, so a table of the duty adds up as shown.
+  const atLowerRate = Math.round(Math.min(amount, E.higherRateAbove) * E.rate);
+  const atHigherRate = Math.round(Math.max(0, amount - E.higherRateAbove) * E.higherRate);
   return { atLowerRate, atHigherRate, total: atLowerRate + atHigherRate };
 }
 
-/** The executor's fee on the assets the executor administers, with VAT. */
+/** The executor's fee on the assets the executor administers, with VAT, in whole rands. */
 export function executorFee(assets: number, feePercent: number): number {
-  return Math.max(0, assets) * (feePercent / 100) * (1 + TAX_YEAR.vatRate);
+  return Math.round(Math.max(0, assets) * (feePercent / 100) * (1 + TAX_YEAR.vatRate));
 }
 
 export interface EstateInputs {

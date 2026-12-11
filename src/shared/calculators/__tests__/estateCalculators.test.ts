@@ -146,9 +146,10 @@ describe('trust or personal ownership', () => {
   it('works both routes after 20 years by hand', () => {
     const value = 5_000_000 * Math.pow(1.08, 20);
     // Own name: CGT on death at 40% × 45%, executor 4.025%, duty 20% of the rest.
-    const deathTax = (value - 3_000_000 - 440_000) * 0.18;
-    const fee = value * 0.04025;
-    const estateDuty = (value - deathTax - fee) * 0.2;
+    // Each tax and fee is carried in whole rands.
+    const deathTax = Math.round((value - 3_000_000 - 440_000) * 0.18);
+    const fee = Math.round(value * 0.04025);
+    const estateDuty = Math.round((value - deathTax - fee) * 0.2);
     // Trust: CGT on the sale now, s7C donations tax, running costs, and the
     // R5 million loan in the estate.
     const transferTax = (2_000_000 - 50_000) * 0.18;
