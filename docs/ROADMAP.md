@@ -920,11 +920,13 @@ client prints it and signs in ink before two witnesses; the e-sign module is
 not used. An updated will has no effect until it is signed, so the earlier
 signed will stays in force and the portal says so.
 
-**It needs its own Edge Function.** The main function has no room for a
+**It has its own Edge Function.** The main function has no room for a
 feature (`STATUS.md`, "Standing constraints"). The will builder's server side
-is a sibling function with its own entrypoint and deploy step, which Stage E
-(§7) already allows for. Nothing under `src/supabase/functions/server` imports
-`src/shared/wills/`.
+is the `wills` function (`src/supabase/functions/wills`), with its own
+entrypoint and deploy step. It imports the main function's sign-in checks,
+CORS list and error handler; nothing under `src/supabase/functions/server`
+imports it or `src/shared/wills/`, and `wills-function-graph.test.ts` fails if
+either side starts to.
 
 One slice per pull request, in this order:
 
@@ -946,17 +948,21 @@ One slice per pull request, in this order:
    drops or adds a token, mistypes one, writes a figure of its own or runs
    long. `draftTasks.test.ts` fails if a name, a number or a description
    reaches the tasks.
-4. **The `wills` function and Claude:** the sibling Edge Function and its
-   deploy step, the Anthropic provider in `ai-model-config.ts`, the drafting
-   and review passes, the validators. Needs `ANTHROPIC_API_KEY` as an Edge
-   Function secret.
-5. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
+4. **The `wills` function** — done. A second Edge Function, deployed and
+   checked after the main one by the same workflow. `POST /wills/assess` is
+   the server's own reading of a set of answers, on South Africa's date.
+   Admins only until slice 7 opens it to clients.
+5. **Claude:** the Anthropic client and model in the `wills` function, the
+   drafting pass over the tasks from slice 3, `checkDraft` and one redraft, the
+   review pass, and the will written out in full. Needs `ANTHROPIC_API_KEY` as
+   an Edge Function secret; without it the route says it is not set up.
+6. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
    verification code, and the public `/verify` page reading it.
-6. **The portal questionnaire:** draft, review and download, at phone and
+7. **The portal questionnaire:** draft, review and download, at phone and
    desktop widths (GUIDELINES §8.7), behind the admin setting.
-7. **Updates and review:** reopening a will with what changed on the profile,
+8. **Updates and review:** reopening a will with what changed on the profile,
    uploading the signed copy, the adviser review queue.
-8. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+9. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation

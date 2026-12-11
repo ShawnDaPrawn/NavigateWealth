@@ -36,7 +36,7 @@ Paste that summary into the pull request. Full output for each gate is in
 | `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.          |
 | `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                     |
 | `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                       |
-| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. The only check of `server/`.          |
+| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.    |
 | `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                 |
 | `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored. |
 | `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                           |
@@ -122,7 +122,9 @@ answered 500 in CI.
 `tsconfig.typecheck.json` excludes the Edge Function tree, so
 `npm run typecheck` returning 0 says nothing about `server/`. `deno check` is
 the only thing that type-checks that code. On 2026-08-26 (PR #237) it was the
-one gate skipped, and CI found four errors.
+one gate skipped, and CI found four errors. The script runs `deno check`
+twice, once for the main function and once for the will builder's `wills`
+function, each with its own `deno.json`.
 
 It needs two things:
 

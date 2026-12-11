@@ -121,6 +121,14 @@ stated prerequisite has already caused a production outage once.
   example `resolveRecipients` in `communication-business-logic.ts` (about
   9 KB): taking it out means taking its tests out too. Past that the answer
   is the split in `ROADMAP.md` (Stage E), not the guard.
+  A new server feature goes in a function of its own, the way the will
+  builder did: `wills` (`src/supabase/functions/wills`, entrypoint and
+  `deno.json` in `supabase/functions/wills`) is deployed after the main
+  function by the same workflow and checked by
+  `post-deploy-smoke.mjs --function wills`. It imports the main function's
+  sign-in checks rather than copying them, and
+  `src/__tests__/wills-function-graph.test.ts` keeps the two import graphs
+  apart. `npm run typecheck:deno` checks both.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,
