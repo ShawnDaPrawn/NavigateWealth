@@ -865,8 +865,8 @@ One slice per pull request, in this order:
 8. **Risk needs** — done. Life, disability and income protection, and severe
    illness run on the Risk Planning FNA's engine
    (`fna-calculations/riskPlanning.ts`), so a calculator and the analysis give
-   the same answer; funeral and final expenses and business assurance are
-   their own sums.
+   the same answer, to the rand; funeral and final expenses and business
+   assurance are their own sums.
 9. **Retirement income:** living annuity drawdown, annuity comparison, lump-sum
    tax, two-pot, preserve or cash out, retirement annuity tax benefit, cost of
    delay.
