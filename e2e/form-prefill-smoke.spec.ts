@@ -47,10 +47,13 @@ async function openPrefillDomainReview(page: Page, domainLabel: RegExp) {
 
 async function openFnaWizard(page: Page, policyCategory: RegExp) {
   await page.getByRole('tab', { name: /policy details/i }).click();
-  await page.getByRole('button', { name: policyCategory }).click();
-  await page.getByRole('button', { name: /^fna$/i }).click();
+  await page.getByRole('button', { name: policyCategory }).first().click();
+  // The category page lists its FNAs inline, with "Run new FNA" on the list.
   await page.getByRole('button', { name: /run new fna/i }).click();
-  await expect(page.getByTestId('prefill-review-matches')).toBeVisible({ timeout: 60_000 });
+  // The banner offers "Review matches" only when the client record matched something.
+  await expect(page.getByRole('status').filter({ hasText: /client record/i })).toBeVisible({
+    timeout: 60_000,
+  });
 }
 
 async function dismissPrefillReviewIfOpen(page: Page) {
@@ -128,7 +131,8 @@ test.describe('Form prefill — staging smoke', () => {
 
     await dismissPrefillReviewIfOpen(page);
 
-    if (await page.getByTestId('prefill-review-matches').isEnabled()) {
+    const reviewBtn = page.getByTestId('prefill-review-matches');
+    if ((await reviewBtn.isVisible()) && (await reviewBtn.isEnabled())) {
       await applyPrefillFromBanner(page);
     }
 

@@ -14,8 +14,8 @@ const TOP_MARGINAL_RATE = TAX_YEAR.incomeTax.brackets[TAX_YEAR.incomeTax.bracket
 export const WIZARD_STEPS = buildFNAWizardSteps({
   1: 'Family, will and estate records',
   2: 'Death balance sheet and liquidity',
-  3: 'Override cost assumptions if needed',
-  4: 'Review and publish the analysis',
+  3: 'Optional: change a cost assumption',
+  4: 'Check the result and publish it',
 });
 
 export const ESTATE_PLANNING_CONSTANTS = {

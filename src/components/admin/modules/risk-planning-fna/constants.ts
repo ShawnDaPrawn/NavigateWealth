@@ -135,10 +135,10 @@ export const VALIDATION_RULES = {
  * titles and order come from the fna module and are the same in every wizard.
  */
 export const WIZARD_STEPS = buildFNAWizardSteps({
-  1: 'Collect client financial and personal information',
-  2: 'Review automated risk calculations',
-  3: 'Apply Rand-value overrides if needed',
-  4: 'Review and publish the FNA',
+  1: 'Income, family and existing cover',
+  2: 'Check the calculated cover needs',
+  3: 'Optional: change a cover amount, with a reason',
+  4: 'Check the result and publish it',
 });
 
 // ==================== QUERY KEYS ====================

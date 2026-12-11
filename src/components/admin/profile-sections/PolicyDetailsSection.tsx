@@ -254,6 +254,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Life insurance, disability cover, and income protection"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('risk-planning')}
           />
         )}
@@ -267,6 +268,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-red-500"
             description="Healthcare coverage and medical scheme memberships"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('medical-aid')}
           />
         )}
@@ -280,6 +282,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-green-600"
             description="Pension funds, retirement annuities, and preservation funds"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('retirement')}
           />
         )}
@@ -293,6 +296,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Unit trusts, tax-free savings, and offshore investments"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('investments')}
           />
         )}
@@ -306,6 +310,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-blue-600"
             description="Employer-sponsored benefits and group schemes"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('employee-benefits')}
           />
         )}
@@ -319,6 +324,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             iconColor="text-[#6d28d9]"
             description="Tax-efficient investment strategies and planning"
             clientId={selectedClient?.id || 'client_1'}
+            clientDisplayName={clientDisplayName}
             {...focusFor('tax-planning')}
           />
         )}

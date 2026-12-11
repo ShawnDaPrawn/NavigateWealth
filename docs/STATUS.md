@@ -499,8 +499,7 @@ stated prerequisite has already caused a production outage once.
   reintroduce either to get a field working.
 - **The six FNA / INA wizards are one flow.** Risk Planning, Medical Aid,
   Retirement, Tax Planning, Investment INA and Estate Planning run the same
-  four steps (Information Gathering, System Auto-Calculation, Adviser Manual
-  Adjustment, Finalise & Publish) inside `FNAWizardShell`, take the same
+  four steps (Client details, Calculation, Adjustments, Review & publish) inside `FNAWizardShell`, take the same
   `FNAWizardProps`, and publish through `useFNAPublish`. Client values reach a
   Step 1 form only through the shared review prefill, with shared facts
   declared once in `FNA_CLIENT_KEYS`; no wizard reads the profile or policies

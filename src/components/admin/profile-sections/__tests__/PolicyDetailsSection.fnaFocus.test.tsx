@@ -48,10 +48,14 @@ vi.mock('../PolicyCategoryTab', async () => {
       openFNAListOnMount?: boolean;
       openAddPolicyOnMount?: boolean;
       highlightFnaId?: string;
+      clientDisplayName?: string;
     }) => {
       const [props] = useState(live);
       return (
-        <div data-testid={`category-${props.categorySubtabId}`}>
+        <div
+          data-testid={`category-${props.categorySubtabId}`}
+          data-client-name={props.clientDisplayName ?? ''}
+        >
           {props.openAddPolicyOnMount
             ? 'add-policy form open'
             : props.openFNAListOnMount
@@ -113,6 +117,17 @@ describe('PolicyDetailsSection FNA focus', () => {
     fireEvent.click(screen.getByRole('button', { name: button }));
     expect((await screen.findByTestId(`category-${category}`)).textContent).toBe(shown);
   });
+
+  // The FNA wizard and the FNA list read the client's name from here; without
+  // it the wizard header said only "Draft" (found 2026-12-11).
+  it.each(['risk-planning', 'medical-aid', 'retirement', 'investments', 'tax-planning'])(
+    'gives the %s category the client name',
+    async (category) => {
+      render(<PolicyDetailsSection selectedClient={CLIENT} />, `/?pcat=${category}`);
+      const tab = await screen.findByTestId(`category-${category}`);
+      expect(tab.getAttribute('data-client-name')).toBe('Thandi Nkosi');
+    },
+  );
 
   it('opens a category from the rail plainly, after the overview asked for the form', async () => {
     render(<PolicyDetailsSection selectedClient={CLIENT} />);
