@@ -30,6 +30,7 @@ describe('which clauses a will gets', () => {
       'family',
       'executor',
       'meaning',
+      'residue',
       'protection',
     ]);
   });
@@ -40,15 +41,28 @@ describe('which clauses a will gets', () => {
       'family',
       'executor',
       'meaning',
+      'residue',
       'young_heirs',
       'guardian',
       'protection',
     ]);
   });
 
-  it('adds the wishes only when the client gave some, and drops the protection when declined', () => {
-    const answers = simpleWill({ protectInheritances: false, wishes: { funeral: 'cremation' } });
-    expect(ids(plan(answers))).toEqual(['revocation', 'family', 'executor', 'meaning', 'wishes']);
+  it('adds gifts and wishes only when the client gave some, and drops the protection when declined', () => {
+    const answers = simpleWill({
+      bequests: [bequest()],
+      protectInheritances: false,
+      wishes: { funeral: 'cremation' },
+    });
+    expect(ids(plan(answers))).toEqual([
+      'revocation',
+      'family',
+      'executor',
+      'meaning',
+      'gifts',
+      'residue',
+      'wishes',
+    ]);
     expect(ids(plan(simpleWill({ wishes: { funeral: 'no_preference' } })))).not.toContain('wishes');
   });
 

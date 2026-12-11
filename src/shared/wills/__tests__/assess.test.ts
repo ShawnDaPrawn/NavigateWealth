@@ -319,7 +319,12 @@ describe('one changed answer raises one named issue', () => {
     [
       'LIMITED_RIGHT',
       'a right of habitation',
-      gift({ right: 'habitation', bareOwnerPersonIds: ['charity'] }),
+      gift({ type: 'fixed_property', right: 'habitation', bareOwnerPersonIds: ['charity'] }),
+    ],
+    [
+      'LIMITED_RIGHT_NOT_POSSIBLE',
+      'the use of a sum of money for life',
+      gift({ type: 'cash', amount: 50000, right: 'usufruct', bareOwnerPersonIds: ['charity'] }),
     ],
     [
       'FARM_LAND',
