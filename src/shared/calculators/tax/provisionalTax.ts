@@ -126,14 +126,18 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
   compute(v) {
     const age = Math.round(v.age);
     const credits = medicalSchemeCredit(Math.round(v.medicalMembers));
-    const tax = normalTax(v.taxableIncome, age, credits);
+    // Every step is in whole rands, so the table adds up as shown.
+    const tax = Math.round(normalTax(v.taxableIncome, age, credits));
+    const half = Math.round(tax / 2);
+    const payeFirstHalf = Math.round(v.employeesTaxFirstHalf);
+    const payeYear = Math.round(v.employeesTaxYear);
     // Once the first payment is made, the second takes off what was paid,
     // not a first payment worked out again on a later estimate.
     const paid = v.firstPaid === true;
-    const first = paid ? v.firstPaymentMade : Math.max(0, tax / 2 - v.employeesTaxFirstHalf);
-    const second = Math.max(0, tax - v.employeesTaxYear - first);
+    const first = paid ? Math.round(v.firstPaymentMade) : Math.max(0, half - payeFirstHalf);
+    const second = Math.max(0, tax - payeYear - first);
     const provisional = first + second;
-    const overpaid = Math.max(0, v.employeesTaxYear + first - tax);
+    const overpaid = Math.max(0, payeYear + first - tax);
 
     // The second estimate must reach 90% of actual taxable income, or 80%
     // once the actual passes the large-taxpayer mark.
@@ -192,7 +196,7 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
           tone: 'warn',
         },
         { label: 'Tax for the year on the estimate', value: tax, format: 'currency' },
-        { label: 'PAYE for the year', value: v.employeesTaxYear, format: 'currency' },
+        { label: 'PAYE for the year', value: payeYear, format: 'currency' },
         {
           label: 'Actual income the estimate covers',
           value: coversUpTo,
@@ -209,12 +213,12 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
               ? []
               : ([
                   ['Tax for the year on the estimate', tax],
-                  ['Half of it', tax / 2],
-                  ['Less: PAYE, March to August', -v.employeesTaxFirstHalf],
+                  ['Half of it', half],
+                  ['Less: PAYE, March to August', -payeFirstHalf],
                   ['First payment', first],
                 ] as [string, number][])),
             ['Tax for the year on the estimate', tax],
-            ['Less: PAYE for the year', -v.employeesTaxYear],
+            ['Less: PAYE for the year', -payeYear],
             [paid ? 'Less: first payment made' : 'Less: first payment', -first],
             ['Second payment', second],
           ],

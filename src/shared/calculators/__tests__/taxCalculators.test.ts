@@ -417,11 +417,13 @@ describe('provisional tax', () => {
 
   it('splits the tax on a R900,000 estimate by hand', () => {
     // R259,783 + 41% × R13,000 = R265,113; less the R17,820 rebate = R247,293.
-    // First: half, less R60,000 PAYE. Second: all, less R120,000 PAYE and the first.
+    // First: half, R123,647 in whole rands, less R60,000 PAYE. Second: all,
+    // less R120,000 PAYE and the first.
     const result = provisional.compute(provisional.defaults);
-    expect(figure(result, 'Tax for the year on the estimate')).toBeCloseTo(247_293, 6);
-    expect(figure(result, 'First payment')).toBeCloseTo(63_646.5, 6);
-    expect(figure(result, 'Second payment')).toBeCloseTo(63_646.5, 6);
+    expect(figure(result, 'Tax for the year on the estimate')).toBe(247_293);
+    expect(figure(result, 'First payment')).toBe(63_647);
+    expect(figure(result, 'Second payment')).toBe(63_646);
+    expect(row(result, 0, 'Half of it')[1]).toBe(123_647);
     // 80% test: R900,000 ÷ 0.8.
     expect(figure(result, 'Actual income the estimate covers')).toBeCloseTo(1_125_000, 6);
   });
@@ -435,8 +437,9 @@ describe('provisional tax', () => {
       employeesTaxYear: 0,
     };
     const result = provisional.compute(values);
-    expect(figure(result, 'First payment')).toBeCloseTo(49_208.5, 6);
-    expect(figure(result, 'Second payment')).toBeCloseTo(49_208.5, 6);
+    // Half is R49,208.50, shown and paid as R49,209; the second is the rest.
+    expect(figure(result, 'First payment')).toBe(49_209);
+    expect(figure(result, 'Second payment')).toBe(49_208);
     expect(figure(result, 'Actual income the estimate covers')).toBeCloseTo(500_000 / 0.9, 6);
 
     const withScheme = provisional.compute({ ...values, medicalMembers: 2 });
@@ -444,20 +447,20 @@ describe('provisional tax', () => {
   });
 
   it('takes off the first payment actually made, not one worked out again on a new estimate', () => {
-    // August: R49,208.50 paid on an estimate of R500,000. February: the
+    // August: R49,209 paid on an estimate of R500,000. February: the
     // estimate is now R900,000, with tax of R247,293 for the year.
     const result = provisional.compute({
       ...provisional.defaults,
       employeesTaxFirstHalf: 0,
       employeesTaxYear: 0,
       firstPaid: true,
-      firstPaymentMade: 49_208.5,
+      firstPaymentMade: 49_209,
     });
-    expect(figure(result, 'First payment')).toBeCloseTo(49_208.5, 6);
-    expect(figure(result, 'Second payment')).toBeCloseTo(247_293 - 49_208.5, 6);
-    expect(result.tables[0].rows).toContainEqual(['Less: first payment made', -49_208.5]);
+    expect(figure(result, 'First payment')).toBe(49_209);
+    expect(figure(result, 'Second payment')).toBe(247_293 - 49_209);
+    expect(result.tables[0].rows).toContainEqual(['Less: first payment made', -49_209]);
     expect(result.headline).toBe(
-      'On an estimated taxable income of R900,000, with R49,209 paid in August, the second payment is R198,085.',
+      'On an estimated taxable income of R900,000, with R49,209 paid in August, the second payment is R198,084.',
     );
     const field = provisional.fields.find((f) => f.key === 'firstPaymentMade');
     expect(field?.visible?.(provisional.defaults)).toBe(false);
@@ -513,15 +516,16 @@ describe('travel allowance or company car', () => {
 
   it('works both options by hand', () => {
     // Band R345,001 to R460,000: R125,393 ÷ 30,000 km + R1.734 + R0.74 a km.
+    // Each step is shown, and carried, in whole rands.
     const perKm = 125_393 / 30_000 + 1.734 + 0.74;
-    const taxed = 96_000 - 12_000 * perKm;
+    const taxed = 96_000 - Math.round(12_000 * perKm);
     const result = travel.compute(travel.defaults);
     // R700,000 and both additions sit in the 39% bracket.
-    expect(figure(result, 'Tax on the travel allowance')).toBeCloseTo(taxed * 0.39, 4);
+    expect(figure(result, 'Tax on the travel allowance')).toBe(Math.round(taxed * 0.39));
     // 3.5% × R450,000 × 12 = R189,000, less the 40% business share.
     expect(row(result, 1, 'Benefit at 3.5%')[1]).toBeCloseTo(189_000, 6);
     expect(row(result, 1, 'Benefit taxed')[1]).toBeCloseTo(113_400, 6);
-    expect(figure(result, 'Tax on the company car')).toBeCloseTo(44_226, 4);
+    expect(figure(result, 'Tax on the company car')).toBe(44_226);
     expect(figure(result, 'Business share')).toBeCloseTo(40, 6);
     expect(result.headline).toContain('the travel allowance costs');
     expect(row(result, 0, '12,000 business kilometres')[0]).toContain('at R6.65 each');
