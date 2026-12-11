@@ -32,10 +32,26 @@ describe('hand-offs', () => {
     const liquidity = findCalculator('estate-liquidity');
     const values = { ...liquidity?.defaults, ...carried };
     expect(liquidity?.problem(values)).toBeNull();
-    // A small estate cannot have more cash than assets.
+    // Estate duty does not ask how much is cash, so none is carried: the
+    // liquidity check asks for it rather than assume it.
+    expect(carried).not.toHaveProperty('liquidAssets');
     const small = carry('estate-duty', 'estate-liquidity', { assets: 800_000, liabilities: 0 });
-    expect(small?.liquidAssets).toBe(800_000);
-    expect(liquidity?.problem({ ...liquidity.defaults, ...small })).toBeNull();
+    expect(liquidity?.problem({ ...liquidity.defaults, ...small })).toContain(
+      'cannot be more than the assets',
+    );
+  });
+
+  it("works the same duty in the liquidity check, a spouse's unused abatement included", () => {
+    const changes = { policiesToBeneficiaries: 0, portedAbatement: 3_500_000 };
+    const duty = findCalculator('estate-duty');
+    const dutyResult = duty?.compute({ ...duty.defaults, ...changes });
+    const carried = carry('estate-duty', 'estate-liquidity', changes);
+    expect(carried?.portedAbatement).toBe(3_500_000);
+    const liquidity = findCalculator('estate-liquidity');
+    const result = liquidity?.compute({ ...liquidity.defaults, ...carried });
+    const dutyOf = (r: typeof result) => r?.figures.find((f) => f.label === 'Estate duty')?.value;
+    expect(dutyOf(result)).toBe(dutyOf(dutyResult));
+    expect(dutyOf(result)).toBe(583_400);
   });
 
   it('takes the projected capital and the retirement age into a living annuity', () => {
