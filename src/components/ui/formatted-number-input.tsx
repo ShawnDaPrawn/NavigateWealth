@@ -84,13 +84,20 @@ export const FormattedNumberInput = React.forwardRef<
 
   // Follow the value when it changes from outside (prefill, reset, recalculation),
   // but never rewrite what the user is typing when it already means that number.
-  React.useEffect(() => {
-    setDisplay((current) =>
-      sameAmount(toAmount(value), parseTypedAmount(current))
-        ? current
-        : formatStoredAmount(value, { decimals, grouping, allowNegative, hideZero, padDecimals }),
-    );
-  }, [value, decimals, grouping, allowNegative, hideZero, padDecimals]);
+  // This happens while rendering, not in an effect, so the new figure is on
+  // screen in the same commit as whatever else the change shows: an effect
+  // left one frame (longer on a busy machine) where a prefill's notice stood
+  // beside the old figure.
+  const followed = [value, decimals, grouping, allowNegative, hideZero, padDecimals] as const;
+  const [lastFollowed, setLastFollowed] = React.useState(followed);
+  if (followed.some((item, index) => !Object.is(item, lastFollowed[index]))) {
+    setLastFollowed(followed);
+    if (!sameAmount(toAmount(value), parseTypedAmount(display))) {
+      setDisplay(
+        formatStoredAmount(value, { decimals, grouping, allowNegative, hideZero, padDecimals }),
+      );
+    }
+  }
 
   React.useLayoutEffect(() => {
     const node = inputRef.current;
