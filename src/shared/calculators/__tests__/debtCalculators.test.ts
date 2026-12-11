@@ -81,9 +81,24 @@ describe('budget and net worth', () => {
 
   it('says when spending is more than income', () => {
     const result = budget.compute({ ...budget.defaults, housing: 20_000 });
-    expect(figure(result, 'Short a month')).toBe(5_500);
+    expect(figure(result, 'Left over a month')).toBe(-5_500);
     expect(result.headline).toContain('R5,500 more than the income');
     expect(result.figures[0].tone).toBe('bad');
+  });
+
+  it('shows a short budget with one sign, and says when there is no spending to cover', () => {
+    const short = budget.compute({ ...budget.defaults, housing: 20_000 });
+    const row = short.tables[0].rows.find((r) => r[0] === 'Left over');
+    expect(row?.[1]).toBe(-5_500);
+    const none = Object.fromEntries(
+      Object.entries(budget.defaults).map(([key, value]) =>
+        typeof value === 'number' && !['salary', 'otherIncome', 'cash'].includes(key)
+          ? [key, 0]
+          : [key, value],
+      ),
+    ) as typeof budget.defaults;
+    const cover = budget.compute(none).figures.find((f) => f.label === 'Cash covers spending for');
+    expect(cover?.meta).toBe('No spending entered to cover');
   });
 
   it('needs an income', () => {
@@ -122,6 +137,18 @@ describe('emergency fund', () => {
     expect(monthsToReach(55_000, 0, 5000, 0)).toBe(11);
     expect(monthsToReach(52_000, 0, 5000, 0.12)).toBe(10);
     expect(monthsToReach(52_000, 0, 5000, 0)).toBe(11);
+  });
+
+  it('does not blame a missing saving when one was entered', () => {
+    const slow = emergency.compute({
+      monthlyExpenses: 30_000,
+      monthsOfCover: 6,
+      saved: 0,
+      monthlySaving: 100,
+      interestRate: 0,
+    });
+    expect(slow.headline).toContain('R100 a month does not reach it within 100 years');
+    expect(slow.headline).not.toContain('Without a monthly saving');
   });
 
   it('says when the target is met, and when it never will be', () => {

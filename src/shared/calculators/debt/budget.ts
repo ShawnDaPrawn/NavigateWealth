@@ -136,11 +136,14 @@ export const budgetCalculator: CalculatorDefinition<BudgetValues> = {
 
     const figures: CalculatorFigure[] = [
       {
-        label: left >= 0 ? 'Left over a month' : 'Short a month',
-        value: Math.abs(left),
+        label: 'Left over a month',
+        value: left,
         format: 'currency',
         tone: left >= 0 ? 'ok' : 'bad',
-        meta: `${percentText((Math.abs(left) / income) * 100)} of income`,
+        meta:
+          left >= 0
+            ? `${percentText((left / income) * 100)} of income`
+            : `Spending is more than income by ${percentText((-left / income) * 100)} of it`,
       },
       {
         label: 'Net worth',
@@ -165,7 +168,10 @@ export const budgetCalculator: CalculatorDefinition<BudgetValues> = {
         label: 'Cash covers spending for',
         value: Math.floor(monthsOfCash),
         format: 'months',
-        meta: `${monthsOfCash.toFixed(1)} months at this spending, saving left out`,
+        meta:
+          living > 0
+            ? `${monthsOfCash.toFixed(1)} months at this spending, saving left out`
+            : 'No spending entered to cover',
       },
     ];
 
@@ -189,7 +195,7 @@ export const budgetCalculator: CalculatorDefinition<BudgetValues> = {
               v[line.key],
               (v[line.key] / income) * 100,
             ]),
-            [left >= 0 ? 'Left over' : 'Short', left, (left / income) * 100],
+            ['Left over', left, (left / income) * 100],
           ],
         },
         {
