@@ -6,7 +6,6 @@ import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import { isNumber, percentProblem, percentText, rands } from '../maths';
 import { DEFAULT_EXECUTOR_FEE_PERCENT, summariseEstate } from './estateMaths';
-import { estateLiquidityCalculator } from './estateLiquidity';
 
 export interface EstateDutyValues {
   [key: string]: number;
@@ -97,16 +96,17 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
       label: 'Check the estate has the cash to pay this',
       // Here the assets already hold life cover paid to the estate, and the
       // debts already hold capital gains tax on death: the liquidity check
-      // asks for both apart, so they go over as nil rather than twice.
+      // asks for both apart, so they go over as nil rather than twice. How
+      // much of the estate is cash is not asked here, so it is not carried.
       carry: (v) => ({
         assets: v.assets,
-        liquidAssets: Math.min(v.assets, estateLiquidityCalculator.defaults.liquidAssets),
         lifeCoverToEstate: 0,
         liabilities: v.liabilities,
         capitalGainsTax: 0,
         otherCosts: v.otherCosts,
         executorFeePercent: v.executorFeePercent,
         toSpouse: v.toSpouse,
+        portedAbatement: v.portedAbatement,
       }),
     },
   ],
