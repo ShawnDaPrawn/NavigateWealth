@@ -3,6 +3,7 @@
  */
 import type { CalculatorDefinition } from '../types';
 import {
+  durationText,
   futureValue,
   inflationProblem,
   isNumber,
@@ -152,7 +153,7 @@ export const realReturnCalculator: CalculatorDefinition<RealReturnValues> = {
             { label: "In today's money", format: 'currency' },
           ],
           rows: TERMS.map((years) => [
-            `${years} years`,
+            `${durationText(years * 12)}`,
             futureValue(v.amount, nominal, years),
             futureValue(v.amount, net, years),
             futureValue(v.amount, real, years),
