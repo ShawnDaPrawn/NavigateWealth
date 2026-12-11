@@ -122,13 +122,13 @@ export function createIdentityDocumentHandlers({
     setIdentityDocToDelete(null);
   };
 
-  const saveIdentityDocument = (id: string) => {
+  const saveIdentityDocument = (id: string): boolean => {
     const doc = profileData.identityDocuments.find((d) => d.id === id);
 
     if (doc?.type === 'national-id') {
       if (!doc.number || !doc.fileName) {
         toast.error('Please fill in the ID number and upload the document before saving');
-        return;
+        return false;
       }
     }
 
@@ -138,7 +138,7 @@ export function createIdentityDocumentHandlers({
       !doc.fileName
     ) {
       toast.error('Please upload the document before saving');
-      return;
+      return false;
     }
 
     setIdentityDocsInEditMode((prev) => {
@@ -146,6 +146,7 @@ export function createIdentityDocumentHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const cancelEditIdentityDocument = (id: string) => {

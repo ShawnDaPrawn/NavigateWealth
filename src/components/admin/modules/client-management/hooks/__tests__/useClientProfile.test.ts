@@ -301,6 +301,15 @@ describe('useClientProfile', () => {
     expect(result.current.state.employersInEditMode.has(id)).toBe(true);
   });
 
+  it('addChronicCondition turns on "has chronic conditions", or the row is hidden', () => {
+    const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    expect(result.current.state.profileData.hasChronicConditions).toBe(false);
+    act(() => {
+      result.current.actions.addChronicCondition();
+    });
+    expect(result.current.state.profileData.hasChronicConditions).toBe(true);
+  });
+
   it('addChronicCondition adds a new condition in edit mode', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
     act(() => {
@@ -749,6 +758,207 @@ describe('useClientProfile', () => {
       mockFetchQuery.mockResolvedValue({ ...STORED, residentialCity: 'Durban' });
       rerender({ client: { ...MINIMAL_CLIENT } });
       await waitFor(() => expect(result.current.state.profileData.residentialCity).toBe('Durban'));
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+  });
+
+  // A row's "Save" stores the profile (until 2026-12 it only closed the row).
+  describe("a row's Save", () => {
+    const STORED = { firstName: 'Aaron', lastName: 'Teng', email: 'aaron@example.com' };
+
+    async function openStored() {
+      mockFetchQuery.mockResolvedValue({ ...STORED });
+      mockFetchClientProfile.mockResolvedValue({ success: true, data: { ...STORED } });
+      mockUpdateClientProfile.mockResolvedValue(undefined);
+      const hook = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+      await waitFor(() => expect(hook.result.current.state.profileData.firstName).toBe('Aaron'));
+      return hook;
+    }
+
+    async function addCompleteBankAccount(
+      result: Awaited<ReturnType<typeof openStored>>['result'],
+    ) {
+      act(() => result.current.actions.addBankAccount());
+      const id = result.current.state.profileData.bankAccounts[0].id;
+      act(() =>
+        result.current.actions.updateBankAccount(id, {
+          accountHolderName: 'A Teng',
+          bankName: 'FNB',
+          accountNumber: '62000000000',
+          branchCode: '250655',
+        }),
+      );
+      return id;
+    }
+
+    it('stores the profile and closes the row', async () => {
+      const { result } = await openStored();
+      const id = await addCompleteBankAccount(result);
+
+      let stored = false;
+      await act(async () => {
+        stored = await result.current.actions.saveBankAccount(id);
+      });
+
+      expect(stored).toBe(true);
+      expect(mockUpdateClientProfile).toHaveBeenCalledTimes(1);
+      const sent = mockUpdateClientProfile.mock.calls[0]?.[1] as { bankAccounts: unknown[] };
+      expect(sent.bankAccounts).toHaveLength(1);
+      expect(result.current.state.bankAccountsInEditMode.has(id)).toBe(false);
+      expect(result.current.state.hasChanges).toBe(false);
+      expect(toast.success).toHaveBeenCalledWith('Profile updated successfully');
+    });
+
+    it('stores nothing and keeps the row open when the row is incomplete', async () => {
+      const { result } = await openStored();
+      act(() => result.current.actions.addBankAccount());
+      const id = result.current.state.profileData.bankAccounts[0].id;
+
+      let stored = true;
+      await act(async () => {
+        stored = await result.current.actions.saveBankAccount(id);
+      });
+
+      expect(stored).toBe(false);
+      expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+      expect(result.current.state.bankAccountsInEditMode.has(id)).toBe(true);
+      expect(toast.error).toHaveBeenCalled();
+    });
+
+    it('sends nothing when the row was opened and closed without a change', async () => {
+      mockFetchQuery.mockResolvedValue({
+        ...STORED,
+        familyMembers: [{ id: 'f1', fullName: 'Mpho Teng', relationship: 'Spouse' }],
+      });
+      mockUpdateClientProfile.mockResolvedValue(undefined);
+      const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+      await waitFor(() => expect(result.current.state.profileData.familyMembers).toHaveLength(1));
+
+      act(() => result.current.actions.editFamilyMember('f1'));
+      let stored = false;
+      await act(async () => {
+        stored = await result.current.actions.saveFamilyMember('f1');
+      });
+
+      expect(stored).toBe(true);
+      expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+      expect(result.current.state.familyMembersInEditMode.has('f1')).toBe(false);
+    });
+
+    it('keeps the change on screen, unsaved, when the store fails', async () => {
+      const { result } = await openStored();
+      const id = await addCompleteBankAccount(result);
+      mockUpdateClientProfile.mockRejectedValue(new Error('Network error'));
+
+      let stored = true;
+      await act(async () => {
+        stored = await result.current.actions.saveBankAccount(id);
+      });
+
+      expect(stored).toBe(false);
+      expect(result.current.state.profileData.bankAccounts).toHaveLength(1);
+      expect(result.current.state.hasChanges).toBe(true);
+    });
+
+    // Codex review on #642: a second row saved while the first save was on its
+    // way was dropped, and the first save then put back the profile it had
+    // sent, losing the second row's edit.
+    it('stores a second row saved while the first save is on its way', async () => {
+      const { result } = await openStored();
+      const first = await addCompleteBankAccount(result);
+      const finishes: Array<() => void> = [];
+      mockUpdateClientProfile.mockImplementation(
+        () => new Promise<void>((resolve) => finishes.push(resolve)),
+      );
+
+      let firstSave: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        firstSave = result.current.actions.saveBankAccount(first);
+      });
+      await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalledTimes(1));
+
+      act(() => result.current.actions.addFamilyMember());
+      const member = result.current.state.profileData.familyMembers[0].id;
+      act(() =>
+        result.current.actions.updateFamilyMember(member, {
+          fullName: 'Mpho Teng',
+          relationship: 'Spouse',
+        }),
+      );
+      let secondSave: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        secondSave = result.current.actions.saveFamilyMember(member);
+      });
+
+      await act(async () => {
+        finishes[0]();
+        await firstSave;
+      });
+      // The second row is still on screen, not replaced by what the first sent.
+      expect(result.current.state.profileData.familyMembers).toHaveLength(1);
+      await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        finishes[1]();
+        expect(await secondSave).toBe(true);
+      });
+
+      const sent = mockUpdateClientProfile.mock.calls[1]?.[1] as {
+        bankAccounts: unknown[];
+        familyMembers: unknown[];
+      };
+      expect(sent.bankAccounts).toHaveLength(1);
+      expect(sent.familyMembers).toHaveLength(1);
+      expect(result.current.state.hasChanges).toBe(false);
+    });
+
+    it('keeps an edit typed while a save is on its way, as unsaved', async () => {
+      const { result } = await openStored();
+      const id = await addCompleteBankAccount(result);
+      let finish: () => void = () => undefined;
+      mockUpdateClientProfile.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+
+      let save: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        save = result.current.actions.saveBankAccount(id);
+      });
+      await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalledTimes(1));
+      act(() => result.current.actions.handleInputChange('residentialCity', 'Irene'));
+      await act(async () => {
+        finish();
+        await save;
+      });
+
+      expect(result.current.state.profileData.residentialCity).toBe('Irene');
+      expect(result.current.state.profileData.bankAccounts).toHaveLength(1);
+      expect(result.current.state.hasChanges).toBe(true);
+      act(() => result.current.actions.handleDiscard());
+      expect(result.current.state.profileData.residentialCity).toBeFalsy();
+      expect(result.current.state.profileData.bankAccounts).toHaveLength(1);
+    });
+
+    it('sends the profile once when Save is pressed twice', async () => {
+      const { result } = await openStored();
+      const id = await addCompleteBankAccount(result);
+      let finish: () => void = () => undefined;
+      mockUpdateClientProfile.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+
+      let first: Promise<boolean> = Promise.resolve(false);
+      let second: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        first = result.current.actions.saveBankAccount(id);
+        second = result.current.actions.saveBankAccount(id);
+      });
+      await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        finish();
+        await Promise.all([first, second]);
+      });
+
+      expect(mockUpdateClientProfile).toHaveBeenCalledTimes(1);
       expect(result.current.state.hasChanges).toBe(false);
     });
   });
