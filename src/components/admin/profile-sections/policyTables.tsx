@@ -38,7 +38,6 @@ export const formatFieldValue = (
 
 interface RenderPolicyTablesArgs {
   categoryId: string;
-  categoryName: string;
   clientId: string;
   policies: PolicyRecord[];
   tableStructure: SchemaField[];
@@ -56,7 +55,6 @@ interface RenderPolicyTablesArgs {
 
 export function renderPolicyTables({
   categoryId,
-  categoryName,
   clientId,
   policies,
   tableStructure,
@@ -317,7 +315,8 @@ export function renderPolicyTables({
   // Default single table for other categories
   return (
     <PolicyTable
-      title={`${categoryName} Policies`}
+      // The category's one table sits under the card's own "Policies" heading.
+      title=""
       policies={policies}
       structure={tableStructure}
       clientId={clientId}
