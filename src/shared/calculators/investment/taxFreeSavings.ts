@@ -5,6 +5,7 @@
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   futureValueOfMonthlyPayments,
   inflationProblem,
   isNumber,
@@ -96,9 +97,16 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     const years = Math.round(v.years);
     const monthly = monthlyEffectiveRate(rate(v.annualReturn - v.annualFees));
     const planned = v.monthlyContribution * 12;
-    const roomThisYear = Math.max(0, T.annualLimit - v.contributedThisYear);
     const lifetimeRoom = Math.max(0, T.lifetimeLimit - v.contributedToDate);
-    const overThisYear = Math.max(0, v.contributedThisYear + planned - T.annualLimit);
+    // The lifetime limit can leave less room than the year's own.
+    const roomThisYear = Math.min(Math.max(0, T.annualLimit - v.contributedThisYear), lifetimeRoom);
+    // A full year of the plan against the yearly limit. How much of the plan
+    // still falls in this tax year depends on the months left, which are not known here.
+    const overFullYear = Math.max(0, planned - T.annualLimit);
+    const monthsOfRoom =
+      v.monthlyContribution > 0 ? Math.floor(roomThisYear / v.monthlyContribution) : 0;
+    const runsOutThisYear = overFullYear === 0 && planned > roomThisYear && roomThisYear > 0;
+    const term = durationText(years * 12);
     const overLifetime = Math.max(0, v.contributedToDate - T.lifetimeLimit);
 
     const table: CalculatorTable = {
@@ -132,9 +140,13 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       'Unused room in a year is lost: it does not carry forward. A withdrawal does not give the room back.',
       `The account earns ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, with inflation at ${percentText(v.inflation)}.`,
     ];
-    if (overThisYear > 0) {
+    if (overFullYear > 0) {
       notes.push(
-        `At ${rands(v.monthlyContribution)} a month, ${rands(overThisYear)} more than the yearly limit would be paid in this tax year, a penalty of ${rands(overThisYear * T.excessPenaltyRate)}. ${rands(T.annualLimit / 12)} a month uses a full year's limit.`,
+        `At ${rands(v.monthlyContribution)} a month, a full tax year's contributions are ${rands(overFullYear)} more than the yearly limit, a penalty of ${rands(overFullYear * T.excessPenaltyRate)}. ${rands(T.annualLimit / 12)} a month uses a full year's limit.`,
+      );
+    } else if (runsOutThisYear) {
+      notes.push(
+        `${rands(roomThisYear)} of room is left this tax year: ${durationText(monthsOfRoom)} at ${rands(v.monthlyContribution)} a month. Anything paid in above it before the tax year ends is taxed at ${percentText(T.excessPenaltyRate * 100)}.`,
       );
     }
     if (overLifetime > 0) {
@@ -146,20 +158,23 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     return {
       headline:
         limitReachedIn !== null && limitReachedIn > 0
-          ? `The account grows to ${rands(value)} in ${years} years, ${rands(realValue)} in today's money. The lifetime limit of ${rands(T.lifetimeLimit)} is reached in year ${limitReachedIn}, after which it grows without new money.`
-          : `The account grows to ${rands(value)} in ${years} years, ${rands(realValue)} in today's money.`,
+          ? `The account grows to ${rands(value)} in ${term}, ${rands(realValue)} in today's money. The lifetime limit of ${rands(T.lifetimeLimit)} is reached in year ${limitReachedIn}, after which it grows without new money.`
+          : `The account grows to ${rands(value)} in ${term}, ${rands(realValue)} in today's money.`,
+      // Labels stay the same whatever the term, so saved scenarios line up.
       figures: [
-        { label: `Value in ${years} years`, value, format: 'currency', tone: 'ok' },
+        { label: 'Value at the end', value, format: 'currency', tone: 'ok', meta: `In ${term}` },
         { label: "In today's money", value: realValue, format: 'currency' },
         {
           label: 'Room left this tax year',
           value: roomThisYear,
           format: 'currency',
-          tone: overThisYear > 0 ? 'warn' : 'neutral',
+          tone: overFullYear > 0 || runsOutThisYear ? 'warn' : 'neutral',
           meta:
-            overThisYear > 0
-              ? `The plan is ${rands(overThisYear)} over`
-              : `${rands(roomThisYear / 12)} a month over a full year`,
+            overFullYear > 0
+              ? `A full year of the plan is ${rands(overFullYear)} over the limit`
+              : runsOutThisYear
+                ? `Used up in ${durationText(monthsOfRoom)} at this saving`
+                : `${rands(roomThisYear / 12)} a month over a full year`,
         },
         { label: 'Room left in a lifetime', value: lifetimeRoom, format: 'currency' },
         ...(limitReachedIn !== null && limitReachedIn > 0

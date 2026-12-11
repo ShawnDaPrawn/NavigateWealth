@@ -4,6 +4,7 @@
  */
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   escalationProblem,
   isNumber,
   monthlyEffectiveRate,
@@ -262,7 +263,7 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
     return {
       headline:
         saving > 0
-          ? `Fees of ${rands(total)} fall due over the next ${fees.length} years. Saving ${rands(saving)} a month, rising each year, pays every one of them${dueNow > 0 ? " after this year's" : ''}.`
+          ? `Fees of ${rands(total)} fall due over the next ${durationText(fees.length * 12)}. Saving ${rands(saving)} a month, rising each year, pays every one of them${dueNow > 0 ? " after this year's" : ''}.`
           : dueNow > 0
             ? `Fees of ${rands(total)} fall due and ${rands(dueNow)} of this year's is not covered by what is saved. What is saved covers the rest.`
             : `What is already saved covers the fees of ${rands(total)}: no further saving is needed on these assumptions.`,
