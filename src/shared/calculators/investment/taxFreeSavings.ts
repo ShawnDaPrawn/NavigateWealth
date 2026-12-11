@@ -6,7 +6,6 @@ import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
   durationText,
-  futureValueOfMonthlyPayments,
   inflationProblem,
   isNumber,
   monthlyEffectiveRate,
@@ -124,9 +123,16 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     let limitReachedIn: number | null = contributed >= T.lifetimeLimit ? 0 : null;
     for (let year = 1; year <= years; year++) {
       const yearRoom = year === 1 ? roomThisYear : T.annualLimit;
-      const paid = Math.max(0, Math.min(planned, yearRoom, T.lifetimeLimit - contributed));
-      value =
-        value * Math.pow(1 + monthly, 12) + futureValueOfMonthlyPayments(paid / 12, monthly, 12);
+      let room = Math.max(0, Math.min(planned, yearRoom, T.lifetimeLimit - contributed));
+      // Month by month: the planned amount at each month's end until the room
+      // runs out, then what is left of it, then nothing.
+      let paid = 0;
+      for (let month = 0; month < 12; month++) {
+        const payment = Math.min(v.monthlyContribution, room);
+        value = value * (1 + monthly) + payment;
+        room -= payment;
+        paid += payment;
+      }
       contributed += paid;
       if (limitReachedIn === null && contributed >= T.lifetimeLimit - 0.005) limitReachedIn = year;
       table.rows.push([year, paid, contributed, value]);

@@ -161,6 +161,20 @@ describe('tax-free savings', () => {
     expect(room?.tone).toBe('warn');
   });
 
+  it('pays the planned amount each month until the room runs out', () => {
+    // R10,000 of lifetime room at R1,000 a month and 1% a month: ten payments,
+    // then two months of growth, not R10,000 spread over twelve months.
+    const result = tfsa.compute({
+      ...empty,
+      contributedToDate: 490_000,
+      monthlyContribution: 1000,
+      years: 1,
+      annualReturn: ONE_PERCENT_A_MONTH,
+    });
+    expect(result.tables[0].rows[0][1]).toBe(10_000);
+    expect(result.tables[0].rows[0][3]).toBeCloseTo(10_672.5, 1);
+  });
+
   it('rejects a year that is larger than the total', () => {
     expect(
       tfsa.problem({ ...tfsa.defaults, contributedToDate: 10_000, contributedThisYear: 20_000 }),
@@ -249,6 +263,21 @@ describe('wrapper comparison', () => {
     expect(all['Unit trust'].value).toBeCloseTo(expected, 2);
     expect(all['Unit trust'].tax).toBeCloseTo(0, 6);
     expect(all['Unit trust'].afterTax).toBeLessThan(all['Tax-free savings'].afterTax);
+  });
+
+  it('gives a loss no tax relief', () => {
+    // Interest is never negative, so a loss is not reduced by income tax: the
+    // unit trust loses as much as the tax-free account.
+    const all = named({
+      ...oneYear,
+      years: 20,
+      annualReturn: -10,
+      interestShare: 100,
+      marginalRate: 45,
+    });
+    expect(all['Unit trust'].value).toBeCloseTo(all['Tax-free savings'].value, 6);
+    expect(all.Endowment.value).toBeCloseTo(all['Tax-free savings'].value, 6);
+    expect(all['Unit trust'].afterTax).toBeCloseTo(all['Tax-free savings'].afterTax, 6);
   });
 
   it('prefers the endowment to the unit trust only above a 30% marginal rate', () => {
