@@ -48,6 +48,8 @@ The pieces every wizard uses, all exported from the `fna` module barrel:
   sticky to the bottom of the window on a solid white background, and on a phone its buttons stack full
   width. The client intake portal reuses the Step 1 forms and is the only
   caller that relabels the primary action.
+- `FNASectionTrigger`, `FNAStep1Problems` — the tabs of a Step 1 split into
+  sections, and the one notice naming what stops "Run calculation" in each.
 - `FNAFormPanel`, `FNAFormSection`, `FNAFieldHint` — the Step 1 form layout:
   one card, sections divided by hairlines, each section's title down the left
   and its fields to the right (stacked on a phone). A derived value (an annual
@@ -189,8 +191,13 @@ Two tests hold this in place:
   ("Calculated by", "Overridden by"). It is stored with the FNA and printed on
   the published copy and its PDF. Risk Planning recorded the literal text
   "Current User" until 2026-12; FNAs published before then still show it.
-- When a Step 1 split into sections refuses to continue, open the first
-  section with a problem and name the sections, not the field keys.
+- When a Step 1 split into sections refuses "Run calculation", open the
+  first section with a problem, mark its tab (`FNASectionTrigger`) and name
+  the section and the problem in words in `FNAStep1Problems`, whose button
+  opens the section. Derive the notice from the inputs once a run has been
+  refused, so it clears as soon as the problem is fixed, and raise no toast
+  as well. Risk, Estate, Investment, Retirement and Tax do this; Medical's
+  Step 1 has no sections.
 
 ## Calculation engines
 
