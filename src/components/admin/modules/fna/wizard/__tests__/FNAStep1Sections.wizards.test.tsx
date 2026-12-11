@@ -9,6 +9,8 @@
  *
  * Risk Planning (react-hook-form, several fields at once) is covered in
  * risk-planning-fna/components/__tests__/RiskPlanningFNAWizard.clarity.test.tsx.
+ * Medical Aid uses react-hook-form too, and is covered here: its Step 1 was
+ * one long form of five cards before it was split into sections.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@/test/utils';
@@ -32,6 +34,7 @@ import { buildDefaultEstateInputs } from '../../../estate-planning-fna/component
 import { Step1InformationGathering as INAStep1 } from '../../../investment-ina/components/Step1InformationGathering';
 import { Step1InputForm as RetirementStep1 } from '../../../retirement-fna/components/Step1InputForm';
 import { Step1InputForm as TaxStep1 } from '../../../tax-planning-fna/components/Step1InputForm';
+import { Step1InputForm as MedicalStep1 } from '../../../medical-fna/components/Step1InputForm';
 
 function tab(name: string) {
   return screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -128,5 +131,35 @@ describe('Step 1 sections: a refused "Run calculation"', () => {
     openTab('Financial data');
     fireEvent.click(screen.getByRole('button', { name: 'Client profile: Enter a valid age' }));
     expect(tab('Client profile').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('Medical Aid opens Late joiner penalty and counts its fields', async () => {
+    const onNext = vi.fn();
+    render(<MedicalStep1 initialData={{ currentAge: 150 }} onNext={onNext} />);
+    openTab('Budget');
+    await expectRefused('Late joiner penalty', 'Late joiner penalty: 1 field', onNext);
+    expect(tab('Household').textContent).not.toContain('(has problems)');
+  });
+});
+
+describe('Medical Aid Step 1 sections', () => {
+  it('shows one section at a time and keeps what was entered in the others', async () => {
+    const onNext = vi.fn();
+    render(
+      <MedicalStep1 initialData={{ childrenCount: 2, netMonthlyIncome: 40000 }} onNext={onNext} />,
+    );
+    expect(
+      ['Household', 'Health & use', 'Budget', 'Existing cover', 'Late joiner penalty'].map((name) =>
+        tab(name).getAttribute('aria-selected'),
+      ),
+    ).toEqual(['true', 'false', 'false', 'false', 'false']);
+    expect(screen.getByText('Household Composition')).toBeTruthy();
+    expect(screen.queryByText('Late Joiner Penalty (LJP) Assessment')).toBeNull();
+
+    openTab('Late joiner penalty');
+    fireEvent.click(screen.getByRole('button', { name: /Run calculation/ }));
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(onNext.mock.calls[0][0]).toMatchObject({ childrenCount: 2, netMonthlyIncome: 40000 });
+    expect(screen.queryByText('Some details are missing or need a change.')).toBeNull();
   });
 });
