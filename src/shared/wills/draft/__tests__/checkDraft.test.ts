@@ -23,7 +23,7 @@ describe('a draft that may enter a will', () => {
     expect(checkDraft(item, good)).toEqual([]);
   });
 
-  it('may repeat a statute’s number and year from the requirements', () => {
+  it('may cite a statute as the requirements cite it', () => {
     expect(codes(good)).not.toContain('figure');
   });
 });
@@ -65,6 +65,19 @@ describe('a draft that is refused', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0].code).toBe('figure');
     expect(problems[0].detail).toContain(`The draft writes ${figures}.`);
+  });
+
+  it('uses a statute\u2019s number or year for something else', () => {
+    const problems = checkDraft(item, [
+      ...good,
+      '[[P2]] receives it only on turning 60 within 2000 days of my death.',
+    ]);
+    expect(problems.map((problem) => problem.code)).toEqual(['figure']);
+    expect(problems[0].detail).toContain('The draft writes 60, 2000.');
+  });
+
+  it('cites a statute the requirements do not', () => {
+    expect(codes([...good, 'This is subject to the Wills Act 7 of 1953.'])).toEqual(['figure']);
   });
 
   it('does not mistake a token’s own number for a figure', () => {

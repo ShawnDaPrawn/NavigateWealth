@@ -83,10 +83,13 @@ function bequestItem(bequest: WillBequest, context: ClauseContext): DraftItem {
   const requirements: string[] = [];
   let takers = receivers;
 
-  if (bequest.type === 'cash' && bequest.amount !== undefined) {
-    requirements.push(`Leave ${tokens.amount(bequest.id)} to ${listOf(receivers)}.`);
-  } else if (bequest.right === 'ownership') {
-    requirements.push(`Leave ${asset} to ${listOf(receivers)}.`);
+  // The right is read first, so a task never leaves outright what the client
+  // left for use only. The rules refuse a limited right over a sum of money
+  // (LIMITED_RIGHT_NOT_POSSIBLE), so the amount is only ever left outright.
+  if (bequest.right === 'ownership') {
+    const what =
+      bequest.type === 'cash' && bequest.amount !== undefined ? tokens.amount(bequest.id) : asset;
+    requirements.push(`Leave ${what} to ${listOf(receivers)}.`);
   } else {
     const right =
       bequest.right === 'usufruct'

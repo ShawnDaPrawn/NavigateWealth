@@ -29,8 +29,8 @@ const TOKEN = /\[\[[A-Z]+\d+\]\]/g;
 /** What is left of a token that was mistyped: a stray bracket pair, or `[P1]`. */
 const BROKEN_TOKEN = /\[\[|\]\]|\[[A-Z]+\d+\]/;
 const NUMBER = /\d+(?:[.,]\d+)*/g;
-
-const numbersIn = (text: string) => text.replace(TOKEN, ' ').match(NUMBER) ?? [];
+/** A statute cited by number and year: "Act 60 of 2000". */
+const CITATION = /\bAct \d+ of \d{4}\b/g;
 
 export function checkDraft(item: DraftItem, paragraphs: readonly string[]): DraftProblem[] {
   const written = paragraphs.map((paragraph) => paragraph.trim()).filter(Boolean);
@@ -75,10 +75,15 @@ export function checkDraft(item: DraftItem, paragraphs: readonly string[]): Draf
     });
   }
 
-  // A statute's number and year may be repeated from the requirements; any
-  // other figure would be the model's own, and amounts and shares are tokens.
-  const allowed = new Set(numbersIn(item.requirements.join(' ')));
-  const invented = [...new Set(numbersIn(text))].filter((number) => !allowed.has(number));
+  // A statute may be cited as the requirements cite it. The citation is
+  // exempt as a phrase, not its numbers: "60" is allowed in "Act 60 of 2000"
+  // and nowhere else. Any other figure would be the model's own, because
+  // amounts and shares are tokens.
+  let prose = text.replace(TOKEN, ' ');
+  for (const citation of new Set(item.requirements.join(' ').match(CITATION) ?? [])) {
+    prose = prose.split(citation).join(' ');
+  }
+  const invented = [...new Set(prose.match(NUMBER) ?? [])];
   if (invented.length > 0) {
     problems.push({
       code: 'figure',

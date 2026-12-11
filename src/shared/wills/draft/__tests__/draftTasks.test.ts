@@ -98,12 +98,28 @@ describe('what a model is asked to write', () => {
       'must take over or settle that debt',
     ],
     [
-      { right: 'habitation', bareOwnerPersonIds: ['charity'] },
+      { type: 'fixed_property', right: 'habitation', bareOwnerPersonIds: ['charity'] },
       'the right to live in [[A1]] for life',
     ],
   ])('says what %o needs', (overrides, expected) => {
     const willPlan2 = plan(simpleWill({ bequests: [bequest(overrides)] }));
     expect(drafted(willPlan2, 'gifts')?.items[0].requirements.join(' ')).toContain(expected);
+  });
+
+  it('never turns a gift for use only into an outright one', () => {
+    const forUseOnly = bequest({
+      type: 'cash',
+      amount: 50000,
+      right: 'usufruct',
+      bareOwnerPersonIds: ['charity'],
+    });
+    expect(() => plan(simpleWill({ bequests: [forUseOnly] }))).toThrow(/blocker/);
+    const onAHome = bequest({
+      type: 'vehicle',
+      right: 'habitation',
+      bareOwnerPersonIds: ['charity'],
+    });
+    expect(() => plan(simpleWill({ bequests: [onAHome] }))).toThrow(/blocker/);
   });
 
   it('gives each residuary heir a share token and says where a dead heir’s share goes', () => {
