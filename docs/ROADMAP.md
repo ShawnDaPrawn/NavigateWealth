@@ -933,19 +933,27 @@ One slice per pull request, in this order:
    (blocker, review, warning, note), the will's complexity and whether it is
    held. `assess.test.ts` has a case for every issue in the catalogue and
    fails when one is added without a case.
-2. **Fixed clauses and the drafting brief:** the clause library, and the
-   ordered list of clauses a given set of answers requires.
-3. **The `wills` function and Claude:** the sibling Edge Function and its
+2. **Fixed clauses and the plan** — done. `src/shared/wills/draft/`: the
+   clauses code writes (revocation, family, executor and fee, how the will is
+   read, a young heir's inheritance, guardian, protection of inheritances,
+   wishes, attestation), `planWill`, which lists the ones a set of answers
+   requires in reading order, and the tokens that stand for people, assets,
+   amounts and shares until the will is written out. The header of
+   `fixedClauses.ts` lists the drafting decisions for the attorney.
+3. **The drafting tasks:** what a model is asked to write for each gift and
+   for the rest of the estate: one requirement per thing the clause must say,
+   in tokens, and the tokens the draft is checked against.
+4. **The `wills` function and Claude:** the sibling Edge Function and its
    deploy step, the Anthropic provider in `ai-model-config.ts`, the drafting
    and review passes, the validators. Needs `ANTHROPIC_API_KEY` as an Edge
    Function secret.
-4. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
+5. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
    verification code, and the public `/verify` page reading it.
-5. **The portal questionnaire:** draft, review and download, at phone and
+6. **The portal questionnaire:** draft, review and download, at phone and
    desktop widths (GUIDELINES §8.7), behind the admin setting.
-6. **Updates and review:** reopening a will with what changed on the profile,
+7. **Updates and review:** reopening a will with what changed on the profile,
    uploading the signed copy, the adviser review queue.
-7. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+8. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation

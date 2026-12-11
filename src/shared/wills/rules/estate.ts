@@ -136,7 +136,23 @@ function bequestIssuesFor(bequest: WillBequest, facts: WillFacts): WillIssue[] {
 }
 
 export function bequestIssues(answers: WillAnswers, facts: WillFacts): WillIssue[] {
-  return answers.bequests.flatMap((bequest) => bequestIssuesFor(bequest, facts));
+  const issues: WillIssue[] = [];
+  const seen = new Set<string>();
+  for (const bequest of answers.bequests) {
+    // The will refers to a gift by its id, so two gifts cannot share one.
+    if (seen.has(bequest.id)) {
+      issues.push(
+        raise(
+          'DUPLICATE_BEQUEST',
+          `“${bequest.description}” shares its entry with another gift. Remove it and add it again.`,
+          bequest.id,
+        ),
+      );
+    }
+    seen.add(bequest.id);
+    issues.push(...bequestIssuesFor(bequest, facts));
+  }
+  return issues;
 }
 
 export function residueIssues(answers: WillAnswers, facts: WillFacts): WillIssue[] {
