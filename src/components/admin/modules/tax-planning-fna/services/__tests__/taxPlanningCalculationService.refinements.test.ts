@@ -161,7 +161,10 @@ describe('interest leakage — endowment only above a 30% marginal rate', () => 
   it('does not suggest an endowment at an 18% marginal rate', () => {
     const r = Tax.calculate(makeInputs({ interestIncome: 200_000 }));
     expect(r.marginalRate).toBe(0.18);
-    expect(r.interestTaxLeakage).toBeCloseTo(176_200 * 0.18, 6);
+    // The tax on 176,200 is less than 18% of it once the primary rebate is
+    // taken off, and all of that tax is on the interest.
+    expect(r.interestTaxLeakage).toBeCloseTo(r.netIncomeTax, 6);
+    expect(r.interestTaxLeakage).toBeLessThan(176_200 * 0.18);
     const rec = Tax.generateRecommendations(r).find((x) => x.id === 'rec_int');
     expect(rec?.description).toContain('not recommended');
   });
@@ -266,5 +269,28 @@ describe('notes on what the calculation does not model', () => {
     expect(notes.some((n) => n.includes('resident basis'))).toBe(true);
     expect(notes.some((n) => n.includes('7(2C)'))).toBe(true);
     expect(notes.some((n) => n.includes('10(1)(o)(ii)'))).toBe(true);
+  });
+});
+
+describe('savings never larger than the tax there is to save', () => {
+  it('finds no interest leakage and no RA saving when no tax is paid', () => {
+    const r = Tax.calculate(makeInputs({ age: 70, interestIncome: 90_000 }));
+    expect(r.netIncomeTax).toBe(0);
+    expect(r.taxableInterest).toBeGreaterThan(0);
+    expect(r.interestTaxLeakage).toBe(0);
+    expect(r.raTaxSavingPotential).toBe(0);
+    const ids = Tax.generateRecommendations(r).map((x) => x.id);
+    expect(ids).not.toContain('rec_int');
+    expect(ids).not.toContain('rec_ra');
+  });
+
+  it('caps the RA saving at the tax a lower taxable income still leaves', () => {
+    // Just above the tax threshold: 27.5% of the income is unused room, far
+    // more than the little tax there is.
+    const r = Tax.calculate(makeInputs({ employmentIncome: 120_000 }));
+    expect(r.raGap).toBeGreaterThan(0);
+    expect(r.netIncomeTax).toBeGreaterThan(0);
+    expect(r.raTaxSavingPotential).toBeLessThanOrEqual(r.netIncomeTax);
+    expect(r.raTaxSavingPotential).toBeLessThan(r.raGap * (r.marginalRate ?? 0));
   });
 });
