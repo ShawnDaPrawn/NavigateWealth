@@ -67,10 +67,17 @@ export function compareTrust(v: TrustComparisonValues, years: number): TrustComp
   const transferTax = Math.round(
     Math.max(0, v.assetValue - v.baseCost - CG.annualExclusion) * cgtRate,
   );
+  // Donations tax is 20% of taxable donations up to R30 million in total
+  // since 1 March 2018, and 25% above it, so the rate rises once the deemed
+  // donations add up past the mark.
   const yearlyDonation = v.interestCharged
     ? 0
-    : Math.round(Math.max(0, v.assetValue * rate(v.officialRate) - D.annualExemption) * D.rate);
-  const donationsTax = yearlyDonation * years;
+    : Math.max(0, v.assetValue * rate(v.officialRate) - D.annualExemption);
+  const donated = yearlyDonation * years;
+  const donationsTax = Math.round(
+    Math.min(donated, D.higherRateAbove) * D.rate +
+      Math.max(0, donated - D.higherRateAbove) * D.higherRate,
+  );
   const runningCosts = Math.round(v.trustRunningCost) * years;
   const trustFee = executorFee(v.assetValue, DEFAULT_EXECUTOR_FEE_PERCENT);
   const trustDuty = Math.round(Math.max(0, v.assetValue - trustFee) * DUTY);
@@ -208,7 +215,7 @@ export const trustComparisonCalculator: CalculatorDefinition<TrustComparisonValu
       "The trust buys the asset at today's value and owes the price on loan account. The loan is not repaid, so it stays in the estate at that value while the growth belongs to the trust.",
       v.interestCharged
         ? 'The trust pays interest at the official rate, so there is no deemed donation. The interest is taxable income for the client and the trust must have the cash to pay it; neither is counted here.'
-        : `With no interest charged, the official rate of ${percentText(v.officialRate)} on the loan is treated as a donation each year. Donations tax at ${percentText(D.rate * 100)} applies above the ${rands(D.annualExemption)} exemption, which this assumes is not used for anything else.`,
+        : `With no interest charged, the official rate of ${percentText(v.officialRate)} on the loan is treated as a donation each year. Donations tax at ${percentText(D.rate * 100)} applies above the ${rands(D.annualExemption)} exemption, which this assumes is not used for anything else, and ${percentText(D.higherRate * 100)} once the taxable donations pass ${rands(D.higherRateAbove)} in total.`,
       "Costs are added up as they fall, without discounting: tax on the sale to the trust is paid now, and the costs in the client's own name only on death.",
       "Not counted: transfer duty or securities transfer tax on the sale, tax on income the asset earns, and the higher capital gains tax a trust pays if it sells the asset and keeps the gain. A trust also takes the asset out of the client's control.",
     ];
