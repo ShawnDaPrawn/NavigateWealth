@@ -7,8 +7,9 @@ import type { CalculatorDefinition } from '../types';
 import { isNumber, percentText, rands } from '../maths';
 
 export interface DonationsTaxValues {
-  [key: string]: number | string;
+  [key: string]: number | string | boolean;
   donor: string;
+  casualGift: boolean;
   donation: number;
   earlierThisYear: number;
   lifetimeTaxable: number;
@@ -43,6 +44,13 @@ export const donationsTaxCalculator: CalculatorDefinition<DonationsTaxValues> = 
         { value: 'entity', label: 'A company or a trust' },
       ],
     },
+    {
+      key: 'casualGift',
+      label: 'This is a casual gift',
+      kind: 'toggle',
+      help: 'A company or a trust has an exemption only for casual gifts. Any other donation is taxed in full.',
+      visible: (v) => !individual(v),
+    },
     { key: 'donation', label: 'This donation', kind: 'currency' },
     {
       key: 'earlierThisYear',
@@ -57,7 +65,13 @@ export const donationsTaxCalculator: CalculatorDefinition<DonationsTaxValues> = 
       help: `Before this tax year. Only matters near ${rands(D.higherRateAbove)}.`,
     },
   ],
-  defaults: { donor: 'individual', donation: 500000, earlierThisYear: 0, lifetimeTaxable: 0 },
+  defaults: {
+    donor: 'individual',
+    casualGift: false,
+    donation: 500000,
+    earlierThisYear: 0,
+    lifetimeTaxable: 0,
+  },
   problem(v) {
     if (!isNumber(v.donation) || v.donation <= 0) return 'Enter the amount being donated.';
     if (!isNumber(v.earlierThisYear) || v.earlierThisYear < 0) {
@@ -69,7 +83,11 @@ export const donationsTaxCalculator: CalculatorDefinition<DonationsTaxValues> = 
     return null;
   },
   compute(v) {
-    const exemption = individual(v) ? D.annualExemption : D.casualGiftExemption;
+    const exemption = individual(v)
+      ? D.annualExemption
+      : v.casualGift === true
+        ? D.casualGiftExemption
+        : 0;
     const exemptionLeft = Math.max(0, exemption - v.earlierThisYear);
     const exempt = Math.min(v.donation, exemptionLeft);
     const taxable = v.donation - exempt;
@@ -86,7 +104,7 @@ export const donationsTaxCalculator: CalculatorDefinition<DonationsTaxValues> = 
       `Rates and exemptions for the ${TAX_YEAR.label} tax year.`,
       individual(v)
         ? `An individual can donate ${rands(exemption)} in a tax year free of donations tax. A married couple each have the exemption.`
-        : `A company or a trust has no general exemption: only casual gifts of up to ${rands(exemption)} in a tax year are free of donations tax.`,
+        : `A company or a trust has no general exemption: only casual gifts of up to ${rands(D.casualGiftExemption)} in a tax year are free of donations tax.`,
       `The rate is ${percentText(D.rate * 100)}, and ${percentText(D.higherRate * 100)} on taxable donations above ${rands(D.higherRateAbove)} in total since 1 March 2018.`,
       'Donations between spouses and to approved public benefit organisations are exempt and are not counted here.',
       'The donor pays the tax, by the end of the month after the donation. If the donor does not pay, the person who received the gift is also liable.',

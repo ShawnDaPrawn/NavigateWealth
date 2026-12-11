@@ -270,9 +270,17 @@ describe('donations tax', () => {
   });
 
   it('gives a company or a trust only the R20,000 casual gift exemption', () => {
-    const result = donations.compute({ ...donations.defaults, donor: 'entity' });
-    expect(figure(result, 'Taxable donation')).toBe(480_000);
-    expect(figure(result, 'Donations tax')).toBeCloseTo(96_000, 6);
+    const casual = donations.compute({ ...donations.defaults, donor: 'entity', casualGift: true });
+    expect(figure(casual, 'Taxable donation')).toBe(480_000);
+    expect(figure(casual, 'Donations tax')).toBeCloseTo(96_000, 6);
+    // A donation that is not a casual gift has no exemption at all.
+    const other = donations.compute({ ...donations.defaults, donor: 'entity', casualGift: false });
+    expect(figure(other, 'Covered by the exemption')).toBe(0);
+    expect(figure(other, 'Donations tax')).toBeCloseTo(100_000, 6);
+    // The question is only asked of a company or a trust.
+    const field = donations.fields.find((f) => f.key === 'casualGift');
+    expect(field?.visible?.({ ...donations.defaults, donor: 'individual' })).toBe(false);
+    expect(field?.visible?.({ ...donations.defaults, donor: 'entity' })).toBe(true);
   });
 
   it('charges 25% on lifetime taxable donations above R30 million', () => {
@@ -433,6 +441,26 @@ describe('provisional tax', () => {
 
     const withScheme = provisional.compute({ ...values, medicalMembers: 2 });
     expect(figure(withScheme, 'Tax for the year on the estimate')).toBeCloseTo(98_417 - 9_024, 6);
+  });
+
+  it('takes off the first payment actually made, not one worked out again on a new estimate', () => {
+    // August: R49,208.50 paid on an estimate of R500,000. February: the
+    // estimate is now R900,000, with tax of R247,293 for the year.
+    const result = provisional.compute({
+      ...provisional.defaults,
+      employeesTaxFirstHalf: 0,
+      employeesTaxYear: 0,
+      firstPaid: true,
+      firstPaymentMade: 49_208.5,
+    });
+    expect(figure(result, 'First payment')).toBeCloseTo(49_208.5, 6);
+    expect(figure(result, 'Second payment')).toBeCloseTo(247_293 - 49_208.5, 6);
+    expect(result.tables[0].rows).toContainEqual(['Less: first payment made', -49_208.5]);
+    expect(result.headline).toBe(
+      'On an estimated taxable income of R900,000, with R49,209 paid in August, the second payment is R198,085.',
+    );
+    const field = provisional.fields.find((f) => f.key === 'firstPaymentMade');
+    expect(field?.visible?.(provisional.defaults)).toBe(false);
   });
 
   it('asks for nothing when PAYE covers the tax, and says what is refunded', () => {

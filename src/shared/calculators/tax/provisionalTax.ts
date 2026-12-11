@@ -9,13 +9,15 @@ import type { CalculatorDefinition } from '../types';
 import { isNumber, percentText, rands } from '../maths';
 
 export interface ProvisionalTaxValues {
-  [key: string]: number;
+  [key: string]: number | boolean;
   age: number;
   taxableIncome: number;
   medicalMembers: number;
   employeesTaxFirstHalf: number;
   employeesTaxYear: number;
   basicAmount: number;
+  firstPaid: boolean;
+  firstPaymentMade: number;
 }
 
 const P = TAX_YEAR.provisionalTax;
@@ -73,6 +75,18 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
       kind: 'currency',
       help: 'The basic amount, without any capital gain or lump sum. 0 if there is no assessment yet.',
     },
+    {
+      key: 'firstPaid',
+      label: 'The first payment has been made',
+      kind: 'toggle',
+      help: 'For the second payment: what was paid in August is taken off, not a payment worked out again on this estimate.',
+    },
+    {
+      key: 'firstPaymentMade',
+      label: 'First payment made',
+      kind: 'currency',
+      visible: (v) => v.firstPaid === true,
+    },
   ],
   defaults: {
     age: 45,
@@ -81,6 +95,8 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
     employeesTaxFirstHalf: 60000,
     employeesTaxYear: 120000,
     basicAmount: 0,
+    firstPaid: false,
+    firstPaymentMade: 0,
   },
   problem(v) {
     if (!isNumber(v.age) || v.age < 16 || v.age > 110) return 'Enter an age between 16 and 110.';
@@ -102,13 +118,19 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
     if (!isNumber(v.basicAmount) || v.basicAmount < 0) {
       return 'Enter a last assessed taxable income of zero or more.';
     }
+    if (v.firstPaid === true && (!isNumber(v.firstPaymentMade) || v.firstPaymentMade < 0)) {
+      return 'Enter the first payment made, zero or more.';
+    }
     return null;
   },
   compute(v) {
     const age = Math.round(v.age);
     const credits = medicalSchemeCredit(Math.round(v.medicalMembers));
     const tax = normalTax(v.taxableIncome, age, credits);
-    const first = Math.max(0, tax / 2 - v.employeesTaxFirstHalf);
+    // Once the first payment is made, the second takes off what was paid,
+    // not a first payment worked out again on a later estimate.
+    const paid = v.firstPaid === true;
+    const first = paid ? v.firstPaymentMade : Math.max(0, tax / 2 - v.employeesTaxFirstHalf);
     const second = Math.max(0, tax - v.employeesTaxYear - first);
     const provisional = first + second;
     const overpaid = Math.max(0, v.employeesTaxYear + first - tax);
@@ -152,9 +174,17 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
           ? `On an estimated taxable income of ${rands(v.taxableIncome)}, no tax is payable for the year, so no provisional payment is needed.`
           : provisional === 0
             ? `On an estimated taxable income of ${rands(v.taxableIncome)}, PAYE covers the year's tax of ${rands(tax)} and no provisional payment is needed.`
-            : `On an estimated taxable income of ${rands(v.taxableIncome)}, the first payment is ${rands(first)} and the second is ${rands(second)}.`,
+            : paid
+              ? `On an estimated taxable income of ${rands(v.taxableIncome)}, with ${rands(first)} paid in August, the second payment is ${rands(second)}.`
+              : `On an estimated taxable income of ${rands(v.taxableIncome)}, the first payment is ${rands(first)} and the second is ${rands(second)}.`,
       figures: [
-        { label: 'First payment, end of August', value: first, format: 'currency', tone: 'warn' },
+        {
+          label: 'First payment, end of August',
+          value: first,
+          format: 'currency',
+          tone: paid ? 'neutral' : 'warn',
+          meta: paid ? 'Already paid' : undefined,
+        },
         {
           label: 'Second payment, end of February',
           value: second,
@@ -175,13 +205,17 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
           title: 'How the payments are worked out',
           columns: [{ label: 'Step' }, { label: 'Amount', format: 'currency' }],
           rows: [
-            ['Tax for the year on the estimate', tax],
-            ['Half of it', tax / 2],
-            ['Less: PAYE, March to August', -v.employeesTaxFirstHalf],
-            ['First payment', first],
+            ...(paid
+              ? []
+              : ([
+                  ['Tax for the year on the estimate', tax],
+                  ['Half of it', tax / 2],
+                  ['Less: PAYE, March to August', -v.employeesTaxFirstHalf],
+                  ['First payment', first],
+                ] as [string, number][])),
             ['Tax for the year on the estimate', tax],
             ['Less: PAYE for the year', -v.employeesTaxYear],
-            ['Less: first payment', -first],
+            [paid ? 'Less: first payment made' : 'Less: first payment', -first],
             ['Second payment', second],
           ],
         },
