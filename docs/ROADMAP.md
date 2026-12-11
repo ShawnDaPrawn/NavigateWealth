@@ -855,8 +855,10 @@ One slice per pull request, in this order:
    an income in `src/shared/tax/incomeTax.ts`; the Tax Planning FNA and the
    calculators both read them. Income tax (pre-filled from the client's tax
    figures), capital gains tax, interest and dividends.
-6. **Tax, second half:** provisional tax, donations tax, medical credits,
-   travel allowance.
+6. **Tax, second half** — done. Provisional tax, donations tax, medical
+   credits, travel allowance or company car. Their figures (the travel cost
+   table, the donations exemptions, the provisional tax tests) are in the same
+   tax-year table.
 7. **Estate:** estate duty, estate liquidity, trust comparison (reusing the
    estate FNA's rules).
 8. **Risk needs:** life, disability and income protection, severe illness,
