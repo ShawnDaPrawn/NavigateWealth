@@ -898,7 +898,7 @@ export function PolicyCategoryTab({
               setWillPdfViewOpen(false);
               setSelectedWillId(undefined);
             }}
-            clientName={categoryName}
+            clientName={clientDisplayName || categoryName}
             willId={selectedWillId}
           />
         </Suspense>

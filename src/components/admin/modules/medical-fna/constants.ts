@@ -12,10 +12,10 @@ import { buildFNAWizardSteps } from '../fna';
  * titles and order come from the fna module and are the same in every wizard.
  */
 export const WIZARD_STEPS = buildFNAWizardSteps({
-  1: 'Collect household and utilisation data',
-  2: 'Review automated medical aid recommendations',
-  3: 'Apply overrides if needed',
-  4: 'Review and publish the FNA',
+  1: 'Household and how they use medical aid',
+  2: 'Check the recommended cover',
+  3: 'Optional: override a recommendation',
+  4: 'Check the result and publish it',
 });
 
 // ==================== CALCULATION CONSTANTS ====================
