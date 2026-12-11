@@ -20,6 +20,7 @@ import {
 } from '../../../../layout/page';
 import { calculatorScenariosApi, type CalculatorScenario } from '../../api';
 import { reportDate } from './report';
+import { FEWEST_TO_COMPARE } from './ScenarioComparison';
 
 interface CalculatorScenariosProps {
   calculatorId: string;
@@ -27,6 +28,8 @@ interface CalculatorScenariosProps {
   /** The inputs on screen, saved as they are. Null while they cannot be calculated. */
   values: CalculatorValues | null;
   onLoad: (inputs: CalculatorScenario['inputs']) => void;
+  /** Opens the saved scenarios side by side. Offered once there are two. */
+  onCompare: () => void;
 }
 
 export function CalculatorScenarios({
@@ -34,6 +37,7 @@ export function CalculatorScenarios({
   clientId,
   values,
   onLoad,
+  onCompare,
 }: CalculatorScenariosProps) {
   const nameId = useId();
   const [name, setName] = useState('');
@@ -190,6 +194,11 @@ export function CalculatorScenarios({
               </li>
             ))}
           </ul>
+        )}
+        {(scenarios.data ?? []).length >= FEWEST_TO_COMPARE && (
+          <DsButton size="sm" className="self-start" onClick={onCompare}>
+            Compare scenarios
+          </DsButton>
         )}
       </DsCardBody>
       {confirmDialog}

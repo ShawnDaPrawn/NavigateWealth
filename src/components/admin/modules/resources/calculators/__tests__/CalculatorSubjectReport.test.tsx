@@ -117,7 +117,7 @@ describe('saved scenarios', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'High inflation' }));
     expect(api.get).toHaveBeenCalledWith('/resources/calculators/inflation/scenarios/client-1');
-    expect(screen.getByText('Cost in 10 years')).toBeTruthy();
+    expect(screen.getByText('In 10 years')).toBeTruthy();
     expect(screen.getByText('01 Dec 2026')).toBeTruthy();
   });
 
@@ -298,7 +298,7 @@ describe("filling from a client's profile", () => {
     renderPlanner();
     fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
     expect(await screen.findByText("The client's figures could not be loaded.")).toBeTruthy();
-    expect(screen.getByText('Capital at 65')).toBeTruthy();
+    expect(screen.getByText('Capital at retirement')).toBeTruthy();
   });
 
   /** The profile figures, held back until the test lets them arrive. */

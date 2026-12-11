@@ -11,6 +11,7 @@ import {
 } from '../../fna-calculations/retirement';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   escalationProblem,
   inflationProblem,
   isNumber,
@@ -290,10 +291,10 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
       headline,
       figures: [
         {
-          label: `Capital at ${retirementAge}`,
+          label: 'Capital at retirement',
           value: r.projectedCapital,
           format: 'currency',
-          meta: `${rands(r.projectedCapitalToday ?? 0)} in today's money`,
+          meta: `At ${retirementAge}. ${rands(r.projectedCapitalToday ?? 0)} in today's money`,
         },
         {
           label: 'Capital needed',
@@ -309,7 +310,13 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
               tone: 'bad',
               meta: `${Math.round(r.shortfallPercentage)}% of the capital needed`,
             }
-          : { label: 'Surplus', value: -shortfall, format: 'currency', tone: 'ok' },
+          : {
+              label: 'Shortfall',
+              value: 0,
+              format: 'currency',
+              tone: 'ok',
+              meta: `${rands(-shortfall)} more than needed`,
+            },
         {
           label: 'Extra monthly contribution',
           value: short ? r.requiredAdditionalContribution : 0,
@@ -327,7 +334,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
           label: 'Income the capital sustains',
           value: sustainableMonthlyToday + Math.max(0, v.otherMonthlyRetirementIncome),
           format: 'currency',
-          meta: `A month in today's money, for ${yearsIn} years`,
+          meta: `A month in today's money, for ${durationText(yearsIn * 12)}`,
         },
         {
           label: 'First-year drawdown',
