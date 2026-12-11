@@ -46,8 +46,9 @@ that changes behaviour next time. An entry without a lesson is just a story.
 - **Lesson:** "is anything unsaved?" is a comparison, not a flag: derive it,
   and set the two things it compares together. And a value read from a ref is
   only as fresh as the last render, so code that acts between two renders must
-  not trust it. Still open: the per-row "Save" inside a section (a bank
-  account, an employer) closes the row and saves nothing until "Save changes".
+  not trust it. The per-row "Save" inside a section (a bank account, an
+  employer) closed the row and stored nothing until "Save changes"; since
+  2026-12-11 it stores the profile (`storeAfter` in `useClientProfile.ts`).
 
 ### 2026-12-07 - A Merged Change Could Not Deploy: The Edge Function Went Over Its Size Guard
 
