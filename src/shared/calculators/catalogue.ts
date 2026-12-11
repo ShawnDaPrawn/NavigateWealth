@@ -29,8 +29,13 @@ import { preservationCalculator } from './retirement/preservation';
 import { raTaxBenefitCalculator } from './retirement/raTaxBenefit';
 import { retirementLumpSumCalculator } from './retirement/retirementLumpSum';
 import { twoPotCalculator } from './retirement/twoPot';
+import { educationFundingCalculator } from './investment/educationFunding';
+import { feeImpactCalculator } from './investment/feeImpact';
+import { offshoreAllowanceCalculator } from './investment/offshoreAllowance';
 import { savingsGoalCalculator } from './investment/savingsGoal';
 import { savingsGrowthCalculator } from './investment/savingsGrowth';
+import { taxFreeSavingsCalculator } from './investment/taxFreeSavings';
+import { wrapperComparisonCalculator } from './investment/wrapperComparison';
 import { severeIllnessCalculator } from './risk/severeIllness';
 
 /** What a card and the "about" dialog show before a calculator is opened. */
@@ -55,6 +60,11 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   businessAssuranceCalculator,
   savingsGrowthCalculator,
   savingsGoalCalculator,
+  feeImpactCalculator,
+  taxFreeSavingsCalculator,
+  wrapperComparisonCalculator,
+  offshoreAllowanceCalculator,
+  educationFundingCalculator,
   incomeTaxCalculator,
   capitalGainsTaxCalculator,
   investmentIncomeTaxCalculator,
@@ -74,38 +84,6 @@ export function findCalculator(id: string): CalculatorDefinition<CalculatorValue
 }
 
 export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
-  // Investment
-  {
-    id: 'fee-impact',
-    title: 'Fee impact',
-    area: 'investment',
-    summary: 'Shows how much of an investment fees take over time, comparing two fee levels.',
-  },
-  {
-    id: 'tfsa',
-    title: 'Tax-free savings',
-    area: 'investment',
-    summary: 'Projects a tax-free savings account and tracks the annual and lifetime limits.',
-  },
-  {
-    id: 'wrapper-comparison',
-    title: 'Investment wrapper comparison',
-    area: 'investment',
-    summary:
-      'Compares a retirement annuity, tax-free savings, an endowment and a unit trust after tax.',
-  },
-  {
-    id: 'offshore-allowance',
-    title: 'Offshore allowance',
-    area: 'investment',
-    summary: 'Tracks the discretionary and foreign investment allowances used in a year.',
-  },
-  {
-    id: 'education-funding',
-    title: 'Education funding',
-    area: 'investment',
-    summary: 'Works out the saving needed for school and university fees at education inflation.',
-  },
   // Debt and cash flow
   {
     id: 'budget',
