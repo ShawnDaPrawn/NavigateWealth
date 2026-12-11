@@ -3,12 +3,17 @@
  * Displays and manages policies for a specific category with dynamic forms
  */
 
-import React, { useState, useEffect, Suspense, useCallback, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
-import { Button } from '../../ui/button';
-import { Plus, Loader2, FileBarChart, EyeOff, History, Target, Calculator } from 'lucide-react';
+import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from 'react';
+import { Plus, Loader2, FileBarChart, Calculator } from 'lucide-react';
 import { PolicyFormDialog } from './PolicyFormDialog';
-import { ErrorState, usePageTakeover } from '../layout/page';
+import {
+  DsButton,
+  DsCount,
+  DsSegmented,
+  DsState,
+  ErrorState,
+  usePageTakeover,
+} from '../layout/page';
 import { ArchivePolicyDialog } from './ArchivePolicyDialog';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -60,8 +65,10 @@ interface PolicyCategoryTabProps {
   clientId: string;
   /** Actual client display name (firstName + lastName) — used for will chat, PDF titles, etc. */
   clientDisplayName?: string;
-  /** Open on this category's FNA list (where a publish lands the adviser). */
+  /** Open scrolled to this category's FNA list (where a publish lands the adviser). */
   openFNAListOnMount?: boolean;
+  /** Open with the add-policy form open (the overview's "Add policy"). */
+  openAddPolicyOnMount?: boolean;
   /** Highlight this FNA in the list — the one just published. */
   highlightFnaId?: string;
 }
@@ -75,13 +82,14 @@ export function PolicyCategoryTab({
   clientId,
   clientDisplayName,
   openFNAListOnMount = false,
+  openAddPolicyOnMount = false,
   highlightFnaId,
 }: PolicyCategoryTabProps) {
   const queryClient = useQueryClient();
   // Policy State
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(openAddPolicyOnMount);
   const [editingPolicy, setEditingPolicy] = useState<PolicyRecord | null>(null);
   const [deletingPolicy, setDeletingPolicy] = useState<PolicyRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -99,7 +107,9 @@ export function PolicyCategoryTab({
   const [selectedHistoricalFnaId, setSelectedHistoricalFnaId] = useState<string | undefined>(
     undefined,
   );
-  const [showFNAManagement, setShowFNAManagement] = useState(openFNAListOnMount);
+  // The FNA list sits under the policies; arriving on it (or publishing) scrolls to it.
+  const [scrollToFNAs, setScrollToFNAs] = useState(openFNAListOnMount);
+  const fnaSectionRef = useRef<HTMLDivElement | null>(null);
   const [refreshFNAManagementTrigger, setRefreshFNAManagementTrigger] = useState(0);
   const [highlightedFnaId, setHighlightedFnaId] = useState(highlightFnaId);
   const invalidateFnaBatchStatus = useInvalidateFnaBatchStatus();
@@ -164,7 +174,7 @@ export function PolicyCategoryTab({
     refreshPublishedFNA();
     setHighlightedFnaId(fnaId);
     setShowWillManagement(false);
-    setShowFNAManagement(true);
+    setScrollToFNAs(true);
     setRefreshFNAManagementTrigger((prev) => prev + 1);
   };
 
@@ -403,7 +413,6 @@ export function PolicyCategoryTab({
   const renderPolicyTables = () =>
     renderPolicyTablesView({
       categoryId,
-      categoryName,
       clientId,
       policies,
       tableStructure,
@@ -434,6 +443,14 @@ export function PolicyCategoryTab({
     'page',
   );
   usePageTakeover(isFormOpen, 'section');
+
+  // A highlighted FNA scrolls its own row into view; otherwise bring the list up.
+  const categoryContentShown = !isFormOpen && !fnaPageOpen && !showWillManagement;
+  useEffect(() => {
+    if (!scrollToFNAs || !categoryContentShown || isLoading) return;
+    if (!highlightedFnaId) fnaSectionRef.current?.scrollIntoView?.({ block: 'start' });
+    setScrollToFNAs(false);
+  }, [scrollToFNAs, categoryContentShown, isLoading, highlightedFnaId]);
 
   return (
     <div className="space-y-4">
@@ -504,29 +521,9 @@ export function PolicyCategoryTab({
             onClose={() => setShowWillManagement(false)}
             onAIWillBuilder={() => setWillChatInterfaceOpen(true)}
           />
-        ) : showFNAManagement && hasFNA && fnaConfig ? (
-          <FNAManagementView
-            key={refreshFNAManagementTrigger}
-            clientName={clientDisplayName || categoryName}
-            title={fnaListTitle}
-            fnaName={fnaConfig.name}
-            itemNoun={fnaConfig.labels?.item}
-            itemNounPlural={fnaConfig.labels?.items}
-            loadFNAs={() => fnaConfig.listForClient(clientId)}
-            highlightFnaId={highlightedFnaId}
-            onCreateNew={() => {
-              setShowFNAManagement(false);
-              fnaManagement.handleRunFNA();
-            }}
-            onViewFNA={(fnaId: string) => {
-              setSelectedHistoricalFnaId(fnaId);
-              setViewFNADialogOpen(true);
-            }}
-            onClose={() => setShowFNAManagement(false)}
-          />
         ) : (
-          <div className="contents">
-            {/* Header */}
+          <div className="space-y-4">
+            {/* Header: the category, and adding a policy as its one primary action */}
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-lg font-medium flex items-center gap-2">
@@ -535,11 +532,9 @@ export function PolicyCategoryTab({
                 </h3>
                 <p className="text-sm text-gray-600">{description}</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {supportsAssumptions && (
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <DsButton
                     onClick={handleAssumptions}
                     disabled={activePolicies.length === 0}
                     title={
@@ -548,99 +543,68 @@ export function PolicyCategoryTab({
                         : 'Project a policy’s maturity value from growth and escalation assumptions'
                     }
                   >
-                    <Calculator className="h-4 w-4 mr-2" />
+                    <Calculator className="h-4 w-4" aria-hidden="true" />
                     Assumptions
-                  </Button>
+                  </DsButton>
                 )}
                 {categorySubtabId === 'estate-planning' && (
-                  <Button variant="outline" size="sm" onClick={() => setShowWillManagement(true)}>
-                    <FileBarChart className="h-4 w-4 mr-2" />
+                  <DsButton onClick={() => setShowWillManagement(true)}>
+                    <FileBarChart className="h-4 w-4" aria-hidden="true" />
                     Will management
-                  </Button>
+                  </DsButton>
                 )}
-                {hasFNA && (
-                  <Button variant="outline" size="sm" onClick={() => setShowFNAManagement(true)}>
-                    {categorySubtabId === 'investments' ? (
-                      <Target className="h-4 w-4 mr-2" />
-                    ) : (
-                      <FileBarChart className="h-4 w-4 mr-2" />
-                    )}
-                    {fnaConfig?.labels?.list ?? 'All FNAs'}
-                  </Button>
-                )}
-                <Button
-                  variant={showArchived ? 'secondary' : 'outline'}
-                  size="sm"
-                  onClick={() => setShowArchived(!showArchived)}
-                  className={
-                    showArchived
-                      ? 'bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-200'
-                      : ''
-                  }
-                >
-                  {showArchived ? (
-                    <div className="contents">
-                      <EyeOff className="h-4 w-4 mr-2" />
-                      Hide history
-                    </div>
-                  ) : (
-                    <div className="contents">
-                      <History className="h-4 w-4 mr-2" />
-                      History
-                    </div>
-                  )}
-                </Button>
-                <Button size="sm" onClick={handleAddPolicy}>
-                  <Plus className="h-4 w-4 mr-2" />
+                <DsButton variant="primary" onClick={handleAddPolicy}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Add policy
-                </Button>
+                </DsButton>
               </div>
             </div>
 
-            {/* Policies List */}
-
-            {policiesError && !isLoading ? (
-              <ErrorState
-                title="Couldn't load policies"
-                description={`This client's ${categoryName.toLowerCase()} policies could not be loaded.`}
-                onRetry={() => void loadPolicies()}
-                details={policiesError}
-              />
-            ) : isLoading ? (
-              <Card>
-                <CardContent className="py-12 flex items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-[#6d28d9]" />
-                </CardContent>
-              </Card>
-            ) : policies.length === 0 ? (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <Icon className="h-12 w-12 mx-auto text-gray-400 mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">No policies added</h3>
-                  <p className="text-sm text-gray-600 mb-4">
+            {/* Policies: active, or the archived ones */}
+            <section className="ds-card overflow-hidden" aria-label="Policies">
+              <div className="ds-card-h">
+                <h3 className="flex items-center gap-2">
+                  {showArchived ? 'Archived policies' : 'Policies'}
+                  {!isLoading && !policiesError && <DsCount>{policies.length}</DsCount>}
+                </h3>
+                <DsSegmented
+                  label="Which policies"
+                  value={showArchived ? 'archived' : 'active'}
+                  onChange={(value) => setShowArchived(value === 'archived')}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'archived', label: 'Archived' },
+                  ]}
+                />
+              </div>
+              {policiesError && !isLoading ? (
+                <div className="ds-card-b">
+                  <ErrorState
+                    title="Couldn't load policies"
+                    description={`This client's ${categoryName.toLowerCase()} policies could not be loaded.`}
+                    onRetry={() => void loadPolicies()}
+                    details={policiesError}
+                  />
+                </div>
+              ) : isLoading ? (
+                <div className="flex items-center justify-center py-10">
+                  <Loader2 className="h-6 w-6 animate-spin text-nw-text-3" aria-label="Loading" />
+                </div>
+              ) : policies.length === 0 ? (
+                showArchived ? (
+                  <DsState title="No archived policies">
+                    Policies you archive in {categoryName.toLowerCase()} are kept here.
+                  </DsState>
+                ) : (
+                  <DsState icon={<Icon className="h-5 w-5" />} title="No policies added">
                     Add the client&apos;s {categoryName.toLowerCase()} policies to track cover,
                     values and premiums.
-                  </p>
-                  <Button onClick={handleAddPolicy}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add policy
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="contents">
-                {/* Retirement Summary Cards removed as per user request */}
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base">
-                      {showArchived ? 'Archived policies' : 'Active policies'} ({policies.length})
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>{renderPolicyTables()}</CardContent>
-                </Card>
-              </div>
-            )}
+                  </DsState>
+                )
+              ) : (
+                <div className="ds-card-b">{renderPolicyTables()}</div>
+              )}
+            </section>
 
             {/* FNA Card - Only show for draft FNAs (published FNAs are in the FNA list) */}
             {hasFNA &&
@@ -661,6 +625,30 @@ export function PolicyCategoryTab({
                   }}
                 />
               )}
+
+            {/* The category's FNAs (Goals for Investments), on the same page */}
+            {hasFNA && fnaConfig && (
+              <div ref={fnaSectionRef} className="scroll-mt-4">
+                {/* Its own boundary: the policies stay up while the list's code loads. */}
+                <Suspense fallback={null}>
+                  <FNAManagementView
+                    key={refreshFNAManagementTrigger}
+                    clientName={clientDisplayName || categoryName}
+                    title={fnaListTitle}
+                    fnaName={fnaConfig.name}
+                    itemNoun={fnaConfig.labels?.item}
+                    itemNounPlural={fnaConfig.labels?.items}
+                    loadFNAs={() => fnaConfig.listForClient(clientId)}
+                    highlightFnaId={highlightedFnaId}
+                    onCreateNew={() => fnaManagement.handleRunFNA()}
+                    onViewFNA={(fnaId: string) => {
+                      setSelectedHistoricalFnaId(fnaId);
+                      setViewFNADialogOpen(true);
+                    }}
+                  />
+                </Suspense>
+              </div>
+            )}
 
             {/* Estate Documents Section — ad-hoc legal document uploads for estate planning */}
             {categorySubtabId === 'estate-planning' && (
