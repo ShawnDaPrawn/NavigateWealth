@@ -20,11 +20,11 @@ describe('retirement-fna/constants', () => {
     });
   });
 
-  it('first step is information gathering', () => {
-    expect(WIZARD_STEPS[0].title).toMatch(/information/i);
+  it('first step is client details', () => {
+    expect(WIZARD_STEPS[0].title).toBe('Client details');
   });
 
-  it('last step is finalise and publish', () => {
-    expect(WIZARD_STEPS[3].title).toMatch(/finalise/i);
+  it('last step is review and publish', () => {
+    expect(WIZARD_STEPS[3].title).toBe('Review & publish');
   });
 });

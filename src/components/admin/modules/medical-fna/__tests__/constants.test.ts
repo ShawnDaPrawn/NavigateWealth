@@ -19,7 +19,7 @@ describe('medical-fna/constants', () => {
     });
   });
 
-  it('first step is information gathering', () => {
-    expect(WIZARD_STEPS[0].title).toMatch(/information/i);
+  it('first step is client details', () => {
+    expect(WIZARD_STEPS[0].title).toBe('Client details');
   });
 });
