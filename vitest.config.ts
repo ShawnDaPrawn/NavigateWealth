@@ -37,6 +37,7 @@ export default defineConfig({
       { find: 'npm:zod@4.6.5', replacement: 'zod' },
       { find: 'npm:zod', replacement: 'zod' },
       { find: 'npm:hono', replacement: 'hono' },
+      { find: 'npm:@anthropic-ai/sdk@1.20.0', replacement: '@anthropic-ai/sdk' },
       { find: 'npm:hono/cors', replacement: 'hono/cors' },
       { find: 'npm:@e965/xlsx@0.20.3', replacement: 'xlsx' },
       { find: 'npm:@zip.js/zip.js', replacement: '@zip.js/zip.js' },

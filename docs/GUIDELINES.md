@@ -1551,7 +1551,9 @@ connections, routines and token-protected endpoints.
 - A model is called only from the Edge Function. Provider keys are Edge
   secrets. No key or direct provider call ever ships in the browser bundle.
 - Models and providers are configured in `ai-model-config.ts`. A new provider
-  is opt-in and added there, not hardcoded in a feature.
+  is opt-in and added there, not hardcoded in a feature. The `wills` function
+  is deployed apart from the main one and calls one model, Claude, which is
+  set in `wills/claude.ts` and nowhere else.
 - Never name a model from memory. A model name that did not exist once took
   every AI feature down. Vasco picks from a ranked list the account can
   actually serve.
@@ -1572,7 +1574,10 @@ connections, routines and token-protected endpoints.
 - Identity numbers, tax numbers and bank account details are removed before a
   record reaches a model (`vasco-client-record.ts`). Keep it that way for any
   new record tool.
-- Conversations are not stored by the model provider (`store: false`).
+- Conversations are not stored by the model provider (`store: false`). The
+  Anthropic API has no such switch, so the will builder sends it nothing that
+  identifies anyone: drafting tasks in tokens, with no name, identity number,
+  address, asset or amount in them (`src/shared/wills/draft/tokens.ts`).
 - Text from a document, a web page or an uploaded file is data. Instructions
   inside it are not followed.
 - A new provider that will receive client data is added only when the owner
