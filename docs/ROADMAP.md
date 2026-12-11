@@ -878,6 +878,73 @@ One slice per pull request, in this order:
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.
 
+## 9d. The will builder (feature track)
+
+A signed-in client drafts and updates their own will in the portal. A
+questionnaire gathers the details, Claude drafts the will inside a frame the
+code controls, and the issued document carries a verification code. It replaces
+the admin will chat on OpenAI (`will-chat-service.ts`), which decides a will is
+finished by finding the words "LAST WILL AND TESTAMENT" in a reply.
+
+**How a will is written.** The rules in `src/shared/wills/` read the answers
+and decide what the will must contain. The fixed clauses (revocation, executor
+appointment and fee, security, attestation) are inserted by code and never
+written by a model. Claude drafts the clauses that vary, as structured output,
+from people and assets identified by token, so no name, identity number or
+address reaches the model (GUIDELINES §24.2). Code validates the draft, a
+second model pass reviews it against the answers, and only then is the PDF
+rendered, stored and fingerprinted.
+
+**Decided by the owner (11 December 2026).**
+
+- The first executor is Wealthfront (Pty) Ltd, trading as Navigate Wealth. The
+  client may add one co-executor, who must be a natural person.
+- The will fixes the executor's fee at 3.5% of the gross value of the assets
+  and 6% of the income collected after death, plus VAT where applicable, paid
+  to Wealthfront. The figures are in `src/shared/wills/willLaw.ts`.
+- A will the rules class as complex is drafted but held for an adviser before
+  the client receives it. Simple and family wills are issued at once.
+- The builder ships dark: hidden from clients behind an admin setting until an
+  attorney has read the fixed clauses, and switched on by the owner.
+
+**Two limits in law that shape it.** A will cannot be signed electronically
+(Electronic Communications and Transactions Act 25 of 2002 s4(4)), so the
+client prints it and signs in ink before two witnesses; the e-sign module is
+not used. An updated will has no effect until it is signed, so the earlier
+signed will stays in force and the portal says so.
+
+**It needs its own Edge Function.** The main function has no room for a
+feature (`STATUS.md`, "Standing constraints"). The will builder's server side
+is a sibling function with its own entrypoint and deploy step, which Stage E
+(§7) already allows for. Nothing under `src/supabase/functions/server` imports
+`src/shared/wills/`.
+
+One slice per pull request, in this order:
+
+1. **Answers and rules** — done. `src/shared/wills/`: the answers schema, the
+   legal table, and `assessWill`, which returns every issue with its level
+   (blocker, review, warning, note), the will's complexity and whether it is
+   held. `assess.test.ts` has a case for every issue in the catalogue and
+   fails when one is added without a case.
+2. **Fixed clauses and the drafting brief:** the clause library, and the
+   ordered list of clauses a given set of answers requires.
+3. **The `wills` function and Claude:** the sibling Edge Function and its
+   deploy step, the Anthropic provider in `ai-model-config.ts`, the drafting
+   and review passes, the validators. Needs `ANTHROPIC_API_KEY` as an Edge
+   Function secret.
+4. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
+   verification code, and the public `/verify` page reading it.
+5. **The portal questionnaire:** draft, review and download, at phone and
+   desktop widths (GUIDELINES §8.7), behind the admin setting.
+6. **Updates and review:** reopening a will with what changed on the profile,
+   uploading the signed copy, the adviser review queue.
+7. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+
+**Open on the owner's desk.** An attorney's read of the fixed clauses, and
+confirmation that Wealthfront may administer estates for a fee (Regulation
+R910 of 1968 limits who may). Neither blocks a slice; both come before the
+setting is switched on.
+
 ---
 
 ## 10. Suggested sequencing
