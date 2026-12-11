@@ -41,6 +41,28 @@ function extensionFieldsFrom(record: unknown) {
   };
 }
 
+/**
+ * `profile` as the server is sent it: no legacy nested `personalInformation`,
+ * and the compliance record as stored now (`storedNow`), which the Compliance
+ * tab owns.
+ */
+function alignWithStored(profile: ProfileData, storedNow: Record<string, unknown>): ProfileData {
+  const { personalInformation: _legacyNestedRemoved, ...rest } = profile as ProfileData & {
+    personalInformation?: unknown;
+  };
+  const record = rest as unknown as Record<string, unknown>;
+  for (const key of COMPLIANCE_PROFILE_KEYS) {
+    if (key in storedNow) record[key] = storedNow[key];
+    else delete record[key];
+  }
+  return record as unknown as ProfileData;
+}
+
+/** A profile's snapshot without the parts a save replaces from the server. */
+function comparableSnapshot(profile: ProfileData): string {
+  return createProfileSnapshot(alignWithStored(profile, {}));
+}
+
 export function useClientProfile(clientData: Client, onSave?: (data: ProfileData) => void) {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -148,12 +170,14 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
    * The profile as last loaded or saved: what "unsaved" is measured against,
    * and what Cancel restores.
    *
-   * It is only ever set in the same step as `profileData`, to the same value
-   * (`settle`). Until 2026-12 the two were set apart: a save waited for the
-   * client list to reload and then recorded what it had sent, by which time
-   * the editor had already reloaded the record in a slightly different shape.
-   * The two no longer matched, so "You have unsaved changes" came back a few
-   * seconds after every save and stayed.
+   * It is set in the same step as `profileData`, to the same value (`settle`),
+   * except after a save made while the adviser kept editing: then it is what
+   * the save stored, and the edits made since stay on screen as unsaved. Until
+   * 2026-12 the two were set apart: a save waited for the client list to
+   * reload and then recorded what it had sent, by which time the editor had
+   * already reloaded the record in a slightly different shape. The two no
+   * longer matched, so "You have unsaved changes" came back a few seconds
+   * after every save and stayed.
    */
   const [baseline, setBaseline] = useState<ProfileData>(profileData);
   const settle = useCallback((next: ProfileData) => {
@@ -344,19 +368,22 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setProfileData((prev) => ({ ...prev, ...updates }));
   };
 
-  // A save already on its way. A second click on a row's Save, or on the bar,
-  // must not send the profile twice.
-  const savingRef = useRef(false);
+  /**
+   * The save on its way, if one is. Saves never overlap: one asked for while
+   * another runs waits for it, then sends what is on screen by then.
+   */
+  const inFlightRef = useRef<Promise<boolean> | null>(null);
+  // What the last save stored, compared as `comparableSnapshot`.
+  const storedSnapshotRef = useRef<string | null>(null);
 
-  const handleSave = async (): Promise<boolean> => {
-    if (savingRef.current) return false;
-    const dutiesError = employersOccupationalDutiesError(profileData.employers);
+  /** Store `data`. On success the stored copy becomes the baseline. */
+  const storeProfile = async (data: ProfileData): Promise<boolean> => {
+    const dutiesError = employersOccupationalDutiesError(data.employers);
     if (dutiesError) {
       toast.error(dutiesError);
       return false;
     }
     try {
-      savingRef.current = true;
       setSaving(true);
       const userId = clientData.id;
       if (!userId) {
@@ -366,27 +393,23 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
       // Legacy KV rows may embed `personalInformation` alongside flat fields; saving both
       // can leave stale nested first/last names in KV that override root edits elsewhere.
-      const dirty = profileData as ProfileData & { personalInformation?: unknown };
-      const { personalInformation: _legacyNestedRemoved, ...profilePayload } = dirty;
-
       // The Compliance tab owns the compliance record and saves it on its own.
       // This editor sends the whole profile, so write back what is stored now,
       // never the copy loaded when this editor opened — otherwise a save here
       // would undo a compliance change made since.
       const current = await clientApi.fetchClientProfile(userId);
       const storedNow = (current?.data ?? {}) as unknown as Record<string, unknown>;
-      const payloadRecord = profilePayload as unknown as Record<string, unknown>;
-      for (const key of COMPLIANCE_PROFILE_KEYS) {
-        if (key in storedNow) payloadRecord[key] = storedNow[key];
-        else delete payloadRecord[key];
-      }
+      const profilePayload = alignWithStored(data, storedNow);
 
-      await clientApi.updateClientProfile(userId, profilePayload as ProfileData);
-      queryClient.setQueryData(
-        getClientProfileQueryOptions(userId).queryKey,
-        profilePayload as ProfileData,
+      await clientApi.updateClientProfile(userId, profilePayload);
+      queryClient.setQueryData(getClientProfileQueryOptions(userId).queryKey, profilePayload);
+      storedSnapshotRef.current = comparableSnapshot(profilePayload);
+      setBaseline(profilePayload);
+      // Anything edited while the save was on its way stays on screen, unsaved.
+      // Replacing it with what was sent lost a second row saved meanwhile.
+      setProfileData((onScreen) =>
+        onScreen === data ? profilePayload : alignWithStored(onScreen, storedNow),
       );
-      settle(profilePayload as ProfileData);
       // The client list and the open profile's own record (header name, ID
       // number, email) follow in the background. The save is finished once the
       // server has it: waiting for the whole list here kept "Saving…" on
@@ -395,15 +418,32 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       void queryClient.invalidateQueries({ queryKey: clientKeys.detail(userId) });
 
       toast.success('Profile updated successfully');
-      if (onSave) onSave(profilePayload as ProfileData);
+      if (onSave) onSave(profilePayload);
       return true;
     } catch (error) {
       toast.error(`Failed to save: ${error instanceof Error ? error.message : 'Unknown error'}`);
       return false;
     } finally {
-      savingRef.current = false;
       setSaving(false);
     }
+  };
+
+  const handleSave = async (): Promise<boolean> => {
+    const running = inFlightRef.current;
+    if (running) {
+      const stored = await running;
+      // Pressed again while saving (a double click, or Save on a second row):
+      // send again only if something changed since.
+      if (stored && comparableSnapshot(profileDataRef.current) === storedSnapshotRef.current) {
+        return true;
+      }
+      return handleSave();
+    }
+    const run = storeProfile(profileDataRef.current).finally(() => {
+      if (inFlightRef.current === run) inFlightRef.current = null;
+    });
+    inFlightRef.current = run;
+    return run;
   };
 
   const handleDiscard = useCallback(() => {
