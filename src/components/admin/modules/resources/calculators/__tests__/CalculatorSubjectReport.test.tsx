@@ -521,6 +521,39 @@ describe('the printed report', () => {
     expect(anonymous).toContain('<td>20 years</td><td>R265,330</td><td>R37,689</td>');
   });
 
+  it('numbers every page and names the report at the top of every page after the first', () => {
+    expect(html).toContain('counter(page)');
+    expect(html).toContain('counter(pages)');
+    expect(html).toMatch(/@page :first \{ @top-left \{ content: none; \} \}/);
+    // The running title is a CSS string: the name is escaped for it, and
+    // nothing in it can close the stylesheet.
+    expect(html).toContain('content: "Bond repayment \\B7  Thandi \\3C Mokoena\\3E ";');
+    const style = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'));
+    expect(style).not.toContain('<');
+  });
+
+  it('keeps a short table on one page and lets a long one run on', () => {
+    const short = buildCalculatorReportHtml({
+      calculator: inflation,
+      values: inflationCalculator.defaults,
+      result: inflationCalculator.compute(inflationCalculator.defaults),
+      subjectName: '',
+      preparedOn: '10 Dec 2026',
+      logoUrl: '/logo.svg',
+    });
+    expect(short).toContain('<section class="keep"><h2>');
+    const long = buildCalculatorReportHtml({
+      calculator: inflation,
+      values: { ...inflationCalculator.defaults, years: 80 },
+      result: inflationCalculator.compute({ ...inflationCalculator.defaults, years: 80 }),
+      subjectName: '',
+      preparedOn: '10 Dec 2026',
+      logoUrl: '/logo.svg',
+    });
+    expect(long).not.toContain('<section class="keep">');
+    expect(long).toContain('<section><h2>');
+  });
+
   it('writes dates as dd MMM yyyy', () => {
     expect(reportDate(new Date(2026, 11, 5))).toBe('05 Dec 2026');
   });
