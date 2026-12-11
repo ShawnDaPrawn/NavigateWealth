@@ -12,11 +12,15 @@ describe('FNAStep1Problems', () => {
     const onOpen = vi.fn();
     render(
       <FNAStep1Problems
-        problems={[{ section: 'goals', label: 'Goals', detail: 'Add at least one investment goal' }]}
+        problems={[
+          { section: 'goals', label: 'Goals', detail: 'Add at least one investment goal' },
+        ]}
         onOpen={onOpen}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Goals: Add at least one investment goal' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Goals: Add at least one investment goal' }),
+    );
     expect(onOpen).toHaveBeenCalledWith('goals');
   });
 
