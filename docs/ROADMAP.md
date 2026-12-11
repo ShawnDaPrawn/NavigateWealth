@@ -963,13 +963,20 @@ One slice per pull request, in this order:
    the caller allows. `POST /wills/drafting/check` asks one question about
    nobody and says whether drafting works. Needs `ANTHROPIC_API_KEY` as an
    Edge Function secret; without it the route says drafting is not set up.
-6. **Drafting:** the drafting pass over the tasks from slice 3, `checkDraft`
-   and one redraft of what fails it, and the will written out in full by
-   `POST /wills/draft`.
+6. **Drafting** — done. `POST /wills/draft` takes a set of answers and
+   returns the will written out in full, or says why there is none. Claude
+   drafts the gifts and the rest of the estate from the tasks of slice 3, in
+   tokens; `checkDraft` reads every item, and what fails is drafted once more
+   with what was wrong. If that fails too there is no will, and the answer
+   says an adviser is needed. `writeWill` replaces the tokens after the model
+   has finished. Admins only, and it stops itself after 135 seconds.
 7. **The review pass:** a second request that reads each drafted item against
    its requirements before the will is written out.
 8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
-   verification code, and the public `/verify` page reading it.
+   verification code, and the public `/verify` page reading it. Drafting
+   moves to a background task that the browser polls: a draft is several
+   model requests, and the platform ends a request that has sent nothing for
+   150 seconds.
 9. **The portal questionnaire:** draft, review and download, at phone and
    desktop widths (GUIDELINES §8.7), behind the admin setting.
 10. **Updates and review:** reopening a will with what changed on the profile,
