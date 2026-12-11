@@ -18,6 +18,7 @@ import {
   monthlyEffectiveRate,
   netReturnProblem,
   percentText,
+  presentValue,
   rands,
   rate,
 } from '../maths';
@@ -136,10 +137,17 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
   handOffs: [
     {
       to: 'living-annuity',
-      label: 'Draw an income from the capital at retirement',
+      label: "Draw an income from the capital at retirement, in today's money",
       carry: (v, result) => {
-        const capital = figureValue(result, 'Capital at');
-        return capital && capital > 0
+        const atRetirement = figureValue(result, 'Capital at retirement');
+        // The living annuity reads its figures as today's money, so the
+        // capital goes over at today's value, not in retirement-date rands.
+        const years = Math.max(0, Math.round(v.retirementAge) - Math.round(v.currentAge));
+        const capital =
+          atRetirement && atRetirement > 0
+            ? presentValue(atRetirement, rate(v.inflation), years)
+            : 0;
+        return capital > 0
           ? {
               capital,
               age: v.retirementAge,

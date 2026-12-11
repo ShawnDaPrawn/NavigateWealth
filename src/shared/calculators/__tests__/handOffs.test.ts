@@ -26,12 +26,26 @@ describe('hand-offs', () => {
     ).toBeNull();
   });
 
+  it('takes an estate into the liquidity check without counting cover or capital gains tax twice', () => {
+    const carried = carry('estate-duty', 'estate-liquidity');
+    expect(carried).toMatchObject({ lifeCoverToEstate: 0, capitalGainsTax: 0, assets: 12_000_000 });
+    const liquidity = findCalculator('estate-liquidity');
+    const values = { ...liquidity?.defaults, ...carried };
+    expect(liquidity?.problem(values)).toBeNull();
+    // A small estate cannot have more cash than assets.
+    const small = carry('estate-duty', 'estate-liquidity', { assets: 800_000, liabilities: 0 });
+    expect(small?.liquidAssets).toBe(800_000);
+    expect(liquidity?.problem({ ...liquidity.defaults, ...small })).toBeNull();
+  });
+
   it('takes the projected capital and the retirement age into a living annuity', () => {
     const planner = findCalculator('retirement');
     const result = planner?.compute(planner.defaults);
-    const capital = result?.figures.find((figure) => figure.label.startsWith('Capital at'))?.value;
+    const atRetirement =
+      result?.figures.find((figure) => figure.label === 'Capital at retirement')?.value ?? 0;
+    // The living annuity reads its figures as today's money: 25 years at 6% inflation.
     expect(carry('retirement', 'living-annuity')).toEqual({
-      capital,
+      capital: atRetirement / Math.pow(1.06, 25),
       age: 65,
       annualReturn: 8,
       annualFees: 0,
@@ -104,7 +118,9 @@ describe('hand-offs', () => {
     const growth = findCalculator('savings-growth');
     const carried = carry('savings-goal', 'savings-growth');
     const projected = growth?.compute({ ...growth.defaults, ...carried });
-    const cost = goal?.compute(goal.defaults).figures.find((f) => f.label.startsWith('Cost in'));
+    const cost = goal
+      ?.compute(goal.defaults)
+      .figures.find((f) => f.label === 'Cost of the goal then');
     expect(projected?.figures[0].value).toBeCloseTo(cost?.value ?? 0, 0);
   });
 });
