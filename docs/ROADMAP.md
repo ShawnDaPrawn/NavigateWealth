@@ -882,8 +882,9 @@ One slice per pull request, in this order:
 12. **Everyday tools** — done. Present and future value (any one of the
     five worked out from the other four), real return, and the medical aid
     late-joiner penalty. The build list in `catalogue.ts` is empty.
-13. **Scenarios side by side:** a client's saved scenarios for one calculator
-    in one table, the inputs that differ and the figures that follow.
+13. **Scenarios side by side** — done. A client's saved scenarios for one
+    calculator in one table: the inputs that differ and the figures that
+    follow. On screen only; it is not in the printed report.
 14. **Hand-off:** a figure from one calculator opening as the input of the
     next, with the same client.
 

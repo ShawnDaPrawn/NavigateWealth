@@ -44,6 +44,7 @@ import {
 import { BackLink } from '../../components/BackLink';
 import { CalculatorScenarios } from './CalculatorScenarios';
 import { CalculatorSubjectCard } from './CalculatorSubject';
+import { ScenarioComparisonCard } from './ScenarioComparison';
 import { EMPTY_SUBJECT, subjectName, type CalculatorSubject } from './subject';
 import { formatCalculatorNumber } from './format';
 import { printCalculatorReport, reportDate } from './report';
@@ -64,6 +65,7 @@ const TONE_CLASS = {
 export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceProps) {
   const [values, setValues] = useState<CalculatorValues>(calculator.defaults);
   const [subject, setSubject] = useState<CalculatorSubject>(EMPTY_SUBJECT);
+  const [comparing, setComparing] = useState(false);
 
   const problem = useMemo(() => calculator.problem(values), [calculator, values]);
   const result = useMemo<CalculatorResult | null>(
@@ -84,7 +86,11 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
   const changeSubject = (next: CalculatorSubject) => {
     const sameClient =
       next.kind === 'client' && subject.kind === 'client' && next.client?.id === subject.client?.id;
-    if (!sameClient) settled.current.clear();
+    if (!sameClient) {
+      settled.current.clear();
+      // Another person's scenarios are not this comparison.
+      setComparing(false);
+    }
     setSubject(next);
   };
   const reset = () => {
@@ -180,11 +186,19 @@ export function CalculatorWorkspace({ calculator, onBack }: CalculatorWorkspaceP
               clientId={client.id}
               values={problem ? null : values}
               onLoad={openScenario}
+              onCompare={() => setComparing(true)}
             />
           )}
         </div>
 
         <div className="fill flex flex-col gap-5">
+          {comparing && client && (
+            <ScenarioComparisonCard
+              calculator={calculator}
+              clientId={client.id}
+              onClose={() => setComparing(false)}
+            />
+          )}
           {result ? (
             <>
               <DsCard>
