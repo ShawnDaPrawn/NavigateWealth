@@ -44,7 +44,8 @@ export function tokensFor(answers: WillAnswers): WillTokens {
   const tokenOf = new Map<string, string>();
   const add = (letter: string, number: number, value: WillTokenMeaning, key: string) => {
     const token = `[[${letter}${number}]]`;
-    // A duplicated id is refused by the rules; the first one keeps the token.
+    // The rules refuse a duplicated id (DUPLICATE_PERSON, DUPLICATE_BEQUEST,
+    // RESIDUE_DUPLICATE_HEIR), and `planWill` refuses answers the rules refuse.
     if (!tokenOf.has(key)) {
       tokenOf.set(key, token);
       meaning.set(token, value);

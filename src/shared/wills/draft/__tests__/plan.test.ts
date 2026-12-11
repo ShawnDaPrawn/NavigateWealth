@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WillAnswers } from '../../answers';
 import { assessWill } from '../../assess';
-import { familyWill, person, simpleWill, TODAY } from '../../__tests__/fixtures';
+import { bequest, familyWill, person, simpleWill, TODAY } from '../../__tests__/fixtures';
 import type { FixedClauseId } from '../fixedClauses';
 import { planWill, type WillPlan } from '../plan';
 import { createResolver } from '../tokens';
@@ -50,6 +50,13 @@ describe('which clauses a will gets', () => {
     const answers = simpleWill({ protectInheritances: false, wishes: { funeral: 'cremation' } });
     expect(ids(plan(answers))).toEqual(['revocation', 'family', 'executor', 'meaning', 'wishes']);
     expect(ids(plan(simpleWill({ wishes: { funeral: 'no_preference' } })))).not.toContain('wishes');
+  });
+
+  it('refuses two gifts under one id, which would be written out as the same asset', () => {
+    const answers = simpleWill({
+      bequests: [bequest(), bequest({ type: 'vehicle', description: 'my car' })],
+    });
+    expect(() => plan(answers)).toThrow(/blocker/);
   });
 
   it('refuses to plan from answers the rules refuse', () => {

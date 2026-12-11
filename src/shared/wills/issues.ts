@@ -208,6 +208,11 @@ export const WILL_ISSUES = define({
   },
 
   // ── Bequests ───────────────────────────────────────────────────────
+  DUPLICATE_BEQUEST: {
+    severity: 'blocker',
+    section: 'bequests',
+    title: 'The same gift is listed twice',
+  },
   BEQUEST_NO_BENEFICIARY: {
     severity: 'blocker',
     section: 'bequests',
