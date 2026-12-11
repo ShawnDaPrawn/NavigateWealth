@@ -17,7 +17,7 @@ import {
   runOffLoan,
 } from '../maths';
 import { CALCULATORS, PLANNED_CALCULATORS, findCalculator } from '../catalogue';
-import { CALCULATOR_AREAS } from '../types';
+import { CALCULATOR_AREAS, visibleFields } from '../types';
 import { bondRepaymentCalculator } from '../debt/bondRepayment';
 import { inflationCalculator } from '../utilities/inflation';
 import { savingsGoalCalculator } from '../investment/savingsGoal';
@@ -268,8 +268,10 @@ describe('catalogue', () => {
     (_id, calculator) => {
       for (const field of calculator.fields.filter((f) => f.kind === 'percent')) {
         for (const value of [-100, -150, 1000]) {
-          const problem = calculator.problem({ ...calculator.defaults, [field.key]: value });
-          expect(problem, `${field.label} = ${value}`).not.toBeNull();
+          const values = { ...calculator.defaults, [field.key]: value };
+          // A field the inputs hide is not used, so it cannot be wrong.
+          if (!visibleFields(calculator.fields, values).includes(field)) continue;
+          expect(calculator.problem(values), `${field.label} = ${value}`).not.toBeNull();
         }
       }
     },
