@@ -50,8 +50,9 @@ export function createProofOfResidenceHandlers({
     setProofOfResidenceInEditMode(true);
   };
 
-  const saveProofOfResidence = () => {
+  const saveProofOfResidence = (): boolean => {
     setProofOfResidenceInEditMode(false);
+    return true;
   };
 
   const confirmDeleteProofOfResidence = () => {

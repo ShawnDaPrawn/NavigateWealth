@@ -69,19 +69,19 @@ export function createAssetHandlers({
     }));
   };
 
-  const saveAsset = (id: string) => {
+  const saveAsset = (id: string): boolean => {
     const asset = profileData.assets.find((a) => a.id === id);
 
     if (!asset?.type || !asset?.name || !asset?.ownershipType) {
       toast.error(
         'Please fill in all required fields (Asset Type, Asset Name, and Ownership Type) before saving',
       );
-      return;
+      return false;
     }
 
     if (asset.type === 'Other' && !asset.customType) {
       toast.error('For "Other" asset types, please specify the custom asset type');
-      return;
+      return false;
     }
 
     setAssetsInEditMode((prev) => {
@@ -89,6 +89,7 @@ export function createAssetHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editAsset = (id: string) => {

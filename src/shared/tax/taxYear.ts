@@ -103,6 +103,25 @@ export const TAX_YEAR = {
     casualGiftExemption: 20_000,
   },
 
+  /** Estate Duty Act. sars.gov.za/tax-rates/estate-duty */
+  estateDuty: {
+    rate: 0.2,
+    /** On the dutiable amount above this. */
+    higherRate: 0.25,
+    higherRateAbove: 30_000_000,
+    /** s4A. A surviving spouse's estate adds what the first estate left unused. */
+    abatement: 3_500_000,
+  },
+
+  /** Value-added tax, added to an executor's or a conveyancer's fee. */
+  vatRate: 0.15,
+
+  /**
+   * The official rate of interest on a rand loan: the repo rate plus one
+   * percentage point (8.25% from 1 October 2026). SARS interest rate table 3.
+   */
+  officialInterestRate: 0.0825,
+
   /** Fourth Schedule. sars.gov.za/types-of-tax/provisional-tax */
   provisionalTax: {
     /**

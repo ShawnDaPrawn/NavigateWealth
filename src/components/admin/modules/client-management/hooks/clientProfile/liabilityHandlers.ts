@@ -72,19 +72,19 @@ export function createLiabilityHandlers({
     }));
   };
 
-  const saveLiability = (id: string) => {
+  const saveLiability = (id: string): boolean => {
     const liability = profileData.liabilities.find((l) => l.id === id);
 
     if (!liability?.type || !liability?.name || !liability?.provider) {
       toast.error(
         'Please fill in all required fields (Liability Type, Liability Name, and Provider) before saving',
       );
-      return;
+      return false;
     }
 
     if (liability.type === 'Other' && !liability.customType) {
       toast.error('For "Other" liability types, please specify the custom liability type');
-      return;
+      return false;
     }
 
     setLiabilitiesInEditMode((prev) => {
@@ -92,6 +92,7 @@ export function createLiabilityHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editLiability = (id: string) => {

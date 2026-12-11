@@ -38,6 +38,9 @@ export function createChronicConditionHandlers({
     };
     setProfileData((prev) => ({
       ...prev,
+      // The list only shows while this is on: "Add condition" on the Health
+      // card used to add a row nobody could see.
+      hasChronicConditions: true,
       chronicConditions: [...prev.chronicConditions, newCondition],
     }));
     setChronicConditionsInEditMode((prev) => new Set([...prev, newCondition.id]));
@@ -72,12 +75,12 @@ export function createChronicConditionHandlers({
     }));
   };
 
-  const saveChronicCondition = (id: string) => {
+  const saveChronicCondition = (id: string): boolean => {
     const condition = profileData.chronicConditions.find((c) => c.id === id);
 
     if (!condition?.conditionName) {
       toast.error('Please enter the name of the condition before saving');
-      return;
+      return false;
     }
 
     setChronicConditionsInEditMode((prev) => {
@@ -85,6 +88,7 @@ export function createChronicConditionHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editChronicCondition = (id: string) => {

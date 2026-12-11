@@ -8,11 +8,14 @@ import type { CalculatorDefinition, CalculatorValues, PlannedCalculator } from '
 import { bondRepaymentCalculator } from './debt/bondRepayment';
 import { capitalGainsTaxCalculator } from './tax/capitalGainsTax';
 import { donationsTaxCalculator } from './tax/donationsTax';
+import { estateDutyCalculator } from './estate/estateDuty';
+import { estateLiquidityCalculator } from './estate/estateLiquidity';
 import { incomeTaxCalculator } from './tax/incomeTax';
 import { investmentIncomeTaxCalculator } from './tax/investmentIncomeTax';
 import { medicalCreditsCalculator } from './tax/medicalCredits';
 import { provisionalTaxCalculator } from './tax/provisionalTax';
 import { travelAllowanceCalculator } from './tax/travelAllowance';
+import { trustComparisonCalculator } from './estate/trustComparison';
 import { inflationCalculator } from './utilities/inflation';
 import { retirementPlannerCalculator } from './retirement/retirementPlanner';
 import { savingsGoalCalculator } from './investment/savingsGoal';
@@ -35,6 +38,9 @@ export const CALCULATORS: ReadonlyArray<CalculatorDefinition<CalculatorValues>> 
   medicalCreditsCalculator,
   donationsTaxCalculator,
   travelAllowanceCalculator,
+  estateDutyCalculator,
+  estateLiquidityCalculator,
+  trustComparisonCalculator,
   bondRepaymentCalculator,
   inflationCalculator,
 ] as unknown as ReadonlyArray<CalculatorDefinition<CalculatorValues>>;
@@ -151,25 +157,6 @@ export const PLANNED_CALCULATORS: ReadonlyArray<PlannedCalculator> = [
     title: 'Education funding',
     area: 'investment',
     summary: 'Works out the saving needed for school and university fees at education inflation.',
-  },
-  // Estate
-  {
-    id: 'estate-duty',
-    title: 'Estate duty',
-    area: 'estate',
-    summary: 'Estimates estate duty after the abatement and the spousal deduction.',
-  },
-  {
-    id: 'estate-liquidity',
-    title: 'Estate liquidity',
-    area: 'estate',
-    summary: 'Compares the cash an estate needs for fees, tax and debt with the cash it has.',
-  },
-  {
-    id: 'trust-comparison',
-    title: 'Trust or personal ownership',
-    area: 'estate',
-    summary: 'Compares holding a growth asset in a trust with holding it personally.',
   },
   // Debt and cash flow
   {

@@ -75,12 +75,12 @@ export function createFamilyMemberHandlers({
     }));
   };
 
-  const saveFamilyMember = (id: string) => {
+  const saveFamilyMember = (id: string): boolean => {
     const member = profileData.familyMembers.find((m) => m.id === id);
 
     if (!member?.fullName || !member?.relationship) {
       toast.error('Please fill in all required fields (Full Name and Relationship) before saving');
-      return;
+      return false;
     }
 
     setFamilyMembersInEditMode((prev) => {
@@ -88,6 +88,7 @@ export function createFamilyMemberHandlers({
       newSet.delete(id);
       return newSet;
     });
+    return true;
   };
 
   const editFamilyMember = (id: string) => {
