@@ -253,10 +253,10 @@ export const debtPayoffCalculator: CalculatorDefinition<DebtPayoffValues> = {
         },
         { label: 'Paid each month', value: budget, format: 'currency' },
         {
-          label: `Interest paying the ${otherName}`,
+          label: 'Interest in the other order',
           value: alternative.interest,
           format: 'currency',
-          meta: `Done in ${durationText(alternative.months ?? LIMIT_MONTHS)}`,
+          meta: `${otherName === 'highest rate first' ? 'Highest rate first' : 'Smallest balance first'}, done in ${durationText(alternative.months ?? LIMIT_MONTHS)}`,
         },
       ],
       tables: [
