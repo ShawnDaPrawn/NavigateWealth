@@ -31,7 +31,9 @@ export function realReturnFrom(
   fees: number,
   taxRate: number,
 ): { net: number; real: number } {
-  const net = (nominal - fees) * (1 - taxRate);
+  // Tax is on a gain only: a loss earns no tax relief.
+  const gross = nominal - fees;
+  const net = gross > 0 ? gross * (1 - taxRate) : gross;
   return { net, real: realRate(net, inflation) };
 }
 
@@ -43,7 +45,7 @@ export function nominalReturnFor(
   taxRate: number,
 ): number {
   const net = (1 + real) * (1 + inflation) - 1;
-  return net / (1 - taxRate) + fees;
+  return (net > 0 ? net / (1 - taxRate) : net) + fees;
 }
 
 const TERMS = [5, 10, 20, 30];
