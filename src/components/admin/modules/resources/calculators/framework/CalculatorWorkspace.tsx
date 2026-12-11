@@ -137,13 +137,14 @@ export function CalculatorWorkspace({
       settled.current.clear();
       // Another person's scenarios are not this comparison.
       setComparing(false);
+      // Nor are a client's figures the next person's: where the next profile
+      // is silent, the screen goes back to the starting figures.
+      if (subject.kind === 'client' && subject.client) {
+        setValues(calculator.defaults);
+        setShowBrought(false);
+      }
     }
     setSubject(next);
-  };
-  const reset = () => {
-    settled.current.clear();
-    setValues(calculator.defaults);
-    setShowBrought(false);
   };
   const openScenario = (inputs: Record<string, unknown>) => {
     // A scenario is the whole set of inputs: nothing from the profile goes over it.
@@ -158,6 +159,15 @@ export function CalculatorWorkspace({
     setValues((current) => ({ ...current, ...taken }) as CalculatorValues);
     return Object.keys(taken);
   });
+
+  // Back to where this person started: the starting figures, with the
+  // client's own filled in over them again.
+  const reset = () => {
+    settled.current.clear();
+    setValues(calculator.defaults);
+    setShowBrought(false);
+    prefill.reapply();
+  };
 
   const download = () => {
     if (!result) return;
