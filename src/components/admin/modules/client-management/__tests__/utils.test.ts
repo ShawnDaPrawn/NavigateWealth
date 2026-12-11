@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Client } from '../types';
 import {
   calcDTI,
@@ -16,6 +16,8 @@ import {
   deriveAccountStatus,
   countByStatus,
   filterClients,
+  generateClientCSV,
+  readClientNumber,
 } from '../utils';
 
 const makeClient = (overrides: Partial<Client> = {}): Client => ({
@@ -437,6 +439,21 @@ describe('filterClients', () => {
     expect(result[0].firstName).toBe('Bob');
   });
 
+  it('finds a client by client number, whole or by its digits', () => {
+    const numbered = [
+      ...clients,
+      makeClient({
+        id: 'c5',
+        firstName: 'Eve',
+        email: 'eve@test.com',
+        clientNumber: 'NAV-ZA-0042',
+      }),
+    ];
+    expect(filterClients(numbered, { search: 'NAV-ZA-0042' }).map((c) => c.id)).toEqual(['c5']);
+    expect(filterClients(numbered, { search: 'nav-za-0042' }).map((c) => c.id)).toEqual(['c5']);
+    expect(filterClients(numbered, { search: '0042' }).map((c) => c.id)).toEqual(['c5']);
+  });
+
   it('returns empty when search has no matches', () => {
     const result = filterClients(clients, { search: 'xyz_not_found' });
     expect(result).toHaveLength(0);
@@ -449,6 +466,54 @@ describe('filterClients', () => {
     ];
     const result = filterClients(withRejected, {});
     expect(result.find((c) => c.id === 'c4')).toBeUndefined();
+  });
+});
+
+// ── client numbers ───────────────────────────────────────────────────────────
+
+describe('readClientNumber', () => {
+  it('reads the number the database copied onto the raw profile', () => {
+    expect(readClientNumber({ firstName: 'A', clientNumber: 'NAV-ZA-0001' })).toBe('NAV-ZA-0001');
+    expect(readClientNumber({ clientNumber: 'NAV-GB-12345' })).toBe('NAV-GB-12345');
+  });
+
+  it('ignores anything that is not a client number', () => {
+    expect(readClientNumber(undefined)).toBeUndefined();
+    expect(readClientNumber(null)).toBeUndefined();
+    expect(readClientNumber('NAV-ZA-0001')).toBeUndefined();
+    expect(readClientNumber({})).toBeUndefined();
+    expect(readClientNumber({ clientNumber: 42 })).toBeUndefined();
+    expect(readClientNumber({ clientNumber: 'nav-za-0001' })).toBeUndefined();
+    expect(readClientNumber({ clientNumber: 'NAV-ZA-1' })).toBeUndefined();
+    expect(
+      readClientNumber({ clientNumber: '8c4158a6-d7ea-43bf-8386-af0cabda8eee' }),
+    ).toBeUndefined();
+  });
+});
+
+describe('generateClientCSV', () => {
+  it('puts the client number first, blank when none is issued', async () => {
+    let blob: Blob | undefined;
+    const create = vi.spyOn(window.URL, 'createObjectURL').mockImplementation((b) => {
+      blob = b as Blob;
+      return 'blob:test';
+    });
+    const revoke = vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      generateClientCSV([
+        makeClient({ clientNumber: 'NAV-ZA-0007' }),
+        makeClient({ id: 'c2', clientNumber: undefined }),
+      ]);
+      const lines = (await blob!.text()).split('\n');
+      expect(lines[0].startsWith('Client number,Name,')).toBe(true);
+      expect(lines[1].startsWith('NAV-ZA-0007,John Smith,')).toBe(true);
+      expect(lines[2].startsWith(',John Smith,')).toBe(true);
+    } finally {
+      create.mockRestore();
+      revoke.mockRestore();
+      click.mockRestore();
+    }
   });
 });
 

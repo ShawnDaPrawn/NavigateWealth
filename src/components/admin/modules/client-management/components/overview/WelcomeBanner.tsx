@@ -184,6 +184,14 @@ export function WelcomeBanner({
                 </div>
 
                 <div className="flex items-center gap-3 mt-1.5 flex-wrap text-sm text-gray-500">
+                  {client.clientNumber && (
+                    <>
+                      <span className="font-mono text-xs font-medium tracking-wide text-gray-700">
+                        {client.clientNumber}
+                      </span>
+                      <span className="text-gray-300">{'·'}</span>
+                    </>
+                  )}
                   {age !== null && <span>{age} years old</span>}
                   {age !== null && <span className="text-gray-300">{'·'}</span>}
                   <span>

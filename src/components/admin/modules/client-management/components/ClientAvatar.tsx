@@ -140,8 +140,12 @@ export function ClientAvatar({
     if (ok) remove.mutate();
   };
 
+  // A hairline ring with a white gap: frames a photo on the cream page and on a
+  // white card alike, and keeps a dark photo edge from bleeding into the page.
   const avatar = (
-    <Avatar className={className}>
+    <Avatar
+      className={`ring-1 ring-nw-line-strong ring-offset-2 ring-offset-nw-surface ${className}`}
+    >
       {url && <AvatarImage src={url} alt={`${firstName} ${lastName}`} className="object-cover" />}
       <AvatarFallback className={fallbackClassName}>{initials}</AvatarFallback>
     </Avatar>
@@ -213,7 +217,7 @@ export function ClientAvatar({
   );
 
   const triggerClass =
-    'relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2';
+    'relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-4';
   const triggerBody = (
     <>
       {avatar}

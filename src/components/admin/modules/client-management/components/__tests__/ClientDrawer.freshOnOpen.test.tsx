@@ -134,7 +134,7 @@ function respond(url: string) {
         id: ID,
         email: 'aaron@example.com',
         created_at: '2026-01-02T00:00:00.000Z',
-        profile: { firstName: 'Aaron', lastName: 'Teng' },
+        profile: { firstName: 'Aaron', lastName: 'Teng', clientNumber: 'NAV-ZA-0042' },
       },
     });
   }
@@ -217,14 +217,51 @@ function renderPage(url = '/admin?module=clients&client=c-aaron', onOpenChange =
 }
 
 describe('Client page', () => {
-  it('shows the name with status pills and the client ID', async () => {
+  it('shows the name, one status pill and the client number', async () => {
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'Aaron Teng' });
-    expect(screen.getByText('Active')).toBeTruthy();
+    // An active account with an open application reads "In application" alone,
+    // never "Active · In application".
     expect(screen.getByText('In application')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Copy client ID c-aaron/ })).toBeTruthy();
+    expect(screen.queryByText('Active')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy client number NAV-ZA-0042' })).toBeTruthy();
+    // The internal id is no longer shown, cut down, in the header.
+    expect(screen.queryByText(/Client ID/)).toBeNull();
+    expect(screen.getByText(/aaron@example\.com · Joined/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download PDF' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+  });
+
+  it('copies the client number, and the internal id from More actions', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy client number NAV-ZA-0042' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('NAV-ZA-0042'));
+
+    const more = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy internal ID' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(ID));
+  });
+
+  it('shows no number chip for a client who has none yet', async () => {
+    mockGet.mockImplementation((url: string) =>
+      url === `profile/client-record/${ID}`
+        ? Promise.resolve({
+            success: true,
+            user: {
+              id: ID,
+              email: 'aaron@example.com',
+              created_at: '2026-01-02T00:00:00.000Z',
+              profile: { firstName: 'Aaron', lastName: 'Teng' },
+            },
+          })
+        : respond(url),
+    );
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Aaron Teng' });
+    expect(screen.queryByRole('button', { name: /Copy client number/ })).toBeNull();
   });
 
   it('keeps the open tab in the address and opens on it', async () => {
