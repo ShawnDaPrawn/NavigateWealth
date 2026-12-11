@@ -202,7 +202,12 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
   },
   compute(v) {
     const years = Math.round(v.years);
-    const wrappers = compareWrappers(v);
+    // Whole rands, so the value after tax is the value less the tax as shown.
+    const wrappers = compareWrappers(v).map((wrapper) => {
+      const value = Math.round(wrapper.value);
+      const tax = Math.round(wrapper.tax);
+      return { ...wrapper, value, tax, afterTax: value - tax };
+    });
     const ranked = [...wrappers].sort((a, b) => b.afterTax - a.afterTax);
     const best = ranked[0];
     const worst = ranked[ranked.length - 1];

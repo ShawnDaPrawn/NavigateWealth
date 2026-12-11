@@ -86,9 +86,12 @@ export const feeImpactCalculator: CalculatorDefinition<FeeImpactValues> = {
   },
   compute(v) {
     const years = Math.round(v.years);
-    const free = valueAt(v, 0, years);
-    const a = valueAt(v, v.feesA, years);
-    const b = valueAt(v, v.feesB, years);
+    // Values in whole rands, so the difference and the cost of fees are the
+    // differences of the values shown.
+    const value = (fees: number, year: number) => Math.round(valueAt(v, fees, year));
+    const free = value(0, years);
+    const a = value(v.feesA, years);
+    const b = value(v.feesB, years);
     const paidIn = v.lumpSum + v.monthlyContribution * 12 * years;
     const lower = v.feesA <= v.feesB ? 'first' : 'second';
     const difference = Math.abs(a - b);
@@ -105,14 +108,14 @@ export const feeImpactCalculator: CalculatorDefinition<FeeImpactValues> = {
       rows: [],
     };
     for (let year = 1; year <= years; year++) {
-      const atA = valueAt(v, v.feesA, year);
-      const atB = valueAt(v, v.feesB, year);
-      table.rows.push([year, valueAt(v, 0, year), atA, atB, Math.abs(atA - atB)]);
+      const atA = value(v.feesA, year);
+      const atB = value(v.feesB, year);
+      table.rows.push([year, value(0, year), atA, atB, Math.abs(atA - atB)]);
     }
 
     return {
       headline:
-        difference < 1
+        difference === 0
           ? `Both options grow to ${rands(a)} over ${durationText(years * 12)}: the fees are the same.`
           : `Over ${durationText(years * 12)} the investment grows to ${rands(a)} at ${percentText(v.feesA)} and ${rands(b)} at ${percentText(v.feesB)}: the ${lower} option leaves ${rands(difference)} more.`,
       figures: [
