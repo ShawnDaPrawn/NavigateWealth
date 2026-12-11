@@ -11,6 +11,7 @@ export interface RaTaxBenefitValues {
   [key: string]: number;
   age: number;
   taxableIncome: number;
+  capitalGain: number;
   existingMonthly: number;
   contributionMonthly: number;
 }
@@ -47,6 +48,12 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
       help: 'Before any retirement fund contributions are deducted.',
     },
     {
+      key: 'capitalGain',
+      label: 'Taxable capital gain included above',
+      kind: 'currency',
+      help: 'Taxed as income, but not counted towards the deduction limit. Leave at zero if there is none.',
+    },
+    {
       key: 'existingMonthly',
       label: 'Already paid into retirement funds, a month',
       kind: 'currency',
@@ -54,10 +61,19 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
     },
     { key: 'contributionMonthly', label: 'New contribution a month', kind: 'currency' },
   ],
-  defaults: { age: 40, taxableIncome: 900000, existingMonthly: 7500, contributionMonthly: 5000 },
+  defaults: {
+    age: 40,
+    taxableIncome: 900000,
+    capitalGain: 0,
+    existingMonthly: 7500,
+    contributionMonthly: 5000,
+  },
   problem(v) {
     if (!isNumber(v.age) || v.age < 16 || v.age > 110) return 'Enter an age between 16 and 110.';
     if (!isNumber(v.taxableIncome) || v.taxableIncome <= 0) return 'Enter the taxable income.';
+    if (!isNumber(v.capitalGain) || v.capitalGain < 0 || v.capitalGain > v.taxableIncome) {
+      return 'Enter a capital gain of zero or more, and no more than the taxable income.';
+    }
     if (!isNumber(v.existingMonthly) || v.existingMonthly < 0) {
       return 'Enter existing contributions of zero or more.';
     }
@@ -68,7 +84,10 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
   },
   compute(v) {
     const age = Math.round(v.age);
-    const limit = retirementDeductionLimit(v.taxableIncome, v.taxableIncome);
+    // Section 11F: the limit is worked on income without the taxable capital
+    // gain, though the gain is still taxed.
+    const limitBase = v.taxableIncome - v.capitalGain;
+    const limit = Math.round(retirementDeductionLimit(limitBase, limitBase));
     const existing = v.existingMonthly * 12;
     const contribution = v.contributionMonthly * 12;
     const existingDeducted = Math.min(existing, limit);
@@ -84,6 +103,11 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
     const notes = [
       `Tax tables for the ${TAX_YEAR.label} tax year. Contributions to pension, provident and retirement annuity funds together are deductible up to ${percentText(R.rate * 100)} of income, and no more than ${rands(R.annualCap)} a year.`,
       `On this income the limit is ${rands(limit)}, of which ${rands(existingDeducted)} is used by what is already paid in.`,
+      ...(v.capitalGain > 0
+        ? [
+            `The ${rands(v.capitalGain)} taxable capital gain is taxed with the rest of the income, but the limit is worked on the ${rands(limitBase)} without it.`,
+          ]
+        : []),
       'An employer deducts its own fund contributions before PAYE. A retirement annuity paid privately is claimed on the tax return, so the saving arrives as a refund, or sooner if the employer is given the proof.',
       'The tax is deferred, not cancelled: the first part of the lump sum at retirement is tax free, and the pension is taxed as income.',
     ];

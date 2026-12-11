@@ -64,6 +64,23 @@ function bequestIssuesFor(bequest: WillBequest, facts: WillFacts): WillIssue[] {
         ),
       );
     }
+    if (bequest.type === 'cash') {
+      issues.push(
+        raise(
+          'LIMITED_RIGHT_NOT_POSSIBLE',
+          `Money is spent when it is used, so ${label} cannot be left to one person to use and to another to own. Leave it outright, or ask an adviser about a trust.`,
+          bequest.id,
+        ),
+      );
+    } else if (bequest.right === 'habitation' && bequest.type !== 'fixed_property') {
+      issues.push(
+        raise(
+          'LIMITED_RIGHT_NOT_POSSIBLE',
+          `A right to live somewhere applies to a home. For ${label}, choose the use of it for life, or leave it outright.`,
+          bequest.id,
+        ),
+      );
+    }
     issues.push(
       raise(
         'LIMITED_RIGHT',

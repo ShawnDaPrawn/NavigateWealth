@@ -872,8 +872,9 @@ One slice per pull request, in this order:
    retirement annuity tax benefit, cost of delay. The lump sum tables are in
    the tax-year table and `src/shared/tax/lumpSumTax.ts` applies them
    cumulatively.
-10. **Investment:** fee impact, tax-free savings, wrapper comparison, offshore
-    allowance, education funding.
+10. **Investment** — done. Fee impact, tax-free savings, wrapper comparison,
+    offshore allowance, education funding. The exchange control allowances
+    joined the tax-year table.
 11. **Debt and cash flow:** budget, bond affordability, bond or invest, debt
     payoff, vehicle finance, emergency fund, rent or buy.
 12. **Everyday tools, scenario comparison and hand-off:** present and future
@@ -939,9 +940,12 @@ One slice per pull request, in this order:
    requires in reading order, and the tokens that stand for people, assets,
    amounts and shares until the will is written out. The header of
    `fixedClauses.ts` lists the drafting decisions for the attorney.
-3. **The drafting tasks:** what a model is asked to write for each gift and
-   for the rest of the estate: one requirement per thing the clause must say,
-   in tokens, and the tokens the draft is checked against.
+3. **The drafting tasks** — done. `draftTasks.ts`: what a model is asked to
+   write for each gift and for the rest of the estate, as one requirement per
+   thing the clause must say, in tokens. `checkDraft` refuses a draft that
+   drops or adds a token, mistypes one, writes a figure of its own or runs
+   long. `draftTasks.test.ts` fails if a name, a number or a description
+   reaches the tasks.
 4. **The `wills` function and Claude:** the sibling Edge Function and its
    deploy step, the Anthropic provider in `ai-model-config.ts`, the drafting
    and review passes, the validators. Needs `ANTHROPIC_API_KEY` as an Edge

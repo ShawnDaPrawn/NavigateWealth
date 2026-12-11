@@ -233,6 +233,11 @@ export const WILL_ISSUES = define({
     section: 'bequests',
     title: 'Say who owns the asset while someone else has the use of it',
   },
+  LIMITED_RIGHT_NOT_POSSIBLE: {
+    severity: 'blocker',
+    section: 'bequests',
+    title: 'This asset cannot be left for use only',
+  },
   LIMITED_RIGHT: {
     severity: 'review',
     section: 'bequests',
