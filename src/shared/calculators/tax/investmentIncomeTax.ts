@@ -84,9 +84,12 @@ export const investmentIncomeTaxCalculator: CalculatorDefinition<InvestmentIncom
     const base = normalTax(v.taxableIncome, age);
     const withInterest = normalTax(v.taxableIncome + taxableInterest, age);
     const withForeign = normalTax(v.taxableIncome + taxableInterest + taxableForeign, age);
-    const interestTax = withInterest - base;
-    const foreignTax = withForeign - withInterest;
-    const dividendsTax = v.localDividends * TAX_YEAR.dividendsTaxRate;
+    // Each tax is shown in whole rands, and the totals are built from those
+    // rands, so the table adds up as shown.
+    const interestTax = Math.round(withInterest - base);
+    const foreignTax = Math.round(withForeign - withInterest);
+    const dividendsTax = Math.round(v.localDividends * TAX_YEAR.dividendsTaxRate);
+    const foreignExempt = Math.round(v.foreignDividends - taxableForeign);
 
     const income = v.interest + v.localDividends + v.foreignDividends;
     const tax = interestTax + foreignTax + dividendsTax;
@@ -116,12 +119,12 @@ export const investmentIncomeTaxCalculator: CalculatorDefinition<InvestmentIncom
       table.rows.push([
         'Foreign dividends',
         v.foreignDividends,
-        v.foreignDividends - taxableForeign,
+        foreignExempt,
         foreignTax,
         v.foreignDividends - foreignTax,
       ]);
     }
-    table.rows.push(['Total', income, exempt + v.foreignDividends - taxableForeign, tax, kept]);
+    table.rows.push(['Total', income, exempt + foreignExempt, tax, kept]);
 
     const notes = [
       `Figures for the ${TAX_YEAR.label} tax year. The first ${rands(exemptionLimit)} of local interest is exempt at this age (${rands(TAX_YEAR.interestExemption.under65)} under 65, ${rands(TAX_YEAR.interestExemption.from65)} from 65).`,
