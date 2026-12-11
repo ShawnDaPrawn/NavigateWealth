@@ -9,7 +9,8 @@
  *   problems" for screen readers) while something in it stops the calculation.
  * - `FNAStep1Problems` — one notice above the form naming each section with a
  *   problem as a button that opens it ("Income & personal: 3 fields"). It
- *   scrolls into view when it appears, so it is seen from the footer.
+ *   scrolls into view when it appears (not as its text changes), so it is
+ *   seen from the footer.
  *
  * The wizard also opens the first section with a problem itself. Messages
  * name the section and the problem in words, never a field key, and there is
@@ -60,13 +61,16 @@ export function FNAStep1Problems({
   onOpen: (section: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const key = problems.map((p) => `${p.section}:${p.detail}`).join('|');
+  const visible = problems.length > 0;
 
+  // Scroll when the notice appears, not each time its text changes: it
+  // follows the inputs (an Investment goal's name is in it), and scrolling
+  // on every keystroke pulled the page away from the field being typed in.
   useEffect(() => {
     const el = ref.current;
-    if (!key || !el || typeof el.scrollIntoView !== 'function') return;
+    if (!visible || !el || typeof el.scrollIntoView !== 'function') return;
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [key]);
+  }, [visible]);
 
   if (problems.length === 0) return null;
 
