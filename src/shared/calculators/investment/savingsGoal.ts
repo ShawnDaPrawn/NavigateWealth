@@ -1,5 +1,6 @@
 import type { CalculatorDefinition } from '../types';
 import {
+  durationText,
   escalationProblem,
   futureValue,
   futureValueOfMonthlyPayments,
@@ -92,8 +93,8 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
     return {
       headline:
         gap <= 0
-          ? `Existing savings are projected to cover the goal of ${rands(goalThen)} in ${years} years. No further saving is needed.`
-          : `Saving ${rands(needed)} a month, increasing each year, reaches the goal of ${rands(goalThen)} in ${years} years.`,
+          ? `Existing savings are projected to cover the goal of ${rands(goalThen)} in ${durationText(years * 12)}. No further saving is needed.`
+          : `Saving ${rands(needed)} a month, increasing each year, reaches the goal of ${rands(goalThen)} in ${durationText(years * 12)}.`,
       figures: [
         {
           label: 'Monthly saving needed',
@@ -102,7 +103,12 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
           meta: 'Starting amount',
           tone: gap <= 0 ? 'ok' : 'neutral',
         },
-        { label: `Cost in ${years} years`, value: goalThen, format: 'currency' },
+        {
+          label: 'Cost of the goal then',
+          value: goalThen,
+          format: 'currency',
+          meta: `In ${durationText(years * 12)}`,
+        },
         {
           label: 'From existing savings',
           value: fromSavings,
