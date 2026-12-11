@@ -40,11 +40,12 @@ describe('fee impact', () => {
       feesA: 2,
       feesB: 1,
     });
-    // 100,000 × 1.08^10, × 1.09^10 and × 1.10^10.
-    expect(figure(result, 'First option')).toBeCloseTo(215_892.5, 1);
-    expect(figure(result, 'Second option')).toBeCloseTo(236_736.37, 1);
-    expect(figure(result, 'Difference at the end')).toBeCloseTo(20_843.87, 1);
-    expect(figure(result, 'Cost of fees, first option')).toBeCloseTo(259_374.25 - 215_892.5, 1);
+    // 100,000 × 1.08^10, × 1.09^10 and × 1.10^10, in whole rands, and the
+    // differences of those rands.
+    expect(figure(result, 'First option')).toBe(215_892);
+    expect(figure(result, 'Second option')).toBe(236_736);
+    expect(figure(result, 'Difference at the end')).toBe(20_844);
+    expect(figure(result, 'Cost of fees, first option')).toBe(259_374 - 215_892);
     expect(result.headline).toContain('the second option leaves R20,844 more');
     expect(result.tables[0].rows).toHaveLength(10);
   });
@@ -58,7 +59,8 @@ describe('fee impact', () => {
       feesA: 0,
       feesB: 0,
     });
-    expect(figure(result, 'First option')).toBeCloseTo(12_682.5, 1);
+    // R12,682.50, shown in whole rands.
+    expect(figure(result, 'First option')).toBe(12_683);
     expect(figure(result, 'Paid in over the term')).toBe(12_000);
     expect(result.headline).toContain('the fees are the same');
   });
