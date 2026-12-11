@@ -53,11 +53,14 @@ function growTaxed(
   interestShare: number,
   incomeRate: number,
 ): Taxed {
-  const afterTax = grossReturn * (1 - interestShare * incomeRate);
+  // Interest is never negative, and a loss earns no tax refund: only a positive
+  // return has an interest part to tax.
+  const taxedShare = grossReturn > 0 ? interestShare : 0;
+  const afterTax = grossReturn * (1 - taxedShare * incomeRate);
   const monthly = monthlyEffectiveRate(afterTax);
   // Of each year's after-tax growth, the part that was interest, already taxed.
   const interestPart =
-    Math.abs(afterTax) < 1e-12 ? 0 : (grossReturn * interestShare * (1 - incomeRate)) / afterTax;
+    Math.abs(afterTax) < 1e-12 ? 0 : (grossReturn * taxedShare * (1 - incomeRate)) / afterTax;
   let value = 0;
   let baseCost = 0;
   for (let year = 0; year < years; year++) {
