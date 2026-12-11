@@ -150,6 +150,16 @@ describe('real return', () => {
     expect(realReturnFrom(needed, 0.05, 0.01, 0.2).real).toBeCloseTo(0.04, 10);
   });
 
+  it('gives a loss no tax relief, either way round', () => {
+    // −10% less 1% of fees is −11%, and no tax is paid on a loss.
+    const { net, real } = realReturnFrom(-0.1, 0.05, 0.01, 0.3);
+    expect(net).toBeCloseTo(-0.11, 10);
+    expect(real).toBeCloseTo(0.89 / 1.05 - 1, 10);
+    // −5% after 2% inflation needs −3.1% after fees and tax, so −2.1% before fees.
+    expect(nominalReturnFor(-0.05, 0.02, 0.01, 0.3)).toBeCloseTo(-0.021, 10);
+    expect(realReturnFrom(-0.021, 0.02, 0.01, 0.3).real).toBeCloseTo(-0.05, 10);
+  });
+
   it('reports both directions and what an amount becomes', () => {
     const forward = realReturn.compute({ ...realReturn.defaults, fees: 0 });
     expect(figure(forward, 'After inflation as well')).toBeCloseTo(4.7619, 3);
