@@ -1,132 +1,86 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useMemo, useState } from 'react';
+import { Input } from '../ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { BrandInlineLoader, BrandSectionLoader } from '../ui/brand-loader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '../auth/AuthContext';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
-import { toast } from 'sonner';
+import { usePortalDocuments, type DocumentItem } from '../portal/usePortalDocuments';
 import {
   FileText,
   Download,
   ArrowUpRight,
   CreditCard,
-  Shield,
-  Heart,
-  Target,
-  TrendingUp,
-  Briefcase,
-  Calculator,
-  Users,
-  FolderOpen,
+  Search,
   ChevronRight,
   Files,
   ChevronDown,
 } from 'lucide-react';
 
-interface DocumentItem {
+const EMPTY_DOCUMENTS: DocumentItem[] = [];
+
+interface DocumentPack {
   id: string;
-  userId: string;
-  type: 'document' | 'link';
   title: string;
-  uploadDate: string;
-  productCategory: string;
-  policyNumber: string;
-  status: 'new' | 'viewed';
-  isFavourite: boolean;
-  uploadedBy: string;
-  // Grouping
-  packId?: string;
-  packTitle?: string;
-  // Document specific
-  fileName?: string;
-  fileSize?: number;
-  filePath?: string;
-  // Link specific
-  url?: string;
-  description?: string;
+  documents: DocumentItem[];
+  category: string;
+  date: string;
+}
+
+// The shared endpoint returns the newest document first. Keep each pack at
+// its most recent upload and sort its contents without mutating the query.
+function groupDocuments(documents: DocumentItem[]): (DocumentItem | DocumentPack)[] {
+  const packs = new Map<string, DocumentItem[]>();
+  for (const doc of documents) {
+    if (!doc.packId) continue;
+    const pack = packs.get(doc.packId);
+    if (pack) pack.push(doc);
+    else packs.set(doc.packId, [doc]);
+  }
+  const groups: (DocumentItem | DocumentPack)[] = [];
+  for (const doc of documents) {
+    const pack = doc.packId && packs.get(doc.packId);
+    if (!pack || pack.length < 2) {
+      groups.push(doc);
+    } else if (pack[0] === doc && doc.packId) {
+      groups.push({
+        id: doc.packId,
+        title: doc.packTitle || doc.title.replace(/\s\(\d+\)$/, ''),
+        documents: [...pack].sort((a, b) =>
+          a.title.localeCompare(b.title, undefined, { numeric: true }),
+        ),
+        category: doc.productCategory,
+        date: doc.uploadDate,
+      });
+    }
+  }
+  return groups;
 }
 
 export function TransactionsDocumentsPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('transactions');
+  return <DocumentVault key={user?.id} userId={user?.id ?? ''} />;
+}
 
-  // Real Data State
-  const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [loading, setLoading] = useState(false);
+function DocumentVault({ userId }: { userId: string }) {
+  const [activeTab, setActiveTab] = useState('documents');
+  const { query, handleDownload } = usePortalDocuments(userId, activeTab === 'documents');
+  const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
   const [expandedPacks, setExpandedPacks] = useState<Set<string>>(new Set());
-
-  // Filter State
   const [selectedFilter, setSelectedFilter] = useState('all');
-  const [_currentPage, _setCurrentPage] = useState(1);
 
-  const fetchDocuments = useCallback(async () => {
-    if (!user?.id) return;
-
-    const maxRetries = 2;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        setLoading(true);
-        const response = await fetch(
-          `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${user.id}`,
-          {
-            headers: { Authorization: `Bearer ${publicAnonKey}` },
-          },
-        );
-
-        if (!response.ok) throw new Error('Failed to fetch documents');
-
-        const data = await response.json();
-        // Sort by upload date, newest first
-        const sortedDocs = data.documents.sort(
-          (a: DocumentItem, b: DocumentItem) =>
-            new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime(),
-        );
-        setDocuments(sortedDocs);
-        return; // Success — exit retry loop
-      } catch (error) {
-        if (attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-          continue;
-        }
-        console.error('Error fetching documents after retries:', error);
-        toast.error('Failed to load documents');
-      } finally {
-        setLoading(false);
-      }
-    }
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (user?.id && activeTab === 'documents') {
-      fetchDocuments();
-    }
-  }, [user?.id, activeTab, fetchDocuments]);
-
-  const handleDownload = async (doc: DocumentItem) => {
-    if (doc.type === 'link') {
-      window.open(doc.url, '_blank');
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${doc.userId}/${doc.id}/download`,
-        {
-          headers: { Authorization: `Bearer ${publicAnonKey}` },
-        },
-      );
-
-      if (!response.ok) throw new Error('Failed to get download URL');
-      const data = await response.json();
-      window.open(data.url, '_blank');
-    } catch (error) {
-      console.error('Error downloading:', error);
-      toast.error('Failed to download document');
-    }
-  };
+  const documentAction = (doc: DocumentItem) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-13 text-primary"
+      aria-label={`${doc.type === 'link' ? 'Open' : 'Download'} ${doc.title}`}
+      onClick={() => handleDownload(doc)}
+    >
+      {doc.type === 'link' ? <ArrowUpRight /> : <Download />}
+    </Button>
+  );
 
   const togglePack = (packId: string) => {
     const newSet = new Set(expandedPacks);
@@ -135,51 +89,32 @@ export function TransactionsDocumentsPage() {
     setExpandedPacks(newSet);
   };
 
-  // Group documents logic
-  const getGroupedDocuments = () => {
-    const groupedItems: (
-      | DocumentItem
-      | {
-          type: 'pack';
-          id: string;
-          title: string;
-          documents: DocumentItem[];
-          category: string;
-          date: string;
-        }
-    )[] = [];
-    const processedPackIds = new Set<string>();
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const doc of documents) {
+      const key = doc.productCategory || 'General';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const items: [string | null, number][] = [[null, documents.length]];
+    return items.concat(Array.from(counts).sort(([a], [b]) => a.localeCompare(b)));
+  }, [documents]);
 
-    documents.forEach((doc) => {
-      if (doc.packId && documents.filter((d) => d.packId === doc.packId).length > 1) {
-        if (!processedPackIds.has(doc.packId)) {
-          processedPackIds.add(doc.packId);
-          const packDocs = documents.filter((d) => d.packId === doc.packId);
-          const sortedPackDocs = [...packDocs].sort((a, b) =>
-            a.title.localeCompare(b.title, undefined, { numeric: true }),
-          );
-
-          groupedItems.push({
-            type: 'pack',
-            id: doc.packId,
-            title: doc.packTitle || doc.title.replace(/\s\(\d+\)$/, ''),
-            documents: sortedPackDocs,
-            category: doc.productCategory,
-            date: doc.uploadDate,
-          });
-        }
-      } else if (!doc.packId || !processedPackIds.has(doc.packId)) {
-        groupedItems.push(doc);
-      }
-    });
-    return groupedItems;
-  };
-
-  const groupedDocuments = getGroupedDocuments();
-
-  // Calculate real counts for categories
-  const getCategoryCount = (cat: string) =>
-    documents.filter((d) => d.productCategory === cat).length;
+  const term = search.trim().toLowerCase();
+  const filtering = !!term || category !== null;
+  const groupedDocuments = useMemo(() => {
+    if (!filtering) return groupDocuments(documents);
+    // Show the matching files directly, even inside a collapsed or mixed pack.
+    return documents.filter(
+      (doc) =>
+        (!category || (doc.productCategory || 'General') === category) &&
+        (!term ||
+          [doc.title, doc.fileName, doc.packTitle, doc.productCategory].some((value) =>
+            value?.toLowerCase().includes(term),
+          )),
+    );
+  }, [category, documents, filtering, term]);
 
   // Formatting helpers
   const formatDate = (dateString: string) => {
@@ -215,7 +150,7 @@ export function TransactionsDocumentsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Page Header */}
         <div className="mb-8">
@@ -225,8 +160,8 @@ export function TransactionsDocumentsPage() {
           </p>
         </div>
 
-        <Tabs defaultValue="transactions" className="space-y-6" onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-2 bg-gray-100">
+        <Tabs value={activeTab} className="space-y-6" onValueChange={setActiveTab}>
+          <TabsList className="w-full h-15 bg-gray-100">
             <TabsTrigger
               value="transactions"
               className="data-[state=active]:bg-purple-600 data-[state=active]:text-white"
@@ -251,7 +186,7 @@ export function TransactionsDocumentsPage() {
                 <CardTitle className="text-black">Filter Transactions</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex flex-wrap gap-4">
+                <div className="flex flex-wrap gap-4 [&>button]:min-h-13">
                   <Button
                     variant={selectedFilter === 'all' ? 'default' : 'outline'}
                     onClick={() => setSelectedFilter('all')}
@@ -312,99 +247,60 @@ export function TransactionsDocumentsPage() {
           </TabsContent>
 
           {/* Documents Tab */}
-          <TabsContent value="documents" className="space-y-6">
-            {/* Document Categories */}
-            <div className="grid md:grid-cols-4 gap-6">
-              {[
-                {
-                  category: 'Risk Planning',
-                  description: 'Life and disability insurance',
-                  icon: Shield,
-                  color: 'bg-blue-100 text-blue-700',
-                },
-                {
-                  category: 'Medical Aid',
-                  description: 'Medical scheme documents',
-                  icon: Heart,
-                  color: 'bg-red-100 text-red-700',
-                },
-                {
-                  category: 'Retirement Planning',
-                  description: 'Retirement fund statements',
-                  icon: Target,
-                  color: 'bg-purple-100 text-purple-700',
-                },
-                {
-                  category: 'Investment Management',
-                  description: 'Portfolio reports and statements',
-                  icon: TrendingUp,
-                  color: 'bg-green-100 text-green-700',
-                },
-                {
-                  category: 'Employee Benefits',
-                  description: 'Benefits and provident fund',
-                  icon: Briefcase,
-                  color: 'bg-orange-100 text-orange-700',
-                },
-                {
-                  category: 'Tax Planning',
-                  description: 'IT3(b) and tax certificates',
-                  icon: Calculator,
-                  color: 'bg-yellow-100 text-yellow-700',
-                },
-                {
-                  category: 'Estate Planning',
-                  description: 'Wills and trust documents',
-                  icon: Users,
-                  color: 'bg-indigo-100 text-indigo-700',
-                },
-                {
-                  category: 'General',
-                  description: 'Miscellaneous documents',
-                  icon: FolderOpen,
-                  color: 'bg-gray-100 text-gray-700',
-                },
-              ].map((category, index) => {
-                const Icon = category.icon;
-                const count = getCategoryCount(category.category);
-                return (
-                  <Card
-                    key={index}
-                    className="bg-white border-gray-200 hover:shadow-md transition-shadow cursor-pointer"
-                  >
-                    <CardHeader className="text-center">
-                      <div
-                        className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2 ${category.color}`}
-                      >
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      <CardTitle className="text-lg text-black">{category.category}</CardTitle>
-                      <CardDescription className="text-sm">{category.description}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="text-center">
-                      <div className="text-2xl font-bold text-black mb-2">{count}</div>
-                      <div className="text-xs text-gray-500">Documents available</div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-
+          <TabsContent
+            value="documents"
+            className="grid grid-cols-1 gap-6 data-[state=inactive]:hidden"
+          >
             {/* All Documents */}
             <Card className="bg-white border-gray-200">
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <CardTitle className="text-black">All Documents</CardTitle>
-                    <CardDescription>
+                    <CardDescription aria-live="polite">
                       {loading ? (
                         <BrandInlineLoader label="Loading documents..." />
-                      ) : (
-                        `Showing ${groupedDocuments.length} items`
+                      ) : isError ? null : (
+                        `${filtering ? groupedDocuments.length + ' of ' : ''}${documents.length} ${documents.length === 1 ? 'document' : 'documents'}`
                       )}
                     </CardDescription>
                   </div>
+                  {!loading && !isError && documents.length > 0 && (
+                    <div className="relative w-full sm:max-w-sm">
+                      <Search
+                        className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        type="search"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        aria-label="Search documents"
+                        placeholder="Search by name or pack"
+                        className="h-13 pl-10"
+                      />
+                    </div>
+                  )}
                 </div>
+                {!loading && !isError && (categories.length > 2 || category !== null) && (
+                  <div
+                    className="mt-3 flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="Filter documents by category"
+                  >
+                    {categories.map(([name, count]) => (
+                      <Button
+                        key={name ?? '__all__'}
+                        variant={category === name ? 'default' : 'outline'}
+                        aria-pressed={category === name}
+                        className="min-h-13 h-auto max-w-full whitespace-normal wrap-anywhere"
+                        onClick={() => setCategory(name)}
+                      >
+                        {name || 'All'} ({count})
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </CardHeader>
               <CardContent>
                 {loading ? (
@@ -413,8 +309,37 @@ export function TransactionsDocumentsPage() {
                     message="Collecting statements, shared files, and document packs for this view."
                     containerClassName="py-4"
                   />
+                ) : isError ? (
+                  <div role="alert" className="space-y-3 text-center">
+                    <p>We couldn’t load your documents.</p>
+                    <Button
+                      className="min-h-13"
+                      disabled={query.isFetching}
+                      onClick={() => query.refetch()}
+                    >
+                      Try again
+                    </Button>
+                  </div>
                 ) : groupedDocuments.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">No documents found</div>
+                  <div className="text-center py-8 text-muted-foreground">
+                    {filtering ? (
+                      <>
+                        <p>No matching documents</p>
+                        <Button
+                          className="mt-3 min-h-13"
+                          variant="outline"
+                          onClick={() => {
+                            setSearch('');
+                            setCategory(null);
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      </>
+                    ) : (
+                      'No documents found'
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-4">
                     {groupedDocuments.map((item) => {
@@ -426,61 +351,56 @@ export function TransactionsDocumentsPage() {
                             key={item.id}
                             className="border border-gray-200 rounded-lg overflow-hidden"
                           >
-                            <div
-                              className="flex items-center gap-4 p-4 cursor-pointer hover:bg-gray-50 bg-gray-50/50"
+                            <Button
+                              variant="ghost"
+                              aria-expanded={isExpanded}
+                              className="w-full h-auto min-h-13 gap-3 p-3 sm:p-4 text-left whitespace-normal bg-gray-50/50 focus-visible:ring-inset"
                               onClick={() => togglePack(item.id)}
                             >
-                              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                              <span className="w-10 h-10 shrink-0 bg-blue-100 rounded-lg flex items-center justify-center">
                                 <Files className="h-5 w-5 text-blue-600" />
-                              </div>
-                              <div className="flex-1">
-                                <h4 className="font-medium text-black">{item.title}</h4>
-                                <div className="flex items-center gap-2 text-xs text-gray-500">
+                              </span>
+                              <span className="flex-1 min-w-0 wrap-anywhere">
+                                <span className="font-medium text-black">{item.title}</span>
+                                <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
                                   <Badge variant="secondary">{item.documents.length} files</Badge>
                                   <span>{formatDate(item.date)}</span>
                                   <Badge
-                                    className={`${getCategoryColor(item.category)} border border-transparent`}
+                                    className={`${getCategoryColor(item.category)} max-w-full whitespace-normal border border-transparent`}
                                   >
                                     {item.category}
                                   </Badge>
-                                </div>
-                              </div>
-                              <div>
+                                </span>
+                              </span>
+                              <span>
                                 {isExpanded ? (
                                   <ChevronDown className="h-5 w-5 text-gray-400" />
                                 ) : (
                                   <ChevronRight className="h-5 w-5 text-gray-400" />
                                 )}
-                              </div>
-                            </div>
+                              </span>
+                            </Button>
                             {isExpanded && (
-                              <div className="bg-gray-50 border-t border-gray-200 p-3 pl-8 space-y-2">
+                              <div className="bg-gray-50 border-t border-gray-200 p-2 sm:p-3 sm:pl-8 space-y-2">
                                 {item.documents.map((doc) => (
                                   <div
                                     key={doc.id}
                                     className="flex items-center justify-between p-3 bg-white rounded border border-gray-200"
                                   >
-                                    <div className="flex items-center gap-3">
-                                      <FileText className="h-4 w-4 text-gray-400" />
+                                    <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
+                                      <FileText className="h-4 w-4 shrink-0 text-gray-500" />
                                       <div>
                                         <p className="text-sm font-medium text-black">
                                           {doc.title}
                                         </p>
                                         <p className="text-xs text-gray-500">
-                                          {doc.fileName} • {formatFileSize(doc.fileSize)}
+                                          {[doc.fileName, formatFileSize(doc.fileSize)]
+                                            .filter(Boolean)
+                                            .join(' • ')}
                                         </p>
                                       </div>
                                     </div>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleDownload(doc);
-                                      }}
-                                    >
-                                      <Download className="h-4 w-4" />
-                                    </Button>
+                                    {documentAction(doc)}
                                   </div>
                                 ))}
                               </div>
@@ -495,9 +415,9 @@ export function TransactionsDocumentsPage() {
                             key={doc.id}
                             className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-sm transition-shadow"
                           >
-                            <div className="flex items-center space-x-4">
+                            <div className="flex min-w-0 items-center gap-3 wrap-anywhere">
                               <div
-                                className={`w-10 h-10 rounded-lg flex items-center justify-center ${doc.type === 'link' ? 'bg-purple-100' : 'bg-red-100'}`}
+                                className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${doc.type === 'link' ? 'bg-purple-100' : 'bg-red-100'}`}
                               >
                                 {doc.type === 'link' ? (
                                   <CreditCard className="h-5 w-5 text-purple-600" />
@@ -507,33 +427,23 @@ export function TransactionsDocumentsPage() {
                               </div>
                               <div>
                                 <div className="font-medium text-black text-sm">{doc.title}</div>
-                                <div className="flex items-center space-x-2 text-xs text-gray-500">
+                                {filtering && doc.packTitle && (
+                                  <p className="text-xs text-muted-foreground">{doc.packTitle}</p>
+                                )}
+                                <div className="flex items-center flex-wrap gap-2 text-xs text-gray-600">
                                   <Badge
-                                    className={`${getCategoryColor(doc.productCategory)} border border-transparent`}
+                                    className={`${getCategoryColor(doc.productCategory)} max-w-full whitespace-normal border border-transparent`}
                                   >
                                     {doc.productCategory}
                                   </Badge>
-                                  {doc.type === 'document' && (
+                                  {doc.type === 'document' && !!doc.fileSize && (
                                     <span>• {formatFileSize(doc.fileSize)}</span>
                                   )}
                                   <span>• {formatDate(doc.uploadDate)}</span>
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center space-x-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-purple-600 hover:text-purple-700 hover:bg-purple-50"
-                                onClick={() => handleDownload(doc)}
-                              >
-                                {doc.type === 'link' ? (
-                                  <ArrowUpRight className="h-4 w-4" />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </div>
+                            {documentAction(doc)}
                           </div>
                         );
                       }

@@ -1,7 +1,5 @@
-import { toast } from 'sonner';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
-import { getUserErrorMessage } from '../../utils/errorUtils';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
+import { usePortalDocuments, type DocumentItem } from '../portal/usePortalDocuments';
 import { useAuth } from '../auth/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -28,101 +26,28 @@ import {
 } from 'lucide-react';
 import { PortalPageHeader } from '../portal/PortalPageHeader';
 
-interface HistoryItem {
-  id: string;
-  type: 'document' | 'link';
-  title: string;
-  uploadDate: Date;
-  productCategory: 'Life' | 'Short-Term' | 'Investment' | 'Medical Aid' | 'Retirement' | 'Estate';
-  policyNumber: string;
-  status: 'new' | 'viewed';
-  isFavourite: boolean;
-  // Document specific
-  fileName?: string;
-  fileSize?: string;
-  // Link specific
-  url?: string;
-  description?: string;
-}
-
-// NOTE: mockHistoryItems removed — documents are now fetched from the backend
-// via /documents/:userId endpoint (see useEffect below)
+const EMPTY_DOCUMENTS: DocumentItem[] = [];
+const categoryName = (item: DocumentItem) => item.productCategory?.trim() || 'General';
+// Keep even a client category named "all" distinct from the filter reset.
+const categoryValue = (name: string) => `category:${name}`;
 
 export function HistoryPage() {
   const { user } = useAuth();
+  // A search can contain a policy number, so reset filters as well as the list.
+  return <DocumentHistory key={user?.id} userId={user?.id ?? ''} />;
+}
+
+function DocumentHistory({ userId }: { userId: string }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [dateRange, setDateRange] = useState<string>('all');
-  const [items, setItems] = useState<HistoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
+  const { data: items = EMPTY_DOCUMENTS, isPending: isLoading, isError } = query;
 
-  // Fetch documents on mount and when user changes
-  useEffect(() => {
-    const fetchDocuments = async () => {
-      if (!user?.id) {
-        setIsLoading(false);
-        return;
-      }
-
-      const userId = user.id; // Store userId to avoid null reference issues
-
-      try {
-        setIsLoading(true);
-
-        const response = await fetch(
-          `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${userId}`,
-          {
-            headers: { Authorization: `Bearer ${publicAnonKey}` },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch documents');
-        }
-
-        const data = await response.json();
-
-        // Transform API data to match HistoryItem interface
-        const transformedItems: HistoryItem[] = data.documents.map(
-          (doc: {
-            id: string;
-            type: string;
-            title: string;
-            uploadDate: string;
-            productCategory: string;
-            policyNumber?: string;
-            status: string;
-            isFavourite: boolean;
-            fileName?: string;
-            fileSize?: number;
-            url?: string;
-            description?: string;
-          }) => ({
-            id: doc.id,
-            type: doc.type,
-            title: doc.title,
-            uploadDate: new Date(doc.uploadDate),
-            productCategory: doc.productCategory as HistoryItem['productCategory'],
-            policyNumber: doc.policyNumber || '',
-            status: doc.status,
-            isFavourite: doc.isFavourite,
-            fileName: doc.fileName,
-            fileSize: doc.fileSize ? `${(doc.fileSize / 1024 / 1024).toFixed(2)} MB` : undefined,
-            url: doc.url,
-            description: doc.description,
-          }),
-        );
-
-        setItems(transformedItems);
-      } catch (error: unknown) {
-        toast.error(getUserErrorMessage(error));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchDocuments();
-  }, [user?.id]);
+  const categories = useMemo(
+    () => Array.from(new Set(items.map(categoryName))).sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -137,13 +62,13 @@ export function HistoryPage() {
           (item.fileName && item.fileName.toLowerCase().includes(query)) ||
           (item.url && item.url.toLowerCase().includes(query)) ||
           (item.description && item.description.toLowerCase().includes(query)) ||
-          item.policyNumber.toLowerCase().includes(query),
+          item.policyNumber?.toLowerCase().includes(query),
       );
     }
 
     // Category filter
     if (selectedCategory !== 'all') {
-      filtered = filtered.filter((item) => item.productCategory === selectedCategory);
+      filtered = filtered.filter((item) => categoryValue(categoryName(item)) === selectedCategory);
     }
 
     // Date range filter
@@ -158,111 +83,16 @@ export function HistoryPage() {
       const days = ranges[dateRange];
       if (days) {
         const cutoffDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
-        filtered = filtered.filter((item) => item.uploadDate >= cutoffDate);
+        filtered = filtered.filter((item) => new Date(item.uploadDate) >= cutoffDate);
       }
     }
 
-    return filtered.sort((a, b) => b.uploadDate.getTime() - a.uploadDate.getTime());
+    return filtered;
   }, [items, searchQuery, selectedCategory, dateRange]);
 
-  const toggleFavourite = async (id: string) => {
-    if (!user?.id) return;
-    const userId = user.id; // Store userId to avoid null reference issues
-
-    const item = items.find((i) => i.id === id);
-    if (!item) return;
-
-    try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${userId}/${id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            Authorization: `Bearer ${publicAnonKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ isFavourite: !item.isFavourite }),
-        },
-      );
-
-      if (response.ok) {
-        setItems((prev) =>
-          prev.map((item) => (item.id === id ? { ...item, isFavourite: !item.isFavourite } : item)),
-        );
-      }
-    } catch (_error: unknown) {
-      // Silent fail for non-critical functionality
-    }
-  };
-
-  const handleView = async (item: HistoryItem) => {
-    if (item.type === 'link' && item.url) {
-      window.open(item.url, '_blank');
-      await markAsViewed(item);
-    } else if (item.type === 'document') {
-      await handleDownload(item);
-    }
-  };
-
-  const handleDownload = async (item: HistoryItem) => {
-    if (item.type !== 'document' || !user?.id) return;
-    const userId = user.id; // Store userId to avoid null reference issues
-
-    try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${userId}/${item.id}/download`,
-        {
-          headers: { Authorization: `Bearer ${publicAnonKey}` },
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to get download URL');
-      }
-
-      const data = await response.json();
-
-      // Open signed URL in new tab
-      window.open(data.url, '_blank');
-
-      // Mark as viewed
-      await markAsViewed(item);
-    } catch (_error: unknown) {
-      toast.error('Failed to download document');
-    }
-  };
-
-  const markAsViewed = async (item: HistoryItem) => {
-    if (item.status === 'viewed' || !user?.id) return;
-    const userId = user.id; // Store userId to avoid null reference issues
-
-    try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents/${userId}/${item.id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            Authorization: `Bearer ${publicAnonKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ status: 'viewed' }),
-        },
-      );
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('❌ Failed to mark as viewed:', response.status, errorData);
-        return;
-      }
-
-      const data = await response.json();
-      if (data.success) {
-        setItems((prev) =>
-          prev.map((i) => (i.id === item.id ? { ...i, status: 'viewed' as const } : i)),
-        );
-      }
-    } catch (_error: unknown) {
-      // Silently fail - this is not critical functionality
+  const handleView = async (item: DocumentItem) => {
+    if ((await handleDownload(item)) && item.status !== 'viewed') {
+      await updateDocument(item.id, { status: 'viewed' });
     }
   };
 
@@ -272,12 +102,15 @@ export function HistoryPage() {
         return <Heart className="h-4 w-4" />;
       case 'Short-Term':
         return <Shield className="h-4 w-4" />;
+      case 'Investment Management':
       case 'Investment':
         return <TrendingUp className="h-4 w-4" />;
       case 'Medical Aid':
         return <Activity className="h-4 w-4" />;
+      case 'Retirement Planning':
       case 'Retirement':
         return <Briefcase className="h-4 w-4" />;
+      case 'Estate Planning':
       case 'Estate':
         return <Home className="h-4 w-4" />;
       default:
@@ -291,12 +124,15 @@ export function HistoryPage() {
         return 'bg-red-50 text-red-700 border-red-200';
       case 'Short-Term':
         return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'Investment Management':
       case 'Investment':
         return 'bg-green-50 text-green-700 border-green-200';
       case 'Medical Aid':
         return 'bg-purple-50 text-purple-700 border-purple-200';
+      case 'Retirement Planning':
       case 'Retirement':
         return 'bg-orange-50 text-orange-700 border-orange-200';
+      case 'Estate Planning':
       case 'Estate':
         return 'bg-amber-50 text-amber-700 border-amber-200';
       default:
@@ -330,7 +166,10 @@ export function HistoryPage() {
       <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Stats Sidebar */}
-          <div className="lg:col-span-1 space-y-6">
+          <div
+            className="order-last lg:order-first lg:col-span-1 space-y-6"
+            hidden={isLoading || isError}
+          >
             <Card className="border-gray-200 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Quick Stats</CardTitle>
@@ -364,29 +203,26 @@ export function HistoryPage() {
             </Card>
 
             {/* Category Legend */}
-            <Card className="border-gray-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Categories</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {[
-                  { name: 'Life Insurance', icon: Heart, color: 'text-red-600' },
-                  { name: 'Short-Term', icon: Shield, color: 'text-blue-600' },
-                  { name: 'Investment', icon: TrendingUp, color: 'text-green-600' },
-                  { name: 'Medical Aid', icon: Activity, color: 'text-purple-600' },
-                  { name: 'Retirement', icon: Briefcase, color: 'text-orange-600' },
-                  { name: 'Estate', icon: Home, color: 'text-amber-600' },
-                ].map((cat) => {
-                  const Icon = cat.icon;
-                  return (
-                    <div key={cat.name} className="flex items-center gap-2 text-sm text-gray-600">
-                      <Icon className={`h-4 w-4 ${cat.color}`} />
-                      <span>{cat.name}</span>
+            {categories.length > 0 && (
+              <Card className="border-gray-200 shadow-sm">
+                <CardHeader>
+                  <CardTitle className="text-base">Categories</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {categories.map((category) => (
+                    <div
+                      key={category}
+                      className="flex items-center gap-2 text-sm text-gray-600 wrap-anywhere"
+                    >
+                      <span className={`rounded p-1 ${getCategoryColor(category)}`}>
+                        {getCategoryIcon(category)}
+                      </span>
+                      <span>{category}</span>
                     </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Main Content */}
@@ -402,7 +238,8 @@ export function HistoryPage() {
                       placeholder="Search documents..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10 pr-4 h-11"
+                      aria-label="Search documents"
+                      className="pl-10 pr-4 h-13"
                     />
                   </div>
 
@@ -410,23 +247,25 @@ export function HistoryPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {/* Category Filter */}
                     <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                      <SelectTrigger className="h-10">
+                      <SelectTrigger
+                        aria-label="Category"
+                        className="min-h-13 data-[size=default]:h-auto whitespace-normal text-left wrap-anywhere [&>[data-slot=select-value]]:line-clamp-none"
+                      >
                         <SelectValue placeholder="All Categories" />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="w-[var(--radix-select-trigger-width)] [&_[role=option]]:min-h-13 wrap-anywhere">
                         <SelectItem value="all">All Categories</SelectItem>
-                        <SelectItem value="Life">Life Insurance</SelectItem>
-                        <SelectItem value="Short-Term">Short-Term Insurance</SelectItem>
-                        <SelectItem value="Investment">Investments</SelectItem>
-                        <SelectItem value="Medical Aid">Medical Aid</SelectItem>
-                        <SelectItem value="Retirement">Retirement</SelectItem>
-                        <SelectItem value="Estate">Estate Planning</SelectItem>
+                        {categories.map((category) => (
+                          <SelectItem key={category} value={categoryValue(category)}>
+                            {category}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
 
                     {/* Date Range Filter */}
                     <Select value={dateRange} onValueChange={setDateRange}>
-                      <SelectTrigger className="h-10">
+                      <SelectTrigger aria-label="Date range" className="min-h-13">
                         <SelectValue placeholder="All Time" />
                       </SelectTrigger>
                       <SelectContent>
@@ -443,7 +282,7 @@ export function HistoryPage() {
             </Card>
 
             {/* Results Count */}
-            <div className="flex items-center justify-between">
+            <div hidden={isLoading || isError} className="flex items-center justify-between">
               <p className="text-sm text-gray-600">
                 Showing {filteredItems.length} of {items.length} items
               </p>
@@ -456,7 +295,7 @@ export function HistoryPage() {
                     setSelectedCategory('all');
                     setDateRange('all');
                   }}
-                  className="text-[#6d28d9] hover:text-[#5b21b6]"
+                  className="min-h-13 text-primary"
                 >
                   Clear Filters
                 </Button>
@@ -475,6 +314,17 @@ export function HistoryPage() {
                     />
                   </CardContent>
                 </Card>
+              ) : isError ? (
+                <div role="alert" className="space-y-3 text-center">
+                  <p>We couldn’t load your document history.</p>
+                  <Button
+                    className="min-h-13"
+                    disabled={query.isFetching}
+                    onClick={() => query.refetch()}
+                  >
+                    Try again
+                  </Button>
+                </div>
               ) : filteredItems.length === 0 ? (
                 <Card className="border-gray-200 shadow-sm">
                   <CardContent className="p-12 text-center">
@@ -498,7 +348,7 @@ export function HistoryPage() {
                     <CardContent className="p-6">
                       <div className="flex items-start gap-4">
                         {/* Icon */}
-                        <div className="flex-shrink-0">
+                        <div className="hidden sm:block flex-shrink-0">
                           <div
                             className={`h-12 w-12 rounded-lg flex items-center justify-center ${
                               item.type === 'link' ? 'bg-purple-50' : 'bg-red-50'
@@ -514,10 +364,10 @@ export function HistoryPage() {
 
                         {/* Item Info */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 wrap-anywhere">
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                <h3 className="text-gray-900 truncate">{item.title}</h3>
+                              <div className="flex flex-wrap items-center gap-2 mb-1">
+                                <h3 className="text-gray-900">{item.title}</h3>
                                 {item.status === 'new' && (
                                   <Badge className="bg-blue-100 text-blue-800 text-xs">New</Badge>
                                 )}
@@ -548,12 +398,12 @@ export function HistoryPage() {
                               <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
                                 <div className="flex items-center gap-1.5">
                                   <Calendar className="h-4 w-4" />
-                                  {formatDate(item.uploadDate)}
+                                  {formatDate(new Date(item.uploadDate))}
                                 </div>
-                                {item.type === 'document' && item.fileSize && (
+                                {item.type === 'document' && !!item.fileSize && (
                                   <div className="contents">
                                     <span>•</span>
-                                    <span>{item.fileSize}</span>
+                                    <span>{(item.fileSize / 1024 / 1024).toFixed(2)} MB</span>
                                   </div>
                                 )}
                                 {item.policyNumber && (
@@ -567,21 +417,29 @@ export function HistoryPage() {
                               <div className="mt-3">
                                 <Badge
                                   variant="outline"
-                                  className={`${getCategoryColor(item.productCategory)} gap-1.5`}
+                                  className={`${getCategoryColor(categoryName(item))} max-w-full whitespace-normal gap-1.5`}
                                 >
-                                  {getCategoryIcon(item.productCategory)}
-                                  {item.productCategory}
+                                  {getCategoryIcon(categoryName(item))}
+                                  {categoryName(item)}
                                 </Badge>
                               </div>
                             </div>
 
                             {/* Actions */}
-                            <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 flex-shrink-0 [&>button]:min-h-13">
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => toggleFavourite(item.id)}
-                                className={item.isFavourite ? 'text-yellow-600' : 'text-gray-400'}
+                                aria-label={`Favourite ${item.title}`}
+                                aria-pressed={!!item.isFavourite}
+                                onClick={() =>
+                                  updateDocument(item.id, { isFavourite: !item.isFavourite })
+                                }
+                                className={
+                                  item.isFavourite
+                                    ? 'min-w-13 text-yellow-600'
+                                    : 'min-w-13 text-gray-600'
+                                }
                               >
                                 <Star
                                   className={`h-5 w-5 ${item.isFavourite ? 'fill-current' : ''}`}
@@ -591,7 +449,7 @@ export function HistoryPage() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => handleDownload(item)}
+                                  onClick={() => handleView(item)}
                                   className="gap-2"
                                 >
                                   <Download className="h-4 w-4" />
