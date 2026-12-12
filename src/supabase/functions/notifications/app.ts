@@ -13,8 +13,10 @@
  *
  * WHO MAY CALL IT
  * ---------------
- * The health probe is the only route that answers without a session. Every
- * other route passes `guard` first: by default the main function's
+ * The health probe is the only route that answers without a session or a
+ * token. The dispatch route is called by Postgres with the cron token
+ * (`dispatch-route.ts`), and is registered above the session guard for that
+ * reason, behind its own. Every other route passes `guard` first: by default the main function's
  * `requireAuth`, which also applies the account-state checks, so a suspended
  * or closed account cannot register a device. `supabase/config.toml` leaves
  * the gateway's own JWT check off for this function, as it does for the
@@ -26,9 +28,11 @@
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { requireAuth } from '../server/auth-mw.ts';
+import { requireCronAuth } from '../server/cron-auth.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
 import { registerDeviceRoutes } from './device-routes.ts';
+import { registerDispatchRoute } from './dispatch-route.ts';
 import { createFcmSender, type FcmSender } from './fcm.ts';
 import { readServiceAccount, readWebConfig, type WebPushConfig } from './push-config.ts';
 import { createSupabasePushStore, type PushStore } from './push-store.ts';
@@ -43,8 +47,10 @@ export const NOTIFICATIONS_PREFIX = '/notifications';
 export const NOTIFICATIONS_BODY_LIMIT_BYTES = 16 * 1024;
 
 export interface NotificationsAppOptions {
-  /** Who may use every route but the health probe. Defaults to any signed-in user. */
+  /** Who may use the device routes. Defaults to any signed-in user. */
   guard?: MiddlewareHandler;
+  /** Who may ask for a dispatch. Defaults to the scheduled jobs' cron token. */
+  cronGuard?: MiddlewareHandler;
   store?: () => PushStore;
   /** Null when push is not configured. */
   sender?: () => FcmSender | null;
@@ -86,13 +92,21 @@ export function createNotificationsApp(options: NotificationsAppOptions = {}): H
     logTag: '[NOTIFICATIONS]',
   });
 
-  // Everything registered from here on is behind the guard.
+  const store = options.store ?? defaultStore();
+  const sender = options.sender ?? defaultSender();
+  const warn = (message: string, detail?: Record<string, unknown>) => log.warn(message, detail);
+
+  // The one route above the session guard: Postgres calls it, with the cron
+  // token and no session. Its own guard refuses everything else.
+  registerDispatchRoute(app, options.cronGuard ?? requireCronAuth, { store, sender, log: warn });
+
+  // Everything registered from here on is behind the session guard.
   app.use(`${NOTIFICATIONS_PREFIX}/*`, guard);
   registerDeviceRoutes(app, {
-    store: options.store ?? defaultStore(),
-    sender: options.sender ?? defaultSender(),
+    store,
+    sender,
     webConfig: options.webConfig ?? (() => readWebConfig()),
-    log: (message, detail) => log.warn(message, detail),
+    log: warn,
   });
 
   return app;

@@ -780,9 +780,12 @@ screen needs no app version, and must not get one.
   (`env(safe-area-inset-top)`, `env(safe-area-inset-bottom)`), and size
   full-height layouts with `dvh`, not `vh`. The shell keeps pages clear of the
   notch for now; these two habits are what let that be removed.
-- **Everything that tells a client something goes through one server
-  function**, which chooses email, push or both. A feature does not send its
-  own push. This does not exist yet (ROADMAP §9b); do not build around it.
+- **Everything that tells a client something goes through `sendEmail()`**,
+  and push follows the email: a delivered email of a mapped kind becomes a
+  push through `push_outbox`
+  ([`architecture/push-notifications.md`](architecture/push-notifications.md)).
+  A feature does not send its own push. To push for a new event, catalogue
+  the kind in `PUSH_KINDS` and map its email kind in a migration.
 - **Push text is generic.** It crosses Apple's and Google's servers and shows
   on a lock screen, so it never carries a client's details (§23.4). "You have
   a new document", not whose or what.

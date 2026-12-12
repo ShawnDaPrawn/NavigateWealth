@@ -80,7 +80,15 @@ describe('sendPushToUser', () => {
 
     const result = await sendPushToUser({ store, sender, requestId: 'req-1' }, USER, 'test');
 
-    expect(result).toEqual({ status: 'sent', devices: 2, accepted: 2, failed: 0, revoked: 0 });
+    expect(result).toMatchObject({
+      status: 'sent',
+      devices: 2,
+      accepted: 2,
+      failed: 0,
+      revoked: 0,
+      retry: false,
+    });
+    expect(result.acceptedDeviceIds).toHaveLength(2);
     expect(sent.map((m) => m.token).sort()).toEqual([TOKEN_A, TOKEN_B].sort());
     expect(logs).toHaveLength(2);
     for (const entry of logs) {

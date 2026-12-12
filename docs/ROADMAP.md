@@ -804,9 +804,10 @@ In order:
 4. **Notifications.** Built in slices, PWA first, in
    [`architecture/push-notifications.md`](architecture/push-notifications.md).
    Done: the device table, the delivery log and the `notifications` function
-   that sends through Firebase (slice 1), and the PWA opt-in (slice 2). Still
-   to build: push as a preference and the first events (3), more events and
-   admin visibility (4), and registering from the store app (5). Push stays
+   that sends through Firebase (slice 1), the PWA opt-in (slice 2), and the
+   push outbox fed by delivered emails, with e-sign requests and reminders as
+   the first events (slice 3). Still to build: more events and admin
+   visibility (4), and registering from the store app (5). Push stays
    off until an operator sets the two Firebase secrets that page lists.
    iPhones in the store app also need item 1, for the Apple push key.
    Message text stays generic (§23.4).
