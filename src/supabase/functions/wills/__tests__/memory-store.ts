@@ -67,6 +67,15 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
       rows.set(id, { ...row, status: 'issued', updatedAt: at, issue: { ...record, issuedAt: at } });
       return 'issued';
     },
+    async findIssued(by) {
+      for (const row of rows.values()) {
+        if (!row.issue) continue;
+        if ('code' in by ? row.issue.code === by.code : row.issue.sha256 === by.sha256) {
+          return { ...row };
+        }
+      }
+      return null;
+    },
   };
 }
 

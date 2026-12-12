@@ -1019,8 +1019,18 @@ One slice per pull request, in this order:
     admin only, which is how it is released to the client. Issuing twice
     answers with the first issue, and an issued will has no draft preview.
     Each issue is written to the admin audit trail.
-11. **Public verify:** the `/verify` page accepts a will's code or the file
-    itself and says whether it is the document that was issued.
+11. **Public verify**, in two parts.
+    - **The check** — done. `POST /wills/verify` answers without a session,
+      for whoever holds an issued will. It takes the code, however it was
+      typed from the paper (small letters, spaces, I or L for 1, O for 0, the
+      NW left off), or the SHA-256 of the file, worked out in the person's own
+      browser so that the file is never sent. It says whose will it is, when
+      it was issued and how many pages it has, and whether the match was the
+      code or the stored file itself; a code or a file that matches nothing
+      gets a plain `verified: false`. Each address is limited to 30 checks in
+      ten minutes.
+    - **The page:** `/verify` accepts a will's code, and tries a dropped file
+      against issued wills as well as signed documents.
 12. **The portal questionnaire:** draft, review and download, at phone and
     desktop widths (GUIDELINES §8.7), behind the admin setting. This slice
     opens the routes to clients, with a tighter usage limit.
