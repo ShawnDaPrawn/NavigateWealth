@@ -1114,14 +1114,22 @@ One slice per pull request, in this order:
       gift says is named are now questions of the gift, asked whatever is
       open on other steps; before, they were left to the rules, which wait
       for the steps before. Not yet opened with a real sign-in.
-    - **Review and draft:** the answers in plain words, what is still open,
-      and the request for a draft. Known to work when: an admin asks for a
-      draft from the page and the will is in `GET /wills/drafts`.
-    - **The drafted will and the way in:** the draft while it is written, the
-      preview, issuing, the document and how to sign it; and the entry on the
-      estate planning page, for an admin and, while the setting is on, for a
-      client. Known to work when: an admin drafts, issues and downloads a
-      will, and its code checks out on `/verify`.
+    - **The drafted will** — done. One of the person's wills in place of the
+      questionnaire (`?will=<id>`, `WillResult.tsx`): it waits while the will
+      is written and asks again every few seconds; shows the drafted will to
+      read, with the draft to download; makes it the person's will only after
+      they confirm; then shows the verification code, the document to
+      download and, in the will's own words, how it is signed. A will an
+      adviser holds, one that needs an adviser and one that could not be
+      drafted each say so in plain words, without the fault's own. The
+      answers in plain words (`summary.ts`) come with it. Nothing leads here
+      until the review is in. Not yet opened with a real sign-in or a will
+      the model drafted.
+    - **Review, draft and the way in:** the answers read back, what is still
+      open, and the request for a draft; and the entry on the estate planning
+      page, for an admin and, while the setting is on, for a client. Known to
+      work when: an admin drafts, issues and downloads a will from the page,
+      and its code checks out on `/verify`.
     - **The switch:** the admin screen that shows the setting and changes it.
       It comes last, so that it never switches on a builder a client cannot
       finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal
