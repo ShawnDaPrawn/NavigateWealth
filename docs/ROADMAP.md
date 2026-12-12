@@ -961,7 +961,7 @@ One slice per pull request, in this order:
 4. **The `wills` function** — done. A second Edge Function, deployed and
    checked after the main one by the same workflow. `POST /wills/assess` is
    the server's own reading of a set of answers, on South Africa's date.
-   Admins only until slice 12 opens it to clients.
+   For admins, and for clients once the builder is switched on (slice 12).
 5. **The Claude client** — done. `wills/claude.ts`: the one place the will
    builder calls a model. A fixed prompt, a message in tokens and a JSON
    schema go in; a parsed answer or a named failure comes out, inside the time
@@ -1035,9 +1035,38 @@ One slice per pull request, in this order:
       a file that matches says it is the will that was issued, unchanged.
       Both say what they do not show: that the will was signed, or that it is
       the person's latest.
-12. **The portal questionnaire:** draft, review and download, at phone and
-    desktop widths (GUIDELINES §8.7), behind the admin setting. This slice
-    opens the routes to clients, with a tighter usage limit.
+12. **The portal questionnaire,** behind the admin setting, in six parts.
+    - **The setting and the gate** — done. One setting says whether clients
+      may use the builder. It is off until an admin switches it on
+      (`POST /wills/setting`), every change is in the audit trail, and
+      `GET /wills/status` tells anyone which it is. Every route but the public
+      ones now takes a signed-in caller and then asks the setting: an admin
+      always passes, a client only while it is on. The drafting check and the
+      setting itself stay for admins. A client may ask for five drafts in a
+      day, counted only once the answers are known to make a will.
+    - **Saved answers:** a client's unfinished answers are kept on the server,
+      one set each, so that the questionnaire can be left and picked up on
+      another device; the client's wills can be listed; one draft runs at a
+      time. Known to work when: the new routes refuse a caller with no
+      session, and the table has Row Level Security on and no policy.
+    - **The questionnaire, the people:** the portal route, its entry on the
+      estate planning page while the setting is on, and the steps about the
+      person, their family and the people the will names, at phone and
+      desktop widths (GUIDELINES §8.7). Known to work when: a client with the
+      setting on answers these steps on a phone, leaves, and finds them again.
+    - **The questionnaire, the estate:** gifts, the rest of the estate, young
+      heirs, guardians, the co-executor, circumstances and wishes. Known to
+      work when: a full set of answers passes `POST /wills/assess`.
+    - **Review, draft and download:** what the rules say about the answers in
+      plain words, the draft while it is written, the preview, issuing, the
+      document and how to sign it. Known to work when: a client drafts,
+      issues and downloads a will, and its code checks out on `/verify`.
+    - **The switch:** the admin screen that shows the setting and changes it.
+      It comes last, so that it never switches on a builder a client cannot
+      finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal
+      screens with the setting off, which is how they are checked. Known to
+      work when: an admin flips it, `GET /wills/status` follows, and the
+      change is in the audit trail.
 13. **The Get a Quote entry:** "Draft My Will — AI-Assisted" on the quote page
     (`WillDraftingFlow`, and the admin's "AI will drafting" invite that links
     to it) opens the same questionnaire and engine. Today it is a six-step
