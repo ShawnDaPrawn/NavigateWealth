@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analysedCoverage,
+  passwordProtectedFiles,
   formatSummaryDate,
   groupSummariesByPeriod,
   linesToList,
@@ -114,5 +115,50 @@ describe('bullet editing', () => {
     draft.highlights.push('added');
 
     expect(summary.highlights).toEqual(['original']);
+  });
+});
+
+describe('password-protected files', () => {
+  it('names each locked file once, however many copies the pack holds', () => {
+    const summary = makeSummary({
+      documents: [
+        {
+          id: '1',
+          title: 'Quote',
+          fileName: 'quote.pdf',
+          productCategory: 'Life',
+          analysed: false,
+          unreadReason: 'password-protected',
+        },
+        {
+          id: '2',
+          title: 'Quote',
+          fileName: 'quote.pdf',
+          productCategory: 'Life',
+          analysed: false,
+          unreadReason: 'password-protected',
+        },
+        {
+          id: '3',
+          title: 'Overview',
+          fileName: 'overview.pdf',
+          productCategory: 'Investments',
+          analysed: true,
+        },
+        {
+          id: '4',
+          title: 'Too big',
+          fileName: 'big.pdf',
+          productCategory: 'Life',
+          analysed: false,
+        },
+      ],
+    });
+
+    expect(passwordProtectedFiles(summary)).toEqual(['quote.pdf']);
+  });
+
+  it('is empty for a summary stored before the reason existed', () => {
+    expect(passwordProtectedFiles(makeSummary())).toEqual([]);
   });
 });

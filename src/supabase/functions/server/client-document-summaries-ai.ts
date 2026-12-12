@@ -25,6 +25,7 @@ import {
   parseJsonResponse,
   resolvePreferredModel,
 } from './ai-model-config.ts';
+import { needsPasswordToOpen } from './pdf-password.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { AiContentBlock } from './ai-model-config.ts';
@@ -274,6 +275,14 @@ async function downloadDocument(filePath: string): Promise<ArrayBuffer | null> {
 interface Attachment {
   id: string;
   bytes: number;
+  /**
+   * Documents whose identical bytes were folded into this attachment. A retry
+   * that drops this file drops them too: excluding only the original let its
+   * twin come straight back in as the next attempt's attachment, so the rung
+   * that was meant to send less sent exactly the same files again (a pack of
+   * three PDFs filed twice failed live this way).
+   */
+  twinIds: string[];
 }
 
 export interface SummaryInputOptions {
@@ -319,17 +328,27 @@ export async function buildSummaryInput(
    * these are the same strings `fileBlocks` already holds for the request.
    */
   const sentByContent = new Map<string, number>();
+  /** Encoded content -> index into `attached`, to credit twins to their original. */
+  const attachmentByContent = new Map<string, number>();
+  /** Content already found to need a password, so a copy is not parsed twice. */
+  const lockedContent = new Set<string>();
   /** Per-document manifest note, e.g. that it duplicates an earlier entry. */
   const notes: Array<string | null> = [];
   let attachedBytes = 0;
 
-  const record = (doc: DocumentForSummary, wasAnalysed: boolean, note: string | null) => {
+  const record = (
+    doc: DocumentForSummary,
+    wasAnalysed: boolean,
+    note: string | null,
+    unreadReason?: SummarisedDocument['unreadReason'],
+  ) => {
     analysed.push({
       id: doc.id,
       title: doc.title,
       fileName: doc.fileName,
       productCategory: doc.productCategory,
       analysed: wasAnalysed,
+      ...(unreadReason ? { unreadReason } : {}),
     });
     notes.push(note);
   };
@@ -369,6 +388,26 @@ export async function buildSummaryInput(
       // Byte-for-byte identical to one already sent: its content reached the
       // model, so it is analysed — we simply did not pay for it twice.
       record(doc, analysed[twinIndex].analysed, `same file as item ${twinIndex + 1}`);
+      const original = attachmentByContent.get(dataBase64);
+      if (original !== undefined) attached[original].twinIds.push(doc.id);
+      continue;
+    }
+
+    // A PDF that needs a password to open is rejected by the provider as a
+    // whole request, taking every other file down with it. Caught here it
+    // costs nothing: the file is reported unread, with the reason, and the
+    // rest of the pack is read as normal.
+    if (
+      lockedContent.has(dataBase64) ||
+      (mime === PDF_MIME && (await needsPasswordToOpen(buffer)))
+    ) {
+      lockedContent.add(dataBase64);
+      record(
+        doc,
+        false,
+        'password-protected, so its contents could not be read',
+        'password-protected',
+      );
       continue;
     }
 
@@ -383,7 +422,8 @@ export async function buildSummaryInput(
         ? { type: 'file', filename: doc.fileName || `${doc.title}.pdf`, dataBase64, mimeType: mime }
         : { type: 'image', dataBase64, mimeType: mime },
     );
-    attached.push({ id: doc.id, bytes: buffer.byteLength });
+    attachmentByContent.set(dataBase64, attached.length);
+    attached.push({ id: doc.id, bytes: buffer.byteLength, twinIds: [] });
     sentByContent.set(dataBase64, analysed.length);
     record(doc, true, null);
   }
@@ -600,6 +640,7 @@ export async function generateSummaryDraft(documents: DocumentForSummary[]): Pro
       if (attempt === 1 && input.attached.length > 1) {
         const largest = input.attached.reduce((a, b) => (b.bytes > a.bytes ? b : a));
         excludeIds.add(largest.id);
+        for (const twin of largest.twinIds) excludeIds.add(twin);
         log.warn('Provider rejected a file — retrying without the largest attachment', {
           droppedDocumentId: largest.id,
           droppedBytes: largest.bytes,
