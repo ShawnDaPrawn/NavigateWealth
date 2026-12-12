@@ -28,6 +28,12 @@ export interface SummarisedDocument {
   productCategory: string;
   /** Whether the document's bytes were actually sent to the model. */
   analysed: boolean;
+  /**
+   * Why an unread file was not read, when there is something the adviser can
+   * act on. Only `password-protected` today: the PDF needs a password to open,
+   * so no model can read it until an unlocked copy is filed.
+   */
+  unreadReason?: 'password-protected';
 }
 
 export interface DocumentSummaryRecord {
