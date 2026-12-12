@@ -18,6 +18,7 @@ export interface EstateLiquidityValues {
   executorFeePercent: number;
   cashBequests: number;
   toSpouse: number;
+  portedAbatement: number;
 }
 
 const HAS = 'What the estate has';
@@ -40,7 +41,7 @@ function position(v: EstateLiquidityValues, extraCover = 0): Position {
     otherCosts: v.otherCosts,
     executorFeePercent: v.executorFeePercent,
     deductibleBequests: v.toSpouse,
-    portedAbatement: 0,
+    portedAbatement: v.portedAbatement,
   });
   const duty = estate.duty.total;
   return {
@@ -147,6 +148,12 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
       kind: 'currency',
       help: 'Deducted before estate duty.',
     },
+    {
+      key: 'portedAbatement',
+      label: 'Unused abatement of a spouse who died first',
+      kind: 'currency',
+      help: `Up to ${rands(TAX_YEAR.estateDuty.abatement)}.`,
+    },
   ],
   defaults: {
     assets: 12000000,
@@ -158,6 +165,7 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
     executorFeePercent: DEFAULT_EXECUTOR_FEE_PERCENT,
     cashBequests: 0,
     toSpouse: 0,
+    portedAbatement: 0,
   },
   problem(v) {
     const amounts = [
@@ -169,6 +177,7 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
       v.otherCosts,
       v.cashBequests,
       v.toSpouse,
+      v.portedAbatement,
     ];
     if (amounts.some((amount) => !isNumber(amount) || amount < 0)) {
       return 'Enter amounts of zero or more.';
@@ -176,6 +185,9 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
     if (v.assets + v.lifeCoverToEstate <= 0) return 'Enter the assets in the estate.';
     if (v.liquidAssets > v.assets) {
       return 'Cash and investments cannot be more than the assets in the estate.';
+    }
+    if (v.portedAbatement > TAX_YEAR.estateDuty.abatement) {
+      return `Enter an unused abatement of ${rands(TAX_YEAR.estateDuty.abatement)} or less.`;
     }
     return percentProblem(v.executorFeePercent, "an executor's fee", 0, 10);
   },

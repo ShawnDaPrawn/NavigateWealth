@@ -55,6 +55,18 @@ export const retirementLumpSumCalculator: CalculatorDefinition<RetirementLumpSum
       help: 'A life annuity quote, or the drawdown rate of a living annuity.',
     },
   ],
+  handOffs: [
+    {
+      to: 'living-annuity',
+      label: 'Draw an income from what is left after the lump sum',
+      carry: (v) => (v.fundValue > v.lumpSum ? { capital: v.fundValue - v.lumpSum } : null),
+    },
+    {
+      to: 'annuity-comparison',
+      label: 'Compare a living and a life annuity on what is left',
+      carry: (v) => (v.fundValue > v.lumpSum ? { capital: v.fundValue - v.lumpSum } : null),
+    },
+  ],
   defaults: { fundValue: 6000000, lumpSum: 2000000, earlierLumpSums: 0, annuityRate: 6 },
   problem(v) {
     if (!isNumber(v.fundValue) || v.fundValue <= 0) return 'Enter the value of the fund.';
