@@ -55,10 +55,14 @@ const NEVER_PUSHED = [
 ];
 
 describe('push_kind_for_email', () => {
-  it('maps at least the e-sign emails', () => {
-    const mapping = latestMapping();
-    expect(mapping.get('esign_invitation')).toBe('esign_request');
-    expect(mapping.get('esign_reminder')).toBe('esign_reminder');
+  it('maps the e-sign, message, documents and form emails', () => {
+    expect(Object.fromEntries(latestMapping())).toEqual({
+      esign_invitation: 'esign_request',
+      esign_reminder: 'esign_reminder',
+      direct_message: 'adviser_message',
+      documents_sent: 'documents_sent',
+      request_invitation: 'form_request',
+    });
   });
 
   it('names only catalogued client kinds with a portal link', () => {
