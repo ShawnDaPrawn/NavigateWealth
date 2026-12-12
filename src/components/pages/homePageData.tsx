@@ -6,11 +6,6 @@
 import { createOrganizationSchema, createWebPageSchema, createFAQSchema } from '../seo/SEO';
 import { getSEOData, commonFAQs } from '../seo/seo-config';
 import { createWebSiteSchema } from '../seo/SEO';
-import medicalAidImage from 'figma:asset/0e2b917f64eba502a24068ea5244bd25b0dfc9d5.png';
-import familyImage from 'figma:asset/8a93f2fa219696290136738d0dc439f43b6c6235.png';
-import consultationImage from 'figma:asset/b0b37f186d8c48117bede379a79e329626b6ac95.png';
-import investmentConsultationImage from 'figma:asset/fc6a85769d1248cdde73b1d2252674e730f0655a.png';
-import estatePlanningImage from 'figma:asset/482a45127e501f4b3cecd244241cff6024f47011.png';
 import {
   allanGrayLogo,
   brightRockLogo,
@@ -25,12 +20,6 @@ import {
   sygniaLogo,
   justLogo,
 } from '../shared/assets/provider-logos';
-// WORKAROUND: consultationImage reused as retirementPlanningImage — same asset hash.
-// If a distinct retirement image is added in Figma, replace this alias.
-const retirementPlanningImage = consultationImage;
-import taxPlanningImage from 'figma:asset/7f33deddff0f6240cb18dcef045f830436c30355.png';
-import southAfricanCurrencyImage from 'figma:asset/1f32a99aadd795f3c7f5c530f916c758d6ccb6f0.png';
-import employeeBenefitsTeamImage from 'figma:asset/dc2935371f93dc2f6da2f85cfa093001ca172d63.png';
 import {
   Shield,
   Target,
@@ -41,6 +30,18 @@ import {
   Compass,
   Stethoscope,
 } from 'lucide-react';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+
+// Card photographs, shared with the /services rows: one generated series in
+// src/assets/service-cards/, served as optimised variants.
+const riskCardImage = getOptimizedFallbackUrl('card-risk');
+const medicalCardImage = getOptimizedFallbackUrl('card-medical');
+const retirementCardImage = getOptimizedFallbackUrl('card-retirement');
+const investmentCardImage = getOptimizedFallbackUrl('card-investment');
+const estateCardImage = getOptimizedFallbackUrl('card-estate');
+const taxCardImage = getOptimizedFallbackUrl('card-tax');
+const employeeBenefitsCardImage = getOptimizedFallbackUrl('card-employee-benefits');
+const financialCardImage = getOptimizedFallbackUrl('card-financial');
 
 export const seoData = getSEOData('home');
 
@@ -61,8 +62,8 @@ export const services = [
     description:
       "Protect your family's financial future with comprehensive risk management solutions tailored to your needs.",
     icon: Shield,
-    image: familyImage,
-    imageKey: 'risk-management-family',
+    image: riskCardImage,
+    imageKey: 'card-risk',
     link: '/risk-management',
   },
   {
@@ -70,8 +71,8 @@ export const services = [
     description:
       'Build wealth for retirement with strategies designed to maintain your lifestyle and financial independence.',
     icon: Target,
-    image: retirementPlanningImage,
-    imageKey: 'retirement-planning',
+    image: retirementCardImage,
+    imageKey: 'card-retirement',
     link: '/retirement-planning',
   },
   {
@@ -79,8 +80,8 @@ export const services = [
     description:
       'Grow your wealth with carefully selected local and offshore investments tailored to your risk profile.',
     icon: TrendingUp,
-    image: investmentConsultationImage,
-    imageKey: 'investment-consultation',
+    image: investmentCardImage,
+    imageKey: 'card-investment',
     link: '/investment-management',
   },
   {
@@ -88,8 +89,8 @@ export const services = [
     description:
       'Preserve your legacy and minimize taxes with comprehensive wills, trusts, and tailored estate strategies.',
     icon: FileText,
-    image: estatePlanningImage,
-    imageKey: 'estate-planning',
+    image: estateCardImage,
+    imageKey: 'card-estate',
     link: '/estate-planning',
   },
   {
@@ -97,8 +98,8 @@ export const services = [
     description:
       'Minimize tax liabilities and ensure compliance with expert strategies that optimize your tax position.',
     icon: Calculator,
-    image: taxPlanningImage,
-    imageKey: 'tax-planning',
+    image: taxCardImage,
+    imageKey: 'card-tax',
     link: '/tax-planning',
   },
   {
@@ -106,8 +107,8 @@ export const services = [
     description:
       'Attract and retain top talent with comprehensive employee benefit plans that enhance company culture.',
     icon: Briefcase,
-    image: employeeBenefitsTeamImage,
-    imageKey: 'employee-benefits',
+    image: employeeBenefitsCardImage,
+    imageKey: 'card-employee-benefits',
     link: '/employee-benefits',
   },
   {
@@ -115,8 +116,8 @@ export const services = [
     description:
       'Holistic financial planning that aligns every part of your financial life with your personal goals.',
     icon: Compass,
-    image: southAfricanCurrencyImage,
-    imageKey: 'financial-planning',
+    image: financialCardImage,
+    imageKey: 'card-financial',
     link: '/financial-planning',
   },
   {
@@ -124,8 +125,8 @@ export const services = [
     description:
       "Access quality healthcare with comprehensive medical aid schemes tailored to your family's needs.",
     icon: Stethoscope,
-    image: medicalAidImage,
-    imageKey: 'medical-aid',
+    image: medicalCardImage,
+    imageKey: 'card-medical',
     link: '/medical-aid',
   },
 ];
