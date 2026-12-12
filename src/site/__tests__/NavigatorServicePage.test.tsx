@@ -53,12 +53,17 @@ describe('Navigator service page', () => {
     expect(h1.querySelector('br')).not.toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByText('Medical Aid Solutions')).toBeDefined();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
-    expect(within(crumbs).getByRole('link', { name: 'Services' }).getAttribute('href')).toBe(
-      '/services',
-    );
-    expect(within(crumbs).getByText('Medical Aid').getAttribute('aria-current')).toBe('page');
+  });
+
+  // The hero opens on its badge and has no breadcrumb, and no "On this page"
+  // bar sticks under the header (2026-12: the owner asked for both gone).
+  it('draws no breadcrumb and no sticky section bar', async () => {
+    const h1 = await renderPage();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull();
+    expect(document.querySelector('.nws-subnav, .nws-jump, .nws-crumbs')).toBeNull();
+    const copy = h1.parentElement!;
+    expect(copy.firstElementChild!.className).toBe('nws-badge');
   });
 
   it('links only to routes the site already serves', async () => {
@@ -66,15 +71,8 @@ describe('Navigator service page', () => {
     const targets = new Set(hrefs());
     expect(targets).toEqual(
       new Set([
-        '/',
-        '/services',
         '/schedule-consultation',
         '/get-quote/medical-aid/contact',
-        '#individuals',
-        '#businesses',
-        '#approach',
-        '#partners',
-        '#faq',
         'tel:+27126672505',
         'mailto:info@navigatewealth.co',
         '/ask-vasco',
@@ -182,13 +180,9 @@ describe('Navigator service page layouts', () => {
     );
     const h1 = await screen.findByRole('heading', { level: 1 });
     expect(h1.textContent).toBe('Maximize YourTax Efficiency');
-    const jump = screen.getByRole('navigation', { name: 'On this page' });
-    expect(within(jump).getByRole('link', { name: 'Individuals' }).getAttribute('href')).toBe(
-      '#individuals',
-    );
-    expect(
-      screen.getAllByRole('link', { name: 'Call Me Back' }).map((a) => a.getAttribute('href')),
-    ).toEqual(['#callback', '#callback']);
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull();
+    expect(document.getElementById('individuals')).not.toBeNull();
     expect(screen.getByText('STEP 01')).toBeDefined();
     expect(screen.getByText(/in line with POPIA and our Privacy Notice/)).toBeDefined();
   });
