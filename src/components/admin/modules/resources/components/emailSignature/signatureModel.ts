@@ -163,6 +163,59 @@ export const SANS_STACK =
   "'Inter','Inter Variable',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
 export const SERIF_STACK = "'Newsreader','Newsreader Variable',Georgia,'Times New Roman',serif";
 
+export interface SignatureTextStyle {
+  serif?: boolean;
+  /** px */
+  size: number;
+  /** px */
+  line: number;
+  weight: 400 | 500 | 600;
+  /** Letter-spacing in px. */
+  tracking?: number;
+  uppercase?: boolean;
+}
+
+/**
+ * The signature's type, taken from the public website's Navigator scale
+ * (src/site/styles/navigator.css) so the two read as one:
+ * - name: a site heading — Newsreader 500, -0.012em, 24px at 1.2;
+ * - labels: the site's eyebrow — Inter 600, 11.5px, 0.14em, uppercase;
+ * - title, contact lines: site body — Inter 14px at 1.55;
+ * - social links: the site's text links — Inter 600 in violet;
+ * - FSP line and disclaimer: the footer's copy (13px) and disclosure (12px at 1.75).
+ * The HTML and the PNG both read this table, so they cannot drift apart.
+ */
+export const SIGNATURE_TYPE = {
+  name: { serif: true, size: 24, line: 29, weight: 500, tracking: -0.29 },
+  title: { size: 14, line: 22, weight: 400 },
+  label: { size: 11.5, line: 22, weight: 600, tracking: 1.61, uppercase: true },
+  value: { size: 14, line: 22, weight: 400 },
+  address: { size: 13, line: 20, weight: 400 },
+  social: { size: 13, line: 20, weight: 600 },
+  tagline: { size: 13, line: 20, weight: 400 },
+  disclaimer: { size: 12, line: 21, weight: 400 },
+} as const satisfies Record<string, SignatureTextStyle>;
+
+/** Vertical rhythm and the label column, shared by the HTML and the PNG. */
+export const SIGNATURE_SPACE = {
+  logoBelow: 20,
+  titleAbove: 4,
+  ruleAbove: 16,
+  ruleBelow: 16,
+  /** The eyebrow's short rule: 24 × 1. */
+  ruleWidth: 24,
+  labelColumn: 76,
+  addressAbove: 8,
+  socialAbove: 16,
+  socialGap: 20,
+  footerAbove: 22,
+  taglineAbove: 14,
+  disclaimerAbove: 6,
+  /** The widest the content runs (520px less the dark panel's padding). */
+  maxContent: 464,
+  darkPad: { x: 28, top: 28, bottom: 26 },
+} as const;
+
 /** Keeps only the fields a format may set, so an old format's colours and template never come back. */
 export function pickFormatFields(fields: SavedFormat['fields']): Partial<SignatureData> {
   const picked: Partial<SignatureData> = {};

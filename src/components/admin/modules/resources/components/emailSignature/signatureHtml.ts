@@ -1,9 +1,10 @@
 /**
  * Rendering a `SignatureData` to email-safe HTML.
  *
- * One design, left-aligned, in the Navigator look: the firm's wordmark, the
- * name in the serif, a short violet rule, the contact lines with small
- * uppercase labels, the social links as words, then a hairline and the FSP
+ * One design, left-aligned, in the Navigator look and the website's type
+ * scale (SIGNATURE_TYPE): the firm's logo, the name as a site heading, the
+ * eyebrow's short rule, the contact lines with eyebrow labels, the social
+ * links as words, then a hairline and the FSP
  * line and disclaimer. Light sits on the email's own background; dark is an
  * ink panel.
  *
@@ -23,6 +24,9 @@ import {
   SANS_STACK,
   SERIF_STACK,
   SIGNATURE_PALETTE,
+  SIGNATURE_SPACE,
+  SIGNATURE_TYPE,
+  type SignatureTextStyle,
   contactLines,
   socialLinks,
   titleLine,
@@ -70,14 +74,34 @@ function safeImageSrc(src: string): string {
   return '';
 }
 
+/** Inline CSS for one of the signature's text styles. */
+export function textCss(t: SignatureTextStyle): string {
+  return [
+    `font-family:${t.serif ? SERIF_STACK : SANS_STACK};`,
+    `font-size:${t.size}px;`,
+    `line-height:${t.line}px;`,
+    `font-weight:${t.weight};`,
+    t.tracking ? `letter-spacing:${t.tracking}px;` : '',
+    t.uppercase ? 'text-transform:uppercase;' : '',
+    'mso-line-height-rule:exactly;',
+  ].join('');
+}
+
+/** A filled cell used as a rule: Outlook draws neither a border on an empty cell nor a `font-size:0` one. */
+function ruleCell(width: string, colour: string): string {
+  const w = width === '100%' ? ' width="100%"' : ` width="${width}"`;
+  return `<table role="presentation"${w} cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${width === '100%' ? 'width:100%;' : ''}"><tr><td${w} height="1" bgcolor="${colour}" style="height:1px;line-height:1px;font-size:1px;background-color:${colour};mso-line-height-rule:exactly;">&nbsp;</td></tr></table>`;
+}
+
 export function generateSignatureHtml(
   data: SignatureData,
   theme: SignatureTheme,
   { assetOrigin, customLogoAspect }: SignatureHtmlOptions,
 ): string {
   const p = SIGNATURE_PALETTE[theme];
+  const T = SIGNATURE_TYPE;
+  const S = SIGNATURE_SPACE;
   const esc = escapeHtml;
-  const font = `font-family:${SANS_STACK};`;
   const logoSrc = safeImageSrc(resolveLogoSrc(data, theme, assetOrigin));
   const website = toWebUrl(data.website);
   const { title, qualifications } = titleLine(data);
@@ -94,12 +118,12 @@ export function generateSignatureHtml(
     const widthCss = logoWidth ? `${logoWidth}px` : 'auto';
     const img = `<img src="${esc(logoSrc)}" alt="Navigate Wealth"${widthAttr} height="${size}" style="display:block;width:${widthCss};height:${size}px;max-width:100%;border:0;outline:none;text-decoration:none;" />`;
     rows.push(
-      `<tr><td style="padding:0 0 18px 0;">${website ? `<a href="${esc(website)}" target="_blank" rel="noopener" style="text-decoration:none;">${img}</a>` : img}</td></tr>`,
+      `<tr><td style="padding:0 0 ${S.logoBelow}px 0;">${website ? `<a href="${esc(website)}" target="_blank" rel="noopener" style="text-decoration:none;">${img}</a>` : img}</td></tr>`,
     );
   }
 
   rows.push(
-    `<tr><td style="font-family:${SERIF_STACK};font-size:21px;line-height:26px;font-weight:500;color:${p.name};mso-line-height-rule:exactly;">${esc(data.fullName.trim())}</td></tr>`,
+    `<tr><td style="${textCss(T.name)}color:${p.name};">${esc(data.fullName.trim())}</td></tr>`,
   );
 
   if (title || qualifications) {
@@ -108,20 +132,20 @@ export function generateSignatureHtml(
       qualifications ? `<span style="color:${p.muted};">${esc(qualifications)}</span>` : '',
     ].filter(Boolean);
     rows.push(
-      `<tr><td style="${font}font-size:13px;line-height:19px;padding:3px 0 0 0;">${parts.join(`<span style="color:${p.muted};">&nbsp;&middot;&nbsp;</span>`)}</td></tr>`,
+      `<tr><td style="${textCss(T.title)}padding:${S.titleAbove}px 0 0 0;">${parts.join(`<span style="color:${p.muted};">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span>`)}</td></tr>`,
     );
   }
 
-  // The short violet rule under the name, drawn as a filled cell.
+  // The site's eyebrow rule: 24 × 1 under the name.
   rows.push(
-    `<tr><td style="padding:14px 0 14px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td width="28" height="2" bgcolor="${p.accent}" style="width:28px;height:2px;line-height:2px;font-size:2px;background-color:${p.accent};mso-line-height-rule:exactly;">&nbsp;</td></tr></table></td></tr>`,
+    `<tr><td style="padding:${S.ruleAbove}px 0 ${S.ruleBelow}px 0;">${ruleCell(String(S.ruleWidth), p.muted)}</td></tr>`,
   );
 
   if (contacts.length > 0) {
     const lines = contacts
       .map(
         (c) =>
-          `<tr><td width="58" style="${font}width:58px;padding:0 0 4px 0;font-size:10px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:${p.muted};vertical-align:top;">${esc(c.label)}</td><td style="${font}padding:0 0 4px 0;font-size:13px;line-height:18px;color:${p.value};vertical-align:top;"><a href="${esc(c.href)}" style="color:${p.link};text-decoration:none;">${esc(c.value)}</a></td></tr>`,
+          `<tr><td width="${S.labelColumn}" style="${textCss(T.label)}width:${S.labelColumn}px;padding:0;color:${p.muted};vertical-align:top;">${esc(c.label)}</td><td style="${textCss(T.value)}padding:0;color:${p.value};vertical-align:top;"><a href="${esc(c.href)}" style="color:${p.link};text-decoration:none;">${esc(c.value)}</a></td></tr>`,
       )
       .join('');
     rows.push(
@@ -131,7 +155,7 @@ export function generateSignatureHtml(
 
   if (data.address.trim()) {
     rows.push(
-      `<tr><td style="${font}padding:6px 0 0 0;font-size:12px;line-height:17px;color:${p.muted};">${esc(data.address.trim())}</td></tr>`,
+      `<tr><td style="${textCss(T.address)}padding:${S.addressAbove}px 0 0 0;color:${p.muted};">${esc(data.address.trim())}</td></tr>`,
     );
   }
 
@@ -139,11 +163,11 @@ export function generateSignatureHtml(
     const cells = socials
       .map(
         (s, i) =>
-          `<td style="${font}padding:0 ${i === socials.length - 1 ? 0 : 18}px 0 0;font-size:10.5px;line-height:16px;font-weight:600;letter-spacing:1px;text-transform:uppercase;"><a href="${esc(s.href)}" target="_blank" rel="noopener" style="color:${p.accent};text-decoration:none;">${esc(s.label)}</a></td>`,
+          `<td style="${textCss(T.social)}padding:0 ${i === socials.length - 1 ? 0 : S.socialGap}px 0 0;"><a href="${esc(s.href)}" target="_blank" rel="noopener" style="color:${p.accent};text-decoration:none;">${esc(s.label)}</a></td>`,
       )
       .join('');
     rows.push(
-      `<tr><td style="padding:14px 0 0 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>${cells}</tr></table></td></tr>`,
+      `<tr><td style="padding:${S.socialAbove}px 0 0 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>${cells}</tr></table></td></tr>`,
     );
   }
 
@@ -152,23 +176,26 @@ export function generateSignatureHtml(
   if (tagline || disclaimer) {
     const footer = [
       tagline
-        ? `<tr><td style="${font}padding:12px 0 0 0;font-size:10.5px;line-height:16px;letter-spacing:0.3px;color:${p.title};">${esc(FSP_TAGLINE)}</td></tr>`
+        ? `<tr><td style="${textCss(T.tagline)}padding:${S.taglineAbove}px 0 0 0;color:${p.title};">${esc(FSP_TAGLINE)}</td></tr>`
         : '',
       disclaimer
-        ? `<tr><td style="${font}padding:${tagline ? 6 : 12}px 0 0 0;font-size:10px;line-height:15px;color:${p.muted};">${esc(disclaimer)}</td></tr>`
+        ? `<tr><td style="${textCss(T.disclaimer)}padding:${tagline ? S.disclaimerAbove : S.taglineAbove}px 0 0 0;color:${p.muted};">${esc(disclaimer)}</td></tr>`
         : '',
     ].join('');
     rows.push(
-      `<tr><td style="padding:18px 0 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;"><tr><td height="1" bgcolor="${p.rule}" style="height:1px;line-height:1px;font-size:1px;background-color:${p.rule};mso-line-height-rule:exactly;">&nbsp;</td></tr>${footer}</table></td></tr>`,
+      `<tr><td style="padding:${S.footerAbove}px 0 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;"><tr><td>${ruleCell('100%', p.rule)}</td></tr>${footer}</table></td></tr>`,
     );
   }
 
   const inner = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;">${rows.join('')}</table>`;
 
+  const maxWidth = S.maxContent + S.darkPad.x * 2;
   const outerBg = p.background
-    ? ` bgcolor="${p.background}" style="border-collapse:collapse;width:100%;max-width:520px;background-color:${p.background};border-radius:8px;"`
-    : ` style="border-collapse:collapse;width:100%;max-width:520px;"`;
-  const pad = p.background ? 'padding:26px 28px 24px 28px;' : 'padding:0;';
+    ? ` bgcolor="${p.background}" style="border-collapse:collapse;width:100%;max-width:${maxWidth}px;background-color:${p.background};border-radius:8px;"`
+    : ` style="border-collapse:collapse;width:100%;max-width:${maxWidth}px;"`;
+  const pad = p.background
+    ? `padding:${S.darkPad.top}px ${S.darkPad.x}px ${S.darkPad.bottom}px ${S.darkPad.x}px;`
+    : 'padding:0;';
 
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" data-signature-theme="${theme}"${outerBg}><tr><td style="${font}${pad}text-align:left;">${inner}</td></tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" data-signature-theme="${theme}"${outerBg}><tr><td style="font-family:${SANS_STACK};${pad}text-align:left;">${inner}</td></tr></table>`;
 }

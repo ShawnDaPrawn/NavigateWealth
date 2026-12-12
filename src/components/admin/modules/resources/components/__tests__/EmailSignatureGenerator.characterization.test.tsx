@@ -351,7 +351,7 @@ describe('the PNG layout', () => {
   it('wraps the disclaimer within the content width', () => {
     const layout = layoutSignatureImage({ ...DEFAULT_DATA, fullName: 'Z' }, 'light', measure, null);
     const disclaimerLines = layout.ops.filter(
-      (o) => o.kind === 'text' && o.style.font.startsWith('400 10px'),
+      (o) => o.kind === 'text' && o.style.font.startsWith('400 12px'),
     );
     expect(disclaimerLines.length).toBeGreaterThan(1);
     for (const line of disclaimerLines) {

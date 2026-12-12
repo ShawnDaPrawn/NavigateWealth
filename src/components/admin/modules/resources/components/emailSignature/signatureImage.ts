@@ -19,6 +19,9 @@ import {
   type SignatureTheme,
   FSP_TAGLINE,
   SIGNATURE_PALETTE,
+  SIGNATURE_SPACE,
+  SIGNATURE_TYPE,
+  type SignatureTextStyle,
   contactLines,
   socialLinks,
   titleLine,
@@ -27,10 +30,6 @@ import {
 export const IMAGE_SANS =
   "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 export const IMAGE_SERIF = "'Newsreader Variable', Newsreader, Georgia, 'Times New Roman', serif";
-
-/** The widest the content runs, as in the HTML (520px less the dark panel's padding). */
-const MAX_CONTENT = 464;
-const LABEL_COLUMN = 58;
 
 export interface TextStyle {
   font: string;
@@ -62,6 +61,15 @@ export interface SignatureImageLayout {
 
 const font = (size: number, weight = 400, family = IMAGE_SANS) => `${weight} ${size}px ${family}`;
 
+/** A canvas style from the shared type table. */
+function styleOf(t: SignatureTextStyle): TextStyle {
+  return {
+    font: font(t.size, t.weight, t.serif ? IMAGE_SERIF : IMAGE_SANS),
+    tracking: t.tracking,
+    uppercase: t.uppercase,
+  };
+}
+
 /** Greedy word wrap. A single word wider than the line is left whole. */
 export function wrapText(
   text: string,
@@ -92,11 +100,13 @@ export function layoutSignatureImage(
   logo: { aspect: number } | null,
 ): SignatureImageLayout {
   const p = SIGNATURE_PALETTE[theme];
+  const T = SIGNATURE_TYPE;
+  const S = SIGNATURE_SPACE;
   // The light image gets a white ground of its own, so it reads the same pasted
   // anywhere; the dark one is the ink panel the HTML draws.
-  const padX = theme === 'dark' ? 28 : 24;
-  const padTop = theme === 'dark' ? 26 : 24;
-  const padBottom = 24;
+  const padX = theme === 'dark' ? S.darkPad.x : 24;
+  const padTop = theme === 'dark' ? S.darkPad.top : 24;
+  const padBottom = theme === 'dark' ? S.darkPad.bottom : 24;
 
   const { title, qualifications } = titleLine(data);
   const contacts = contactLines(data);
@@ -105,15 +115,15 @@ export function layoutSignatureImage(
   const disclaimer = data.disclaimerText.trim();
   const tagline = data.showFspTagline;
 
-  const nameStyle: TextStyle = { font: font(21, 500, IMAGE_SERIF) };
-  const titleStyle: TextStyle = { font: font(13) };
-  const labelStyle: TextStyle = { font: font(10), tracking: 1, uppercase: true };
-  const valueStyle: TextStyle = { font: font(13) };
-  const addressStyle: TextStyle = { font: font(12) };
-  const socialStyle: TextStyle = { font: font(10.5, 600), tracking: 1, uppercase: true };
-  const taglineStyle: TextStyle = { font: font(10.5), tracking: 0.3 };
-  const disclaimerStyle: TextStyle = { font: font(10) };
-  const separator = '  ·  ';
+  const nameStyle = styleOf(T.name);
+  const titleStyle = styleOf(T.title);
+  const labelStyle = styleOf(T.label);
+  const valueStyle = styleOf(T.value);
+  const addressStyle = styleOf(T.address);
+  const socialStyle = styleOf(T.social);
+  const taglineStyle = styleOf(T.tagline);
+  const disclaimerStyle = styleOf(T.disclaimer);
+  const separator = '  \u00B7  ';
 
   // ── How wide the content is ────────────────────────────────────────────────
   const logoH = Math.round(data.logoSize);
@@ -124,12 +134,12 @@ export function layoutSignatureImage(
     logoW,
     measure(data.fullName.trim(), nameStyle),
     titleParts.length ? measure(titleParts.join(separator), titleStyle) : 0,
-    ...contacts.map((c) => LABEL_COLUMN + measure(c.value, valueStyle)),
-    socialWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, socials.length - 1) * 18,
+    ...contacts.map((c) => S.labelColumn + measure(c.value, valueStyle)),
+    socialWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, socials.length - 1) * S.socialGap,
     tagline ? measure(FSP_TAGLINE, taglineStyle) : 0,
   );
   const wraps = Boolean(address || disclaimer);
-  const contentW = Math.ceil(wraps ? Math.max(natural, MAX_CONTENT) : natural);
+  const contentW = Math.ceil(wraps ? Math.max(natural, S.maxContent) : natural);
 
   // ── Top to bottom ──────────────────────────────────────────────────────────
   const ops: DrawOp[] = [];
@@ -145,69 +155,69 @@ export function layoutSignatureImage(
 
   if (logo) {
     ops.push({ kind: 'image', x, y, w: logoW, h: logoH });
-    y += logoH + 18;
+    y += logoH + S.logoBelow;
   }
 
-  textLine(data.fullName.trim(), x, 26, p.name, nameStyle);
-  y += 26;
+  textLine(data.fullName.trim(), x, T.name.line, p.name, nameStyle);
+  y += T.name.line;
 
   if (titleParts.length) {
-    y += 3;
+    y += S.titleAbove;
     let tx = x;
     if (title) {
-      textLine(title, tx, 19, p.title, titleStyle);
+      textLine(title, tx, T.title.line, p.title, titleStyle);
       tx += measure(title, titleStyle);
     }
     if (title && qualifications) {
-      textLine(separator, tx, 19, p.muted, titleStyle);
+      textLine(separator, tx, T.title.line, p.muted, titleStyle);
       tx += measure(separator, titleStyle);
     }
-    if (qualifications) textLine(qualifications, tx, 19, p.muted, titleStyle);
-    y += 19;
+    if (qualifications) textLine(qualifications, tx, T.title.line, p.muted, titleStyle);
+    y += T.title.line;
   }
 
-  y += 14;
-  ops.push({ kind: 'rect', x, y, w: 28, h: 2, colour: p.accent });
-  y += 2 + 14;
+  y += S.ruleAbove;
+  ops.push({ kind: 'rect', x, y, w: S.ruleWidth, h: 1, colour: p.muted });
+  y += 1 + S.ruleBelow;
 
   for (const c of contacts) {
-    textLine(c.label, x, 18, p.muted, labelStyle);
-    textLine(c.value, x + LABEL_COLUMN, 18, p.value, valueStyle);
-    y += 18 + 4;
+    textLine(c.label, x, T.label.line, p.muted, labelStyle);
+    textLine(c.value, x + S.labelColumn, T.value.line, p.value, valueStyle);
+    y += T.value.line;
   }
 
   if (address) {
-    y += 6;
+    y += S.addressAbove;
     for (const line of wrapText(address, contentW, addressStyle, measure)) {
-      textLine(line, x, 17, p.muted, addressStyle);
-      y += 17;
+      textLine(line, x, T.address.line, p.muted, addressStyle);
+      y += T.address.line;
     }
   }
 
   if (socials.length) {
-    y += 14;
+    y += S.socialAbove;
     let sx = x;
     socials.forEach((s, i) => {
-      textLine(s.label, sx, 16, p.accent, socialStyle);
-      sx += socialWidths[i] + 18;
+      textLine(s.label, sx, T.social.line, p.accent, socialStyle);
+      sx += socialWidths[i] + S.socialGap;
     });
-    y += 16;
+    y += T.social.line;
   }
 
   if (tagline || disclaimer) {
-    y += 18;
+    y += S.footerAbove;
     ops.push({ kind: 'rect', x, y, w: contentW, h: 1, colour: p.rule });
     y += 1;
     if (tagline) {
-      y += 12;
-      textLine(FSP_TAGLINE, x, 16, p.title, taglineStyle);
-      y += 16;
+      y += S.taglineAbove;
+      textLine(FSP_TAGLINE, x, T.tagline.line, p.title, taglineStyle);
+      y += T.tagline.line;
     }
     if (disclaimer) {
-      y += tagline ? 6 : 12;
+      y += tagline ? S.disclaimerAbove : S.taglineAbove;
       for (const line of wrapText(disclaimer, contentW, disclaimerStyle, measure)) {
-        textLine(line, x, 15, p.muted, disclaimerStyle);
-        y += 15;
+        textLine(line, x, T.disclaimer.line, p.muted, disclaimerStyle);
+        y += T.disclaimer.line;
       }
     }
   }
@@ -292,9 +302,9 @@ async function fontsReady() {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     await Promise.all([
-      document.fonts.load(font(21, 500, IMAGE_SERIF)),
-      document.fonts.load(font(13)),
-      document.fonts.load(font(10.5, 600)),
+      document.fonts.load(font(24, 500, IMAGE_SERIF)),
+      document.fonts.load(font(14)),
+      document.fonts.load(font(13, 600)),
     ]);
   } catch {
     // Fall back to whatever face the browser has; the layout still measures it.
