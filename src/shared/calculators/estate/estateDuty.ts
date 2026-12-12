@@ -98,9 +98,12 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
       // debts already hold capital gains tax on death: the liquidity check
       // asks for both apart, so they go over as nil rather than twice. How
       // much of the estate is cash is not asked here, so it is not carried.
+      // Cover paid to named beneficiaries goes over as it is: duty counts it,
+      // and the liquidity check does not count it as cash.
       carry: (v) => ({
         assets: v.assets,
         lifeCoverToEstate: 0,
+        policiesToBeneficiaries: v.policiesToBeneficiaries,
         liabilities: v.liabilities,
         capitalGainsTax: 0,
         otherCosts: v.otherCosts,
