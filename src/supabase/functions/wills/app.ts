@@ -29,6 +29,7 @@ import type { Hono, MiddlewareHandler } from 'npm:hono';
 import type { AuditLogInput } from '../server/admin-audit-service.ts';
 import { requireAuth } from '../server/auth-mw.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
+import { registerAnswersRoutes } from './answers-route.ts';
 import { registerAssessRoute } from './assess-route.ts';
 import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
@@ -37,6 +38,7 @@ import { registerDraftsRoutes, type DraftAllowance } from './drafts-route.ts';
 import { registerIssueRoutes } from './issue-route.ts';
 import { registerWillPdfRoutes } from './will-pdf-route.ts';
 import { southAfricanDate } from './sa-date.ts';
+import { createSupabaseSavedAnswers, type SavedAnswersStore } from './saved-answers.ts';
 import { registerSettingRoutes, registerStatusRoute } from './setting-route.ts';
 import { createKvWillBuilderSetting, type WillBuilderSettingStore } from './setting.ts';
 import { createSupabaseWillStore, type WillStore } from './store.ts';
@@ -44,7 +46,7 @@ import { registerVerifyRoute, type VerifyAllowance } from './verify-route.ts';
 import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.9.0';
+export const WILLS_VERSION = '1.10.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -70,6 +72,8 @@ export interface WillsAppOptions {
   askFor?: AskFor;
   /** Where wills are kept. A test passes one held in memory. */
   store?: WillStore;
+  /** Where unfinished answers are kept. A test passes one held in memory. */
+  saved?: SavedAnswersStore;
   /** Where issued wills' files are kept. A test passes one held in memory. */
   files?: WillFiles;
   /** The audit trail. A test collects what is written to it. */
@@ -123,6 +127,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   app.use('/wills/*', guard);
   app.use('/wills/*', clientGate(setting));
   registerSettingRoutes(app, { setting, record: options.record, now: options.now });
+  registerAnswersRoutes(app, options.saved ?? createSupabaseSavedAnswers());
   registerAssessRoute(app, today);
   registerDraftingCheckRoute(app, askFor);
   registerDraftsRoutes(app, {

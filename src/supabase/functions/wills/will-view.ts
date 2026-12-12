@@ -30,3 +30,19 @@ export const willView = (will: StoredWill, who: Caller) => ({
   createdAt: will.createdAt,
   draftedAt: will.draftedAt,
 });
+
+/**
+ * One line of a person's list of wills: enough to say what each is and to
+ * open it, and nothing of its text.
+ */
+export const willSummary = (will: StoredWill) => ({
+  id: will.id,
+  status: will.status,
+  complexity: will.assessment.complexity,
+  ...(will.failure ? { failure: will.failure } : {}),
+  ...(will.issue
+    ? { issue: { code: will.issue.code, issuedAt: will.issue.issuedAt, pages: will.issue.pages } }
+    : {}),
+  createdAt: will.createdAt,
+  draftedAt: will.draftedAt,
+});
