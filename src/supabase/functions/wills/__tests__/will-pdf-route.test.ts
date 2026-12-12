@@ -137,11 +137,11 @@ describe('GET /wills/drafts/:id/preview.pdf', () => {
   });
 
   it('says which letters it cannot print instead of printing a different name', async () => {
-    const { preview } = await setUp({ status: 'ready', will: writtenWill() }, 'Ṋdivhuwo Mudau');
+    const { preview } = await setUp({ status: 'ready', will: writtenWill() }, '李 Mudau');
 
     const response = await preview(signedInAs(CLIENT));
 
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ code: 'WILL_NOT_PRINTABLE', characters: ['Ṋ'] });
+    expect(await response.json()).toMatchObject({ code: 'WILL_NOT_PRINTABLE', characters: ['李'] });
   });
 });

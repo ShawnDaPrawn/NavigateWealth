@@ -2,8 +2,8 @@
  * The will as a PDF, ready to print and sign in ink.
  *
  * A will is read by an executor, a bank and the Master's office, years after
- * it was written, on paper. So the page is plain: a serif face, numbered
- * clauses, wide margins. The nod to Navigate Wealth is two colours from the
+ * it was written, on paper. So the page is plain: a serif face (embedded,
+ * see `will-pdf-fonts.ts`), numbered clauses, wide margins. The nod to Navigate Wealth is two colours from the
  * brand (ink for the text, violet for the clause numbers, one short rule and
  * the verification code) and nothing else: no logo, no cover.
  *
@@ -25,10 +25,12 @@
  * the pages they will sign. A draft says "not for signing" on every page and
  * carries no verification code.
  */
-import { degrees, PDFDocument, rgb, StandardFonts } from 'npm:pdf-lib@1.17.1';
+import { degrees, PDFDocument, rgb } from 'npm:pdf-lib@1.17.1';
 import type { PDFFont, PDFPage, RGB } from 'npm:pdf-lib@1.17.1';
 
 import type { WrittenWill } from '../../../shared/wills/index.ts';
+import { embedWillFonts, type WillFonts as Fonts } from './will-pdf-fonts.ts';
+import { tidy, wrap } from './will-pdf-text.ts';
 
 export interface WillPdfOptions {
   /** The testator's full name, for the foot of each page and under their signature. */
@@ -63,8 +65,8 @@ const TOP = PAGE.height - MARGIN;
 const BODY_BOTTOM = 128;
 const CAPACITY = TOP - BODY_BOTTOM;
 
-const BODY_SIZE = 11.5;
-const LINE = 16.5;
+const BODY_SIZE = 10.5;
+const LINE = 15.5;
 /** Where a paragraph's text starts; its number sits in the margin this leaves. */
 const PARAGRAPH_INDENT = 34;
 
@@ -72,13 +74,6 @@ const INK = rgb(13 / 255, 22 / 255, 38 / 255); // #0D1626
 const VIOLET = rgb(109 / 255, 40 / 255, 217 / 255); // #6D28D9
 const MUTED = rgb(92 / 255, 99 / 255, 112 / 255);
 const HAIRLINE = rgb(205 / 255, 202 / 255, 194 / 255);
-
-interface Fonts {
-  body: PDFFont;
-  bold: PDFFont;
-  small: PDFFont;
-  code: PDFFont;
-}
 
 /** One line of the page, or one gap: the unit pages are filled with. */
 interface Row {
@@ -91,38 +86,6 @@ interface Row {
   signing: boolean;
   breakBefore?: boolean;
   draw(page: PDFPage, top: number): void;
-}
-
-const tidy = (text: string): string =>
-  text
-    .replace(/[\t\r\n]+/g, ' ')
-    .replace(/ {2,}/g, ' ')
-    .trim();
-
-/** Breaks text into lines no wider than `width`. A word too long for a line is cut. */
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  const fits = (candidate: string) => font.widthOfTextAtSize(candidate, size) <= width;
-  for (let word of tidy(text).split(' ')) {
-    while (!fits(word)) {
-      let cut = word.length - 1;
-      while (cut > 1 && !fits(word.slice(0, cut))) cut -= 1;
-      if (line) lines.push(line);
-      lines.push(word.slice(0, cut));
-      line = '';
-      word = word.slice(cut);
-    }
-    const joined = line ? `${line} ${word}` : word;
-    if (fits(joined)) {
-      line = joined;
-    } else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
 }
 
 const gap = (height: number, signing = false): Row => ({
@@ -203,7 +166,7 @@ const rule = (
  * will should be found by a search for its own title.
  */
 function titleRows(title: string, fonts: Fonts): Row[] {
-  const size = 20;
+  const size = 18;
   const text = title.toUpperCase();
   const width = fonts.bold.widthOfTextAtSize(text, size);
   return [
@@ -499,13 +462,14 @@ function drawFoot(
   rule(page, LEFT, 66, WIDTH, HAIRLINE, 0.6);
   const pageOf = `Page ${position.number} of ${position.of}`;
   const pageOfWidth = fonts.small.widthOfTextAtSize(pageOf, 8);
+  // In the will's own typeface: it carries a name.
   page.drawText(
-    fitted(`Last Will and Testament of ${options.testatorName}`, fonts.small, 8, WIDTH),
+    fitted(`Last Will and Testament of ${tidy(options.testatorName)}`, fonts.body, 8, WIDTH),
     {
       x: LEFT,
       y: 52,
       size: 8,
-      font: fonts.small,
+      font: fonts.body,
       color: MUTED,
     },
   );
@@ -566,13 +530,8 @@ function assertPrintable(texts: string[], font: PDFFont): void {
 
 export async function renderWillPdf(will: WrittenWill, options: WillPdfOptions): Promise<WillPdf> {
   const doc = await PDFDocument.create();
-  const fonts: Fonts = {
-    body: await doc.embedFont(StandardFonts.TimesRoman),
-    bold: await doc.embedFont(StandardFonts.TimesRomanBold),
-    small: await doc.embedFont(StandardFonts.Helvetica),
-    code: await doc.embedFont(StandardFonts.CourierBold),
-  };
-  // The standard typefaces share one character set.
+  const fonts = await embedWillFonts(doc);
+  // Regular and bold are cut to the same letters (scripts/wills/build-will-fonts.py).
   assertPrintable(everyText(will, options), fonts.body);
 
   const pages = pagesOf(flowOf(will, tidy(options.testatorName), fonts));
