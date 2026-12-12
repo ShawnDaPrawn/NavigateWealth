@@ -259,4 +259,15 @@ describe('POST /push/test', () => {
     expect(refused.status).toBe(429);
     expect(await refused.json()).toMatchObject({ code: 'RATE_LIMITED' });
   });
+
+  it('counts a test once however many devices it went to', async () => {
+    const { app, store } = build({ userId: 'user-1' });
+    for (const token of [TOKEN_A, TOKEN_B]) {
+      await store.registerDevice({ userId: 'user-1', token, platform: 'web', label: null });
+    }
+    for (let i = 0; i < MAX_TESTS_PER_WINDOW; i += 1) {
+      expect((await post(app, '/push/test', {})).status).toBe(200);
+    }
+    expect((await post(app, '/push/test', {})).status).toBe(429);
+  });
 });

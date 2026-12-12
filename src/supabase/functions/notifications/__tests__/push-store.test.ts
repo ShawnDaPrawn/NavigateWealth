@@ -133,10 +133,20 @@ describe('createSupabasePushStore', () => {
     expect(method(queries[0].calls, 'insert')[0][1]).toEqual([entry]);
   });
 
-  it('counts recent attempts of one kind for one user', async () => {
-    const { client, queries } = fakeClient([{ count: 4 }]);
+  it('counts recent requests of one kind for one user, once per request', async () => {
+    const { client, queries } = fakeClient([
+      {
+        data: [
+          { request_id: 'r1' },
+          { request_id: 'r1' },
+          { request_id: 'r1' },
+          { request_id: 'r2' },
+          { request_id: null },
+        ],
+      },
+    ]);
     expect(await createSupabasePushStore(client).countRecent('user-1', 'test', '2026-12-12')).toBe(
-      4,
+      3,
     );
     expect(method(queries[0].calls, 'eq')).toEqual([
       ['eq', 'user_id', 'user-1'],

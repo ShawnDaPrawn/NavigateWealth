@@ -3,7 +3,13 @@
  * send logic can be tested without a database or Firebase.
  */
 import type { FcmMessage, FcmOutcome, FcmSender } from '../fcm';
-import type { PushDevice, PushLogEntry, PushStore, RevokeReason } from '../push-store';
+import {
+  countRequests,
+  type PushDevice,
+  type PushLogEntry,
+  type PushStore,
+  type RevokeReason,
+} from '../push-store';
 
 export interface FakeDevice extends PushDevice {
   revoked_reason: RevokeReason | null;
@@ -82,8 +88,9 @@ export function createFakeStore() {
       for (const entry of entries) logs.push({ ...entry, created_at: tick() });
     },
     async countRecent(userId, kind, sinceIso) {
-      return logs.filter((l) => l.user_id === userId && l.kind === kind && l.created_at >= sinceIso)
-        .length;
+      return countRequests(
+        logs.filter((l) => l.user_id === userId && l.kind === kind && l.created_at >= sinceIso),
+      );
     },
   };
 

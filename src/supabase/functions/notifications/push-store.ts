@@ -62,8 +62,23 @@ export interface PushStore {
   /** Count one more refused send against the device; returns the new count. */
   recordFailure(deviceId: string): Promise<number>;
   log(entries: PushLogEntry[]): Promise<void>;
-  /** Attempts of one kind for the user since a moment, for rate limits. */
+  /**
+   * Requests of one kind for the user since a moment, for rate limits. One
+   * send writes a row per device, so rows are counted once per request id:
+   * a person with five devices still gets five tests, not one.
+   */
   countRecent(userId: string, kind: string, sinceIso: string): Promise<number>;
+}
+
+/** Distinct request ids; a row without one counts by itself. */
+export function countRequests(rows: Array<{ request_id: string | null }>): number {
+  const ids = new Set<string>();
+  let anonymous = 0;
+  for (const row of rows) {
+    if (row.request_id) ids.add(row.request_id);
+    else anonymous += 1;
+  }
+  return ids.size + anonymous;
 }
 
 const DEVICE_COLUMNS =
@@ -167,14 +182,15 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
     },
 
     async countRecent(userId, kind, sinceIso) {
-      const { count, error } = await supabase()
+      const { data, error } = await supabase()
         .from('push_delivery_log')
-        .select('id', { count: 'exact', head: true })
+        .select('request_id')
         .eq('user_id', userId)
         .eq('kind', kind)
-        .gte('created_at', sinceIso);
+        .gte('created_at', sinceIso)
+        .limit(500);
       if (error) throw new Error(`push_delivery_log read failed: ${error.message}`);
-      return count ?? 0;
+      return countRequests((data ?? []) as Array<{ request_id: string | null }>);
     },
   };
 }
