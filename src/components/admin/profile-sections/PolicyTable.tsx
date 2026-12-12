@@ -1,3 +1,19 @@
+/**
+ * The policies of one product group on a client's category page.
+ *
+ * It used to be one wide table: a row per policy and a column per schema
+ * field, so a policy without a benefit still showed the column as "R0", the
+ * table ran off the side of the page, and notes were squeezed into a cell.
+ * Now (owner, 2026-12-12) it is two things that both fit the page:
+ *
+ * - a summary, when the group has more than one policy: one row per policy,
+ *   one column per amount that at least one policy holds, and the totals;
+ * - a schedule per policy: only the fields that policy has a value for, as
+ *   amounts, details and notes, with its document, provenance and actions.
+ *
+ * An absent value is never shown as R0: the line is left out of the schedule
+ * and is a dash in the summary.
+ */
 import React, { useState } from 'react';
 import {
   Table,
@@ -28,6 +44,7 @@ import {
   FileText,
   Sparkles,
 } from 'lucide-react';
+import { DsPill } from '../layout/page';
 import { PolicyDocumentViewer, type ViewerDocumentMeta } from './PolicyDocumentViewer';
 import { normalizePolicyDataForStructure } from './policyFormModel';
 
@@ -41,7 +58,7 @@ export interface PolicyRecord {
   [key: string]: unknown;
 }
 
-/** A schema field definition describing a column in a policy table */
+/** A schema field definition describing one value a policy can hold */
 export interface SchemaField {
   id: string;
   label?: string;
@@ -71,7 +88,7 @@ interface PolicyTableProps {
   onDelete: (policy: PolicyRecord) => void;
   /**
    * Refresh THIS policy's values from the provider portal. Optional so the
-   * table still renders for categories where portal automation does not apply.
+   * schedule still renders for categories where portal automation does not apply.
    */
   onRefreshFromProvider?: (policy: PolicyRecord) => void;
   /**
@@ -83,9 +100,30 @@ interface PolicyTableProps {
   /** Id of the policy whose refresh is currently being queued, if any. */
   refreshingPolicyId?: string | null;
   formatFieldValue: (field: SchemaField, value: unknown) => React.ReactNode;
-  colorTheme?: 'purple' | 'green' | 'blue' | 'indigo' | 'amber' | 'orange' | 'gray';
+  /** What the amounts are in this group: "Benefits" for cover, "Values" otherwise. */
+  amountsHeading?: string;
   linkedGoals?: Record<string, LinkedGoalStatus>;
 }
+
+const fieldLabel = (field: SchemaField) => field.label || field.name || field.id;
+
+/**
+ * Whether a field holds something worth a line. A benefit the policy does not
+ * have is stored as empty or 0, and neither is shown.
+ */
+function hasFieldValue(field: SchemaField, value: unknown): boolean {
+  if (value === null || value === undefined || value === '' || value === false) return false;
+  if (field.type === 'currency') {
+    const amount = Number(value);
+    // Not a number: show what was captured instead of hiding it.
+    return Number.isNaN(amount) || amount !== 0;
+  }
+  return true;
+}
+
+const isPolicyNumberField = (field: SchemaField) =>
+  /policy_?number/i.test(String(field.keyId ?? '')) ||
+  /^policy\s*(number|no\.?|#)$/i.test(fieldLabel(field).trim());
 
 /** Plain-language provenance for the most recent automated change, if any. */
 function describeLastSync(policy: PolicyRecord): string | null {
@@ -113,6 +151,62 @@ function describeLastSync(policy: PolicyRecord): string | null {
   })}`;
 }
 
+/** What the linked goal says about one of the policy's values (Investments). */
+function goalHint(field: SchemaField, linkedGoal: LinkedGoalStatus | undefined) {
+  if (!linkedGoal) return null;
+  const label = field.label || field.name || '';
+
+  // Maturity value (the goal's target amount)
+  if (
+    field.keyId === 'invest_maturity_value' ||
+    field.id === 'invest_maturity_value' ||
+    label === 'Estimated Maturity Value' ||
+    label === 'Est Maturity Value'
+  ) {
+    return (
+      <span className="ds-meta">
+        Goal:{' '}
+        <span className="font-semibold text-blue-700">
+          R{Number(linkedGoal.targetAmount).toLocaleString()}
+        </span>
+      </span>
+    );
+  }
+  // Maturity date (the goal's date)
+  if (
+    (field.keyId === 'invest_maturity_date' ||
+      field.id === 'invest_maturity_date' ||
+      label === 'Maturity Date') &&
+    linkedGoal.targetDate
+  ) {
+    return (
+      <span className="ds-meta">
+        Goal:{' '}
+        <span className="font-semibold text-blue-700">
+          {new Date(linkedGoal.targetDate).toLocaleDateString()}
+        </span>
+      </span>
+    );
+  }
+  // Premium (the contribution the goal needs)
+  if (
+    field.keyId === 'invest_monthly_contribution' ||
+    field.id === 'invest_premium' ||
+    label === 'Premium'
+  ) {
+    return (linkedGoal.requiredMonthly ?? 0) > 0 ? (
+      <span className="inline-block rounded border border-red-100 bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700">
+        +{Math.round(linkedGoal.requiredMonthly ?? 0).toLocaleString()} /pm req
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
+        <CheckCircle className="h-3 w-3" aria-hidden="true" /> On Track
+      </span>
+    );
+  }
+  return null;
+}
+
 export function PolicyTable({
   title,
   policies,
@@ -126,7 +220,7 @@ export function PolicyTable({
   canRefreshPolicy,
   refreshingPolicyId,
   formatFieldValue,
-  colorTheme = 'purple',
+  amountsHeading = 'Values',
   linkedGoals,
 }: PolicyTableProps) {
   // Document viewer state — declared before the early return below so the hooks
@@ -158,8 +252,8 @@ export function PolicyTable({
   };
 
   // Child schemas (ret_pre_*, inv_vol_*) do not contain the retired parent
-  // field ids (ret_3, inv_6, ...). Resolve those onto the columns being shown
-  // so a legacy policy does not render as a blank row.
+  // field ids (ret_3, inv_6, ...). Resolve those onto the fields being shown
+  // so a legacy policy does not render as an empty schedule.
   const displayDataByPolicyId = new Map(
     policies.map((policy) => [
       policy.id,
@@ -172,301 +266,307 @@ export function PolicyTable({
       ),
     ]),
   );
+  const valueOf = (policy: PolicyRecord, field: SchemaField) =>
+    displayDataByPolicyId.get(policy.id)?.[field.id];
 
-  // Calculate totals for currency fields
-  const calculateFieldTotals = () => {
-    const totals: Record<string, number> = {};
-
-    structure.forEach((field) => {
-      if (field.type === 'currency') {
-        let sum = 0;
-        policies.forEach((policy) => {
-          const value = displayDataByPolicyId.get(policy.id)?.[field.id];
-          if (value) {
-            sum += Number(value);
-          }
-        });
-        totals[field.id] = sum;
-      }
-    });
-
-    return totals;
+  const numberField = structure.find(isPolicyNumberField);
+  const policyNumberOf = (policy: PolicyRecord) => {
+    const value = numberField ? valueOf(policy, numberField) : undefined;
+    return value === null || value === undefined ? '' : String(value);
   };
+  const amountFields = structure.filter((field) => field.type === 'currency');
+  const noteFields = structure.filter((field) => field.type === 'long_text');
+  const detailFields = structure.filter(
+    (field) => field.type !== 'currency' && field.type !== 'long_text' && field !== numberField,
+  );
 
-  const totals = calculateFieldTotals();
-
-  // Helper for footer colors
-  const getFooterColors = () => {
-    switch (colorTheme) {
-      case 'green':
-        return { bg: 'bg-green-50/50 hover:bg-green-50/80', cell: 'bg-green-50/50' };
-      case 'blue':
-        return { bg: 'bg-blue-50/50 hover:bg-blue-50/80', cell: 'bg-blue-50/50' };
-      case 'indigo':
-        return { bg: 'bg-indigo-50/50 hover:bg-indigo-50/80', cell: 'bg-indigo-50/50' };
-      case 'amber':
-        return { bg: 'bg-amber-50/50 hover:bg-amber-50/80', cell: 'bg-amber-50/50' };
-      case 'orange':
-        return { bg: 'bg-orange-50/50 hover:bg-orange-50/80', cell: 'bg-orange-50/50' };
-      case 'purple':
-      default:
-        return { bg: 'bg-purple-50/50 hover:bg-purple-50/80', cell: 'bg-purple-50/50' };
-    }
-  };
-
-  const { bg: footerBgClass, cell: footerCellClass } = getFooterColors();
+  // The summary: the active policies side by side, one column per amount that
+  // at least one of them holds. One policy is its own summary.
+  const activePolicies = policies.filter((policy) => !policy.archived);
+  const summaryFields = amountFields.filter((field) =>
+    activePolicies.some((policy) => hasFieldValue(field, valueOf(policy, field))),
+  );
+  const showSummary = activePolicies.length > 1 && summaryFields.length > 0;
+  const totalOf = (field: SchemaField) =>
+    activePolicies.reduce((sum, policy) => {
+      const amount = Number(valueOf(policy, field));
+      return Number.isFinite(amount) ? sum + amount : sum;
+    }, 0);
 
   return (
-    <div className="space-y-2 mt-4 first:mt-0">
-      {title && <h4 className="text-sm font-semibold text-gray-700 ml-1">{title}</h4>}
-      <div className="border rounded-md overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="min-w-[150px]">Provider</TableHead>
-                {structure.map((field) => (
-                  <TableHead key={field.id} className="min-w-[130px]">
-                    {field.label || field.name || field.id}
-                  </TableHead>
-                ))}
-                <TableHead className="text-right min-w-[100px] sticky right-0 bg-white">
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {policies.map((policy) => {
-                const linkedGoal = linkedGoals?.[policy.id];
+    <div className="mt-6 space-y-3 first:mt-0">
+      {title && <h4 className="text-sm font-semibold text-nw-ink">{title}</h4>}
 
-                return (
-                  <TableRow
-                    key={policy.id}
-                    className={
-                      policy.archived ? 'bg-gray-50/80 text-gray-500 hover:bg-gray-50' : ''
-                    }
-                  >
-                    <TableCell className="min-w-[150px]">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
-                          <Building2
-                            className={`h-4 w-4 ${policy.archived ? 'text-gray-300' : 'text-gray-400'}`}
-                          />
-                          <span
-                            className={`font-medium ${policy.archived ? 'text-gray-500 line-through' : ''}`}
-                          >
-                            {String(policy.providerName ?? '')}
-                          </span>
-                          {/* Document attachment indicator */}
-                          {!!(policy as Record<string, unknown>).document && !policy.archived && (
-                            <button
-                              onClick={() => clientId && handleViewDocument(policy)}
-                              title="View policy document"
-                              className="flex-shrink-0 cursor-pointer hover:scale-110 transition-transform"
-                            >
-                              <FileText className="h-3.5 w-3.5 text-purple-500 hover:text-purple-700" />
-                            </button>
-                          )}
-                          {/* AI extraction indicator */}
-                          {(
-                            (policy as Record<string, unknown>).extraction as
-                              { status?: string } | undefined
-                          )?.status === 'completed' &&
-                            !policy.archived && (
-                              <span title="AI data extracted" className="flex-shrink-0">
-                                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                              </span>
-                            )}
-                        </div>
-
-                        {/* Where this policy's values last came from, and when.
-                            Previously a policy showed a value with no hint of
-                            whether it was hand-typed last year or refreshed
-                            from the provider this morning. */}
-                        {describeLastSync(policy) && (
-                          <div className="mt-1 text-[10px] text-gray-500">
-                            {describeLastSync(policy)}
-                          </div>
-                        )}
-
-                        {/* Subtle Linked Goal Indicator */}
-                        {linkedGoal && (
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <Target
-                              className={`h-3 w-3 ${
-                                linkedGoal.status === 'On Track'
-                                  ? 'text-green-600'
-                                  : linkedGoal.status === 'At Risk'
-                                    ? 'text-yellow-600'
-                                    : 'text-red-600'
-                              }`}
-                            />
-                            <span className="text-[10px] text-gray-500 font-medium">
-                              Linked: {linkedGoal.name}
-                            </span>
-                          </div>
-                        )}
-
-                        {policy.archived && (
-                          <span className="inline-flex items-center w-fit px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800 border border-amber-200">
-                            Archived: {String(policy.archivedReason ?? '')}
-                          </span>
-                        )}
-                      </div>
+      {showSummary && (
+        <div className="overflow-hidden rounded-md border">
+          <div className="overflow-x-auto">
+            <Table aria-label={title ? `${title} summary` : 'Policy summary'}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="min-w-[180px]">Policy</TableHead>
+                  {summaryFields.map((field) => (
+                    <TableHead key={field.id} className="whitespace-nowrap text-right">
+                      {fieldLabel(field)}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {activePolicies.map((policy) => (
+                  <TableRow key={policy.id}>
+                    <TableCell>
+                      <span className="font-medium text-nw-ink">
+                        {String(policy.providerName ?? '')}
+                      </span>
+                      {policyNumberOf(policy) && (
+                        <span className="ds-meta ml-2 tabular-nums">{policyNumberOf(policy)}</span>
+                      )}
                     </TableCell>
-                    {structure.map((field) => {
-                      const cellValue = formatFieldValue(
-                        field,
-                        displayDataByPolicyId.get(policy.id)?.[field.id],
-                      );
-
-                      // Check for Goal linkage enhancements
-                      let goalContent = null;
-                      const fieldLabel = field.label || field.name || '';
-                      if (linkedGoal) {
-                        // Maturity Value (Target Amount)
-                        if (
-                          field.keyId === 'invest_maturity_value' ||
-                          field.id === 'invest_maturity_value' ||
-                          fieldLabel === 'Estimated Maturity Value' ||
-                          fieldLabel === 'Est Maturity Value'
-                        ) {
-                          goalContent = (
-                            <div className="text-[10px] mt-1 text-gray-500 flex items-center gap-1">
-                              <span>Goal:</span>
-                              <span className="font-semibold text-blue-600">
-                                R{Number(linkedGoal.targetAmount).toLocaleString()}
-                              </span>
-                            </div>
-                          );
-                        }
-                        // Maturity Date (Goal Date)
-                        else if (
-                          (field.keyId === 'invest_maturity_date' ||
-                            field.id === 'invest_maturity_date' ||
-                            fieldLabel === 'Maturity Date') &&
-                          linkedGoal.targetDate
-                        ) {
-                          const targetDate = new Date(linkedGoal.targetDate);
-                          goalContent = (
-                            <div className="text-[10px] mt-1 text-gray-500 flex items-center gap-1">
-                              <span>Goal:</span>
-                              <span className="font-semibold text-blue-600">
-                                {targetDate.toLocaleDateString()}
-                              </span>
-                            </div>
-                          );
-                        }
-                        // Premium (Contributions)
-                        else if (
-                          field.keyId === 'invest_monthly_contribution' ||
-                          field.id === 'invest_premium' ||
-                          fieldLabel === 'Premium'
-                        ) {
-                          const isShortfall = (linkedGoal.requiredMonthly ?? 0) > 0;
-                          goalContent = isShortfall ? (
-                            <div className="text-[10px] mt-1 font-bold text-red-600 bg-red-50 inline-block px-1.5 py-0.5 rounded border border-red-100">
-                              +{Math.round(linkedGoal.requiredMonthly ?? 0).toLocaleString()} /pm
-                              req
-                            </div>
-                          ) : (
-                            <div className="text-[10px] mt-1 font-bold text-green-600 flex items-center gap-1">
-                              <CheckCircle className="h-3 w-3" /> On Track
-                            </div>
-                          );
-                        }
-                      }
-
+                    {summaryFields.map((field) => {
+                      const value = valueOf(policy, field);
                       return (
-                        <TableCell key={field.id} className="min-w-[130px] align-top py-3">
-                          <div className="flex flex-col">
-                            <span>{cellValue}</span>
-                            {goalContent}
-                          </div>
+                        <TableCell
+                          key={field.id}
+                          className="whitespace-nowrap text-right tabular-nums"
+                        >
+                          {hasFieldValue(field, value) ? formatFieldValue(field, value) : '–'}
                         </TableCell>
                       );
                     })}
-                    <TableCell className="text-right min-w-[100px] sticky right-0 bg-white group-hover:bg-gray-50 align-top py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        {policy.archived && (
-                          <span className="pr-2 text-xs italic text-gray-400">Archived</span>
-                        )}
-                        {!policy.archived && (
-                          <Button variant="ghost" size="sm" onClick={() => onEdit(policy)}>
-                            Edit
-                          </Button>
-                        )}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="More policy actions">
-                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {!policy.archived &&
-                              onRefreshFromProvider &&
-                              (!canRefreshPolicy || canRefreshPolicy(policy)) && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    if (refreshingPolicyId !== policy.id)
-                                      onRefreshFromProvider(policy);
-                                  }}
-                                  disabled={refreshingPolicyId === policy.id}
-                                >
-                                  <RefreshCw
-                                    className={`mr-2 h-4 w-4 ${refreshingPolicyId === policy.id ? 'animate-spin' : ''}`}
-                                    aria-hidden="true"
-                                  />
-                                  Refresh from provider
-                                </DropdownMenuItem>
-                              )}
-                            {!policy.archived && (
-                              <DropdownMenuItem onClick={() => onArchive(policy)}>
-                                <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
-                                Archive
-                              </DropdownMenuItem>
-                            )}
-                            {policy.archived && onReinstate && (
-                              <DropdownMenuItem onClick={() => onReinstate(policy)}>
-                                <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />
-                                Reinstate
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-red-700 focus:text-red-700"
-                              onClick={() => onDelete(policy)}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                              Delete permanently
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    </TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-            <TableFooter>
-              <TableRow className={`font-semibold ${footerBgClass}`}>
-                <TableCell className="min-w-[150px] font-semibold">Total</TableCell>
-                {structure.map((field) => {
-                  const total = totals[field.id];
-                  return (
-                    <TableCell key={field.id} className="min-w-[130px] font-semibold">
-                      {field.type === 'currency' && total ? `R${total.toLocaleString()}` : '-'}
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow className="font-semibold">
+                  <TableCell className="font-semibold">Total</TableCell>
+                  {summaryFields.map((field) => (
+                    <TableCell
+                      key={field.id}
+                      className="whitespace-nowrap text-right font-semibold tabular-nums"
+                    >
+                      {formatFieldValue(field, totalOf(field))}
                     </TableCell>
-                  );
-                })}
-                <TableCell
-                  className={`text-right min-w-[100px] sticky right-0 ${footerCellClass}`}
-                ></TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+                  ))}
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {policies.map((policy) => {
+        const linkedGoal = linkedGoals?.[policy.id];
+        const provider = String(policy.providerName ?? '');
+        const policyNumber = policyNumberOf(policy);
+        const lastSync = describeLastSync(policy);
+        // A line the linked goal has something to say about stays, value or no
+        // value: an investment with no premium can still need one for its goal.
+        const held = (fields: SchemaField[]) =>
+          fields.filter(
+            (field) =>
+              hasFieldValue(field, valueOf(policy, field)) || goalHint(field, linkedGoal) !== null,
+          );
+        const shown = (field: SchemaField) => {
+          const value = valueOf(policy, field);
+          return hasFieldValue(field, value) ? formatFieldValue(field, value) : '–';
+        };
+        const amounts = held(amountFields);
+        const details = held(detailFields);
+        const notes = held(noteFields);
+        const sections = [amounts, details, notes].filter((fields) => fields.length > 0).length;
+
+        return (
+          <article
+            key={policy.id}
+            aria-label={[provider, policyNumber].filter(Boolean).join(' ') || 'Policy'}
+            className={`overflow-hidden rounded-md border ${policy.archived ? 'bg-gray-50/80' : 'bg-white'}`}
+          >
+            <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Building2
+                    className={`h-4 w-4 shrink-0 ${policy.archived ? 'text-gray-300' : 'text-gray-400'}`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`font-medium ${policy.archived ? 'text-gray-500 line-through' : 'text-nw-ink'}`}
+                  >
+                    {provider}
+                  </span>
+                  {policyNumber && <span className="ds-meta tabular-nums">{policyNumber}</span>}
+                  {/* Document attachment indicator */}
+                  {!!(policy as Record<string, unknown>).document && !policy.archived && (
+                    <button
+                      type="button"
+                      onClick={() => clientId && handleViewDocument(policy)}
+                      title="View policy document"
+                      aria-label="View policy document"
+                      className="shrink-0 cursor-pointer rounded transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+                    >
+                      <FileText
+                        className="h-3.5 w-3.5 text-purple-500 hover:text-purple-700"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
+                  {/* AI extraction indicator */}
+                  {(
+                    (policy as Record<string, unknown>).extraction as
+                      { status?: string } | undefined
+                  )?.status === 'completed' &&
+                    !policy.archived && (
+                      <span title="AI data extracted" className="shrink-0">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                      </span>
+                    )}
+                </div>
+
+                {/* Where this policy's values last came from, and when: a value
+                    is not shown without a hint of whether it was hand-typed
+                    last year or refreshed from the provider this morning. */}
+                {lastSync && <div className="ds-meta">{lastSync}</div>}
+
+                {linkedGoal && (
+                  <div className="ds-meta flex items-center gap-1.5">
+                    <Target
+                      className={`h-3 w-3 ${
+                        linkedGoal.status === 'On Track'
+                          ? 'text-green-600'
+                          : linkedGoal.status === 'At Risk'
+                            ? 'text-yellow-600'
+                            : 'text-red-600'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    Linked: {linkedGoal.name}
+                  </div>
+                )}
+
+                {policy.archived && (
+                  <DsPill tone="warn" className="w-fit">
+                    Archived: {String(policy.archivedReason ?? '')}
+                  </DsPill>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {!policy.archived && (
+                  <Button variant="ghost" size="sm" onClick={() => onEdit(policy)}>
+                    Edit
+                  </Button>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label="More policy actions">
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {!policy.archived &&
+                      onRefreshFromProvider &&
+                      (!canRefreshPolicy || canRefreshPolicy(policy)) && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (refreshingPolicyId !== policy.id) onRefreshFromProvider(policy);
+                          }}
+                          disabled={refreshingPolicyId === policy.id}
+                        >
+                          <RefreshCw
+                            className={`mr-2 h-4 w-4 ${refreshingPolicyId === policy.id ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                          />
+                          Refresh from provider
+                        </DropdownMenuItem>
+                      )}
+                    {!policy.archived && (
+                      <DropdownMenuItem onClick={() => onArchive(policy)}>
+                        <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Archive
+                      </DropdownMenuItem>
+                    )}
+                    {policy.archived && onReinstate && (
+                      <DropdownMenuItem onClick={() => onReinstate(policy)}>
+                        <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Reinstate
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-red-700 focus:text-red-700"
+                      onClick={() => onDelete(policy)}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Delete permanently
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </header>
+
+            {sections > 0 && (
+              <div
+                // Always three columns on a wide screen, so the same section sits
+                // in the same place on every schedule, however few a policy has.
+                className={`grid gap-x-10 gap-y-5 px-4 py-4 lg:grid-cols-3 ${policy.archived ? 'text-gray-500' : ''}`}
+              >
+                {amounts.length > 0 && (
+                  <section className="min-w-0">
+                    <h5 className="ds-lbl mb-1.5">{amountsHeading}</h5>
+                    <dl className="divide-y">
+                      {amounts.map((field) => (
+                        <div
+                          key={field.id}
+                          className="flex items-baseline justify-between gap-4 py-1.5 text-sm"
+                        >
+                          <dt className="text-nw-text-2">{fieldLabel(field)}</dt>
+                          <dd className="flex flex-col items-end text-right font-medium tabular-nums text-nw-ink">
+                            {shown(field)}
+                            {goalHint(field, linkedGoal)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
+
+                {details.length > 0 && (
+                  <section className="min-w-0">
+                    <h5 className="ds-lbl mb-1.5">Details</h5>
+                    <dl className="divide-y">
+                      {details.map((field) => (
+                        <div
+                          key={field.id}
+                          className="flex items-baseline justify-between gap-4 py-1.5 text-sm"
+                        >
+                          <dt className="text-nw-text-2">{fieldLabel(field)}</dt>
+                          <dd className="flex min-w-0 flex-col items-end break-words text-right text-nw-ink">
+                            {shown(field)}
+                            {goalHint(field, linkedGoal)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
+
+                {notes.length > 0 && (
+                  <section className="min-w-0 space-y-3">
+                    {notes.map((field) => (
+                      <div key={field.id}>
+                        <h5 className="ds-lbl mb-1.5">{fieldLabel(field)}</h5>
+                        <p className="whitespace-pre-line break-words text-sm text-nw-ink">
+                          {formatFieldValue(field, valueOf(policy, field))}
+                        </p>
+                      </div>
+                    ))}
+                  </section>
+                )}
+              </div>
+            )}
+          </article>
+        );
+      })}
+
       {viewerOpen && viewerPolicy && clientId && (
         <PolicyDocumentViewer
           open={viewerOpen}
