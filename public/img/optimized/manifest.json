@@ -325,52 +325,6 @@
       ]
     },
     {
-      "key": "estate-planning",
-      "source": "src/assets/482a45127e501f4b3cecd244241cff6024f47011.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/estate-planning-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/estate-planning-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/estate-planning-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/estate-planning-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/estate-planning-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/estate-planning-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/estate-planning-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/estate-planning-1440.webp"
-        }
-      ]
-    },
-    {
       "key": "employee-benefits",
       "source": "src/assets/dc2935371f93dc2f6da2f85cfa093001ca172d63.png",
       "outputs": [
@@ -413,236 +367,6 @@
           "format": "webp",
           "width": 1440,
           "path": "public/img/optimized/employee-benefits-1440.webp"
-        }
-      ]
-    },
-    {
-      "key": "medical-aid",
-      "source": "src/assets/0e2b917f64eba502a24068ea5244bd25b0dfc9d5.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/medical-aid-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/medical-aid-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/medical-aid-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/medical-aid-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/medical-aid-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/medical-aid-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/medical-aid-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/medical-aid-1440.webp"
-        }
-      ]
-    },
-    {
-      "key": "risk-management-family",
-      "source": "src/assets/8a93f2fa219696290136738d0dc439f43b6c6235.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/risk-management-family-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/risk-management-family-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/risk-management-family-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/risk-management-family-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/risk-management-family-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/risk-management-family-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/risk-management-family-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/risk-management-family-1440.webp"
-        }
-      ]
-    },
-    {
-      "key": "retirement-planning",
-      "source": "src/assets/b0b37f186d8c48117bede379a79e329626b6ac95.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/retirement-planning-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/retirement-planning-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/retirement-planning-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/retirement-planning-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/retirement-planning-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/retirement-planning-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/retirement-planning-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/retirement-planning-1440.webp"
-        }
-      ]
-    },
-    {
-      "key": "tax-planning",
-      "source": "src/assets/7f33deddff0f6240cb18dcef045f830436c30355.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/tax-planning-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/tax-planning-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/tax-planning-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/tax-planning-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/tax-planning-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/tax-planning-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/tax-planning-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/tax-planning-1440.webp"
-        }
-      ]
-    },
-    {
-      "key": "financial-planning",
-      "source": "src/assets/1f32a99aadd795f3c7f5c530f916c758d6ccb6f0.png",
-      "outputs": [
-        {
-          "format": "avif",
-          "width": 480,
-          "path": "public/img/optimized/financial-planning-480.avif"
-        },
-        {
-          "format": "webp",
-          "width": 480,
-          "path": "public/img/optimized/financial-planning-480.webp"
-        },
-        {
-          "format": "avif",
-          "width": 768,
-          "path": "public/img/optimized/financial-planning-768.avif"
-        },
-        {
-          "format": "webp",
-          "width": 768,
-          "path": "public/img/optimized/financial-planning-768.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1024,
-          "path": "public/img/optimized/financial-planning-1024.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1024,
-          "path": "public/img/optimized/financial-planning-1024.webp"
-        },
-        {
-          "format": "avif",
-          "width": 1440,
-          "path": "public/img/optimized/financial-planning-1440.avif"
-        },
-        {
-          "format": "webp",
-          "width": 1440,
-          "path": "public/img/optimized/financial-planning-1440.webp"
         }
       ]
     },
@@ -4139,6 +3863,374 @@
           "format": "webp",
           "width": 1440,
           "path": "public/img/optimized/service-tax-structures-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-employee-benefits",
+      "source": "src/assets/service-cards/employee-benefits.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-employee-benefits-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-employee-benefits-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-employee-benefits-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-employee-benefits-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-employee-benefits-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-employee-benefits-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-employee-benefits-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-employee-benefits-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-estate",
+      "source": "src/assets/service-cards/estate.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-estate-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-estate-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-estate-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-estate-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-estate-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-estate-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-estate-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-estate-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-financial",
+      "source": "src/assets/service-cards/financial.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-financial-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-financial-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-financial-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-financial-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-financial-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-financial-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-financial-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-financial-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-investment",
+      "source": "src/assets/service-cards/investment.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-investment-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-investment-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-investment-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-investment-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-investment-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-investment-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-investment-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-investment-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-medical",
+      "source": "src/assets/service-cards/medical.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-medical-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-medical-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-medical-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-medical-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-medical-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-medical-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-medical-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-medical-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-retirement",
+      "source": "src/assets/service-cards/retirement.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-retirement-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-retirement-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-retirement-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-retirement-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-retirement-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-retirement-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-retirement-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-retirement-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-risk",
+      "source": "src/assets/service-cards/risk.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-risk-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-risk-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-risk-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-risk-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-risk-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-risk-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-risk-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-risk-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "card-tax",
+      "source": "src/assets/service-cards/tax.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/card-tax-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/card-tax-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/card-tax-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/card-tax-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/card-tax-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/card-tax-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/card-tax-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/card-tax-1440.webp"
         }
       ]
     },

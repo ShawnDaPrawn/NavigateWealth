@@ -40,17 +40,12 @@ const TARGETS = [
     key: 'company-menu-card',
   },
 
-  // Home / Services cards (very large Figma exports)
+  // Former home / Services card photographs, kept for the pages that still
+  // use them: the why-us share card (scripts/seo/generate-share-images.mjs)
+  // and the stage photograph on /for-businesses. The cards themselves are now
+  // the generated `card-*` series in src/assets/service-cards/.
   { hash: 'fc6a85769d1248cdde73b1d2252674e730f0655a', label: 'investment-consultation' },
-  { hash: '482a45127e501f4b3cecd244241cff6024f47011', label: 'estate-planning' },
   { hash: 'dc2935371f93dc2f6da2f85cfa093001ca172d63', label: 'employee-benefits' },
-  { hash: '0e2b917f64eba502a24068ea5244bd25b0dfc9d5', label: 'medical-aid' },
-  { hash: '8a93f2fa219696290136738d0dc439f43b6c6235', label: 'risk-management-family' },
-
-  // Services cards that also act as hero images
-  { hash: 'b0b37f186d8c48117bede379a79e329626b6ac95', label: 'retirement-planning' },
-  { hash: '7f33deddff0f6240cb18dcef045f830436c30355', label: 'tax-planning' },
-  { hash: '1f32a99aadd795f3c7f5c530f916c758d6ccb6f0', label: 'financial-planning' },
 
   // Service page hero images (LCP)
   { hash: '7f39ab25c8d51c8647ca73dc5c9126b4df46a0c6', label: 'investment-hero' },
@@ -71,24 +66,33 @@ const TARGETS = [
 ];
 
 /**
- * Service page photographs: the hero and every product tab on the eight
- * service pages. They are one generated series, drawn square to suit both
- * slots (the hero and the product panel crop them with `object-fit: cover`),
- * and each `<name>.jpg` here is served under the key `service-<name>`.
- * The pages name those keys; servicePageImages.test.ts checks that every key
- * has its source here and every source is used.
+ * Generated photograph series. Each `<name>.jpg` in a folder is served under
+ * the key `<prefix><name>`; the folder's README holds the art direction.
+ *
+ * - `service-pages/` → `service-<name>`: the hero and every product tab on the
+ *   eight service pages, drawn square to suit both slots (the hero and the
+ *   product panel crop them with `object-fit: cover`).
+ *   servicePageImages.test.ts checks that every key has its source here and
+ *   every source is used.
+ * - `service-cards/` → `card-<name>`: the eight service cards on the home page
+ *   and the rows on /services, drawn 4:3 with the subject centred so the 3:2
+ *   rows crop them cleanly. serviceCardImages.test.ts checks them the same way.
  */
-const SERVICE_PAGE_DIR = 'service-pages';
+const PHOTO_SERIES = [
+  { dir: 'service-pages', prefix: 'service-' },
+  { dir: 'service-cards', prefix: 'card-' },
+];
 
-async function servicePageTargets() {
-  const entries = await fs.readdir(path.join(SRC_DIR, SERVICE_PAGE_DIR));
-  return entries
-    .filter((name) => name.endsWith('.jpg'))
-    .sort()
-    .map((name) => {
-      const key = `service-${name.slice(0, -'.jpg'.length)}`;
-      return { hash: key, source: `${SERVICE_PAGE_DIR}/${name}`, label: key, key };
-    });
+async function photoSeriesTargets() {
+  const targets = [];
+  for (const { dir, prefix } of PHOTO_SERIES) {
+    const entries = await fs.readdir(path.join(SRC_DIR, dir));
+    for (const name of entries.filter((n) => n.endsWith('.jpg')).sort()) {
+      const key = `${prefix}${name.slice(0, -'.jpg'.length)}`;
+      targets.push({ hash: key, source: `${dir}/${name}`, label: key, key });
+    }
+  }
+  return targets;
 }
 
 // Responsive widths to generate. Should cover mobile → desktop cards/hero.
@@ -296,7 +300,7 @@ async function main() {
   // entry must win.
   const allTargets = [
     ...TARGETS,
-    ...(await servicePageTargets()),
+    ...(await photoSeriesTargets()),
     ...discoveredTargets,
     ...logoTargets,
   ];
