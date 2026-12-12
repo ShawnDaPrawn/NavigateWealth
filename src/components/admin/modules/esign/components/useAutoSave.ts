@@ -10,10 +10,12 @@ export interface AutoSave {
   /**
    * Persist the *current* fields snapshot. Reads from the ref (not a closure)
    * so auto-save and unmount-flush always see the freshest edits. Returns true
-   * on a successful save, false if there was no handler, nothing changed since
-   * the last save, or the save failed.
+   * only when the current snapshot is safe to leave (including undo to the
+   * last saved state).
    */
   persistFields: (opts?: { silent?: boolean }) => Promise<boolean>;
+  /** Suppress the unmount flush when the adviser explicitly discards edits. */
+  discardOnExit: () => void;
   /** Always holds the freshest fields — read by send/back paths that race edits. */
   fieldsRef: MutableRefObject<EsignField[]>;
 }
@@ -30,7 +32,7 @@ export interface AutoSave {
 export function useAutoSave(params: {
   fields: EsignField[];
   initialFields: EsignField[];
-  onSaveFields?: (fields: EsignField[]) => Promise<void>;
+  onSaveFields?: (fields: EsignField[]) => Promise<boolean>;
   hasUnsavedChanges: boolean;
   setHasUnsavedChanges: (value: boolean) => void;
   saving: boolean;
@@ -58,39 +60,69 @@ export function useAutoSave(params: {
   const onSaveFieldsRef = useRef(onSaveFields);
   onSaveFieldsRef.current = onSaveFields;
 
+  const inFlight = useRef<{ fields: EsignField[]; result: Promise<boolean> } | null>(null);
+  const failed = useRef<EsignField[] | null>(null);
+  const discarded = useRef(false);
+  const discardOnExit = useCallback(() => {
+    discarded.current = true;
+  }, []);
+
   const persistFields = useCallback(
     async (opts?: { silent?: boolean }): Promise<boolean> => {
+      // Back, Save and the debounce can overlap. Join the same write, or
+      // wait for it before writing a newer edit so responses cannot reorder.
+      while (inFlight.current) {
+        const pending = inFlight.current;
+        const saved = await pending.result;
+        if (fieldsRef.current === pending.fields) return saved;
+      }
       const handler = onSaveFieldsRef.current;
       if (!handler) return false;
       const snapshot = fieldsRef.current;
       const serialized = JSON.stringify(snapshot);
-      if (serialized === lastSavedFieldsRef.current) return false;
-      try {
-        if (!opts?.silent) setAutoSaving(true);
-        await handler(snapshot);
-        lastSavedFieldsRef.current = serialized;
-        setLastSavedAt(new Date());
+      if (serialized === lastSavedFieldsRef.current) {
         setHasUnsavedChanges(false);
         return true;
-      } catch (_err) {
-        if (!opts?.silent) {
-          toast.error('Auto-save failed — please click Save to retry.');
+      }
+      try {
+        if (!opts?.silent) setAutoSaving(true);
+        const write = async () => {
+          try {
+            return await handler(snapshot);
+          } catch {
+            if (!opts?.silent) toast.error('Auto-save failed — please click Save to retry.');
+            return false;
+          }
+        };
+        const result = write();
+        inFlight.current = { fields: snapshot, result };
+        if (!(await result)) {
+          failed.current = snapshot;
+          return false;
         }
-        return false;
+        failed.current = null;
+        lastSavedFieldsRef.current = serialized;
+        if (JSON.stringify(fieldsRef.current) !== serialized) return false;
+        setLastSavedAt(new Date());
+        setHasUnsavedChanges(false);
+        if (!opts?.silent) toast.success('Fields saved successfully');
+        return true;
       } finally {
+        inFlight.current = null;
         if (!opts?.silent) setAutoSaving(false);
       }
     },
     [setHasUnsavedChanges],
   );
 
-  // Debounced auto-save (1.5s after the last change). A user who places fields
-  // and walks away for two seconds is already safely persisted.
+  // Debounced auto-save (1.5s after the last change).
   useEffect(() => {
     if (!hasUnsavedChanges) return;
     if (saving || sending || autoSaving) return;
     const timer = setTimeout(() => {
-      persistFields({ silent: true });
+      // The parent toggles saving for each attempt. A failed snapshot
+      // must wait for a new edit or an explicit retry, not loop on a timer.
+      if (failed.current !== fields) void persistFields({ silent: true });
     }, 1500);
     return () => clearTimeout(timer);
   }, [fields, hasUnsavedChanges, saving, sending, autoSaving, persistFields]);
@@ -121,7 +153,7 @@ export function useAutoSave(params: {
   useEffect(() => {
     return () => {
       const serialized = JSON.stringify(fieldsRef.current);
-      if (serialized !== lastSavedFieldsRef.current) {
+      if (!discarded.current && (inFlight.current || serialized !== lastSavedFieldsRef.current)) {
         // fire-and-forget — the parent React Query cache will refresh on
         // next dashboard visit.
         void persistFieldsRef.current({ silent: true });
@@ -129,5 +161,5 @@ export function useAutoSave(params: {
     };
   }, []);
 
-  return { autoSaving, lastSavedAt, persistFields, fieldsRef };
+  return { autoSaving, lastSavedAt, persistFields, fieldsRef, discardOnExit };
 }

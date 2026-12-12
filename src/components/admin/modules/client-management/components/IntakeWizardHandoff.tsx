@@ -11,11 +11,8 @@
  * FNA.
  */
 
-import { Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
-import { FNA_POLICY_CATEGORY } from '../../fna';
+import { FNA_POLICY_CATEGORY, AcceptedIntakeWizard, type IntakeHandoffState } from '../../fna';
 import { getFNAConfig } from '../../../profile-sections/fna-config';
-import { removeIntakeDraft, type IntakeHandoffState } from './intakeHandoff';
 
 export type { IntakeHandoffState };
 
@@ -26,38 +23,18 @@ interface IntakeWizardHandoffProps {
   onFNAComplete?: (fnaId: string, handoff: IntakeHandoffState) => void;
 }
 
-function WizardFallback() {
-  return (
-    <div className="flex items-center justify-center py-16 text-gray-500">
-      <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-      Opening adviser wizard…
-    </div>
-  );
-}
-
 export function IntakeWizardHandoff({ handoff, onClose, onFNAComplete }: IntakeWizardHandoffProps) {
   if (!handoff) return null;
 
   const config = getFNAConfig(FNA_POLICY_CATEGORY[handoff.domain]);
   if (!config) return null;
-  const { Wizard } = config;
-
-  const handlePublished = async (fnaId: string) => {
-    await removeIntakeDraft(config, handoff, fnaId);
-    onFNAComplete?.(fnaId, handoff);
-  };
-
   return (
-    <Suspense fallback={<WizardFallback />}>
-      <Wizard
-        open
-        onClose={onClose}
-        clientId={handoff.clientId}
-        clientName={handoff.clientName}
-        startAtStep={handoff.initialStep}
-        intakePrefill={handoff.inputs}
-        onFNAComplete={(fnaId) => void handlePublished(fnaId)}
-      />
-    </Suspense>
+    <AcceptedIntakeWizard
+      key={handoff.linkedFnaId}
+      config={config}
+      handoff={handoff}
+      onClose={onClose}
+      onFNAComplete={onFNAComplete}
+    />
   );
 }

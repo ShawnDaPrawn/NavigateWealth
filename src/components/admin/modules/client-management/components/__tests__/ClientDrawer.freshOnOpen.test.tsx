@@ -142,6 +142,7 @@ function respond(url: string) {
     return Promise.resolve({ success: true, data: { firstName: 'Aaron', lastName: 'Teng' } });
   }
   if (url.startsWith('/integrations/policies')) return Promise.resolve({ policies: [] });
+  if (url === '/integrations/schemas/batch') return Promise.resolve({ schemas: {} });
   if (url.startsWith('/fna/batch-status/client/'))
     return Promise.resolve({ success: true, data: [] });
   return Promise.reject(new Error(`unexpected request ${url}`));
@@ -270,8 +271,15 @@ describe('Client page', () => {
     expect(screen.getByRole('tab', { name: 'Security' }).getAttribute('aria-selected')).toBe(
       'true',
     );
+    expect(mockGet).not.toHaveBeenCalledWith('/integrations/schemas/batch');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }));
     await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('ctab=notes'));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Overview' }));
+    await screen.findByText('Overview of Aaron Teng');
+    expect(mockGet).toHaveBeenCalledWith('/integrations/schemas/batch');
+    expect(
+      mockGet.mock.calls.filter(([url]) => url === `profile/client-record/${ID}`),
+    ).toHaveLength(1);
   });
 
   it('drops the tab from the address when the client closes', async () => {
