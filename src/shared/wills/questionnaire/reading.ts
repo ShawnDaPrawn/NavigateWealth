@@ -14,8 +14,10 @@
  * a half-finished questionnaire, every unanswered question is filled with a
  * harmless stand-in first. A stand-in is never shown and never drafted from:
  *
- *  - a step's issues are shown only once that step has no gaps, so every
- *    issue shown was raised from the person's own answers on that step;
+ *  - a step's issues are shown only once that step and every step before it
+ *    have no gaps. A step reads the ones before it (the executor step names
+ *    a person the family step describes), so every issue shown was raised
+ *    from the person's own answers;
  *  - the finished answers are given only when no step has a gap, so no
  *    stand-in is left in them.
  *
@@ -502,9 +504,13 @@ export function readQuestionnaire(working: WillWorking, today: string): Question
 
   const assessment = assessWill(parsed.data, today);
   const finished = gaps.length === 0;
-  const unanswered = new Set(gaps.map((gap) => gap.step));
+  // The steps before the first one with a question open. Past it, an issue
+  // could be about a stand-in: a co-executor whose name is not typed yet.
+  const firstOpen = Math.min(...gaps.map((gap) => QUESTION_STEPS.indexOf(gap.step)));
   const issues = assessment.issues.filter(
-    (issue) => !unanswered.has(issue.section) && (finished || !WHOLE_WILL_ISSUES.has(issue.code)),
+    (issue) =>
+      QUESTION_STEPS.indexOf(issue.section) < firstOpen &&
+      (finished || !WHOLE_WILL_ISSUES.has(issue.code)),
   );
 
   return {

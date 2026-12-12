@@ -1068,8 +1068,9 @@ One slice per pull request, in this order:
       about the answers that are there, and the finished set once nothing is
       left open. The rules only read a finished set, so an unanswered question
       is filled with a stand-in first; a step's findings are shown only once
-      that step has no question open, and the finished set is given only when
-      no step has one, so a stand-in is never shown or drafted from. Findings
+      that step and every step before it have no question open, and the
+      finished set is given only when no step has one, so a stand-in is never
+      shown or drafted from. Findings
       about the will as a whole wait until every step is answered. No screen
       uses it yet.
     - **The client:** the browser's calls to the will builder, the answers

@@ -292,6 +292,41 @@ describe('what the rules say, while the questionnaire is unfinished', () => {
     expect(issuesOn(read(working), 'you')).toEqual([]);
   });
 
+  it('holds a step’s issues back while an earlier step has a question open', () => {
+    // The executor step reads the person the family step describes. With her
+    // name not typed, an issue there would call her by the stand-in.
+    const named = changed(simple(), (w) => (w.coExecutor = { wanted: true, personId: 'sister' }));
+    expect(issuesOn(read(named), 'executor').map((issue) => issue.code)).toEqual([
+      'CO_EXECUTOR_MUST_NOT_WITNESS',
+    ]);
+
+    const unnamed = changed(named, (w) => (w.people[0].fullName = ''));
+    const reading = read(unnamed);
+    expect(gapsOn(reading, 'executor')).toEqual([]);
+    expect(issuesOn(reading, 'executor')).toEqual([]);
+  });
+
+  it('never quotes a stand-in, whichever person is left unnamed', () => {
+    const full = changed(family(), (w) => {
+      w.coExecutor = { wanted: true, personId: w.people[0].id };
+    });
+    for (const [index] of full.people.entries()) {
+      const working = changed(full, (w) => (w.people[index].fullName = ''));
+      const shown = read(working).issues.map((issue) => `${issue.title} ${issue.detail}`);
+      expect(shown.filter((text) => /Not (named|given) yet/.test(text))).toEqual([]);
+    }
+  });
+
+  it('shows the steps before the first open question, and none after it', () => {
+    const working = changed(simple(), (w) => {
+      badId(w);
+      w.coExecutor = { wanted: true, personId: 'sister' };
+      w.people[0].fullName = '';
+    });
+    const reading = read(working);
+    expect(reading.issues.map((issue) => issue.section)).toEqual(['you']);
+  });
+
   it('never raises an issue from an answer the person has not given', () => {
     // Every stand-in is on a step with a question open, so nothing shows.
     expect(read(emptyWorking()).issues).toEqual([]);
