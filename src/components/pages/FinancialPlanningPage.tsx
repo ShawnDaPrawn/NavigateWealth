@@ -33,29 +33,20 @@ import {
   discoveryLogo,
   stanlibLogo,
 } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
 // ── Images ────────────────────────────────────────────────────────────────────
 
-const heroImage =
-  'https://images.unsplash.com/photo-1765438864227-288900d09d26?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxmaW5hbmNpYWwlMjBwbGFubmluZyUyMHN0cmF0ZWd5JTIwY29uc3VsdGF0aW9ufGVufDF8fHx8MTc3MjMyNDkyOXww&ixlib=rb-4.1.0&q=80&w=1080';
-const comprehensiveImage =
-  'https://images.unsplash.com/photo-1635322039171-4b9f2e0d5337?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHx3ZWFsdGglMjBtYW5hZ2VtZW50JTIwcG9ydGZvbGlvJTIwcmV2aWV3fGVufDF8fHx8MTc3MjMyNDkzMHww&ixlib=rb-4.1.0&q=80&w=1080';
-const investmentImage =
-  'https://images.unsplash.com/photo-1768055104929-cf2317674a80?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxpbnZlc3RtZW50JTIwZ3Jvd3RoJTIwY2hhcnQlMjBhbmFseXNpc3xlbnwxfHx8fDE3NzIzMjQ5MzB8MA&ixlib=rb-4.1.0&q=80&w=1080';
-const retirementImage =
-  'https://images.unsplash.com/photo-1758686254493-d73c9c2a3049?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxyZXRpcmVtZW50JTIwc2F2aW5ncyUyMHBsYW5uaW5nJTIwY291cGxlfGVufDF8fHx8MTc3MjMyNDkzMXww&ixlib=rb-4.1.0&q=80&w=1080';
-const taxImage =
-  'https://images.unsplash.com/photo-1753955900083-b62ee8d97805?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHx0YXglMjBjYWxjdWxhdGlvbiUyMGRvY3VtZW50cyUyMGFjY291bnRpbmd8ZW58MXx8fHwxNzcyMzI0OTMxfDA&ixlib=rb-4.1.0&q=80&w=1080';
-const debtImage =
-  'https://images.unsplash.com/photo-1765868017186-18a3fc4c2942?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxkZWJ0JTIwbWFuYWdlbWVudCUyMGZpbmFuY2lhbCUyMGRvY3VtZW50c3xlbnwxfHx8fDE3NzIzMjQ5MzF8MA&ixlib=rb-4.1.0&q=80&w=1080';
-const estateImage =
-  'https://images.unsplash.com/photo-1766973305733-368e4604ce37?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxlc3RhdGUlMjBwbGFubmluZyUyMGZhbWlseSUyMGxlZ2FjeXxlbnwxfHx8fDE3NzIzMjQ5MzJ8MA&ixlib=rb-4.1.0&q=80&w=1080';
-const corporateImage =
-  'https://images.unsplash.com/photo-1758518729711-1cbacd55efdb?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxjb3Jwb3JhdGUlMjBmaW5hbmNpYWwlMjB0ZWFtJTIwbWVldGluZ3xlbnwxfHx8fDE3NzIzMjQ5MzJ8MA&ixlib=rb-4.1.0&q=80&w=1080';
-const cfoImage =
-  'https://images.unsplash.com/photo-1574884280706-7342ca3d4231?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxidXNpbmVzcyUyMGZpbmFuY2UlMjBDRk8lMjBzdHJhdGVneXxlbnwxfHx8fDE3NzIzMjQ5MzN8MA&ixlib=rb-4.1.0&q=80&w=1080';
-const cashflowImage =
-  'https://images.unsplash.com/photo-1766503498598-494939f8d3b7?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxjYXNoZmxvdyUyMG1hbmFnZW1lbnQlMjBidXNpbmVzc3xlbnwxfHx8fDE3NzIzMjQ5MzN8MA&ixlib=rb-4.1.0&q=80&w=1080';
+const heroImage = getOptimizedFallbackUrl('service-financial-hero');
+const comprehensiveImage = getOptimizedFallbackUrl('service-financial-comprehensive');
+const investmentImage = getOptimizedFallbackUrl('service-financial-investment');
+const retirementImage = getOptimizedFallbackUrl('service-financial-retirement');
+const taxImage = getOptimizedFallbackUrl('service-financial-tax');
+const debtImage = getOptimizedFallbackUrl('service-financial-debt');
+const estateImage = getOptimizedFallbackUrl('service-financial-estate');
+const corporateImage = getOptimizedFallbackUrl('service-financial-corporate');
+const cfoImage = getOptimizedFallbackUrl('service-financial-executive');
+const cashflowImage = getOptimizedFallbackUrl('service-financial-cashflow');
 
 // ── Partner logos ─────────────────────────────────────────────────────────────
 
@@ -124,6 +115,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Independent product selection',
     ],
     image: comprehensiveImage,
+    imageKey: 'service-financial-comprehensive',
   },
   investment: {
     title: 'Investment Strategy Planning',
@@ -145,6 +137,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Transparent fee structure',
     ],
     image: investmentImage,
+    imageKey: 'service-financial-investment',
   },
   retirement: {
     title: 'Retirement Planning',
@@ -169,6 +162,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Regular progress reviews',
     ],
     image: retirementImage,
+    imageKey: 'service-financial-retirement',
   },
   tax: {
     title: 'Tax Planning & Optimisation',
@@ -195,6 +189,7 @@ const individualProducts: Record<string, CoverContent> = {
       'SARS-compliant structures',
     ],
     image: taxImage,
+    imageKey: 'service-financial-tax',
   },
   debt: {
     title: 'Debt Management Planning',
@@ -219,6 +214,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Integrated with wealth strategy',
     ],
     image: debtImage,
+    imageKey: 'service-financial-debt',
   },
   estate: {
     title: 'Estate Planning Integration',
@@ -239,16 +235,17 @@ const individualProducts: Record<string, CoverContent> = {
       'Smooth wealth transfer',
     ],
     image: estateImage,
+    imageKey: 'service-financial-estate',
   },
 };
 
 const individualImageAltMap: Record<string, string> = {
-  comprehensive: 'Comprehensive financial planning strategy session',
-  investment: 'Investment portfolio review and asset allocation',
-  retirement: 'Retirement savings planning and income modelling',
-  tax: 'Tax planning documents and calculation',
-  debt: 'Debt management and financial document review',
-  estate: 'Estate planning and family legacy preservation',
+  comprehensive: 'Family relaxing together on the lawn at home',
+  investment: 'Woman reviewing her portfolio on a tablet at a café',
+  retirement: 'Couple in their fifties walking their dog beside a dam at golden hour',
+  tax: 'Calculator, glasses and papers on a desk by a window',
+  debt: 'Young couple working through their monthly budget at the kitchen table',
+  estate: 'Grandmother baking with her granddaughter in a farmhouse kitchen',
 };
 
 // ── Business products ─────────────────────────────────────────────────────────
@@ -280,6 +277,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Enhanced stakeholder confidence',
     ],
     image: corporateImage,
+    imageKey: 'service-financial-corporate',
   },
   executive: {
     title: 'Executive Wealth Planning',
@@ -303,6 +301,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Confidential advisory service',
     ],
     image: cfoImage,
+    imageKey: 'service-financial-executive',
   },
   cashflow: {
     title: 'Cash Flow Strategy',
@@ -323,13 +322,14 @@ const businessProducts: Record<string, CoverContent> = {
       'Reduced funding costs',
     ],
     image: cashflowImage,
+    imageKey: 'service-financial-cashflow',
   },
 };
 
 const businessImageAltMap: Record<string, string> = {
-  corporate: 'Corporate financial team strategic planning meeting',
-  executive: 'Executive wealth planning and business finance strategy',
-  cashflow: 'Cash flow management and working capital optimisation',
+  corporate: 'Management team planning together in a bright office',
+  executive: 'Executive leaving her office building at the end of the day',
+  cashflow: "Coffee shop owner tallying the day's takings after closing",
 };
 
 // ── Main page ─────────────────────────────────────────────────────────────────
@@ -351,7 +351,8 @@ export function FinancialPlanningPage() {
           description:
             'Comprehensive financial planning that aligns your money with your life goals. We create personalised strategies covering investments, retirement, tax, and estate planning.',
           heroImage: heroImage,
-          heroImageAlt: 'Financial planning strategy consultation with professional adviser',
+          heroImageKey: 'service-financial-hero',
+          heroImageAlt: 'Couple mapping out their financial plan with an adviser',
           statusLabel: 'Planning Status',
           statusValue: 'Individuals & Businesses',
           stats: [

@@ -33,16 +33,19 @@ import {
   sanlamLogo,
   momentumLogo,
 } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-import image_654751ca8be2c3a6b86cd56b21742e6d3ec469ec from 'figma:asset/654751ca8be2c3a6b86cd56b21742e6d3ec469ec.png';
-import outdoorFamilyImage from 'figma:asset/f9768bc43fd98373704bc54f70b3ea6ec0c8f020.png';
-import lifeCoverImage from 'figma:asset/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d.png';
-import disabilityCoverImage from 'figma:asset/4edbc4d460d0ae6f679b5227752c118d5306e279.png';
-import severeIllnessCoverImage from 'figma:asset/06a90a7204a3a0765a6ffe95ae6db0a382ea2312.png';
-import incomeProtectionImage from 'figma:asset/a0ab0fcb56ab81f6626ad7140dbe807624f853ff.png';
-import otherBenefitsImage from 'figma:asset/4dff620ccf41d937ddc51c69e7668b15889a633c.png';
-import keyPersonImage from 'figma:asset/47655f7ea49b8154455dbaefe83366869b59cabb.png';
-import contingentLiabilityImage from 'figma:asset/d4773239f38262d45a5cc90213a838df6446dc6c.png';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const riskHeroImage = getOptimizedFallbackUrl('service-risk-hero');
+const lifeCoverImage = getOptimizedFallbackUrl('service-risk-life-cover');
+const disabilityCoverImage = getOptimizedFallbackUrl('service-risk-disability');
+const severeIllnessCoverImage = getOptimizedFallbackUrl('service-risk-severe-illness');
+const incomeProtectionImage = getOptimizedFallbackUrl('service-risk-income-protection');
+const otherBenefitsImage = getOptimizedFallbackUrl('service-risk-other-benefits');
+const buySellImage = getOptimizedFallbackUrl('service-risk-buy-sell');
+const keyPersonImage = getOptimizedFallbackUrl('service-risk-key-person');
+const contingentLiabilityImage = getOptimizedFallbackUrl('service-risk-contingent-liability');
 
 // ── Partner logos for marquee ─────────────────────────────────────────────────
 
@@ -104,7 +107,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Option to increase cover at life events',
     ],
     image: lifeCoverImage,
-    imageKey: '00f21f624e8160ae5a1793de40e7c0e7ba1ee60d',
+    imageKey: 'service-risk-life-cover',
   },
   disability: {
     title: 'Disability Cover',
@@ -127,7 +130,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Worldwide coverage available',
     ],
     image: disabilityCoverImage,
-    imageKey: '4edbc4d460d0ae6f679b5227752c118d5306e279',
+    imageKey: 'service-risk-disability',
   },
   'severe-illness': {
     title: 'Severe Illness Cover',
@@ -147,7 +150,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Option for buy-back cover after a claim',
     ],
     image: severeIllnessCoverImage,
-    imageKey: '06a90a7204a3a0765a6ffe95ae6db0a382ea2312',
+    imageKey: 'service-risk-severe-illness',
   },
   'income-protection': {
     title: 'Income Protection',
@@ -167,7 +170,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Return to work incentives included',
     ],
     image: incomeProtectionImage,
-    imageKey: 'a0ab0fcb56ab81f6626ad7140dbe807624f853ff',
+    imageKey: 'service-risk-income-protection',
   },
   'other-benefits': {
     title: 'Other Benefits',
@@ -187,16 +190,16 @@ const individualProducts: Record<string, CoverContent> = {
       'Peace of mind for education costs',
     ],
     image: otherBenefitsImage,
-    imageKey: '4dff620ccf41d937ddc51c69e7668b15889a633c',
+    imageKey: 'service-risk-other-benefits',
   },
 };
 
 const individualImageAltMap: Record<string, string> = {
-  'life-cover': 'Happy couple in modern kitchen representing life insurance protection',
-  disability: 'Professional in wheelchair representing disability insurance',
-  'severe-illness': 'Doctor consulting with patient representing severe illness coverage',
-  'income-protection': 'Piggy bank representing income protection insurance',
-  'other-benefits': 'Protective hands representing comprehensive family insurance benefits',
+  'life-cover': 'Parents making breakfast in the kitchen with their young son',
+  disability: 'Professional who uses a wheelchair working at his desk with a colleague',
+  'severe-illness': 'Woman and her husband in a calm consultation with her doctor',
+  'income-protection': 'Self-employed electrician loading his tools into his bakkie in the morning',
+  'other-benefits': 'Mother reading a story to her two children',
 };
 
 // ── Business cover data ───────────────────────────────────────────────────────
@@ -230,8 +233,8 @@ const businessProducts: Record<string, CoverContent> = {
       "Protects surviving partners' interests",
       'Maintains business continuity',
     ],
-    image: image_654751ca8be2c3a6b86cd56b21742e6d3ec469ec,
-    imageKey: '654751ca8be2c3a6b86cd56b21742e6d3ec469ec',
+    image: buySellImage,
+    imageKey: 'service-risk-buy-sell',
   },
   'key-person': {
     title: 'Key Person Insurance',
@@ -253,7 +256,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Covers operational disruptions',
     ],
     image: keyPersonImage,
-    imageKey: '47655f7ea49b8154455dbaefe83366869b59cabb',
+    imageKey: 'service-risk-key-person',
   },
   'contingent-liability': {
     title: 'Contingent Liability Cover',
@@ -274,14 +277,14 @@ const businessProducts: Record<string, CoverContent> = {
       'Ensures business stability',
     ],
     image: contingentLiabilityImage,
-    imageKey: 'd4773239f38262d45a5cc90213a838df6446dc6c',
+    imageKey: 'service-risk-contingent-liability',
   },
 };
 
 const businessImageAltMap: Record<string, string> = {
-  'buy-sell': 'Business risk management strategy meeting',
-  'key-person': 'Key person selection representing key person insurance',
-  'contingent-liability': 'Hands protecting assets representing contingent liability coverage',
+  'buy-sell': 'Three co-founders of a small engineering firm working around a drawing table',
+  'key-person': 'Senior specialist guiding a younger colleague on the factory floor',
+  'contingent-liability': "Business owner reviewing loan documents with his wife's support",
 };
 
 // ── Main page ─────────────────────────────────────────────────────────────────
@@ -290,13 +293,13 @@ export function RiskManagementPage() {
   const seoData = getSEOData('risk-management');
 
   useImagePreload([
-    outdoorFamilyImage,
+    riskHeroImage,
     lifeCoverImage,
     disabilityCoverImage,
     severeIllnessCoverImage,
     incomeProtectionImage,
     otherBenefitsImage,
-    image_654751ca8be2c3a6b86cd56b21742e6d3ec469ec,
+    buySellImage,
     keyPersonImage,
     contingentLiabilityImage,
   ]);
@@ -314,10 +317,9 @@ export function RiskManagementPage() {
           searchHeading: { lead: 'Life Cover and Risk Management', accent: 'in South Africa' },
           description:
             'Comprehensive risk cover for individuals and businesses. We search the market to find you the best protection at the right price — tailored to your life.',
-          heroImage: outdoorFamilyImage,
-          heroImageKey: 'risk-hero',
-          heroImageAlt:
-            'Happy family outdoors representing family protection and financial security',
+          heroImage: riskHeroImage,
+          heroImageKey: 'service-risk-hero',
+          heroImageAlt: 'Young family having a picnic on a hillside at golden hour',
           statusLabel: 'Cover Status',
           statusValue: 'Individuals & Businesses',
           stats: [
