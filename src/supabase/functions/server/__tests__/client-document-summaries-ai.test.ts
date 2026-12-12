@@ -689,6 +689,33 @@ describe('a PDF that needs a password to open', () => {
     ]);
   });
 
+  it('keeps its reason on the metadata-only rung', async () => {
+    // The metadata-only attempt downloads nothing, so it cannot rediscover the
+    // lock: what the first attempt found has to be carried, or the stored
+    // summary stops naming the file and saying how to fix it.
+    download.mockImplementation(async (path: string) => pdfBlob(1000, seedForPath(path)));
+    needsPasswordToOpen.mockImplementation(async (bytes: ArrayBuffer) => {
+      return new Uint8Array(bytes)[0] === seedForPath('c/locked.pdf');
+    });
+    callResponses.mockRejectedValueOnce(new Error(FILE_REJECTION));
+    respondOk();
+
+    const draft = await generateSummaryDraft([
+      doc({ id: 'open', filePath: 'c/open.pdf', fileName: 'open.pdf' }),
+      doc({ id: 'locked', filePath: 'c/locked.pdf', fileName: 'quote.pdf' }),
+    ]);
+
+    expect(callResponses).toHaveBeenCalledTimes(2);
+    expect(attachmentsOnCall(1)).toBe(0);
+    expect(draft.documents.find((d) => d.id === 'locked')).toMatchObject({
+      analysed: false,
+      unreadReason: 'password-protected',
+    });
+    const manifest = (callResponses.mock.calls[1][0] as { messages: Array<{ content: unknown }> })
+      .messages[1].content as Array<{ type: string; text?: string }>;
+    expect(manifest[0].text).toMatch(/quote\.pdf.*password-protected/);
+  });
+
   it('does not check images, which cannot carry a PDF password', async () => {
     respondOk();
     await generateSummaryDraft([

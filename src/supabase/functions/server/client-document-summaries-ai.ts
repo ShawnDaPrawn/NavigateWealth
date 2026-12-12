@@ -290,6 +290,12 @@ export interface SummaryInputOptions {
   excludeIds?: ReadonlySet<string>;
   /** Send no bytes at all. The last rung: a metadata-only summary still beats none. */
   metadataOnly?: boolean;
+  /**
+   * Documents an earlier attempt found need a password to open. A later rung
+   * may not download them again (metadata-only downloads nothing), so the
+   * finding is carried in here rather than lost from the stored summary.
+   */
+  passwordProtectedIds?: ReadonlySet<string>;
 }
 
 /**
@@ -353,7 +359,20 @@ export async function buildSummaryInput(
     notes.push(note);
   };
 
+  const recordLocked = (doc: DocumentForSummary) =>
+    record(
+      doc,
+      false,
+      'password-protected, so its contents could not be read',
+      'password-protected',
+    );
+
   for (const doc of documents) {
+    if (options.passwordProtectedIds?.has(doc.id)) {
+      recordLocked(doc);
+      continue;
+    }
+
     const mime = mimeFromFileName(doc.fileName);
     const attachable =
       !options.metadataOnly &&
@@ -402,12 +421,7 @@ export async function buildSummaryInput(
       (mime === PDF_MIME && (await needsPasswordToOpen(buffer)))
     ) {
       lockedContent.add(dataBase64);
-      record(
-        doc,
-        false,
-        'password-protected, so its contents could not be read',
-        'password-protected',
-      );
+      recordLocked(doc);
       continue;
     }
 
@@ -594,11 +608,19 @@ export async function generateSummaryDraft(documents: DocumentForSummary[]): Pro
   const model = await resolvePreferredModel(SUMMARY_MODEL_PREFERENCES, SUMMARY_MODEL_ENV);
   const excludeIds = new Set<string>();
   let metadataOnly = false;
+  const passwordProtectedIds = new Set<string>();
   let analysed: SummarisedDocument[] = [];
 
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const input = await buildSummaryInput(documents, { excludeIds, metadataOnly });
+    const input = await buildSummaryInput(documents, {
+      excludeIds,
+      metadataOnly,
+      passwordProtectedIds,
+    });
     analysed = input.analysed;
+    for (const entry of analysed) {
+      if (entry.unreadReason === 'password-protected') passwordProtectedIds.add(entry.id);
+    }
     // What answered, as opposed to what was asked for. `callResponses` retries
     // the fallback model on its own, so these differ more often than the name
     // `model` suggests, and a failure must be filed against the one that
