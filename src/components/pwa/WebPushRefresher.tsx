@@ -6,16 +6,21 @@
  */
 import { useEffect } from 'react';
 
+import { useAuth } from '../auth/AuthContext';
+
 import { pushApi } from '../../utils/push/pushApi';
 import { refreshWebPush } from '../../utils/push/webPush';
 
 export function WebPushRefresher() {
+  const { user } = useAuth();
+  const userId = user?.id;
   useEffect(() => {
     // After the page has settled: this is housekeeping, never in the way.
+    // A new signed-in person re-runs it, so the device follows the account.
     const timer = window.setTimeout(() => {
-      refreshWebPush(pushApi.config).catch(() => undefined);
+      refreshWebPush(pushApi.config, Date.now(), userId).catch(() => undefined);
     }, 5000);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [userId]);
   return null;
 }

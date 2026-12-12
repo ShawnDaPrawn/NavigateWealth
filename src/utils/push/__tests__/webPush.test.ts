@@ -123,7 +123,7 @@ describe('enableWebPush', () => {
       return 'granted';
     });
 
-    expect(await enableWebPush(CONFIG)).toEqual({ ok: true });
+    expect(await enableWebPush(CONFIG, 'user-a')).toEqual({ ok: true });
 
     expect(firebase.getToken).toHaveBeenCalledWith(expect.anything(), {
       vapidKey: 'BKey',
@@ -135,7 +135,7 @@ describe('enableWebPush', () => {
       label: 'Chrome on Windows',
     });
     expect(storedWebPushToken()).toBe('fcm-token-1');
-    expect(webPushState()).toBe('on');
+    expect(webPushState('user-a')).toBe('on');
   });
 
   it('asks for permission before anything else is awaited', async () => {
@@ -186,6 +186,17 @@ describe('disableWebPush', () => {
     expect(storedWebPushToken()).toBeNull();
     expect(webPushState()).toBe('off');
   });
+  it('keeps the token, and stays on, when the server could not be told', async () => {
+    window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+    permission = 'granted';
+    server.remove.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(disableWebPush(CONFIG)).rejects.toThrow('offline');
+
+    expect(storedWebPushToken()).toBe('fcm-token-1');
+    expect(webPushState()).toBe('on');
+    expect(firebase.deleteToken).not.toHaveBeenCalled();
+  });
 });
 
 describe('refreshWebPush', () => {
@@ -219,6 +230,25 @@ describe('refreshWebPush', () => {
 
     expect(server.register).toHaveBeenCalledWith(expect.objectContaining({ token: 'new-token' }));
     expect(storedWebPushToken()).toBe('new-token');
+  });
+
+  it('reads as off for someone other than the person who turned it on', () => {
+    window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+    window.localStorage.setItem('nw.push.webTokenOwner', 'user-a');
+    expect(webPushState('user-a')).toBe('on');
+    expect(webPushState('user-b')).toBe('off');
+  });
+
+  it('moves the device to a new signed-in person at once, not after a day', async () => {
+    window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+    window.localStorage.setItem('nw.push.webTokenOwner', 'user-a');
+    window.localStorage.setItem(WEB_PUSH_REFRESHED_KEY, String(Date.now()));
+
+    expect(await refreshWebPush(server.config, Date.now(), 'user-a')).toBe('skipped');
+    expect(await refreshWebPush(server.config, Date.now(), 'user-b')).toBe('refreshed');
+
+    expect(server.register).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('nw.push.webTokenOwner')).toBe('user-b');
   });
 
   it('skips when push has been switched off for the platform', async () => {

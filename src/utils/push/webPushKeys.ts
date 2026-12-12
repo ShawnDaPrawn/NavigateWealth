@@ -4,3 +4,5 @@
  */
 export const WEB_PUSH_TOKEN_KEY = 'nw.push.webToken';
 export const WEB_PUSH_REFRESHED_KEY = 'nw.push.webTokenRefreshedAt';
+/** The user id the token was last registered for: another sign-in re-registers. */
+export const WEB_PUSH_OWNER_KEY = 'nw.push.webTokenOwner';

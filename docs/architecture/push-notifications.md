@@ -89,9 +89,15 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   notifications are on, so signing out can revoke the device without loading
   Firebase. `AuthContext.logout` calls `forgetPushDeviceOnSignOut` before it
   ends the session; it gives up after two seconds and never fails a sign-out.
-- **Kept fresh once a day.** `WebPushRefresher`, mounted lazily on portal
-  pages, re-registers an opted-in browser's token at most daily. That keeps
-  `last_seen_at` true and picks up a token Firebase rotated.
+  Turning notifications off forgets the token only after the server has
+  agreed, so a failed request leaves the switch on and can be retried.
+- **Kept fresh once a day, and tied to the account.** `WebPushRefresher`,
+  mounted lazily on portal pages, re-registers an opted-in browser's token
+  at most daily. That keeps `last_seen_at` true and picks up a token
+  Firebase rotated. The user id it was registered for is kept beside it
+  (`nw.push.webTokenOwner`): when someone else signs in on the browser, the
+  device moves to them at once, and the card reads "Off" for anyone but the
+  person who turned it on.
 
 ## Tables
 

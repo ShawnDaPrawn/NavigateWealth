@@ -25,9 +25,9 @@ import { isNativeApp } from '../platform/nativeApp';
 import { isStandaloneDisplay } from '../pwa/displayMode';
 import { pushApi, type WebPushConfig } from './pushApi';
 import { describeThisBrowser } from './deviceLabel';
-import { WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY } from './webPushKeys';
+import { WEB_PUSH_OWNER_KEY, WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY } from './webPushKeys';
 
-export { WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY };
+export { WEB_PUSH_OWNER_KEY, WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY };
 
 /** How often an opted-in browser tells the server it is still here. */
 export const WEB_PUSH_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -87,11 +87,17 @@ export function storedWebPushToken(): string | null {
   return readStorage(WEB_PUSH_TOKEN_KEY);
 }
 
-/** On, off or blocked, for this browser and this person. */
-export function webPushState(): WebPushState {
+/**
+ * On, off or blocked, for this browser and this person. Given `ownerId`, it
+ * is on only when the token was registered for that person: a browser that
+ * someone else turned on reads as off until this person turns it on.
+ */
+export function webPushState(ownerId?: string): WebPushState {
   if (typeof Notification === 'undefined') return 'off';
   if (Notification.permission === 'denied') return 'blocked';
-  return Notification.permission === 'granted' && storedWebPushToken() ? 'on' : 'off';
+  if (Notification.permission !== 'granted' || !storedWebPushToken()) return 'off';
+  if (ownerId !== undefined && readStorage(WEB_PUSH_OWNER_KEY) !== ownerId) return 'off';
+  return 'on';
 }
 
 async function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
@@ -136,10 +142,17 @@ async function currentToken(config: WebPushConfig): Promise<string | null> {
   });
 }
 
-async function register(token: string): Promise<void> {
+async function register(token: string, ownerId: string | undefined): Promise<void> {
   await pushApi.register({ token, platform: 'web', label: describeThisBrowser() });
   writeStorage(WEB_PUSH_TOKEN_KEY, token);
+  writeStorage(WEB_PUSH_OWNER_KEY, ownerId ?? null);
   writeStorage(WEB_PUSH_REFRESHED_KEY, String(Date.now()));
+}
+
+function forgetLocally(): void {
+  writeStorage(WEB_PUSH_TOKEN_KEY, null);
+  writeStorage(WEB_PUSH_OWNER_KEY, null);
+  writeStorage(WEB_PUSH_REFRESHED_KEY, null);
 }
 
 /**
@@ -149,7 +162,10 @@ async function register(token: string): Promise<void> {
  * shows the permission prompt for a request made inside the user's gesture,
  * which is why the config is passed in rather than fetched here.
  */
-export async function enableWebPush(config: WebPushConfig): Promise<EnableResult> {
+export async function enableWebPush(
+  config: WebPushConfig,
+  ownerId?: string,
+): Promise<EnableResult> {
   if (webPushSupport() !== 'supported') return { ok: false, reason: 'unsupported' };
   const permission = await Notification.requestPermission();
   if (permission === 'denied') return { ok: false, reason: 'blocked' };
@@ -157,19 +173,25 @@ export async function enableWebPush(config: WebPushConfig): Promise<EnableResult
   try {
     const token = await currentToken(config);
     if (!token) return { ok: false, reason: 'unsupported' };
-    await register(token);
+    await register(token, ownerId);
     return { ok: true };
   } catch {
     return { ok: false, reason: 'failed' };
   }
 }
 
-/** Stop sending to this browser, and drop its token with Firebase. */
+/**
+ * Stop sending to this browser, and drop its token with Firebase.
+ *
+ * The server is told first, and the token is forgotten here only once it has
+ * agreed: if that request fails (offline, say), this throws and the browser
+ * stays on, so the switch still says so and turning off or signing out can
+ * try again.
+ */
 export async function disableWebPush(config: WebPushConfig | null): Promise<void> {
   const token = storedWebPushToken();
-  writeStorage(WEB_PUSH_TOKEN_KEY, null);
-  writeStorage(WEB_PUSH_REFRESHED_KEY, null);
   if (token) await pushApi.remove({ token, reason: 'turned_off' });
+  forgetLocally();
   if (!config) return;
   try {
     const firebase = await firebaseMessaging(config);
@@ -187,17 +209,21 @@ export async function disableWebPush(config: WebPushConfig | null): Promise<void
 export async function refreshWebPush(
   loadConfig: () => Promise<{ enabled: boolean; web: WebPushConfig | null }>,
   now = Date.now(),
+  ownerId?: string,
 ): Promise<'skipped' | 'refreshed' | 'turned-off'> {
   if (webPushSupport() !== 'supported' || webPushState() !== 'on') return 'skipped';
+  // Someone else is signed in now: move the device to them at once, rather
+  // than leaving it with the last person for up to a day.
+  const ownerChanged = ownerId !== undefined && readStorage(WEB_PUSH_OWNER_KEY) !== ownerId;
   const last = Number(readStorage(WEB_PUSH_REFRESHED_KEY) ?? 0);
-  if (now - last < WEB_PUSH_REFRESH_MS) return 'skipped';
+  if (!ownerChanged && now - last < WEB_PUSH_REFRESH_MS) return 'skipped';
   const config = await loadConfig();
   if (!config.enabled || !config.web) return 'skipped';
   const token = await currentToken(config.web);
   if (!token) {
-    writeStorage(WEB_PUSH_TOKEN_KEY, null);
+    forgetLocally();
     return 'turned-off';
   }
-  await register(token);
+  await register(token, ownerId ?? readStorage(WEB_PUSH_OWNER_KEY) ?? undefined);
   return 'refreshed';
 }

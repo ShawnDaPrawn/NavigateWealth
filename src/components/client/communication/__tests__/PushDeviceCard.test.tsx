@@ -78,7 +78,7 @@ describe('PushDeviceCard', () => {
 
     fireEvent.click(await screen.findByRole('switch', { name: /notifications on this device/i }));
 
-    expect(browser.enable).toHaveBeenCalledWith(WEB);
+    expect(browser.enable).toHaveBeenCalledWith(WEB, 'user-1');
     expect(await screen.findByText('On for this device')).toBeTruthy();
     expect(screen.getByRole('button', { name: /send a test notification/i })).toBeTruthy();
   });

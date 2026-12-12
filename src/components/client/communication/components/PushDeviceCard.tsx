@@ -42,7 +42,7 @@ export function PushDeviceCard() {
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
-  const [state, setState] = useState<WebPushState>(() => webPushState());
+  const [state, setState] = useState<WebPushState>(() => webPushState(user?.id));
   const [busy, setBusy] = useState(false);
 
   if (support === 'native' || !config?.enabled || !config.web) return null;
@@ -51,9 +51,9 @@ export function PushDeviceCard() {
   const turnOn = async () => {
     setBusy(true);
     // No await before this call: Safari asks only inside the tap itself.
-    const result = await enableWebPush(web);
+    const result = await enableWebPush(web, user?.id);
     setBusy(false);
-    setState(webPushState());
+    setState(webPushState(user?.id));
     if (result.ok) {
       toast.success('Notifications are on for this device.');
     } else if (result.reason === 'blocked') {
@@ -72,7 +72,7 @@ export function PushDeviceCard() {
       toast.error('We could not reach the server. Notifications may still arrive.');
     } finally {
       setBusy(false);
-      setState(webPushState());
+      setState(webPushState(user?.id));
     }
   };
 

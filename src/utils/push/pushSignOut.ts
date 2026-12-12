@@ -9,7 +9,7 @@
  * It loads no Firebase code: the token it needs is in localStorage.
  */
 import { pushApi } from './pushApi';
-import { WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY } from './webPushKeys';
+import { WEB_PUSH_OWNER_KEY, WEB_PUSH_REFRESHED_KEY, WEB_PUSH_TOKEN_KEY } from './webPushKeys';
 
 export const SIGN_OUT_PUSH_TIMEOUT_MS = 2000;
 
@@ -19,6 +19,7 @@ export async function forgetPushDeviceOnSignOut(): Promise<void> {
     token = window.localStorage.getItem(WEB_PUSH_TOKEN_KEY);
     window.localStorage.removeItem(WEB_PUSH_TOKEN_KEY);
     window.localStorage.removeItem(WEB_PUSH_REFRESHED_KEY);
+    window.localStorage.removeItem(WEB_PUSH_OWNER_KEY);
   } catch {
     return;
   }

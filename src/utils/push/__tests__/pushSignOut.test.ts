@@ -19,12 +19,14 @@ describe('forgetPushDeviceOnSignOut', () => {
 
   it('tells the server to stop, and forgets the token here', async () => {
     window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+    window.localStorage.setItem('nw.push.webTokenOwner', 'user-a');
     server.remove.mockResolvedValue({ removed: true });
 
     await forgetPushDeviceOnSignOut();
 
     expect(server.remove).toHaveBeenCalledWith({ token: 'fcm-token-1', reason: 'signed_out' });
     expect(window.localStorage.getItem('nw.push.webToken')).toBeNull();
+    expect(window.localStorage.getItem('nw.push.webTokenOwner')).toBeNull();
   });
 
   it('never fails a sign-out when the server refuses', async () => {
