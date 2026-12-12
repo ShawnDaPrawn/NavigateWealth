@@ -1044,11 +1044,15 @@ One slice per pull request, in this order:
       always passes, a client only while it is on. The drafting check and the
       setting itself stay for admins. A client may ask for five drafts in a
       day, counted only once the answers are known to make a will.
-    - **Saved answers:** a client's unfinished answers are kept on the server,
-      one set each, so that the questionnaire can be left and picked up on
-      another device; the client's wills can be listed; one draft runs at a
-      time. Known to work when: the new routes refuse a caller with no
-      session, and the table has Row Level Security on and no policy.
+    - **Saved answers** — done. A person's unfinished answers are kept on the
+      server, one set each (`GET` and `POST /wills/answers`, the table
+      `will_questionnaires`), so that the questionnaire can be left and picked
+      up on another device. They are kept as sent and nothing judges them; a
+      drafted will keeps its own copy of the finished answers.
+      `GET /wills/drafts` lists the caller's wills, newest first, without
+      their text. One draft runs at a time for each person: a second request
+      is answered with the one that is running, and the table refuses the two
+      that arrive together.
     - **The questionnaire, the people:** the portal route, its entry on the
       estate planning page while the setting is on, and the steps about the
       person, their family and the people the will names, at phone and

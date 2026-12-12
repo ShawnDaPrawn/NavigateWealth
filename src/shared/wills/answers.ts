@@ -163,8 +163,11 @@ export const WillWishesSchema = z.object({
   organDonor: z.boolean().optional(),
 });
 
+/** The version of the questions these answers belong to. */
+export const WILL_ANSWERS_SCHEMA_VERSION = 1;
+
 export const WillAnswersSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(WILL_ANSWERS_SCHEMA_VERSION),
   testator: WillTestatorSchema,
   people: z.array(WillPersonSchema).max(60),
   marital: WillMaritalSchema,

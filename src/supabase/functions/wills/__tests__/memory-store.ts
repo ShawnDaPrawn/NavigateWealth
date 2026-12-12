@@ -8,7 +8,8 @@ import {
   type WillBuilderSetting,
   type WillBuilderSettingStore,
 } from '../setting';
-import { UnknownOwnerError, type StoredWill, type WillStore } from '../store';
+import type { SavedAnswers, SavedAnswersStore } from '../saved-answers';
+import { DraftInProgressError, UnknownOwnerError, type StoredWill, type WillStore } from '../store';
 import type { WillFiles } from '../will-files';
 
 export interface MemorySetting extends WillBuilderSettingStore {
@@ -30,6 +31,29 @@ export function memorySetting(enabled = false): MemorySetting {
   return setting;
 }
 
+export interface MemorySavedAnswers extends SavedAnswersStore {
+  rows: Map<string, SavedAnswers>;
+}
+
+/** Unfinished answers, held in memory. */
+export function memorySavedAnswers(now: () => number = () => Date.now()): MemorySavedAnswers {
+  const rows = new Map<string, SavedAnswers>();
+  return {
+    rows,
+    async get(userId) {
+      return rows.get(userId) ?? null;
+    },
+    async save(userId, answers) {
+      const kept = { answers, updatedAt: new Date(now()).toISOString() };
+      rows.set(userId, kept);
+      return kept;
+    },
+    async clear(userId) {
+      rows.delete(userId);
+    },
+  };
+}
+
 export interface MemoryStore extends WillStore {
   rows: Map<string, StoredWill>;
   /** User ids that have no account. */
@@ -45,6 +69,11 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
     unknownUsers,
     async create(will) {
       if (unknownUsers.has(will.userId)) throw new UnknownOwnerError();
+      for (const other of rows.values()) {
+        if (other.userId === will.userId && other.status === 'drafting') {
+          throw new DraftInProgressError();
+        }
+      }
       made += 1;
       const at = new Date(now()).toISOString();
       const row: StoredWill = {
@@ -65,6 +94,19 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
     async get(id) {
       const row = rows.get(id);
       return row ? { ...row } : null;
+    },
+    async listFor(userId, limit) {
+      return [...rows.values()]
+        .filter((row) => row.userId === userId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    },
+    async draftingFor(userId) {
+      for (const row of rows.values()) {
+        if (row.userId === userId && row.status === 'drafting') return { ...row };
+      }
+      return null;
     },
     async finish(id, result) {
       const row = rows.get(id);

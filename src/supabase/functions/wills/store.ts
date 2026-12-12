@@ -105,6 +105,17 @@ export class IssueUnconfirmedError extends Error {
   }
 }
 
+/**
+ * The person already has a will being drafted. One draft runs at a time for
+ * each person, and the table refuses a second (`wills_one_drafting_per_user_idx`).
+ */
+export class DraftInProgressError extends Error {
+  constructor() {
+    super('A will is already being drafted for this person');
+    this.name = 'DraftInProgressError';
+  }
+}
+
 /** The person a will was asked for has no account. */
 export class UnknownOwnerError extends Error {
   constructor() {
@@ -114,9 +125,16 @@ export class UnknownOwnerError extends Error {
 }
 
 export interface WillStore {
-  /** A new row, marked `drafting`. Throws `UnknownOwnerError` for no such person. */
+  /**
+   * A new row, marked `drafting`. Throws `UnknownOwnerError` for no such
+   * person, and `DraftInProgressError` when one of theirs is still drafting.
+   */
   create(will: NewWill): Promise<StoredWill>;
   get(id: string): Promise<StoredWill | null>;
+  /** A person's wills, newest first, and no more than `limit` of them. */
+  listFor(userId: string, limit: number): Promise<StoredWill[]>;
+  /** The will being drafted for a person, if one is. */
+  draftingFor(userId: string): Promise<StoredWill | null>;
   /**
    * Writes how drafting ended, only if the row is still `drafting`. Returns
    * whether it wrote: a draft that finishes after its row was given up on
@@ -224,6 +242,7 @@ export function createSupabaseWillStore(): WillStore {
         .select()
         .single();
       if (error?.code === FOREIGN_KEY_VIOLATION) throw new UnknownOwnerError();
+      if (error?.code === UNIQUE_VIOLATION) throw new DraftInProgressError();
       if (error || !data) throw new Error(`Could not store the will: ${error?.message}`);
       return fromRow(data as unknown as WillRow);
     },
@@ -232,6 +251,27 @@ export function createSupabaseWillStore(): WillStore {
       const { data, error } = await table().select().eq('id', id).maybeSingle();
       if (error) throw new Error(`Could not read the will: ${error.message}`);
       return data ? fromRow(data as unknown as WillRow) : null;
+    },
+
+    async listFor(userId, limit) {
+      const { data, error } = await table()
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (error) throw new Error(`Could not list the wills: ${error.message}`);
+      return (data ?? []).map((row) => fromRow(row as unknown as WillRow));
+    },
+
+    async draftingFor(userId) {
+      const { data, error } = await table()
+        .select()
+        .eq('user_id', userId)
+        .eq('status', 'drafting')
+        .limit(1);
+      if (error) throw new Error(`Could not look for a draft in progress: ${error.message}`);
+      const row = (data ?? [])[0];
+      return row ? fromRow(row as unknown as WillRow) : null;
     },
 
     async finish(id, result) {

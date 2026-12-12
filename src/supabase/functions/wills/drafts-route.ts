@@ -1,5 +1,6 @@
 /**
  * POST /wills/drafts        asks for a will to be drafted
+ * GET  /wills/drafts        the caller's wills, newest first
  * GET  /wills/drafts/:id    says how that draft is going, and gives the will
  *
  * Drafting is several model requests and takes minutes, and the platform ends
@@ -14,6 +15,11 @@
  *
  * A will is read by the person it belongs to, or by an admin. To anyone else
  * it does not exist.
+ *
+ * One draft runs at a time for each person. A second request while one is
+ * being drafted is answered 409 with the id of the one that is running, so a
+ * double tap opens the same draft and costs nothing. The table refuses a
+ * second as well, for the two requests that arrive together.
  *
  * A draft is the dearest thing a client can ask this function for: several
  * requests to the largest model. So a client's requests for one are counted
@@ -34,8 +40,14 @@ import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
 import { willsModel, type AskFor } from './claude.ts';
 import { DRAFT_ABANDONED, DRAFT_ABANDONED_AFTER_MS, runDraft } from './draft-job.ts';
 import type { AssessmentSummary } from './draftWill.ts';
-import { maySee, UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
-import { willView } from './will-view.ts';
+import {
+  DraftInProgressError,
+  maySee,
+  UnknownOwnerError,
+  type StoredWill,
+  type WillStore,
+} from './store.ts';
+import { willSummary, willView } from './will-view.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -48,6 +60,9 @@ export const CLIENT_DRAFT_LIMIT: RateLimitConfig = {
   windowMs: DAY_MS,
   blockDurationMs: DAY_MS,
 };
+
+/** How many of a person's wills the list gives: the newest. */
+export const WILLS_LISTED = 20;
 
 /** Whether a client may ask for another draft, and if not, when. */
 export interface DraftAllowance {
@@ -112,6 +127,23 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
       );
     }
 
+    const ownerId = forUserId ?? who.id;
+    const inProgress = (willId: string) =>
+      c.json(
+        { error: 'A will is already being drafted', code: 'WILL_DRAFT_IN_PROGRESS', willId },
+        409,
+      );
+
+    const running = await store.draftingFor(ownerId);
+    if (running) {
+      // A draft whose worker was stopped never wrote an ending, and would
+      // otherwise stand in the way of every later one.
+      if (now() - Date.parse(running.createdAt) <= DRAFT_ABANDONED_AFTER_MS) {
+        return inProgress(running.id);
+      }
+      await store.finish(running.id, { status: 'failed', failure: DRAFT_ABANDONED });
+    }
+
     if (!who.isAdmin) {
       const allowance = await allowDraft(`user:${who.id}`);
       if (!allowance.allowed) {
@@ -131,7 +163,7 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
     let will: StoredWill;
     try {
       will = await store.create({
-        userId: forUserId ?? who.id,
+        userId: ownerId,
         createdBy: who.id,
         answers: read.answers,
         assessment,
@@ -139,6 +171,13 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
         model: willsModel(),
       });
     } catch (error: unknown) {
+      if (error instanceof DraftInProgressError) {
+        // Another request for the same person got there between the look
+        // above and this write.
+        const other = await store.draftingFor(ownerId);
+        if (other) return inProgress(other.id);
+        throw error;
+      }
       if (!(error instanceof UnknownOwnerError)) throw error;
       return c.json({ error: 'No account exists for that person', code: 'UNKNOWN_USER' }, 404);
     }
@@ -164,6 +203,15 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
     );
 
     return c.json(willView(will, who), 202);
+  });
+
+  app.get('/wills/drafts', async (c) => {
+    const who = caller(c);
+    if (!who) return notSignedIn(c);
+
+    c.header('Cache-Control', 'no-store');
+    const wills = await store.listFor(who.id, WILLS_LISTED);
+    return c.json({ wills: wills.map(willSummary) });
   });
 
   app.get('/wills/drafts/:id', async (c) => {
