@@ -348,24 +348,40 @@ export const adminAuditApi = {
   /**
    * Every entry that matches, for the export, read a page at a time.
    * `truncated` is true when more than `maxEntries` match.
+   *
+   * The pages are newest first by offset, so an entry written while the export
+   * runs would push the rest down and repeat one on the next page. The export
+   * therefore stops at the moment it started (`now`), and an entry is never
+   * taken twice.
    */
   async getAll(
     filters: Omit<AuditLogFilters, 'limit' | 'offset'> = {},
     maxEntries: number = AUDIT_EXPORT_MAX_ENTRIES,
+    now: Date = new Date(),
   ): Promise<AuditLogPage & { truncated: boolean }> {
+    const startedAt = now.toISOString();
+    const to = filters.to && filters.to < startedAt ? filters.to : startedAt;
     const entries: AdminAuditEntry[] = [];
+    const seen = new Set<string>();
+    let read = 0;
     let total = 0;
-    while (entries.length < maxEntries) {
+    while (read < maxEntries) {
       const page = await adminAuditApi.getPage({
         ...filters,
-        limit: Math.min(AUDIT_EXPORT_PAGE_SIZE, maxEntries - entries.length),
-        offset: entries.length,
+        to,
+        limit: Math.min(AUDIT_EXPORT_PAGE_SIZE, maxEntries - read),
+        offset: read,
       });
       total = page.total;
-      entries.push(...page.entries);
-      if (page.entries.length === 0 || entries.length >= total) break;
+      read += page.entries.length;
+      for (const entry of page.entries) {
+        if (seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        entries.push(entry);
+      }
+      if (page.entries.length === 0 || read >= total) break;
     }
-    return { entries, total, truncated: total > entries.length };
+    return { entries, total, truncated: total > read };
   },
 };
 

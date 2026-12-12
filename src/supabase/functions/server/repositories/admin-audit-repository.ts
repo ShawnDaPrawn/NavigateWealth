@@ -106,21 +106,31 @@ export async function pageAuditRows(
 ): Promise<{ rows: AuditPageRow[]; total: number }> {
   const client = db();
   if (!client) return { rows: [], total: 0 };
-  const { data, error } = await client.rpc('admin_audit_page', {
-    p_search: filters.search?.trim() ? filters.search.trim() : null,
-    p_category: filters.category ?? null,
-    p_severity: filters.severity ?? null,
-    p_actor_id: filters.actorId ?? null,
-    p_entity_type: filters.entityType ?? null,
-    p_entity_id: filters.entityId ?? null,
-    p_from: filters.from ?? null,
-    p_to: filters.to ?? null,
-    p_limit: Math.min(Math.max(Math.trunc(filters.limit) || 1, 1), MAX_AUDIT_PAGE_SIZE),
-    p_offset: Math.max(Math.trunc(filters.offset) || 0, 0),
-  });
-  if (error) throw new Error(`audit page query failed: ${error.message}`);
-  const rows = (data ?? []) as AuditPageRow[];
-  return { rows, total: rows.length > 0 ? Number(rows[0].total_count) : 0 };
+  const offset = Math.max(Math.trunc(filters.offset) || 0, 0);
+  const read = async (limit: number, from: number): Promise<AuditPageRow[]> => {
+    const { data, error } = await client.rpc('admin_audit_page', {
+      p_search: filters.search?.trim() ? filters.search.trim() : null,
+      p_category: filters.category ?? null,
+      p_severity: filters.severity ?? null,
+      p_actor_id: filters.actorId ?? null,
+      p_entity_type: filters.entityType ?? null,
+      p_entity_id: filters.entityId ?? null,
+      p_from: filters.from ?? null,
+      p_to: filters.to ?? null,
+      p_limit: limit,
+      p_offset: from,
+    });
+    if (error) throw new Error(`audit page query failed: ${error.message}`);
+    return (data ?? []) as AuditPageRow[];
+  };
+  const rows = await read(
+    Math.min(Math.max(Math.trunc(filters.limit) || 1, 1), MAX_AUDIT_PAGE_SIZE),
+    offset,
+  );
+  // The total rides on the rows, so a page past the end carries none. Ask the
+  // first row for it, or the caller would read "nothing matches".
+  const counted = rows.length === 0 && offset > 0 ? await read(1, 0) : rows;
+  return { rows, total: counted.length > 0 ? Number(counted[0].total_count) : 0 };
 }
 
 /** Everyone with an entry on the audit trail, busiest first. */

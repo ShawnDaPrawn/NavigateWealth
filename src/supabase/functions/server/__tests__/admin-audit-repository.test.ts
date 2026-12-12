@@ -142,6 +142,25 @@ describe('reading', () => {
     expect(db.state.tables).toEqual([]);
   });
 
+  it('still says how many match when the page asked for is past the end', async () => {
+    db.state.rpc
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [{ id: 'r1', total_count: 40 }], error: null });
+    const result = await pageAuditRows({ category: 'security', limit: 50, offset: 50 });
+    expect(result).toEqual({ rows: [], total: 40 });
+    expect(db.state.rpc.mock.calls[1][1]).toMatchObject({
+      p_category: 'security',
+      p_limit: 1,
+      p_offset: 0,
+    });
+  });
+
+  it('does not ask twice when the first page is empty', async () => {
+    db.state.rpc.mockResolvedValue({ data: [], error: null });
+    expect(await pageAuditRows({ limit: 50, offset: 0 })).toEqual({ rows: [], total: 0 });
+    expect(db.state.rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('bounds the page size and the offset', async () => {
     await pageAuditRows({ limit: 100_000, offset: -5 });
     expect(db.state.rpc.mock.calls[0][1]).toMatchObject({ p_limit: 500, p_offset: 0 });

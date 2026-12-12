@@ -141,7 +141,8 @@ export function AuditTrailPage({ onBack }: AuditTrailPageProps) {
     [matching, filters.page],
   );
 
-  const { data, error, isPending, isFetching, refetch } = useAuditTrailPage(query);
+  const { data, error, isPending, isFetching, isPlaceholderData, refetch } =
+    useAuditTrailPage(query);
   const { data: actors = [] } = useAuditActors();
 
   const entries = data?.entries ?? [];
@@ -149,6 +150,15 @@ export function AuditTrailPage({ onBack }: AuditTrailPageProps) {
   const totalPages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
   const firstShown = total === 0 ? 0 : (filters.page - 1) * AUDIT_PAGE_SIZE + 1;
   const lastShown = Math.min(filters.page * AUDIT_PAGE_SIZE, total);
+
+  // A link to a page past the end (pasted, or the filters now match fewer
+  // entries) goes to the last page there is, not to an empty log. Until it
+  // gets there the list reads as loading, never as "no entries".
+  const pastTheEnd =
+    Boolean(data) && !isPlaceholderData && filters.page > 1 && entries.length === 0;
+  useEffect(() => {
+    if (pastTheEnd) update({ page: total > 0 ? totalPages : 1 });
+  }, [pastTheEnd, total, totalPages, update]);
 
   const personOptions = useMemo(
     () =>
@@ -318,7 +328,7 @@ export function AuditTrailPage({ onBack }: AuditTrailPageProps) {
               onRetry={() => void refetch()}
             />
           </div>
-        ) : isPending ? (
+        ) : isPending || (entries.length === 0 && filters.page > 1) ? (
           <div className="ds-meta px-4 py-12 text-center" aria-busy="true">
             Loading the audit trail
           </div>

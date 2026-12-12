@@ -340,17 +340,40 @@ describe('adminAuditApi.getAll', () => {
   const page = (from: number, count: number) =>
     Array.from({ length: count }, (_, i) => ({ id: `e${from + i}` }));
 
-  it('reads every matching entry a page at a time', async () => {
+  const NOW = new Date('2026-12-12T08:00:00.000Z');
+
+  it('reads every matching entry a page at a time, up to the moment it started', async () => {
     mockApiGet
       .mockResolvedValueOnce({ entries: page(0, 500), total: 720 })
       .mockResolvedValueOnce({ entries: page(500, 220), total: 720 });
-    const result = await adminAuditApi.getAll({ category: 'security' });
+    const result = await adminAuditApi.getAll({ category: 'security' }, undefined, NOW);
     expect(result.entries).toHaveLength(720);
     expect(result.truncated).toBe(false);
     expect(mockApiGet.mock.calls.map((call) => call[0])).toEqual([
-      '/admin-audit/log?category=security&limit=500',
-      '/admin-audit/log?category=security&limit=500&offset=500',
+      '/admin-audit/log?category=security&to=2026-12-12T08%3A00%3A00.000Z&limit=500',
+      '/admin-audit/log?category=security&to=2026-12-12T08%3A00%3A00.000Z&limit=500&offset=500',
     ]);
+  });
+
+  it('keeps an earlier end date the filters already set', async () => {
+    mockApiGet.mockResolvedValue({ entries: page(0, 3), total: 3 });
+    await adminAuditApi.getAll({ to: '2026-11-01T00:00:00.000Z' }, undefined, NOW);
+    expect(mockApiGet.mock.calls[0][0]).toContain('to=2026-11-01T00%3A00%3A00.000Z');
+    mockApiGet.mockClear();
+    await adminAuditApi.getAll({ to: '2027-01-01T00:00:00.000Z' }, undefined, NOW);
+    expect(mockApiGet.mock.calls[0][0]).toContain('to=2026-12-12T08%3A00%3A00.000Z');
+  });
+
+  it('never takes an entry twice when the log moved under it', async () => {
+    // An entry stamped before the export started arrived after page one, so
+    // page two starts with the last entry of page one again.
+    mockApiGet
+      .mockResolvedValueOnce({ entries: page(0, 500), total: 600 })
+      .mockResolvedValueOnce({ entries: page(499, 101), total: 601 });
+    const result = await adminAuditApi.getAll({}, undefined, NOW);
+    expect(result.entries).toHaveLength(600);
+    expect(new Set(result.entries.map((entry) => entry.id)).size).toBe(600);
+    expect(result.truncated).toBe(false);
   });
 
   it('stops at the cap and says the export was cut short', async () => {

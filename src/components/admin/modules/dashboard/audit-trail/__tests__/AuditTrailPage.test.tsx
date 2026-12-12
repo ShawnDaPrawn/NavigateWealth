@@ -184,6 +184,30 @@ describe('Audit trail', () => {
     expect(await screen.findByText(/51–100 of 1,390/)).toBeDefined();
   });
 
+  it('goes to the last page when the address asks for one past the end', async () => {
+    api.getPage.mockImplementation(async (filters: { offset?: number }) =>
+      (filters.offset ?? 0) >= 120
+        ? { entries: [], total: 120 }
+        : { entries: [entry()], total: 120 },
+    );
+    renderAt('/admin?view=audit&page=9');
+    expect(screen.queryByText(/No audit entries yet/)).toBeNull();
+    expect(await screen.findByText(/101–120 of 120/)).toBeDefined();
+    expect(screen.getByText(/Page 3 of 3/)).toBeDefined();
+    expect(params()).toEqual({ view: 'audit', page: '3' });
+    expect(screen.queryByText(/No audit entries yet/)).toBeNull();
+    expect(await screen.findByText('Thandi Mokoena')).toBeDefined();
+  });
+
+  it('goes back to page 1 when a later page has nothing and no total', async () => {
+    api.getPage.mockImplementation(async (filters: { offset?: number }) =>
+      filters.offset ? { entries: [], total: 0 } : { entries: [entry()], total: 40 },
+    );
+    renderAt('/admin?view=audit&page=2');
+    expect(await screen.findByText(/1–40 of 40/)).toBeDefined();
+    expect(params()).toEqual({ view: 'audit' });
+  });
+
   it('clears every filter at once', async () => {
     renderAt('/admin?view=audit&category=security&when=7d&page=2&module=dashboard');
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
