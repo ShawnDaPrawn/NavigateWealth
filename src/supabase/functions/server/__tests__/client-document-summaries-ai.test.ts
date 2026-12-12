@@ -40,6 +40,12 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
 }));
 
 const callResponses = vi.fn();
+/** Which downloaded files count as needing a password; none unless a test says. */
+const needsPasswordToOpen = vi.fn(async (_bytes: ArrayBuffer) => false);
+
+vi.mock('../pdf-password.ts', () => ({
+  needsPasswordToOpen: (bytes: ArrayBuffer) => needsPasswordToOpen(bytes),
+}));
 /** Model ids the fake OpenAI account serves; drives the preference probe. */
 let servedModels: string[] = [];
 
@@ -105,6 +111,8 @@ beforeEach(() => {
   download.mockReset();
   download.mockImplementation(async (path: string) => pdfBlob(16, seedForPath(path)));
   callResponses.mockReset();
+  needsPasswordToOpen.mockReset();
+  needsPasswordToOpen.mockImplementation(async () => false);
   vi.stubGlobal('fetch', async () => ({
     ok: true,
     json: async () => ({ data: servedModels.map((id) => ({ id })) }),
@@ -479,6 +487,41 @@ describe('a file the provider will not read', () => {
     expect(draft.documents.every((d) => !d.analysed)).toBe(true);
   });
 
+  it('drops a duplicate together with its twin, so the retry sends less', async () => {
+    // Live, 2026-12-11: three PDFs each filed twice. Dropping one copy of the
+    // largest let its twin straight back in, so the "send less" retry sent the
+    // same three files again and was wasted.
+    download.mockImplementation(async (path: string) =>
+      pdfBlob(
+        path.includes('big') ? 5000 : path.includes('mid') ? 3000 : 1000,
+        seedForPath(path.slice(0, -6)),
+      ),
+    );
+    callResponses.mockRejectedValueOnce(new Error(FILE_REJECTION));
+    respondOk();
+
+    const draft = await generateSummaryDraft([
+      doc({ id: 'big-1', filePath: 'c/big-1.pdf', fileName: 'big.pdf' }),
+      doc({ id: 'mid-1', filePath: 'c/mid-1.pdf', fileName: 'mid.pdf' }),
+      doc({ id: 'small-1', filePath: 'c/small-1.pdf', fileName: 'small.pdf' }),
+      doc({ id: 'big-2', filePath: 'c/big-2.pdf', fileName: 'big.pdf' }),
+      doc({ id: 'mid-2', filePath: 'c/mid-2.pdf', fileName: 'mid.pdf' }),
+      doc({ id: 'small-2', filePath: 'c/small-2.pdf', fileName: 'small.pdf' }),
+    ]);
+
+    expect(attachmentsOnCall(0)).toBe(3);
+    expect(attachmentsOnCall(1)).toBe(2);
+    const read = Object.fromEntries(draft.documents.map((d) => [d.id, d.analysed]));
+    expect(read).toEqual({
+      'big-1': false,
+      'mid-1': true,
+      'small-1': true,
+      'big-2': false,
+      'mid-2': true,
+      'small-2': true,
+    });
+  });
+
   it('gives up after three attempts, carrying the analysis and model', async () => {
     callResponses.mockRejectedValue(new Error(FILE_REJECTION));
 
@@ -598,5 +641,86 @@ describe('which model the failure is filed against', () => {
     const error = await generateSummaryDraft([doc()]).catch((e) => e);
 
     expect(error.model).toBe('gpt-5-mini');
+  });
+});
+
+describe('a PDF that needs a password to open', () => {
+  it('is reported unread with its reason, and never sent', async () => {
+    // Live, 2026-12-11: a password-protected Discovery quote made OpenAI reject
+    // the whole request, so the pack's readable files went unread too.
+    download.mockImplementation(async (path: string) => pdfBlob(1000, seedForPath(path)));
+    needsPasswordToOpen.mockImplementation(async (bytes: ArrayBuffer) => {
+      return new Uint8Array(bytes)[0] === seedForPath('c/locked.pdf');
+    });
+    respondOk();
+
+    const draft = await generateSummaryDraft([
+      doc({ id: 'open', filePath: 'c/open.pdf', fileName: 'open.pdf' }),
+      doc({ id: 'locked', filePath: 'c/locked.pdf', fileName: 'quote.pdf' }),
+    ]);
+
+    expect(callResponses).toHaveBeenCalledTimes(1);
+    expect(attachmentsOnCall(0)).toBe(1);
+    expect(draft.documents.find((d) => d.id === 'open')).toMatchObject({ analysed: true });
+    expect(draft.documents.find((d) => d.id === 'locked')).toMatchObject({
+      analysed: false,
+      unreadReason: 'password-protected',
+    });
+    const manifest = (callResponses.mock.calls[0][0] as { messages: Array<{ content: unknown }> })
+      .messages[1].content as Array<{ type: string; text?: string }>;
+    expect(manifest[0].text).toMatch(/quote\.pdf.*password-protected/);
+  });
+
+  it('marks every copy of a locked file, checking it only once', async () => {
+    download.mockImplementation(async () => pdfBlob(1000, 7));
+    needsPasswordToOpen.mockImplementation(async () => true);
+    respondOk();
+
+    const draft = await generateSummaryDraft([
+      doc({ id: 'a', filePath: 'c/a.pdf', fileName: 'quote.pdf' }),
+      doc({ id: 'b', filePath: 'c/b.pdf', fileName: 'quote.pdf' }),
+    ]);
+
+    expect(needsPasswordToOpen).toHaveBeenCalledTimes(1);
+    expect(attachmentsOnCall(0)).toBe(0);
+    expect(draft.documents.map((d) => d.unreadReason)).toEqual([
+      'password-protected',
+      'password-protected',
+    ]);
+  });
+
+  it('keeps its reason on the metadata-only rung', async () => {
+    // The metadata-only attempt downloads nothing, so it cannot rediscover the
+    // lock: what the first attempt found has to be carried, or the stored
+    // summary stops naming the file and saying how to fix it.
+    download.mockImplementation(async (path: string) => pdfBlob(1000, seedForPath(path)));
+    needsPasswordToOpen.mockImplementation(async (bytes: ArrayBuffer) => {
+      return new Uint8Array(bytes)[0] === seedForPath('c/locked.pdf');
+    });
+    callResponses.mockRejectedValueOnce(new Error(FILE_REJECTION));
+    respondOk();
+
+    const draft = await generateSummaryDraft([
+      doc({ id: 'open', filePath: 'c/open.pdf', fileName: 'open.pdf' }),
+      doc({ id: 'locked', filePath: 'c/locked.pdf', fileName: 'quote.pdf' }),
+    ]);
+
+    expect(callResponses).toHaveBeenCalledTimes(2);
+    expect(attachmentsOnCall(1)).toBe(0);
+    expect(draft.documents.find((d) => d.id === 'locked')).toMatchObject({
+      analysed: false,
+      unreadReason: 'password-protected',
+    });
+    const manifest = (callResponses.mock.calls[1][0] as { messages: Array<{ content: unknown }> })
+      .messages[1].content as Array<{ type: string; text?: string }>;
+    expect(manifest[0].text).toMatch(/quote\.pdf.*password-protected/);
+  });
+
+  it('does not check images, which cannot carry a PDF password', async () => {
+    respondOk();
+    await generateSummaryDraft([
+      doc({ id: 'img', filePath: 'c/photo.png', fileName: 'photo.png' }),
+    ]);
+    expect(needsPasswordToOpen).not.toHaveBeenCalled();
   });
 });
