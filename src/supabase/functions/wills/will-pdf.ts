@@ -307,11 +307,12 @@ function signingRows(will: WrittenWill, testatorName: string, fonts: Fonts): Row
     gap(10, true),
     placeAndDateRow(fonts),
     fieldRow(52, [{ x: LEFT, width: column, label: 'Signature of the testator' }], fonts),
-    {
-      ...textRow(testatorName, { font: fonts.bold, size: 10, signing: true }, 16),
+    // The name is the testator's identity: printed whole, on as many lines as it takes.
+    ...wrap(testatorName, fonts.bold, 10, WIDTH).map((line) => ({
+      ...textRow(line, { font: fonts.bold, size: 10, signing: true }, 14),
       glue: true,
-    },
-    gap(18, true),
+    })),
+    gap(20, true),
     ...statement(will.attestation.witnesses),
     fieldRow(
       50,

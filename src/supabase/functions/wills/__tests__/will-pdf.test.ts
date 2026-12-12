@@ -316,17 +316,29 @@ describe('where a page ends', () => {
   });
 
   it('cuts a name too long for the footer, and prints it whole under the signature', async () => {
-    const name = `Thandiwe ${'Nomvula '.repeat(14)}Mokoena`;
+    // The longest name the answers accept.
+    const name = `Thandiwe ${'Nomvula '.repeat(13)}Mokoena`;
+    expect(name).toHaveLength(120);
 
-    const pages = await read(
-      (await renderWillPdf(written(simpleWill()), { ...ISSUED, testatorName: name })).bytes,
-    );
+    const pdf = await renderWillPdf(written(simpleWill()), { ...ISSUED, testatorName: name });
+    const pages = await read(pdf.bytes);
 
     const footer = foot(pages[0]).find((text) => text.startsWith('Last Will and Testament of'));
     expect(footer?.endsWith('…')).toBe(true);
-    expect(pages[0].find((item) => item.str === footer)?.right).toBeLessThanOrEqual(
-      RIGHT_MARGIN + 0.5,
-    );
+    for (const item of pages.flat()) {
+      expect(item.right, item.str).toBeLessThanOrEqual(RIGHT_MARGIN + 0.5);
+    }
+    // Under the signature the name is the testator's identity: all of it, on
+    // as many lines as it takes, still on the page with the signatures.
+    const last = pages[pages.length - 1];
+    expect(has(last, 'Signature of witness 2')).toBe(true);
+    const signature = body(last).findIndex((item) => item.str === 'Signature of the testator');
+    const witnesses = body(last).findIndex((item) => item.str.startsWith('We sign as witnesses'));
+    const printed = body(last)
+      .slice(signature + 1, witnesses)
+      .map((item) => item.str);
+    expect(printed.length).toBeGreaterThan(1);
+    expect(squash(printed.join(' '))).toBe(name);
   });
 });
 
