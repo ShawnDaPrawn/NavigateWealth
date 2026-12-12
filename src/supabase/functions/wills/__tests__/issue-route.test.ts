@@ -14,7 +14,7 @@ import { assessWill, planWill, writeWill, type WrittenWill } from '../../../../s
 import { simpleWill, TODAY } from '../../../../shared/wills/__tests__/fixtures';
 import type { AuditLogInput } from '../../server/admin-audit-service';
 import { registerIssueRoutes, VERIFY_AT } from '../issue-route';
-import type { DraftResult } from '../store';
+import { IssueUnconfirmedError, type DraftResult } from '../store';
 import { VERIFICATION_CODE } from '../verification-code';
 import { memoryFiles, memoryStore } from './memory-store';
 
@@ -274,16 +274,79 @@ describe('issuing a will', () => {
     expect(files.stored.size).toBe(0);
   });
 
-  it('leaves no file behind when the record cannot be written', async () => {
+  it('leaves no file behind when the database refuses the record', async () => {
     const { store, files, issue } = await setUp(READY);
     store.issue = async () => {
-      throw new Error('the database is away');
+      throw new Error('the database refused it');
     };
 
     const response = await issue(client);
 
     expect(response.status).toBe(500);
     expect(files.stored.size).toBe(0);
+  });
+
+  it('keeps the file and answers as issued when the record was written and its answer was lost', async () => {
+    const { store, files, audit, issue, document } = await setUp(READY);
+    const write = store.issue.bind(store);
+    store.issue = async (...record) => {
+      await write(...record);
+      throw new IssueUnconfirmedError('the connection dropped');
+    };
+
+    const response = await issue(client);
+
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as Issued;
+    expect(body.status).toBe('issued');
+    // The file the record points at is still there, and is served.
+    expect([...files.stored.values()].map(sha256)).toEqual([body.issue?.sha256]);
+    expect((await document(client)).status).toBe(200);
+    expect(audit).toMatchObject([{ action: 'will_issued', entityId: body.id }]);
+  });
+
+  it('keeps the file when it cannot tell whether the record was written', async () => {
+    const { store, files, audit, issue, document } = await setUp(READY);
+    const write = store.issue.bind(store);
+    let late: (() => Promise<unknown>) | undefined;
+    store.issue = async (...record) => {
+      late = () => write(...record);
+      throw new IssueUnconfirmedError('the connection dropped');
+    };
+
+    const response = await issue(client);
+
+    // Nothing says the will was issued, so nothing is claimed; the file stays
+    // in case the record is still on its way.
+    expect(response.status).toBe(500);
+    expect(files.stored.size).toBe(1);
+    expect(audit).toEqual([]);
+
+    // It was: the record lands. The will is issued and its document is there.
+    await late!();
+    store.issue = write;
+    const again = await issue(client);
+    expect(again.status).toBe(200);
+    const body = (await again.json()) as Issued;
+    expect([...files.stored.values()].map(sha256)).toEqual([body.issue?.sha256]);
+    expect((await document(client)).status).toBe(200);
+  });
+
+  it('keeps the file when the will cannot be read back either', async () => {
+    const { store, files, issue } = await setUp(READY);
+    const read = store.get.bind(store);
+    store.issue = async () => {
+      store.get = async () => {
+        throw new Error('the database is away');
+      };
+      throw new IssueUnconfirmedError('the connection dropped');
+    };
+
+    const response = await issue(client);
+    store.get = read;
+
+    expect(response.status).toBe(500);
+    expect(files.stored.size).toBe(1);
   });
 
   it('writes who issued it to the audit trail, and no personal detail', async () => {

@@ -20,6 +20,11 @@
  * nothing. Two requests at the same moment each make a file, one of them
  * records it, and the other removes its own.
  *
+ * A file is removed only when the database has said its record was not
+ * written. When no answer comes back the record may have been written, so the
+ * file stays: a file no record points at costs nothing, and a record whose
+ * file is gone is a will nobody can download.
+ *
  * Issuing is not signing. The client prints the document and signs it with
  * two witnesses; until then it is no will.
  */
@@ -28,7 +33,7 @@ import type { Hono } from 'npm:hono';
 import { AdminAuditService, type AuditLogInput } from '../server/admin-audit-service.ts';
 import { scheduleRuntimeServerIssue } from '../server/quality-issues-runtime-server.ts';
 import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
-import { maySee, type IssueOutcome, type WillStore } from './store.ts';
+import { IssueUnconfirmedError, maySee, type IssueOutcome, type WillStore } from './store.ts';
 import { newVerificationCode } from './verification-code.ts';
 import { willFilePath, type WillFiles } from './will-files.ts';
 import { renderWillPdf, UnprintableTextError } from './will-pdf.ts';
@@ -156,8 +161,19 @@ export function registerIssueRoutes(app: Hono, options: IssueRouteOptions): void
           pages,
         });
       } catch (error: unknown) {
-        await discard(path);
-        throw error;
+        // The database refused the record, so nothing points at the file.
+        if (!(error instanceof IssueUnconfirmedError)) {
+          await discard(path);
+          throw error;
+        }
+        // No answer came back, so the record may have been written. If the
+        // will now reads as issued with this file, it was. If not, it may
+        // still be on its way, and the file is left where it is: a file no
+        // record points at costs nothing, and a record whose file is gone is
+        // a will nobody can download.
+        const after = await store.get(id).catch(() => null);
+        if (after?.issue?.path !== path) throw error;
+        outcome = 'issued';
       }
 
       if (outcome === 'issued') {

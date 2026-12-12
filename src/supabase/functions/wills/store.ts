@@ -91,6 +91,20 @@ export const mayRead = (will: StoredWill, who: { id: string; isAdmin: boolean })
  */
 export type IssueOutcome = 'issued' | 'not_issuable' | 'code_taken';
 
+/**
+ * No answer came back when the issue was written: the connection dropped or
+ * the request timed out on the way. The record may have been written, or may
+ * still be, so nothing it points at may be thrown away on the strength of
+ * this. An error the database itself answered with is an ordinary `Error`:
+ * the record was refused and is not there.
+ */
+export class IssueUnconfirmedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IssueUnconfirmedError';
+  }
+}
+
 /** The person a will was asked for has no account. */
 export class UnknownOwnerError extends Error {
   constructor() {
@@ -111,7 +125,8 @@ export interface WillStore {
   finish(id: string, result: DraftResult): Promise<boolean>;
   /**
    * Marks the will issued and writes its record, only if its status is still
-   * `from`. A will is issued once: nothing changes an issued will.
+   * `from`. A will is issued once: nothing changes an issued will. Throws
+   * `IssueUnconfirmedError` when it cannot tell whether the record was written.
    */
   issue(
     id: string,
@@ -250,6 +265,13 @@ export function createSupabaseWillStore(): WillStore {
         .eq('status', from)
         .select('id');
       if (error?.code === UNIQUE_VIOLATION) return 'code_taken';
+      // An error the database or its API answered with carries a code. One
+      // without is a request that never got its answer.
+      if (error && !error.code) {
+        throw new IssueUnconfirmedError(
+          `No answer when recording the issued will: ${error.message}`,
+        );
+      }
       if (error) throw new Error(`Could not record the issued will: ${error.message}`);
       return (data ?? []).length > 0 ? 'issued' : 'not_issuable';
     },
