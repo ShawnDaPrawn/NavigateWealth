@@ -18,3 +18,14 @@ export function subjectName(subject: CalculatorSubject): string {
   if (subject.kind === 'new') return subject.name.trim();
   return subject.client ? `${subject.client.firstName} ${subject.client.lastName}`.trim() : '';
 }
+
+/**
+ * What a calculator opens with when it is reached from another one: the
+ * inputs brought across and the person they are for.
+ */
+export interface CalculatorCarry {
+  values: Record<string, unknown>;
+  subject: CalculatorSubject;
+  /** The calculator the inputs came from. Empty when its own inputs are being put back. */
+  fromTitle: string;
+}

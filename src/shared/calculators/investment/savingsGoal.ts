@@ -1,4 +1,4 @@
-import type { CalculatorDefinition } from '../types';
+import { figureValue, type CalculatorDefinition } from '../types';
 import {
   durationText,
   escalationProblem,
@@ -55,6 +55,26 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
     { key: 'annualReturn', label: 'Return before fees', kind: 'percent', assumption: true },
     { key: 'annualFees', label: 'Total yearly fees', kind: 'percent', assumption: true },
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
+  ],
+  handOffs: [
+    {
+      to: 'savings-growth',
+      label: 'Project this saving year by year',
+      carry: (v, result) => {
+        const monthlyContribution = figureValue(result, 'Monthly saving needed');
+        return monthlyContribution === undefined
+          ? null
+          : {
+              lumpSum: v.alreadySaved,
+              monthlyContribution,
+              years: v.years,
+              contributionEscalation: v.contributionEscalation,
+              annualReturn: v.annualReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            };
+      },
+    },
   ],
   defaults: {
     goalToday: 500000,

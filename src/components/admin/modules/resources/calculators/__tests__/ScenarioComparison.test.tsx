@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { budgetCalculator } from '@/shared/calculators/debt/budget';
 import { debtPayoffCalculator } from '@/shared/calculators/debt/debtPayoff';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
 import { timeValueCalculator } from '@/shared/calculators/utilities/timeValue';
@@ -43,11 +44,23 @@ vi.mock('@/components/shared/ClientPicker', () => ({
 
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { compareScenarios, NOT_IN_SCENARIO } from '../framework/compare';
+import { ValueRow } from '../framework/ScenarioComparison';
 
 type Erased = CalculatorDefinition<CalculatorValues>;
 const inflation = inflationCalculator as unknown as Erased;
 const timeValue = timeValueCalculator as unknown as Erased;
 const debtPayoff = debtPayoffCalculator as unknown as Erased;
+const budget = budgetCalculator as unknown as Erased;
+
+function renderComparisonRow(row: { label: string; values: string[]; notes: string[] }) {
+  render(
+    <table>
+      <tbody>
+        <ValueRow label={row.label} values={row.values} notes={row.notes} />
+      </tbody>
+    </table>,
+  );
+}
 
 const scenario = (id: string, name: string, inputs: Record<string, unknown>) => ({
   id,
@@ -101,6 +114,22 @@ describe('compareScenarios', () => {
       { name: 'Less owed', inputs: { ...debtPayoffCalculator.defaults, balance2: 30000 } },
     ]);
     expect(comparison.inputs).toEqual([{ label: 'Debt 2: Owed', values: ['R45,000', 'R30,000'] }]);
+  });
+
+  it("keeps each figure's note, so a qualified figure is told from a plain one", () => {
+    const noDebt = { homeLoan: 0, vehicleFinance: 0, otherDebt: 0 };
+    const noAssets = { property: 0, investments: 0, cash: 0, otherAssets: 0 };
+    const comparison = compareScenarios(budget, [
+      { name: 'Debt free', inputs: { ...budgetCalculator.defaults, ...noDebt } },
+      { name: 'No assets', inputs: { ...budgetCalculator.defaults, ...noAssets } },
+    ]);
+    const share = comparison.figures.find((row) => row.label === 'Debt as a share of assets');
+    // Both come to 0%; only the note says one of them has nothing to measure against.
+    expect(share?.values).toEqual(['0%', '0%']);
+    expect(share?.notes).toEqual(['', 'No assets entered']);
+    // A note that differs while the number does not still marks the row as differing.
+    renderComparisonRow(share!);
+    expect(screen.getByText('No assets entered').closest('td')?.className).toContain('font-medium');
   });
 
   it('keeps a scenario that can no longer be calculated, with the reason', () => {

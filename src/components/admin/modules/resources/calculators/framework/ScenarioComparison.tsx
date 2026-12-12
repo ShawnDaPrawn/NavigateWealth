@@ -91,7 +91,12 @@ export function ScenarioComparisonCard({ calculator, clientId, onClose }: Scenar
               ))}
               <SectionRow title="Results" columns={comparison.scenarios.length} empty="" />
               {comparison.figures.map((row) => (
-                <ValueRow key={`figure ${row.label}`} label={row.label} values={row.values} />
+                <ValueRow
+                  key={`figure ${row.label}`}
+                  label={row.label}
+                  values={row.values}
+                  notes={row.notes}
+                />
               ))}
               {comparison.scenarios.some((scenario) => scenario.problem) && (
                 <tr className="border-b border-nw-line-soft last:border-0">
@@ -128,8 +133,18 @@ function SectionRow({ title, columns, empty }: { title: string; columns: number;
   );
 }
 
-function ValueRow({ label, values }: { label: string; values: string[] }) {
-  const differs = new Set(values).size > 1;
+/** One row of the table; a figure's note sits under its number, as on the answer. */
+export function ValueRow({
+  label,
+  values,
+  notes,
+}: {
+  label: string;
+  values: string[];
+  notes?: string[];
+}) {
+  const differs =
+    new Set(values.map((value, index) => `${value}\n${notes?.[index] ?? ''}`)).size > 1;
   return (
     <tr className="border-b border-nw-line-soft last:border-0">
       <th scope="row" className="min-w-[160px] px-4 py-2 text-left font-normal text-nw-text-2">
@@ -144,6 +159,11 @@ function ValueRow({ label, values }: { label: string; values: string[] }) {
           )}
         >
           {value}
+          {notes?.[index] && (
+            <span className="block whitespace-normal text-xs font-normal text-nw-text-3">
+              {notes[index]}
+            </span>
+          )}
         </td>
       ))}
     </tr>
