@@ -42,6 +42,18 @@ export const bondRepaymentCalculator: CalculatorDefinition<BondRepaymentValues> 
       help: 'Paid on top of the instalment, for the life of the loan.',
     },
   ],
+  handOffs: [
+    {
+      to: 'bond-or-invest',
+      label: 'Compare paying extra with investing it',
+      carry: (v) => ({
+        loanBalance: v.loanAmount,
+        interestRate: v.interestRate,
+        yearsLeft: v.termYears,
+        ...(v.extraMonthly > 0 ? { extraMonthly: v.extraMonthly } : {}),
+      }),
+    },
+  ],
   defaults: { loanAmount: 1500000, interestRate: 10.5, termYears: 20, extraMonthly: 0 },
   problem(v) {
     if (!isNumber(v.loanAmount) || v.loanAmount <= 0) return 'Enter the loan amount.';

@@ -9,7 +9,7 @@ import {
   RETIREMENT_DRAWDOWN,
   calculateRetirement,
 } from '../../fna-calculations/retirement';
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types';
 import {
   durationText,
   escalationProblem,
@@ -18,6 +18,7 @@ import {
   monthlyEffectiveRate,
   netReturnProblem,
   percentText,
+  presentValue,
   rands,
   rate,
 } from '../maths';
@@ -131,6 +132,31 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
       kind: 'percent',
       assumption: true,
       help: 'Contributions increase with salary.',
+    },
+  ],
+  handOffs: [
+    {
+      to: 'living-annuity',
+      label: "Draw an income from the capital at retirement, in today's money",
+      carry: (v, result) => {
+        const atRetirement = figureValue(result, 'Capital at retirement');
+        // The living annuity reads its figures as today's money, so the
+        // capital goes over at today's value, not in retirement-date rands.
+        const years = Math.max(0, Math.round(v.retirementAge) - Math.round(v.currentAge));
+        const capital =
+          atRetirement && atRetirement > 0
+            ? presentValue(atRetirement, rate(v.inflation), years)
+            : 0;
+        return capital > 0
+          ? {
+              capital,
+              age: v.retirementAge,
+              annualReturn: v.postRetirementReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
     },
   ],
   defaults: {

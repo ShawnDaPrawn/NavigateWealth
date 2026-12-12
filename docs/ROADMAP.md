@@ -886,8 +886,10 @@ One slice per pull request, in this order:
 13. **Scenarios side by side** — done. A client's saved scenarios for one
     calculator in one table: the inputs that differ and the figures that
     follow. On screen only; it is not in the printed report.
-14. **Hand-off:** a figure from one calculator opening as the input of the
-    next, with the same client.
+14. **Hand-off** — done. A calculator names the ones that follow from its
+    answer (`handOffs` on the definition); "Take this further" opens the next
+    with the figures and the client carried, and Back returns to the first
+    with its inputs as they were.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

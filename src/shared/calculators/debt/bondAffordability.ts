@@ -3,7 +3,7 @@
  * cash needed on the day.
  */
 import { transferDutyOn, transferDutyThreshold } from '../../tax/transferDuty';
-import type { CalculatorDefinition } from '../types';
+import { figureValue, type CalculatorDefinition } from '../types';
 import {
   durationText,
   isNumber,
@@ -69,6 +69,28 @@ export const bondAffordabilityCalculator: CalculatorDefinition<BondAffordability
       label: 'Most of the income before tax an instalment may take',
       kind: 'percent',
       assumption: true,
+    },
+  ],
+  handOffs: [
+    {
+      to: 'bond-repayment',
+      label: 'See what this loan costs, and what paying extra saves',
+      carry: (v, result) => {
+        const loanAmount = figureValue(result, 'Home loan');
+        return loanAmount && loanAmount > 0
+          ? { loanAmount, interestRate: v.interestRate, termYears: v.termYears }
+          : null;
+      },
+    },
+    {
+      to: 'rent-or-buy',
+      label: 'Compare buying at this price with renting',
+      carry: (v, result) => {
+        const price = figureValue(result, 'Purchase price');
+        return price && price > v.deposit
+          ? { price, deposit: v.deposit, interestRate: v.interestRate, termYears: v.termYears }
+          : null;
+      },
     },
   ],
   defaults: {

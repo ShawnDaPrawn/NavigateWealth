@@ -54,6 +54,20 @@ export const livingAnnuityCalculator: CalculatorDefinition<LivingAnnuityValues> 
     { key: 'annualFees', label: 'Fees a year', kind: 'percent', assumption: true },
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
   ],
+  handOffs: [
+    {
+      to: 'annuity-comparison',
+      label: 'Compare this with a life annuity',
+      carry: (v) => ({
+        capital: v.capital,
+        age: v.age,
+        drawdownRate: v.drawdownRate,
+        annualReturn: v.annualReturn,
+        annualFees: v.annualFees,
+        inflation: v.inflation,
+      }),
+    },
+  ],
   defaults: {
     capital: 5000000,
     age: 65,

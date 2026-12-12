@@ -243,6 +243,38 @@ describe('percentProblem', () => {
 describe('catalogue', () => {
   const areaIds = CALCULATOR_AREAS.map((area) => area.id);
 
+  it('hands off only to a calculator that exists, with inputs it accepts', () => {
+    for (const calculator of CALCULATORS) {
+      const labels = (calculator.handOffs ?? []).map((handOff) => handOff.label);
+      expect(new Set(labels).size, calculator.id).toBe(labels.length);
+      for (const handOff of calculator.handOffs ?? []) {
+        const where = `${calculator.id} to ${handOff.to}`;
+        const target = findCalculator(handOff.to);
+        expect(target, where).toBeDefined();
+        expect(handOff.to, where).not.toBe(calculator.id);
+        // A button says what happens next: no full stop, no ellipsis.
+        expect(handOff.label, where).toMatch(/^[A-Z][^.…]+$/);
+        if (!target) continue;
+        const carried = handOff.carry(calculator.defaults, calculator.compute(calculator.defaults));
+        expect(carried, where).not.toBeNull();
+        if (!carried) continue;
+        expect(Object.keys(carried).length, where).toBeGreaterThan(0);
+        for (const [key, value] of Object.entries(carried)) {
+          expect(typeof value, `${where}: ${key}`).toBe(typeof target.defaults[key]);
+          const field = target.fields.find((candidate) => candidate.key === key);
+          expect(field, `${where}: ${key}`).toBeDefined();
+          if (field?.options) {
+            expect(
+              field.options.map((option) => option.value),
+              `${where}: ${key}`,
+            ).toContain(value);
+          }
+        }
+        expect(target.problem({ ...target.defaults, ...carried }), where).toBeNull();
+      }
+    }
+  });
+
   // Saved scenarios are compared row by row, and a row is found by its label
   // (framework/compare.ts). A label that carries an input ("Capital at 65"),
   // or that swaps with the answer ("Shortfall" / "Surplus"), splits one row

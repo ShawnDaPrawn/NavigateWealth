@@ -151,6 +151,29 @@ export interface CalculatorDefinition<V extends CalculatorValues = CalculatorVal
     source: CalculatorPrefillSource;
     map: (data: Record<string, unknown>) => Partial<V>;
   };
+  /**
+   * The calculators this one's answer leads to. Each opens the next
+   * calculator with some of its inputs already set from these inputs and this
+   * result, for the same person.
+   */
+  handOffs?: ReadonlyArray<CalculatorHandOff<V>>;
+}
+
+export interface CalculatorHandOff<V extends CalculatorValues = CalculatorValues> {
+  /** Id of the calculator that opens. */
+  to: string;
+  /** What the button says: the next thing to work out. */
+  label: string;
+  /**
+   * The inputs the next calculator opens with, under its own field keys.
+   * Null when this result has nothing to carry.
+   */
+  carry: (values: V, result: CalculatorResult) => CalculatorValues | null;
+}
+
+/** A figure from a result by the start of its label, or undefined. */
+export function figureValue(result: CalculatorResult, labelStart: string): number | undefined {
+  return result.figures.find((figure) => figure.label.startsWith(labelStart))?.value;
 }
 
 /** Where a client's figures are read from: the FNA auto-populate of that name. */
