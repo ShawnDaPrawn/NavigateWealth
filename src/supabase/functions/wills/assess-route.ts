@@ -13,34 +13,15 @@
  */
 import type { Hono } from 'npm:hono';
 
-import { assessWill, WillAnswersSchema } from '../../../shared/wills/index.ts';
+import { assessWill } from '../../../shared/wills/index.ts';
+import { readAnswers } from './answers-body.ts';
 
 export function registerAssessRoute(app: Hono, today: () => string): void {
   app.post('/wills/assess', async (c) => {
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: 'The request body is not JSON', code: 'INVALID_JSON' }, 400);
-    }
+    const read = await readAnswers(c);
+    if ('refusal' in read) return read.refusal;
 
-    const answers = (body as { answers?: unknown } | null)?.answers;
-    const parsed = WillAnswersSchema.safeParse(answers);
-    if (!parsed.success) {
-      return c.json(
-        {
-          error: 'The answers are not in the shape the will builder expects',
-          code: 'INVALID_ANSWERS',
-          errors: parsed.error.issues.map((issue) => ({
-            path: issue.path.join('.'),
-            message: issue.message,
-          })),
-        },
-        400,
-      );
-    }
-
-    const { complexity, canIssue, heldForReview, issues } = assessWill(parsed.data, today());
+    const { complexity, canIssue, heldForReview, issues } = assessWill(read.answers, today());
     return c.json({ assessment: { complexity, canIssue, heldForReview, issues } });
   });
 }
