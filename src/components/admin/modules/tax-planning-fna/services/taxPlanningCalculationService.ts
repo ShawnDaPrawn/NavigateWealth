@@ -145,8 +145,30 @@ export class TaxPlanningCalculationService {
     // Unused s11F capacity after ALL fund contributions (RA + employer fund).
     const raGap = Math.max(0, maxAllowedRADeduction - totalRetirementContributions);
     const marginal = marginalRate(taxableIncome);
-    const raTaxSavingPotential = raGap * marginal;
-    const interestTaxLeakage = taxableInterest * marginal;
+    // A saving is the tax that goes away, worked out at the lower taxable
+    // income with the same rebates and credits. Rate times amount overstates
+    // it whenever the rebates absorb part of the tax, and finds a saving where
+    // no tax is paid at all.
+    const netTaxAt = (income: number) =>
+      Math.max(
+        0,
+        taxBeforeRebates(income) -
+          rebateTotal -
+          medicalTaxCredits -
+          this.calculateAdditionalMedicalCredit(inputs, medicalTaxCredits, income),
+      );
+    const raExtraDeduction = Math.min(
+      raGap,
+      Math.max(0, taxableIncomeBeforeS11F - actualRADeduction),
+    );
+    const raTaxSavingPotential = Math.max(
+      0,
+      netIncomeTax - netTaxAt(Math.max(0, taxableIncome - raExtraDeduction)),
+    );
+    const interestTaxLeakage = Math.max(
+      0,
+      netIncomeTax - netTaxAt(Math.max(0, taxableIncome - taxableInterest)),
+    );
     const tfsaRemainingLifetime = Math.max(
       0,
       TC.TFSA_LIFETIME_LIMIT - inputs.tfsaContributionsLifetime,
@@ -279,8 +301,9 @@ export class TaxPlanningCalculationService {
       results.tfsaRemainingThisYear ??
       Math.min(TC.TFSA_ANNUAL_LIMIT, results.tfsaRemainingLifetime ?? 0);
 
-    // 1. Retirement fund deduction gap — already net of employer fund contributions
-    if (results.raGap > 0) {
+    // 1. Retirement fund deduction gap — already net of employer fund
+    //    contributions. Not raised when it would save no tax.
+    if (results.raGap > 0 && results.raTaxSavingPotential > 0) {
       recs.push({
         id: 'rec_ra',
         triggerType: 'RA_GAP',
