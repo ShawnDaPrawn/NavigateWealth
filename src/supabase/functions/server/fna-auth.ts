@@ -23,6 +23,7 @@ import { resolveTrustedRole } from './constants.ts';
 import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { ClientAccessError } from './client-access.ts';
+import { noteRequestActor } from './request-context.ts';
 
 // Lazy Supabase client — must NOT be top-level to avoid deployment crashes in edge functions.
 const getSupabase = () =>
@@ -89,6 +90,9 @@ export async function authenticateUser(
       email: user.email || '',
       role: resolveTrustedRole(user),
     };
+
+    // The audit trail reads the verified principal from here (request-context.ts).
+    noteRequestActor({ id: authUser.id, role: authUser.role, email: user.email ?? undefined });
 
     log.info(`[${context}] User authenticated`, { userId: authUser.id });
     return authUser;

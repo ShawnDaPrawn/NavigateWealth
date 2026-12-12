@@ -26,6 +26,7 @@ import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
+import { noteRequestActor } from './request-context.ts';
 import { validateBody, body as validatedBody } from './validate.ts';
 import {
   VascoEngineError,
@@ -105,6 +106,9 @@ async function requireAdmin(c: Context, next: Next) {
       log.info('❌ AI Intelligence access denied', { role });
       return c.json({ error: 'Forbidden: Authorized role required' }, 403);
     }
+
+    // The audit trail reads the verified principal from here (request-context.ts).
+    noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
 
     const profile = await kv.get(`user_profile:${user.id}:personal_info`);
 

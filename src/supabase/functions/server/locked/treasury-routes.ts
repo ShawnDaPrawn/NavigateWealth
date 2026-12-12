@@ -14,6 +14,7 @@
 
 import { Hono, type Context } from 'npm:hono';
 import { requireSuperAdmin } from '../auth-mw.ts';
+import { noteRestrictedRequest } from '../request-context.ts';
 import { asyncHandler } from '../error.middleware.ts';
 import { AdminAuditService } from '../admin-audit-service.ts';
 import {
@@ -27,6 +28,14 @@ const app = new Hono();
 
 /** Hard ceiling on a single money movement (minor units) — defence in depth. */
 const MAX_AMOUNT_MINOR = 100_000_00; // $100,000.00
+
+// Whatever a request to this module writes to the audit log is restricted,
+// including the entry the server writes for a request that records nothing
+// itself. First, so that it also holds for a request the guard below refuses.
+app.use('*', async (_c, next) => {
+  noteRestrictedRequest();
+  await next();
+});
 
 // Every route in this module is super-admin only.
 app.use('*', requireSuperAdmin);

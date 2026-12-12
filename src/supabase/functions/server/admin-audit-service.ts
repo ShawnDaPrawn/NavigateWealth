@@ -31,7 +31,7 @@
  */
 
 import { createModuleLogger } from './stderr-logger.ts';
-import { getRequestContext } from './request-context.ts';
+import { getRequestContext, type RequestContext } from './request-context.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
 import {
   insertAuditRow,
@@ -57,7 +57,9 @@ export type AuditActionCategory =
   | 'permissions'
   | 'communication'
   | 'compliance'
-  | 'system';
+  | 'system'
+  /** A staff request that no handler recorded itself (`recordStaffRequest`). */
+  | 'activity';
 
 export const AUDIT_CATEGORIES: readonly AuditActionCategory[] = [
   'client_lifecycle',
@@ -69,6 +71,7 @@ export const AUDIT_CATEGORIES: readonly AuditActionCategory[] = [
   'communication',
   'compliance',
   'system',
+  'activity',
 ];
 
 /** Severity levels for visual treatment in the UI. */
@@ -249,7 +252,7 @@ export async function toAuditRow(input: AuditLogInput, now: Date): Promise<Audit
     metadata: boundedMetadata(input.metadata),
     route: context?.route ?? null,
     request_id: context?.requestId ?? null,
-    restricted: input.restricted === true,
+    restricted: input.restricted === true || context?.restricted === true,
   };
 }
 
@@ -285,6 +288,102 @@ function keepAlive(pending: Promise<unknown>): void {
 }
 
 // ============================================================================
+// The request recorder
+// ============================================================================
+
+/**
+ * Write-verb requests that are not an action: they change nothing, or the
+ * screen sends them without anyone doing anything. Each is `METHOD path`, the
+ * path below the function prefix.
+ *
+ * Exact routes, from a sweep of all 696 write routes on 2026-12-12, and not a
+ * word list: `/retirement/:id/calculate` saves its result, `/roa/drafts/:id/generate`
+ * stores documents and `/campaigns/:id/test` sends real email, so matching
+ * "calculate", "generate" or "test" would hide changes. A read-only route that
+ * is missing here is recorded, which is noise; a real change is never dropped.
+ */
+const NOT_AN_ACTION_RE = new RegExp(
+  '^(?:' +
+    [
+      // Searches, previews, checks and calculations that store nothing.
+      'POST /admin/onboarding/validate',
+      'POST /ai-intelligence/search-clients',
+      'POST /auto-content/sources/discover-feeds',
+      'POST /broker-operations/consent/details',
+      'POST /communication/groups/preview',
+      'POST /form-templates/[^/]+/preview',
+      'POST /ina/investment/client/[^/]+/calculate',
+      'POST /prefill/(?:resolve|normalize-intake)',
+      'POST /quality-issues/events/search',
+      'POST /social-media-ai/refresh-image-url',
+      'POST .*/auto-populate',
+      // A question to a model and its answer; nothing else is stored.
+      'POST /advice-engine/ai/(?:chat|analyze)',
+      'POST /publications-ai/generate(?:-article)?',
+      'POST /transcription/transcribe',
+      'POST .*/chat(?:/stream)?',
+      'POST .*/sessions/[^/]+/send',
+      // Sent by the screen itself: read receipts, the browser error reporter
+      // and the two-second autosave of a record-of-advice draft.
+      'POST /communication/read/[^/]+',
+      'POST /esign/me/notifications/.*',
+      'POST /quality-issues/runtime-client.*',
+      'PUT /advice-engine/roa/drafts/[^/]+',
+    ].join('|') +
+    ')$',
+);
+
+const FUNCTION_PREFIX_RE = /^\/make-server-91ed8379/;
+const UUID_IN_PATH_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * Record a staff request that no handler recorded itself.
+ *
+ * About a third of the route files call `record`; the rest changed things
+ * without a trace. `create-app.ts` calls this after every request, inside the
+ * request's context. It writes one entry when the request was a POST, PUT,
+ * PATCH or DELETE that succeeded, was verified as someone who is not a client,
+ * and has no entry yet. The summary is built from the path's own words
+ * (`PATCH /clients/<id>/profile` is "Clients: update profile"); ids stay in
+ * `route` and `entityId`, and nothing is read from the body.
+ */
+export function recordStaffRequest(
+  method: string,
+  fullPath: string,
+  status: number,
+  context: RequestContext,
+): void {
+  const actor = context.actor;
+  const path = fullPath.replace(FUNCTION_PREFIX_RE, '');
+  if (
+    !actor ||
+    actor.role === 'client' ||
+    context.audited ||
+    status >= 400 ||
+    !/^(POST|PUT|PATCH|DELETE)$/.test(method) ||
+    NOT_AN_ACTION_RE.test(`${method} ${path}`)
+  ) {
+    return;
+  }
+  const [area = 'unknown', ...rest] = path.split('/').filter(Boolean);
+  const words = rest.filter((part) => /^[a-z][a-z-]{1,30}$/.test(part));
+  if (method === 'DELETE') words.unshift('delete');
+  else if (method !== 'POST') words.unshift('update');
+  else if (words.length === 0) words.push('add');
+  const label = `${area}: ${words.join(' ')}`.replace(/-/g, ' ');
+  void AdminAuditService.record({
+    actorId: actor.id,
+    actorRole: actor.role,
+    category: 'activity',
+    action: `request_${method.toLowerCase()}`,
+    summary: label.charAt(0).toUpperCase() + label.slice(1),
+    entityType: area,
+    entityId: path.match(UUID_IN_PATH_RE)?.[0],
+    metadata: { status },
+  });
+}
+
+// ============================================================================
 // Service
 // ============================================================================
 
@@ -297,6 +396,9 @@ export const AdminAuditService = {
    * A failed write is logged as an error.
    */
   record(input: AuditLogInput): Promise<AdminAuditEntry> {
+    const context = getRequestContext();
+    // The request has an entry now, so the request recorder adds no second one.
+    if (context) context.audited = true;
     const pending = (async () => {
       const now = new Date();
       let row: AuditInsertRow;
@@ -319,7 +421,7 @@ export const AdminAuditService = {
           metadata: null,
           route: null,
           request_id: null,
-          restricted: input.restricted === true,
+          restricted: input.restricted === true || context?.restricted === true,
         };
       }
       try {

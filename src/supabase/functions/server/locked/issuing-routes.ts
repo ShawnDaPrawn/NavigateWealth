@@ -11,6 +11,7 @@
 
 import { Hono, type Context } from 'npm:hono';
 import { requireSuperAdmin } from '../auth-mw.ts';
+import { noteRestrictedRequest } from '../request-context.ts';
 import { asyncHandler } from '../error.middleware.ts';
 import { AdminAuditService } from '../admin-audit-service.ts';
 import {
@@ -31,6 +32,14 @@ const VALID_INTERVALS: SpendingLimitInterval[] = [
   'yearly',
   'all_time',
 ];
+
+// Whatever a request to this module writes to the audit log is restricted,
+// including the entry the server writes for a request that records nothing
+// itself. First, so that it also holds for a request the guard below refuses.
+app.use('*', async (_c, next) => {
+  noteRestrictedRequest();
+  await next();
+});
 
 // Every route in this module is super-admin only.
 app.use('*', requireSuperAdmin);
