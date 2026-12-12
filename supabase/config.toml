@@ -21,3 +21,11 @@ verify_jwt = false
 # route sits behind the main function's own sign-in checks, installed in
 # `src/supabase/functions/wills/app.ts` before any route is registered.
 verify_jwt = false
+
+[functions.notifications]
+# Push notifications (src/supabase/functions/notifications). The gateway's JWT
+# check is off for the same reason as above: `/notifications/health` answers
+# without a session, so the deploy can check the function is up. Every other
+# route sits behind the main function's own sign-in checks, installed in
+# `src/supabase/functions/notifications/app.ts` before any route is registered.
+verify_jwt = false
