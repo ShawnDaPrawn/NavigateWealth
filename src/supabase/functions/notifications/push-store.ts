@@ -44,7 +44,17 @@ export interface RegisterDeviceInput {
   token: string;
   platform: PushPlatform;
   label: string | null;
+  /**
+   * The app's own daily refresh, not a person turning notifications on. A
+   * refresh never brings back a token someone turned off (the client, or an
+   * adviser from the client's profile); only one retired for going unseen
+   * (`stale`) comes back by itself.
+   */
+  refresh?: boolean;
 }
+
+/** The only revocation a refresh may undo: the device simply went quiet. */
+export const REFRESH_REVIVES: ReadonlySet<RevokeReason> = new Set<RevokeReason>(['stale']);
 
 /** A row of `push_outbox` as the dispatcher needs it. */
 export interface PushOutboxItem {
@@ -102,8 +112,11 @@ export interface AdminOutboxRow {
 export interface PushStore {
   /** The user's devices that are still sent to, most recently seen first. */
   activeDevices(userId: string): Promise<PushDevice[]>;
-  /** Add a token, or bring an existing one back to life under this user. */
-  registerDevice(input: RegisterDeviceInput): Promise<PushDevice>;
+  /**
+   * Add a token, or bring an existing one back to life under this user.
+   * Null only for a `refresh` of a token that was turned off.
+   */
+  registerDevice(input: RegisterDeviceInput): Promise<PushDevice | null>;
   revokeDevice(deviceId: string, reason: RevokeReason): Promise<void>;
   /** Revoke the user's own device by id or by token. False when none matched. */
   revokeOwnDevice(
@@ -176,7 +189,19 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
       return (data ?? []) as PushDevice[];
     },
 
-    async registerDevice({ userId, token, platform, label }) {
+    async registerDevice({ userId, token, platform, label, refresh }) {
+      if (refresh) {
+        const { data: existing, error: readError } = await supabase()
+          .from('push_devices')
+          .select('revoked_at, revoked_reason')
+          .eq('token', token)
+          .maybeSingle();
+        if (readError) throw new Error(`push_devices read failed: ${readError.message}`);
+        const row = existing as { revoked_at: string | null; revoked_reason: string | null } | null;
+        if (row?.revoked_at && !REFRESH_REVIVES.has(row.revoked_reason as RevokeReason)) {
+          return null;
+        }
+      }
       const { data, error } = await supabase()
         .from('push_devices')
         .upsert(

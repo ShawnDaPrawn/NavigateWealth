@@ -104,8 +104,13 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 export const pushApi = {
   config: () => call<PushConfig>('GET', '/push/config'),
   devices: () => call<{ devices: PushDeviceSummary[] }>('GET', '/push/devices'),
-  register: (input: { token: string; platform: PushPlatform; label: string | null }) =>
-    call<{ device: PushDeviceSummary }>('POST', '/push/devices', input),
+  /** `refresh`: the app's own daily refresh, which never turns a device back on. */
+  register: (input: {
+    token: string;
+    platform: PushPlatform;
+    label: string | null;
+    refresh?: boolean;
+  }) => call<{ device: PushDeviceSummary }>('POST', '/push/devices', input),
   remove: (input: { token?: string; id?: string; reason?: 'signed_out' | 'turned_off' }) =>
     call<{ removed: boolean }>('POST', '/push/devices/remove', input),
   test: () => call<PushSendResult>('POST', '/push/test', {}),

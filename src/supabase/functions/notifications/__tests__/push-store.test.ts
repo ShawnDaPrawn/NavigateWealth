@@ -90,6 +90,41 @@ describe('createSupabasePushStore', () => {
     expect(options).toEqual({ onConflict: 'token' });
   });
 
+  it('refuses a refresh of a token that was turned off, and writes nothing', async () => {
+    const { client, queries } = fakeClient([
+      { data: { revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'admin' } },
+    ]);
+    const device = await createSupabasePushStore(client).registerDevice({
+      userId: 'user-1',
+      token: 'tok',
+      platform: 'web',
+      label: 'Chrome',
+      refresh: true,
+    });
+
+    expect(device).toBeNull();
+    expect(queries).toHaveLength(1);
+    expect(method(queries[0].calls, 'eq')).toEqual([['eq', 'token', 'tok']]);
+  });
+
+  it('lets a refresh through for an active or a stale token', async () => {
+    for (const existing of [
+      null,
+      { revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'stale' },
+    ]) {
+      const { client, queries } = fakeClient([{ data: existing }, { data: { id: 'd1' } }]);
+      const device = await createSupabasePushStore(client).registerDevice({
+        userId: 'user-1',
+        token: 'tok',
+        platform: 'web',
+        label: null,
+        refresh: true,
+      });
+      expect(device).toEqual({ id: 'd1' });
+      expect(method(queries[1].calls, 'upsert')).toHaveLength(1);
+    }
+  });
+
   it('revokes the caller’s own device only, and says whether one matched', async () => {
     const { client, queries } = fakeClient([{ data: [{ id: 'd1' }] }, { data: [] }]);
     const store = createSupabasePushStore(client);

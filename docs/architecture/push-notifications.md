@@ -107,6 +107,12 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   (`nw.push.webTokenOwner`): when someone else signs in on the browser, the
   device moves to them at once, and the card reads "Off" for anyone but the
   person who turned it on.
+- **A refresh never turns a device back on.** It is sent with
+  `refresh: true`, and the server refuses (409 `PUSH_DEVICE_REVOKED`) a
+  token that was turned off: by the client on another device, at sign-out,
+  or by an adviser from the Security tab. The browser then lets go of the
+  token and reads "Off" until the client turns it on there. Only a device
+  retired for going unseen (`stale`) comes back by itself.
 
 ## From an email to a push
 
@@ -182,7 +188,7 @@ calls it and has no session.
 | `GET /health`                                         | Booted. No session needed.                                                           |
 | `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
 | `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).               |
-| `POST /push/devices`                                  | `{ token, platform, label? }` registers or refreshes this device.                    |
+| `POST /push/devices`                                  | `{ token, platform, label?, refresh? }` registers or refreshes this device.          |
 | `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
 | `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
 | `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.         |

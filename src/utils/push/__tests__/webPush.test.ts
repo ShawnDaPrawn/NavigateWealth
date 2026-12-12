@@ -251,6 +251,27 @@ describe('refreshWebPush', () => {
     expect(window.localStorage.getItem('nw.push.webTokenOwner')).toBe('user-b');
   });
 
+  it('marks the call as a refresh, so the server never turns a device back on', async () => {
+    window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+
+    await refreshWebPush(server.config, Date.now());
+
+    expect(server.register).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+  });
+
+  it('lets go of the token when it was turned off elsewhere, and reads as off', async () => {
+    window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
+    window.localStorage.setItem('nw.push.webTokenOwner', 'user-a');
+    server.register.mockRejectedValueOnce(
+      Object.assign(new Error('turned off'), { code: 'PUSH_DEVICE_REVOKED' }),
+    );
+
+    expect(await refreshWebPush(server.config, Date.now(), 'user-a')).toBe('turned-off');
+
+    expect(storedWebPushToken()).toBeNull();
+    expect(webPushState('user-a')).toBe('off');
+  });
+
   it('skips when push has been switched off for the platform', async () => {
     window.localStorage.setItem('nw.push.webToken', 'fcm-token-1');
     server.config.mockResolvedValue({ enabled: false, web: null });
