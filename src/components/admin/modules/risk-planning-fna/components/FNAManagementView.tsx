@@ -1,18 +1,17 @@
 /**
- * FNA Management View — the FNA card on a policy category tab, used by every
- * FNA type (it lives here for historical reasons).
+ * FNA Management View — the FNA list of a policy category, used by every FNA
+ * type (it lives here for historical reasons).
  *
- * Sits on the category page under the policies, not on a page of its own: the
- * category shows its policies and its FNAs together, so there is no "All FNAs"
- * button to find. Lists every FNA of one type for the client, newest first,
- * with "Run new FNA" and "View". The rows come from the type's own API through
- * the FNA registry (`loadFNAs`), never from a hand-built URL. `highlightFnaId`
- * marks the FNA that was just published, which is where the wizard lands the
- * adviser.
+ * It is the category's "FNAs" view, beside its "Policies" view (the switch is
+ * in the category header, which also carries "Run new FNA"). Lists every FNA
+ * of one type for the client, newest first, each with "View". The rows come
+ * from the type's own API through the FNA registry (`loadFNAs`), never from a
+ * hand-built URL. `highlightFnaId` marks the FNA that was just published,
+ * which is where the wizard lands the adviser.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Eye, Loader2, Plus } from 'lucide-react';
+import { Eye, Loader2 } from 'lucide-react';
 import { DsButton, DsCount, DsPill, DsState, type DsTone } from '../../../layout/page';
 import {
   Table,
@@ -40,7 +39,6 @@ interface FNAManagementViewProps {
   clientName: string;
   /** The FNAs of this type for the client (FNAConfig.listForClient). */
   loadFNAs: () => Promise<Record<string, unknown>[]>;
-  onCreateNew: () => void;
   onViewFNA: (fnaId: string) => void;
   /** The card's heading, e.g. "Retirement planning FNAs" or "Goals". */
   title: string;
@@ -52,6 +50,8 @@ interface FNAManagementViewProps {
   itemNounPlural?: string;
   /** The FNA just published: highlighted and scrolled into view. */
   highlightFnaId?: string;
+  /** How many FNAs the client has, once the list has loaded. */
+  onLoaded?: (count: number) => void;
 }
 
 function toTime(value?: string): number {
@@ -62,13 +62,13 @@ function toTime(value?: string): number {
 export function FNAManagementView({
   clientName,
   loadFNAs: fetchFNAs,
-  onCreateNew,
   onViewFNA,
   title,
   fnaName,
   itemNoun,
   itemNounPlural,
   highlightFnaId,
+  onLoaded,
 }: FNAManagementViewProps) {
   const item = itemNoun ?? 'FNA';
   const items = itemNounPlural ?? (itemNoun ? `${itemNoun}s` : 'FNAs');
@@ -81,6 +81,8 @@ export function FNAManagementView({
   // inline `loadFNAs` from the caller never re-triggers the fetch.
   const fetchRef = useRef(fetchFNAs);
   fetchRef.current = fetchFNAs;
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
 
   const loadFNAs = useCallback(async (): Promise<void> => {
     try {
@@ -91,6 +93,7 @@ export function FNAManagementView({
           (a, b) => toTime(b.updatedAt ?? b.createdAt) - toTime(a.updatedAt ?? a.createdAt),
         ),
       );
+      onLoadedRef.current?.(fnaList.length);
     } catch (err) {
       console.error('Error loading FNAs:', err);
       toast.error(
@@ -140,10 +143,6 @@ export function FNAManagementView({
           {title}
           {!isLoading && fnas.length > 0 && <DsCount>{fnas.length}</DsCount>}
         </h3>
-        <DsButton size="sm" onClick={onCreateNew}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Run new {item}
-        </DsButton>
       </div>
 
       {isLoading ? (
