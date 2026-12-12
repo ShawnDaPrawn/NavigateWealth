@@ -202,12 +202,58 @@ export const WILLS_PROBES = [
 ];
 
 /**
+ * The push notifications function, deployed and checked after `wills`
+ * (`node scripts/ops/post-deploy-smoke.mjs --function notifications`).
+ */
+export const NOTIFICATIONS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/notifications`;
+
+/**
+ * Did it boot, and do its routes refuse a caller with no session. The
+ * gateway's JWT check is off for this function (supabase/config.toml), so the
+ * 401s below can only come from the function's own guard.
+ *
+ * @type {Probe[]}
+ */
+export const NOTIFICATIONS_PROBES = [
+  {
+    name: 'notifications liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'notifications' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'notifications config unauthenticated',
+    surface: 'gated',
+    path: '/push/config',
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'notifications register anon-key-as-bearer',
+    surface: 'gated',
+    path: '/push/devices',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
 export const FUNCTIONS = {
   'make-server-91ed8379': { probes: PROBES, baseUrl: undefined },
   wills: { probes: WILLS_PROBES, baseUrl: process.env.NW_WILLS_FUNCTION_URL ?? WILLS_BASE },
+  notifications: {
+    probes: NOTIFICATIONS_PROBES,
+    baseUrl: process.env.NW_NOTIFICATIONS_FUNCTION_URL ?? NOTIFICATIONS_BASE,
+  },
 };
 
 /**
