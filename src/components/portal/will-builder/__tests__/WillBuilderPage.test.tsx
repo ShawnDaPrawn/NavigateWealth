@@ -200,7 +200,9 @@ describe('moving between steps', () => {
       '1YouYou are here',
       'FamilyAnswered',
       'ExecutorAnswered',
+      'GiftsAnswered',
       'The restAnswered',
+      'CircumstancesAnswered',
     ]);
     fireEvent.click(steps.getByRole('button', { name: /Executor/ }));
     expect(stepHeading()).toBe('Your executor');
@@ -208,7 +210,7 @@ describe('moving between steps', () => {
 
   it('opens the same list behind "All steps" for a phone', async () => {
     await openWith(workingFromAnswers(simpleWill()), '/dashboard/estate-planning/will?step=you');
-    expect(screen.getByText('Step 1 of 4')).toBeTruthy();
+    expect(screen.getByText('Step 1 of 6')).toBeTruthy();
     press('All steps');
     const sheet = within(screen.getByRole('dialog', { name: 'All steps' }));
     fireEvent.click(sheet.getByRole('button', { name: /Family/ }));

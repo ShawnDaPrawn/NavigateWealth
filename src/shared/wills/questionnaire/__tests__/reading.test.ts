@@ -15,7 +15,6 @@ import { emptyPerson, emptyWorking, workingFromAnswers, type WillWorking } from 
 const simple = () => workingFromAnswers(simpleWill());
 const family = () => workingFromAnswers(familyWill());
 const read = (working: WillWorking) => readQuestionnaire(working, TODAY);
-const codes = (working: WillWorking) => read(working).issues.map((issue) => issue.code);
 const fields = (working: WillWorking) => read(working).gaps.map((gap) => gap.field);
 
 const NEPHEW = person({
@@ -206,14 +205,41 @@ describe('a question left unanswered', () => {
     expect(read(none).answers?.bequests).toEqual([]);
   });
 
-  it('leaves a missing beneficiary and a missing amount to the rules', () => {
+  it('asks who receives a gift and how much a sum of money is', () => {
     const cash = changed(withHouse(), (w) => {
       w.bequests[0] = { ...w.bequests[0], type: 'cash', amount: null, beneficiaryPersonIds: [] };
     });
-    expect(fields(cash)).toEqual([]);
-    expect(codes(cash)).toEqual(
-      expect.arrayContaining(['BEQUEST_NO_BENEFICIARY', 'CASH_AMOUNT_MISSING']),
+    expect(fields(cash)).toEqual(['bequests.house.amount', 'bequests.house.beneficiaryPersonIds']);
+    expect(fields(changed(cash, (w) => (w.bequests[0].amount = 0)))).toContain(
+      'bequests.house.amount',
     );
+  });
+
+  it('asks who is named wherever the answers say someone is', () => {
+    const use = changed(withHouse(), (w) => {
+      w.bequests[0].right = 'usufruct';
+      w.bequests[0].ifBeneficiaryPredeceases = 'substitute';
+    });
+    expect(fields(use)).toEqual([
+      'bequests.house.bareOwnerPersonIds',
+      'bequests.house.substitutePersonId',
+    ]);
+    const named = changed(use, (w) => {
+      w.bequests[0].bareOwnerPersonIds = ['charity'];
+      w.bequests[0].substitutePersonId = 'charity';
+    });
+    expect(fields(named)).toEqual([]);
+  });
+
+  it('asks about a gift whatever is open on an earlier step', () => {
+    const cash = changed(withHouse(), (w) => {
+      w.testator.address = '';
+      w.bequests[0] = { ...w.bequests[0], type: 'cash', amount: null, beneficiaryPersonIds: [] };
+    });
+    expect(gapsOn(read(cash), 'bequests').map((gap) => gap.field)).toEqual([
+      'bequests.house.amount',
+      'bequests.house.beneficiaryPersonIds',
+    ]);
   });
 });
 

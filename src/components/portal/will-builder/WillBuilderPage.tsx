@@ -35,6 +35,8 @@ import { Button } from '../../ui/button';
 import { PortalPageHeader } from '../PortalPageHeader';
 import { PortalSheetDialog } from '../PortalSheetDialog';
 import { STEP_LABELS, isQuestionStep } from './labels';
+import { BequestsStep } from './steps/BequestsStep';
+import { CircumstancesStep } from './steps/CircumstancesStep';
 import { ExecutorStep } from './steps/ExecutorStep';
 import { FamilyStep } from './steps/FamilyStep';
 import { GuardiansStep } from './steps/GuardiansStep';
@@ -46,14 +48,16 @@ import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
 import { WillIssueList } from './WillIssueList';
 import { WillStepList } from './WillStepList';
 
-/** The steps that have a screen so far. */
+/** The question steps. The review, which asks nothing, has no screen yet. */
 const STEP_VIEWS: Partial<Record<QuestionStep, ComponentType<StepProps>>> = {
   you: YouStep,
   family: FamilyStep,
   executor: ExecutorStep,
   guardians: GuardiansStep,
+  bequests: BequestsStep,
   residue: ResidueStep,
   minors: MinorsStep,
+  circumstances: CircumstancesStep,
 };
 
 export const ESTATE_PLANNING_PATH = '/dashboard/estate-planning';
