@@ -44,6 +44,7 @@ import {
   SectionPainManagement,
   SectionTreatmentPreferences,
 } from './willPdf/LivingWillSections';
+import { BRAND_LOGO, brandAssetUrl } from '@/shared/brand/brandLogo';
 
 interface WillPdfViewProps {
   open: boolean;
@@ -382,7 +383,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
           <header class="page-header-full">
             <div class="header-row">
               <div class="brand-block">
-                <div class="logo">Navigate <span class="wealth">Wealth</span></div>
+                <img class="logo" src="${brandAssetUrl(BRAND_LOGO.svg.light)}" alt="Navigate Wealth">
                 <div class="brand-subline">Independent Financial Advisory Services</div>
               </div>
               <div class="doc-block">

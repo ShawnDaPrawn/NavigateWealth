@@ -1,27 +1,26 @@
 /**
  * Email Signature Generator
  *
- * Generates professional HTML email signatures with Navigate Wealth branding.
- * Four template styles: Modern, Elegant, Bold, Navigate.
- * Animated live preview, copy-to-clipboard, and HTML download.
+ * One signature design in the website's Navigator look, left-aligned, in a
+ * light or a dark theme, carrying the True North logo. It leaves the admin
+ * three ways: copied (as formatted text, ready to paste into a mail app's
+ * signature settings), as a PNG image, or as an HTML file.
  *
- * WHAT THIS FILE IS NOW
- * ---------------------
- * It was 1,640 lines: ~400 of pure HTML-building logic and ~1,200 of markup.
- * The HTML builders had no business being in a component file at all — they are
- * string functions — and the markup was five independent panels stacked in one
- * `return`. What stays here is the state that all of them share and the handlers
- * that change it; the panels below own no state of their own.
+ * WHAT LIVES WHERE
+ * - `emailSignature/signatureModel.ts` — fields, themes, palettes, defaults.
+ * - `emailSignature/signatureHtml.ts` — the email-safe HTML.
+ * - `emailSignature/signatureImage.ts` — the same design drawn as a PNG.
+ * - This file holds the state the panels share and the handlers that change
+ *   it; the panels own no state.
  *
- * `EmailSignatureGenerator.characterization.test.tsx` pins the split: the
- * generated HTML, template switching, saved formats, and reset. It was made
- * green before the move and mutation-checked, because prop threading is where a
- * component extraction quietly stops being behaviour-preserving.
+ * It replaced four templates (Modern, Elegant, Bold, Navigate) and free
+ * colour pickers in December 2026: one firm, one signature.
  *
  * Guidelines:
  *   §7    — Presentation layer (no business logic in UI)
- *   §8.3  — Status colour vocabulary, stat card standards
- *   §8.4  — Platform constraints (sonner, motion)
+ *   §8.5  — House design rules (rule 7: the real logo)
+ *   §23.1 — The disclaimer and FSP line are regulated wording; their defaults
+ *           are kept verbatim.
  */
 
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -33,41 +32,69 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import { DsButton } from '../../../layout/page';
+import { DsButton, DsSegmented } from '../../../layout/page';
 
 import { toast } from 'sonner';
-import navigateWealthLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
 import {
   type SavedFormat,
   type SignatureData,
+  type SignatureTheme,
   DEFAULT_DATA,
   FORMAT_FIELD_KEYS,
   FORMAT_STORAGE_KEY,
-  TEMPLATES,
+  SITE_ORIGIN,
+  pickFormatFields,
+  signatureFileStem,
 } from './emailSignature/signatureModel';
-import { generateSignatureHtml } from './emailSignature/signatureHtml';
+import { generateSignatureHtml, resolveLogoSrc } from './emailSignature/signatureHtml';
+import { renderSignaturePng } from './emailSignature/signatureImage';
 
 import { SignatureFormPanel } from './emailSignature/SignatureFormPanel';
 import { SignaturePreviewPanel } from './emailSignature/SignaturePreviewPanel';
 import { PreviewDialog } from './emailSignature/PreviewDialog';
 import { SaveFormatDialog } from './emailSignature/SaveFormatDialog';
 
+const THEME_OPTIONS = [
+  { value: 'light' as const, label: 'Light' },
+  { value: 'dark' as const, label: 'Dark' },
+];
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/** Plain-text version for the clipboard's text/plain slot. */
+function signatureAsText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return Array.from(doc.querySelectorAll('td'))
+    .filter((td) => !td.querySelector('td') && td.textContent?.trim())
+    .map((td) => td.textContent!.replace(/\u00a0/g, ' ').trim())
+    .join('\n');
+}
+
 export function EmailSignatureGenerator() {
   const [data, setData] = useState<SignatureData>({ ...DEFAULT_DATA });
-  const [template, setTemplate] = useState('modern');
+  const [theme, setTheme] = useState<SignatureTheme>('light');
   const [loadedFormatId, setLoadedFormatId] = useState('');
   const [copied, setCopied] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [showSource, setShowSource] = useState(false);
+  const [customLogoAspect, setCustomLogoAspect] = useState<number | null>(null);
 
-  // Saved formats
   const [savedFormats, setSavedFormats] = useState<SavedFormat[]>([]);
   const [saveFormatOpen, setSaveFormatOpen] = useState(false);
   const [formatName, setFormatName] = useState('');
 
-  // Logo upload
   const logoFileRef = useRef<HTMLInputElement>(null);
-  // The "Copied" tick clears itself after two seconds. The timer is cancelled
+  // The "Copied" label clears itself after two seconds. The timer is cancelled
   // on unmount so it never updates a component that is gone.
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -77,15 +104,34 @@ export function EmailSignatureGenerator() {
     [],
   );
 
-  // Load saved formats from localStorage on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem(FORMAT_STORAGE_KEY);
-      if (stored) setSavedFormats(JSON.parse(stored) as SavedFormat[]);
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (Array.isArray(parsed)) setSavedFormats(parsed as SavedFormat[]);
+      }
     } catch {
       // ignore corrupt storage
     }
   }, []);
+
+  // A custom logo's proportions, so the exported <img> can carry a width
+  // (Outlook for Windows ignores a height on its own).
+  useEffect(() => {
+    const src = data.logoUrl.trim();
+    setCustomLogoAspect(null);
+    if (!src || typeof Image === 'undefined') return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (live && img.naturalHeight) setCustomLogoAspect(img.naturalWidth / img.naturalHeight);
+    };
+    img.src = src;
+    return () => {
+      live = false;
+    };
+  }, [data.logoUrl]);
 
   // Any edit moves the form away from the loaded format, so the "Saved format"
   // select lets go of it — choosing it again then re-applies it.
@@ -97,97 +143,150 @@ export function EmailSignatureGenerator() {
     [],
   );
 
+  const changeTheme = useCallback((next: SignatureTheme) => {
+    setTheme(next);
+    setLoadedFormatId('');
+  }, []);
+
   const resetForm = useCallback(() => {
     setData({ ...DEFAULT_DATA });
-    setTemplate('modern');
+    setTheme('light');
     setLoadedFormatId('');
     toast.success('Form reset to defaults');
   }, []);
 
-  const logoSrc = data.logoUrl || navigateWealthLogo;
+  const previewLogoSrc = resolveLogoSrc(data, theme, '');
 
-  // Resolve effective display colours for UI swatches — mirrors the HTML generators' fallback logic
-  const effectiveNameColour =
-    data.nameColour || (template === 'bold' || template === 'navigate' ? '#ffffff' : '#111827');
-  const effectiveTitleColour = (() => {
-    if (data.titleColour) return data.titleColour;
-    if (template === 'elegant') return '#92711f';
-    if (template === 'bold') return '#ffffffcc';
-    return data.primaryColour;
-  })();
-
-  const signatureHtml = useMemo(
-    () => generateSignatureHtml(template, data, logoSrc),
-    [template, data, logoSrc],
+  const previewHtml = useMemo(
+    () => generateSignatureHtml(data, theme, { assetOrigin: '', customLogoAspect }),
+    [data, theme, customLogoAspect],
+  );
+  const exportHtml = useMemo(
+    () => generateSignatureHtml(data, theme, { assetOrigin: SITE_ORIGIN, customLogoAspect }),
+    [data, theme, customLogoAspect],
   );
 
-  const handleCopyHtml = useCallback(async () => {
+  const flashCopied = useCallback(() => {
+    setCopied(true);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+  }, []);
+
+  /**
+   * Copies the signature as formatted text where the browser allows it, so it
+   * pastes into Outlook, Gmail or Apple Mail as a signature rather than as
+   * code. Browsers without rich clipboard writes get the HTML source.
+   */
+  const handleCopySignature = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(signatureHtml);
-      setCopied(true);
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
-      toast.success('HTML signature copied to clipboard');
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([exportHtml], { type: 'text/html' }),
+            'text/plain': new Blob([signatureAsText(exportHtml)], { type: 'text/plain' }),
+          }),
+        ]);
+        toast.success('Signature copied. Paste it into your mail app’s signature settings.');
+      } else {
+        await navigator.clipboard.writeText(exportHtml);
+        toast.success('Signature HTML copied');
+      }
+      flashCopied();
     } catch {
-      toast.error('Failed to copy — check browser permissions');
+      toast.error('Could not copy. Check the browser’s clipboard permission.');
     }
-  }, [signatureHtml]);
+  }, [exportHtml, flashCopied]);
 
-  // ── Saved Formats ──────────────────────────────────────────────────────────
+  const handleCopySource = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(exportHtml);
+      toast.success('HTML source copied');
+    } catch {
+      toast.error('Could not copy. Check the browser’s clipboard permission.');
+    }
+  }, [exportHtml]);
 
-  const handleSaveFormat = useCallback(() => {
+  const handleDownloadHtml = useCallback(() => {
+    const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Email signature — ${data.fullName.trim().replace(/[<>&]/g, '') || 'Navigate Wealth'}</title>
+</head>
+<body style="margin:0;padding:32px 24px;background-color:#ffffff;">
+${exportHtml}
+</body>
+</html>
+`;
+    downloadBlob(new Blob([doc], { type: 'text/html' }), `${signatureFileStem(data, theme)}.html`);
+    toast.success('HTML file downloaded');
+  }, [exportHtml, data, theme]);
+
+  const handleDownloadImage = useCallback(async () => {
+    setImageBusy(true);
+    try {
+      const blob = await renderSignaturePng(data, theme, previewLogoSrc);
+      downloadBlob(blob, `${signatureFileStem(data, theme)}.png`);
+      toast.success('Image downloaded');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The image could not be created.');
+    } finally {
+      setImageBusy(false);
+    }
+  }, [data, theme, previewLogoSrc]);
+
+  // ── Saved formats ──────────────────────────────────────────────────────────
+
+  const persistFormats = (formats: SavedFormat[]) => {
+    setSavedFormats(formats);
+    try {
+      localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(formats));
+    } catch {
+      /* quota */
+    }
+  };
+
+  const handleSaveFormat = () => {
     if (!formatName.trim()) return;
-    const fields: Partial<SignatureData> = {};
+    const fields: Record<string, unknown> = {};
     FORMAT_FIELD_KEYS.forEach((k) => {
-      (fields as Record<string, unknown>)[k] = data[k];
+      fields[k] = data[k];
     });
     const newFormat: SavedFormat = {
       id: crypto.randomUUID(),
       name: formatName.trim(),
       createdAt: new Date().toISOString(),
-      template,
+      theme,
       fields,
     };
-    const updated = [...savedFormats, newFormat];
-    setSavedFormats(updated);
-    try {
-      localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      /* quota */
-    }
+    persistFormats([...savedFormats, newFormat]);
     setFormatName('');
     setSaveFormatOpen(false);
     toast.success(`Format "${newFormat.name}" saved`);
-  }, [formatName, savedFormats, data, template]);
+  };
 
-  const handleLoadFormat = useCallback((format: SavedFormat) => {
-    setTemplate(format.template);
-    setData((prev) => ({ ...prev, ...format.fields }));
+  const handleLoadFormat = (format: SavedFormat) => {
+    setTheme(format.theme === 'dark' ? 'dark' : 'light');
+    setData((prev) => ({ ...prev, ...pickFormatFields(format.fields ?? {}) }));
     toast.success(`Format "${format.name}" loaded`);
-  }, []);
+  };
 
-  const handleDeleteFormat = useCallback(
-    (id: string) => {
-      const updated = savedFormats.filter((f) => f.id !== id);
-      setSavedFormats(updated);
-      try {
-        localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(updated));
-      } catch {
-        /* quota */
-      }
-      toast.success('Format deleted');
-    },
-    [savedFormats],
-  );
+  const handleDeleteFormat = (id: string) => {
+    persistFormats(savedFormats.filter((f) => f.id !== id));
+    toast.success('Format deleted');
+  };
 
-  // ── Logo Upload ─────────────────────────────────────────────────────────────
+  // ── Logo ───────────────────────────────────────────────────────────────────
 
   const handleLogoUpload = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
+      // Reset so the same file can be chosen again.
+      e.target.value = '';
       if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file (PNG, JPG, SVG, WebP…)');
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+        toast.error('Choose a PNG, JPG, GIF or WebP image. Mail apps do not show SVG.');
         return;
       }
       const reader = new FileReader();
@@ -195,39 +294,23 @@ export function EmailSignatureGenerator() {
         const result = ev.target?.result;
         if (typeof result === 'string') {
           updateField('logoUrl', result);
-          toast.success('Logo uploaded successfully');
+          toast.success('Logo uploaded');
         }
       };
       reader.readAsDataURL(file);
-      // Reset so the same file can be re-selected
-      e.target.value = '';
     },
     [updateField],
   );
 
   const handleClearLogo = useCallback(() => {
     updateField('logoUrl', '');
-    toast.success('Logo reset to Navigate Wealth default');
+    toast.success('Using the Navigate Wealth logo');
   }, [updateField]);
-
-  const handleDownloadHtml = useCallback(() => {
-    const blob = new Blob([signatureHtml], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `email-signature-${data.fullName.replace(/\s+/g, '-').toLowerCase() || 'navigate-wealth'}.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success('HTML file downloaded');
-  }, [signatureHtml, data.fullName]);
 
   const isReady = data.fullName.trim().length > 0;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-      {/* RE-CI-Signatures: the generator card (template, saved format, details)… */}
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <section className="ds-card overflow-hidden">
         <div className="ds-card-h flex-wrap">
           <h3>Email signature generator</h3>
@@ -246,31 +329,21 @@ export function EmailSignatureGenerator() {
             </DsButton>
           </div>
         </div>
-        <div className="ds-card-b space-y-5">
+        <div className="ds-card-b space-y-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="sig-template">Template</Label>
-              <Select
-                value={template}
-                onValueChange={(value) => {
-                  setTemplate(value);
-                  setLoadedFormatId('');
-                }}
-              >
-                <SelectTrigger id="sig-template">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TEMPLATES.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <span className="block text-xs font-medium text-nw-ink">Theme</span>
+              <DsSegmented
+                label="Theme"
+                value={theme}
+                onChange={changeTheme}
+                options={THEME_OPTIONS}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="sig-format">Saved format</Label>
+              <Label htmlFor="sig-format" className="text-xs">
+                Saved format
+              </Label>
               <div className="flex gap-1.5">
                 <Select
                   value={loadedFormatId}
@@ -314,51 +387,49 @@ export function EmailSignatureGenerator() {
 
           <SignatureFormPanel
             data={data}
-            template={template}
             logoFileRef={logoFileRef}
             updateField={updateField}
-            logoSrc={logoSrc}
-            effectiveNameColour={effectiveNameColour}
-            effectiveTitleColour={effectiveTitleColour}
+            logoPreviewSrc={resolveLogoSrc(data, 'light', '')}
             onLogoUpload={handleLogoUpload}
             onClearLogo={handleClearLogo}
           />
         </div>
       </section>
 
-      {/* …and the preview card beside it */}
       <SignaturePreviewPanel
-        data={data}
-        template={template}
+        theme={theme}
         copied={copied}
+        imageBusy={imageBusy}
         showSource={showSource}
         setShowSource={setShowSource}
-        signatureHtml={signatureHtml}
-        onCopyHtml={handleCopyHtml}
+        previewHtml={previewHtml}
+        exportHtml={exportHtml}
+        onCopySignature={handleCopySignature}
+        onCopySource={handleCopySource}
         onDownloadHtml={handleDownloadHtml}
+        onDownloadImage={handleDownloadImage}
         onFullPreview={() => setPreviewOpen(true)}
         isReady={isReady}
       />
 
       <PreviewDialog
         data={data}
-        template={template}
+        theme={theme}
         copied={copied}
         open={previewOpen}
         onOpenChange={setPreviewOpen}
-        signatureHtml={signatureHtml}
-        onCopyHtml={handleCopyHtml}
+        previewHtml={previewHtml}
+        onCopySignature={handleCopySignature}
         onDownloadHtml={handleDownloadHtml}
       />
 
       <SaveFormatDialog
-        data={data}
-        template={template}
+        theme={theme}
         open={saveFormatOpen}
         onOpenChange={setSaveFormatOpen}
         formatName={formatName}
         setFormatName={setFormatName}
-        logoSrc={logoSrc}
+        logoPreviewSrc={previewLogoSrc}
         onSaveFormat={handleSaveFormat}
       />
     </div>

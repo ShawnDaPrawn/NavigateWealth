@@ -10,7 +10,7 @@
  */
 import type { SignerSessionData } from '../../components/esign-signer/types';
 import { useSignedCopyDownload } from '../../components/esign-signer/hooks/useSignedCopyDownload';
-import reversedLogo from 'figma:asset/8dc2892f50ecc4c5f692fd5ad52639699e2e4656.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { HomeLink } from './ESignCard';
 import { ESignIcon } from './ESignIcons';
 
@@ -36,7 +36,7 @@ export function ESignComplete({ sessionData, token, onClose }: ESignCompleteProp
           <div className="nwes-done-head">
             <div className="nwes-done-grid" aria-hidden="true" />
             <div className="nwes-done-headin">
-              <img className="nwes-done-logo" src={reversedLogo} alt="Navigate Wealth" />
+              <img className="nwes-done-logo" src={BRAND_LOGO.svg.dark} alt="Navigate Wealth" />
               <div className="nwes-done-tick">
                 <ESignIcon name="check" size={34} />
               </div>

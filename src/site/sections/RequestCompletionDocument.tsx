@@ -5,7 +5,7 @@
  * "Submit Response" and the live page's notes.
  */
 import type { ReactNode } from 'react';
-import siteLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
 import { REQUEST_PHONE } from './RequestCompletionStates';
@@ -43,7 +43,7 @@ export function RequestCompletionDocument({
   return (
     <article className="nwrc-doc">
       <header className="nwrc-doc-head">
-        <img className="nwrc-doc-logo" src={siteLogo} alt={COMPANY.tradingName} />
+        <img className="nwrc-doc-logo" src={BRAND_LOGO.svg.light} alt={COMPANY.tradingName} />
         <div className="nwrc-doc-contact">
           <span>
             <RequestCompletionIcon name="mapPin" size={12} stroke="#0D1626" />

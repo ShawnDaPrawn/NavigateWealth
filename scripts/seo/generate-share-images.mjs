@@ -17,7 +17,9 @@
  * domain are the board's own pixels; only the page-specific column (and, for
  * photo cards, the photograph) is redrawn, in the site's own fonts
  * (src/site/fonts). That keeps the new cards indistinguishable in style from
- * the canvas ones.
+ * the canvas ones. The logo in the boards' footer is the True North logo,
+ * swapped into their pixels by scripts/brand/swap-share-image-logo.mjs
+ * (December 2026); a card drawn from them carries it too.
  *
  * MANUAL, like generate-og-image.mjs: run it after changing a card below and
  * commit the PNGs. It is not part of `npm run build`.

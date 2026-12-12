@@ -25,6 +25,7 @@ import {
   type LegalPdfContentsEntry,
 } from './legalPdfNavigatorModel';
 import { LEGAL_PDF_NAVIGATOR_CSS, LEGAL_PDF_NAVIGATOR_FONT_LOADS } from './legalPdfNavigatorStyles';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export type LegalPdfNavigatorRenderState = {
   ready: boolean;
@@ -32,8 +33,8 @@ export type LegalPdfNavigatorRenderState = {
   activeRenderer: LegalPdfRendererVersion;
 };
 
-/** The approved reversed lockup (white wordmark) from public/brand-assets. */
-const COVER_LOGO_SRC = '/brand-assets/navigate-wealth-reversed.svg';
+/** The horizontal logo for dark backgrounds (white ink, violet needle). */
+const COVER_LOGO_SRC = BRAND_LOGO.svg.dark;
 /** How long to wait for the fonts before laying out anyway. */
 const FONT_WAIT_MS = 6000;
 /** Further layouts allowed if a check finds a page that overflows. */

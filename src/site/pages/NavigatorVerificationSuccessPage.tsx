@@ -23,7 +23,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import navigateWealthLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { useAuth } from '../../components/auth/AuthContext';
 import { logger } from '../../utils/logger';
 import { COMPANY } from '../../config/companyFacts';
@@ -88,7 +88,7 @@ export function NavigatorVerificationSuccessPage() {
   return (
     <div className="nw-site nwvs">
       <Link to="/" className="nwvs-home" aria-label="Navigate Wealth home">
-        <img src={navigateWealthLogo} alt="" className="nwvs-logo" />
+        <img src={BRAND_LOGO.svg.light} alt="" className="nwvs-logo" />
       </Link>
 
       <VerificationSuccessCard

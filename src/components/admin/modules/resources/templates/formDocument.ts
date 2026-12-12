@@ -5,8 +5,10 @@
  * same values from here, so what is built is what is printed.
  */
 
-/** The primary logo: the sail with the stacked serif wordmark. */
-export const DOCUMENT_LOGO_SRC = '/brand-assets/navigate-wealth-primary.svg';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+
+/** The primary logo: the True North compass and wordmark, for light paper. */
+export const DOCUMENT_LOGO_SRC = BRAND_LOGO.svg.light;
 
 /**
  * The logo's address in full. The print window is a blank document, so a
@@ -28,9 +30,12 @@ export const FORM_PAGE_MM = {
   footer: 18,
   /** Bottom edge of the paper to the end of the content: bottom + footer + a 2mm gap. */
   contentBottom: 26,
-  /** Logo height on the first page and in the running head of later pages. */
-  logo: 16,
-  runningLogo: 8,
+  /**
+   * Logo height on the first page and in the running head of later pages. The
+   * horizontal logo is about 8.2 times as wide as it is high: 57mm and 34mm.
+   */
+  logo: 7,
+  runningLogo: 4.2,
 } as const;
 
 /**

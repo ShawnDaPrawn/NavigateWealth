@@ -109,6 +109,38 @@ describe('DocumentSummaryTimeline', () => {
     });
   });
 
+  it('names a password-protected file, so the adviser knows to file an unlocked copy', async () => {
+    respondWith({
+      summaries: [
+        makeSummary({
+          documents: [
+            {
+              id: 'a',
+              title: 'Overview',
+              fileName: 'overview.pdf',
+              productCategory: 'Investments',
+              analysed: true,
+            },
+            {
+              id: 'b',
+              title: 'Quote',
+              fileName: 'quote.pdf',
+              productCategory: 'Life',
+              analysed: false,
+              unreadReason: 'password-protected',
+            },
+          ],
+        }),
+      ],
+    });
+
+    render(<DocumentSummaryTimeline clientId="client-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Password-protected, so not read: quote\.pdf/i)).toBeTruthy();
+    });
+  });
+
   it('hides the edit affordance when the server says the user may not edit', async () => {
     respondWith({ summaries: [makeSummary()], canEdit: false });
 

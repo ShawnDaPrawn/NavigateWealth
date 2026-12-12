@@ -5,8 +5,8 @@
  *
  * Menu pages come from the same navigationData.ts the legacy header reads, so
  * both designs always offer the same pages under the same names. The panel copy
- * (taglines, the "Next step" card) is the board's. The logo is the current one
- * (Logo.tsx); the new logo pack is deliberately not used yet.
+ * (taglines, the "Next step" card) is the board's. The logo is Logo.tsx, which
+ * draws the True North identity.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';

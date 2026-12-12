@@ -62,11 +62,11 @@
 .nw-site .nwap-wordmark {
   margin-top: 14px;
 }
-/* The wordmark artwork is drawn on white; multiply drops the white onto the
-   paper. Nothing between it and .nwap may form a stacking context (an opacity
-   animation would), or it blends against nothing and the white box returns. */
 .nw-site .nwap-wordmark img {
-  mix-blend-mode: multiply;
+  display: block;
+  height: 24px;
+  width: auto;
+  margin: 0 auto;
 }
 .nw-site .nwap-caption {
   margin: 8px 0 0;

@@ -7,6 +7,7 @@
 import type { ClientOverviewReportData } from './client-overview-pdf-model.ts';
 import { BRAND, capitalize, fmt, fmtDate } from './client-overview-pdf-model.ts';
 import type { PdfContext } from './client-overview-pdf-context.ts';
+import { BRAND_LOGO_DARK_PNG } from '../../../shared/brand/brandLogoPng.ts';
 
 export function renderCoverAndProfile(ctx: PdfContext, data: ClientOverviewReportData): void {
   const { doc, margin, contentWidth, pageWidth, pageHeight } = ctx;
@@ -15,19 +16,43 @@ export function renderCoverAndProfile(ctx: PdfContext, data: ClientOverviewRepor
   // COVER PAGE
   // ────────────────────────────────────────────────────────────────────
 
-  // Purple header band
-  doc.setFillColor(...BRAND.primary);
+  // Ink header band with the reversed logo (white ink, violet needle) and
+  // a violet rule under it.
+  doc.setFillColor(...BRAND.ink);
   doc.rect(0, 0, pageWidth, 60, 'F');
+  doc.setFillColor(...BRAND.primary);
+  doc.rect(0, 59, pageWidth, 1, 'F');
+
+  let drewLogo = false;
+  try {
+    const logoH = 6.5;
+    const logoW = (BRAND_LOGO_DARK_PNG.width / BRAND_LOGO_DARK_PNG.height) * logoH;
+    doc.addImage(
+      `data:image/png;base64,${BRAND_LOGO_DARK_PNG.base64}`,
+      'PNG',
+      margin,
+      14,
+      logoW,
+      logoH,
+      'nw-logo',
+      'FAST',
+    );
+    drewLogo = true;
+  } catch {
+    // An unreadable image falls back to the name in type.
+  }
 
   // Title text
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(26);
   doc.setTextColor(...BRAND.white);
-  doc.text('Client Overview Report', margin, 30);
+  doc.text('Client Overview Report', margin, 42);
 
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Navigate Wealth', margin, 42);
+  if (!drewLogo) {
+    doc.setFontSize(13);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Navigate Wealth', margin, 22);
+  }
 
   // Client name block
   ctx.y = 80;

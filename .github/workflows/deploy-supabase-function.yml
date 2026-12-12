@@ -32,6 +32,9 @@ on:
       # The will rules and wording, shared by the browser and the `wills`
       # function, which reads and drafts from them.
       - 'src/shared/wills/**'
+      # The push notification kinds and their wording, shared by the browser
+      # and the `notifications` function, which sends them.
+      - 'src/shared/notifications/**'
       - 'supabase/functions/**'
       - 'supabase/config.toml'
       - '.github/workflows/deploy-supabase-function.yml'
@@ -225,6 +228,46 @@ jobs:
             exit 0
           fi
           node ./scripts/ops/post-deploy-smoke.mjs --function wills
+
+      # The push notifications function (docs/architecture/push-notifications.md).
+      # Small and separate for the same reason as `wills`, and deployed after
+      # it for the same reason: a problem here leaves the main function and the
+      # will builder deployed and checked. A rollback to a revision from before
+      # this function existed skips both steps.
+      - name: Deploy notifications
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/notifications/index.ts ]; then
+            echo "This revision has no notifications function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy notifications --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The notifications function did not deploy after $max attempts. The main function and wills are deployed and checked; only push is behind."
+          exit "$status"
+
+      # Health must be 200 and the gated routes 401. A red result here means
+      # push is broken or open; the other functions are not affected.
+      - name: Check the deployed notifications function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/notifications/index.ts ]; then
+            echo "This revision has no notifications function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function notifications
 
       - name: Post-deploy form prefill API smoke
         if: success()

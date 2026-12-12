@@ -1,0 +1,614 @@
+[
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\wordmark.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\wordmark-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\wordmark-on-white.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\wordmark-on-white.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\combined-horizontal.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-horizontal-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-horizontal-on-white.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-horizontal-on-white.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\combined-stacked.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-stacked-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-stacked-on-white.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\combined-stacked-on-white.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-on-white.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-on-white.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-micro-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-micro-on-white.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-micro-on-white.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-16px.png",
+    "width": 16,
+    "height": 16
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-24px.png",
+    "width": 24,
+    "height": 24
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-32px.png",
+    "width": 32,
+    "height": 32
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-48px.png",
+    "width": 48,
+    "height": 48
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-64px.png",
+    "width": 64,
+    "height": 64
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-128px.png",
+    "width": 128,
+    "height": 128
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-256px.png",
+    "width": 256,
+    "height": 256
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-light\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-light\\icon-512px.png",
+    "width": 512,
+    "height": 512
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\wordmark.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\wordmark-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\wordmark-on-black.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\wordmark-on-black.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\combined-horizontal.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-horizontal-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-horizontal-on-black.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-horizontal-on-black.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\combined-stacked.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-stacked-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-stacked-on-black.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\combined-stacked-on-black.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-on-black.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-on-black.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-micro-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-micro-on-black.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-micro-on-black.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-16px.png",
+    "width": 16,
+    "height": 16
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-24px.png",
+    "width": 24,
+    "height": 24
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-32px.png",
+    "width": 32,
+    "height": 32
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-48px.png",
+    "width": 48,
+    "height": 48
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-64px.png",
+    "width": 64,
+    "height": 64
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-128px.png",
+    "width": 128,
+    "height": 128
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-256px.png",
+    "width": 256,
+    "height": 256
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\color-on-dark\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\color-on-dark\\icon-512px.png",
+    "width": 512,
+    "height": 512
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\wordmark.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\wordmark-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\combined-horizontal.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\combined-horizontal-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\combined-stacked.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\combined-stacked-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-micro-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-16px.png",
+    "width": 16,
+    "height": 16
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-24px.png",
+    "width": 24,
+    "height": 24
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-32px.png",
+    "width": 32,
+    "height": 32
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-48px.png",
+    "width": 48,
+    "height": 48
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-64px.png",
+    "width": 64,
+    "height": 64
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-128px.png",
+    "width": 128,
+    "height": 128
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-256px.png",
+    "width": 256,
+    "height": 256
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-black\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-black\\icon-512px.png",
+    "width": 512,
+    "height": 512
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\wordmark.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\wordmark-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\combined-horizontal.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\combined-horizontal-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\combined-stacked.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\combined-stacked-transparent.png",
+    "width": 3000,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-micro-transparent.png",
+    "width": 1024,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-16px.png",
+    "width": 16,
+    "height": 16
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-24px.png",
+    "width": 24,
+    "height": 24
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-32px.png",
+    "width": 32,
+    "height": 32
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-48px.png",
+    "width": 48,
+    "height": 48
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-64px.png",
+    "width": 64,
+    "height": 64
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-128px.png",
+    "width": 128,
+    "height": 128
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-256px.png",
+    "width": 256,
+    "height": 256
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\01-vector-masters\\mono-white\\icon.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\02-png\\mono-white\\icon-512px.png",
+    "width": 512,
+    "height": 512
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\channel-banner-2560x1440.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\channel-banner-2560x1440.png",
+    "width": 2560,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\profile-800x800.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\profile-800x800.png",
+    "width": 800,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\video-endcard-4k-3840x2160.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\video-endcard-4k-3840x2160.png",
+    "width": 3840,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\video-thumbnail-background-1280x720.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\video-thumbnail-background-1280x720.png",
+    "width": 1280,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\shorts-cover-2160x3840.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\shorts-cover-2160x3840.png",
+    "width": 2160,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\profile-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\profile-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\feed-square-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\feed-square-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\feed-portrait-1080x1350.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\feed-portrait-1080x1350.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\story-reel-cover-1080x1920.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-light\\story-reel-cover-1080x1920.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\profile-400x400.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\profile-400x400.png",
+    "width": 400,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\header-1500x500.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\header-1500x500.png",
+    "width": 1500,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\post-landscape-1600x900.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-light\\post-landscape-1600x900.png",
+    "width": 1600,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\company-logo-400x400.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\company-logo-400x400.png",
+    "width": 400,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\company-cover-1512x256.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\company-cover-1512x256.png",
+    "width": 1512,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\personal-cover-1584x396.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\personal-cover-1584x396.png",
+    "width": 1584,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\post-landscape-1200x627.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\post-landscape-1200x627.png",
+    "width": 1200,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\post-square-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-light\\post-square-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\watermark-150x150.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-light\\watermark-150x150.png",
+    "width": 150,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\channel-banner-2560x1440.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\channel-banner-2560x1440.png",
+    "width": 2560,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\profile-800x800.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\profile-800x800.png",
+    "width": 800,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\video-endcard-4k-3840x2160.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\video-endcard-4k-3840x2160.png",
+    "width": 3840,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\video-thumbnail-background-1280x720.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\video-thumbnail-background-1280x720.png",
+    "width": 1280,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\shorts-cover-2160x3840.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\shorts-cover-2160x3840.png",
+    "width": 2160,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\profile-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\profile-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\feed-square-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\feed-square-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\feed-portrait-1080x1350.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\feed-portrait-1080x1350.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\story-reel-cover-1080x1920.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\instagram\\color-on-dark\\story-reel-cover-1080x1920.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\profile-400x400.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\profile-400x400.png",
+    "width": 400,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\header-1500x500.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\header-1500x500.png",
+    "width": 1500,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\post-landscape-1600x900.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\x\\color-on-dark\\post-landscape-1600x900.png",
+    "width": 1600,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\company-logo-400x400.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\company-logo-400x400.png",
+    "width": 400,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\company-cover-1512x256.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\company-cover-1512x256.png",
+    "width": 1512,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\personal-cover-1584x396.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\personal-cover-1584x396.png",
+    "width": 1584,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\post-landscape-1200x627.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\post-landscape-1200x627.png",
+    "width": 1200,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\post-square-1080x1080.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\linkedin\\color-on-dark\\post-square-1080x1080.png",
+    "width": 1080,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\watermark-150x150.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\04-social\\youtube\\color-on-dark\\watermark-150x150.png",
+    "width": 150,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\identity-overview.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\identity-overview.png",
+    "width": 1600,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\social-safe-areas.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\social-safe-areas.png",
+    "width": 1600,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\monochrome-and-micro.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\monochrome-and-micro.png",
+    "width": 1600,
+    "height": null
+  },
+  {
+    "input": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\social-overview.svg",
+    "output": "C:\\Users\\ShawnFrancisco\\.codex\\.chatgpt-projects\\g-p-6aa7f2bb89fc819180db1ff385a60e00\\output\\navigate-wealth-production-pack\\05-guides\\social-overview.png",
+    "width": 1630,
+    "height": null
+  }
+]

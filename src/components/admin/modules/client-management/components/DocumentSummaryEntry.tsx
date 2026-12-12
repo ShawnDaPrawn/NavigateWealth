@@ -15,6 +15,7 @@ import { AlertTriangle, FileText, Files, Pencil, RefreshCw, Sparkles, Trash2 } f
 import type { DocumentSummary, SummaryEditDraft } from './documents/summaryTypes';
 import {
   analysedCoverage,
+  passwordProtectedFiles,
   formatSummaryDate,
   linesToList,
   listToLines,
@@ -52,6 +53,7 @@ export function DocumentSummaryEntry({
 
   const failed = summary.status === 'failed';
   const coverage = analysedCoverage(summary);
+  const locked = passwordProtectedFiles(summary);
 
   /**
    * Retrying a FAILED summary is not the same act as overwriting a good one.
@@ -303,6 +305,12 @@ export function DocumentSummaryEntry({
             {failed && coverage.partial && (
               <span className="text-amber-700">
                 · {coverage.analysed} of {coverage.total} files attached to the last attempt
+              </span>
+            )}
+            {locked.length > 0 && (
+              <span className="text-amber-700">
+                · Password-protected, so not read: {locked.join(', ')}. File an unlocked copy to
+                include it.
               </span>
             )}
             {summary.edited && summary.editedAt && (

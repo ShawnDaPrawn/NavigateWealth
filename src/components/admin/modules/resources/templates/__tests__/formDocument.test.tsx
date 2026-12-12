@@ -75,7 +75,7 @@ describe('form document styles', () => {
   });
 
   it('points at the primary logo with a full address', () => {
-    expect(DOCUMENT_LOGO_SRC).toBe('/brand-assets/navigate-wealth-primary.svg');
+    expect(DOCUMENT_LOGO_SRC).toBe('/brand-assets/navigate-wealth-logo-light.svg');
     expect(documentLogoUrl()).toBe(window.location.origin + DOCUMENT_LOGO_SRC);
   });
 });

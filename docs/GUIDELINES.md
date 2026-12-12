@@ -690,7 +690,8 @@ admin screen.
    the page when the items do not fill it.
 6. **Tabs and sub-tabs work the same on every page.**
 7. **The real Navigate Wealth logo**, the one the logged-out website uses.
-   Never a stand-in.
+   Never a stand-in. Draw it with `Logo.tsx` or from
+   `src/shared/brand/brandLogo.ts`, never from a file path of your own.
 8. **Unfinished features are switched off** for every role except super admin,
    and are marked with `SoonBadge`. A half-working feature is never shown to
    staff or clients.

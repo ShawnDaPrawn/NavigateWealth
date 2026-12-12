@@ -11,7 +11,7 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import siteLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { NewsletterStatusIcon, type NewsletterStatusIconName } from './NewsletterStatusIcons';
 
@@ -47,7 +47,7 @@ export function NewsletterStatusShell({
     <div className={`nw-site nwnl${bright ? ' nwnl--bright' : ''}`}>
       <header className="nwnl-head">
         <Link to="/" className="nwnl-logo" aria-label={`${COMPANY.tradingName} home`}>
-          <img src={siteLogo} alt="" />
+          <img src={BRAND_LOGO.svg.light} alt="" />
         </Link>
         <span className="nwnl-label nwnl-mono">{label}</span>
       </header>
