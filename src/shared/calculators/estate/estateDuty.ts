@@ -90,6 +90,26 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
       help: `Up to ${rands(E.abatement)}.`,
     },
   ],
+  handOffs: [
+    {
+      to: 'estate-liquidity',
+      label: 'Check the estate has the cash to pay this',
+      // Here the assets already hold life cover paid to the estate, and the
+      // debts already hold capital gains tax on death: the liquidity check
+      // asks for both apart, so they go over as nil rather than twice. How
+      // much of the estate is cash is not asked here, so it is not carried.
+      carry: (v) => ({
+        assets: v.assets,
+        lifeCoverToEstate: 0,
+        liabilities: v.liabilities,
+        capitalGainsTax: 0,
+        otherCosts: v.otherCosts,
+        executorFeePercent: v.executorFeePercent,
+        toSpouse: v.toSpouse,
+        portedAbatement: v.portedAbatement,
+      }),
+    },
+  ],
   defaults: {
     assets: 12000000,
     policiesToBeneficiaries: 2000000,
