@@ -351,7 +351,13 @@
     inset: 0;
     pointer-events: none;
   }
+  /* Its own stacking context: the raised active film stays under the shade
+     and under the copy that follows. */
+  .nw-site .nwhh-media {
+    isolation: isolate;
+  }
   .nw-site .nwhh-media::after {
+    z-index: 2;
     content: '';
     background:
       linear-gradient(
@@ -364,12 +370,22 @@
       ),
       linear-gradient(0deg, rgba(13, 22, 38, 0.72), transparent 26%);
   }
+  /* Every film is mounted. The incoming one fades in on top while the
+     outgoing one stays opaque underneath, so the dissolve never dips to the
+     background; the outgoing one hides once it is covered. */
   .nw-site .nwhh-film {
     position: absolute;
     right: 0;
     width: 71.12%;
     height: 100%;
     object-fit: cover;
+    opacity: 0;
+    transition: opacity 0s linear 0.4s;
+  }
+  .nw-site .nwhh-film[data-active='true'] {
+    z-index: 1;
+    opacity: 1;
+    transition: opacity 0.4s ease;
   }
   @keyframes nwhhFade {
     from {
@@ -379,7 +395,6 @@
       opacity: 1;
     }
   }
-  .nw-site .nwhh-film + .nwhh-film,
   .nw-site .nwhh-slides > div {
     animation: nwhhFade 0.4s ease both;
   }
@@ -404,7 +419,7 @@
     line-height: 17px;
     font-weight: 480;
     word-spacing: 1px;
-    color: #eff0f3;
+    color: var(--nw-paper);
   }
   .nw-site .nwhh-pill img {
     border: 0;
@@ -434,9 +449,6 @@
   }
   .nw-site .nwhh-title .nw-accent {
     display: block;
-    font-style: italic;
-    font-weight: 400;
-    color: #f4e9d8;
   }
   .nw-site .nwhh-lead {
     margin: 17px 0 0;
@@ -445,31 +457,13 @@
     line-height: 1.52;
     letter-spacing: -0.012em;
     text-wrap: wrap;
-    color: #e2e5eb;
+    color: var(--nw-on-dark);
   }
   .nw-site .nwhh-ctas {
     display: flex;
     flex-wrap: wrap;
     gap: 14px;
     margin-top: 32px;
-  }
-  .nw-site .nwhh-ctas .nw-btn--lg {
-    gap: 13px;
-    height: 54px;
-    padding-inline: 22px;
-    font-weight: 565;
-    letter-spacing: -0.015em;
-    border-radius: 5px;
-  }
-  .nw-site .nwhh-ctas .nw-btn {
-    background: #71579d;
-  }
-  .nw-site .nwhh-ctas .nw-btn:hover {
-    background: #604789;
-  }
-  .nw-site .nwhh-ctas .nw-ghost-dark {
-    color: white;
-    border-color: #a3a8b1;
   }
   .nw-site .nwhh-controls {
     display: flex;
@@ -516,11 +510,11 @@
     position: static;
     display: block;
     height: 100%;
-    background: #eee6fb;
+    background: var(--nw-white);
     animation: nwFill var(--nwhh-slide-ms, 6000ms) linear forwards;
   }
   .nw-site .nwhh-dot[aria-current='true'] .nwhh-dot-bar[data-paused='true'] {
-    background: #bdaada;
+    background: var(--nw-on-dark-muted);
   }
   .nw-site .nwhh-pause {
     width: 37px;
@@ -558,10 +552,6 @@
     .nw-site .nwhh-lead {
       font-size: 17px;
       max-width: 440px;
-    }
-    .nw-site .nwhh-ctas .nw-btn--lg {
-      padding-inline: 16px;
-      font-size: 15px;
     }
   }
 }
