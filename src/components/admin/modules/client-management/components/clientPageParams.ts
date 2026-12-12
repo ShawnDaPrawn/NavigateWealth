@@ -21,6 +21,7 @@ export const CLIENT_PAGE_PARAMS = [
   'ctab',
   'psec',
   'pcat',
+  'pview',
   'policy',
   'ksec',
   'dview',

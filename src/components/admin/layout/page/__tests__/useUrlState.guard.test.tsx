@@ -57,4 +57,29 @@ describe('useUrlState and unsaved changes', () => {
     act(() => proceed!());
     expect(screen.getByText('tab: archived')).toBeTruthy();
   });
+
+  // A value owns the state inside it: a new category opens on its own default
+  // view, not on the one that was open in the last category.
+  it('drops the parameters it clears in the same change, and keeps the rest', () => {
+    function Rail() {
+      const [cat, setCat] = useUrlState('cat', 'overview', ['overview', 'risk', 'medical'], {
+        clears: ['view'],
+      });
+      const location = useLocation();
+      return (
+        <>
+          <p>cat: {cat}</p>
+          <p>search: {location.search}</p>
+          <button onClick={() => setCat('medical')}>medical</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/admin?module=clients&cat=risk&view=fnas']}>
+        <Rail />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('medical'));
+    expect(screen.getByText('search: ?module=clients&cat=medical')).toBeTruthy();
+  });
 });
