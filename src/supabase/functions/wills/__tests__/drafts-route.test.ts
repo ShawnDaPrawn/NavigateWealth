@@ -48,7 +48,7 @@ import {
   type AskClaude,
 } from '../claude';
 import { DRAFT_ABANDONED_AFTER_MS, DRAFT_TIME_LIMIT_MS } from '../draft-job';
-import { memoryStore, type MemoryStore } from './memory-store';
+import { memoryFiles, memoryStore, type MemoryStore } from './memory-store';
 
 const CLIENT = '11111111-1111-4111-8111-111111111111';
 const OTHER_CLIENT = '22222222-2222-4222-8222-222222222222';
@@ -103,6 +103,8 @@ function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {
   const wills = store ?? memoryStore(() => clock.now);
   const finishBy: number[] = [];
   const work: Promise<void>[] = [];
+  const files = memoryFiles();
+  const audit: Array<{ action: string; actorId: string }> = [];
   // The model answers only once the test says the draft may run, so a test can
   // look at a will while it is still being drafted.
   let start = () => {};
@@ -121,6 +123,8 @@ function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {
       return held;
     },
     store: wills,
+    files,
+    record: (entry) => audit.push(entry),
     afterResponse: (promise) => void work.push(promise),
     now: () => clock.now,
   });
@@ -129,7 +133,7 @@ function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {
     start();
     return Promise.all(work);
   };
-  return { app, ask, store: wills, finishBy, clock, as, drafted };
+  return { app, ask, store: wills, files, audit, finishBy, clock, as, drafted };
 }
 
 function post(app: ReturnType<typeof createWillsApp>, body: unknown) {
@@ -418,9 +422,11 @@ describe('GET /wills/drafts/:id', () => {
     const { app } = setUp({ guard: null });
 
     expect((await read(app, '00000000-0000-4000-8000-000000000001')).status).toBe(401);
-    // The PDF of a will is behind the same check.
-    const pdf = await app.request('/wills/drafts/00000000-0000-4000-8000-000000000001/preview.pdf');
-    expect(pdf.status).toBe(401);
+    // The PDF of a will, issuing it and its document are behind the same check.
+    const will = '/wills/drafts/00000000-0000-4000-8000-000000000001';
+    expect((await app.request(`${will}/preview.pdf`)).status).toBe(401);
+    expect((await app.request(`${will}/issue`, { method: 'POST' })).status).toBe(401);
+    expect((await app.request(`${will}/document.pdf`)).status).toBe(401);
   });
 
   it('serves the drafted will as a PDF', async () => {
@@ -454,5 +460,40 @@ describe('GET /wills/drafts/:id', () => {
       failure: 'DRAFT_ABANDONED',
       will: null,
     });
+  });
+});
+
+describe('from answers to an issued will', () => {
+  it('drafts, issues once, and then serves the stored document and no draft', async () => {
+    const { app, files, audit, drafted } = setUp();
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    const issued = await app.request(`/wills/drafts/${id}/issue`, { method: 'POST' });
+    expect(issued.status).toBe(201);
+    const { issue } = await issued.json();
+    expect(issue.code).toMatch(/^NW-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+
+    // The will now reads as issued, with what was issued and not where it is kept.
+    const shown = await (await read(app, id)).json();
+    expect(shown).toMatchObject({ id, status: 'issued', issue });
+    expect(shown.will.clauses.length).toBeGreaterThan(0);
+    expect(Object.keys(shown.issue).sort()).toEqual([
+      'bytes',
+      'code',
+      'issuedAt',
+      'pages',
+      'sha256',
+    ]);
+
+    const document = await app.request(`/wills/drafts/${id}/document.pdf`);
+    expect(document.status).toBe(200);
+    expect(new Uint8Array(await document.arrayBuffer())).toEqual([...files.stored.values()][0]);
+
+    const preview = await app.request(`/wills/drafts/${id}/preview.pdf`);
+    expect(preview.status).toBe(409);
+    expect(await preview.json()).toMatchObject({ code: 'WILL_ISSUED' });
+
+    expect(audit).toMatchObject([{ action: 'will_issued', actorId: CLIENT }]);
   });
 });

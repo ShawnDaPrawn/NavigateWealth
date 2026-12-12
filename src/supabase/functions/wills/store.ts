@@ -1,6 +1,7 @@
 /**
  * Where a will is kept while it is drafted and afterwards: the `wills` table
- * (`supabase/migrations/20261212013658_wills.sql`).
+ * (`supabase/migrations/20261212013658_wills.sql`, and
+ * `20261212114330_wills_issue.sql` for what an issued will records).
  *
  * The request that asks for a will leaves a row marked `drafting` and answers
  * at once. The drafting itself runs after the response (`draft-job.ts`) and
@@ -13,12 +14,27 @@
  * `WillStore` is an interface so that the routes run in a test against a
  * store held in memory.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
-
 import type { WillAnswers, WrittenWill } from '../../../shared/wills/index.ts';
 import type { AssessmentSummary, DraftFinding } from './draftWill.ts';
+import { serviceClient } from './service-client.ts';
 
-export type WillStatus = 'drafting' | 'ready' | 'held_for_review' | 'needs_adviser' | 'failed';
+export type WillStatus =
+  'drafting' | 'ready' | 'held_for_review' | 'needs_adviser' | 'failed' | 'issued';
+
+/** What an issued will records about the document that was issued. */
+export interface IssueRecord {
+  /** Printed on every page, such as `NW-7K3M-Q9TD-X2HP`. */
+  code: string;
+  issuedAt: string;
+  /** The client, or the admin who issued it for them. Null once that account is gone. */
+  issuedBy: string | null;
+  /** SHA-256 of the stored file, in hex. */
+  sha256: string;
+  /** Where the file is in the `wills` bucket. */
+  path: string;
+  bytes: number;
+  pages: number;
+}
 
 export interface StoredWill {
   id: string;
@@ -38,6 +54,8 @@ export interface StoredWill {
   createdAt: string;
   updatedAt: string;
   draftedAt: string | null;
+  /** Set when the will is issued, and only then. */
+  issue: IssueRecord | null;
 }
 
 export interface NewWill {
@@ -66,6 +84,27 @@ export const maySee = (will: StoredWill, who: { id: string; isAdmin: boolean }):
 export const mayRead = (will: StoredWill, who: { id: string; isAdmin: boolean }): boolean =>
   who.isAdmin || (will.userId === who.id && will.status !== 'held_for_review');
 
+/**
+ * How an attempt to issue ended. `not_issuable` is a will that was no longer
+ * in the state it was read in: someone else issued it first. `code_taken` is
+ * a verification code another will already has.
+ */
+export type IssueOutcome = 'issued' | 'not_issuable' | 'code_taken';
+
+/**
+ * No answer came back when the issue was written: the connection dropped or
+ * the request timed out on the way. The record may have been written, or may
+ * still be, so nothing it points at may be thrown away on the strength of
+ * this. An error the database itself answered with is an ordinary `Error`:
+ * the record was refused and is not there.
+ */
+export class IssueUnconfirmedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IssueUnconfirmedError';
+  }
+}
+
 /** The person a will was asked for has no account. */
 export class UnknownOwnerError extends Error {
   constructor() {
@@ -84,6 +123,16 @@ export interface WillStore {
    * changes nothing.
    */
   finish(id: string, result: DraftResult): Promise<boolean>;
+  /**
+   * Marks the will issued and writes its record, only if its status is still
+   * `from`. A will is issued once: nothing changes an issued will. Throws
+   * `IssueUnconfirmedError` when it cannot tell whether the record was written.
+   */
+  issue(
+    id: string,
+    from: 'ready' | 'held_for_review',
+    record: Omit<IssueRecord, 'issuedAt'>,
+  ): Promise<IssueOutcome>;
 }
 
 interface WillRow {
@@ -101,7 +150,33 @@ interface WillRow {
   created_at: string;
   updated_at: string;
   drafted_at: string | null;
+  issued_at: string | null;
+  issued_by: string | null;
+  verification_code: string | null;
+  pdf_sha256: string | null;
+  pdf_path: string | null;
+  pdf_bytes: number | null;
+  pdf_pages: number | null;
 }
+
+const issueOf = (row: WillRow): IssueRecord | null =>
+  row.status === 'issued' &&
+  row.issued_at &&
+  row.verification_code &&
+  row.pdf_sha256 &&
+  row.pdf_path &&
+  row.pdf_bytes &&
+  row.pdf_pages
+    ? {
+        code: row.verification_code,
+        issuedAt: row.issued_at,
+        issuedBy: row.issued_by,
+        sha256: row.pdf_sha256,
+        path: row.pdf_path,
+        bytes: row.pdf_bytes,
+        pages: row.pdf_pages,
+      }
+    : null;
 
 const fromRow = (row: WillRow): StoredWill => ({
   id: row.id,
@@ -118,22 +193,17 @@ const fromRow = (row: WillRow): StoredWill => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   draftedAt: row.drafted_at,
+  issue: issueOf(row),
 });
 
 /** Postgres: a foreign key points at a row that is not there. */
 const FOREIGN_KEY_VIOLATION = '23503';
+/** Postgres: a value that must be unique is already there. */
+const UNIQUE_VIOLATION = '23505';
 
 /** The store the deployed function uses. Reads its credentials when first used. */
 export function createSupabaseWillStore(): WillStore {
-  let client: ReturnType<typeof createClient> | undefined;
-  const table = () => {
-    client ??= createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    return client.from('wills');
-  };
+  const table = () => serviceClient().from('wills');
 
   return {
     async create(will) {
@@ -175,6 +245,35 @@ export function createSupabaseWillStore(): WillStore {
         .select('id');
       if (error) throw new Error(`Could not store the result of the draft: ${error.message}`);
       return (data ?? []).length > 0;
+    },
+
+    async issue(id, from, record) {
+      const now = new Date().toISOString();
+      const { data, error } = await table()
+        .update({
+          status: 'issued',
+          issued_at: now,
+          issued_by: record.issuedBy,
+          verification_code: record.code,
+          pdf_sha256: record.sha256,
+          pdf_path: record.path,
+          pdf_bytes: record.bytes,
+          pdf_pages: record.pages,
+          updated_at: now,
+        })
+        .eq('id', id)
+        .eq('status', from)
+        .select('id');
+      if (error?.code === UNIQUE_VIOLATION) return 'code_taken';
+      // An error the database or its API answered with carries a code. One
+      // without is a request that never got its answer.
+      if (error && !error.code) {
+        throw new IssueUnconfirmedError(
+          `No answer when recording the issued will: ${error.message}`,
+        );
+      }
+      if (error) throw new Error(`Could not record the issued will: ${error.message}`);
+      return (data ?? []).length > 0 ? 'issued' : 'not_issuable';
     },
   };
 }

@@ -1008,9 +1008,17 @@ One slice per pull request, in this order:
    ḓ, ḽ, ṋ, ṅ and the Afrikaans ŉ among them). A will with a letter from
    another script is refused (`WILL_NOT_PRINTABLE`, naming the letter) and
    never printed with another in its place.
-10. **Issue:** the same PDF without the draft mark, carrying a verification
-    code on every page, with its SHA-256 fingerprint, stored once and never
-    regenerated (GUIDELINES §25.4).
+10. **Issue** — done. `POST /wills/drafts/:id/issue` makes the drafted will
+    the document to sign: the same pages without the draft mark, carrying a
+    verification code (`NW-XXXX-XXXX-XXXX`) on every one. The file is stored
+    once in the private `wills` bucket and its SHA-256 is recorded beside the
+    code. `GET /wills/drafts/:id/document.pdf` serves that stored file, and
+    refuses to if it no longer matches its fingerprint; the will is never made
+    again from the answers (GUIDELINES §25.4). A `ready` will is issued by its
+    owner or by an admin for them. A will held for an adviser is issued by an
+    admin only, which is how it is released to the client. Issuing twice
+    answers with the first issue, and an issued will has no draft preview.
+    Each issue is written to the admin audit trail.
 11. **Public verify:** the `/verify` page accepts a will's code or the file
     itself and says whether it is the document that was issued.
 12. **The portal questionnaire:** draft, review and download, at phone and

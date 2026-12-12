@@ -6,7 +6,9 @@
  * for and is not kept: only an issued will is a document of record.
  *
  * For the will's owner or an admin. A will held for an adviser is not shown to
- * its owner until it has been released.
+ * its owner until it has been released. An issued will has no preview: its
+ * document is the stored file (`issue-route.ts`), and a copy of it marked as
+ * a draft would be a second, different paper.
  */
 import type { Hono } from 'npm:hono';
 
@@ -37,6 +39,9 @@ export function registerWillPdfRoutes(app: Hono, options: WillPdfRouteOptions): 
         { error: 'This will has not been drafted', code: 'WILL_NOT_DRAFTED', status: will.status },
         409,
       );
+    }
+    if (will.status === 'issued') {
+      return c.json({ error: 'This will has been issued', code: 'WILL_ISSUED' }, 409);
     }
     if (!mayRead(will, who)) {
       return c.json(
