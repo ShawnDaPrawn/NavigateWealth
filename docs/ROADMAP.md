@@ -1019,9 +1019,10 @@ One slice per pull request, in this order:
    server refused (403), so the trail also shows who tried what. Known to work
    when: a sign-in and a refused request each appear within a minute.
 
-The Edge Function has about 7 KB of room under its deploy guard after slice 1
-(see "Standing constraints" in `STATUS.md`). Slice 2 has to fit in that or
-take code out first.
+The Edge Function is at its deploy guard: with slice 1 and `main` as of
+2026-12-12 it measures 4,455,140 bytes against 4,456,448, about 1 KB of room
+(see "Standing constraints" in `STATUS.md`). Slice 2 has to take code out of
+the function first, or live in a function of its own.
 
 ---
 
