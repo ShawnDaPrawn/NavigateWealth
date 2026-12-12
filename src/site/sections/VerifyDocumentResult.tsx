@@ -6,6 +6,7 @@
  * the SHA-256 the page computed in the browser, the one value sent.
  */
 import { VerifyDocumentIcon } from './VerifyDocumentIcons';
+import { formatVerifyDate } from './verifyDocumentDate';
 
 /** The answer from the public hash check (esignApi.verifyDocumentHash). */
 export interface VerificationResult {
@@ -29,18 +30,6 @@ export interface VerificationResult {
   message: string;
 }
 
-/** The live page's date format ("10 Nov 2026, 08:12"); a missing date reads as the board draws it. */
-function formatVerifyDate(dateStr: string | null): string {
-  if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString('en-ZA', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 interface ActionsProps {
   fileLabel: string;
   label: string;
@@ -48,7 +37,7 @@ interface ActionsProps {
 }
 
 /** The checked file and the way back to a fresh upload. */
-function ResultActions({ fileLabel, label, onReset }: ActionsProps) {
+export function ResultActions({ fileLabel, label, onReset }: ActionsProps) {
   return (
     <div className="nwvd-actions">
       <span className="nwvd-file nw-mono">{fileLabel}</span>

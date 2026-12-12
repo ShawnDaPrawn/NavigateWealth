@@ -639,3 +639,47 @@
   line-height: 1.5;
   color: var(--nw-muted);
 }
+
+/* ── A will checked by its code ── */
+.nw-site .nwvd-code-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.nw-site .nwvd-code-field {
+  flex: 1 1 240px;
+}
+.nw-site .nwvd-code-field .nwc-input {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nw-site .nwvd-code-field .nwc-input::placeholder {
+  letter-spacing: 0.06em;
+}
+.nw-site .nw-btn.nwvd-code-submit {
+  align-self: flex-end;
+  flex: 0 0 auto;
+}
+/* A code broken at a hyphen reads as two codes. */
+.nw-site .nwvd-code-whole {
+  white-space: nowrap;
+}
+.nw-site .nwvd-code-error {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.nw-site .nwvd-will-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--nw-text);
+}
+.nw-site .nw-outline.nwvd-will-again {
+  align-self: flex-end;
+}
+@media (max-width: 456px) {
+  .nw-site .nw-btn.nwvd-code-submit {
+    flex: 1 0 100%;
+  }
+}

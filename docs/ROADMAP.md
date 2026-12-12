@@ -1028,8 +1028,13 @@ One slice per pull request, in this order:
       code or the stored file itself; a code or a file that matches nothing
       gets a plain `verified: false`. Each address is limited to 30 checks in
       ten minutes.
-    - **The page:** `/verify` accepts a will's code, and tries a dropped file
-      against issued wills as well as signed documents.
+    - **The page** — done. `/verify` has a second card that checks a will by
+      its code, and a dropped file that is no signed document is checked
+      against issued wills with the same fingerprint. A code that matches
+      says the will was issued and shows the name, date and pages to compare;
+      a file that matches says it is the will that was issued, unchanged.
+      Both say what they do not show: that the will was signed, or that it is
+      the person's latest.
 12. **The portal questionnaire:** draft, review and download, at phone and
     desktop widths (GUIDELINES §8.7), behind the admin setting. This slice
     opens the routes to clients, with a tighter usage limit.
