@@ -960,7 +960,7 @@ One slice per pull request, in this order:
 4. **The `wills` function** — done. A second Edge Function, deployed and
    checked after the main one by the same workflow. `POST /wills/assess` is
    the server's own reading of a set of answers, on South Africa's date.
-   Admins only until slice 9 opens it to clients.
+   Admins only until slice 11 opens it to clients.
 5. **The Claude client** — done. `wills/claude.ts`: the one place the will
    builder calls a model. A fixed prompt, a message in tokens and a JSON
    schema go in; a parsed answer or a named failure comes out, inside the time
@@ -973,23 +973,44 @@ One slice per pull request, in this order:
    tokens; `checkDraft` reads every item, and what fails is drafted once more
    with what was wrong. If that fails too there is no will, and the answer
    says an adviser is needed. `writeWill` replaces the tokens after the model
-   has finished. Admins only, and it stops itself after 135 seconds.
+   has finished. Admins only. Slice 8 replaced the route with one that does
+   not wait.
 7. **The review pass** — done. After the code has read a draft, a second
    request reads each item that passed against its requirements, as a
    reviewer who did not write it: complete, nothing added, one meaning,
    consistent. What either reading fails is drafted once more with the
    reasons, and read again by both. A will is written out only when every
    item has passed both.
-8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
-   verification code, and the public `/verify` page reading it. Drafting
-   moves to a background task that the browser polls: a draft is several
-   model requests, and the platform ends a request that has sent nothing for
-   150 seconds.
-9. **The portal questionnaire:** draft, review and download, at phone and
-   desktop widths (GUIDELINES §8.7), behind the admin setting.
-10. **Updates and review:** reopening a will with what changed on the profile,
+8. **Stored wills, drafted in the background** — done. A draft is several
+   model requests and takes minutes, and the platform ends a request that has
+   sent nothing for 150 seconds. `POST /wills/drafts` checks the answers,
+   stores them in the `wills` table as a will marked `drafting` and answers at
+   once with its id; the drafting runs after the response and writes how it
+   ended into the same row (`ready`, `held_for_review`, `needs_adviser` or
+   `failed` with a code). `GET /wills/drafts/:id` is what the browser polls,
+   for the will's owner or an admin; to anyone else the will does not exist.
+   A draft whose worker was stopped is marked failed by the next read. The
+   table has Row Level Security on and no policy: only the function reads it.
+   It replaces `POST /wills/draft`.
+9. **Issue:** the PDF in the shared document layout, its SHA-256 fingerprint
+   and a verification code, stored once and never regenerated (GUIDELINES
+   §25.4).
+10. **Public verify:** the `/verify` page accepts a will's code or the file
+    itself and says whether it is the document that was issued.
+11. **The portal questionnaire:** draft, review and download, at phone and
+    desktop widths (GUIDELINES §8.7), behind the admin setting. This slice
+    opens the routes to clients, with a tighter usage limit.
+12. **The Get a Quote entry:** "Draft My Will — AI-Assisted" on the quote page
+    (`WillDraftingFlow`, and the admin's "AI will drafting" invite that links
+    to it) opens the same questionnaire and engine. Today it is a six-step
+    form with no model behind it that saves the answers as a quote request.
+    A visitor answers without an account and signs up or logs in before the
+    will is drafted, with the answers carried over; the lead is still
+    captured if they stop. The current form stays until the admin setting is
+    on.
+13. **Updates and review:** reopening a will with what changed on the profile,
     uploading the signed copy, the adviser review queue.
-11. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+14. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation

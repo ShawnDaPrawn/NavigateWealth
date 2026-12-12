@@ -23,11 +23,12 @@ import { createFunctionShell } from '../server/function-shell.ts';
 import { registerAssessRoute } from './assess-route.ts';
 import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
-import { registerDraftRoute } from './draft-route.ts';
+import { registerDraftsRoutes } from './drafts-route.ts';
 import { southAfricanDate } from './sa-date.ts';
+import { createSupabaseWillStore, type WillStore } from './store.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.3.0';
+export const WILLS_VERSION = '1.4.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -46,6 +47,22 @@ export interface WillsAppOptions {
   today?: () => string;
   /** How a request reaches Claude. A test passes a stand-in; nothing else does. */
   askFor?: AskFor;
+  /** Where wills are kept. A test passes one held in memory. */
+  store?: WillStore;
+  /** Keeps work alive after its response has been sent. A test collects it. */
+  afterResponse?: (work: Promise<void>) => void;
+  /** The time in milliseconds. A test moves it. */
+  now?: () => number;
+}
+
+/**
+ * Supabase's runtime keeps a worker alive for a promise handed to
+ * `EdgeRuntime.waitUntil`. Anywhere else the work simply runs on.
+ */
+function keepAliveAfterResponse(work: Promise<void>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (work: Promise<unknown>) => void } })
+    .EdgeRuntime;
+  if (typeof runtime?.waitUntil === 'function') runtime.waitUntil(work);
 }
 
 export function createWillsApp(options: WillsAppOptions = {}): Hono {
@@ -68,7 +85,14 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   app.use('/wills/*', guard);
   registerAssessRoute(app, today);
   registerDraftingCheckRoute(app, askFor);
-  registerDraftRoute(app, today, askFor);
+  registerDraftsRoutes(app, {
+    store: options.store ?? createSupabaseWillStore(),
+    today,
+    askFor,
+    afterResponse: options.afterResponse ?? keepAliveAfterResponse,
+    engineVersion: WILLS_VERSION,
+    now: options.now,
+  });
 
   return app;
 }
