@@ -37,7 +37,11 @@ OUT = Path("src/supabase/functions/wills/fonts/noto-serif.ts")
 
 def cut(path: str) -> bytes:
     options = subset.Options()
-    options.layout_features = ["kern", "liga", "ccmp", "locl", "mark", "mkmk"]
+    # No layout features. A ligature such as "fi" is one glyph with no letter
+    # behind it, so a reader searching or copying the will would get nothing
+    # for "office" or "beneficiary". The PDF library sets text glyph by glyph
+    # at each glyph's own width and uses none of the others.
+    options.layout_features = []
     options.hinting = False
     options.glyph_names = False
     options.notdef_outline = True

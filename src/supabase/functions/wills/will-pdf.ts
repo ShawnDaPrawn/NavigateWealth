@@ -30,6 +30,7 @@ import type { PDFFont, PDFPage, RGB } from 'npm:pdf-lib@1.17.1';
 
 import type { WrittenWill } from '../../../shared/wills/index.ts';
 import { embedWillFonts, type WillFonts as Fonts } from './will-pdf-fonts.ts';
+import { tidy, wrap } from './will-pdf-text.ts';
 
 export interface WillPdfOptions {
   /** The testator's full name, for the foot of each page and under their signature. */
@@ -85,44 +86,6 @@ interface Row {
   signing: boolean;
   breakBefore?: boolean;
   draw(page: PDFPage, top: number): void;
-}
-
-/**
- * Text as it is printed: on one line, and with each accented letter as one
- * character. A letter typed as a base letter and a separate accent is the same
- * letter, and the typeface has it only in its single form.
- */
-const tidy = (text: string): string =>
-  text
-    .normalize('NFC')
-    .replace(/[\t\r\n]+/g, ' ')
-    .replace(/ {2,}/g, ' ')
-    .trim();
-
-/** Breaks text into lines no wider than `width`. A word too long for a line is cut. */
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  const fits = (candidate: string) => font.widthOfTextAtSize(candidate, size) <= width;
-  for (let word of tidy(text).split(' ')) {
-    while (!fits(word)) {
-      let cut = word.length - 1;
-      while (cut > 1 && !fits(word.slice(0, cut))) cut -= 1;
-      if (line) lines.push(line);
-      lines.push(word.slice(0, cut));
-      line = '';
-      word = word.slice(cut);
-    }
-    const joined = line ? `${line} ${word}` : word;
-    if (fits(joined)) {
-      line = joined;
-    } else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
 }
 
 const gap = (height: number, signing = false): Row => ({

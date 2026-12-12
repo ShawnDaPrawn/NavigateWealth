@@ -20,6 +20,7 @@ import {
 } from '../../../../shared/wills/index';
 import { familyWill, simpleWill, TODAY } from '../../../../shared/wills/__tests__/fixtures';
 import { renderWillPdf, UnprintableTextError, type WillPdfOptions } from '../will-pdf';
+import { embedWillFonts } from '../will-pdf-fonts';
 
 /** Below this the page holds only the signing strip and the footer. */
 const TEXT_FLOOR = 128;
@@ -212,28 +213,39 @@ describe('the will as a PDF', () => {
 describe('where a page ends', () => {
   // One more short paragraph each time walks the end of the text down the
   // page and over onto the next, through every place a break can fall.
-  it('keeps the signatures whole, and on a page that carries the end of the will', async () => {
-    const pageCounts = new Set<number>();
-    for (let paragraphs = 0; paragraphs <= 44; paragraphs += 1) {
-      const pdf = await renderWillPdf(willOf(paragraphs), ISSUED);
-      const pages = await read(pdf.bytes);
-      pageCounts.add(pages.length);
-      const signing = pages.filter((page) => has(page, 'Signature of'));
+  // The walk is taken in three stretches, since each will is rendered and
+  // then read back, and the whole of it is slow for one test.
+  it.each([
+    [0, 14],
+    [15, 29],
+    [30, 44],
+  ])(
+    'keeps the signatures whole, and on a page that carries the end of the will (%i to %i paragraphs)',
+    async (from, to) => {
+      for (let paragraphs = from; paragraphs <= to; paragraphs += 1) {
+        const pdf = await renderWillPdf(willOf(paragraphs), ISSUED);
+        const pages = await read(pdf.bytes);
+        const signing = pages.filter((page) => has(page, 'Signature of'));
 
-      expect(signing, `${paragraphs} paragraphs`).toHaveLength(1);
-      const [page] = signing;
-      expect(page).toBe(pages[pages.length - 1]);
-      for (const label of ['Signature of the testator', 'Signature of witness 2', 'Address']) {
-        expect(has(page, label), `${paragraphs} paragraphs: ${label}`).toBe(true);
+        expect(signing, `${paragraphs} paragraphs`).toHaveLength(1);
+        const [page] = signing;
+        expect(page).toBe(pages[pages.length - 1]);
+        for (const label of ['Signature of the testator', 'Signature of witness 2', 'Address']) {
+          expect(has(page, label), `${paragraphs} paragraphs: ${label}`).toBe(true);
+        }
+        expect(has(page, 'I sign this will'), `${paragraphs} paragraphs`).toBe(true);
+        expect(
+          has(page, 'This is the last thing my will says.'),
+          `${paragraphs} paragraphs: the signing page carries no will`,
+        ).toBe(true);
       }
-      expect(has(page, 'I sign this will'), `${paragraphs} paragraphs`).toBe(true);
-      expect(
-        has(page, 'This is the last thing my will says.'),
-        `${paragraphs} paragraphs: the signing page carries no will`,
-      ).toBe(true);
-    }
-    // The walk did cross from one page to two.
-    expect(pageCounts.size).toBeGreaterThan(1);
+    },
+  );
+
+  it('walks the end of the will from one page over onto the next', async () => {
+    const shortest = await renderWillPdf(willOf(0), ISSUED);
+    const longest = await renderWillPdf(willOf(44), ISSUED);
+    expect(longest.pages).toBeGreaterThan(shortest.pages);
   });
 
   it('moves only the end of a long last paragraph over to the signatures', async () => {
@@ -293,6 +305,32 @@ describe('where a page ends', () => {
         }
       }
     }
+  });
+
+  it('fills each line as far as its words allow, and no further', async () => {
+    // The renderer adds up the widths of the words. Here each line is measured
+    // whole, the way it is drawn, so the two cannot drift apart.
+    const vocabulary = ['Ṱhalukanyo', 'of', 'field', 'Waffle,', 'I', 'bequeath', 'ŉ', 'office.'];
+    const words = Array.from({ length: 420 }, (_, index) => vocabulary[(index * 5 + 3) % 8]);
+    const pages = await read((await renderWillPdf(willOf(0, words.join(' ')), ISSUED)).bytes);
+    const items = pages.flatMap(body);
+    const start = items.find((item) => item.str.startsWith(words.slice(0, 3).join(' ')));
+    expect(start).toBeDefined();
+    const lines = items
+      .slice(items.indexOf(start!))
+      .filter((item) => Math.abs(item.x - start!.x) < 0.01)
+      .map((item) => item.str);
+    expect(squash(lines.join(' '))).toBe(words.join(' '));
+
+    const { body: font } = await embedWillFonts(await PDFDocument.create());
+    const room = RIGHT_MARGIN - start!.x;
+    const size = 10.5; // the size the will's text is set in
+    expect(lines.length).toBeGreaterThan(30);
+    lines.forEach((line, index) => {
+      expect(font.widthOfTextAtSize(line, size)).toBeLessThanOrEqual(room);
+      const next = lines[index + 1]?.split(' ')[0];
+      if (next) expect(font.widthOfTextAtSize(`${line} ${next}`, size)).toBeGreaterThan(room);
+    });
   });
 
   it('keeps everything inside the margins, a word too long for a line included', async () => {
