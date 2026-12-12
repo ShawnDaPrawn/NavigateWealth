@@ -139,3 +139,68 @@ describe('PolicyTable — the summary of a group', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 });
+
+// Codex review on the pull request that introduced the schedules: hiding an
+// empty value must not hide what the linked goal says about it.
+describe('PolicyTable — a linked goal on an investment', () => {
+  const investment: SchemaField[] = [
+    { id: 'num', name: 'Policy number', type: 'text' },
+    { id: 'value', name: 'Current Value', type: 'currency' },
+    { id: 'invest_premium', name: 'Premium', type: 'currency' },
+    { id: 'invest_maturity_value', name: 'Estimated Maturity Value', type: 'currency' },
+  ];
+  const noPremium: PolicyRecord = {
+    id: 'inv-1',
+    providerName: 'Ninety One',
+    data: { num: 'AGRA678002', value: 569366 },
+  };
+
+  function renderLinked(goal: { requiredMonthly?: number; targetAmount?: number }) {
+    return render(
+      <PolicyTable
+        title=""
+        policies={[noPremium]}
+        structure={investment}
+        clientId="client-1"
+        onEdit={vi.fn()}
+        onArchive={vi.fn()}
+        onReinstate={vi.fn()}
+        onDelete={vi.fn()}
+        formatFieldValue={money}
+        linkedGoals={{ 'inv-1': { name: 'Education', status: 'At Risk', ...goal } }}
+      />,
+    );
+  }
+
+  it('keeps the premium line, as a dash, to say what the goal still needs each month', () => {
+    renderLinked({ requiredMonthly: 500, targetAmount: 1000000 });
+    const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
+    expect(within(schedule).getByText('Linked: Education')).toBeTruthy();
+    expect(within(schedule).getByText('Premium')).toBeTruthy();
+    expect(within(schedule).getByText('+500 /pm req')).toBeTruthy();
+    // The goal's target shows against a maturity value that was never captured.
+    expect(within(schedule).getByText('Estimated Maturity Value')).toBeTruthy();
+    expect(within(schedule).getByText(`R${Number(1000000).toLocaleString()}`)).toBeTruthy();
+    expect(schedule.textContent).not.toContain('R0');
+    expect(schedule.textContent).not.toContain('RNaN');
+  });
+
+  it('leaves those lines out when the policy has no linked goal', () => {
+    render(
+      <PolicyTable
+        title=""
+        policies={[noPremium]}
+        structure={investment}
+        clientId="client-1"
+        onEdit={vi.fn()}
+        onArchive={vi.fn()}
+        onReinstate={vi.fn()}
+        onDelete={vi.fn()}
+        formatFieldValue={money}
+      />,
+    );
+    const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
+    expect(within(schedule).queryByText('Premium')).toBeNull();
+    expect(within(schedule).queryByText('Estimated Maturity Value')).toBeNull();
+  });
+});

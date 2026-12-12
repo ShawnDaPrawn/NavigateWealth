@@ -359,8 +359,17 @@ export function PolicyTable({
         const provider = String(policy.providerName ?? '');
         const policyNumber = policyNumberOf(policy);
         const lastSync = describeLastSync(policy);
+        // A line the linked goal has something to say about stays, value or no
+        // value: an investment with no premium can still need one for its goal.
         const held = (fields: SchemaField[]) =>
-          fields.filter((field) => hasFieldValue(field, valueOf(policy, field)));
+          fields.filter(
+            (field) =>
+              hasFieldValue(field, valueOf(policy, field)) || goalHint(field, linkedGoal) !== null,
+          );
+        const shown = (field: SchemaField) => {
+          const value = valueOf(policy, field);
+          return hasFieldValue(field, value) ? formatFieldValue(field, value) : '–';
+        };
         const amounts = held(amountFields);
         const details = held(detailFields);
         const notes = held(noteFields);
@@ -511,7 +520,7 @@ export function PolicyTable({
                         >
                           <dt className="text-nw-text-2">{fieldLabel(field)}</dt>
                           <dd className="flex flex-col items-end text-right font-medium tabular-nums text-nw-ink">
-                            {formatFieldValue(field, valueOf(policy, field))}
+                            {shown(field)}
                             {goalHint(field, linkedGoal)}
                           </dd>
                         </div>
@@ -531,7 +540,7 @@ export function PolicyTable({
                         >
                           <dt className="text-nw-text-2">{fieldLabel(field)}</dt>
                           <dd className="flex min-w-0 flex-col items-end break-words text-right text-nw-ink">
-                            {formatFieldValue(field, valueOf(policy, field))}
+                            {shown(field)}
                             {goalHint(field, linkedGoal)}
                           </dd>
                         </div>
