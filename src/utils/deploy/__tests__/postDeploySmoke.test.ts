@@ -145,7 +145,7 @@ describe('the wills function probes', () => {
 
   it('asks whether it booted and whether its route refuses a caller with no session', () => {
     expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
-      ['/health'],
+      ['/health', '/verify'],
     );
     const gated = probes.filter((probe) => probe.surface === 'gated');
     expect(gated.length).toBeGreaterThanOrEqual(2);
@@ -175,6 +175,19 @@ describe('the wills function probes', () => {
     expect(shell).toContain(`status: '${health!.json!.status}'`);
     expect(shell).toContain('service: options.service');
     expect(callSmoke('smoke.WILLS_BASE')).toMatch(/\/functions\/v1\/wills$/);
+  });
+
+  it('expects what the public check of a will answers an empty request, read from its source', () => {
+    const route = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/wills/verify-route.ts'),
+      'utf8',
+    );
+    const verify = probes.find((probe) => probe.path === '/verify');
+
+    expect(verify).toMatchObject({ method: 'POST', body: {}, expectedStatus: 400, auth: 'none' });
+    expect(route).toContain("app.post('/wills/verify'");
+    expect(route).toContain(`refuse(c, '${verify!.json!.code}'`);
+    expect(route).toContain('c.json({ error, code }, 400)');
   });
 
   it('is chosen by --function wills, and the main function stays the default', () => {

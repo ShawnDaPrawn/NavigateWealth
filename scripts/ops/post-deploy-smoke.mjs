@@ -163,10 +163,15 @@ export const PROBES = [
 export const WILLS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/wills`;
 
 /**
- * The same two questions as the table above, asked of the `wills` function:
- * did it boot, and does its one route refuse a caller with no session. The
- * gateway's JWT check is off for this function (supabase/config.toml), so the
- * 401s below can only come from the function's own guard.
+ * The same questions as the table above, asked of the `wills` function: did
+ * it boot, does a gated route refuse a caller with no session, and does the
+ * public check of a will's code answer one. The gateway's JWT check is off
+ * for this function (supabase/config.toml), so the 401s below can only come
+ * from the function's own guard.
+ *
+ * The public probe sends an empty body, which the route refuses before it
+ * counts the caller or reads the database: it shows the route is reachable
+ * without a token and touches nothing.
  *
  * @type {Probe[]}
  */
@@ -178,6 +183,16 @@ export const WILLS_PROBES = [
     json: { status: 'healthy', service: 'wills' },
     auth: 'none',
     surface: 'public',
+  },
+  {
+    name: 'wills verify reachable without a token',
+    surface: 'public',
+    path: '/verify',
+    method: 'POST',
+    body: {},
+    expectedStatus: 400,
+    json: { code: 'VERIFY_WHAT' },
+    auth: 'none',
   },
   {
     name: 'wills assess unauthenticated',

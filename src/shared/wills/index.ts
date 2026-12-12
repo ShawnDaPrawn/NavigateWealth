@@ -9,6 +9,11 @@ export * from './issues.ts';
 export * from './willLaw.ts';
 export { ageOn, type WillFacts } from './facts.ts';
 export { readSaId } from './saId.ts';
+export {
+  readVerificationCode,
+  VERIFICATION_CODE,
+  VERIFICATION_CODE_ALPHABET,
+} from './verificationCode.ts';
 export { checkDraft, DRAFT_LIMITS, type DraftProblem } from './draft/checkDraft.ts';
 export { type DraftedClause, type DraftItem } from './draft/draftTasks.ts';
 export { type FixedClause, type FixedClauseId } from './draft/fixedClauses.ts';
