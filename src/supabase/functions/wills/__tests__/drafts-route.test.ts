@@ -1,0 +1,429 @@
+/**
+ * POST /wills/drafts and GET /wills/drafts/:id: a draft is asked for, runs
+ * after the response, and is read back by the person it belongs to.
+ *
+ * Run: npx vitest run src/supabase/functions/wills
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MiddlewareHandler } from 'hono';
+
+import { assessWill, planWill } from '../../../../shared/wills/index';
+import { simpleWill, TODAY } from '../../../../shared/wills/__tests__/fixtures';
+
+const denoEnv = new Map<string, string>();
+
+beforeAll(() => {
+  vi.stubGlobal('Deno', { env: { get: (key: string) => denoEnv.get(key) } });
+});
+
+vi.mock('../../server/stderr-logger.ts', () => {
+  const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() };
+  return { logger: quiet, createModuleLogger: () => quiet };
+});
+
+const recorded = vi.hoisted(() => ({ issues: [] as Array<Record<string, unknown>> }));
+const limiter = vi.hoisted(() => ({ allowed: true, charged: [] as string[] }));
+
+vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
+  scheduleRuntimeServerIssue: vi.fn(async (issue: Record<string, unknown>) => {
+    recorded.issues.push(issue);
+  }),
+  readErrorBody: vi.fn(async (response: Response) => response.text()),
+}));
+
+vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
+
+vi.mock('../../server/rateLimiter.ts', () => ({
+  checkRateLimit: vi.fn(async (_id: string, action: string) => {
+    limiter.charged.push(action);
+    return { allowed: limiter.allowed, remaining: 1, resetAt: new Date(Date.now() + 60_000) };
+  }),
+}));
+
+import { createWillsApp, WILLS_VERSION } from '../app';
+import {
+  ClaudeAnswerError,
+  ClaudeRequestError,
+  WILLS_MODEL_DEFAULT,
+  type AskClaude,
+} from '../claude';
+import { DRAFT_ABANDONED_AFTER_MS, DRAFT_TIME_LIMIT_MS } from '../draft-job';
+import { memoryStore, type MemoryStore } from './memory-store';
+
+const CLIENT = '11111111-1111-4111-8111-111111111111';
+const OTHER_CLIENT = '22222222-2222-4222-8222-222222222222';
+const ADMIN = '99999999-9999-4999-8999-999999999999';
+
+/** Stands in for the guard: says who the caller is, as the real one does. */
+const signedInAs =
+  (userId: string, role = 'client'): MiddlewareHandler =>
+  async (c, next) => {
+    c.set('userId', userId);
+    c.set('userRole', role);
+    await next();
+  };
+
+const labelsIn = (user: string): string[] =>
+  [...user.matchAll(/^Item id: (\S+)$/gm)].map((match) => match[1]);
+
+/** Drafts a paragraph that passes the check for every item, and passes every review. */
+function drafter() {
+  const answers = simpleWill();
+  const items = planWill(answers, assessWill(answers, TODAY)).clauses.flatMap((clause) =>
+    clause.kind === 'drafted' ? clause.items : [],
+  );
+  return vi.fn<AskClaude>(async (question) => {
+    const labels = labelsIn(question.user);
+    if (question.purpose === 'review') {
+      return question.read({
+        items: labels.map((label) => ({ id: label, verdict: 'pass', problems: [] })),
+      });
+    }
+    return question.read({
+      items: labels.map((label) => {
+        const item = items[Number(label.replace('item-', '')) - 1];
+        return {
+          id: label,
+          paragraphs: [`I leave my estate to ${item.requiredTokens.join(' and ')}.`],
+        };
+      }),
+    });
+  });
+}
+
+interface Setup {
+  ask?: AskClaude;
+  /** `null` leaves the real guard in place. */
+  guard?: MiddlewareHandler | null;
+  store?: MemoryStore;
+}
+
+function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {}) {
+  const clock = { now: Date.now() };
+  const wills = store ?? memoryStore(() => clock.now);
+  const finishBy: number[] = [];
+  const work: Promise<void>[] = [];
+  // The model answers only once the test says the draft may run, so a test can
+  // look at a will while it is still being drafted.
+  let start = () => {};
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const held: AskClaude = async (question) => {
+    await started;
+    return ask(question);
+  };
+  const app = createWillsApp({
+    guard: guard ?? undefined,
+    today: () => TODAY,
+    askFor: (time) => {
+      finishBy.push(time);
+      return held;
+    },
+    store: wills,
+    afterResponse: (promise) => void work.push(promise),
+    now: () => clock.now,
+  });
+  const as = (other: MiddlewareHandler) => setUp({ ask, guard: other, store: wills }).app;
+  const drafted = () => {
+    start();
+    return Promise.all(work);
+  };
+  return { app, ask, store: wills, finishBy, clock, as, drafted };
+}
+
+function post(app: ReturnType<typeof createWillsApp>, body: unknown) {
+  return app.request('/wills/drafts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+
+const read = (app: ReturnType<typeof createWillsApp>, id: string) =>
+  app.request(`/wills/drafts/${id}`);
+
+beforeEach(() => {
+  denoEnv.clear();
+  recorded.issues.length = 0;
+  limiter.allowed = true;
+  limiter.charged.length = 0;
+  for (const method of ['log', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation(() => {});
+  }
+});
+
+describe('POST /wills/drafts', () => {
+  it('stores the answers, answers at once, and drafts after the response', async () => {
+    const { app, ask, store, finishBy, drafted } = setUp();
+    const before = Date.now();
+
+    const response = await post(app, { answers: simpleWill() });
+
+    expect(response.status).toBe(202);
+    const body = await response.json();
+    expect(body).toMatchObject({ status: 'drafting', assessment: { canIssue: true } });
+    expect(body).not.toHaveProperty('will');
+    // What the client typed is kept on the server and not sent back.
+    expect(JSON.stringify(body)).not.toContain('8001015009087');
+    expect(limiter.charged).toContain('ai_daily_ip');
+    expect(store.rows.get(body.id)).toMatchObject({
+      userId: CLIENT,
+      createdBy: CLIENT,
+      status: 'drafting',
+      engineVersion: WILLS_VERSION,
+      model: WILLS_MODEL_DEFAULT,
+    });
+
+    await drafted();
+
+    expect(ask).toHaveBeenCalled();
+    expect(finishBy[0]).toBeGreaterThanOrEqual(before + DRAFT_TIME_LIMIT_MS);
+    // The platform stops a worker 400 seconds after it started.
+    expect(DRAFT_TIME_LIMIT_MS).toBeLessThan(400_000);
+    const stored = store.rows.get(body.id);
+    expect(stored?.status).toBe('ready');
+    expect(JSON.stringify(stored?.will)).toContain('Lerato Mokoena');
+    expect(JSON.stringify(stored?.will)).not.toMatch(/\[\[|\]\]/);
+  });
+
+  it('refuses answers with a blocker: nothing is stored and no model is asked', async () => {
+    const { app, ask, store } = setUp();
+    const answers = simpleWill();
+    answers.residue.heirs = [{ personId: 'sister', sharePercent: 60 }];
+
+    const response = await post(app, { answers });
+
+    expect(response.status).toBe(422);
+    const body = await response.json();
+    expect(body).toMatchObject({ code: 'ANSWERS_BLOCKED', assessment: { canIssue: false } });
+    expect(body.assessment.issues.map((issue: { code: string }) => issue.code)).toContain(
+      'RESIDUE_NOT_100',
+    );
+    expect(store.rows.size).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a caller with no session before anything is metered or stored', async () => {
+    const { app, ask, store } = setUp({ guard: null });
+
+    const response = await post(app, { answers: simpleWill() });
+
+    expect(response.status).toBe(401);
+    expect(limiter.charged).toHaveLength(0);
+    expect(store.rows.size).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a caller who has used their allowance', async () => {
+    limiter.allowed = false;
+    const { app, store } = setUp();
+
+    const response = await post(app, { answers: simpleWill() });
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ code: 'AI_USAGE_LIMIT' });
+    expect(store.rows.size).toBe(0);
+  });
+
+  it.each([
+    ['answers of the wrong shape', { answers: { schemaVersion: 1 } }, 'INVALID_ANSWERS'],
+    ['no answers', {}, 'INVALID_ANSWERS'],
+    ['a body that is not JSON', '{nope', 'INVALID_JSON'],
+    [
+      'a person who is not a user id',
+      { answers: simpleWill(), forUserId: 'me' },
+      'INVALID_USER_ID',
+    ],
+  ])('refuses %s and stores nothing', async (_what, body, code) => {
+    const { app, store } = setUp();
+
+    const response = await post(app, body);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code });
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('lets an admin ask for a client’s will, and nobody else', async () => {
+    const admin = setUp({ guard: signedInAs(ADMIN, 'admin') });
+    const forClient = await post(admin.app, { answers: simpleWill(), forUserId: CLIENT });
+    expect(forClient.status).toBe(202);
+    const { id } = await forClient.json();
+    expect(admin.store.rows.get(id)).toMatchObject({ userId: CLIENT, createdBy: ADMIN });
+
+    const client = setUp();
+    const forSomeoneElse = await post(client.app, {
+      answers: simpleWill(),
+      forUserId: OTHER_CLIENT,
+    });
+    expect(forSomeoneElse.status).toBe(403);
+    expect(client.store.rows.size).toBe(0);
+
+    // Naming yourself is not asking for someone else's.
+    const forSelf = await post(client.app, { answers: simpleWill(), forUserId: CLIENT });
+    expect(forSelf.status).toBe(202);
+  });
+
+  it('says so when the person has no account, and asks no model', async () => {
+    const { app, ask, store } = setUp({ guard: signedInAs(ADMIN, 'admin') });
+    store.unknownUsers.add(OTHER_CLIENT);
+
+    const response = await post(app, { answers: simpleWill(), forUserId: OTHER_CLIENT });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: 'UNKNOWN_USER' });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('a draft that runs after the response', () => {
+  it('stores a will the rules hold for an adviser as held', async () => {
+    const { app, store, drafted } = setUp();
+    const answers = simpleWill();
+    answers.circumstances.hasForeignAssets = true;
+
+    const { id } = await (await post(app, { answers })).json();
+    await drafted();
+
+    expect(store.rows.get(id)).toMatchObject({ status: 'held_for_review' });
+    expect(store.rows.get(id)?.will).not.toBeNull();
+  });
+
+  it('stores why there is no will when two drafts fail', async () => {
+    const ask: AskClaude = async (question) =>
+      question.read({
+        items: labelsIn(question.user).map((label) => ({
+          id: label,
+          paragraphs: ['I leave everything I have to my family.'],
+        })),
+      });
+    const { app, store, drafted } = setUp({ ask });
+
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    const stored = store.rows.get(id);
+    expect(stored).toMatchObject({ status: 'needs_adviser', will: null });
+    expect(stored?.findings?.[0]).toMatchObject({ itemId: 'residue', source: 'check' });
+    expect(recorded.issues).toHaveLength(0);
+  });
+
+  it.each([
+    [new ClaudeRequestError('not_configured', 'sk-ant-secret'), 'AI_NOT_CONFIGURED'],
+    [new ClaudeRequestError('busy', 'sk-ant-secret'), 'AI_BUSY'],
+    [new ClaudeRequestError('too_slow', 'sk-ant-secret'), 'AI_TOO_SLOW'],
+    [new ClaudeAnswerError('declined', 'sk-ant-secret'), 'AI_ANSWER_UNUSABLE'],
+  ])('stores Claude’s failure as a code, and records it', async (error, code) => {
+    const ask: AskClaude = async () => {
+      throw error;
+    };
+    const { app, store, drafted } = setUp({ ask });
+
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    expect(store.rows.get(id)).toMatchObject({ status: 'failed', failure: code, will: null });
+    expect(recorded.issues).toHaveLength(1);
+    expect(recorded.issues[0]).toMatchObject({ path: '/wills/drafts', userId: CLIENT });
+    expect(String((recorded.issues[0].error as Error).message)).toContain(code);
+    expect(String((recorded.issues[0].error as Error).message)).not.toContain('sk-ant-secret');
+  });
+
+  it('stores a fault of its own as failed, and records the fault itself', async () => {
+    const ask: AskClaude = async () => {
+      throw new TypeError('a bug in the will builder');
+    };
+    const { app, store, drafted } = setUp({ ask });
+
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    expect(store.rows.get(id)).toMatchObject({ status: 'failed', failure: 'DRAFT_FAILED' });
+    expect((recorded.issues[0].error as Error).message).toBe('a bug in the will builder');
+  });
+
+  it('does not reject when the result cannot be stored', async () => {
+    const { app, store, drafted } = setUp();
+    store.finish = async () => {
+      throw new Error('the database is away');
+    };
+
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+
+    await expect(drafted()).resolves.toBeDefined();
+    expect(store.rows.get(id)?.status).toBe('drafting');
+  });
+});
+
+describe('GET /wills/drafts/:id', () => {
+  it('shows the will to the person it belongs to, once drafted', async () => {
+    const { app, drafted } = setUp();
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+
+    const during = await (await read(app, id)).json();
+    expect(during).toMatchObject({ id, status: 'drafting', draftedAt: null });
+
+    await drafted();
+    const response = await read(app, id);
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ id, status: 'ready', assessment: { canIssue: true } });
+    expect(body.will.title).toBe('Last Will and Testament');
+    expect(body.draftedAt).not.toBeNull();
+    expect(body).not.toHaveProperty('answers');
+    expect(body).not.toHaveProperty('findings');
+    expect(body).not.toHaveProperty('failure');
+  });
+
+  it('is not there for anyone else, and is there for an admin', async () => {
+    const { app, as, drafted } = setUp();
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    const stranger = await read(as(signedInAs(OTHER_CLIENT)), id);
+    expect(stranger.status).toBe(404);
+    expect(await stranger.json()).toMatchObject({ code: 'WILL_NOT_FOUND' });
+
+    const admin = await read(as(signedInAs(ADMIN, 'super_admin')), id);
+    expect(admin.status).toBe(200);
+  });
+
+  it.each([
+    ['an id that is not one', 'not-a-uuid'],
+    ['a will that does not exist', '00000000-0000-4000-8000-999999999999'],
+  ])('answers 404 for %s', async (_what, id) => {
+    const response = await read(setUp().app, id);
+
+    expect(response.status).toBe(404);
+  });
+
+  it('refuses a caller with no session', async () => {
+    const response = await read(setUp({ guard: null }).app, '00000000-0000-4000-8000-000000000001');
+
+    expect(response.status).toBe(401);
+  });
+
+  it('marks a draft whose worker was stopped as failed, and a late ending changes nothing', async () => {
+    const { app, store, clock, drafted } = setUp();
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+
+    clock.now += DRAFT_ABANDONED_AFTER_MS - 1_000;
+    expect(await (await read(app, id)).json()).toMatchObject({ status: 'drafting' });
+
+    clock.now += 2_000;
+    expect(await (await read(app, id)).json()).toMatchObject({
+      status: 'failed',
+      failure: 'DRAFT_ABANDONED',
+    });
+
+    // The worker was not stopped after all, and ends with a will.
+    await drafted();
+    expect(store.rows.get(id)).toMatchObject({
+      status: 'failed',
+      failure: 'DRAFT_ABANDONED',
+      will: null,
+    });
+  });
+});
