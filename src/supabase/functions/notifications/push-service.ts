@@ -49,7 +49,17 @@ export interface PushSendResult {
   accepted: number;
   failed: number;
   revoked: number;
+  /** The devices that took it, so a retry does not send to them again. */
+  acceptedDeviceIds: string[];
+  /**
+   * True when sending again later may reach someone this attempt did not: a
+   * device failed for a reason that may pass (it was not revoked), or the
+   * device list could not be read.
+   */
+  retry: boolean;
 }
+
+const NOTHING_SENT = { devices: 0, accepted: 0, failed: 0, revoked: 0, acceptedDeviceIds: [] };
 
 /**
  * The FCM message for one device. A browser gets data only, so the portal's
@@ -95,7 +105,11 @@ export async function sendPushToUser(
   deps: PushServiceDeps,
   userId: string,
   kind: PushKind,
-  options: { link?: string } = {},
+  options: {
+    link?: string;
+    /** Devices that already have this notification (a retry): not sent to again. */
+    skipDeviceIds?: readonly string[];
+  } = {},
 ): Promise<PushSendResult> {
   const { store, sender } = deps;
   const requestId = deps.requestId ?? null;
@@ -122,7 +136,7 @@ export async function sendPushToUser(
         provider_message_id: null,
       },
     ]);
-    return { status: 'not_configured', devices: 0, accepted: 0, failed: 0, revoked: 0 };
+    return { status: 'not_configured', ...NOTHING_SENT, retry: false };
   }
 
   let devices: PushDevice[];
@@ -130,7 +144,7 @@ export async function sendPushToUser(
     devices = await store.activeDevices(userId);
   } catch (error) {
     note('push device lookup failed', { error: String(error) });
-    return { status: 'failed', devices: 0, accepted: 0, failed: 0, revoked: 0 };
+    return { status: 'failed', ...NOTHING_SENT, retry: true };
   }
 
   if (devices.length === 0) {
@@ -144,16 +158,24 @@ export async function sendPushToUser(
         provider_message_id: null,
       },
     ]);
-    return { status: 'no_devices', devices: 0, accepted: 0, failed: 0, revoked: 0 };
+    return { status: 'no_devices', ...NOTHING_SENT, retry: false };
   }
+
+  // A retry: every device left already has it, so there is nothing to send
+  // and nothing new to log.
+  const skip = new Set(options.skipDeviceIds ?? []);
+  const remaining = devices.filter((device) => !skip.has(device.id));
+  if (remaining.length === 0) return { status: 'sent', ...NOTHING_SENT, retry: false };
 
   const notificationId = crypto.randomUUID();
   let accepted = 0;
   let failed = 0;
   let revoked = 0;
+  let retry = false;
+  const acceptedDeviceIds: string[] = [];
 
   const entries = await Promise.all(
-    devices.map(async (device): Promise<PushLogEntry> => {
+    remaining.map(async (device): Promise<PushLogEntry> => {
       const entry = { ...base, device_id: device.id, platform: device.platform };
       let outcome: FcmOutcome;
       try {
@@ -164,6 +186,7 @@ export async function sendPushToUser(
 
       if (outcome.status === 'accepted') {
         accepted += 1;
+        acceptedDeviceIds.push(device.id);
         await store.markSuccess(device.id).catch(() => undefined);
         return {
           ...entry,
@@ -190,6 +213,7 @@ export async function sendPushToUser(
         note('push device update failed', { error: String(error) });
       }
       if (gaveUp) revoked += 1;
+      else retry = true;
       return {
         ...entry,
         status: gaveUp ? 'rejected' : 'failed',
@@ -202,9 +226,11 @@ export async function sendPushToUser(
   await writeLog(entries);
   return {
     status: accepted > 0 ? 'sent' : 'failed',
-    devices: devices.length,
+    devices: remaining.length,
     accepted,
     failed,
     revoked,
+    acceptedDeviceIds,
+    retry,
   };
 }

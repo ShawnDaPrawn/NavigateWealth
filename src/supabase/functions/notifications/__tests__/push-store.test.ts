@@ -14,7 +14,12 @@ type Call = [string, ...unknown[]];
 /** A query builder that records every call and resolves to the next scripted result. */
 function fakeClient(results: Array<{ data?: unknown; error?: unknown; count?: number }>) {
   const queries: Array<{ table: string; calls: Call[] }> = [];
+  const rpcs: Array<[string, unknown]> = [];
   const client = {
+    async rpc(name: string, args: unknown) {
+      rpcs.push([name, args]);
+      return { data: null, error: null, ...(results.shift() ?? {}) };
+    },
     from(table: string) {
       const query = { table, calls: [] as Call[] };
       queries.push(query);
@@ -31,6 +36,7 @@ function fakeClient(results: Array<{ data?: unknown; error?: unknown; count?: nu
         'order',
         'limit',
         'single',
+        'maybeSingle',
       ]) {
         builder[method] = (...args: unknown[]) => {
           query.calls.push([method, ...args]);
@@ -42,7 +48,7 @@ function fakeClient(results: Array<{ data?: unknown; error?: unknown; count?: nu
       return builder;
     },
   };
-  return { client: client as unknown as SupabaseClient, queries };
+  return { client: client as unknown as SupabaseClient, queries, rpcs };
 }
 
 const method = (calls: Call[], name: string) => calls.filter(([m]) => m === name);
@@ -171,5 +177,64 @@ describe('createSupabasePushStore', () => {
     await expect(createSupabasePushStore(client).activeDevices('user-1')).rejects.toThrow(
       'permission denied',
     );
+  });
+
+  it('claims outbox rows through claim_push_outbox', async () => {
+    const row = {
+      id: 'o1',
+      user_id: 'user-1',
+      kind: 'esign_request',
+      link: null,
+      attempts: 1,
+      delivered_device_ids: ['dev-1'],
+    };
+    const { client, rpcs } = fakeClient([{ data: [{ ...row, status: 'sending' }] }]);
+    const claimed = await createSupabasePushStore(client).claimOutbox(50);
+
+    expect(rpcs).toEqual([['claim_push_outbox', { p_limit: 50 }]]);
+    expect(claimed).toEqual([row]);
+  });
+
+  it('finishes an outbox row by id, and leaves a retry unfinished', async () => {
+    const { client, queries } = fakeClient([{}, {}]);
+    const store = createSupabasePushStore(client);
+    await store.finishOutbox('o1', { status: 'sent', result: 'accepted:1' });
+    await store.finishOutbox('o2', {
+      status: 'pending',
+      result: 'retrying',
+      nextAttemptAt: '2026-12-12T10:02:00.000Z',
+      deliveredDeviceIds: ['dev-1'],
+    });
+
+    expect(queries[0].table).toBe('push_outbox');
+    expect(method(queries[0].calls, 'eq')).toEqual([['eq', 'id', 'o1']]);
+    const sent = method(queries[0].calls, 'update')[0][1] as Record<string, unknown>;
+    expect(sent.status).toBe('sent');
+    expect(sent.finished_at).toEqual(expect.any(String));
+    // Absent: the row's delivered devices are left as they are.
+    expect(sent).not.toHaveProperty('delivered_device_ids');
+    const retry = method(queries[1].calls, 'update')[0][1] as Record<string, unknown>;
+    expect(retry).toMatchObject({
+      status: 'pending',
+      finished_at: null,
+      next_attempt_at: '2026-12-12T10:02:00.000Z',
+      delivered_device_ids: ['dev-1'],
+    });
+  });
+
+  it('reads the account state the auth guard reads, for that user only', async () => {
+    const cases: Array<[unknown, boolean]> = [
+      [null, false],
+      [{ value: {} }, false],
+      [{ value: { suspended: true } }, true],
+      [{ value: { deleted: true } }, true],
+    ];
+    for (const [data, closed] of cases) {
+      const { client, queries } = fakeClient([{ data }]);
+      const gate = await createSupabasePushStore(client).recipientGate('user-1');
+      expect(gate).toEqual({ closed });
+      expect(queries[0].table).toBe('kv_store_91ed8379');
+      expect(method(queries[0].calls, 'eq')).toEqual([['eq', 'key', 'security:user-1']]);
+    }
   });
 });
