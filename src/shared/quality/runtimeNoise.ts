@@ -55,6 +55,7 @@ export const LAZY_EXPORT_SUFFIXES = [
   'Panel',
   'Picker',
   'Queue',
+  'Refresher',
   'Renderer',
   'Repository',
   'Route',

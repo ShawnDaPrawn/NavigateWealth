@@ -3,10 +3,12 @@
 **Who this is for:** anyone sending a notification from a new place, changing
 what a notification says, or switching push on for the store app.
 
-**State (2026-12-12):** slice 1 of 5 is built: the device table, the delivery
-log and the `notifications` Edge Function that sends. Nothing in the browser
-registers a device yet, so no one can receive a notification. The slices are
-listed at the end.
+**State (2026-12-12):** slices 1 and 2 of 5 are built: the device table, the
+delivery log and the `notifications` Edge Function that sends, and the PWA's
+opt-in. A client can turn notifications on for a browser and send themselves a
+test, once an operator has set the two Firebase secrets below; until then the
+opt-in card stays hidden. Nothing in the platform sends a real notification
+yet. The slices are listed at the end.
 
 ## The shape
 
@@ -60,6 +62,36 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
 - **Browsers get data-only messages** and the portal's service worker draws
   them. Phones get a `notification` block, so the system shows it while the
   app is closed.
+
+## The browser half
+
+- **The card.** "Notifications on this device", on the client's
+  communication preferences page
+  (`src/components/client/communication/components/PushDeviceCard.tsx`). It
+  is a setting of the browser, not the account, so it acts at once and is not
+  part of the page's Save. It renders nothing until `GET /push/config` says
+  push is on, and nothing in the store app.
+- **iPhone and iPad.** Apple allows web push only for a site added to the
+  Home Screen and opened from there (iOS 16.4 or later). In a Safari tab the
+  card explains that step instead of offering a switch.
+- **Permission first.** `enableWebPush` asks for permission before it awaits
+  anything else, because Safari shows the prompt only inside the tap.
+- **Firebase loads late.** `firebase/app` and `firebase/messaging` are
+  imported dynamically inside `src/utils/push/webPush.ts`, so only a browser
+  that is opting in, or has opted in, downloads them. The token comes from
+  Firebase against the portal's own service worker registration; the worker
+  imports no Firebase code.
+- **The service worker draws and opens.** `public/service-worker.js` shows
+  every push (browsers require it), with a fallback title and body for one
+  it cannot read, and a tap focuses an open portal window or opens one, on a
+  path of the portal's own origin only (`src/__tests__/service-worker.test.ts`).
+- **The token is remembered in localStorage** (`nw.push.webToken`) while
+  notifications are on, so signing out can revoke the device without loading
+  Firebase. `AuthContext.logout` calls `forgetPushDeviceOnSignOut` before it
+  ends the session; it gives up after two seconds and never fails a sign-out.
+- **Kept fresh once a day.** `WebPushRefresher`, mounted lazily on portal
+  pages, re-registers an opted-in browser's token at most daily. That keeps
+  `last_seen_at` true and picks up a token Firebase rotated.
 
 ## Tables
 
@@ -123,10 +155,10 @@ where created_at > now() - interval '1 day' group by 1, 2 order by 1, 2;
 
 ## Slices
 
-1. **Device table and sender** (this). Tables, the function, the test route.
-2. **Opt-in on the PWA.** The service worker's `push` and `notificationclick`
-   handlers, the "Notifications on this device" card, sign-out removing the
-   device, the test button.
+1. **Device table and sender** (done). Tables, the function, the test route.
+2. **Opt-in on the PWA** (done). The service worker's `push` and
+   `notificationclick` handlers, the "Notifications on this device" card,
+   sign-out removing the device, the test button.
 3. **Preferences and the first real events.** Push as a channel in the
    client's communication preferences; e-sign requests and reminders.
 4. **More events and admin visibility.** Documents, requests and adviser
