@@ -1092,9 +1092,16 @@ One slice per pull request, in this order:
       refuses a height or a field's text size written in rem, because this
       app's root font is 14px and such a button came out 39px tall
       (GUIDELINES §8.7). No screen uses them yet.
-    - **The step list and the saving:** the list of steps, the list of what
-      the rules say, and the saving of answers as they are given. Known to
-      work when: its tests pass on `main`.
+    - **The step list and the saving** — done. The list of steps with where
+      the person is, what is answered and what still has a question open
+      (`WillStepList.tsx`), and what the rules say on one step
+      (`WillIssueList.tsx`). The questionnaire's state
+      (`useWillQuestionnaire.ts`) opens with what the server kept, or, for a
+      person who has kept nothing, with what their profile says; nothing is
+      kept until they change an answer, and then each change is saved about a
+      second later, one save at a time, and again when they move to another
+      page of the portal. A tab closed within that second loses the last
+      change. No screen uses them yet.
     - **The page, the person and the executor:** the portal route, its entry
       on the estate planning page for an admin and, while the setting is on,
       for a client, and the first steps, at phone and desktop widths
