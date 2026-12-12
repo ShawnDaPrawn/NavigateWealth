@@ -1,5 +1,4 @@
 export { DashboardHeader } from './DashboardHeader';
-export { AuditTrailPage } from './AuditTrailPage';
 export { NeedsAttentionCard } from './NeedsAttentionCard';
 export { KPICard } from './KPICard';
 export { KPIGrid } from './KPIGrid';

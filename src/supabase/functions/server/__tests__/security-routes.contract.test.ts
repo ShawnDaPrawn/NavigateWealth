@@ -64,6 +64,14 @@ vi.mock('../kv_store.tsx', () => ({
 }));
 
 // ── Quiet logger ──────────────────────────────────────────────────────────────
+// The audit trail's table: capture what would be written.
+const auditRows = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('../repositories/admin-audit-repository.ts', () => ({
+  insertAuditRow: vi.fn(async (row: Record<string, unknown>) => {
+    auditRows.push(row);
+  }),
+}));
+
 vi.mock('../stderr-logger.ts', () => ({
   createModuleLogger: () => ({
     info: vi.fn(),
@@ -174,6 +182,7 @@ function sessionAuth(sessionId: string) {
 
 beforeEach(() => {
   kvStore.clear();
+  auditRows.length = 0;
   limiter.checkRateLimit.mockClear();
 });
 
@@ -620,10 +629,9 @@ describe('security.ts route contracts', () => {
       expect(vi.mocked(email.sendEmail)).toHaveBeenCalledWith(
         expect.objectContaining({ to: 'client@test.co' }),
       );
-      const audit = [...kvStore.entries()].find(([k]) => k.startsWith('audit:admin:'));
-      expect(audit?.[1]).toMatchObject({
+      expect(auditRows.at(-1)).toMatchObject({
         action: 'password_reset_by_admin',
-        entityId: 'client-id',
+        entity_id: 'client-id',
       });
     });
   });

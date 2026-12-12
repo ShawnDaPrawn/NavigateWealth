@@ -38,7 +38,7 @@ vi.mock('../hooks', () => ({
 
 const api = vi.hoisted(() => ({
   lastRun: null as null | { timestamp: string },
-  getLog: vi.fn(),
+  getPage: vi.fn(),
 }));
 vi.mock('../api', () => ({
   taskStatsApi: { getStats: vi.fn().mockResolvedValue({ open: 203, completed: 27 }) },
@@ -46,7 +46,11 @@ vi.mock('../api', () => ({
     getLastCleanupRun: () => Promise.resolve(api.lastRun),
     runCleanup: vi.fn(),
   },
-  adminAuditApi: { getLog: (...args: unknown[]) => api.getLog(...args) },
+  adminAuditApi: {
+    getPage: (...args: unknown[]) => api.getPage(...args),
+    getActors: () => Promise.resolve([]),
+    getAll: vi.fn(),
+  },
 }));
 
 vi.mock('../../../hooks/usePendingCounts', () => ({
@@ -82,7 +86,7 @@ function renderAt(url = '/admin', props: Parameters<typeof DashboardModule>[0] =
 }
 
 beforeEach(() => {
-  api.getLog.mockResolvedValue([]);
+  api.getPage.mockResolvedValue({ entries: [], total: 0 });
 });
 
 afterEach(() => {
@@ -141,15 +145,20 @@ describe('Dashboard', () => {
     expect(screen.getByTestId('search').textContent).toBe('');
   });
 
-  it('reads the audit filters from the address', async () => {
-    renderAt('/admin?view=audit&category=security&severity=critical');
-    await waitFor(() => expect(api.getLog).toHaveBeenCalled());
-    expect(api.getLog).toHaveBeenCalledWith({
+  it('reads the audit filters from the address, and Back takes them out of it', async () => {
+    renderAt('/admin?view=audit&category=security&severity=critical&period=30d');
+    await waitFor(() => expect(api.getPage).toHaveBeenCalled());
+    expect(api.getPage).toHaveBeenCalledWith({
       category: 'security',
       severity: 'critical',
-      limit: 200,
+      limit: 50,
     });
     expect(await screen.findByText('No entries match your filters')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to dashboard' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Dashboard' }));
+    // The dashboard's own period stays; the audit trail's filters go.
+    expect(screen.getByTestId('search').textContent).toBe('?period=30d');
   });
 
   it('shows an inline error with Try again on the card that failed', () => {
@@ -203,8 +212,8 @@ describe('Dashboard', () => {
   });
 
   it('shows the error state with Try again when the audit trail cannot load', async () => {
-    api.getLog.mockRejectedValueOnce(new Error('Gateway timeout'));
-    api.getLog.mockResolvedValueOnce([]);
+    api.getPage.mockRejectedValueOnce(new Error('Gateway timeout'));
+    api.getPage.mockResolvedValueOnce({ entries: [], total: 0 });
     renderAt('/admin?view=audit');
     expect(await screen.findByText("Couldn't load the audit trail")).toBeDefined();
     expect(screen.queryByText('No audit entries yet')).toBeNull();

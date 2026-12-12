@@ -10,9 +10,9 @@ import type {
   LastCleanupRun,
   CleanupRunResult,
   AdminAuditEntry,
-  AuditSummary,
-  AuditActionCategory,
-  AuditSeverity,
+  AuditActor,
+  AuditLogFilters,
+  AuditLogPage,
 } from './types';
 
 /**
@@ -289,49 +289,83 @@ export const systemHealthApi = {
   },
 };
 
+/** The most entries one request returns; the server caps a page at this. */
+export const AUDIT_EXPORT_PAGE_SIZE = 500;
+/** The most entries one export holds. Past this the export says it was cut short. */
+export const AUDIT_EXPORT_MAX_ENTRIES = 10_000;
+
+function auditLogUrl(filters: AuditLogFilters): string {
+  const params = new URLSearchParams();
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.category) params.set('category', filters.category);
+  if (filters.severity) params.set('severity', filters.severity);
+  if (filters.actor) params.set('actor', filters.actor);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.limit) params.set('limit', String(filters.limit));
+  if (filters.offset) params.set('offset', String(filters.offset));
+  const qs = params.toString();
+  return `${ENDPOINTS.ADMIN_AUDIT_LOG}${qs ? `?${qs}` : ''}`;
+}
+
 export const adminAuditApi = {
   /**
-   * Fetch recent audit log entries.
+   * One page of the audit trail, newest first, with the total that matches.
+   * Rethrows, so the audit trail can show an error with Try again rather than
+   * an empty log that looks like nothing happened.
    */
-  async getLog(
-    filters: {
-      category?: AuditActionCategory;
-      severity?: AuditSeverity;
-      limit?: number;
-    } = {},
-  ): Promise<AdminAuditEntry[]> {
+  async getPage(filters: AuditLogFilters = {}): Promise<AuditLogPage> {
     try {
-      const params = new URLSearchParams();
-      if (filters.category) params.set('category', filters.category);
-      if (filters.severity) params.set('severity', filters.severity);
-      if (filters.limit) params.set('limit', String(filters.limit));
-      const qs = params.toString();
-      const url = `${ENDPOINTS.ADMIN_AUDIT_LOG}${qs ? `?${qs}` : ''}`;
-      const response = await api.get<{ success: boolean; entries: AdminAuditEntry[] }>(url);
-      return response.entries ?? [];
+      const response = await api.get<{
+        success: boolean;
+        entries?: AdminAuditEntry[];
+        total?: number;
+      }>(auditLogUrl(filters));
+      const entries = response.entries ?? [];
+      return { entries, total: response.total ?? entries.length };
     } catch (error) {
-      // Rethrown so the audit trail can show an error with Try again rather
-      // than an empty log that looks like nothing happened.
       logger.error('Failed to fetch admin audit log', error);
       throw error;
     }
   },
 
   /**
-   * Fetch audit summary counts by category.
+   * Everyone with entries on the audit trail. An empty list on failure: the
+   * person filter is then simply not offered, and the log itself still loads.
    */
-  async getSummary(days: number = 7): Promise<AuditSummary | null> {
+  async getActors(): Promise<AuditActor[]> {
     try {
-      const response = await api.get<{
-        success: boolean;
-        days: number;
-        summary: AuditSummary['summary'];
-      }>(`${ENDPOINTS.ADMIN_AUDIT_SUMMARY}?days=${days}`);
-      return { days: response.days, summary: response.summary };
+      const response = await api.get<{ success: boolean; actors?: AuditActor[] }>(
+        ENDPOINTS.ADMIN_AUDIT_ACTORS,
+      );
+      return response.actors ?? [];
     } catch (error) {
-      logger.error('Failed to fetch admin audit summary', error);
-      return null;
+      logger.error('Failed to fetch audit trail actors', error);
+      return [];
     }
+  },
+
+  /**
+   * Every entry that matches, for the export, read a page at a time.
+   * `truncated` is true when more than `maxEntries` match.
+   */
+  async getAll(
+    filters: Omit<AuditLogFilters, 'limit' | 'offset'> = {},
+    maxEntries: number = AUDIT_EXPORT_MAX_ENTRIES,
+  ): Promise<AuditLogPage & { truncated: boolean }> {
+    const entries: AdminAuditEntry[] = [];
+    let total = 0;
+    while (entries.length < maxEntries) {
+      const page = await adminAuditApi.getPage({
+        ...filters,
+        limit: Math.min(AUDIT_EXPORT_PAGE_SIZE, maxEntries - entries.length),
+        offset: entries.length,
+      });
+      total = page.total;
+      entries.push(...page.entries);
+      if (page.entries.length === 0 || entries.length >= total) break;
+    }
+    return { entries, total, truncated: total > entries.length };
   },
 };
 

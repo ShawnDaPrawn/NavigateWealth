@@ -12,6 +12,7 @@ import { logger } from './stderr-logger.ts';
 import { resolveTrustedRole } from './constants.ts';
 import * as kv from './kv_store.tsx';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
+import { noteRequestActor } from './request-context.ts';
 import {
   TWO_FACTOR_GRACE_MS,
   sessionTwoFactorVerifiedAt,
@@ -217,6 +218,7 @@ export async function getAuthContext(c: Context) {
   // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
   // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
   const role = resolveTrustedRole(user);
+  noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
 
   return {
     user,
@@ -292,6 +294,9 @@ async function resolveAuthUser(
   // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
   // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
   const role = resolveTrustedRole(user);
+
+  // The audit trail reads the verified principal from here (request-context.ts).
+  noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
 
   // Set user context on the Hono context for downstream handlers
   c.set('user', user);

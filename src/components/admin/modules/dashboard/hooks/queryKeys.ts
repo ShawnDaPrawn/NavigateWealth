@@ -5,4 +5,4 @@
  * This file re-exports for backward-compatible module-local imports.
  */
 
-export { dashboardKeys } from '../../../../../utils/queryKeys';
+export { dashboardKeys, auditTrailKeys } from '../../../../../utils/queryKeys';

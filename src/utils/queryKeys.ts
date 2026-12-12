@@ -51,6 +51,14 @@ export const dashboardKeys = {
   recentRequests: () => ['dashboard-recent-requests'] as const,
 } as const;
 
+/** The audit trail page under the dashboard. */
+export const auditTrailKeys = {
+  all: ['audit-trail'] as const,
+  lists: () => [...auditTrailKeys.all, 'list'] as const,
+  list: (filters: Record<string, unknown>) => [...auditTrailKeys.lists(), filters] as const,
+  actors: () => [...auditTrailKeys.all, 'actors'] as const,
+} as const;
+
 // ============================================================================
 // AI MANAGEMENT
 // ============================================================================

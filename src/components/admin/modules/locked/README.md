@@ -46,9 +46,16 @@ the compiler will flag anything missed via the `AdminModule` union.
   `refund-clusters:` (clusters, entities, document metadata).
 - **Storage**: delete the bucket `make-91ed8379-refund-clusters` and its contents.
 - **Secrets**: remove the `NW_REFUND_VAULT_KEY` edge-function secret if it was set.
-- **Audit log** (optional): historical admin-audit entries with entityType
-  `refund_cluster` / `refund_entity` remain in the shared audit trail; purge them
-  only if required.
+- **Audit log**: this module's entries are written to the shared
+  `admin_audit_log` table with `restricted = true`, which keeps them off the
+  admin Audit trail screen and out of its export (the screen's SQL read
+  functions leave restricted rows out). They are read only with SQL. The table
+  is append-only, so they cannot be purged without a migration that lifts its
+  triggers. Every `AdminAuditService.record` call in the server folder must
+  pass `restricted: true`; `__tests__/locked-audit-restricted.test.ts` fails
+  if one does not (delete that test with the folder). Migration
+  `20261211232850_admin_audit_log.sql` names this module's entity types once,
+  to mark the entries that already existed.
 - Redeploy the edge function after removing the server folder.
 
 ## Security model (for maintainers)

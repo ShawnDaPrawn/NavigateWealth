@@ -275,60 +275,101 @@ describe('systemHealthApi.runCleanup', () => {
 // adminAuditApi
 // ---------------------------------------------------------------------------
 
-describe('adminAuditApi.getLog', () => {
-  it('returns entries from API with no filters', async () => {
-    const entries = [{ id: 'e1', action: 'login', category: 'auth', severity: 'info' }];
-    mockApiGet.mockResolvedValue({ success: true, entries });
-    const result = await adminAuditApi.getLog();
-    expect(result).toEqual(entries);
+describe('adminAuditApi.getPage', () => {
+  it('returns the entries and the total, with no filters in the address', async () => {
+    const entries = [{ id: 'e1', action: 'login', category: 'security', severity: 'info' }];
+    mockApiGet.mockResolvedValue({ success: true, entries, total: 1390 });
+    const result = await adminAuditApi.getPage();
+    expect(result).toEqual({ entries, total: 1390 });
     expect(mockApiGet).toHaveBeenCalledWith('/admin-audit/log');
   });
 
-  it('appends query params when filters are provided', async () => {
-    mockApiGet.mockResolvedValue({ success: true, entries: [] });
-    await adminAuditApi.getLog({
-      category: 'security' as const,
-      severity: 'warning' as const,
-      limit: 25,
+  it('sends every filter to the server', async () => {
+    mockApiGet.mockResolvedValue({ success: true, entries: [], total: 0 });
+    await adminAuditApi.getPage({
+      search: '  consent  ',
+      category: 'security',
+      severity: 'warning',
+      actor: 'user-1',
+      from: '2026-11-01T00:00:00.000Z',
+      to: '2026-12-01T00:00:00.000Z',
+      limit: 50,
+      offset: 100,
     });
-    const calledUrl = mockApiGet.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('category=security');
-    expect(calledUrl).toContain('severity=warning');
-    expect(calledUrl).toContain('limit=25');
+    const url = new URL(`https://x${mockApiGet.mock.calls[0][0] as string}`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      search: 'consent',
+      category: 'security',
+      severity: 'warning',
+      actor: 'user-1',
+      from: '2026-11-01T00:00:00.000Z',
+      to: '2026-12-01T00:00:00.000Z',
+      limit: '50',
+      offset: '100',
+    });
   });
 
-  it('returns empty array when entries field is absent', async () => {
+  it('falls back to the page length when the server sends no total', async () => {
+    mockApiGet.mockResolvedValue({ success: true, entries: [{ id: 'a' }, { id: 'b' }] });
+    expect((await adminAuditApi.getPage()).total).toBe(2);
     mockApiGet.mockResolvedValue({ success: true });
-    const result = await adminAuditApi.getLog();
-    expect(result).toEqual([]);
+    expect(await adminAuditApi.getPage()).toEqual({ entries: [], total: 0 });
   });
 
   it('throws on API failure so the audit trail can offer Try again', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
-    await expect(adminAuditApi.getLog()).rejects.toThrow('Network fail');
+    await expect(adminAuditApi.getPage()).rejects.toThrow('Network fail');
   });
 });
 
-describe('adminAuditApi.getSummary', () => {
-  it('returns summary with default days=7', async () => {
-    const summary = { auth: 3, data: 1 };
-    mockApiGet.mockResolvedValue({ success: true, days: 7, summary });
-    const result = await adminAuditApi.getSummary();
-    expect(result?.days).toBe(7);
-    expect(result?.summary).toEqual(summary);
-    expect(mockApiGet).toHaveBeenCalledWith('/admin-audit/summary?days=7');
+describe('adminAuditApi.getActors', () => {
+  it('returns the people with entries', async () => {
+    const actors = [{ actorId: 'u1', actorName: 'Thandi Mokoena', entries: 12 }];
+    mockApiGet.mockResolvedValue({ success: true, actors });
+    expect(await adminAuditApi.getActors()).toEqual(actors);
+    expect(mockApiGet).toHaveBeenCalledWith('/admin-audit/actors');
   });
 
-  it('accepts a custom days argument', async () => {
-    mockApiGet.mockResolvedValue({ success: true, days: 30, summary: {} });
-    await adminAuditApi.getSummary(30);
-    expect(mockApiGet).toHaveBeenCalledWith('/admin-audit/summary?days=30');
-  });
-
-  it('returns null on API failure', async () => {
+  it('returns no one on failure, so the log itself still loads', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
-    const result = await adminAuditApi.getSummary();
-    expect(result).toBeNull();
+    expect(await adminAuditApi.getActors()).toEqual([]);
+  });
+});
+
+describe('adminAuditApi.getAll', () => {
+  const page = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `e${from + i}` }));
+
+  it('reads every matching entry a page at a time', async () => {
+    mockApiGet
+      .mockResolvedValueOnce({ entries: page(0, 500), total: 720 })
+      .mockResolvedValueOnce({ entries: page(500, 220), total: 720 });
+    const result = await adminAuditApi.getAll({ category: 'security' });
+    expect(result.entries).toHaveLength(720);
+    expect(result.truncated).toBe(false);
+    expect(mockApiGet.mock.calls.map((call) => call[0])).toEqual([
+      '/admin-audit/log?category=security&limit=500',
+      '/admin-audit/log?category=security&limit=500&offset=500',
+    ]);
+  });
+
+  it('stops at the cap and says the export was cut short', async () => {
+    mockApiGet.mockImplementation(async (url: string) => {
+      const offset = Number(new URL(`https://x${url}`).searchParams.get('offset') ?? 0);
+      const limit = Number(new URL(`https://x${url}`).searchParams.get('limit'));
+      return { entries: page(offset, limit), total: 5000 };
+    });
+    const result = await adminAuditApi.getAll({}, 1200);
+    expect(result.entries).toHaveLength(1200);
+    expect(result.total).toBe(5000);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('stops when a page comes back empty', async () => {
+    mockApiGet.mockResolvedValue({ entries: [], total: 40 });
+    const result = await adminAuditApi.getAll();
+    expect(result.entries).toEqual([]);
+    expect(mockApiGet).toHaveBeenCalledTimes(1);
   });
 });
 

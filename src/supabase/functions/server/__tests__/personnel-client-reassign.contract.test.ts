@@ -14,6 +14,14 @@ const { authUsers } = vi.hoisted(() => {
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
+// The audit trail's table: capture what would be written.
+const auditRows = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('../repositories/admin-audit-repository.ts', () => ({
+  insertAuditRow: vi.fn(async (row: Record<string, unknown>) => {
+    auditRows.push(row);
+  }),
+}));
+
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
@@ -92,6 +100,7 @@ const reassign = (
 
 beforeEach(() => {
   kvStore.clear();
+  auditRows.length = 0;
   authUsers.clear();
 });
 
@@ -128,7 +137,7 @@ describe('POST /:id/clients/reassign', () => {
       adviserId: 'someone-else',
     });
     // Audited.
-    expect([...kvStore.keys()].some((k) => k.startsWith('audit:admin:'))).toBe(true);
+    expect(auditRows).toHaveLength(1);
   });
 
   it('is for the super admin only', async () => {
