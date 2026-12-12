@@ -9,6 +9,7 @@
  */
 import { toast } from 'sonner';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../utils/pdfPrintTitle';
+import { BRAND_LOGO, brandAssetUrl } from '@/shared/brand/brandLogo';
 
 export interface ArticlePrintContent {
   /** The rendered article body, as HTML. */
@@ -139,8 +140,7 @@ export function printArticle(
     margin-bottom: 6mm;
   }
   .brand-block { display: flex; flex-direction: column; gap: 2mm; min-width: 65mm; }
-  .logo { font-size: 20px; font-weight: 800; letter-spacing: -0.35px; line-height: 1; color: var(--text); }
-  .logo .wealth { color: var(--nw-purple); }
+  .logo { display: block; height: 6.5mm; width: auto; max-width: none; }
   .brand-sub { font-size: 10.5px; color: var(--muted); line-height: 1.25; }
   .doc-block { text-align: right; flex: 1; }
   .doc-title { font-size: 18px; font-weight: 800; margin: 0; letter-spacing: -0.2px; line-height: 1.2; }
@@ -239,7 +239,7 @@ export function printArticle(
 
   <div class="page-header">
     <div class="brand-block">
-      <div class="logo">Navigate <span class="wealth">Wealth</span></div>
+      <img class="logo" src="${brandAssetUrl(BRAND_LOGO.svg.light)}" alt="Navigate Wealth">
       <div class="brand-sub">Independent Financial Advisory Services</div>
     </div>
     <div class="doc-block">

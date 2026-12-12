@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BRAND_WORDMARK } from '@/shared/brand/brandLogo';
 
 interface MobileAuthLayoutProps {
   children: ReactNode;
@@ -38,15 +39,19 @@ export function MobileAuthLayout({
           {/* Brand */}
           <div className="mb-7 flex flex-col items-center text-center">
             <img
-              src="/maskable-icon-512x512.png?v=20260922"
+              src="/maskable-icon-512x512.png?v=20261212"
               alt="Navigate Wealth"
               width={64}
               height={64}
               className="h-16 w-16 rounded-2xl shadow-md ring-1 ring-black/5"
             />
-            <p className="mt-3 text-xl font-semibold tracking-tight text-gray-900">
-              Navigate <span className="text-purple-700">Wealth</span>
-            </p>
+            <img
+              src={BRAND_WORDMARK.svg.light}
+              alt=""
+              width={147}
+              height={20}
+              className="mt-4 h-5 w-auto"
+            />
             {caption && (
               <p className="mt-1 text-xs font-medium uppercase tracking-wide text-gray-400">
                 {caption}

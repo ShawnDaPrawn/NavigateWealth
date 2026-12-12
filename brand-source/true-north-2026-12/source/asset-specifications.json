@@ -1,0 +1,326 @@
+[
+  {
+    "platform": "youtube",
+    "asset": "channel-banner",
+    "theme": "color-on-light",
+    "width": 2560,
+    "height": 1440,
+    "file": "04-social/youtube/color-on-light/channel-banner-2560x1440.png",
+    "max_bytes": 6000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "profile",
+    "theme": "color-on-light",
+    "width": 800,
+    "height": 800,
+    "file": "04-social/youtube/color-on-light/profile-800x800.png",
+    "max_bytes": 15000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "video-endcard-4k",
+    "theme": "color-on-light",
+    "width": 3840,
+    "height": 2160,
+    "file": "04-social/youtube/color-on-light/video-endcard-4k-3840x2160.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "video-thumbnail-background",
+    "theme": "color-on-light",
+    "width": 1280,
+    "height": 720,
+    "file": "04-social/youtube/color-on-light/video-thumbnail-background-1280x720.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "shorts-cover",
+    "theme": "color-on-light",
+    "width": 2160,
+    "height": 3840,
+    "file": "04-social/youtube/color-on-light/shorts-cover-2160x3840.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "instagram",
+    "asset": "profile",
+    "theme": "color-on-light",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/instagram/color-on-light/profile-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "feed-square",
+    "theme": "color-on-light",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/instagram/color-on-light/feed-square-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "feed-portrait",
+    "theme": "color-on-light",
+    "width": 1080,
+    "height": 1350,
+    "file": "04-social/instagram/color-on-light/feed-portrait-1080x1350.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "story-reel-cover",
+    "theme": "color-on-light",
+    "width": 1080,
+    "height": 1920,
+    "file": "04-social/instagram/color-on-light/story-reel-cover-1080x1920.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "x",
+    "asset": "profile",
+    "theme": "color-on-light",
+    "width": 400,
+    "height": 400,
+    "file": "04-social/x/color-on-light/profile-400x400.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "x",
+    "asset": "header",
+    "theme": "color-on-light",
+    "width": 1500,
+    "height": 500,
+    "file": "04-social/x/color-on-light/header-1500x500.png",
+    "max_bytes": 5000000
+  },
+  {
+    "platform": "x",
+    "asset": "post-landscape",
+    "theme": "color-on-light",
+    "width": 1600,
+    "height": 900,
+    "file": "04-social/x/color-on-light/post-landscape-1600x900.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "linkedin",
+    "asset": "company-logo",
+    "theme": "color-on-light",
+    "width": 400,
+    "height": 400,
+    "file": "04-social/linkedin/color-on-light/company-logo-400x400.png",
+    "max_bytes": 3000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "company-cover",
+    "theme": "color-on-light",
+    "width": 1512,
+    "height": 256,
+    "file": "04-social/linkedin/color-on-light/company-cover-1512x256.png",
+    "max_bytes": 3000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "personal-cover",
+    "theme": "color-on-light",
+    "width": 1584,
+    "height": 396,
+    "file": "04-social/linkedin/color-on-light/personal-cover-1584x396.png",
+    "max_bytes": 8000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "post-landscape",
+    "theme": "color-on-light",
+    "width": 1200,
+    "height": 627,
+    "file": "04-social/linkedin/color-on-light/post-landscape-1200x627.png",
+    "max_bytes": 5000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "post-square",
+    "theme": "color-on-light",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/linkedin/color-on-light/post-square-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "youtube",
+    "asset": "watermark",
+    "theme": "color-on-light",
+    "width": 150,
+    "height": 150,
+    "file": "04-social/youtube/color-on-light/watermark-150x150.png",
+    "max_bytes": 1000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "channel-banner",
+    "theme": "color-on-dark",
+    "width": 2560,
+    "height": 1440,
+    "file": "04-social/youtube/color-on-dark/channel-banner-2560x1440.png",
+    "max_bytes": 6000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "profile",
+    "theme": "color-on-dark",
+    "width": 800,
+    "height": 800,
+    "file": "04-social/youtube/color-on-dark/profile-800x800.png",
+    "max_bytes": 15000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "video-endcard-4k",
+    "theme": "color-on-dark",
+    "width": 3840,
+    "height": 2160,
+    "file": "04-social/youtube/color-on-dark/video-endcard-4k-3840x2160.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "video-thumbnail-background",
+    "theme": "color-on-dark",
+    "width": 1280,
+    "height": 720,
+    "file": "04-social/youtube/color-on-dark/video-thumbnail-background-1280x720.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "youtube",
+    "asset": "shorts-cover",
+    "theme": "color-on-dark",
+    "width": 2160,
+    "height": 3840,
+    "file": "04-social/youtube/color-on-dark/shorts-cover-2160x3840.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "instagram",
+    "asset": "profile",
+    "theme": "color-on-dark",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/instagram/color-on-dark/profile-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "feed-square",
+    "theme": "color-on-dark",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/instagram/color-on-dark/feed-square-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "feed-portrait",
+    "theme": "color-on-dark",
+    "width": 1080,
+    "height": 1350,
+    "file": "04-social/instagram/color-on-dark/feed-portrait-1080x1350.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "instagram",
+    "asset": "story-reel-cover",
+    "theme": "color-on-dark",
+    "width": 1080,
+    "height": 1920,
+    "file": "04-social/instagram/color-on-dark/story-reel-cover-1080x1920.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "x",
+    "asset": "profile",
+    "theme": "color-on-dark",
+    "width": 400,
+    "height": 400,
+    "file": "04-social/x/color-on-dark/profile-400x400.png",
+    "max_bytes": 2000000
+  },
+  {
+    "platform": "x",
+    "asset": "header",
+    "theme": "color-on-dark",
+    "width": 1500,
+    "height": 500,
+    "file": "04-social/x/color-on-dark/header-1500x500.png",
+    "max_bytes": 5000000
+  },
+  {
+    "platform": "x",
+    "asset": "post-landscape",
+    "theme": "color-on-dark",
+    "width": 1600,
+    "height": 900,
+    "file": "04-social/x/color-on-dark/post-landscape-1600x900.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "linkedin",
+    "asset": "company-logo",
+    "theme": "color-on-dark",
+    "width": 400,
+    "height": 400,
+    "file": "04-social/linkedin/color-on-dark/company-logo-400x400.png",
+    "max_bytes": 3000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "company-cover",
+    "theme": "color-on-dark",
+    "width": 1512,
+    "height": 256,
+    "file": "04-social/linkedin/color-on-dark/company-cover-1512x256.png",
+    "max_bytes": 3000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "personal-cover",
+    "theme": "color-on-dark",
+    "width": 1584,
+    "height": 396,
+    "file": "04-social/linkedin/color-on-dark/personal-cover-1584x396.png",
+    "max_bytes": 8000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "post-landscape",
+    "theme": "color-on-dark",
+    "width": 1200,
+    "height": 627,
+    "file": "04-social/linkedin/color-on-dark/post-landscape-1200x627.png",
+    "max_bytes": 5000000
+  },
+  {
+    "platform": "linkedin",
+    "asset": "post-square",
+    "theme": "color-on-dark",
+    "width": 1080,
+    "height": 1080,
+    "file": "04-social/linkedin/color-on-dark/post-square-1080x1080.png",
+    "max_bytes": null
+  },
+  {
+    "platform": "youtube",
+    "asset": "watermark",
+    "theme": "color-on-dark",
+    "width": 150,
+    "height": 150,
+    "file": "04-social/youtube/color-on-dark/watermark-150x150.png",
+    "max_bytes": 1000000
+  }
+]

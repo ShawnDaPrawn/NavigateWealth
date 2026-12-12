@@ -192,6 +192,7 @@
     "mobile:sync": "npm run build && cap sync",
     "mobile:android": "cap open android",
     "mobile:ios": "cap open ios",
+    "brand:assets": "node ./scripts/brand/build-brand-assets.mjs",
     "mobile:assets": "node ./scripts/brand/generate-native-app-assets.mjs",
     "figma:webp": "node ./scripts/build/generate-figma-webp.mjs"
   },

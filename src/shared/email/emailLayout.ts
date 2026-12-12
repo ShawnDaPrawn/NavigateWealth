@@ -18,10 +18,11 @@
  * - Tables and inline styles carry the whole design. The <style> blocks only
  *   add to it (phones, dark mode), so a client that strips them — or a
  *   forwarded copy — still shows a complete, on-brand email.
- * - No images. The wordmark is live text in the logo's own face (Calibri on
- *   Windows and Outlook, the system sans elsewhere), so the email is whole with
- *   images blocked, and it re-colours itself in dark mode, which a transparent
- *   PNG logo cannot.
+ * - No images. The wordmark is live text in the logo's own face (Newsreader,
+ *   the True North wordmark's serif; Georgia where it is not installed, which
+ *   is nearly everywhere), in one colour as the logo is, so the email is whole
+ *   with images blocked, and it re-colours itself in dark mode, which a
+ *   transparent PNG logo cannot.
  * - No web fonts. Newsreader and Inter are named first for the few readers who
  *   have them installed, then Georgia and the system sans. Loading them from a
  *   font CDN would tell a third party every time a client opens their mail.
@@ -137,8 +138,8 @@ const DARK = {
 const SERIF = "'Newsreader',Georgia,'Times New Roman',serif";
 const SANS =
   "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
-/** The logo is set in Calibri Bold; Carlito is its metric twin on Linux. */
-const WORDMARK = "Calibri,Carlito,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif";
+/** The True North wordmark is Newsreader; Georgia is the serif every client has. */
+const WORDMARK = "'Newsreader',Georgia,'Times New Roman',serif";
 
 /* ── Dark-mode remap for authored body content ───────────────────────────────
  * Body HTML arrives with inline colours written for a white card. In dark mode
@@ -262,7 +263,6 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 .nw-ink{color:${DARK.heading} !important;}
 .nw-text{color:${DARK.text} !important;}
 .nw-muted{color:${DARK.muted} !important;}
-.nw-wm-b{color:${LIGHT.violetOnDark} !important;}
 .nw-link{color:${DARK.link} !important;}
 .nw-btn-bg{background-color:${DARK.button} !important;}
 .nw-note{background-color:${DARK.panel} !important;border-color:${DARK.line} !important;}
@@ -284,7 +284,6 @@ ${remapRules(DARK_CONTENT_BORDER, 'border-color')}
 [data-ogsc] .nw-ink{color:${DARK.heading} !important;}
 [data-ogsc] .nw-text{color:${DARK.text} !important;}
 [data-ogsc] .nw-muted{color:${DARK.muted} !important;}
-[data-ogsc] .nw-wm-b{color:${LIGHT.violetOnDark} !important;}
 [data-ogsc] .nw-link{color:${DARK.link} !important;}
 `;
 
@@ -292,7 +291,7 @@ ${remapRules(DARK_CONTENT_BORDER, 'border-color')}
 const MSO_CSS = `
 table,td,div,p,a,span,h1,li{font-family:Arial,Helvetica,sans-serif !important;}
 .nw-serif{font-family:Georgia,'Times New Roman',serif !important;}
-.nw-wm{font-family:Calibri,Arial,sans-serif !important;}
+.nw-wm{font-family:Georgia,'Times New Roman',serif !important;}
 `;
 
 /** The marker `forceEmailColorScheme` rewrites; keep the two in step. */
@@ -342,8 +341,8 @@ export const EMAIL_LAYOUT_HTML = `<!DOCTYPE html>
 <td style="padding:0 2px 20px;">
 <table ${PRESENTATION} width="100%" style="width:100%;">
 <tr>
-<td valign="middle" style="font-family:${WORDMARK};font-size:24px;line-height:28px;font-weight:700;letter-spacing:-0.005em;mso-line-height-rule:exactly;">
-<a href="${FIRM.website}" target="_blank" rel="noopener" style="text-decoration:none;"><span class="nw-wm nw-ink" style="color:${LIGHT.ink};">Navigate</span> <span class="nw-wm nw-wm-b" style="color:${LIGHT.violet};">Wealth</span></a>
+<td valign="middle" style="font-family:${WORDMARK};font-size:24px;line-height:28px;font-weight:500;letter-spacing:-0.012em;mso-line-height-rule:exactly;">
+<a href="${FIRM.website}" target="_blank" rel="noopener" style="text-decoration:none;"><span class="nw-wm nw-ink" style="color:${LIGHT.ink};">Navigate Wealth</span></a>
 </td>
 <td valign="middle" align="right" class="nw-fsp nw-muted" style="font-family:${SANS};font-size:10.5px;line-height:14px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:${LIGHT.muted};white-space:nowrap;">Authorised FSP ${FIRM.fspNumber}</td>
 </tr>
@@ -428,7 +427,7 @@ Button not working? Copy this link into your browser:<br>
 <!--[if mso]><table ${PRESENTATION} width="600" align="center"><tr><td><![endif]-->
 <table ${PRESENTATION} width="100%" style="width:100%;max-width:600px;margin:0 auto;">
 <tr>
-<td style="padding:0 2px 4px;font-family:${WORDMARK};font-size:20px;line-height:24px;font-weight:700;mso-line-height-rule:exactly;"><span class="nw-wm" style="color:${LIGHT.paper};">Navigate</span> <span class="nw-wm" style="color:${LIGHT.violetOnDark};">Wealth</span></td>
+<td style="padding:0 2px 4px;font-family:${WORDMARK};font-size:20px;line-height:24px;font-weight:500;letter-spacing:-0.012em;mso-line-height-rule:exactly;"><span class="nw-wm" style="color:${LIGHT.paper};">Navigate Wealth</span></td>
 </tr>
 <tr>
 <td style="padding:0 2px 24px;font-family:${SANS};font-size:13px;line-height:20px;color:${LIGHT.onDarkMuted};">Independent Financial Advisory Services</td>

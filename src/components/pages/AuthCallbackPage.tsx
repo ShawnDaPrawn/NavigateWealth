@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { getSupabaseClient } from '../../utils/supabase/client';
 import { logger } from '../../utils/logger';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -279,8 +280,14 @@ export default function AuthCallbackPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="text-center">
-          <h1 className="text-3xl">
-            Navigate<span className="text-purple-700">Wealth</span>
+          <h1 className="m-0">
+            <img
+              src={BRAND_LOGO.svg.light}
+              alt="Navigate Wealth"
+              width={196}
+              height={24}
+              className="mx-auto h-6 w-auto"
+            />
           </h1>
         </div>
       </div>

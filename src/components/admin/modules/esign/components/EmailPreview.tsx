@@ -51,7 +51,9 @@ export function EmailPreview({ envelope, signer }: EmailPreviewProps) {
           </div>
         </div>
         <div className="px-6 py-8 text-gray-800">
-          <div className="text-2xl font-semibold text-gray-900 mb-1">Navigate Wealth</div>
+          <div className="mb-1 font-serif text-2xl font-medium tracking-[-0.012em] text-[#0d1626]">
+            Navigate Wealth
+          </div>
           <div className="text-xs text-gray-500 mb-6">Secure document signing</div>
 
           <p className="mb-4">Hi {signerName},</p>

@@ -10,7 +10,7 @@
  * disconnected and refetches on its own once the connection returns.
  *
  * The look is the site-wide loader's family (brand-loader.tsx): paper and chart
- * grid, the sail mark, a serif title, violet only on the action. The mark sits
+ * grid, the compass mark, a serif title, violet only on the action. The mark sits
  * inside range rings with a violet ping going out, so it reads as "searching for
  * a signal" rather than as another loader.
  */
@@ -67,7 +67,7 @@ const COPY: Record<'offline' | 'unreachable', { title: string; body: string; tip
 
 const timeFormat = new Intl.DateTimeFormat('en-ZA', { hour: '2-digit', minute: '2-digit' });
 
-/** The sail mark inside two range rings, with a violet ping going out from it. */
+/** The compass mark inside two range rings, with a violet ping going out from it. */
 function SignalPlot() {
   return (
     <div className="nwo-plot" aria-hidden="true">

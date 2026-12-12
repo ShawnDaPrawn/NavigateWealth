@@ -48,6 +48,9 @@ export default tseslint.config(
       // `dist` that `cap sync` drops inside each one.
       'android/**',
       'ios/**',
+      // Supplied brand packs, kept as delivered with their own build scripts;
+      // not deployed and not app code (brand-source/README.md).
+      'brand-source/**',
     ],
   },
 

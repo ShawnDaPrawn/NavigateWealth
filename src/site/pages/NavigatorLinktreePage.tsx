@@ -31,8 +31,9 @@ import type { LinksIconName } from '../sections/LinksIcons';
 import { LinksLoading, LinksUnavailable } from '../sections/LinksStates';
 import '../styles/navigator.css';
 import '../styles/links.css';
+import { BRAND_LOGO_STACKED } from '@/shared/brand/brandLogo';
 
-const LOGO_SRC = '/brand-assets/navigate-wealth-primary.svg';
+const LOGO_SRC = BRAND_LOGO_STACKED.svg.light;
 const FALLBACK_BIO =
   'Independent financial advice, planning resources, and direct ways to connect.';
 
@@ -155,7 +156,13 @@ export function NavigatorLinktreePage() {
   const showBranding = settings ? settings.showBranding : true;
 
   const logo = (
-    <img className="nwlk-logo" src={LOGO_SRC} alt="Navigate Wealth" width={1576} height={892} />
+    <img
+      className="nwlk-logo"
+      src={LOGO_SRC}
+      alt="Navigate Wealth"
+      width={Math.round(300 * BRAND_LOGO_STACKED.aspect)}
+      height={300}
+    />
   );
 
   let body;

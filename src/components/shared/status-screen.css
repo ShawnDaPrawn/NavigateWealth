@@ -3,7 +3,7 @@
  * ready" screen and the installed app's 404.
  *
  * Same family as the offline screen (offline-screen.css): paper and chart
- * grid, the sail mark in range rings, a serif title, violet only on the main
+ * grid, the compass mark in range rings, a serif title, violet only on the main
  * action. It renders in the public site, the portal, the admin and the
  * installed app, none of which can be relied on for `.nw-site`, so the ink,
  * paper, violet, mark colours and type stacks come from brand-loader.css
@@ -112,7 +112,7 @@
   padding: 40px 36px 32px;
 }
 
-/* ── Plot: the sail mark in range rings ── */
+/* ── Plot: the compass mark in range rings ── */
 .nwss-plot {
   position: relative;
   width: var(--nwss-plot);

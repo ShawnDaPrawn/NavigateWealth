@@ -17,6 +17,7 @@ import { Logo } from '../layout/Logo';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useIsStandalone } from '../../hooks/useIsStandalone';
 import { SITE_DESIGN } from '../../site/design';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 const NavigatorResetPasswordPage = lazy(() =>
   import('../../site/pages/NavigatorResetPasswordPage').then((m) => ({
@@ -358,15 +359,21 @@ function LegacyResetPasswordPage() {
         <Link to="/" className="flex flex-col items-center justify-center gap-3">
           {isStandalone && (
             <img
-              src="/maskable-icon-512x512.png?v=20260922"
+              src="/maskable-icon-512x512.png?v=20261212"
               alt="Navigate Wealth"
               width={56}
               height={56}
               className="h-14 w-14 rounded-2xl shadow-md ring-1 ring-black/5"
             />
           )}
-          <h1 className="text-3xl">
-            Navigate<span className="text-purple-700">Wealth</span>
+          <h1 className="m-0">
+            <img
+              src={BRAND_LOGO.svg.light}
+              alt="Navigate Wealth"
+              width={196}
+              height={24}
+              className="h-6 w-auto"
+            />
           </h1>
         </Link>
         <h2 className="mt-6 text-center text-gray-900">

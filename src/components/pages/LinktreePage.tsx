@@ -24,7 +24,7 @@ import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import { normalizeNavigateWealthUrl, SITE_ORIGIN } from '../../utils/siteOrigin';
 import { XIcon } from '../shared/XIcon';
 import { SEO } from '../seo/SEO';
-import navigateWealthLogo from '/brand-assets/navigate-wealth-logo-black-purple.png';
+import { BRAND_LOGO_STACKED } from '@/shared/brand/brandLogo';
 import { SITE_DESIGN } from '../../site/design';
 import {
   formatDisplayUrl,
@@ -199,7 +199,7 @@ function LegacyLinktreePage() {
           <PageBackground />
           <div className="relative z-10 flex flex-col items-center text-center">
             <img
-              src={navigateWealthLogo}
+              src={BRAND_LOGO_STACKED.svg.light}
               alt="Navigate Wealth"
               className="mb-6 h-auto w-[210px] max-w-[68vw]"
               style={{ imageRendering: 'auto' }}
@@ -222,7 +222,7 @@ function LegacyLinktreePage() {
           <PageBackground />
           <div className="relative z-10 flex max-w-sm flex-col items-center text-center">
             <img
-              src={navigateWealthLogo}
+              src={BRAND_LOGO_STACKED.svg.light}
               alt="Navigate Wealth"
               className="mb-7 h-auto w-[210px] max-w-[68vw]"
               style={{ imageRendering: 'auto' }}
@@ -257,7 +257,7 @@ function LegacyLinktreePage() {
         <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-[640px] flex-col px-5 py-7 sm:px-8 sm:py-9">
           <header className="flex flex-col items-center text-center">
             <img
-              src={navigateWealthLogo}
+              src={BRAND_LOGO_STACKED.svg.light}
               alt="Navigate Wealth"
               className="h-auto w-[230px] max-w-[72vw] sm:w-[270px]"
               style={{ imageRendering: 'auto' }}

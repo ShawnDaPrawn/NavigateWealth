@@ -28,6 +28,7 @@ import { PressMediaKit, type PressAsset } from '../sections/PressMediaKit';
 import { PressNewsroom } from '../sections/PressNewsroom';
 import { pad2 } from '../sections/format';
 import '../styles/navigator.css';
+import { BRAND_LOGO_STACKED } from '@/shared/brand/brandLogo';
 import '../styles/sections.css';
 import '../styles/press.css';
 
@@ -62,9 +63,9 @@ const MEDIA_ASSETS: PressAsset[] = [
     type: 'ZIP',
     media: {
       kind: 'logo',
-      src: '/brand-assets/navigate-wealth-primary.svg',
-      width: 1576,
-      height: 892,
+      src: BRAND_LOGO_STACKED.svg.light,
+      width: Math.round(300 * BRAND_LOGO_STACKED.aspect),
+      height: 300,
     },
   },
   {
