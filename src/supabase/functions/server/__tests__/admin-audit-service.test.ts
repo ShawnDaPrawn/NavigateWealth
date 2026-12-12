@@ -24,7 +24,13 @@ vi.mock('../stderr-logger.ts', async () =>
 const ctx = vi.hoisted(() => ({
   current: undefined as
     | undefined
-    | { requestId: string; route?: string; actor?: { id: string; role: string; email?: string } },
+    | {
+        requestId: string;
+        route?: string;
+        actor?: { id: string; role: string; email?: string };
+        audited?: boolean;
+        restricted?: boolean;
+      },
 }));
 vi.mock('../request-context.ts', () => ({ getRequestContext: () => ctx.current }));
 
@@ -243,6 +249,19 @@ describe('what is stored', () => {
     await AdminAuditService.record(input({ restricted: true }));
     await AdminAuditService.record(input());
     expect(store.rows.map((row) => row.restricted)).toEqual([true, false]);
+  });
+
+  it('is restricted when the request was marked restricted, whatever the call site said', async () => {
+    ctx.current = { requestId: 'req-9', restricted: true };
+    await AdminAuditService.record(input());
+    await AdminAuditService.record(input({ restricted: false }));
+    expect(store.rows.map((row) => row.restricted)).toEqual([true, true]);
+  });
+
+  it('marks the request as recorded, so the request recorder adds no second entry', async () => {
+    ctx.current = { requestId: 'req-9' };
+    await AdminAuditService.record(input());
+    expect(ctx.current.audited).toBe(true);
   });
 
   it('clips a runaway summary and drops oversized metadata', async () => {

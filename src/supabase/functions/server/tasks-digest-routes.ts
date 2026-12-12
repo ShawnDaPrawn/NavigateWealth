@@ -31,6 +31,7 @@ import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import type { RawKvTask, KvTask } from './tasks-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
+import { noteRequestActor } from './request-context.ts';
 
 const app = new Hono();
 const log = createModuleLogger('tasks-digest');
@@ -197,6 +198,8 @@ async function requireCronOrAdminAuth(
         const role = resolveTrustedRole(user);
         if (role === 'admin' || role === 'super_admin' || role === 'super-admin') {
           c.set('userId', user.id);
+          // The audit trail reads the verified principal from here.
+          noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
           return next();
         }
       }

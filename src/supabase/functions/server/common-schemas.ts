@@ -12,18 +12,11 @@ import { z } from 'npm:zod@4.6.5';
 import {
   EMAIL_REGEX,
   SA_PHONE_REGEX,
-  INTERNATIONAL_PHONE_REGEX,
   UUID_REGEX,
   ISO_DATE_REGEX,
   URL_REGEX,
-  NAME_REGEX,
   SA_ID_NUMBER_REGEX,
   isValidSAIdNumber,
-  pastDateRefinement,
-  futureDateRefinement,
-  dateRangeRefinement,
-  strongPasswordRefinement,
-  noPathTraversalRefinement,
   sanitizeEmail,
   sanitizePhone,
   normalizeWhitespace,
@@ -111,32 +104,6 @@ export const IsoDateTimeSchema = z.string().datetime({
   message: 'Must be a valid ISO 8601 datetime',
 });
 
-/**
- * Date that must be in the past
- */
-export const PastDateSchema = z.string().datetime().refine(pastDateRefinement, {
-  message: 'Date must be in the past',
-});
-
-/**
- * Date that must be in the future
- */
-export const FutureDateSchema = z.string().datetime().refine(futureDateRefinement, {
-  message: 'Date must be in the future',
-});
-
-/**
- * Date range validation
- */
-export const DateRangeSchema = z
-  .object({
-    startDate: IsoDateTimeSchema,
-    endDate: IsoDateTimeSchema,
-  })
-  .refine(dateRangeRefinement, {
-    message: 'Start date must be before end date',
-  });
-
 // ============================================================================
 // CONTACT INFORMATION SCHEMAS
 // ============================================================================
@@ -160,16 +127,6 @@ export const OptionalEmailSchema = z
   .optional();
 
 /**
- * South African phone number
- */
-export const SaPhoneSchema = z
-  .string()
-  .transform(sanitizePhone)
-  .refine((val) => SA_PHONE_REGEX.test(val), {
-    message: 'Invalid South African phone number. Use format: +27XXXXXXXXX or 0XXXXXXXXX',
-  });
-
-/**
  * Optional South African phone number
  */
 export const OptionalSaPhoneSchema = z
@@ -179,23 +136,6 @@ export const OptionalSaPhoneSchema = z
     message: 'Invalid South African phone number',
   })
   .optional();
-
-/**
- * International phone number (E.164 format)
- */
-export const InternationalPhoneSchema = z
-  .string()
-  .transform(sanitizePhone)
-  .refine((val) => INTERNATIONAL_PHONE_REGEX.test(val), {
-    message: 'Invalid international phone number. Use E.164 format: +[country][number]',
-  });
-
-/**
- * URL validation
- */
-export const UrlSchema = z.string().regex(URL_REGEX, {
-  message: 'Invalid URL format. Must start with http:// or https://',
-});
 
 /**
  * Optional URL
@@ -227,38 +167,11 @@ export const OptionalSaIdNumberSchema = z
   })
   .optional();
 
-/**
- * Name field (letters, spaces, hyphens, apostrophes)
- */
-export const NameSchema = z
-  .string()
-  .min(2, 'Name must be at least 2 characters')
-  .max(100, 'Name cannot exceed 100 characters')
-  .regex(NAME_REGEX, 'Name can only contain letters, spaces, hyphens, and apostrophes')
-  .transform(normalizeWhitespace);
-
-/**
- * Optional name
- */
-export const OptionalNameSchema = z
-  .string()
-  .max(100, 'Name cannot exceed 100 characters')
-  .regex(NAME_REGEX, 'Name can only contain letters, spaces, hyphens, and apostrophes')
-  .transform(normalizeWhitespace)
-  .optional();
-
 // ============================================================================
 // FINANCIAL SCHEMAS
 // ============================================================================
 
-/**
- * Currency amount (in cents to avoid floating point issues)
- */
-export const CurrencySchema = z
-  .number()
-  .nonnegative('Amount cannot be negative')
-  .int('Amount must be in cents (no decimals)')
-  .max(999999999999, 'Amount exceeds maximum value'); // ~10 billion in cents = 100 million in currency
+// ~10 billion in cents = 100 million in currency
 
 /**
  * Currency amount (in decimal format - for display/input)
@@ -275,22 +188,6 @@ export const OptionalCurrencySchema = z
   .number()
   .nonnegative('Amount cannot be negative')
   .optional();
-
-/**
- * Commission split (0-100%)
- */
-export const CommissionSplitSchema = z
-  .number()
-  .min(0, 'Commission split cannot be negative')
-  .max(100, 'Commission split cannot exceed 100%');
-
-/**
- * Commission split as decimal (0-1)
- */
-export const DecimalCommissionSplitSchema = z
-  .number()
-  .min(0, 'Commission split cannot be negative')
-  .max(1, 'Commission split cannot exceed 1');
 
 // ============================================================================
 // PAGINATION & FILTERING SCHEMAS
@@ -336,18 +233,6 @@ export const ListQuerySchema = PaginationSchema.merge(SortSchema).extend({
 // ============================================================================
 
 /**
- * Password with strength validation
- */
-export const PasswordSchema = z
-  .string()
-  .min(8, 'Password must be at least 8 characters')
-  .max(128, 'Password cannot exceed 128 characters')
-  .refine(strongPasswordRefinement, {
-    message:
-      'Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character',
-  });
-
-/**
  * Simple password (for login - no strength check)
  */
 export const LoginPasswordSchema = z.string().min(1, 'Password is required');
@@ -365,18 +250,6 @@ export const ActiveStatusSchema = z.enum(['active', 'inactive']);
  * Generic status with pending
  */
 export const StatusSchema = z.enum(['active', 'inactive', 'pending', 'suspended']);
-
-/**
- * User roles
- */
-export const UserRoleSchema = z.enum([
-  'super_admin',
-  'admin',
-  'adviser',
-  'paraplanner',
-  'compliance',
-  'viewer',
-]);
 
 /**
  * FSCA Status
@@ -424,30 +297,6 @@ export const AllowedFileExtensionSchema = z.enum([
   'gif',
   'csv',
 ]);
-
-/**
- * File path (with path traversal protection)
- */
-export const SafeFilePathSchema = z
-  .string()
-  .min(1, 'File path is required')
-  .refine(noPathTraversalRefinement, {
-    message: 'File path contains invalid characters',
-  });
-
-/**
- * File metadata
- */
-export const FileMetadataSchema = z.object({
-  filename: z.string().min(1),
-  size: z
-    .number()
-    .int()
-    .positive()
-    .max(50 * 1024 * 1024), // Max 50MB
-  mimeType: z.string().min(1),
-  extension: AllowedFileExtensionSchema,
-});
 
 // ============================================================================
 // LOCATION SCHEMAS
@@ -499,61 +348,9 @@ export const TimestampsSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 });
 
-/**
- * Soft delete metadata
- */
-export const SoftDeleteSchema = z.object({
-  deletedAt: IsoDateTimeSchema.optional(),
-  deletedBy: UuidSchema.optional(),
-});
-
-/**
- * Audit trail
- */
-export const AuditSchema = z
-  .object({
-    createdBy: UuidSchema,
-    updatedBy: UuidSchema,
-  })
-  .merge(TimestampsSchema);
-
 // ============================================================================
 // UTILITY SCHEMAS
 // ============================================================================
-
-/**
- * Success response wrapper
- */
-export const SuccessResponseSchema = z.object({
-  success: z.literal(true),
-  data: z.unknown(),
-  message: z.string().optional(),
-});
-
-/**
- * Error response wrapper
- */
-export const ErrorResponseSchema = z.object({
-  success: z.literal(false),
-  error: z.string(),
-  code: z.string().optional(),
-  details: z.unknown().optional(),
-});
-
-/**
- * Boolean string conversion (for query params)
- */
-export const BooleanStringSchema = z.union([
-  z.boolean(),
-  z.enum(['true', 'false']).transform((val) => val === 'true'),
-]);
-
-/**
- * Number string conversion (for query params)
- */
-export const NumberStringSchema = z
-  .union([z.number(), z.string().transform((val) => parseInt(val, 10))])
-  .pipe(z.number());
 
 /**
  * Array of UUIDs
