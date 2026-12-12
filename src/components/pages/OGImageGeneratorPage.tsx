@@ -18,7 +18,7 @@
  */
 
 import React, { useState } from 'react';
-import navigateWealthLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { ImageWithFallback } from '../shared/ImageWithFallback';
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ function LogoStrip({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
       <ImageWithFallback
-        src={navigateWealthLogo}
+        src={BRAND_LOGO.svg.light}
         alt="Navigate Wealth"
         style={{ height: h, width: 'auto', display: 'block' }}
       />

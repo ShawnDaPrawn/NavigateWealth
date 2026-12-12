@@ -5,7 +5,7 @@
  * footer), as the live page does.
  */
 import { Link } from 'react-router';
-import siteLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { VerifyDocumentIcon } from './VerifyDocumentIcons';
 
@@ -14,7 +14,7 @@ export function VerifyDocumentHeader() {
     <header className="nwvd-head">
       <div className="nwvd-head-row">
         <Link to="/" className="nwvd-home" aria-label={`${COMPANY.tradingName} home`}>
-          <img className="nwvd-logo" src={siteLogo} alt="" />
+          <img className="nwvd-logo" src={BRAND_LOGO.svg.light} alt="" />
           <span className="nwvd-label nw-mono">Document Verification</span>
         </Link>
         <Link to="/" className="nwvd-back">

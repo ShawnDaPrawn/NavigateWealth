@@ -8,20 +8,21 @@
  *
  * NOTHING IS DRAWN HERE. Every pixel comes from artwork already in the repo:
  *
- * - Icon: `public/favicon.svg`, the same file the installed web app's icons
- *   (`public/favicon-*.png`, `public/maskable-icon-*.png`) are made from. So
- *   the store app and the installed web app carry one icon.
- * - Splash: the approved light icon-only mark
- *   (`public/brand-assets/navigate-wealth-icon-only-light.svg`) on the paper
+ * - Icon: `public/brand-assets/navigate-wealth-app-icon.svg`, the True North
+ *   compass on white, which `npm run brand:assets` also makes the installed
+ *   web app's icons from (`public/favicon-*.png`, `public/maskable-icon-*.png`).
+ *   So the store app and the installed web app carry one icon.
+ * - Splash: the compass for light backgrounds
+ *   (`public/brand-assets/navigate-wealth-icon-light.svg`) on the paper
  *   colour the app's own first screen uses (`--nw-paper`), so the splash hands
  *   over to the Log in screen without a colour jump.
  *
  * Android's adaptive icon is two layers that the launcher masks and moves
  * against each other. Only the middle two thirds of each layer is ever
- * visible, so the favicon is split, not redrawn: its two background
- * rectangles become the background layer at full size, and its mark becomes
- * the foreground layer scaled to two thirds about the centre. The visible
- * window therefore shows the favicon exactly as the installed web app does.
+ * visible, so the app icon is split, not redrawn: its background rectangle
+ * becomes the background layer at full size, and its mark becomes the
+ * foreground layer scaled to two thirds about the centre. The visible window
+ * therefore shows the icon exactly as the installed web app does.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -34,8 +35,9 @@ const iosAssets = path.join(root, 'ios/App/App/Assets.xcassets');
 
 /** `--nw-paper` in src/site/styles/navigator.css. */
 const PAPER = '#f6f4ef';
-/** The favicon's middle gradient stop: what shows if a layer has no pixel. */
-const ICON_FALLBACK = '#6d28d9';
+/** The app icon's background: what shows if a layer has no pixel. */
+const ICON_FALLBACK = '#ffffff';
+const APP_ICON = 'public/brand-assets/navigate-wealth-app-icon.svg';
 /** Adaptive icon: the launcher shows 72 of each layer's 108 units. */
 const ADAPTIVE_VISIBLE = 72 / 108;
 
@@ -57,16 +59,16 @@ const ANDROID_SPLASH = {
 };
 
 function must(match, what) {
-  if (!match) throw new Error(`public/favicon.svg: could not find ${what}`);
+  if (!match) throw new Error(`${APP_ICON}: could not find ${what}`);
   return match[0];
 }
 
-async function readFaviconParts() {
-  const svg = await fs.readFile(path.join(root, 'public/favicon.svg'), 'utf8');
+async function readIconParts() {
+  const svg = await fs.readFile(path.join(root, APP_ICON), 'utf8');
   const open = must(svg.match(/<svg[^>]*>/), 'the <svg> tag');
-  const defs = must(svg.match(/<defs>[\s\S]*?<\/defs>/), '<defs>');
+  const defs = svg.match(/<defs>[\s\S]*?<\/defs>/)?.[0] ?? '';
   const rects = svg.match(/<rect[^>]*\/>/g);
-  if (!rects || rects.length === 0) throw new Error('public/favicon.svg: no background <rect>');
+  if (!rects || rects.length === 0) throw new Error(`${APP_ICON}: no background <rect>`);
   const mark = must(svg.match(/<g[\s\S]*<\/g>/), 'the mark <g>');
   return { svg, open, defs, rects, mark };
 }
@@ -137,10 +139,11 @@ async function iosIcon({ svg }) {
 
 async function splash(width, height) {
   const markSvg = await fs.readFile(
-    path.join(root, 'public/brand-assets/navigate-wealth-icon-only-light.svg'),
+    path.join(root, 'public/brand-assets/navigate-wealth-icon-light.svg'),
   );
-  // The mark is 622 by 838. A quarter of the shorter side keeps it clear of
-  // the edges on the narrowest portrait and the shortest landscape canvas.
+  // The compass is a little taller than wide. A quarter of the shorter side
+  // keeps it clear of the edges on the narrowest portrait and the shortest
+  // landscape canvas.
   const markHeight = Math.round(Math.min(width, height) * 0.25);
   const mark = await sharp(markSvg, { density: 72 * Math.max(1, markHeight / 400) })
     .resize({ height: markHeight })
@@ -172,7 +175,7 @@ async function splashes() {
   }
 }
 
-const favicon = await readFaviconParts();
-await androidIcons(favicon);
-await iosIcon(favicon);
+const icon = await readIconParts();
+await androidIcons(icon);
+await iosIcon(icon);
 await splashes();

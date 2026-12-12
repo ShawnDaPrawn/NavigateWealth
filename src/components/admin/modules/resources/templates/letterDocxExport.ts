@@ -24,6 +24,7 @@ import type { FormBlock } from '../builder/types';
 
 import { convertBlock } from './letterDocxBlocks';
 import { buildLetterheadHeader, buildLetterFooter } from './letterDocxChrome';
+import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 import {
   TEXT_DARK,
   TEXT_MUTED,
@@ -60,6 +61,7 @@ export async function exportLetterAsDocx(
   const lineHeight = meta.lineHeight || 1.65;
   const recipients = resolveRecipients(meta);
   const signatories = resolveSignatories(meta);
+  const logo = await loadBrandLogoPng('light');
 
   // --- Build body content ---
   const bodyChildren: (Paragraph | Table)[] = [];
@@ -320,7 +322,7 @@ export async function exportLetterAsDocx(
           },
         },
         headers: {
-          default: buildLetterheadHeader(),
+          default: buildLetterheadHeader(logo?.bytes),
         },
         footers: {
           default: buildLetterFooter(),

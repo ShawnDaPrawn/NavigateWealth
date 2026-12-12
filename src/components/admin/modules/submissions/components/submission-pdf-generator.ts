@@ -20,6 +20,8 @@ import {
   SUBMISSION_TYPE_CONFIG,
   SOURCE_CHANNEL_LABELS,
 } from '../constants';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -269,6 +271,11 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   // ── Brand colours (identical to esign-certificates.ts) ────────────
   const PURPLE = rgb(109 / 255, 40 / 255, 217 / 255);
   const PURPLE_LIGHT = rgb(139 / 255, 92 / 255, 246 / 255);
+  /** The header band: the brand ink, which the reversed logo sits on. */
+  const INK = rgb(13 / 255, 22 / 255, 38 / 255);
+  const logoPng = await loadBrandLogoPng('dark');
+  const logo = logoPng ? await pdfDoc.embedPng(logoPng.bytes).catch(() => null) : null;
+  const LOGO_H = 15;
   const TEXT_COLOR = rgb(17 / 255, 24 / 255, 39 / 255);
   const MUTED = rgb(107 / 255, 114 / 255, 128 / 255);
   const LINE_COLOR = rgb(0.82, 0.82, 0.82);
@@ -315,13 +322,13 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   // ── Drawing primitives (from system standard) ──────────────────────
 
   const drawHeader = (page: PDFPage) => {
-    // Purple header band
+    // Ink header band, which the reversed logo sits on
     page.drawRectangle({
       x: 0,
       y: PAGE_H - HEADER_H,
       width: PAGE_W,
       height: HEADER_H,
-      color: PURPLE,
+      color: INK,
     });
     // Accent line at bottom of header
     page.drawRectangle({
@@ -331,13 +338,22 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       height: 2,
       color: PURPLE_LIGHT,
     });
-    page.drawText('Navigate Wealth', {
-      x: MARGIN,
-      y: PAGE_H - 28,
-      size: 16,
-      font: boldFont,
-      color: WHITE,
-    });
+    if (logo) {
+      page.drawImage(logo, {
+        x: MARGIN,
+        y: PAGE_H - 30,
+        width: LOGO_H * BRAND_LOGO.aspect,
+        height: LOGO_H,
+      });
+    } else {
+      page.drawText('Navigate Wealth', {
+        x: MARGIN,
+        y: PAGE_H - 28,
+        size: 16,
+        font: boldFont,
+        color: WHITE,
+      });
+    }
     // Subtitle — dynamic based on submission type
     page.drawText(`${typeCfg.label} — Submission Report`, {
       x: MARGIN,

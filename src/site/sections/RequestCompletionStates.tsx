@@ -4,7 +4,7 @@
  * loaded, the thank-you card, and the toast for a submission that failed.
  * The words are the live page's.
  */
-import siteLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
 
@@ -32,7 +32,7 @@ export function RequestCompletionLoading() {
 export function RequestCompletionError({ message }: { message: string }) {
   return (
     <div className="nwrc-card nw-in" role="alert">
-      <img className="nwrc-card-logo" src={siteLogo} alt={COMPANY.tradingName} />
+      <img className="nwrc-card-logo" src={BRAND_LOGO.svg.light} alt={COMPANY.tradingName} />
       <span className="nwrc-card-badge nwrc-card-badge--danger">
         <RequestCompletionIcon name="fileX" size={26} />
       </span>

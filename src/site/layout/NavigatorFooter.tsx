@@ -11,7 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ArrowRight, Instagram, Linkedin, Mail, MapPin, Phone } from 'lucide-react';
-import wealthFooterLogo from 'figma:asset/8dc2892f50ecc4c5f692fd5ad52639699e2e4656.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { XIcon, NAVIGATE_WEALTH_X_URL } from '../../components/shared/XIcon';
 import { api } from '../../utils/api/client';
@@ -181,7 +181,7 @@ export function NavigatorFooter() {
         <div className="nwf-main">
           <div className="nwf-brand">
             <img
-              src={wealthFooterLogo}
+              src={BRAND_LOGO.svg.dark}
               alt="Navigate Wealth"
               height={28}
               style={{ height: 28, width: 'auto', alignSelf: 'flex-start' }}

@@ -41,6 +41,7 @@ _defined_ by having no inbound reference. These are run by a person:
 | `run-provider-discovery.ps1`                                                                           | Directly, or via the `.cmd` above                                                                                                                                                                                             |
 | `ops/dedupe-kv-key-indexes.sql`                                                                        | Pasted into the Supabase SQL editor. **Still current** — `supabase/migrations/README.md` and migration `20260824223052` both name it as the tool for the manual dedupe                                                        |
 | `ops/capture-db-shape.sh`, `ops/compare-restore.py`, `ops/backup-storage.mjs`, `ops/upload-offsite.sh` | Called by `.github/workflows/weekly-backup.yml`. `backup-storage.mjs` and `upload-offsite.sh` also run by hand for an out-of-band backup; see [`docs/runbooks/backup-and-restore.md`](../docs/runbooks/backup-and-restore.md) |
+| `brand/swap-share-image-logo.mjs`                                                                      | Run once (December 2026) to put the True North logo on the share images; safe to re-run, it changes only a card that still has the sail wordmark. See `public/brand-assets/README.md`                                         |
 
 ## Scripts with no automated caller
 
@@ -52,8 +53,6 @@ finished work, delete it and say so.
 - `ops/enable-super-admin-personal-client.mjs`
 - `ops/fix-client-import-xlsx.mjs`
 - `ops/publish-security-intake.mjs`
-- `brand/generate-brand-vector-assets.mjs`
-- `brand/generate-brand-approved-raster-assets.mjs`
 - `brand/optimize-large-png-assets.ps1`
 
 Two files that _were_ in this position have been deleted:

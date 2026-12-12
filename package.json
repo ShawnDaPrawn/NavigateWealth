@@ -162,7 +162,7 @@
     "provider:worker": "node ./scripts/provider-portal-worker.mjs --poll",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "typecheck:middleware": "tsc --noEmit -p tsconfig.middleware.json",
-    "typecheck:deno": "deno check --config src/supabase/functions/server/deno.json src/supabase/functions/server/index.tsx && deno check --config supabase/functions/wills/deno.json supabase/functions/wills/index.ts",
+    "typecheck:deno": "deno check --config src/supabase/functions/server/deno.json src/supabase/functions/server/index.tsx && deno check --config supabase/functions/wills/deno.json supabase/functions/wills/index.ts && deno check --config supabase/functions/notifications/deno.json supabase/functions/notifications/index.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -192,6 +192,7 @@
     "mobile:sync": "npm run build && cap sync",
     "mobile:android": "cap open android",
     "mobile:ios": "cap open ios",
+    "brand:assets": "node ./scripts/brand/build-brand-assets.mjs",
     "mobile:assets": "node ./scripts/brand/generate-native-app-assets.mjs",
     "figma:webp": "node ./scripts/build/generate-figma-webp.mjs"
   },

@@ -190,9 +190,9 @@ describe('Navigator press page', () => {
     await renderPage();
     const alts = [...document.querySelectorAll('img')].map((img) => img.getAttribute('alt'));
     expect(alts).toEqual([
-      'Navigate Wealth logo with sail mark',
+      'Navigate Wealth logo with compass mark',
       'Navigate Wealth logo, reversed for dark backgrounds',
-      'Navigate Wealth sail mark',
+      'Navigate Wealth compass mark',
       '',
       '',
     ]);

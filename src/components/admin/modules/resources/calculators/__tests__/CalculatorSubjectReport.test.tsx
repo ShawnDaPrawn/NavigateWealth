@@ -477,7 +477,7 @@ describe('the printed report', () => {
     result: bondRepaymentCalculator.compute(values),
     subjectName: 'Thandi <Mokoena>',
     preparedOn: '10 Dec 2026',
-    logoUrl: '/brand-assets/navigate-wealth-primary.svg',
+    logoUrl: '/brand-assets/navigate-wealth-logo-light.svg',
   });
 
   it('names the calculator, the person and the date', () => {

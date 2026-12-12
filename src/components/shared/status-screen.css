@@ -3,30 +3,36 @@
  * ready" screen and the installed app's 404.
  *
  * Same family as the offline screen (offline-screen.css): paper and chart
- * grid, the sail mark in range rings, a serif title, violet only on the main
+ * grid, the compass mark in range rings, a serif title, violet only on the main
  * action. It renders in the public site, the portal, the admin and the
  * installed app, none of which can be relied on for `.nw-site`, so the ink,
  * paper, violet, mark colours and type stacks come from brand-loader.css
- * (`.nwl-tokens` on the root) and the rest are set below under `--nws-`. Keep
+ * (`.nwl-tokens` on the root) and the rest are set below under `--nwss-`. Keep
  * both in step with src/site/styles/navigator.css.
  *
- * Every rule hangs off `.nws`, and the root resets the font, colour and line
+ * Every class starts `nwss`, and the root resets the font, colour and line
  * height it inherits, so the admin and portal themes cannot reach in.
  * Motion is transforms and opacity only.
+ *
+ * This file is loaded on every page (ErrorBoundary imports StatusScreen), and
+ * most rules are bare classes. The prefix must not be one a page already
+ * uses: it was `nws` until 2026-12, the service pages' prefix, and its
+ * `.nws { text-align: center }` and absolutely placed `.nws-badge` broke their
+ * hero. src/site/__tests__/cssPrefixes.test.ts pins this.
  */
 
-.nws {
-  --nws-white: #ffffff;
-  --nws-paper-3: #fbfaf7;
-  --nws-line: #e2ddd3;
-  --nws-line-soft: #ece7de;
-  --nws-text: #3d4556;
-  --nws-violet-hover: #5b21b6;
-  --nws-violet-tint: #f4f1fb;
-  --nws-success: #15803d;
-  --nws-danger: #b91c1c;
-  --nws-plot: 124px;
-  --nws-accent: var(--nwl-violet);
+.nwss {
+  --nwss-white: #ffffff;
+  --nwss-paper-3: #fbfaf7;
+  --nwss-line: #e2ddd3;
+  --nwss-line-soft: #ece7de;
+  --nwss-text: #3d4556;
+  --nwss-violet-hover: #5b21b6;
+  --nwss-violet-tint: #f4f1fb;
+  --nwss-success: #15803d;
+  --nwss-danger: #b91c1c;
+  --nwss-plot: 124px;
+  --nwss-accent: var(--nwl-violet);
 
   color: var(--nwl-ink);
   font-family: var(--nwl-sans);
@@ -35,17 +41,17 @@
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }
-.nws--error {
-  --nws-accent: var(--nws-danger);
+.nwss--error {
+  --nwss-accent: var(--nwss-danger);
 }
-.nws *,
-.nws *::before,
-.nws *::after {
+.nwss *,
+.nwss *::before,
+.nwss *::after {
   box-sizing: border-box;
 }
 
 /* ── Full page: paper and chart grid, safe areas respected ── */
-.nws--page {
+.nwss--page {
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -53,7 +59,7 @@
   overflow: hidden;
   background: var(--nwl-paper);
 }
-.nws-grid {
+.nwss-grid {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -72,7 +78,7 @@
   -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 46%, #000 0%, transparent 100%);
   mask-image: radial-gradient(ellipse 75% 65% at 50% 46%, #000 0%, transparent 100%);
 }
-.nws-center {
+.nwss-center {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -84,74 +90,74 @@
 }
 
 /* ── In a layout's content area: the card alone ── */
-.nws--inline {
+.nwss--inline {
   display: flex;
   justify-content: center;
   padding: 56px 16px 72px;
 }
 
 /* ── Card ── */
-.nws-card {
+.nwss-card {
   width: 100%;
   max-width: 460px;
   overflow: hidden;
   border-radius: 8px;
-  background: var(--nws-white);
+  background: var(--nwss-white);
   box-shadow:
     0 40px 90px -50px rgba(17, 24, 39, 0.45),
     0 0 0 1px rgba(13, 22, 38, 0.08);
-  animation: nws-rise 0.5s var(--nwl-ease) 60ms both;
+  animation: nwss-rise 0.5s var(--nwl-ease) 60ms both;
 }
-.nws-body {
+.nwss-body {
   padding: 40px 36px 32px;
 }
 
-/* ── Plot: the sail mark in range rings ── */
-.nws-plot {
+/* ── Plot: the compass mark in range rings ── */
+.nwss-plot {
   position: relative;
-  width: var(--nws-plot);
-  height: var(--nws-plot);
+  width: var(--nwss-plot);
+  height: var(--nwss-plot);
   margin: 0 auto;
 }
-.nws-rings {
+.nwss-rings {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
-.nws-rings circle {
+.nwss-rings circle {
   fill: none;
   stroke: var(--nwl-ink);
 }
-.nws-rings .nws-ring-outer {
+.nwss-rings .nwss-ring-outer {
   stroke-opacity: 0.22;
   stroke-dasharray: 1.5 4.5;
 }
-.nws-rings .nws-ring-inner {
+.nwss-rings .nwss-ring-inner {
   stroke-opacity: 0.1;
 }
-.nws-rings line {
+.nwss-rings line {
   stroke: var(--nwl-ink);
   stroke-opacity: 0.3;
   stroke-width: 1;
 }
-.nws-rings line.nws-cardinal {
+.nwss-rings line.nwss-cardinal {
   stroke-opacity: 0.6;
 }
-.nws-rings .nws-lubber {
+.nwss-rings .nwss-lubber {
   fill: var(--nwl-violet);
 }
 /* Off course: north is no longer where we are heading, so it greys out. */
-.nws-plot--lost .nws-lubber {
+.nwss-plot--lost .nwss-lubber {
   fill: var(--nwl-ink);
   fill-opacity: 0.35;
 }
-.nws-plot--error .nws-lubber {
-  fill: var(--nws-danger);
+.nwss-plot--error .nwss-lubber {
+  fill: var(--nwss-danger);
 }
 
-.nws-halo {
+.nwss-halo {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -159,9 +165,9 @@
   height: 58%;
   margin: -29% 0 0 -29%;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--nws-violet-tint) 0%, rgba(244, 241, 251, 0) 70%);
+  background: radial-gradient(circle, var(--nwss-violet-tint) 0%, rgba(244, 241, 251, 0) 70%);
 }
-.nws-mark {
+.nwss-mark {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -171,40 +177,40 @@
 }
 
 /* Update: a refresh arc riding the inner ring, turning slowly. */
-.nws-arc {
+.nwss-arc {
   transform-box: view-box;
   transform-origin: 66px 66px;
-  animation: nws-turn 6s linear infinite;
+  animation: nwss-turn 6s linear infinite;
 }
-.nws-arc-line {
+.nwss-arc-line {
   fill: none;
   stroke: var(--nwl-violet);
   stroke-width: 2;
   stroke-linecap: round;
 }
-.nws-arc-head {
+.nwss-arc-head {
   fill: var(--nwl-violet);
 }
 
 /* Lost: the heading needle, swung off north, still searching. */
-.nws-needle {
+.nwss-needle {
   transform-box: view-box;
   transform-origin: 66px 66px;
   transform: rotate(38deg);
-  animation: nws-swing 4.8s ease-in-out infinite;
+  animation: nwss-swing 4.8s ease-in-out infinite;
 }
-.nws-needle-line {
+.nwss-needle-line {
   stroke: var(--nwl-violet);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-dasharray: 2 3;
 }
-.nws-needle-head {
+.nwss-needle-head {
   fill: var(--nwl-violet);
 }
 
 /* Error: a small red badge on the ring. */
-.nws-badge {
+.nwss-badge {
   position: absolute;
   right: 10%;
   bottom: 10%;
@@ -214,10 +220,10 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--nws-danger);
-  box-shadow: 0 0 0 4px var(--nws-white);
+  background: var(--nwss-danger);
+  box-shadow: 0 0 0 4px var(--nwss-white);
 }
-.nws-badge svg {
+.nwss-badge svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -227,7 +233,7 @@
 }
 
 /* ── Words ── */
-.nws-eyebrow {
+.nwss-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -239,13 +245,13 @@
   text-transform: uppercase;
   color: var(--nwl-muted);
 }
-.nws-eyebrow-dot {
+.nwss-eyebrow-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--nws-accent);
+  background: var(--nwss-accent);
 }
-.nws .nws-title {
+.nwss .nwss-title {
   margin: 10px 0 0;
   font-family: var(--nwl-serif);
   font-size: 30px;
@@ -255,7 +261,7 @@
   color: var(--nwl-ink);
   text-wrap: balance;
 }
-.nws-lead {
+.nwss-lead {
   max-width: 36ch;
   margin: 12px auto 0;
   font-size: 15px;
@@ -263,21 +269,21 @@
   color: var(--nwl-muted);
   text-wrap: pretty;
 }
-.nws-lead p {
+.nwss-lead p {
   margin: 0;
 }
-.nws-lead p + p {
+.nwss-lead p + p {
   margin-top: 8px;
 }
 
 /* ── Actions: violet for the one that matters, outlined for the rest ── */
-.nws-actions {
+.nwss-actions {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin: 28px 0 0;
 }
-.nws .nws-btn {
+.nwss .nwss-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -302,101 +308,101 @@
     border-color 0.25s var(--nwl-ease),
     transform 0.15s var(--nwl-ease);
 }
-.nws .nws-btn:hover {
-  background: var(--nws-violet-hover);
+.nwss .nwss-btn:hover {
+  background: var(--nwss-violet-hover);
 }
-.nws .nws-btn--quiet {
-  background: var(--nws-white);
+.nwss .nwss-btn--quiet {
+  background: var(--nwss-white);
   color: var(--nwl-ink);
-  box-shadow: inset 0 0 0 1px var(--nws-line);
+  box-shadow: inset 0 0 0 1px var(--nwss-line);
 }
-.nws .nws-btn--quiet:hover {
-  background: var(--nws-paper-3);
+.nwss .nwss-btn--quiet:hover {
+  background: var(--nwss-paper-3);
   box-shadow: inset 0 0 0 1px var(--nwl-ink);
 }
-.nws .nws-btn:active {
+.nwss .nwss-btn:active {
   transform: translateY(1px);
 }
-.nws .nws-btn:focus-visible {
+.nwss .nwss-btn:focus-visible {
   outline: 2px solid var(--nwl-violet);
   outline-offset: 2px;
 }
-.nws .nws-btn svg {
+.nwss .nwss-btn svg {
   flex: none;
   width: 17px;
   height: 17px;
 }
 
 /* ── Technical details, folded away ── */
-.nws-details {
+.nwss-details {
   margin: 20px 0 0;
   text-align: left;
   font-size: 13px;
   color: var(--nwl-muted);
 }
-.nws-details summary {
+.nwss-details summary {
   display: inline-block;
   cursor: pointer;
   font-weight: 500;
-  color: var(--nws-text);
+  color: var(--nwss-text);
   text-decoration: underline;
-  text-decoration-color: var(--nws-line);
+  text-decoration-color: var(--nwss-line);
   text-underline-offset: 3px;
 }
-.nws-details summary:focus-visible {
+.nwss-details summary:focus-visible {
   outline: 2px solid var(--nwl-violet);
   outline-offset: 2px;
   border-radius: 2px;
 }
-.nws-details-body {
+.nwss-details-body {
   margin-top: 10px;
   max-height: 260px;
   overflow: auto;
   padding: 12px 14px;
-  border: 1px solid var(--nws-line);
+  border: 1px solid var(--nwss-line);
   border-radius: 4px;
-  background: var(--nws-paper-3);
+  background: var(--nwss-paper-3);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.55;
-  color: var(--nws-text);
+  color: var(--nwss-text);
   white-space: pre-wrap;
   word-break: break-word;
 }
-.nws-details-body strong {
+.nwss-details-body strong {
   display: block;
   color: var(--nwl-ink);
 }
-.nws-details-body strong + * {
+.nwss-details-body strong + * {
   margin-top: 6px;
 }
 
 /* ── Reassurance ── */
-.nws-note {
+.nwss-note {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 16px 36px 18px;
-  border-top: 1px solid var(--nws-line-soft);
-  background: var(--nws-paper-3);
+  border-top: 1px solid var(--nwss-line-soft);
+  background: var(--nwss-paper-3);
   text-align: left;
   font-size: 13px;
   line-height: 1.55;
   color: var(--nwl-muted);
 }
-.nws-note svg {
+.nwss-note svg {
   flex: none;
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  color: var(--nws-success);
+  color: var(--nwss-success);
 }
-.nws-note strong {
+.nwss-note strong {
   font-weight: 600;
   color: var(--nwl-ink);
 }
 
-.nws-sig {
+.nwss-sig {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -408,14 +414,14 @@
   text-transform: uppercase;
   color: var(--nwl-muted);
 }
-.nws-sig-name {
+.nwss-sig-name {
   color: var(--nwl-ink);
 }
-.nws-sig-dot {
+.nwss-sig-dot {
   opacity: 0.5;
 }
 
-@keyframes nws-rise {
+@keyframes nwss-rise {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -425,12 +431,12 @@
     transform: none;
   }
 }
-@keyframes nws-turn {
+@keyframes nwss-turn {
   to {
     transform: rotate(360deg);
   }
 }
-@keyframes nws-swing {
+@keyframes nwss-swing {
   0%,
   100% {
     transform: rotate(38deg);
@@ -441,32 +447,32 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nws-card {
+  .nwss-card {
     animation: none;
   }
-  .nws-arc,
-  .nws-needle {
+  .nwss-arc,
+  .nwss-needle {
     animation: none;
   }
 }
 
 @media (max-width: 520px) {
-  .nws {
-    --nws-plot: 108px;
+  .nwss {
+    --nwss-plot: 108px;
   }
-  .nws-body {
+  .nwss-body {
     padding: 32px 22px 24px;
   }
-  .nws .nws-title {
+  .nwss .nwss-title {
     font-size: 26px;
   }
-  .nws-lead {
+  .nwss-lead {
     font-size: 14.5px;
   }
-  .nws-note {
+  .nwss-note {
     padding: 14px 22px 16px;
   }
-  .nws--inline {
+  .nwss--inline {
     padding: 32px 16px 48px;
   }
 }

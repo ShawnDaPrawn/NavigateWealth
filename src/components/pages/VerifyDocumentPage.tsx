@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { esignApi } from '../admin/modules/esign';
 import { SITE_DESIGN } from '../../site/design';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 const NavigatorVerifyDocumentPage = React.lazy(() =>
   import('../../site/pages/NavigatorVerifyDocumentPage').then((m) => ({
@@ -165,13 +166,18 @@ function LegacyVerifyDocumentPage() {
       <header className="border-b bg-white/80 backdrop-blur-sm">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-purple-600 flex items-center justify-center">
-              <ShieldCheck className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-gray-900">Navigate Wealth</h1>
-              <p className="text-xs text-gray-500">Document Verification</p>
-            </div>
+            <h1 className="m-0">
+              <img
+                src={BRAND_LOGO.svg.light}
+                alt="Navigate Wealth"
+                width={180}
+                height={22}
+                className="h-[22px] w-auto"
+              />
+            </h1>
+            <p className="text-xs text-gray-500 border-l border-gray-200 pl-3">
+              Document Verification
+            </p>
           </div>
           <a href="/" className="text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1">
             <ArrowLeft className="h-4 w-4" />

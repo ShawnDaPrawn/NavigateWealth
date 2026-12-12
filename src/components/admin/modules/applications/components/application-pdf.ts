@@ -11,6 +11,8 @@
 
 import type { Application } from '../types';
 import { formatDate, normalizeApplicationData } from '../utils';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 
 export interface PdfSection {
   title: string;
@@ -241,6 +243,11 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
   const MIN_CONTENT_Y = FOOTER_ZONE + 15;
   const PURPLE = rgb(109 / 255, 40 / 255, 217 / 255);
   const PURPLE_LIGHT = rgb(139 / 255, 92 / 255, 246 / 255);
+  /** The header band: the brand ink, which the reversed logo sits on. */
+  const INK = rgb(13 / 255, 22 / 255, 38 / 255);
+  const logoPng = await loadBrandLogoPng('dark');
+  const logo = logoPng ? await pdfDoc.embedPng(logoPng.bytes).catch(() => null) : null;
+  const LOGO_H = 15;
   const TEXT_COLOR = rgb(17 / 255, 24 / 255, 39 / 255);
   const MUTED = rgb(107 / 255, 114 / 255, 128 / 255);
   const LINE_COLOR = rgb(0.82, 0.82, 0.82);
@@ -284,15 +291,24 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
   };
 
   const drawHeader = (p: PDFPage) => {
-    p.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: HEADER_H, color: PURPLE });
+    p.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: HEADER_H, color: INK });
     p.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: 2, color: PURPLE_LIGHT });
-    p.drawText('Navigate Wealth', {
-      x: MARGIN,
-      y: PAGE_H - 28,
-      size: 16,
-      font: boldFont,
-      color: WHITE,
-    });
+    if (logo) {
+      p.drawImage(logo, {
+        x: MARGIN,
+        y: PAGE_H - 30,
+        width: LOGO_H * BRAND_LOGO.aspect,
+        height: LOGO_H,
+      });
+    } else {
+      p.drawText('Navigate Wealth', {
+        x: MARGIN,
+        y: PAGE_H - 28,
+        size: 16,
+        font: boldFont,
+        color: WHITE,
+      });
+    }
     p.drawText('Client application', {
       x: MARGIN,
       y: PAGE_H - 48,

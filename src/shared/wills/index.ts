@@ -14,3 +14,4 @@ export { type DraftedClause, type DraftItem } from './draft/draftTasks.ts';
 export { type FixedClause, type FixedClauseId } from './draft/fixedClauses.ts';
 export { planWill, type PlannedClause, type WillPlan } from './draft/plan.ts';
 export { createResolver, tokensFor, tokensIn, type WillTokens } from './draft/tokens.ts';
+export { writeWill, type WrittenClause, type WrittenWill } from './draft/writeWill.ts';

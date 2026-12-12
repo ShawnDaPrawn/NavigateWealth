@@ -9,6 +9,7 @@
  */
 
 import { createModuleLogger } from './stderr-logger.ts';
+import { BRAND_LOGO_ON_INK_PNG } from '../../../shared/brand/brandLogoPng.ts';
 
 const log = createModuleLogger('contact-pdf');
 
@@ -27,6 +28,55 @@ function encode(text: string): Uint8Array {
   }
   return bytes;
 }
+
+/**
+ * The header logo as a PDF image: the PNG's compressed pixel data (its IDAT
+ * chunks) as a binary string, which a PDF reads as it is with FlateDecode and
+ * the PNG predictor. Only an 8-bit RGB PNG with no alpha and no interlacing
+ * can be carried this way, which is what BRAND_LOGO_ON_INK_PNG is. Null if the
+ * data is not that shape: the header then sets the name in type.
+ */
+export function pngAsPdfImage(
+  base64: string,
+): { width: number; height: number; data: string } | null {
+  try {
+    const bin = atob(base64);
+    if (!bin.startsWith('\x89PNG\r\n\x1a\n')) return null;
+    const u32 = (at: number) =>
+      ((bin.charCodeAt(at) << 24) |
+        (bin.charCodeAt(at + 1) << 16) |
+        (bin.charCodeAt(at + 2) << 8) |
+        bin.charCodeAt(at + 3)) >>>
+      0;
+    let at = 8;
+    let width = 0;
+    let height = 0;
+    let data = '';
+    while (at + 8 <= bin.length) {
+      const length = u32(at);
+      const type = bin.slice(at + 4, at + 8);
+      const body = at + 8;
+      if (type === 'IHDR') {
+        width = u32(body);
+        height = u32(body + 4);
+        const bitDepth = bin.charCodeAt(body + 8);
+        const colourType = bin.charCodeAt(body + 9);
+        const interlace = bin.charCodeAt(body + 12);
+        if (bitDepth !== 8 || colourType !== 2 || interlace !== 0) return null;
+      } else if (type === 'IDAT') {
+        data += bin.slice(body, body + length);
+      } else if (type === 'IEND') {
+        break;
+      }
+      at = body + length + 4; // past the CRC
+    }
+    return width && height && data ? { width, height, data } : null;
+  } catch {
+    return null;
+  }
+}
+
+const HEADER_LOGO = pngAsPdfImage(BRAND_LOGO_ON_INK_PNG.base64);
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -83,17 +133,24 @@ export function generateContactPdf(data: ContactPdfData): string {
     // ── Header band ──────────────────────────────────────────────────────────
     const headerHeight = 60;
     const headerY = pageHeight - margin - headerHeight;
-    // Purple header background
-    stream += `0.427 0.157 0.851 rg\n`; // #6d28d9
+    // Ink header background: the colour the logo image is flattened onto
+    stream += `0.051 0.086 0.149 rg\n`; // #0d1626
     stream += `${margin} ${headerY} ${contentWidth} ${headerHeight} re f\n`;
 
-    // Company name (white, bold)
-    stream += `BT\n`;
-    stream += `1 1 1 rg\n`;
-    stream += `/F2 18 Tf\n`;
-    stream += `${margin + 20} ${headerY + 22} Td\n`;
-    stream += `(NAVIGATE WEALTH) Tj\n`;
-    stream += `ET\n`;
+    if (HEADER_LOGO) {
+      // The True North logo, reversed: 16pt high, its bottom on the old baseline.
+      const logoH = 16;
+      const logoW = (HEADER_LOGO.width / HEADER_LOGO.height) * logoH;
+      stream += `q ${logoW.toFixed(2)} 0 0 ${logoH} ${margin + 20} ${headerY + 21} cm /Im1 Do Q\n`;
+    } else {
+      // Company name (white, bold)
+      stream += `BT\n`;
+      stream += `1 1 1 rg\n`;
+      stream += `/F2 18 Tf\n`;
+      stream += `${margin + 20} ${headerY + 22} Td\n`;
+      stream += `(NAVIGATE WEALTH) Tj\n`;
+      stream += `ET\n`;
+    }
 
     // Form type badge (right-aligned)
     const badgeLabels: Record<string, string> = {
@@ -347,7 +404,7 @@ export function generateContactPdf(data: ContactPdfData): string {
 
     // Object 3: Page
     addObject(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${HEADER_LOGO ? ' /XObject << /Im1 7 0 R >>' : ''} >> >>`,
     );
 
     // Object 4: Content stream
@@ -361,6 +418,16 @@ export function generateContactPdf(data: ContactPdfData): string {
     addObject(
       `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
     );
+
+    // Object 7: the header logo
+    if (HEADER_LOGO) {
+      addObject(
+        `<< /Type /XObject /Subtype /Image /Width ${HEADER_LOGO.width} /Height ${HEADER_LOGO.height}` +
+          ` /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode` +
+          ` /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ${HEADER_LOGO.width} >>` +
+          ` /Length ${HEADER_LOGO.data.length} >>\nstream\n${HEADER_LOGO.data}\nendstream`,
+      );
+    }
 
     // --- Build final PDF bytes -----------------------------------------------
     const header = `%PDF-1.4\n%\xE2\xE3\xCF\xD3\n`;
@@ -382,7 +449,13 @@ export function generateContactPdf(data: ContactPdfData): string {
 
     // Base64 encode for SendGrid attachment
     const bytes = encode(fullPdf);
-    const base64 = btoa(String.fromCharCode(...bytes));
+    // In chunks: one spread of every byte overflows the call stack once the
+    // logo image is in the file.
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const base64 = btoa(binary);
 
     log.info('PDF generated successfully', {
       formType: data.formType,
