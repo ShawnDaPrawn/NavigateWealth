@@ -127,9 +127,11 @@ sendEmail() ──▶ email_delivery_log ──trigger──▶ push_outbox ─�
    minutes while anything is due, so a lost call or a retry is picked up.
 3. **The function** claims due rows (`public.claim_push_outbox`, skip-locked,
    so two dispatches never send one row twice), skips a closed or suspended
-   account, sends, and records the outcome on the row. A send that failed for
-   a reason that may pass is retried after 2, then 4 minutes; the third
-   failure is final.
+   account, sends, and records the outcome on the row. A device that failed
+   for a reason that may pass is retried after 2, then 4 minutes; the third
+   failure is final. The devices that already took it are kept on the row
+   (`delivered_device_ids`), so a retry goes only to the others, and a row
+   ends `sent` if any device took it.
 
 | Email kind         | Push kind        | Says                                              | Opens           |
 | ------------------ | ---------------- | ------------------------------------------------- | --------------- |

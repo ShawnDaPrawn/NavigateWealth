@@ -180,7 +180,14 @@ describe('createSupabasePushStore', () => {
   });
 
   it('claims outbox rows through claim_push_outbox', async () => {
-    const row = { id: 'o1', user_id: 'user-1', kind: 'esign_request', link: null, attempts: 1 };
+    const row = {
+      id: 'o1',
+      user_id: 'user-1',
+      kind: 'esign_request',
+      link: null,
+      attempts: 1,
+      delivered_device_ids: ['dev-1'],
+    };
     const { client, rpcs } = fakeClient([{ data: [{ ...row, status: 'sending' }] }]);
     const claimed = await createSupabasePushStore(client).claimOutbox(50);
 
@@ -196,6 +203,7 @@ describe('createSupabasePushStore', () => {
       status: 'pending',
       result: 'retrying',
       nextAttemptAt: '2026-12-12T10:02:00.000Z',
+      deliveredDeviceIds: ['dev-1'],
     });
 
     expect(queries[0].table).toBe('push_outbox');
@@ -203,11 +211,14 @@ describe('createSupabasePushStore', () => {
     const sent = method(queries[0].calls, 'update')[0][1] as Record<string, unknown>;
     expect(sent.status).toBe('sent');
     expect(sent.finished_at).toEqual(expect.any(String));
+    // Absent: the row's delivered devices are left as they are.
+    expect(sent).not.toHaveProperty('delivered_device_ids');
     const retry = method(queries[1].calls, 'update')[0][1] as Record<string, unknown>;
     expect(retry).toMatchObject({
       status: 'pending',
       finished_at: null,
       next_attempt_at: '2026-12-12T10:02:00.000Z',
+      delivered_device_ids: ['dev-1'],
     });
   });
 

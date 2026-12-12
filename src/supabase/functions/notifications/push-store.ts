@@ -53,9 +53,19 @@ export interface PushOutboxItem {
   kind: string;
   link: string | null;
   attempts: number;
+  /** Devices an earlier attempt reached; a retry sends only to the others. */
+  delivered_device_ids: string[];
 }
 
 export type OutboxStatus = 'pending' | 'sent' | 'skipped' | 'failed';
+
+export interface OutboxOutcome {
+  status: OutboxStatus;
+  result: string;
+  nextAttemptAt?: string;
+  /** Replaces the row's delivered devices; left alone when absent. */
+  deliveredDeviceIds?: string[];
+}
 
 /** What the platform says about sending this person anything at all. */
 export interface RecipientGate {
@@ -87,10 +97,7 @@ export interface PushStore {
   countRecent(userId: string, kind: string, sinceIso: string): Promise<number>;
   /** Claim up to `limit` due outbox rows (`public.claim_push_outbox`). */
   claimOutbox(limit: number): Promise<PushOutboxItem[]>;
-  finishOutbox(
-    id: string,
-    outcome: { status: OutboxStatus; result: string; nextAttemptAt?: string },
-  ): Promise<void>;
+  finishOutbox(id: string, outcome: OutboxOutcome): Promise<void>;
   recipientGate(userId: string): Promise<RecipientGate>;
 }
 
@@ -229,6 +236,7 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
         kind: row.kind,
         link: row.link,
         attempts: row.attempts,
+        delivered_device_ids: row.delivered_device_ids ?? [],
       }));
     },
 
@@ -241,6 +249,9 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
           result: outcome.result.slice(0, 200),
           finished_at: done ? nowIso() : null,
           ...(outcome.nextAttemptAt ? { next_attempt_at: outcome.nextAttemptAt } : {}),
+          ...(outcome.deliveredDeviceIds
+            ? { delivered_device_ids: outcome.deliveredDeviceIds }
+            : {}),
         })
         .eq('id', id);
       if (error) throw new Error(`push_outbox update failed: ${error.message}`);

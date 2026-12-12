@@ -25,6 +25,7 @@ vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import { createNotificationsApp } from '../app';
 import { dispatchDuePushes, MAX_DISPATCH_ATTEMPTS, retryDelayMs } from '../dispatch-route';
+import type { FcmOutcome } from '../fcm';
 import { createFakeStore, createScriptedSender, TOKEN_A, TOKEN_B } from './fakes';
 
 const NOW = Date.parse('2026-12-12T10:00:00Z');
@@ -173,6 +174,63 @@ describe('dispatchDuePushes', () => {
     expect(row.attempts).toBe(MAX_DISPATCH_ATTEMPTS);
     expect(row.status).toBe('failed');
     expect(scripted.sent).toHaveLength(MAX_DISPATCH_ATTEMPTS);
+  });
+
+  it('retries only the device that failed, not the one that took it', async () => {
+    const fake = createFakeStore();
+    const outcomes: Record<string, FcmOutcome> = {
+      [TOKEN_B]: { status: 'retry', httpStatus: 503, code: 'UNAVAILABLE' },
+    };
+    const scripted = createScriptedSender(outcomes);
+    await withDevice(fake, 'user-1', TOKEN_A);
+    await withDevice(fake, 'user-1', TOKEN_B);
+    const browser = fake.devices.find((d) => d.token === TOKEN_A)!;
+    const row = fake.enqueue('user-1', 'esign_request');
+
+    const first = await dispatchDuePushes(deps(fake, scripted.sender));
+    expect(first).toMatchObject({ sent: 0, retrying: 1 });
+    expect(row.status).toBe('pending');
+    expect(row.delivered_device_ids).toEqual([browser.id]);
+
+    delete outcomes[TOKEN_B];
+    const second = await dispatchDuePushes(deps(fake, scripted.sender));
+    expect(second).toMatchObject({ sent: 1, retrying: 0 });
+    expect(row).toMatchObject({ status: 'sent', result: 'accepted:2' });
+    expect(scripted.sent.filter((m) => m.token === TOKEN_A)).toHaveLength(1);
+    expect(scripted.sent.filter((m) => m.token === TOKEN_B)).toHaveLength(2);
+  });
+
+  it('marks a row sent when some device took it, once the others run out of tries', async () => {
+    const fake = createFakeStore();
+    const scripted = createScriptedSender({
+      [TOKEN_B]: { status: 'retry', httpStatus: 503, code: 'UNAVAILABLE' },
+    });
+    await withDevice(fake, 'user-1', TOKEN_A);
+    await withDevice(fake, 'user-1', TOKEN_B);
+    const row = fake.enqueue('user-1', 'esign_request');
+
+    for (let attempt = 1; attempt <= MAX_DISPATCH_ATTEMPTS; attempt += 1) {
+      await dispatchDuePushes(deps(fake, scripted.sender));
+    }
+
+    expect(row.status).toBe('sent');
+    expect(row.result).toBe(`accepted:1, failed after ${MAX_DISPATCH_ATTEMPTS} attempts`);
+    expect(scripted.sent.filter((m) => m.token === TOKEN_A)).toHaveLength(1);
+    expect(scripted.sent.filter((m) => m.token === TOKEN_B)).toHaveLength(MAX_DISPATCH_ATTEMPTS);
+  });
+
+  it('does not retry when every device refused it for good', async () => {
+    const fake = createFakeStore();
+    const scripted = createScriptedSender({
+      [TOKEN_A]: { status: 'unregistered', httpStatus: 404, code: 'UNREGISTERED' },
+    });
+    await withDevice(fake, 'user-1', TOKEN_A);
+    const row = fake.enqueue('user-1', 'esign_request');
+
+    const summary = await dispatchDuePushes(deps(fake, scripted.sender));
+
+    expect(summary.failed).toBe(1);
+    expect(row).toMatchObject({ status: 'failed', result: 'rejected:1' });
   });
 
   it('treats a store error for one row as a retry and goes on to the next', async () => {

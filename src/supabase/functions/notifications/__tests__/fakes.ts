@@ -114,12 +114,13 @@ export function createFakeStore() {
         row.status = 'sending';
         row.attempts += 1;
       }
-      return due.map(({ id, user_id, kind, link, attempts }) => ({
+      return due.map(({ id, user_id, kind, link, attempts, delivered_device_ids }) => ({
         id,
         user_id,
         kind,
         link,
         attempts,
+        delivered_device_ids: [...delivered_device_ids],
       }));
     },
     async finishOutbox(id, outcome) {
@@ -127,6 +128,7 @@ export function createFakeStore() {
       row.status = outcome.status;
       row.result = outcome.result;
       if (outcome.nextAttemptAt) row.next_attempt_at = outcome.nextAttemptAt;
+      if (outcome.deliveredDeviceIds) row.delivered_device_ids = [...outcome.deliveredDeviceIds];
     },
     async recipientGate(userId) {
       return { closed: closed.has(userId) };
@@ -141,6 +143,7 @@ export function createFakeStore() {
       kind,
       link: null,
       attempts,
+      delivered_device_ids: [],
       status: 'pending',
       result: null,
       next_attempt_at: null,
