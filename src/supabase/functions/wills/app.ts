@@ -18,18 +18,21 @@
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
+import type { AuditLogInput } from '../server/admin-audit-service.ts';
 import { requireAdmin } from '../server/auth-mw.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { registerAssessRoute } from './assess-route.ts';
 import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
 import { registerDraftsRoutes } from './drafts-route.ts';
+import { registerIssueRoutes } from './issue-route.ts';
 import { registerWillPdfRoutes } from './will-pdf-route.ts';
 import { southAfricanDate } from './sa-date.ts';
 import { createSupabaseWillStore, type WillStore } from './store.ts';
+import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.6.0';
+export const WILLS_VERSION = '1.7.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -50,6 +53,10 @@ export interface WillsAppOptions {
   askFor?: AskFor;
   /** Where wills are kept. A test passes one held in memory. */
   store?: WillStore;
+  /** Where issued wills' files are kept. A test passes one held in memory. */
+  files?: WillFiles;
+  /** The audit trail. A test collects what is written to it. */
+  record?: (entry: AuditLogInput) => unknown;
   /** Keeps work alive after its response has been sent. A test collects it. */
   afterResponse?: (work: Promise<void>) => void;
   /** The time in milliseconds. A test moves it. */
@@ -96,6 +103,12 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
     now: options.now,
   });
   registerWillPdfRoutes(app, { store, now: options.now });
+  registerIssueRoutes(app, {
+    store,
+    files: options.files ?? createSupabaseWillFiles(),
+    now: options.now,
+    record: options.record,
+  });
 
   return app;
 }

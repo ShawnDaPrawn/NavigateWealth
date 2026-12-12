@@ -1,8 +1,10 @@
 /**
- * A will store held in memory, for tests. It keeps the rules the table keeps:
- * a row is written once it is no longer `drafting`, and never again.
+ * A will store and a file store held in memory, for tests. The will store
+ * keeps the rules the table keeps: a row is written once it is no longer
+ * `drafting`, issued once, and a verification code names one will.
  */
 import { UnknownOwnerError, type StoredWill, type WillStore } from '../store';
+import type { WillFiles } from '../will-files';
 
 export interface MemoryStore extends WillStore {
   rows: Map<string, StoredWill>;
@@ -31,6 +33,7 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
         createdAt: at,
         updatedAt: at,
         draftedAt: null,
+        issue: null,
       };
       rows.set(row.id, row);
       return { ...row };
@@ -53,6 +56,39 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
         draftedAt: at,
       });
       return true;
+    },
+    async issue(id, from, record) {
+      const row = rows.get(id);
+      if (!row || row.status !== from) return 'not_issuable';
+      for (const other of rows.values()) {
+        if (other.issue?.code === record.code) return 'code_taken';
+      }
+      const at = new Date(now()).toISOString();
+      rows.set(id, { ...row, status: 'issued', updatedAt: at, issue: { ...record, issuedAt: at } });
+      return 'issued';
+    },
+  };
+}
+
+export interface MemoryFiles extends WillFiles {
+  stored: Map<string, Uint8Array>;
+}
+
+export function memoryFiles(): MemoryFiles {
+  const stored = new Map<string, Uint8Array>();
+  return {
+    stored,
+    async put(path, bytes) {
+      if (stored.has(path)) throw new Error(`A file is already at ${path}`);
+      stored.set(path, bytes.slice());
+    },
+    async get(path) {
+      const bytes = stored.get(path);
+      if (!bytes) throw new Error(`No file at ${path}`);
+      return bytes.slice();
+    },
+    async remove(path) {
+      stored.delete(path);
     },
   };
 }
