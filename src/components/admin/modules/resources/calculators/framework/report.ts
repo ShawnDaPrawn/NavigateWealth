@@ -6,7 +6,9 @@
  * Newsreader for the title, Inter for everything else) and carries its own
  * stylesheet, so the admin theme never reaches it (GUIDELINES §8.1). The
  * markup is handed to the browser's print dialog: text stays selectable and
- * the browser breaks the pages, repeating table headings and the footer.
+ * the browser breaks the pages, repeating table headings and the footer. The
+ * page margins carry the page number and, after the first page, the report's
+ * name; a short table is kept whole on one page.
  */
 import interFontUrl from '../../../../../../site/fonts/inter-latin-wght-normal.woff2?url';
 import newsreaderFontUrl from '../../../../../../site/fonts/newsreader-latin-standard-normal.woff2?url';
@@ -41,12 +43,35 @@ const e = escapeHtmlText;
 /** The regulatory line every Navigate Wealth document carries (FormPdfLayout). */
 const FOOTER_TEXT = `${COMPANY.legalName}, trading as ${COMPANY.tradingName}, is an Authorised Financial Services Provider – FSP ${COMPANY.fspNumber}. Registration Number: ${COMPANY.registrationNumber}. Located at ${COMPANY.addressOneLine}. For inquiries, please contact us at Tel: (012) 667 2505.`;
 
-const REPORT_CSS = `
+/** A table this short is moved whole to the next page rather than split. */
+const KEEP_TOGETHER_ROWS = 15;
+
+/**
+ * Text as a CSS string: every character that could end the string or the
+ * stylesheet, and anything outside plain ASCII, is written as a hex escape.
+ */
+function cssString(text: string): string {
+  const escaped = Array.from(text.replace(/\s+/g, ' '))
+    .map((char) =>
+      /[A-Za-z0-9 ,.()'-]/.test(char)
+        ? char
+        : `\\${(char.codePointAt(0) ?? 32).toString(16).toUpperCase()} `,
+    )
+    .join('');
+  return `"${escaped}"`;
+}
+
+const reportCss = (runningTitle: string) => `
 @font-face { font-family: 'NWR Inter'; font-weight: 100 900; font-display: block;
   src: url('${interFontUrl}') format('woff2-variations'), url('${interFontUrl}') format('woff2'); }
 @font-face { font-family: 'NWR Newsreader'; font-weight: 200 800; font-display: block;
   src: url('${newsreaderFontUrl}') format('woff2-variations'), url('${newsreaderFontUrl}') format('woff2'); }
-@page { size: A4; margin: 14mm 16mm 12mm; }
+@page { size: A4; margin: 14mm 16mm 12mm;
+  @top-left { content: ${cssString(runningTitle)}; font-family: 'NWR Inter', system-ui, sans-serif;
+    font-size: 7pt; color: #5e6676; vertical-align: bottom; padding-bottom: 3mm; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: 'NWR Inter', system-ui, sans-serif;
+    font-size: 7pt; color: #5e6676; vertical-align: top; padding-top: 2mm; } }
+@page :first { @top-left { content: none; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -84,8 +109,11 @@ table.data td { text-align: right; padding: 1.6mm 2.5mm; border-bottom: 0.2mm so
 table.data th:first-child, table.data td:first-child { text-align: left; padding-left: 0; }
 table.data th:last-child, table.data td:last-child { padding-right: 0; }
 table.data tr { break-inside: avoid; }
+section.keep { break-inside: avoid; }
+table.data tbody tr:nth-child(2), table.data tbody tr:nth-last-child(-n+2) { break-before: avoid; }
 table.inputs td:first-child { color: var(--text); }
 table.inputs tr.group th { text-align: left; padding: 3mm 0 1mm; border-bottom: 0; font-size: 7.2pt; }
+table.inputs tbody.group { break-inside: avoid; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 ul.notes { margin: 0; padding-left: 4.5mm; font-size: 8.6pt; color: var(--text); }
 ul.notes li { margin-bottom: 1mm; }
@@ -110,9 +138,11 @@ function inputRows(
           return `<tr><td>${e(field.label)}</td><td>${e(shown)}</td></tr>`;
         })
         .join('');
+      // Each run is its own row group, so a named group (a debt, a child)
+      // is not split across a page break.
       return run.group
-        ? `<tr class="group"><th colspan="2">${e(run.group)}</th></tr>${rows}`
-        : rows;
+        ? `<tbody class="group"><tr class="group"><th colspan="2">${e(run.group)}</th></tr>${rows}</tbody>`
+        : `<tbody>${rows}</tbody>`;
     })
     .join('');
 }
@@ -152,20 +182,21 @@ export function buildCalculatorReportHtml(input: CalculatorReportInput): string 
               .join('')}</tr>`,
         )
         .join('');
-      return `<h2>${e(table.title)}</h2><table class="data"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+      const keep = table.rows.length <= KEEP_TOGETHER_ROWS ? ' class="keep"' : '';
+      return `<section${keep}><h2>${e(table.title)}</h2><table class="data"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></section>`;
     })
     .join('');
 
   const inputsBlock = assumptions
-    ? `<div class="two"><div><h2>Inputs</h2><table class="data inputs"><tbody>${facts}</tbody></table></div><div><h2>Assumptions</h2><table class="data inputs"><tbody>${assumptions}</tbody></table></div></div>`
-    : `<h2>Inputs</h2><table class="data inputs"><tbody>${facts}</tbody></table>`;
+    ? `<div class="two"><div><h2>Inputs</h2><table class="data inputs">${facts}</table></div><div><h2>Assumptions</h2><table class="data inputs">${assumptions}</table></div></div>`
+    : `<h2>Inputs</h2><table class="data inputs">${facts}</table>`;
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${e(navigateWealthPdfDocumentTitle(title))}</title>
-<style>${REPORT_CSS}</style>
+<style>${reportCss(name ? `${calculator.title} · ${name}` : calculator.title)}</style>
 </head>
 <body>
 <table class="sheet"><tbody><tr><td>
