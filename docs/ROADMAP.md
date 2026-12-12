@@ -806,8 +806,9 @@ In order:
    Done: the device table, the delivery log and the `notifications` function
    that sends through Firebase (slice 1), the PWA opt-in (slice 2), and the
    push outbox fed by delivered emails, with e-sign requests and reminders as
-   the first events (slice 3). Still to build: more events and admin
-   visibility (4), and registering from the store app (5). Push stays
+   the first events (slice 3), and more events with the admin's view on the
+   client profile (slice 4). Still to build: registering from the store app
+   (5). Push stays
    off until an operator sets the two Firebase secrets that page lists.
    iPhones in the store app also need item 1, for the Apple push key.
    Message text stays generic (§23.4).

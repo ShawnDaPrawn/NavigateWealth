@@ -44,7 +44,17 @@ export interface RegisterDeviceInput {
   token: string;
   platform: PushPlatform;
   label: string | null;
+  /**
+   * The app's own daily refresh, not a person turning notifications on. A
+   * refresh never brings back a token someone turned off (the client, or an
+   * adviser from the client's profile); only one retired for going unseen
+   * (`stale`) comes back by itself.
+   */
+  refresh?: boolean;
 }
+
+/** The only revocation a refresh may undo: the device simply went quiet. */
+export const REFRESH_REVIVES: ReadonlySet<RevokeReason> = new Set<RevokeReason>(['stale']);
 
 /** A row of `push_outbox` as the dispatcher needs it. */
 export interface PushOutboxItem {
@@ -73,11 +83,40 @@ export interface RecipientGate {
   closed: boolean;
 }
 
+/** A device as the admin sees it: never the token. */
+export interface AdminDeviceRow {
+  id: string;
+  platform: PushPlatform;
+  label: string | null;
+  created_at: string;
+  last_seen_at: string;
+  last_success_at: string | null;
+  failure_count: number;
+}
+
+export interface AdminLogRow {
+  created_at: string;
+  kind: string;
+  status: PushLogStatus;
+  platform: PushPlatform | null;
+  error: string | null;
+}
+
+export interface AdminOutboxRow {
+  created_at: string;
+  kind: string;
+  status: string;
+  result: string | null;
+}
+
 export interface PushStore {
   /** The user's devices that are still sent to, most recently seen first. */
   activeDevices(userId: string): Promise<PushDevice[]>;
-  /** Add a token, or bring an existing one back to life under this user. */
-  registerDevice(input: RegisterDeviceInput): Promise<PushDevice>;
+  /**
+   * Add a token, or bring an existing one back to life under this user.
+   * Null only for a `refresh` of a token that was turned off.
+   */
+  registerDevice(input: RegisterDeviceInput): Promise<PushDevice | null>;
   revokeDevice(deviceId: string, reason: RevokeReason): Promise<void>;
   /** Revoke the user's own device by id or by token. False when none matched. */
   revokeOwnDevice(
@@ -99,6 +138,12 @@ export interface PushStore {
   claimOutbox(limit: number): Promise<PushOutboxItem[]>;
   finishOutbox(id: string, outcome: OutboxOutcome): Promise<void>;
   recipientGate(userId: string): Promise<RecipientGate>;
+  /** For the admin client profile: active devices, without tokens. */
+  adminDevices(userId: string): Promise<AdminDeviceRow[]>;
+  /** For the admin client profile: the newest delivery attempts. */
+  recentLog(userId: string, limit: number): Promise<AdminLogRow[]>;
+  /** For the admin client profile: the newest outbox rows. */
+  recentOutbox(userId: string, limit: number): Promise<AdminOutboxRow[]>;
 }
 
 /** Distinct request ids; a row without one counts by itself. */
@@ -111,6 +156,9 @@ export function countRequests(rows: Array<{ request_id: string | null }>): numbe
   }
   return ids.size + anonymous;
 }
+
+/** The most rows an admin listing returns. */
+const MAX_LISTED = 50;
 
 /** The KV table the main function keeps account state in. */
 export const KV_TABLE = 'kv_store_91ed8379';
@@ -141,7 +189,19 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
       return (data ?? []) as PushDevice[];
     },
 
-    async registerDevice({ userId, token, platform, label }) {
+    async registerDevice({ userId, token, platform, label, refresh }) {
+      if (refresh) {
+        const { data: existing, error: readError } = await supabase()
+          .from('push_devices')
+          .select('revoked_at, revoked_reason')
+          .eq('token', token)
+          .maybeSingle();
+        if (readError) throw new Error(`push_devices read failed: ${readError.message}`);
+        const row = existing as { revoked_at: string | null; revoked_reason: string | null } | null;
+        if (row?.revoked_at && !REFRESH_REVIVES.has(row.revoked_reason as RevokeReason)) {
+          return null;
+        }
+      }
       const { data, error } = await supabase()
         .from('push_devices')
         .upsert(
@@ -270,6 +330,40 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
       const security = (data as { value?: { deleted?: unknown; suspended?: unknown } } | null)
         ?.value;
       return { closed: security?.deleted === true || security?.suspended === true };
+    },
+
+    async adminDevices(userId) {
+      const { data, error } = await supabase()
+        .from('push_devices')
+        .select('id, platform, label, created_at, last_seen_at, last_success_at, failure_count')
+        .eq('user_id', userId)
+        .is('revoked_at', null)
+        .order('last_seen_at', { ascending: false })
+        .limit(MAX_LISTED);
+      if (error) throw new Error(`push_devices read failed: ${error.message}`);
+      return (data ?? []) as AdminDeviceRow[];
+    },
+
+    async recentLog(userId, limit) {
+      const { data, error } = await supabase()
+        .from('push_delivery_log')
+        .select('created_at, kind, status, platform, error')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(limit, MAX_LISTED));
+      if (error) throw new Error(`push_delivery_log read failed: ${error.message}`);
+      return (data ?? []) as AdminLogRow[];
+    },
+
+    async recentOutbox(userId, limit) {
+      const { data, error } = await supabase()
+        .from('push_outbox')
+        .select('created_at, kind, status, result')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(limit, MAX_LISTED));
+      if (error) throw new Error(`push_outbox read failed: ${error.message}`);
+      return (data ?? []) as AdminOutboxRow[];
     },
   };
 }

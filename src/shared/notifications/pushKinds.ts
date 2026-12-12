@@ -56,6 +56,27 @@ export const PUSH_KINDS = {
     link: '/e-signatures',
     audience: 'client',
   },
+  adviser_message: {
+    label: 'Message from the adviser',
+    title: 'Navigate Wealth',
+    body: 'You have a new message from your adviser.',
+    link: '/communication',
+    audience: 'client',
+  },
+  documents_sent: {
+    label: 'Documents sent',
+    title: 'Navigate Wealth',
+    body: 'Your adviser has sent you documents. They are in your email.',
+    link: '/dashboard',
+    audience: 'client',
+  },
+  form_request: {
+    label: 'Form to complete',
+    title: 'Navigate Wealth',
+    body: 'You have been asked to complete a form. The link is in your email.',
+    link: '/dashboard',
+    audience: 'client',
+  },
 } as const satisfies Record<string, PushKindInfo>;
 
 export type PushKind = keyof typeof PUSH_KINDS;

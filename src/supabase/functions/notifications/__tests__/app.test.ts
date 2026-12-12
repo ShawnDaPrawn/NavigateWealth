@@ -167,6 +167,43 @@ describe('device registration', () => {
     expect(first.devices[0].user_id).toBe('user-2');
   });
 
+  it('never lets the daily refresh turn back on a device someone turned off', async () => {
+    const { app, devices } = build({ userId: 'user-1' });
+    await post(app, '/push/devices', { token: TOKEN_A, platform: 'web' });
+
+    for (const reason of ['admin', 'turned_off', 'signed_out'] as const) {
+      devices[0].revoked_reason = reason;
+      const refreshed = await post(app, '/push/devices', {
+        token: TOKEN_A,
+        platform: 'web',
+        refresh: true,
+      });
+      expect(refreshed.status).toBe(409);
+      expect(await refreshed.json()).toMatchObject({ code: 'PUSH_DEVICE_REVOKED' });
+      expect(devices[0].revoked_reason).toBe(reason);
+    }
+
+    // The client turning it on again themselves does bring it back.
+    const explicit = await post(app, '/push/devices', { token: TOKEN_A, platform: 'web' });
+    expect(explicit.status).toBe(200);
+    expect(devices[0].revoked_reason).toBeNull();
+  });
+
+  it('lets the daily refresh bring back a device retired only for going unseen', async () => {
+    const { app, devices } = build({ userId: 'user-1' });
+    await post(app, '/push/devices', { token: TOKEN_A, platform: 'web' });
+    devices[0].revoked_reason = 'stale';
+
+    const refreshed = await post(app, '/push/devices', {
+      token: TOKEN_A,
+      platform: 'web',
+      refresh: true,
+    });
+
+    expect(refreshed.status).toBe(200);
+    expect(devices[0].revoked_reason).toBeNull();
+  });
+
   it(`keeps at most ${MAX_DEVICES_PER_USER} devices, dropping the stalest`, async () => {
     const { app, devices } = build();
     for (let i = 0; i <= MAX_DEVICES_PER_USER; i += 1) {

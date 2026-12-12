@@ -114,7 +114,16 @@ export function registerDeviceRoutes(app: Hono, deps: DeviceRouteDeps): void {
       token,
       platform: body.platform,
       label: cleanLabel(body.label),
+      refresh: body?.refresh === true,
     });
+    if (!device) {
+      // The app's daily refresh of a device someone turned off. It stays off
+      // until the client turns notifications on again themselves.
+      return c.json(
+        { error: 'Notifications were turned off for this device', code: 'PUSH_DEVICE_REVOKED' },
+        409,
+      );
+    }
 
     // One person, a handful of devices. Past the limit the stalest go: a
     // browser that was cleared months ago is the likeliest to be dead.

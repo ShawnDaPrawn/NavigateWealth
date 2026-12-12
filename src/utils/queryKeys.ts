@@ -174,6 +174,7 @@ export const communicationKeys = {
 export const pushKeys = {
   all: ['push'] as const,
   config: (userId: string | undefined) => [...pushKeys.all, 'config', userId] as const,
+  admin: (clientId: string) => [...pushKeys.all, 'admin', clientId] as const,
 } as const;
 
 // ============================================================================
