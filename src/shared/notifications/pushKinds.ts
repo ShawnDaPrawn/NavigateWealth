@@ -42,6 +42,20 @@ export const PUSH_KINDS = {
     link: '/dashboard',
     audience: 'any',
   },
+  esign_request: {
+    label: 'Document to sign',
+    title: 'Navigate Wealth',
+    body: 'You have a document waiting for your signature.',
+    link: '/e-signatures',
+    audience: 'client',
+  },
+  esign_reminder: {
+    label: 'Signature reminder',
+    title: 'Navigate Wealth',
+    body: 'A document is still waiting for your signature.',
+    link: '/e-signatures',
+    audience: 'client',
+  },
 } as const satisfies Record<string, PushKindInfo>;
 
 export type PushKind = keyof typeof PUSH_KINDS;

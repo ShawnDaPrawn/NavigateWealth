@@ -3,12 +3,12 @@
 **Who this is for:** anyone sending a notification from a new place, changing
 what a notification says, or switching push on for the store app.
 
-**State (2026-12-12):** slices 1 and 2 of 5 are built: the device table, the
-delivery log and the `notifications` Edge Function that sends, and the PWA's
-opt-in. A client can turn notifications on for a browser and send themselves a
-test, once an operator has set the two Firebase secrets below; until then the
-opt-in card stays hidden. Nothing in the platform sends a real notification
-yet. The slices are listed at the end.
+**State (2026-12-12):** slices 1 to 3 of 5 are built: the device table, the
+delivery log and the `notifications` Edge Function that sends; the PWA's
+opt-in; and the first real events, e-sign requests and reminders, through the
+push outbox. A client can turn notifications on for a browser once an operator
+has set the two Firebase secrets below; until then the opt-in card stays
+hidden and nothing is sent. The slices are listed at the end.
 
 ## The shape
 
@@ -34,6 +34,14 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   `post-deploy-smoke.mjs --function notifications`. Both small functions are
   built in the same shell, `server/function-shell.ts`.
   `notifications-function-graph.test.ts` keeps the two import graphs apart.
+- **Push follows the email.** Everything that tells a client something
+  already goes through `sendEmail()`, which records each attempt in
+  `email_delivery_log` under a catalogued kind (GUIDELINES §25.1). A trigger
+  on that table turns a delivered email of a mapped kind into a
+  `push_outbox` row for the person it went to, and the `notifications`
+  function sends it. So a feature never sends its own push, and the main
+  function, at its size limit, did not change. See "From an email to a push"
+  below.
 - **No Firebase SDK on the server.** `fcm.ts` signs a service-account JWT with
   WebCrypto, exchanges it for an access token (cached per isolate) and POSTs
   one message per device.
@@ -99,27 +107,70 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   device moves to them at once, and the card reads "Off" for anyone but the
   person who turned it on.
 
+## From an email to a push
+
+```text
+sendEmail() ──▶ email_delivery_log ──trigger──▶ push_outbox ──pg_net──▶ POST /push/dispatch
+                                                     ▲                         │
+                         push-outbox-sweep (2 min) ──┘           sendPushToUser per row
+```
+
+1. **The trigger** (`private.enqueue_push_for_email`) runs after an insert
+   into `email_delivery_log`. It acts only on `status = 'sent'` and on a kind
+   `private.push_kind_for_email` maps; it picks the email's `client_id`, else
+   the sign-in user with the recipient's address; it skips staff accounts
+   and anyone with no active device. It never fails or slows the email: an
+   error becomes a warning. One email makes at most one row
+   (`source_id` is unique).
+2. **Dispatch.** The trigger asks the function to send at once, with pg_net
+   and the Vault cron token. `push-outbox-sweep` repeats the ask every two
+   minutes while anything is due, so a lost call or a retry is picked up.
+3. **The function** claims due rows (`public.claim_push_outbox`, skip-locked,
+   so two dispatches never send one row twice), skips a closed or suspended
+   account, sends, and records the outcome on the row. A send that failed for
+   a reason that may pass is retried after 2, then 4 minutes; the third
+   failure is final.
+
+| Email kind         | Push kind        | Says                                              | Opens           |
+| ------------------ | ---------------- | ------------------------------------------------- | --------------- |
+| `esign_invitation` | `esign_request`  | "You have a document waiting for your signature." | `/e-signatures` |
+| `esign_reminder`   | `esign_reminder` | "A document is still waiting for your signature." | `/e-signatures` |
+
+**Adding an event:** add the push kind to `PUSH_KINDS` first, then map the
+email kind in a new migration that replaces `private.push_kind_for_email`.
+`push-outbox-mapping.test.ts` reads the newest definition and fails on a kind
+that is not catalogued, not for clients, or one of the never-pushed kinds
+(newsletters, campaigns, codes, staff digests).
+
+**Turning it off:** per device, with the switch on the communication
+preferences page, which revokes that device. There is no account-wide push
+preference: a person with no active device gets no outbox row at all.
+
 ## Tables
 
 `push_devices` and `push_delivery_log`, migration
-`20261212002215_push_devices.sql`. RLS on with no policies: only the service
+`20261212002215_push_devices.sql`; `push_outbox`, migration
+`…_push_outbox.sql`. RLS on with no policies: only the service
 role reads or writes, and every route scopes to the signed-in user in code,
 the way `email_delivery_log` works.
 
 ## Routes
 
 All under `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/notifications`.
-Every route except the health probe sits behind `requireAuth`, the main
-function's sign-in and account-state check.
+Every route except the health probe and the dispatch sits behind
+`requireAuth`, the main function's sign-in and account-state check. The
+dispatch is registered above it, behind `requireCronAuth` instead: Postgres
+calls it and has no session.
 
-| Route                       | What it does                                                                        |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `GET /health`               | Booted. No session needed.                                                          |
-| `GET /push/config`          | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings. |
-| `GET /push/devices`         | The caller's active devices (platform, label, dates; never the token).              |
-| `POST /push/devices`        | `{ token, platform, label? }` registers or refreshes this device.                   |
-| `POST /push/devices/remove` | `{ token or id, reason? }` stops sending to one of the caller's devices.            |
-| `POST /push/test`           | Sends the `test` kind to the caller's devices. Five per ten minutes.                |
+| Route                       | What it does                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `GET /health`               | Booted. No session needed.                                                           |
+| `GET /push/config`          | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
+| `GET /push/devices`         | The caller's active devices (platform, label, dates; never the token).               |
+| `POST /push/devices`        | `{ token, platform, label? }` registers or refreshes this device.                    |
+| `POST /push/devices/remove` | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
+| `POST /push/test`           | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
+| `POST /push/dispatch`       | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session. |
 
 ## Switching it on — operator steps
 
@@ -157,6 +208,14 @@ select platform, count(*) from public.push_devices where revoked_at is null grou
 -- The last day of attempts, by outcome.
 select kind, status, count(*) from public.push_delivery_log
 where created_at > now() - interval '1 day' group by 1, 2 order by 1, 2;
+
+-- The outbox: what the emails asked for, and how it ended.
+select kind, status, result, count(*) from public.push_outbox
+where created_at > now() - interval '7 days' group by 1, 2, 3 order by 1, 2;
+
+-- Rows still waiting (should be empty or minutes old).
+select id, kind, attempts, next_attempt_at, claimed_at from public.push_outbox
+where status in ('pending', 'sending') order by created_at;
 ```
 
 ## Slices
@@ -165,8 +224,9 @@ where created_at > now() - interval '1 day' group by 1, 2 order by 1, 2;
 2. **Opt-in on the PWA** (done). The service worker's `push` and
    `notificationclick` handlers, the "Notifications on this device" card,
    sign-out removing the device, the test button.
-3. **Preferences and the first real events.** Push as a channel in the
-   client's communication preferences; e-sign requests and reminders.
+3. **The first real events** (done). The push outbox, its trigger on
+   `email_delivery_log` and the dispatch route; e-sign requests and
+   reminders. Turning push off stays per device (see above).
 4. **More events and admin visibility.** Documents, requests and adviser
    messages; devices and push history on the client profile; a job revoking
    tokens unseen for 60 days.

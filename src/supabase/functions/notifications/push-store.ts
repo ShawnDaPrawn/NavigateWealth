@@ -46,6 +46,23 @@ export interface RegisterDeviceInput {
   label: string | null;
 }
 
+/** A row of `push_outbox` as the dispatcher needs it. */
+export interface PushOutboxItem {
+  id: string;
+  user_id: string;
+  kind: string;
+  link: string | null;
+  attempts: number;
+}
+
+export type OutboxStatus = 'pending' | 'sent' | 'skipped' | 'failed';
+
+/** What the platform says about sending this person anything at all. */
+export interface RecipientGate {
+  /** The account is closed or suspended: send nothing. */
+  closed: boolean;
+}
+
 export interface PushStore {
   /** The user's devices that are still sent to, most recently seen first. */
   activeDevices(userId: string): Promise<PushDevice[]>;
@@ -68,6 +85,13 @@ export interface PushStore {
    * a person with five devices still gets five tests, not one.
    */
   countRecent(userId: string, kind: string, sinceIso: string): Promise<number>;
+  /** Claim up to `limit` due outbox rows (`public.claim_push_outbox`). */
+  claimOutbox(limit: number): Promise<PushOutboxItem[]>;
+  finishOutbox(
+    id: string,
+    outcome: { status: OutboxStatus; result: string; nextAttemptAt?: string },
+  ): Promise<void>;
+  recipientGate(userId: string): Promise<RecipientGate>;
 }
 
 /** Distinct request ids; a row without one counts by itself. */
@@ -80,6 +104,9 @@ export function countRequests(rows: Array<{ request_id: string | null }>): numbe
   }
   return ids.size + anonymous;
 }
+
+/** The KV table the main function keeps account state in. */
+export const KV_TABLE = 'kv_store_91ed8379';
 
 const DEVICE_COLUMNS =
   'id, user_id, platform, token, label, created_at, last_seen_at, failure_count';
@@ -191,6 +218,47 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
         .limit(500);
       if (error) throw new Error(`push_delivery_log read failed: ${error.message}`);
       return countRequests((data ?? []) as Array<{ request_id: string | null }>);
+    },
+
+    async claimOutbox(limit) {
+      const { data, error } = await supabase().rpc('claim_push_outbox', { p_limit: limit });
+      if (error) throw new Error(`claim_push_outbox failed: ${error.message}`);
+      return ((data ?? []) as PushOutboxItem[]).map((row) => ({
+        id: row.id,
+        user_id: row.user_id,
+        kind: row.kind,
+        link: row.link,
+        attempts: row.attempts,
+      }));
+    },
+
+    async finishOutbox(id, outcome) {
+      const done = outcome.status !== 'pending';
+      const { error } = await supabase()
+        .from('push_outbox')
+        .update({
+          status: outcome.status,
+          result: outcome.result.slice(0, 200),
+          finished_at: done ? nowIso() : null,
+          ...(outcome.nextAttemptAt ? { next_attempt_at: outcome.nextAttemptAt } : {}),
+        })
+        .eq('id', id);
+      if (error) throw new Error(`push_outbox update failed: ${error.message}`);
+    },
+
+    async recipientGate(userId) {
+      // The record requireAuth refuses a closed or suspended account on.
+      // Turning notifications off is per device (the switch revokes it), so
+      // there is no account-wide preference to read here.
+      const { data, error } = await supabase()
+        .from(KV_TABLE)
+        .select('value')
+        .eq('key', `security:${userId}`)
+        .maybeSingle();
+      if (error) throw new Error(`account state read failed: ${error.message}`);
+      const security = (data as { value?: { deleted?: unknown; suspended?: unknown } } | null)
+        ?.value;
+      return { closed: security?.deleted === true || security?.suspended === true };
     },
   };
 }

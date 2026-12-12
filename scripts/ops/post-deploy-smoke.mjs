@@ -241,6 +241,17 @@ export const NOTIFICATIONS_PROBES = [
     json: { code: 'AUTH_INVALID' },
     auth: 'anon',
   },
+  {
+    // Postgres calls this with the cron token; anyone else is refused.
+    name: 'notifications dispatch without the cron token',
+    surface: 'gated',
+    path: '/push/dispatch',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'CRON_AUTH_REQUIRED' },
+    auth: 'none',
+  },
 ];
 
 /**
