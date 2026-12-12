@@ -39,7 +39,7 @@ import { registerDraftRoute } from './draft-route.ts';
 import { southAfricanDate } from './sa-date.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.2.0';
+export const WILLS_VERSION = '1.3.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
