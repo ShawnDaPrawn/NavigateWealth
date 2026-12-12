@@ -126,8 +126,18 @@ Accepting a client intake makes a draft FNA from the client's answers
 (`linkedFnaId`), on the client's FNA list like any other FNA, and opens the
 wizard on it. Publishing creates the published FNA and then removes that draft
 (`removeIntakeDraft`), so the list shows one FNA, not a leftover draft beside
-it. If the wizard is closed without publishing, the draft stays in the list,
-where it can be viewed and deleted.
+it. If the wizard closes without publishing, an adviser can open the client's
+category, choose **View** on the draft and select **Resume draft**. This opens
+Step 1 with the original client answers. Unsaved adviser edits and reviewed
+prefill selections are not stored in that draft. Both routes use
+`AcceptedIntakeWizard`, which waits for cleanup before returning to the list.
+If cleanup fails, a warning directs the adviser to the published FNA because
+the original draft may still be visible.
+
+`resumeIntakeDraft` checks that the uncalculated draft belongs to this client,
+matches the selected record and carries the intake factory's source and session
+markers. Risk reads `inputData`, the other five read `inputs`. A previously
+published analysis returned to draft is not a new intake.
 
 ### Tests
 
