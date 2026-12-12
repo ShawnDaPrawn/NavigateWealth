@@ -8,7 +8,7 @@
  * `disableWebPush` and `refreshWebPush`, so it is fetched only for a client
  * who has opted in or is opting in. Nothing here is imported by the public
  * site's first page (§13). The store app does not use this file: it registers
- * through its own plugin (ROADMAP §9b, slice 5), so every entry point here
+ * through its own plugin (`nativePush.ts`), so every entry point here
  * returns early inside the app.
  *
  * WHERE THE TOKEN IS REMEMBERED

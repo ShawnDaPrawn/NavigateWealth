@@ -2,18 +2,19 @@
  * PushDeviceCard — "Notifications on this device", on the client's
  * communication preferences page.
  *
- * It is a setting of this browser, not of the account: it acts at once and is
- * not part of the page's Save. It shows only when push is switched on for the
- * platform (`GET /notifications/push/config`), and never inside the store
- * app, which registers through its own plugin (ROADMAP §9b).
+ * It is a setting of this browser or this app install, not of the account:
+ * it acts at once and is not part of the page's Save. It shows only when push
+ * is switched on for the platform (`GET /notifications/push/config`). In the
+ * store app it registers through the native plugin (`nativePush.ts`); in a
+ * browser, through the Firebase JS SDK (`webPush.ts`).
  *
  * States: on (with a test button and a way to turn it off), off (a switch),
- * blocked in the browser's own settings, needs the Home Screen (iPhone and
- * iPad), or not possible in this browser.
+ * blocked in the browser's or the phone's settings, needs the Home Screen
+ * (iPhone and iPad in Safari), or not possible in this browser.
  *
  * See docs/architecture/push-notifications.md.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, BellOff, Smartphone } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -31,6 +32,11 @@ import {
   webPushSupport,
   type WebPushState,
 } from '../../../../utils/push/webPush';
+import {
+  disableNativePush,
+  enableNativePush,
+  nativePushState,
+} from '../../../../utils/push/nativePush';
 
 export function PushDeviceCard() {
   const { user } = useAuth();
@@ -38,26 +44,44 @@ export function PushDeviceCard() {
   const { data: config } = useQuery({
     queryKey: pushKeys.config(user?.id),
     queryFn: pushApi.config,
-    enabled: !!user && support !== 'native',
+    enabled: !!user,
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
-  const [state, setState] = useState<WebPushState>(() => webPushState(user?.id));
+  const native = support === 'native';
+  const [state, setState] = useState<WebPushState>(() => (native ? 'off' : webPushState(user?.id)));
   const [busy, setBusy] = useState(false);
 
-  if (support === 'native' || !config?.enabled || !config.web) return null;
+  useEffect(() => {
+    if (!native) return;
+    let live = true;
+    void nativePushState(user?.id).then((next) => {
+      if (live) setState(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [native, user?.id]);
+
+  if (!config?.enabled || (!native && !config.web)) return null;
   const web = config.web;
+  const canSwitch = native || support === 'supported';
+  const readState = async () => (native ? nativePushState(user?.id) : webPushState(user?.id));
 
   const turnOn = async () => {
     setBusy(true);
     // No await before this call: Safari asks only inside the tap itself.
-    const result = await enableWebPush(web, user?.id);
+    const result = native ? await enableNativePush(user?.id) : await enableWebPush(web!, user?.id);
     setBusy(false);
-    setState(webPushState(user?.id));
+    setState(await readState());
     if (result.ok) {
       toast.success('Notifications are on for this device.');
     } else if (result.reason === 'blocked') {
-      toast.error('Notifications are blocked for this site in your browser settings.');
+      toast.error(
+        native
+          ? 'Notifications are turned off for Navigate Wealth in your phone settings.'
+          : 'Notifications are blocked for this site in your browser settings.',
+      );
     } else if (result.reason === 'failed' || result.reason === 'unsupported') {
       toast.error('We could not turn notifications on. Please try again.');
     }
@@ -66,13 +90,14 @@ export function PushDeviceCard() {
   const turnOff = async () => {
     setBusy(true);
     try {
-      await disableWebPush(web);
+      if (native) await disableNativePush();
+      else await disableWebPush(web);
       toast.success('Notifications are off for this device.');
     } catch {
       toast.error('We could not reach the server. Notifications may still arrive.');
     } finally {
       setBusy(false);
-      setState(webPushState(user?.id));
+      setState(await readState());
     }
   };
 
@@ -126,14 +151,15 @@ export function PushDeviceCard() {
           </Notice>
         )}
 
-        {support === 'supported' && state === 'blocked' && (
+        {canSwitch && state === 'blocked' && (
           <Notice icon={BellOff}>
-            Notifications are blocked for this site. Allow them in your browser&rsquo;s site
-            settings, then come back here.
+            {native
+              ? 'Notifications are turned off for Navigate Wealth. Allow them in your phone\u2019s settings, then come back here.'
+              : 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back here.'}
           </Notice>
         )}
 
-        {support === 'supported' && state !== 'blocked' && (
+        {canSwitch && state !== 'blocked' && (
           <div className="p-4 rounded-lg border border-gray-200 bg-white">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
@@ -141,7 +167,9 @@ export function PushDeviceCard() {
                 <p className="text-sm text-gray-600">
                   {state === 'on'
                     ? 'You can turn this off at any time.'
-                    : 'Your browser will ask for permission.'}
+                    : native
+                      ? 'Your phone will ask for permission.'
+                      : 'Your browser will ask for permission.'}
                 </p>
               </div>
               <Switch
@@ -155,7 +183,7 @@ export function PushDeviceCard() {
           </div>
         )}
 
-        {support === 'supported' && state === 'on' && (
+        {canSwitch && state === 'on' && (
           <Button
             variant="outline"
             className="min-h-11 w-full sm:w-auto"

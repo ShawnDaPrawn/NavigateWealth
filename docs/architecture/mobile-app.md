@@ -82,7 +82,7 @@ All of it hangs off one function, `isNativeApp()`. It reads the
 
 ## Push notifications: what is in place, and what is not
 
-The native half is in. The half that sends and receives a notification is not.
+Built end to end, and not yet run on a phone.
 
 **In place**
 
@@ -105,20 +105,26 @@ The native half is in. The half that sends and receives a notification is not.
   and creates a push token on first launch, before the client has been asked.
   The app must ask first.
 - `AppDelegate.swift` passes iOS's push callbacks to the plugin.
+- **The app asks, registers and opens taps** (`src/utils/push/nativePush.ts`).
+  The "Notifications on this device" card on the communication preferences
+  page asks for permission only when the client turns it on, then sends the
+  plugin's token to the `notifications` function as platform `android` or
+  `ios`. A tapped notification opens its portal page (only a portal path);
+  a rotated token is registered at once; the token is refreshed daily; and
+  signing out stops sending to the phone. The plugin is imported lazily and
+  only behind `isNativeApp()`, so the website never loads it. Android 13's
+  notification permission comes from the plugin's own manifest.
+- The server half is shared with the PWA: tokens go in `push_devices` and
+  are sent to by the `notifications` Edge Function. See
+  [`push-notifications.md`](push-notifications.md).
 
 **Not in place**
 
-- **No web code calls the plugin.** Nothing in the app asks for permission or
-  reads a token yet. The PWA has its own opt-in, through the Firebase JS SDK
-  (`src/utils/push/webPush.ts`), which steps aside inside the app. Do not
-  import the plugin into code the website loads; import it only behind
-  `isNativeApp()`, lazily. The `firebase` package is now installed for the
-  PWA, at the major version the plugin's peer dependency names.
-- **The server half is built; the app does not use it yet.** Tokens go in
-  `push_devices` and are sent to by the `notifications` Edge Function, for
-  the PWA and the app alike. See
-  [`push-notifications.md`](push-notifications.md). The Firebase service
-  account is not yet in the Edge Function's secrets. ROADMAP §9b item 4.
+- **Not run on a phone.** The registration code is tested in Vitest against a
+  fake plugin; nothing has been checked on a device.
+- **The Firebase service account is not yet in the Edge Function's
+  secrets**, so the card stays hidden in the app as on the web. ROADMAP §9b
+  item 4.
 - **iPhone push cannot work yet.** It needs the Apple Developer account: a
   push key uploaded to Firebase, and the Push Notifications capability on the
   app's signing identity. Neither can exist before the account does.
