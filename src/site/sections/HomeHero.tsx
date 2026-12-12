@@ -6,8 +6,9 @@
  * The films in public/hero are cut from the Pexels originals (4K, except
  * income at 1080p30): family 8912984 from 5.2s, retirement 8161702 from
  * 1.0s, coast 6624738 from 0s, income 8208434 from 1.0s. Each is 6.4s at
- * 1920x1080, 25fps, silent H.264 (libx264 veryslow, CRF 24, maxrate 4M,
- * -movflags +faststart). Family and coast are shorter than 6.4s and are
+ * 1920x1080, 25fps, silent H.264: libx264 veryslow, two-pass at 2300 kbps
+ * (about 1.8 MB, under the 2 MB web-asset cap in tracked-file-size.test.ts),
+ * -movflags +faststart. Family and coast are shorter than 6.4s and are
  * slowed with ffmpeg's minterpolate, never by repeating frames, which
  * stutters. The family cut starts at 5.2s because the father sticks his
  * tongue out at 3.1-3.7s and again at 5.0-5.16s. Each .webp poster is its clip's
