@@ -6,8 +6,13 @@
  * Delete under ⋯ behind a confirmation.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { fireEvent, render, screen, waitFor } from '@/test/utils';
 import { ViewPublishedFNADialog } from '../ViewPublishedFNADialog';
+import type { FNAConfig, FNAWizardProps } from '../types';
+import { resumeIntakeDraft } from '../wizard/intakeHandoff';
+
+vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 
 function ResultsView({ fna }: { fna?: { id?: string } }) {
   return <div>Results for {fna?.id}</div>;
@@ -108,5 +113,120 @@ describe('ViewPublishedFNADialog', () => {
       />,
     );
     expect(container.textContent).toBe('');
+  });
+});
+
+const draft = {
+  id: 'draft-1',
+  status: 'draft',
+  clientId: 'client-1',
+  intakeSource: 'client',
+  intakeSessionId: 'intake-1',
+  updatedAt: '2026-12-01T12:00:00',
+  inputs: { annualTaxableIncome: '720000' },
+};
+
+function Wizard({ onFNAComplete, onClose, intakePrefill, startAtStep }: FNAWizardProps) {
+  return (
+    <>
+      <div>
+        Step {startAtStep}, income {String(intakePrefill?.employmentIncome)}
+      </div>
+      <button onClick={onClose}>Leave</button>
+      <button
+        onClick={() => {
+          onFNAComplete?.('new-1');
+          onClose();
+        }}
+      >
+        Publish
+      </button>
+    </>
+  );
+}
+
+function openDraft(deleteFNA = vi.fn()) {
+  const onOpenChange = vi.fn();
+  const onPublished = vi.fn();
+  const config = { type: 'tax', Wizard, deleteFNA } as unknown as FNAConfig;
+  const view = render(
+    <ViewPublishedFNADialog
+      open
+      onOpenChange={onOpenChange}
+      fnaType="tax"
+      fnaTypeName="Tax Planning FNA"
+      fnaId={draft.id}
+      loadFn={async () => draft}
+      resume={{ config, clientId: draft.clientId, clientName: 'Alex Field', onPublished }}
+    />,
+  );
+  return { ...view, deleteFNA, onOpenChange, onPublished };
+}
+
+describe('Resume an accepted intake', () => {
+  it('reviews the original answers from Step 1 and leaves them intact on cancel', async () => {
+    const { deleteFNA, onOpenChange, onPublished } = openDraft();
+    expect(await screen.findByText(/Alex Field · Draft · 01 Dec 2026/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume draft' }));
+    expect(screen.getByText('Step 1, income 720000')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onPublished).not.toHaveBeenCalled();
+    expect(deleteFNA).not.toHaveBeenCalled();
+  });
+
+  it('warns if a published FNA might still have a resumable draft', async () => {
+    const { onOpenChange, onPublished } = openDraft(
+      vi.fn().mockRejectedValue(new Error('offline')),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onPublished).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/published.*draft/i));
+  });
+
+  it('waits for cleanup before the wizard closes and the list reloads', async () => {
+    let finish!: () => void;
+    const cleanup = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const { deleteFNA, onOpenChange, onPublished } = openDraft(vi.fn(() => cleanup));
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(deleteFNA).toHaveBeenCalledWith(draft.id, draft.clientId);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onPublished).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onPublished.mock.calls[0][0]).toBe('new-1');
+  });
+
+  it.each(['risk', 'medical', 'retirement', 'investment', 'estate', 'tax'] as const)(
+    'restores %s from the intake factory record',
+    (domain) => {
+      const answers = domain === 'investment' ? { goals: [] } : { currentAge: 42 };
+      const record =
+        domain === 'risk'
+          ? { ...draft, inputs: undefined, inputData: answers }
+          : { ...draft, inputs: answers };
+      expect(resumeIntakeDraft(record, domain, draft.id, draft.clientId)?.inputs).toEqual(answers);
+    },
+  );
+
+  it.each([
+    { clientId: 'other' },
+    { id: 'other' },
+    { status: 'published' },
+    { status: 'archived' },
+    { intakeSource: 'adviser' },
+    { intakeSessionId: undefined },
+    { inputs: [] },
+    { inputs: {} },
+    { results: {} },
+    { calculations: {} },
+    { finalResults: {} },
+  ])('refuses mismatched or ineligible records %j', (change) => {
+    expect(resumeIntakeDraft({ ...draft, ...change }, 'tax', draft.id, draft.clientId)).toBeNull();
   });
 });

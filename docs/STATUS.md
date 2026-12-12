@@ -934,16 +934,11 @@ is work not yet done, not budget.
 
 ## Known debt, tracked not blocking
 
-- **The Estate Planning FNA cannot be given an asset's base cost.** Its
-  Estate records step reads the client's Assets & liabilities and policy
-  register (`estate-client-records.ts`). Assets & liabilities holds a value
-  and no base cost, and the wizard has no field for one, so every property,
-  investment and business interest arrives with no gain and adds no CGT on
-  death. The results say so in an advisory note that names the assets
-  (`assetsWithUnknownGain` in `estate-planning-fna/utils.tsx`); the figure
-  itself stays nil. Closing this needs an owner decision on where an adviser
-  captures base cost: on the asset in Assets & liabilities, or as an editable
-  record in the wizard's Step 1.
+- **Estate Planning reads purchase prices from Assets & liabilities.**
+  Advisers can record the purchase price on a property, investment or
+  business interest. Reopen the analysis to load the change. The report
+  flags eligible assets that still have neither a purchase price nor a
+  recorded gain (see `assetsWithUnknownGain`).
 
 - **Legal PDFs use the Navigator layout (2026-11-23); the download is still
   an image of each page.** The owner approved a redesign from a mock-up of
@@ -1007,7 +1002,10 @@ is work not yet done, not budget.
   `esign-round-trip.e2e.test.ts`, which drives the wizard's and the signer
   client's real request bodies through the real routes, checks what the next
   signer is shown, and reads the burned PDF back (see `INCIDENTS.md`,
-  2026-11-17). Two rules live in shared code; change them there, not in a
+  2026-11-17). The field editor waits for a successful save before sending
+  and offers a discard choice on a failed save when leaving. It serialises
+  writes so that a slow earlier save cannot replace a later edit. Two rules
+  live in shared code; change them there, not in a
   renderer or route:
   - `shared/esign/fieldText.ts` — how a value sits in its box, on the signing
     screen and in the PDF.
@@ -1241,12 +1239,12 @@ is work not yet done, not budget.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see
-  [`architecture/fna-wizards.md`](architecture/fna-wizards.md)). Still open:
+  [`architecture/fna-wizards.md`](architecture/fna-wizards.md)). To reopen
+  an accepted, uncalculated client intake, use **View → Resume draft** on
+  the client's list. This restores the original answers. Adviser changes
+  made in the wizard are not saved in the intake. Still open:
   - "Delete" means two things: on a Risk FNA it archives (the record is kept,
     off the list); on the other five it removes the record.
-  - An intake draft whose wizard was closed without publishing can be viewed
-    ("not calculated yet") and deleted, but not continued: the accepted intake
-    has left the queue, so finishing it means running the FNA again.
   - Four Risk and four Retirement intake drafts made before 2026-10-10 are on
     no client's FNA list, because the intake did not list them then. They are
     invisible until a one-off backfill adds them.
@@ -1287,7 +1285,7 @@ is work not yet done, not budget.
   client's record fresh from `GET /profile/client-record/:userId`, the same
   entry `/all-users` returns for one user. The drawer shows "Opening client
   profile" until that record arrives (one round trip; the Overview's profile,
-  policies and FNA-status reads start at the same moment), and shows an
+  policies, policy schemas and FNA-status reads start together), and shows an
   error or "Client not available" rather than ever falling back to the
   client-list row or a cached copy. Before this, the header, status, ID number
   and email came from a list row up to five minutes old, and the profile was
