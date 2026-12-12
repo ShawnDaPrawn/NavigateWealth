@@ -5,11 +5,19 @@
 import type { FcmMessage, FcmOutcome, FcmSender } from '../fcm';
 import {
   countRequests,
+  type OutboxStatus,
   type PushDevice,
   type PushLogEntry,
+  type PushOutboxItem,
   type PushStore,
   type RevokeReason,
 } from '../push-store';
+
+export interface FakeOutboxRow extends PushOutboxItem {
+  status: OutboxStatus | 'sending';
+  result: string | null;
+  next_attempt_at: string | null;
+}
 
 export interface FakeDevice extends PushDevice {
   revoked_reason: RevokeReason | null;
@@ -19,6 +27,9 @@ export interface FakeDevice extends PushDevice {
 export function createFakeStore() {
   const devices: FakeDevice[] = [];
   const logs: Array<PushLogEntry & { created_at: string }> = [];
+  const outbox: FakeOutboxRow[] = [];
+  /** User ids whose account is closed or suspended. */
+  const closed = new Set<string>();
   // Starts a minute before the real time: the routes' rate-limit window is
   // measured back from Date.now(), so a fixed start date passes only for the
   // ten minutes after it (it began failing at 08:10 UTC on 2026-12-12).
@@ -95,9 +106,53 @@ export function createFakeStore() {
         logs.filter((l) => l.user_id === userId && l.kind === kind && l.created_at >= sinceIso),
       );
     },
+    async claimOutbox(limit) {
+      // Like claim_push_outbox: pending rows, oldest first; the claim counts
+      // as an attempt.
+      const due = outbox.filter((row) => row.status === 'pending').slice(0, limit);
+      for (const row of due) {
+        row.status = 'sending';
+        row.attempts += 1;
+      }
+      return due.map(({ id, user_id, kind, link, attempts, delivered_device_ids }) => ({
+        id,
+        user_id,
+        kind,
+        link,
+        attempts,
+        delivered_device_ids: [...delivered_device_ids],
+      }));
+    },
+    async finishOutbox(id, outcome) {
+      const row = outbox.find((r) => r.id === id)!;
+      row.status = outcome.status;
+      row.result = outcome.result;
+      if (outcome.nextAttemptAt) row.next_attempt_at = outcome.nextAttemptAt;
+      if (outcome.deliveredDeviceIds) row.delivered_device_ids = [...outcome.deliveredDeviceIds];
+    },
+    async recipientGate(userId) {
+      return { closed: closed.has(userId) };
+    },
   };
 
-  return { store, devices, logs };
+  /** Queue a row as the database trigger would. */
+  function enqueue(userId: string, kind: string, attempts = 0): FakeOutboxRow {
+    const row: FakeOutboxRow = {
+      id: `out-${outbox.length + 1}`,
+      user_id: userId,
+      kind,
+      link: null,
+      attempts,
+      delivered_device_ids: [],
+      status: 'pending',
+      result: null,
+      next_attempt_at: null,
+    };
+    outbox.push(row);
+    return row;
+  }
+
+  return { store, devices, logs, outbox, closed, enqueue };
 }
 
 /** A sender that answers each token with a scripted outcome (accepted by default). */

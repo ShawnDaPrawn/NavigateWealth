@@ -198,6 +198,7 @@ describe('the notifications function probes', () => {
     expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
       'AUTH_INVALID',
       'AUTH_REQUIRED',
+      'CRON_AUTH_REQUIRED',
     ]);
   });
 
@@ -206,10 +207,11 @@ describe('the notifications function probes', () => {
       resolve(repoRoot, 'src/supabase/functions/notifications/app.ts'),
       'utf8',
     );
-    const routes = readFileSync(
-      resolve(repoRoot, 'src/supabase/functions/notifications/device-routes.ts'),
-      'utf8',
-    );
+    const routes = ['device-routes.ts', 'dispatch-route.ts']
+      .map((file) =>
+        readFileSync(resolve(repoRoot, 'src/supabase/functions/notifications', file), 'utf8'),
+      )
+      .join('\n');
     const health = probes.find((probe) => probe.path === '/health');
 
     expect(app).toContain('createFunctionShell(');
