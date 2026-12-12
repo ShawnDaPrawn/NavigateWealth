@@ -23,9 +23,6 @@ vi.mock('../../../../shared/api/clientPolicies', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../PolicyComparisonPanel', () => ({
-  PolicyComparisonPanel: () => <div data-testid="compare" />,
-}));
 
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
@@ -49,12 +46,14 @@ vi.mock('../PolicyCategoryTab', async () => {
       openAddPolicyOnMount?: boolean;
       highlightFnaId?: string;
       clientDisplayName?: string;
+      policyCount?: number;
     }) => {
       const [props] = useState(live);
       return (
         <div
           data-testid={`category-${props.categorySubtabId}`}
           data-client-name={props.clientDisplayName ?? ''}
+          data-policy-count={live.policyCount ?? ''}
         >
           {props.openAddPolicyOnMount
             ? 'add-policy form open'
@@ -104,8 +103,32 @@ describe('PolicyDetailsSection FNA focus', () => {
     fireEvent.click(screen.getByRole('button', { name: /Medical aid/ }));
     expect(await screen.findByTestId('category-medical-aid')).toBeTruthy();
     expect(screen.getByTestId('search').textContent).toBe('?pcat=medical-aid');
-    fireEvent.click(screen.getByRole('button', { name: 'Compare all policies' }));
-    expect(await screen.findByTestId('compare')).toBeTruthy();
+  });
+
+  // The owner dropped "Compare all policies" (2026-12-12): the rail ends in the
+  // one thing that matters across categories, the report.
+  it('has no "Compare all policies"; the rail ends in "Download report"', () => {
+    render(<PolicyDetailsSection selectedClient={CLIENT} />, '/?pcat=compare');
+    const rail = screen.getByRole('navigation', { name: 'Policy categories' });
+    expect(screen.queryByRole('button', { name: /Compare/ })).toBeNull();
+    expect(rail.textContent).not.toContain('Across all');
+    expect(screen.getByRole('button', { name: 'Download report' })).toBeTruthy();
+    // An old link to the comparison opens the overview.
+    expect(screen.getByTestId('overview')).toBeTruthy();
+  });
+
+  it('opens another category on its policies, not on the view left open in the last one', async () => {
+    render(<PolicyDetailsSection selectedClient={CLIENT} />, '/?pcat=risk-planning&pview=fnas');
+    await screen.findByTestId('category-risk-planning');
+    fireEvent.click(screen.getByRole('button', { name: /Medical aid/ }));
+    expect(await screen.findByTestId('category-medical-aid')).toBeTruthy();
+    expect(screen.getByTestId('search').textContent).toBe('?pcat=medical-aid');
+  });
+
+  it('gives each category its policy count, for the view switch', async () => {
+    render(<PolicyDetailsSection selectedClient={CLIENT} />, '/?pcat=retirement');
+    const tab = await screen.findByTestId('category-retirement');
+    await waitFor(() => expect(tab.getAttribute('data-policy-count')).toBe('2'));
   });
 
   it.each([

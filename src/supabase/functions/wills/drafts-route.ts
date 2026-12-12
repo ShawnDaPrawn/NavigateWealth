@@ -21,11 +21,12 @@ import { assessWill } from '../../../shared/wills/index.ts';
 import { aiUsageLimit } from '../server/ai-usage-limit.ts';
 import { scheduleRuntimeServerIssue } from '../server/quality-issues-runtime-server.ts';
 import { readAnswers } from './answers-body.ts';
-import { caller, notSignedIn, UUID, willNotFound, type Caller } from './caller.ts';
+import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
 import { willsModel, type AskFor } from './claude.ts';
 import { DRAFT_ABANDONED, DRAFT_ABANDONED_AFTER_MS, runDraft } from './draft-job.ts';
 import type { AssessmentSummary } from './draftWill.ts';
-import { maySee, mayRead, UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
+import { maySee, UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
+import { willView } from './will-view.ts';
 
 export interface DraftsRouteOptions {
   store: WillStore;
@@ -36,22 +37,6 @@ export interface DraftsRouteOptions {
   engineVersion: string;
   now?: () => number;
 }
-
-/**
- * What a caller is shown of a stored will. The answers stay on the server, and
- * a will that is held for an adviser is shown to an admin only: the client
- * receives it once it has been read.
- */
-const publicView = (will: StoredWill, who: Caller) => ({
-  id: will.id,
-  status: will.status,
-  assessment: will.assessment,
-  ...(will.will && mayRead(will, who) ? { will: will.will } : {}),
-  ...(will.findings ? { findings: will.findings } : {}),
-  ...(will.failure ? { failure: will.failure } : {}),
-  createdAt: will.createdAt,
-  draftedAt: will.draftedAt,
-});
 
 export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): void {
   const { store, today, askFor, afterResponse, engineVersion } = options;
@@ -130,7 +115,7 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
       }),
     );
 
-    return c.json(publicView(will, who), 202);
+    return c.json(willView(will, who), 202);
   });
 
   app.get('/wills/drafts/:id', async (c) => {
@@ -151,6 +136,6 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
       will = (await store.get(id)) ?? will;
     }
 
-    return c.json(publicView(will, who));
+    return c.json(willView(will, who));
   });
 }

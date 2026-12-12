@@ -27,7 +27,6 @@ function renderList(props: Partial<React.ComponentProps<typeof FNAManagementView
       title="Retirement Planning FNAs"
       fnaName="Retirement FNA"
       loadFNAs={loadFNAs}
-      onCreateNew={vi.fn()}
       onViewFNA={vi.fn()}
       {...props}
     />,
@@ -62,7 +61,6 @@ describe('FNAManagementView', () => {
         title="Retirement Planning FNAs"
         fnaName="Retirement FNA"
         loadFNAs={next}
-        onCreateNew={vi.fn()}
         onViewFNA={vi.fn()}
       />,
     );
@@ -76,13 +74,19 @@ describe('FNAManagementView', () => {
     expect(await screen.findByText(/Run the first Retirement FNA for Thandi Nkosi/)).toBeTruthy();
   });
 
-  it('is a card on the category page: its title, the run button, no way "back"', async () => {
-    const onCreateNew = vi.fn();
-    renderList({ onCreateNew });
+  // "Run new FNA" is the category header's primary action when this view is
+  // open, so the list does not repeat it.
+  it('is a card on the category page: its title, no run button, no way "back"', async () => {
+    renderList();
     expect(await screen.findByRole('region', { name: 'Retirement Planning FNAs' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /back/i })).toBeNull();
-    screen.getByRole('button', { name: 'Run new FNA' }).click();
-    expect(onCreateNew).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Run new/ })).toBeNull();
+  });
+
+  it('reports how many FNAs it loaded, for the count on the view switch', async () => {
+    const onLoaded = vi.fn();
+    renderList({ onLoaded });
+    await waitFor(() => expect(onLoaded).toHaveBeenCalledWith(2));
   });
 
   it('opens an FNA from its row', async () => {
