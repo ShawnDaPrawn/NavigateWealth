@@ -12,6 +12,38 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-12 - The Service Pages' Hero Broke: Another Screen's Stylesheet Used Their Class Names
+
+- **Symptom:** on the service pages the hero copy was centred and the hero
+  badge ("Employee Benefits Solutions") was squeezed into a 28px box under the
+  photo, so it read as a stray button behind the image. With the badge gone
+  the breadcrumb sat straight on the title like a menu.
+- **Cause:** the error / "new version" screen (#555, 2026-11-24) styled
+  itself with the prefix `nws`, which the service pages (#523, 2026-11-18)
+  already used. `status-screen.css` is imported by `ErrorBoundary`, so it
+  loads on every page, and most of its rules are bare classes: `.nws`
+  (`text-align: center`), `.nws-lead` (`max-width: 36ch; margin: auto`) and
+  `.nws-badge` (absolute, 28px, bottom right) all landed on the service hero.
+  The service rules are more specific but did not set those properties, so
+  nothing overrode them.
+- **Why it was not caught:** the status screen was checked on its own and the
+  service pages were not looked at again; jsdom tests do not apply CSS. No
+  check knew which prefix belongs to which screen.
+- **Fix:** the status screen's prefix is now `nwss`.
+  `src/site/__tests__/cssPrefixes.test.ts` fails if any stylesheet outside
+  `src/site/styles` defines an `nws` class, or if the status screen defines a
+  class without its own prefix. At the owner's request the same change took
+  the breadcrumb out of the hero and removed the sticky "On this page" bars
+  (standard and jump layouts), so every service page now opens like Risk
+  Management. The BreadcrumbList JSON-LD is unchanged.
+- **Lesson:** a stylesheet that loads everywhere (anything imported by the app
+  shell, an error boundary or a provider) must scope every rule under a root
+  class and pick a prefix nobody uses: `grep -rn '\.<prefix>[-\s{.]' src`
+  before naming one. After changing shared CSS, open a page that is not the
+  one you changed.
+
+---
+
 ### 2026-12-10 - The Client Profile Asked "Save Before Leaving?" With Nothing To Save
 
 - **Symptom:** in a client's Personal details, "You have unsaved changes" came

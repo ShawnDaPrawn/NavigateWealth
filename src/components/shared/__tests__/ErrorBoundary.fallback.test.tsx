@@ -62,7 +62,7 @@ describe('ErrorBoundary: a render crash', () => {
       </ErrorBoundary>,
     );
     const alert = screen.getByRole('alert');
-    expect(alert.className).toContain('nws--page');
+    expect(alert.className).toContain('nwss--page');
     expect(screen.getByRole('heading', { level: 1, name: 'Something went wrong' })).toBeDefined();
     expect(screen.getByText('Application Error')).toBeDefined();
     expect(screen.getByText(/We've been notified/)).toBeDefined();
@@ -117,7 +117,7 @@ describe('ErrorBoundary: a render crash', () => {
       );
     }
     render(<Page />);
-    expect(screen.getByRole('alert').className).toContain('nws--inline');
+    expect(screen.getByRole('alert').className).toContain('nwss--inline');
     expect(screen.getByRole('heading', { name: "This page didn't load" })).toBeDefined();
     expect(screen.getByText('Page Error')).toBeDefined();
     expect(document.activeElement).toBe(document.body);
@@ -158,7 +158,7 @@ describe('ErrorBoundary: a stale build after a deploy', () => {
         <Crashy />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole('alert').className).toContain('nws--inline');
+    expect(screen.getByRole('alert').className).toContain('nwss--inline');
     expect(screen.getByRole('heading', { name: 'A new version is ready' })).toBeDefined();
   });
 });
