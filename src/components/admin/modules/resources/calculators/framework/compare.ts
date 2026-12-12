@@ -23,8 +23,12 @@ export interface ScenarioComparison {
   scenarios: ComparedScenario[];
   /** One row for each input that is not the same in every scenario. */
   inputs: Array<{ label: string; values: string[] }>;
-  /** One row for each figure any scenario gives. */
-  figures: Array<{ label: string; values: string[] }>;
+  /**
+   * One row for each figure any scenario gives, with the line each figure
+   * carries under it ('' for none): "No assets entered" is what tells a 0% with
+   * nothing to measure against from a scenario with no debt.
+   */
+  figures: Array<{ label: string; values: string[]; notes: string[] }>;
 }
 
 /** What a column shows where a scenario has no such input or figure. */
@@ -64,13 +68,18 @@ export function compareScenarios(
       if (!formats.has(figure.label)) formats.set(figure.label, figure.format);
     }
   }
-  const figures = [...formats.keys()].map((label) => ({
-    label,
-    values: runs.map((run) => {
-      const figure = run.result?.figures.find((candidate) => candidate.label === label);
-      return figure ? formatCalculatorNumber(figure.value, figure.format) : NOT_IN_SCENARIO;
-    }),
-  }));
+  const figures = [...formats.keys()].map((label) => {
+    const found = runs.map((run) =>
+      run.result?.figures.find((candidate) => candidate.label === label),
+    );
+    return {
+      label,
+      values: found.map((figure) =>
+        figure ? formatCalculatorNumber(figure.value, figure.format) : NOT_IN_SCENARIO,
+      ),
+      notes: found.map((figure) => figure?.meta ?? ''),
+    };
+  });
 
   return {
     scenarios: runs.map((run) => ({
