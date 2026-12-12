@@ -19,6 +19,7 @@ import {
 } from '../../ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../ui/tooltip';
 import { cn } from '../../ui/utils';
+import { BRAND_ICON } from '@/shared/brand/brandLogo';
 import { Logo } from '../../layout/Logo';
 import { AdminModule, PendingCounts } from './types';
 import {
@@ -331,9 +332,11 @@ function SidebarContent({
         >
           {rail ? (
             <img
-              src="/brand-assets/navigate-wealth-icon-only-brand.svg"
+              src={BRAND_ICON.svg.light}
               alt="Navigate Wealth"
-              className="h-7 w-7"
+              width={25}
+              height={28}
+              className="h-7 w-auto"
             />
           ) : (
             <Logo variant="admin" className="min-w-0 flex-1" />

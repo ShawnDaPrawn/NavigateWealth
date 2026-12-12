@@ -1,3 +1,4 @@
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import {
   normalizeLegalDocumentAnchors,
   sanitizeLegalDocumentHtml,
@@ -444,16 +445,10 @@ export function buildLegalPagedPrintSource(document: LegalPdfDocumentData) {
     }
 
     .legal-paged-brand-logo {
-      font-size: 20px;
-      font-weight: 800;
-      line-height: 1;
-      letter-spacing: -0.35px;
-      color: #111827;
-      white-space: nowrap;
-    }
-
-    .legal-paged-brand-logo span {
-      color: #6d28d9;
+      display: block;
+      height: 6.5mm;
+      width: auto;
+      max-width: none;
     }
 
     .legal-paged-brand-subline {
@@ -619,7 +614,7 @@ export function buildLegalPagedPrintSource(document: LegalPdfDocumentData) {
         <header class="legal-paged-header">
           <div class="legal-paged-header-row">
             <div class="legal-paged-brand">
-              <div class="legal-paged-brand-logo">Navigate <span>Wealth</span></div>
+              <img class="legal-paged-brand-logo" src="${BRAND_LOGO.svg.light}" alt="Navigate Wealth">
               <div class="legal-paged-brand-subline">Independent Financial Advisory Services</div>
             </div>
             <div class="legal-paged-doc-head">

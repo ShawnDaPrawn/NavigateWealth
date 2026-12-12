@@ -3,7 +3,7 @@
  *
  * The installed PWA opens straight onto these screens with no website header
  * or footer (MainLayout strips them), so the shell carries the brand itself:
- * the sail mark and wordmark with "Client portal" under them, a Log in / Sign
+ * the compass mark and wordmark with "Client portal" under them, a Log in / Sign
  * up switch, the form on a white card, and the firm's regulatory line, all on
  * the paper and chart grid the website's Log in page sits on. It respects the
  * device safe areas (notch, home bar).
@@ -14,7 +14,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { COMPANY } from '../../config/companyFacts';
-import { Logo } from '../../components/layout/Logo';
+import { BRAND_WORDMARK } from '@/shared/brand/brandLogo';
 import { BrandLoaderMark } from '../../components/ui/brand-loader-mark';
 import '../../components/ui/brand-loader.css';
 import '../styles/app-auth.css';
@@ -36,7 +36,10 @@ export function NavigatorAppAuthShell({ active, children }: NavigatorAppAuthShel
       <div className="nwap-inner">
         <div className="nwap-brand">
           <BrandLoaderMark className="nwap-mark" height={52} />
-          <Logo className="nwap-wordmark" />
+          {/* The compass is drawn above, so the wordmark stands alone here. */}
+          <div className="nwap-wordmark">
+            <img src={BRAND_WORDMARK.svg.light} alt="Navigate Wealth" height={24} />
+          </div>
           <p className="nwap-caption">Client portal</p>
         </div>
 

@@ -801,14 +801,15 @@ In order:
 3. **Shared helpers for downloads, new tabs and sharing**, then move the
    portal's document flows onto them. Add a ratchet so inline `window.open`
    cannot grow.
-4. **Notifications.** The push plugin and both Firebase config files are in
-   the native projects, switched off until asked (see
-   [`architecture/mobile-app.md`](architecture/mobile-app.md)). Still to
-   build: a `device_tokens` table and per-user preferences (§21), the web code
-   that asks a client and registers the token, one server function every
-   "tell the client" path calls, and a Firebase service account in the Edge
-   Function's secrets for it to send with. iPhones also need item 1, for the
-   Apple push key. Message text stays generic (§23.4).
+4. **Notifications.** Built in slices, PWA first, in
+   [`architecture/push-notifications.md`](architecture/push-notifications.md).
+   Done: the device table, the delivery log and the `notifications` function
+   that sends through Firebase (slice 1). Still to build: the PWA opt-in
+   (slice 2), push as a preference and the first events (3), more events and
+   admin visibility (4), and registering from the store app (5). Push stays
+   off until an operator sets the two Firebase secrets that page lists.
+   iPhones in the store app also need item 1, for the Apple push key.
+   Message text stays generic (§23.4).
 5. **Biometric unlock and deep links.** Face ID or fingerprint to reopen a
    kept session. Universal links and app links so reset-password and
    verify-email open in the app.
@@ -885,8 +886,10 @@ One slice per pull request, in this order:
 13. **Scenarios side by side** — done. A client's saved scenarios for one
     calculator in one table: the inputs that differ and the figures that
     follow. On screen only; it is not in the printed report.
-14. **Hand-off:** a figure from one calculator opening as the input of the
-    next, with the same client.
+14. **Hand-off** — done. A calculator names the ones that follow from its
+    answer (`handOffs` on the definition); "Take this further" opens the next
+    with the figures and the client carried, and Back returns to the first
+    with its inputs as they were.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.
@@ -964,13 +967,24 @@ One slice per pull request, in this order:
    the caller allows. `POST /wills/drafting/check` asks one question about
    nobody and says whether drafting works. Needs `ANTHROPIC_API_KEY` as an
    Edge Function secret; without it the route says drafting is not set up.
-6. **Drafting:** the drafting pass over the tasks from slice 3, `checkDraft`
-   and one redraft of what fails it, and the will written out in full by
-   `POST /wills/draft`.
-7. **The review pass:** a second request that reads each drafted item against
-   its requirements before the will is written out.
+6. **Drafting** — done. `POST /wills/draft` takes a set of answers and
+   returns the will written out in full, or says why there is none. Claude
+   drafts the gifts and the rest of the estate from the tasks of slice 3, in
+   tokens; `checkDraft` reads every item, and what fails is drafted once more
+   with what was wrong. If that fails too there is no will, and the answer
+   says an adviser is needed. `writeWill` replaces the tokens after the model
+   has finished. Admins only, and it stops itself after 135 seconds.
+7. **The review pass** — done. After the code has read a draft, a second
+   request reads each item that passed against its requirements, as a
+   reviewer who did not write it: complete, nothing added, one meaning,
+   consistent. What either reading fails is drafted once more with the
+   reasons, and read again by both. A will is written out only when every
+   item has passed both.
 8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
-   verification code, and the public `/verify` page reading it.
+   verification code, and the public `/verify` page reading it. Drafting
+   moves to a background task that the browser polls: a draft is several
+   model requests, and the platform ends a request that has sent nothing for
+   150 seconds.
 9. **The portal questionnaire:** draft, review and download, at phone and
    desktop widths (GUIDELINES §8.7), behind the admin setting.
 10. **Updates and review:** reopening a will with what changed on the profile,

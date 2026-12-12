@@ -1,7 +1,7 @@
 /**
  * The site-wide loader, in the Navigator design.
  *
- * Four sizes, one look: the Navigate Wealth sail mark over a heading tape (degree
+ * Four sizes, one look: the Navigate Wealth compass mark over a heading tape (degree
  * ticks sliding past a fixed lubber line, the way a ship's compass reads), with a
  * serif title and a short message.
  *

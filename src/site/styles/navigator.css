@@ -395,13 +395,6 @@
   align-items: center;
   flex-shrink: 0;
 }
-/* Logo.tsx's high-quality-image class lifts contrast and puts the logo on its
-   own layer, which resamples it differently; the board's logo is a plain img. */
-.nw-site .nwh-home img {
-  filter: none;
-  transform: none;
-  backface-visibility: visible;
-}
 .nw-site .nwh-links {
   display: flex;
   align-items: center;

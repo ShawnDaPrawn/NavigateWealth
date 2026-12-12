@@ -172,7 +172,7 @@ function titlePage(
   let drewLogo = false;
   if (opts.logo) {
     try {
-      doc.addImage(opts.logo, 'PNG', LEFT, 34, 24 * LOGO_ASPECT, 24, 'nw-logo', 'FAST');
+      doc.addImage(opts.logo, 'PNG', LEFT, 41, 9 * LOGO_ASPECT, 9, 'nw-logo', 'FAST');
       drewLogo = true;
     } catch {
       // An unreadable image falls back to the name in type.
@@ -678,7 +678,7 @@ function runningHeadAndFoot(
     let drewLogo = page === 1;
     if (logo && !drewLogo) {
       try {
-        doc.addImage(logo, 'PNG', LEFT, 9, 14 * LOGO_ASPECT, 14, 'nw-logo', 'FAST');
+        doc.addImage(logo, 'PNG', LEFT, 11, 5 * LOGO_ASPECT, 5, 'nw-logo', 'FAST');
         drewLogo = true;
       } catch {
         // An unreadable image falls back to the name in type.

@@ -2,20 +2,24 @@
  * PressHero — the press page's opening: the heading, the media-kit request and
  * a preview of the brand assets the kit contains.
  *
- * The three logos are the approved brand files already served from
- * public/brand-assets (see its README): the full logo, the reversed logo for
- * dark backgrounds, and the sail mark on its own.
+ * The three logos are the True North brand files served from
+ * public/brand-assets (see its README): the stacked logo, the same reversed for
+ * dark backgrounds, and the compass mark on its own.
  */
 import type { MouseEvent } from 'react';
+import { BRAND_COLOURS, BRAND_ICON, BRAND_LOGO_STACKED } from '@/shared/brand/brandLogo';
 import { PressIcon } from './PressIcons';
 import '../styles/sections.css';
 import '../styles/press.css';
 
-const LOGO_FULL = '/brand-assets/navigate-wealth-primary.svg';
-const LOGO_REVERSED = '/brand-assets/navigate-wealth-reversed.svg';
-const SAIL_MARK = '/brand-assets/navigate-wealth-icon-only-brand.svg';
-/** The sail mark's violet, as the board labels it. */
-const BRAND_HEX = '#6D28D9';
+const LOGO_FULL = BRAND_LOGO_STACKED.svg.light;
+const LOGO_REVERSED = BRAND_LOGO_STACKED.svg.dark;
+const COMPASS_MARK = BRAND_ICON.svg.light;
+/** The compass needle's violet, as the board labels it. */
+const BRAND_HEX = BRAND_COLOURS.needle;
+/** Intrinsic sizes, so the browser reserves the right box before the files load. */
+const STACKED_H = 300;
+const ICON_H = 270;
 
 interface PressHeroProps {
   badge: string;
@@ -68,9 +72,9 @@ export function PressHero({
           <div className="nwpr2-brand-main">
             <img
               src={LOGO_FULL}
-              alt="Navigate Wealth logo with sail mark"
-              width={1576}
-              height={892}
+              alt="Navigate Wealth logo with compass mark"
+              width={Math.round(STACKED_H * BRAND_LOGO_STACKED.aspect)}
+              height={STACKED_H}
               decoding="async"
             />
           </div>
@@ -78,18 +82,18 @@ export function PressHero({
             <img
               src={LOGO_REVERSED}
               alt="Navigate Wealth logo, reversed for dark backgrounds"
-              width={1576}
-              height={892}
+              width={Math.round(STACKED_H * BRAND_LOGO_STACKED.aspect)}
+              height={STACKED_H}
               decoding="async"
             />
           </div>
           <div className="nwpr2-brand-mark">
             <span className="nwpr2-brand-tile">
               <img
-                src={SAIL_MARK}
-                alt="Navigate Wealth sail mark"
-                width={622}
-                height={838}
+                src={COMPASS_MARK}
+                alt="Navigate Wealth compass mark"
+                width={Math.round(ICON_H * BRAND_ICON.aspect)}
+                height={ICON_H}
                 loading="lazy"
                 decoding="async"
               />

@@ -63,3 +63,6 @@ design-system/untitled-ui-react
 # own formats; reformatting them only produces diffs those tools undo.
 android
 ios
+
+# Supplied brand packs, kept byte-for-byte as delivered (brand-source/README.md).
+brand-source

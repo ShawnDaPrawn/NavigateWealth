@@ -31,16 +31,9 @@
   --nwl-tick-strong: rgba(13, 22, 38, 0.72);
   --nwl-violet: #6d28d9;
 
-  /* Mark colours, sampled from brand-source/approved-source/Navigate_Wealth_Icon_Only@2x.png */
-  --nwl-m-dark-a: #9853dc;
-  --nwl-m-dark-b: #5f1fb4;
-  --nwl-m-light-a: #9a5adc;
-  --nwl-m-light-b: #c47cf5;
-  --nwl-m-rear-a: #a457ee;
-  --nwl-m-rear-b: #621ebf;
-  --nwl-m-hull-a: #ba72f2;
-  --nwl-m-hull-b: #7530ca;
-  --nwl-m-hull-c: #5c1cb4;
+  /* Mark colours: the True North compass (brand-source/true-north-2026-12). */
+  --nwl-m-ink: #0d1626;
+  --nwl-m-needle: #6d28d9;
 
   --nwl-serif: 'Newsreader Variable', Georgia, 'Times New Roman', serif;
   --nwl-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -130,15 +123,12 @@
   display: block;
   overflow: visible;
 }
-.nwl-boat {
-  transform-box: fill-box;
-  transform-origin: 50% 92%;
-  animation: nwl-swell 4.8s ease-in-out infinite;
-}
-.nwl-sails {
-  transform-box: fill-box;
-  transform-origin: 40% 100%;
-  animation: nwl-lean 4.8s ease-in-out infinite;
+/* The needle settles on north: a slow swing about the ring's centre (64, 64 in
+   the mark's own units) while the ring holds still. */
+.nwl-needle {
+  transform-box: view-box;
+  transform-origin: 64px 64px;
+  animation: nwl-swing 4.8s ease-in-out infinite;
 }
 .nwl-title {
   margin: 22px 0 0;
@@ -323,22 +313,13 @@
     opacity: 1;
   }
 }
-@keyframes nwl-swell {
+@keyframes nwl-swing {
   0%,
   100% {
-    transform: translateY(0) rotate(-0.8deg);
+    transform: rotate(-6deg);
   }
   50% {
-    transform: translateY(-1.6%) rotate(0.8deg);
-  }
-}
-@keyframes nwl-lean {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-1.2deg);
+    transform: rotate(4deg);
   }
 }
 @keyframes nwl-pulse {
@@ -480,8 +461,7 @@
   .nwl-rv {
     animation: nwl-fade 0.3s linear 250ms both;
   }
-  .nwl-boat,
-  .nwl-sails,
+  .nwl-needle,
   .nwl-tape-full .nwl-strip,
   .nwl-tape-mini .nwl-strip {
     animation: none;

@@ -82,18 +82,17 @@ describe('heading tape', () => {
   });
 });
 
-describe('sail mark', () => {
-  it('gives every instance its own gradient ids', () => {
-    const { container } = render(
-      <>
-        <BrandLoaderPanel />
-        <BrandSectionLoader />
-      </>,
-    );
-    const ids = Array.from(container.querySelectorAll('.nwl-mark [id]')).map((el) => el.id);
-    expect(ids.length).toBeGreaterThan(0);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(id).toMatch(/^[a-zA-Z0-9_-]+$/);
+describe('compass mark', () => {
+  it('draws the True North compass: a still ring and a needle that turns', () => {
+    const { container } = render(<BrandLoaderPanel />);
+    const mark = container.querySelector('svg.nwl-mark');
+    expect(mark).not.toBeNull();
+    expect(mark!.querySelectorAll('.nwl-ring path')).toHaveLength(2);
+    const needle = mark!.querySelectorAll('.nwl-needle path');
+    expect(needle).toHaveLength(2);
+    expect((needle[1] as SVGPathElement).style.fill).toContain('--nwl-m-needle');
+    // No gradients: the identity is flat ink and violet.
+    expect(mark!.querySelectorAll('linearGradient')).toHaveLength(0);
   });
 
   it('draws smaller in a section than on a page', () => {
