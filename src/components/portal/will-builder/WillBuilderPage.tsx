@@ -36,6 +36,10 @@ import { PortalPageHeader } from '../PortalPageHeader';
 import { PortalSheetDialog } from '../PortalSheetDialog';
 import { STEP_LABELS, isQuestionStep } from './labels';
 import { ExecutorStep } from './steps/ExecutorStep';
+import { FamilyStep } from './steps/FamilyStep';
+import { GuardiansStep } from './steps/GuardiansStep';
+import { MinorsStep } from './steps/MinorsStep';
+import { ResidueStep } from './steps/ResidueStep';
 import type { StepProps } from './steps/types';
 import { YouStep } from './steps/YouStep';
 import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
@@ -45,7 +49,11 @@ import { WillStepList } from './WillStepList';
 /** The steps that have a screen so far. */
 const STEP_VIEWS: Partial<Record<QuestionStep, ComponentType<StepProps>>> = {
   you: YouStep,
+  family: FamilyStep,
   executor: ExecutorStep,
+  guardians: GuardiansStep,
+  residue: ResidueStep,
+  minors: MinorsStep,
 };
 
 export const ESTATE_PLANNING_PATH = '/dashboard/estate-planning';

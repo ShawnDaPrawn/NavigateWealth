@@ -1,6 +1,6 @@
 /**
  * The will builder's questionnaire in the client portal: how it opens, how
- * it moves between steps and what it keeps.
+ * it moves between steps, what it keeps, and how people are added.
  *
  * Run: npx vitest run src/components/portal/will-builder/__tests__/WillBuilderPage.test.tsx
  */
@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { simpleWill } from '../../../../shared/wills/__tests__/fixtures';
+import { familyWill, simpleWill } from '../../../../shared/wills/__tests__/fixtures';
 import {
   emptyWorking,
   workingFromAnswers,
@@ -140,11 +140,8 @@ describe('opening the will builder', () => {
   });
 
   it('opens the step the address names', async () => {
-    await openWith(
-      workingFromAnswers(simpleWill()),
-      '/dashboard/estate-planning/will?step=executor',
-    );
-    expect(stepHeading()).toBe('Your executor');
+    await openWith(workingFromAnswers(simpleWill()), '/dashboard/estate-planning/will?step=family');
+    expect(stepHeading()).toBe('Your family and the people in your will');
   });
 
   it('ignores a step the address names that this person is not asked', async () => {
@@ -178,11 +175,22 @@ describe('moving between steps', () => {
     // Answering the last question does not move the person on by itself.
     expect(stepHeading()).toBe('About you');
     press('Continue');
-    expect(stepHeading()).toBe('Your executor');
-    expect(screen.getByTestId('where').textContent).toBe('?step=executor');
+    expect(stepHeading()).toBe('Your family and the people in your will');
+    expect(screen.getByTestId('where').textContent).toBe('?step=family');
 
     press('Back');
     expect(stepHeading()).toBe('About you');
+  });
+
+  it('asks about guardians only of someone with a child under 18', async () => {
+    await openWith(
+      workingFromAnswers(familyWill()),
+      '/dashboard/estate-planning/will?step=executor',
+    );
+    const steps = within(screen.getAllByRole('navigation', { name: 'Steps of your will' })[0]);
+    expect(steps.getByRole('button', { name: /Guardians/ })).toBeTruthy();
+    press('Continue');
+    expect(stepHeading()).toBe('Guardians for your children');
   });
 
   it('lists the steps, marks where the person is, and goes to the one pressed', async () => {
@@ -190,7 +198,9 @@ describe('moving between steps', () => {
     const steps = within(screen.getAllByRole('navigation', { name: 'Steps of your will' })[0]);
     expect(steps.getAllByRole('button').map((button) => button.textContent)).toEqual([
       '1YouYou are here',
+      'FamilyAnswered',
       'ExecutorAnswered',
+      'The restAnswered',
     ]);
     fireEvent.click(steps.getByRole('button', { name: /Executor/ }));
     expect(stepHeading()).toBe('Your executor');
@@ -198,11 +208,11 @@ describe('moving between steps', () => {
 
   it('opens the same list behind "All steps" for a phone', async () => {
     await openWith(workingFromAnswers(simpleWill()), '/dashboard/estate-planning/will?step=you');
-    expect(screen.getByText('Step 1 of 2')).toBeTruthy();
+    expect(screen.getByText('Step 1 of 4')).toBeTruthy();
     press('All steps');
     const sheet = within(screen.getByRole('dialog', { name: 'All steps' }));
-    fireEvent.click(sheet.getByRole('button', { name: /Executor/ }));
-    expect(stepHeading()).toBe('Your executor');
+    fireEvent.click(sheet.getByRole('button', { name: /Family/ }));
+    expect(stepHeading()).toBe('Your family and the people in your will');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -282,6 +292,91 @@ describe('keeping the answers', () => {
     press('Continue');
     await waitFor(() => expect(saveAnswers).toHaveBeenCalledTimes(1));
     expect(lastSaved().testator.fullName).toBe('Thandi M');
+  });
+});
+
+describe('the people in the will', () => {
+  const onFamily = '/dashboard/estate-planning/will?step=family';
+
+  it('adds a person only once they have a name and a relationship', async () => {
+    await openWith(workingFromAnswers(simpleWill()), onFamily);
+    press('Add a person');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a person' }));
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('Enter the full name.')).toBeTruthy();
+    expect(dialog.getByText('Choose one.')).toBeTruthy();
+
+    fireEvent.change(dialog.getByLabelText('Full name'), { target: { value: ' Kabelo Mokoena ' } });
+    fireEvent.click(dialog.getByLabelText('Friend'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Kabelo Mokoena')).toBeTruthy();
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalled(), { timeout: SAVE_AFTER_MS + 1000 });
+    expect(lastSaved().people.at(-1)).toMatchObject({
+      id: 'person-3',
+      fullName: 'Kabelo Mokoena',
+      relationship: 'friend',
+      kind: 'person',
+    });
+  });
+
+  it('adds nothing when the dialog is cancelled', async () => {
+    await openWith(workingFromAnswers(simpleWill()), onFamily);
+    press('Add an organisation');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add an organisation' }));
+    fireEvent.change(dialog.getByLabelText('Registered name'), { target: { value: 'SPCA' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('SPCA')).toBeNull();
+  });
+
+  it('changes a person who is on the list', async () => {
+    await openWith(workingFromAnswers(simpleWill()), onFamily);
+    press('Change Lerato Mokoena');
+    const dialog = within(screen.getByRole('dialog', { name: 'Change this person' }));
+    fireEvent.change(dialog.getByLabelText('Full name'), { target: { value: 'Lerato Dlamini' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Lerato Dlamini')).toBeTruthy();
+    expect(screen.queryByText('Lerato Mokoena')).toBeNull();
+  });
+
+  it('asks before removing someone the will names, and says where', async () => {
+    await openWith(workingFromAnswers(simpleWill()), onFamily);
+    press('Remove Lerato Mokoena');
+    const dialog = within(screen.getByRole('dialog', { name: 'Remove Lerato Mokoena?' }));
+    expect(dialog.getByText('an heir to the rest of your estate')).toBeTruthy();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Keep' }));
+    expect(screen.getByText('Lerato Mokoena')).toBeTruthy();
+
+    press('Remove Lerato Mokoena');
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Remove Lerato Mokoena?' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+    expect(screen.queryByText('Lerato Mokoena')).toBeNull();
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalled(), { timeout: SAVE_AFTER_MS + 1000 });
+    expect(lastSaved().residue.heirs).toEqual([]);
+  });
+
+  it('removes someone the will does not name without asking', async () => {
+    const working = workingFromAnswers(simpleWill());
+    working.residue.fallbackPersonIds = [];
+    await openWith(working, onFamily);
+    press('Remove Tshwane Animal Shelter');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Tshwane Animal Shelter')).toBeNull();
+  });
+
+  it('asks a married person how, and under which arrangement', async () => {
+    await openWith(workingFromAnswers(simpleWill()), onFamily);
+    expect(screen.queryByText('How were you married?')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Married'));
+    expect(screen.getByText('How were you married?')).toBeTruthy();
+    expect(screen.getByText('Which property arrangement does your marriage have?')).toBeTruthy();
+    expect(screen.getByText('Your spouse')).toBeTruthy();
   });
 });
 
