@@ -19,7 +19,10 @@ export interface FakeDevice extends PushDevice {
 export function createFakeStore() {
   const devices: FakeDevice[] = [];
   const logs: Array<PushLogEntry & { created_at: string }> = [];
-  let clock = Date.parse('2026-12-12T08:00:00Z');
+  // Starts a minute before the real time: the routes' rate-limit window is
+  // measured back from Date.now(), so a fixed start date passes only for the
+  // ten minutes after it (it began failing at 08:10 UTC on 2026-12-12).
+  let clock = Date.now() - 60_000;
   const tick = () => new Date((clock += 1000)).toISOString();
 
   const store: PushStore = {

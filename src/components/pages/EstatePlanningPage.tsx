@@ -19,14 +19,16 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { capitalLegacyLogo, ewSerfonteinLogo } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-import estatePlanningHeroImage from 'figma:asset/5c0f670827aa0d401dd409a6c603459c23b5c4a3.png';
-import willsImage from 'figma:asset/8c5fa58881863a67095e8aa29afc660f5cecd4d5.png';
-import trustsImage from 'figma:asset/a5b12012f06f21058abb49ed8e43bf599d968395.png';
-import successionImage from 'figma:asset/3adf41eeb556dca874c10a95709eda0ec378bf9e.png';
-import businessSuccessionImage from 'figma:asset/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9.png';
-const buySellImage =
-  'https://images.unsplash.com/photo-1710458868515-44426e7c565b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxidXklMjBzZWxsJTIwYWdyZWVtZW50fGVufDF8fHx8MTc2MDU2MDIwOXww&ixlib=rb-4.1.0&q=80&w=1080';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const estatePlanningHeroImage = getOptimizedFallbackUrl('service-estate-hero');
+const willsImage = getOptimizedFallbackUrl('service-estate-wills');
+const trustsImage = getOptimizedFallbackUrl('service-estate-trusts');
+const successionImage = getOptimizedFallbackUrl('service-estate-succession');
+const businessSuccessionImage = getOptimizedFallbackUrl('service-estate-business-succession');
+const buySellImage = getOptimizedFallbackUrl('service-estate-buy-sell');
 
 const partnerLogos = [
   { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2005' },
@@ -69,7 +71,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Regular will updates',
     ],
     image: willsImage,
-    imageKey: '8c5fa58881863a67095e8aa29afc660f5cecd4d5',
+    imageKey: 'service-estate-wills',
   },
   trusts: {
     title: 'Trust Structures',
@@ -90,7 +92,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Flexible distribution',
     ],
     image: trustsImage,
-    imageKey: '689d26eedad1e179b7cb6a7e0aeb42b33aac8696',
+    imageKey: 'service-estate-trusts',
   },
   succession: {
     title: 'Succession Planning',
@@ -111,7 +113,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Dispute prevention',
     ],
     image: successionImage,
-    imageKey: '793671a4751683b2272084a4fbc7762f16d67490',
+    imageKey: 'service-estate-succession',
   },
 };
 
@@ -145,7 +147,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Tax-efficient transfer',
     ],
     image: businessSuccessionImage,
-    imageKey: 'dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9',
+    imageKey: 'service-estate-business-succession',
   },
   'buy-sell': {
     title: 'Buy-Sell Agreements',
@@ -169,7 +171,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Maintains business continuity',
     ],
     image: buySellImage,
-    imageKey: 'c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39',
+    imageKey: 'service-estate-buy-sell',
   },
 };
 
@@ -198,9 +200,8 @@ export function EstatePlanningPage() {
           description:
             'Comprehensive estate planning for individuals and businesses — wills, trusts, succession planning, and business continuity through our estate planning partners.',
           heroImage: estatePlanningHeroImage,
-          heroImageKey: 'estate-hero',
-          heroImageAlt:
-            'Estate planning consultation representing wealth transfer and legacy protection',
+          heroImageKey: 'service-estate-hero',
+          heroImageAlt: 'Three generations of a family looking through a photo album together',
           statusLabel: 'Estate Planning',
           statusValue: 'Individuals & Businesses',
           quoteLink: '/get-quote/estate-planning/contact',
@@ -219,9 +220,9 @@ export function EstatePlanningPage() {
           toggleOptions: individualToggleOptions,
           products: individualProducts,
           imageAltMap: {
-            wills: 'Professional will drafting and testament preparation',
-            trusts: 'Trust structure design for asset protection',
-            succession: 'Succession planning for smooth wealth transfer',
+            wills: 'A will being signed with a fountain pen',
+            trusts: 'Couple discussing a family trust with their adviser',
+            succession: 'Grandfather handing a family heirloom watch to his granddaughter',
           },
           cardIcon: Heart,
           cardLabel: 'Personal Estate',
@@ -235,8 +236,9 @@ export function EstatePlanningPage() {
           toggleOptions: businessToggleOptions,
           products: businessProducts,
           imageAltMap: {
-            'business-succession': 'Business succession planning and ownership continuity',
-            'buy-sell': 'Buy-sell agreement for business partner ownership transfer',
+            'business-succession':
+              'Workshop owner handing the keys of the family business to his daughter',
+            'buy-sell': 'Two business partners reading through an agreement before signing',
           },
           cardIcon: Briefcase,
           cardLabel: 'Business Estate',

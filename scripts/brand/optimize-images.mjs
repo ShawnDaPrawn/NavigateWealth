@@ -70,6 +70,27 @@ const TARGETS = [
   },
 ];
 
+/**
+ * Service page photographs: the hero and every product tab on the eight
+ * service pages. They are one generated series, drawn square to suit both
+ * slots (the hero and the product panel crop them with `object-fit: cover`),
+ * and each `<name>.jpg` here is served under the key `service-<name>`.
+ * The pages name those keys; servicePageImages.test.ts checks that every key
+ * has its source here and every source is used.
+ */
+const SERVICE_PAGE_DIR = 'service-pages';
+
+async function servicePageTargets() {
+  const entries = await fs.readdir(path.join(SRC_DIR, SERVICE_PAGE_DIR));
+  return entries
+    .filter((name) => name.endsWith('.jpg'))
+    .sort()
+    .map((name) => {
+      const key = `service-${name.slice(0, -'.jpg'.length)}`;
+      return { hash: key, source: `${SERVICE_PAGE_DIR}/${name}`, label: key, key };
+    });
+}
+
 // Responsive widths to generate. Should cover mobile → desktop cards/hero.
 const WIDTHS = [480, 768, 1024, 1440];
 
@@ -273,7 +294,12 @@ async function main() {
   // De-duplicate by output key. Logos come last: if a hash is referenced by both
   // an imageKey and a logoKey it needs the wider page set, so the first (wider)
   // entry must win.
-  const allTargets = [...TARGETS, ...discoveredTargets, ...logoTargets];
+  const allTargets = [
+    ...TARGETS,
+    ...(await servicePageTargets()),
+    ...discoveredTargets,
+    ...logoTargets,
+  ];
   const seenKeys = new Set();
   const manifests = [];
   let totalBuilt = 0;
