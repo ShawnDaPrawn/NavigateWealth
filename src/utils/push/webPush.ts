@@ -142,8 +142,17 @@ async function currentToken(config: WebPushConfig): Promise<string | null> {
   });
 }
 
-async function register(token: string, ownerId: string | undefined): Promise<void> {
-  await pushApi.register({ token, platform: 'web', label: describeThisBrowser() });
+async function register(
+  token: string,
+  ownerId: string | undefined,
+  refresh = false,
+): Promise<void> {
+  await pushApi.register({
+    token,
+    platform: 'web',
+    label: describeThisBrowser(),
+    ...(refresh ? { refresh: true } : {}),
+  });
   writeStorage(WEB_PUSH_TOKEN_KEY, token);
   writeStorage(WEB_PUSH_OWNER_KEY, ownerId ?? null);
   writeStorage(WEB_PUSH_REFRESHED_KEY, String(Date.now()));
@@ -224,6 +233,17 @@ export async function refreshWebPush(
     forgetLocally();
     return 'turned-off';
   }
-  await register(token, ownerId ?? readStorage(WEB_PUSH_OWNER_KEY) ?? undefined);
+  try {
+    await register(token, ownerId ?? readStorage(WEB_PUSH_OWNER_KEY) ?? undefined, true);
+  } catch (error) {
+    // Turned off from somewhere else: the client's other device, or an
+    // adviser. A refresh must not turn it back on, so this browser lets go
+    // of the token and reads as off until the client turns it on here.
+    if ((error as { code?: unknown } | null)?.code === 'PUSH_DEVICE_REVOKED') {
+      forgetLocally();
+      return 'turned-off';
+    }
+    throw error;
+  }
   return 'refreshed';
 }

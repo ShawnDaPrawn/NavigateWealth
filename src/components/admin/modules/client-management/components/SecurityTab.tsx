@@ -20,6 +20,7 @@ import {
 } from './securityTabModel';
 import { SecurityTabDialogs } from './SecurityTabDialogs';
 import { SignInEmailCard } from './SignInEmailCard';
+import { ClientPushCard } from './ClientPushCard';
 
 export function SecurityTab({ selectedClient }: SecurityTabProps) {
   const { user } = useAuth();
@@ -469,6 +470,8 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
           </div>
         </section>
       </div>
+
+      <ClientPushCard clientId={selectedClient.id} />
 
       <section
         aria-label="Recent security activity"
