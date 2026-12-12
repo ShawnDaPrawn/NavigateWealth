@@ -24,6 +24,14 @@ vi.mock('../../utils/api/client', async (importOriginal) => ({
   api,
 }));
 
+// A file that is no signed document is also asked of the will builder; these
+// tests are about signed documents, so that check finds nothing
+// (NavigatorVerifyWill.test.tsx covers a file that is a will).
+vi.mock('../../utils/wills/verifyWill', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/wills/verifyWill')>()),
+  verifyWill: vi.fn(async () => ({ verified: false })),
+}));
+
 const { VerifyDocumentPage } = await import('../../components/pages/VerifyDocumentPage');
 
 const here = dirname(fileURLToPath(import.meta.url));
