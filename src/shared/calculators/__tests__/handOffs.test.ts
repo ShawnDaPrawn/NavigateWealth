@@ -54,6 +54,24 @@ describe('hand-offs', () => {
     expect(dutyOf(result)).toBe(583_400);
   });
 
+  it('carries life cover paid to beneficiaries: duty counts it, the executor never has it', () => {
+    const duty = findCalculator('estate-duty');
+    const dutyResult = duty?.compute(duty.defaults);
+    const carried = carry('estate-duty', 'estate-liquidity');
+    expect(carried?.policiesToBeneficiaries).toBe(2_000_000);
+    const liquidity = findCalculator('estate-liquidity');
+    const values = { ...liquidity?.defaults, ...carried };
+    const result = liquidity?.compute(values);
+    const figure = (r: typeof result, label: string) =>
+      r?.figures.find((f) => f.label === label)?.value;
+    expect(figure(result, 'Estate duty')).toBe(figure(dutyResult, 'Estate duty'));
+    expect(figure(result, 'Estate duty')).toBe(1_683_400);
+    // The policies raise the duty to be paid but add nothing to the cash available.
+    const without = liquidity?.compute({ ...values, policiesToBeneficiaries: 0 });
+    expect(figure(result, 'Cash the estate has')).toBe(figure(without, 'Cash the estate has'));
+    expect(figure(result, 'Estate duty')).toBe(figure(without, 'Estate duty')! + 400_000);
+  });
+
   it('takes the projected capital and the retirement age into a living annuity', () => {
     const planner = findCalculator('retirement');
     const result = planner?.compute(planner.defaults);
