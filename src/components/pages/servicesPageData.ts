@@ -21,15 +21,18 @@ import {
   Stethoscope,
 } from 'lucide-react';
 
-// Figma asset images — same images used on Homepage for visual consistency
-import familyImage from 'figma:asset/8a93f2fa219696290136738d0dc439f43b6c6235.png';
-import consultationImage from 'figma:asset/b0b37f186d8c48117bede379a79e329626b6ac95.png';
-import investmentConsultationImage from 'figma:asset/fc6a85769d1248cdde73b1d2252674e730f0655a.png';
-import estatePlanningImage from 'figma:asset/482a45127e501f4b3cecd244241cff6024f47011.png';
-import taxPlanningImage from 'figma:asset/7f33deddff0f6240cb18dcef045f830436c30355.png';
-import employeeBenefitsTeamImage from 'figma:asset/dc2935371f93dc2f6da2f85cfa093001ca172d63.png';
-import medicalAidImage from 'figma:asset/0e2b917f64eba502a24068ea5244bd25b0dfc9d5.png';
-import southAfricanCurrencyImage from 'figma:asset/1f32a99aadd795f3c7f5c530f916c758d6ccb6f0.png';
+// Card photographs, shared with the home page's service cards: one generated
+// series in src/assets/service-cards/, served as optimised variants.
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+
+const riskCardImage = getOptimizedFallbackUrl('card-risk');
+const medicalCardImage = getOptimizedFallbackUrl('card-medical');
+const retirementCardImage = getOptimizedFallbackUrl('card-retirement');
+const investmentCardImage = getOptimizedFallbackUrl('card-investment');
+const estateCardImage = getOptimizedFallbackUrl('card-estate');
+const taxCardImage = getOptimizedFallbackUrl('card-tax');
+const employeeBenefitsCardImage = getOptimizedFallbackUrl('card-employee-benefits');
+const financialCardImage = getOptimizedFallbackUrl('card-financial');
 
 // ── Service data ─────────────────────────────────────────────────────────────
 
@@ -54,8 +57,8 @@ export const SERVICES: ServiceItem[] = [
     description:
       'Risk management is arguably the most important part of robust financial planning. We highlight how much coverage you require and search the market to provide the best option.',
     highlights: ['Life Cover', 'Income Protection', 'Disability Cover', 'Severe Illness Cover'],
-    image: familyImage,
-    imageKey: 'risk-management-family',
+    image: riskCardImage,
+    imageKey: 'card-risk',
     path: '/risk-management',
     quoteSlug: 'risk-management',
   },
@@ -66,8 +69,8 @@ export const SERVICES: ServiceItem[] = [
     description:
       "Access quality healthcare with comprehensive medical aid schemes tailored to your family's needs and budget, from major medical to full cover options.",
     highlights: ['Hospital Plans', 'Comprehensive Cover', 'Gap Cover', 'Day-to-day Benefits'],
-    image: medicalAidImage,
-    imageKey: 'medical-aid',
+    image: medicalCardImage,
+    imageKey: 'card-medical',
     path: '/medical-aid',
     quoteSlug: 'medical-aid',
   },
@@ -78,8 +81,8 @@ export const SERVICES: ServiceItem[] = [
     description:
       'Secure your future with tailored retirement strategies designed to help you maintain your lifestyle and financial independence in retirement.',
     highlights: ['Retirement Annuities', 'Pension Funds', 'Living Annuities', 'Preservation Funds'],
-    image: consultationImage,
-    imageKey: 'retirement-planning',
+    image: retirementCardImage,
+    imageKey: 'card-retirement',
     path: '/retirement-planning',
     quoteSlug: 'retirement-planning',
   },
@@ -90,8 +93,8 @@ export const SERVICES: ServiceItem[] = [
     description:
       'We offer a broad range of carefully selected local and offshore investment products for strategic diversification and long-term growth.',
     highlights: ['Unit Trusts', 'Offshore Investments', 'Tax-Free Savings', 'Portfolio Management'],
-    image: investmentConsultationImage,
-    imageKey: 'investment-consultation',
+    image: investmentCardImage,
+    imageKey: 'card-investment',
     path: '/investment-management',
     quoteSlug: 'investment-management',
   },
@@ -107,8 +110,8 @@ export const SERVICES: ServiceItem[] = [
       'Healthcare Benefits',
       'Wellness Programs',
     ],
-    image: employeeBenefitsTeamImage,
-    imageKey: 'employee-benefits',
+    image: employeeBenefitsCardImage,
+    imageKey: 'card-employee-benefits',
     path: '/employee-benefits',
     quoteSlug: 'employee-benefits',
   },
@@ -124,8 +127,8 @@ export const SERVICES: ServiceItem[] = [
       'Estate Duty Planning',
       'Profin partnership',
     ],
-    image: taxPlanningImage,
-    imageKey: 'tax-planning',
+    image: taxCardImage,
+    imageKey: 'card-tax',
     path: '/tax-planning',
     quoteSlug: 'tax-planning',
   },
@@ -136,8 +139,8 @@ export const SERVICES: ServiceItem[] = [
     description:
       "Preserve your legacy and minimise taxes through wills, trusts, and tailored strategies to protect your family's future.",
     highlights: ['Will Drafting', 'Trust Structures', 'Estate Duty', 'Beneficiary Nominations'],
-    image: estatePlanningImage,
-    imageKey: 'estate-planning',
+    image: estateCardImage,
+    imageKey: 'card-estate',
     path: '/estate-planning',
     quoteSlug: 'estate-planning',
   },
@@ -153,8 +156,8 @@ export const SERVICES: ServiceItem[] = [
       'Cash Flow Planning',
       'Debt Management',
     ],
-    image: southAfricanCurrencyImage,
-    imageKey: 'financial-planning',
+    image: financialCardImage,
+    imageKey: 'card-financial',
     path: '/financial-planning',
     quoteSlug: 'financial-planning',
   },

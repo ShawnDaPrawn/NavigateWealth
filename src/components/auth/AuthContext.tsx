@@ -19,6 +19,7 @@ import type { AuthUser } from '../../utils/auth/types';
 import type { User as SupabaseSessionUser } from '@supabase/supabase-js';
 import { broadcastLogout, onLogoutBroadcast } from '../../utils/auth/sessionSync';
 import { AUTH_SESSION_EXPIRED_EVENT } from '../../utils/api/client';
+import { forgetPushDeviceOnSignOut } from '../../utils/push/pushSignOut';
 import { toast } from 'sonner';
 
 // Context Type Definition
@@ -355,6 +356,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logoutGuardRef.current = true;
       profileLoadedForUserRef.current = null;
       profileHydrateInFlightRef.current.clear();
+
+      // Stop this browser receiving the signed-out person's notifications. It
+      // needs the session, so it goes first; it never fails or long delays
+      // the sign-out (docs/architecture/push-notifications.md).
+      await forgetPushDeviceOnSignOut();
 
       await authSignOut();
       logger.info('Logout successful on backend');

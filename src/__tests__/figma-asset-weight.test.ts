@@ -134,8 +134,9 @@ const assets = importedAssets();
 describe('figma:asset imports resolve to web-sized files', () => {
   it('finds the imports at all, so a passing run is never vacuous', () => {
     // 28 when the service pages moved to their own photograph series
-    // (src/assets/service-pages), which is not imported through figma:asset.
-    expect(assets.length).toBeGreaterThan(20);
+    // (src/assets/service-pages), and 19 when the home and /services cards
+    // did (src/assets/service-cards); neither is imported through figma:asset.
+    expect(assets.length).toBeGreaterThan(10);
   });
 
   it('resolves every one to a file that exists', () => {

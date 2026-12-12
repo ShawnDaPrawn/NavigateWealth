@@ -36,6 +36,7 @@ import { PreferenceToggle } from './components/PreferenceToggle';
 import { FrequencySelector } from './components/FrequencySelector';
 import { PreferencesSummary } from './components/PreferencesSummary';
 import { PreferencesHeader } from './components/PreferencesHeader';
+import { PushDeviceCard } from './components/PushDeviceCard';
 import type { CommunicationSettings, NotificationFrequency } from './types';
 
 export function CommunicationPreferencesPage() {
@@ -219,6 +220,9 @@ export function CommunicationPreferencesPage() {
               </Alert>
             </CardContent>
           </Card>
+
+          {/* This device's push notifications: acts at once, not part of Save */}
+          <PushDeviceCard />
 
           {/* Marketing Communications */}
           <Card className="border-gray-200">

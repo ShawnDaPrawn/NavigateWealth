@@ -108,10 +108,12 @@ The native half is in. The half that sends and receives a notification is not.
 
 **Not in place**
 
-- **No web code calls the plugin.** Nothing asks for permission, reads a
-  token or shows a notification. Do not import the plugin into code the
-  website loads: its browser half needs the `firebase` package, which is
-  deliberately not installed. Import it only behind `isNativeApp()`, lazily.
+- **No web code calls the plugin.** Nothing in the app asks for permission or
+  reads a token yet. The PWA has its own opt-in, through the Firebase JS SDK
+  (`src/utils/push/webPush.ts`), which steps aside inside the app. Do not
+  import the plugin into code the website loads; import it only behind
+  `isNativeApp()`, lazily. The `firebase` package is now installed for the
+  PWA, at the major version the plugin's peer dependency names.
 - **The server half is built; the app does not use it yet.** Tokens go in
   `push_devices` and are sent to by the `notifications` Edge Function, for
   the PWA and the app alike. See
