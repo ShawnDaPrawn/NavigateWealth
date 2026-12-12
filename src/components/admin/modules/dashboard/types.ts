@@ -202,7 +202,9 @@ export type AuditActionCategory =
   | 'permissions'
   | 'communication'
   | 'compliance'
-  | 'system';
+  | 'system'
+  /** A staff request that no handler recorded itself; the server names it from the path. */
+  | 'activity';
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 

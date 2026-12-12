@@ -1053,23 +1053,18 @@ One slice per pull request, in this order:
    named from the verified session; search, person, category, severity and
    date filters; paging; one entry in full; the export covers everything that
    matches.
-2. **Every staff write is recorded.** Today an action is on the trail only if
-   its route calls `AdminAuditService.record` (about 86 calls in 34 of some
-   130 route files). A recorder at the root of the app writes one entry for
-   every POST, PUT, PATCH and DELETE made by a verified non-client, unless the
-   handler already wrote a more specific one, with the module taken from the
-   path. Requests that change nothing (searches and previews sent as POST) are
-   listed and left out. Known to work when: an action in a module with no
-   `record` call (for example saving a note) appears on the trail under the
-   person who did it, and an action that already records appears once.
+2. **Every staff write is recorded** — done. A recorder at the root of the
+   app writes one entry for every successful POST, PUT, PATCH and DELETE made
+   by a verified non-client, unless the handler already wrote a more specific
+   one. The requests that are not an action are listed route by route and left
+   out. The rules it depends on are in `STATUS.md`.
 3. **Sign-ins and refusals.** Staff sign-in and sign-out, and requests the
    server refused (403), so the trail also shows who tried what. Known to work
    when: a sign-in and a refused request each appear within a minute.
 
-The Edge Function is at its deploy guard: with slice 1 and `main` as of
-2026-12-12 it measures 4,455,140 bytes against 4,456,448, about 1 KB of room
-(see "Standing constraints" in `STATUS.md`). Slice 2 has to take code out of
-the function first, or live in a function of its own.
+The Edge Function is at its deploy guard (see "Standing constraints" in
+`STATUS.md`): after slice 2 it has about 4 KB of room. Slice 3 is small, but
+measure before starting it.
 
 ---
 

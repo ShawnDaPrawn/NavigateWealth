@@ -100,52 +100,6 @@ export async function logAuthEvent(
 }
 
 /**
- * Get recent auth events for a user (for security dashboard)
- */
-export async function getAuthEventsForUser(
-  email: string,
-  limit: number = 20,
-): Promise<AuthEvent[]> {
-  try {
-    const allEvents = await kv.getByPrefix('auth_log:');
-
-    // Filter events for this user and sort by timestamp (newest first)
-    const userEvents = allEvents
-      .filter((event) => event.email && unmaskEmail(event.email) === email)
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, limit);
-
-    return userEvents;
-  } catch (_error) {
-    return [];
-  }
-}
-
-/**
- * Get failed login attempts for security monitoring
- */
-export async function getFailedLoginAttempts(
-  email: string,
-  sinceTimestamp?: string,
-): Promise<AuthEvent[]> {
-  try {
-    const failureEvents = await kv.getByPrefix(`auth_failure:${email}:`);
-
-    let filtered = failureEvents;
-    if (sinceTimestamp) {
-      const sinceDate = new Date(sinceTimestamp).getTime();
-      filtered = failureEvents.filter((event) => new Date(event.timestamp).getTime() > sinceDate);
-    }
-
-    return filtered.sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-    );
-  } catch (_error) {
-    return [];
-  }
-}
-
-/**
  * Get security summary statistics
  */
 export async function getSecurityStats(): Promise<{
@@ -193,15 +147,6 @@ function maskEmail(email: string): string {
   const maskedLocal = localPart.length <= 2 ? localPart : localPart.substring(0, 2) + '***';
 
   return `${maskedLocal}@${domain}`;
-}
-
-/**
- * Unmask email (not actually possible - this is for filtering only)
- */
-function unmaskEmail(maskedEmail: string): string {
-  // We can't actually unmask, so we'll need to store both versions
-  // For now, return as-is and filter by partial match
-  return maskedEmail;
 }
 
 /**

@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  Activity,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -75,6 +76,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 /** Category → icon (config-driven, §5.3). */
 const CATEGORY_ICON: Record<AuditActionCategory, React.ElementType> = {
+  activity: Activity,
   client_lifecycle: Users,
   kv_cleanup: Trash2,
   configuration: Settings,

@@ -119,3 +119,27 @@ describe('client search is not an AI call', () => {
     expect((await search('t-owner')).status).toBe(200);
   });
 });
+
+describe('AI Intelligence names the verified person for the audit trail', () => {
+  // This router checks the token itself. Until it told the request context
+  // who that was, a staff write here (clearing the chat history, say) left no
+  // audit entry: the server's request recorder had nobody to attribute it to.
+  const actorAfter = async (token: string) => {
+    const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
+    return runWithRequestContext({ requestId: 'req-1' }, async () => {
+      await status(token);
+      return getRequestContext()?.actor;
+    });
+  };
+
+  it('notes an admitted admin, with the trusted role', async () => {
+    users.set('t-admin', { id: 'a1', email: 'a1@x.co', app_metadata: { role: 'admin' } });
+    expect(await actorAfter('t-admin')).toEqual({ id: 'a1', role: 'admin', email: 'a1@x.co' });
+  });
+
+  it('notes nobody when the caller is refused', async () => {
+    users.set('t-client', { id: 'c1', email: 'c1@x.co' });
+    expect(await actorAfter('t-client')).toBeUndefined();
+    expect(await actorAfter('t-unknown')).toBeUndefined();
+  });
+});

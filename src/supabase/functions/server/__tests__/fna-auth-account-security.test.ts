@@ -184,3 +184,26 @@ describe('the rejection reaches the client with its reason intact', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('fna-auth names the verified person for the audit trail', () => {
+  it('notes who the request was verified as, with the trusted role', async () => {
+    const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
+    const seen = await runWithRequestContext({ requestId: 'req-1' }, async () => {
+      await authenticateUser('Bearer valid-token', 'fna');
+      return getRequestContext()?.actor;
+    });
+    // Without this, a needs analysis an adviser saved had no one behind it:
+    // these routes never pass through the auth-mw guards that note the actor.
+    expect(seen).toEqual({ id: 'user-1', role: 'client', email: 'client@example.com' });
+  });
+
+  it('notes nobody when the token is refused', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: new Error('bad token') });
+    const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
+    const seen = await runWithRequestContext({ requestId: 'req-2' }, async () => {
+      await authenticateUser('Bearer bad-token', 'fna').catch(() => undefined);
+      return getRequestContext()?.actor;
+    });
+    expect(seen).toBeUndefined();
+  });
+});

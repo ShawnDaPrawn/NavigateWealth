@@ -56,6 +56,18 @@ export interface RequestContext {
    * hard-coded `'admin'` and an id read from the request body.
    */
   actor?: RequestActor;
+  /**
+   * True once an audit entry has been written during the request. The request
+   * recorder (`recordStaffRequest` in admin-audit-service.ts) writes its own
+   * entry only when no handler wrote a more specific one.
+   */
+  audited?: boolean;
+  /**
+   * True when every audit entry of the request must stay off the audit trail
+   * screen and out of its export. Set by a router with `noteRestrictedRequest`
+   * before anything else runs.
+   */
+  restricted?: boolean;
 }
 
 /** The verified principal of a request. `email` is only a fallback for a name. */
@@ -144,6 +156,12 @@ export function getRequestContext(): RequestContext | undefined {
 export function noteRequestActor(actor: RequestActor): void {
   const context = store?.getStore();
   if (context) context.actor = actor;
+}
+
+/** Mark the request so that every audit entry written during it is restricted. */
+export function noteRestrictedRequest(): void {
+  const context = store?.getStore();
+  if (context) context.restricted = true;
 }
 
 /** Test seam: forget the resolved instance so a test can exercise both paths. */

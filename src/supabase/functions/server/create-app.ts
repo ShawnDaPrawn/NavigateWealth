@@ -206,6 +206,26 @@ function signedInUserId(c: Context): string | undefined {
 }
 
 /**
+ * Hand a finished staff request to the audit trail's request recorder.
+ *
+ * Never blocks on the write and never throws: the service is imported on
+ * demand (it is not part of the boot payload) and keeps its own write alive
+ * past the response. A request must not fail because its record could not be
+ * written.
+ */
+async function recordStaffRequest(c: Context, requestContext: RequestContext): Promise<void> {
+  try {
+    const { recordStaffRequest: record } = await import('./admin-audit-service.ts');
+    record(c.req.method, c.req.path, c.res?.status ?? 0, requestContext);
+  } catch (err: unknown) {
+    console.error(
+      '[AUDIT] Could not record a staff request:',
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
+
+/**
  * Record every 5xx this function answers with.
  * ==============================================
  *
@@ -377,7 +397,14 @@ export function createApp(options: CreateAppOptions = {}): Hono {
       requestId,
       route: `${c.req.method} ${c.req.path}`,
     };
-    await runWithRequestContext(requestContext, () => next());
+    await runWithRequestContext(requestContext, async () => {
+      await next();
+      // The audit trail: a staff write that no handler recorded gets an entry
+      // here, inside the context so the entry carries the route and request id.
+      if (requestContext.actor && !requestContext.audited && c.req.method !== 'GET') {
+        await recordStaffRequest(c, requestContext);
+      }
+    });
     c.header('x-request-id', requestId);
     // Every 5xx, thrown or hand-built, reaches the issues dashboard from here.
     await observeServerErrorResponse(c, requestContext);
