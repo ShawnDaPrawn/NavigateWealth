@@ -30,6 +30,7 @@ export default defineConfig({
       // aliases by prefix in array order, so 'npm:pdf-lib' listed first would
       // swallow 'npm:pdf-lib@1.17.1' and rewrite it to 'pdf-lib@1.17.1'.
       { find: 'npm:pdf-lib', replacement: 'pdf-lib' },
+      { find: 'npm:@pdf-lib/fontkit@1.1.1', replacement: '@pdf-lib/fontkit' },
       { find: 'npm:docx', replacement: 'docx' },
       { find: 'npm:jspdf-autotable', replacement: 'jspdf-autotable' },
       { find: 'npm:jspdf', replacement: 'jspdf' },

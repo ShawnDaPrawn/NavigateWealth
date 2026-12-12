@@ -1002,15 +1002,14 @@ One slice per pull request, in this order:
    `GET /wills/drafts/:id/preview.pdf` serves it marked as a draft on every
    page, for the owner or an admin; a will held for an adviser is not shown to
    its owner, here or in `GET /wills/drafts/:id`.
-   **Open:** the PDF's typeface has the accents of English, Afrikaans, Sesotho
-   and Setswana but not the Tshivenda letters ṱ, ḓ, ḽ, ṋ and ṅ. A will with a
-   letter it cannot print is refused (`WILL_NOT_PRINTABLE`, naming the letter)
-   and never printed with another in its place. Embedding a typeface that has
-   them is part of slice 10.
+   The will's text is set in Noto Serif, embedded in the file, which has
+   every letter South Africa's languages are written with (the Tshivenda ṱ,
+   ḓ, ḽ, ṋ, ṅ and the Afrikaans ŉ among them). A will with a letter from
+   another script is refused (`WILL_NOT_PRINTABLE`, naming the letter) and
+   never printed with another in its place.
 10. **Issue:** the same PDF without the draft mark, carrying a verification
     code on every page, with its SHA-256 fingerprint, stored once and never
-    regenerated (GUIDELINES §25.4). A typeface with every South African
-    letter.
+    regenerated (GUIDELINES §25.4).
 11. **Public verify:** the `/verify` page accepts a will's code or the file
     itself and says whether it is the document that was issued.
 12. **The portal questionnaire:** draft, review and download, at phone and
