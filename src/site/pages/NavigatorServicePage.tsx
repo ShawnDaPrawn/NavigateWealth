@@ -56,40 +56,6 @@ function toProducts(group: ProductGroup): ShowcaseProduct[] {
   return products;
 }
 
-/** Breadcrumb URLs in the config are absolute; links inside the app are paths. */
-function toPath(url: string): string {
-  try {
-    return new URL(url).pathname || '/';
-  } catch {
-    return url;
-  }
-}
-
-/** "For Individuals" → "Individuals", the jump bar's shorter labels. */
-function shortLabel(label: string): string {
-  return label.replace(/^For\s+/i, '');
-}
-
-type Crumb = ServicePageConfig['breadcrumbs'][number];
-
-function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
-  return (
-    <nav aria-label="Breadcrumb" className="nws-crumbs nw-mono">
-      <ol>
-        {crumbs.map((crumb) => (
-          <li key={crumb.name}>
-            {crumb.url ? (
-              <Link to={toPath(crumb.url)}>{crumb.name}</Link>
-            ) : (
-              <span aria-current="page">{crumb.name}</span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
-
 interface HeroProps {
   config: ServicePageConfig;
   board: ServiceBoard;
@@ -99,9 +65,6 @@ interface HeroProps {
 function Hero({ config, board, quotePath }: HeroProps) {
   const { hero } = config;
   const { layout } = board;
-  const crumbs = board.shortCrumbs
-    ? config.breadcrumbs.filter((_, i) => i === 0 || i === config.breadcrumbs.length - 1)
-    : config.breadcrumbs;
   const book = (
     <Link
       key="book"
@@ -127,7 +90,6 @@ function Hero({ config, board, quotePath }: HeroProps) {
 
   const copy = (
     <div>
-      {layout === 'standard' ? <Breadcrumbs crumbs={crumbs} /> : null}
       <div className="nws-badge">
         <ServiceIcon name={board.icons.badge} size={14} stroke="#C5CAD3" />
         <span>{hero.badgeText}</span>
@@ -192,20 +154,10 @@ function Hero({ config, board, quotePath }: HeroProps) {
     <section className="nws-hero" aria-labelledby="nws-title">
       <div className="nw-grid-bg" aria-hidden="true" />
       {layout === 'risk' ? null : <div className="nws-hero-glow" aria-hidden="true" />}
-      {layout === 'jump' ? (
-        <div className="nw-wrap nws-hero-wrap">
-          <Breadcrumbs crumbs={crumbs} />
-          <div className="nws-hero-inner">
-            {copy}
-            {media}
-          </div>
-        </div>
-      ) : (
-        <div className="nw-wrap nws-hero-inner">
-          {copy}
-          {media}
-        </div>
-      )}
+      <div className="nw-wrap nws-hero-inner">
+        {copy}
+        {media}
+      </div>
     </section>
   );
 }
@@ -228,14 +180,6 @@ export function NavigatorServicePage({ config, seoData, children }: ServicePageT
   if (showFaq) numbered.push('faq');
   const indexOf = (id: string) => (layout === 'risk' ? undefined : pad2(numbered.indexOf(id) + 1));
 
-  const sections: { id: string; label: string }[] = [
-    { id: indId, label: individuals.badgeText },
-    { id: 'businesses', label: business.badgeText },
-  ];
-  if (showApproach) sections.push({ id: 'approach', label: 'Our Approach' });
-  if (showPartners) sections.push({ id: 'partners', label: 'Partners' });
-  if (showFaq) sections.push({ id: 'faq', label: 'FAQ' });
-
   return (
     <div className={`nw-site nws nws--${layout}`}>
       <SEO
@@ -249,46 +193,6 @@ export function NavigatorServicePage({ config, seoData, children }: ServicePageT
       />
 
       <Hero config={config} board={board} quotePath={quotePath} />
-
-      {layout === 'standard' ? (
-        <nav aria-label="On this page" className="nws-subnav">
-          <div className="nw-wrap nws-subnav-row">
-            <div className="nws-subnav-links">
-              <span className="nws-subnav-label nw-mono" aria-hidden="true">
-                On this page
-              </span>
-              {sections.map((s) => (
-                <a key={s.id} href={`#${s.id}`}>
-                  {s.label}
-                </a>
-              ))}
-            </div>
-            <Link className="nw-btn nws-subnav-cta" to={quotePath}>
-              Get a Quote
-            </Link>
-          </div>
-        </nav>
-      ) : null}
-
-      {layout === 'jump' ? (
-        <div className="nws-jump">
-          <div className="nw-wrap nws-subnav-row">
-            <nav aria-label="On this page" className="nws-subnav-links">
-              <span className="nws-subnav-label nw-mono" aria-hidden="true">
-                On this page
-              </span>
-              {sections.map((s) => (
-                <a key={s.id} href={`#${s.id}`}>
-                  {shortLabel(s.label)}
-                </a>
-              ))}
-            </nav>
-            <a className="nw-btn nws-subnav-cta" href="#callback">
-              Call Me Back
-            </a>
-          </div>
-        </div>
-      ) : null}
 
       <ProductShowcase
         id={indId}
