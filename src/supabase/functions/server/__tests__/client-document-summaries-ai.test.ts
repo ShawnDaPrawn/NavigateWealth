@@ -457,6 +457,28 @@ describe('a file the provider will not read', () => {
     expect(draft.documents.every((d) => !d.analysed)).toBe(true);
   });
 
+  it('reaches the metadata-only rung on a pack of many files', async () => {
+    // Live, 2026-12-11: a six-file onboarding pack was rejected three times
+    // and stored as failed with "4 of 6 files read". The second failure
+    // dropped another file instead of going metadata-only, so with more than
+    // two attachments the last rung was never reached.
+    callResponses
+      .mockRejectedValueOnce(new Error(FILE_REJECTION))
+      .mockRejectedValueOnce(new Error(FILE_REJECTION));
+    respondOk();
+
+    const docs = [1, 2, 3, 4, 5, 6].map((n) =>
+      doc({ id: `d${n}`, filePath: `c/${n}.pdf`, fileName: `${n}.pdf` }),
+    );
+    const draft = await generateSummaryDraft(docs);
+
+    expect(callResponses).toHaveBeenCalledTimes(3);
+    expect(attachmentsOnCall(0)).toBe(6);
+    expect(attachmentsOnCall(1)).toBe(5);
+    expect(attachmentsOnCall(2)).toBe(0);
+    expect(draft.documents.every((d) => !d.analysed)).toBe(true);
+  });
+
   it('gives up after three attempts, carrying the analysis and model', async () => {
     callResponses.mockRejectedValue(new Error(FILE_REJECTION));
 
