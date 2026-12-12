@@ -804,8 +804,8 @@ In order:
 4. **Notifications.** Built in slices, PWA first, in
    [`architecture/push-notifications.md`](architecture/push-notifications.md).
    Done: the device table, the delivery log and the `notifications` function
-   that sends through Firebase (slice 1). Still to build: the PWA opt-in
-   (slice 2), push as a preference and the first events (3), more events and
+   that sends through Firebase (slice 1), and the PWA opt-in (slice 2). Still
+   to build: push as a preference and the first events (3), more events and
    admin visibility (4), and registering from the store app (5). Push stays
    off until an operator sets the two Firebase secrets that page lists.
    iPhones in the store app also need item 1, for the Apple push key.
@@ -960,7 +960,7 @@ One slice per pull request, in this order:
 4. **The `wills` function** — done. A second Edge Function, deployed and
    checked after the main one by the same workflow. `POST /wills/assess` is
    the server's own reading of a set of answers, on South Africa's date.
-   Admins only until slice 11 opens it to clients.
+   Admins only until slice 12 opens it to clients.
 5. **The Claude client** — done. `wills/claude.ts`: the one place the will
    builder calls a model. A fixed prompt, a message in tokens and a JSON
    schema go in; a parsed answer or a named failure comes out, inside the time
@@ -992,15 +992,30 @@ One slice per pull request, in this order:
    A draft whose worker was stopped is marked failed by the next read. The
    table has Row Level Security on and no policy: only the function reads it.
    It replaces `POST /wills/draft`.
-9. **Issue:** the PDF in the shared document layout, its SHA-256 fingerprint
-   and a verification code, stored once and never regenerated (GUIDELINES
-   §25.4).
-10. **Public verify:** the `/verify` page accepts a will's code or the file
+9. **The will as a PDF** — done. `will-pdf.ts` lays the written will out to
+   print and sign in ink: a serif face, numbered clauses, the brand's ink and
+   violet and nothing else of it. Every page but the last has a place at its
+   foot for the testator and both witnesses, and says which page of how many
+   it is. The signatures stay whole and on a page that carries the end of the
+   will. A heading or a single line is never left at the foot of a page.
+   `GET /wills/drafts/:id/preview.pdf` serves it marked as a draft on every
+   page, for the owner or an admin; a will held for an adviser is not shown to
+   its owner, here or in `GET /wills/drafts/:id`.
+   **Open:** the PDF's typeface has the accents of English, Afrikaans, Sesotho
+   and Setswana but not the Tshivenda letters ṱ, ḓ, ḽ, ṋ and ṅ. A will with a
+   letter it cannot print is refused (`WILL_NOT_PRINTABLE`, naming the letter)
+   and never printed with another in its place. Embedding a typeface that has
+   them is part of slice 10.
+10. **Issue:** the same PDF without the draft mark, carrying a verification
+    code on every page, with its SHA-256 fingerprint, stored once and never
+    regenerated (GUIDELINES §25.4). A typeface with every South African
+    letter.
+11. **Public verify:** the `/verify` page accepts a will's code or the file
     itself and says whether it is the document that was issued.
-11. **The portal questionnaire:** draft, review and download, at phone and
+12. **The portal questionnaire:** draft, review and download, at phone and
     desktop widths (GUIDELINES §8.7), behind the admin setting. This slice
     opens the routes to clients, with a tighter usage limit.
-12. **The Get a Quote entry:** "Draft My Will — AI-Assisted" on the quote page
+13. **The Get a Quote entry:** "Draft My Will — AI-Assisted" on the quote page
     (`WillDraftingFlow`, and the admin's "AI will drafting" invite that links
     to it) opens the same questionnaire and engine. Today it is a six-step
     form with no model behind it that saves the answers as a quote request.
@@ -1008,9 +1023,9 @@ One slice per pull request, in this order:
     will is drafted, with the answers carried over; the lead is still
     captured if they stop. The current form stays until the admin setting is
     on.
-13. **Updates and review:** reopening a will with what changed on the profile,
+14. **Updates and review:** reopening a will with what changed on the profile,
     uploading the signed copy, the adviser review queue.
-14. **Admin drafting on the same engine,** and the OpenAI will chat retired.
+15. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation

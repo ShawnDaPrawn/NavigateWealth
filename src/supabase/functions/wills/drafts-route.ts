@@ -15,16 +15,17 @@
  * A will is read by the person it belongs to, or by an admin. To anyone else
  * it does not exist.
  */
-import type { Context, Hono } from 'npm:hono';
+import type { Hono } from 'npm:hono';
 
 import { assessWill } from '../../../shared/wills/index.ts';
 import { aiUsageLimit } from '../server/ai-usage-limit.ts';
 import { scheduleRuntimeServerIssue } from '../server/quality-issues-runtime-server.ts';
 import { readAnswers } from './answers-body.ts';
+import { caller, notSignedIn, UUID, willNotFound, type Caller } from './caller.ts';
 import { willsModel, type AskFor } from './claude.ts';
 import { DRAFT_ABANDONED, DRAFT_ABANDONED_AFTER_MS, runDraft } from './draft-job.ts';
 import type { AssessmentSummary } from './draftWill.ts';
-import { UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
+import { maySee, mayRead, UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
 
 export interface DraftsRouteOptions {
   store: WillStore;
@@ -36,26 +37,16 @@ export interface DraftsRouteOptions {
   now?: () => number;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ADMIN_ROLES = new Set(['admin', 'super_admin', 'super-admin']);
-
-/** Who the guard said the caller is. */
-function caller(c: Context): { id: string; isAdmin: boolean } | null {
-  const read = (key: string) => (c as unknown as { get(key: string): unknown }).get(key);
-  const id = read('userId');
-  if (typeof id !== 'string' || !id) return null;
-  return { id, isAdmin: ADMIN_ROLES.has(String(read('userRole'))) };
-}
-
-const notSignedIn = (c: Context) =>
-  c.json({ error: 'Sign in to use the will builder', code: 'AUTH_REQUIRED' }, 401);
-
-/** What a caller is shown of a stored will. The answers stay on the server. */
-const publicView = (will: StoredWill) => ({
+/**
+ * What a caller is shown of a stored will. The answers stay on the server, and
+ * a will that is held for an adviser is shown to an admin only: the client
+ * receives it once it has been read.
+ */
+const publicView = (will: StoredWill, who: Caller) => ({
   id: will.id,
   status: will.status,
   assessment: will.assessment,
-  ...(will.will ? { will: will.will } : {}),
+  ...(will.will && mayRead(will, who) ? { will: will.will } : {}),
   ...(will.findings ? { findings: will.findings } : {}),
   ...(will.failure ? { failure: will.failure } : {}),
   createdAt: will.createdAt,
@@ -139,7 +130,7 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
       }),
     );
 
-    return c.json(publicView(will), 202);
+    return c.json(publicView(will, who), 202);
   });
 
   app.get('/wills/drafts/:id', async (c) => {
@@ -147,11 +138,10 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
     if (!who) return notSignedIn(c);
 
     const id = c.req.param('id');
-    const notFound = () => c.json({ error: 'No such will', code: 'WILL_NOT_FOUND' }, 404);
-    if (!UUID.test(id)) return notFound();
+    if (!UUID.test(id)) return willNotFound(c);
 
     let will = await store.get(id);
-    if (!will || (will.userId !== who.id && !who.isAdmin)) return notFound();
+    if (!will || !maySee(will, who)) return willNotFound(c);
 
     // A worker that was stopped mid-draft never wrote an ending. Whoever asks
     // after the draft could no longer be running writes it for it.
@@ -161,6 +151,6 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
       will = (await store.get(id)) ?? will;
     }
 
-    return c.json(publicView(will));
+    return c.json(publicView(will, who));
   });
 }

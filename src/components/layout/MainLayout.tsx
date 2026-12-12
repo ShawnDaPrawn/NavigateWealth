@@ -15,6 +15,12 @@ import { ArticleBrowserRedirect } from '../pwa/ArticleBrowserRedirect';
 import { useIsStandalone } from '../../hooks/useIsStandalone';
 import { useIsArticleBrowserEscape } from '../../hooks/useIsArticleBrowserEscape';
 
+// Housekeeping for a browser that has turned push notifications on. Lazy, so
+// the website's first page carries none of it.
+const WebPushRefresher = lazy(() =>
+  import('../pwa/WebPushRefresher').then((m) => ({ default: m.WebPushRefresher })),
+);
+
 // Auth screens that should render as a clean, full-screen app view (no marketing
 // TopBar / nav / footer) when running as an installed PWA. The website in a normal
 // browser is unaffected — this only applies in standalone display mode.
@@ -191,6 +197,11 @@ export function MainLayout({
       </div>
 
       {isDashboardPage && !isAdminDashboard && <DashboardNavigation />}
+      {isDashboardPage && !isAdminDashboard && isAuthenticated && (
+        <Suspense fallback={null}>
+          <WebPushRefresher />
+        </Suspense>
+      )}
       {isApplicationInProgress && !isApplicationPage && <ResumeApplicationBanner />}
       <main id="main-content" className="flex-1">
         <ErrorBoundary inline fallbackTitle="Page Error">
