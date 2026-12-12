@@ -609,15 +609,15 @@ export function PolicyCategoryTab({
                     {showArchived ? 'Archived policies' : 'Policies'}
                     {!isLoading && !policiesError && <DsCount>{policies.length}</DsCount>}
                   </h3>
-                  <DsSegmented
-                    label="Which policies"
-                    value={showArchived ? 'archived' : 'active'}
-                    onChange={(value) => setShowArchived(value === 'archived')}
-                    options={[
-                      { value: 'active', label: 'Active' },
-                      { value: 'archived', label: 'Archived' },
-                    ]}
-                  />
+                  {/* A filter on the list, not another level of navigation. */}
+                  <button
+                    type="button"
+                    className={`ds-chip ${showArchived ? 'on' : ''}`}
+                    aria-pressed={showArchived}
+                    onClick={() => setShowArchived((shown) => !shown)}
+                  >
+                    Archived
+                  </button>
                 </div>
                 {policiesError && !isLoading ? (
                   <div className="ds-card-b">

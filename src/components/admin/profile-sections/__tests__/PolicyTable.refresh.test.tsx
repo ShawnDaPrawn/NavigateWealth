@@ -1,11 +1,12 @@
 /**
  * PolicyTable — Per-Policy Refresh Control
  * ========================================
+ * (The layout of the schedules is pinned in PolicyTable.schedule.test.tsx.)
  *
  * The smallest unit of portal work used to be every policy a provider has in a
  * category, so an adviser looking at one stale value had no way to say "just
  * refresh this one". This is the control that fixes that, and it sits on the
- * policy row in the client record rather than three tabs away in admin.
+ * policy's schedule in the client record rather than three tabs away in admin.
  *
  * Pinned here: the control only appears when a refresh handler is supplied, it
  * hands back the policy it belongs to, it is suppressed for archived policies
@@ -233,7 +234,7 @@ describe('PolicyTable — refresh from provider', () => {
 });
 
 describe('PolicyTable — retired parent field ids', () => {
-  it('shows a legacy retirement fund value in the pre-retirement column', () => {
+  it('shows a legacy retirement fund value on the pre-retirement schedule', () => {
     render(
       <PolicyTable
         {...makeProps({
@@ -256,6 +257,8 @@ describe('PolicyTable — retired parent field ids', () => {
       />,
     );
 
-    expect(screen.getByText(`R${Number(250000).toLocaleString()}`)).toBeDefined();
+    // Not a blank schedule: the retired `ret_3` value is the "Current Value" line.
+    expect(screen.getByText('Current Value')).toBeDefined();
+    expect(screen.getByText('250000')).toBeDefined();
   });
 });
