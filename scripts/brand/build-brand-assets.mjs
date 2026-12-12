@@ -211,7 +211,9 @@ await write(
 
 // ── PNG for the Edge Function's PDFs (e-sign certificate and others) ──────────
 // Inlined as base64 so a PDF needs no storage or network read to draw it.
-// 120px high: sharp at the 10–20mm the PDFs print it.
+// 96px high and palette-encoded: sharp at the 5–7mm the PDFs print it, and
+// small, because every byte counts against the Edge Function's deploy guard
+// (src/__tests__/edge-function-payload.test.ts).
 {
   const lines = [
     '/**',
@@ -222,7 +224,9 @@ await write(
   ];
   for (const suffix of ['light', 'dark']) {
     const svg = await fs.readFile(path.join(out, `navigate-wealth-logo-${suffix}.svg`), 'utf8');
-    const buf = await rasterise(svg, 120);
+    const buf = await sharp(await rasterise(svg, 96))
+      .png({ palette: true, colours: 64, effort: 10, compressionLevel: 9 })
+      .toBuffer();
     const meta = await sharp(buf).metadata();
     const name = suffix === 'light' ? 'BRAND_LOGO_LIGHT_PNG' : 'BRAND_LOGO_DARK_PNG';
     lines.push(
@@ -241,7 +245,7 @@ await write(
   // (FlateDecode with the PNG predictor), which an alpha channel would break.
   {
     const svg = await fs.readFile(path.join(out, 'navigate-wealth-logo-dark.svg'), 'utf8');
-    const buf = await sharp(await rasterise(svg, 120))
+    const buf = await sharp(await rasterise(svg, 96))
       .flatten({ background: NAVY })
       .removeAlpha()
       .png({ palette: false, progressive: false, compressionLevel: 9 })

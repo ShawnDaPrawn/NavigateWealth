@@ -15,7 +15,7 @@ import {
 } from './reportModel';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
-export const REPORT_LOGO = BRAND_LOGO.svg.light;
+const REPORT_LOGO = BRAND_LOGO.svg.light;
 const PAGES = 4;
 
 const CAP = 'block text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6676]';

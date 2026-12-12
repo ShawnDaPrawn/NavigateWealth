@@ -73,7 +73,8 @@ describe('the brand module', () => {
       expect(png.width / png.height).toBeCloseTo(BRAND_LOGO.aspect, 1);
     }
     // RGBA for drawing over anything; RGB on ink for the hand-written PDF.
-    expect(pngSize(BRAND_LOGO_LIGHT_PNG.base64).colourType).toBe(6);
+    // Palette PNGs (colour type 3) keep their transparency in a tRNS chunk.
+    expect(pngSize(BRAND_LOGO_LIGHT_PNG.base64).colourType).toBe(3);
     expect(pngSize(BRAND_LOGO_ON_INK_PNG.base64).colourType).toBe(2);
   });
 });

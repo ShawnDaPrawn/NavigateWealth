@@ -4,13 +4,12 @@
  * browser cannot do it: the PDF then carries the name in type instead.
  */
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
-import { REPORT_LOGO } from './ReportDocument';
 
 /** 1600px wide: sharp at the 41–74mm the PDFs print it. */
 const WIDTH = 1600;
 const ASPECT = BRAND_LOGO.aspect;
 
-export function loadReportLogo(src: string = REPORT_LOGO): Promise<string | null> {
+export function loadReportLogo(src: string = BRAND_LOGO.svg.light): Promise<string | null> {
   return new Promise((resolve) => {
     try {
       const image = new Image();
