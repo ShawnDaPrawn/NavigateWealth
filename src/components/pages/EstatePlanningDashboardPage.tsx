@@ -8,19 +8,27 @@
  */
 
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { Landmark, Calculator, FileText, Scroll } from 'lucide-react';
+import { Landmark, Calculator, FileText, PenLine, Scroll } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceRequestModal';
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { useServiceFnaSection } from '../portal/useServiceFnaSection';
+import {
+  WILL_BUILDER_PATH,
+  useWillBuilderOffered,
+} from '../portal/will-builder/useWillBuilderOffered';
 
 export function EstatePlanningDashboardPage() {
   const { user } = useAuth();
   const [showWillReviewModal, setShowWillReviewModal] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
+  const navigate = useNavigate();
+  // The will builder is offered once it is switched on for clients.
+  const willBuilderOffered = useWillBuilderOffered(user?.role);
 
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
@@ -116,6 +124,16 @@ export function EstatePlanningDashboardPage() {
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
+    ...(willBuilderOffered
+      ? [
+          {
+            label: 'Draft My Will',
+            description: 'Answer the questions, read your will',
+            icon: PenLine,
+            onClick: () => navigate(WILL_BUILDER_PATH),
+          },
+        ]
+      : []),
     {
       label: 'View Will',
       description: 'Review or update your Will',

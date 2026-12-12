@@ -1137,14 +1137,19 @@ One slice per pull request, in this order:
       download and, in the will's own words, how it is signed. A will an
       adviser holds, one that needs an adviser and one that could not be
       drafted each say so in plain words, without the fault's own. The
-      answers in plain words (`summary.ts`) come with it. Nothing leads here
-      until the review is in. Not yet opened with a real sign-in or a will
+      answers in plain words (`summary.ts`) come with it. Not yet opened with a real sign-in or a will
       the model drafted.
-    - **Review, draft and the way in:** the answers read back, what is still
-      open, and the request for a draft; and the entry on the estate planning
-      page, for an admin and, while the setting is on, for a client. Known to
-      work when: an admin drafts, issues and downloads a will from the page,
-      and its code checks out on `/verify`.
+    - **Review, draft and the way in** — done. The last step reads the
+      answers back in plain words, lists the steps with a question still open
+      and what the rules refuse, and has the will drafted only when none is
+      left; a draft already running opens instead of starting a second. It
+      also finds the person's newest will again, so a draft made in an earlier
+      sitting is one tap away. The estate planning page has "Draft My Will"
+      for an admin always, and for a client only while the setting is on
+      (`GET /wills/status`); when the setting cannot be read, it is not
+      shown. Not yet opened with a real sign-in or a will the model drafted:
+      known to work when an admin drafts, issues and downloads a will from the
+      page and its code checks out on `/verify`.
     - **The switch:** the admin screen that shows the setting and changes it.
       It comes last, so that it never switches on a builder a client cannot
       finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal

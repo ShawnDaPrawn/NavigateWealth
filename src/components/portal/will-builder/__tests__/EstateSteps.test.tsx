@@ -329,8 +329,7 @@ describe('young heirs', () => {
   it('is not asked of someone no child could inherit from', async () => {
     const working = workingFromAnswers(simpleWill());
     await openAt('minors', working);
-    // The review has no screen yet, so it opens at the start.
-    expect(stepHeading()).toBe('About you');
+    expect(stepHeading()).toBe('Review and draft your will');
     expect(
       within(screen.getByRole('navigation', { name: 'Steps of your will' })).queryByText(
         'Young heirs',

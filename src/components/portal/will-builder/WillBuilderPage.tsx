@@ -10,10 +10,6 @@
  * The step is in the address (`?step=family`), so the browser's back button
  * and a phone's back gesture go to the step before.
  *
- * The steps arrive a few at a time (ROADMAP §9d, item 12). A step with no
- * screen yet is left out, and nothing links to this page until the last one
- * is in.
- *
  * Phone and desktop (GUIDELINES §8.7): the steps are a rail beside the form
  * on a desktop and a sheet behind "All steps" on a phone; Back and Continue
  * are held at the bottom of a phone's screen, clear of the home indicator.
@@ -42,6 +38,7 @@ import { FamilyStep } from './steps/FamilyStep';
 import { GuardiansStep } from './steps/GuardiansStep';
 import { MinorsStep } from './steps/MinorsStep';
 import { ResidueStep } from './steps/ResidueStep';
+import { ReviewStep } from './steps/ReviewStep';
 import type { StepProps } from './steps/types';
 import { YouStep } from './steps/YouStep';
 import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
@@ -49,7 +46,7 @@ import { WillIssueList } from './WillIssueList';
 import { WillResult } from './WillResult';
 import { WillStepList } from './WillStepList';
 
-/** The question steps. The review, which asks nothing, has no screen yet. */
+/** The question steps. The review, which asks nothing, is drawn by `ReviewStep`. */
 const STEP_VIEWS: Partial<Record<QuestionStep, ComponentType<StepProps>>> = {
   you: YouStep,
   family: FamilyStep,
@@ -106,7 +103,7 @@ export function WillBuilderPage() {
   const heading = useRef<HTMLHeadingElement>(null);
 
   const steps = useMemo(
-    () => reading.steps.filter((step) => step !== 'review' && STEP_VIEWS[step]),
+    () => reading.steps.filter((step) => step === 'review' || STEP_VIEWS[step]),
     [reading.steps],
   );
   // Where the questionnaire opens when the address names no step: the first
@@ -129,9 +126,9 @@ export function WillBuilderPage() {
     setParams({ step }, { replace: false });
     void saveNow();
   };
-
   /** One of the person's wills, in place of the questionnaire. */
   const willId = params.get('will');
+  const openWill = (id: string) => setParams({ will: id }, { replace: false });
 
   // A new step starts at its heading, for the eye and for a screen reader.
   useEffect(() => {
@@ -262,7 +259,16 @@ export function WillBuilderPage() {
             <div className="mt-6">
               {View ? (
                 <View working={working} reading={reading} update={update} messageFor={messageFor} />
-              ) : null}
+              ) : (
+                <ReviewStep
+                  working={working}
+                  reading={reading}
+                  steps={steps}
+                  onGo={go}
+                  onOpenWill={openWill}
+                  saveNow={saveNow}
+                />
+              )}
             </div>
 
             {View ? (
