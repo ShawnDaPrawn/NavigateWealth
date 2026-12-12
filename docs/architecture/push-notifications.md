@@ -3,10 +3,11 @@
 **Who this is for:** anyone sending a notification from a new place, changing
 what a notification says, or switching push on for the store app.
 
-**State (2026-12-12):** slices 1 to 3 of 5 are built: the device table, the
+**State (2026-12-12):** slices 1 to 4 of 5 are built: the device table, the
 delivery log and the `notifications` Edge Function that sends; the PWA's
-opt-in; and the first real events, e-sign requests and reminders, through the
-push outbox. A client can turn notifications on for a browser once an operator
+opt-in; the push outbox, fed by delivered client emails (e-sign requests and
+reminders, adviser messages, documents and form requests); and the admin's
+view of a client's devices and notifications. A client can turn notifications on for a browser once an operator
 has set the two Firebase secrets below; until then the opt-in card stays
 hidden and nothing is sent. The slices are listed at the end.
 
@@ -133,10 +134,16 @@ sendEmail() ──▶ email_delivery_log ──trigger──▶ push_outbox ─�
    (`delivered_device_ids`), so a retry goes only to the others, and a row
    ends `sent` if any device took it.
 
-| Email kind         | Push kind        | Says                                              | Opens           |
-| ------------------ | ---------------- | ------------------------------------------------- | --------------- |
-| `esign_invitation` | `esign_request`  | "You have a document waiting for your signature." | `/e-signatures` |
-| `esign_reminder`   | `esign_reminder` | "A document is still waiting for your signature." | `/e-signatures` |
+| Email kind           | Push kind         | Says                                                                 | Opens            |
+| -------------------- | ----------------- | -------------------------------------------------------------------- | ---------------- |
+| `esign_invitation`   | `esign_request`   | "You have a document waiting for your signature."                    | `/e-signatures`  |
+| `esign_reminder`     | `esign_reminder`  | "A document is still waiting for your signature."                    | `/e-signatures`  |
+| `direct_message`     | `adviser_message` | "You have a new message from your adviser."                          | `/communication` |
+| `documents_sent`     | `documents_sent`  | "Your adviser has sent you documents. They are in your email."       | `/dashboard`     |
+| `request_invitation` | `form_request`    | "You have been asked to complete a form. The link is in your email." | `/dashboard`     |
+
+An adviser message is pushed only when it was also emailed: the push follows
+the email. A message left only in the portal inbox sends no push.
 
 **Adding an event:** add the push kind to `PUSH_KINDS` first, then map the
 email kind in a new migration that replaces `private.push_kind_for_email`.
@@ -152,7 +159,13 @@ preference: a person with no active device gets no outbox row at all.
 
 `push_devices` and `push_delivery_log`, migration
 `20261212002215_push_devices.sql`; `push_outbox`, migration
-`…_push_outbox.sql`. RLS on with no policies: only the service
+`…_push_outbox.sql`; the slice 4 mappings and the stale-device job,
+`…_push_more_events.sql`.
+
+**Stale devices.** `push-devices-stale-sweep` runs daily at 01:41 UTC and
+stops sending to a device not seen for 60 days (`revoked_reason = 'stale'`).
+A browser with the portal open refreshes its registration at most daily, so
+60 days unseen is a browser or phone nobody uses. RLS on with no policies: only the service
 role reads or writes, and every route scopes to the signed-in user in code,
 the way `email_delivery_log` works.
 
@@ -164,15 +177,17 @@ Every route except the health probe and the dispatch sits behind
 dispatch is registered above it, behind `requireCronAuth` instead: Postgres
 calls it and has no session.
 
-| Route                       | What it does                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| `GET /health`               | Booted. No session needed.                                                           |
-| `GET /push/config`          | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
-| `GET /push/devices`         | The caller's active devices (platform, label, dates; never the token).               |
-| `POST /push/devices`        | `{ token, platform, label? }` registers or refreshes this device.                    |
-| `POST /push/devices/remove` | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
-| `POST /push/test`           | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
-| `POST /push/dispatch`       | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session. |
+| Route                                                 | What it does                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `GET /health`                                         | Booted. No session needed.                                                           |
+| `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
+| `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).               |
+| `POST /push/devices`                                  | `{ token, platform, label? }` registers or refreshes this device.                    |
+| `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
+| `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
+| `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.         |
+| `POST /admin/users/:id/push/devices/:deviceId/revoke` | Admin only. Stops sending to one of that client's devices.                           |
+| `POST /push/dispatch`                                 | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session. |
 
 ## Switching it on — operator steps
 
@@ -229,8 +244,9 @@ where status in ('pending', 'sending') order by created_at;
 3. **The first real events** (done). The push outbox, its trigger on
    `email_delivery_log` and the dispatch route; e-sign requests and
    reminders. Turning push off stays per device (see above).
-4. **More events and admin visibility.** Documents, requests and adviser
-   messages; devices and push history on the client profile; a job revoking
-   tokens unseen for 60 days.
+4. **More events and admin visibility** (done). Adviser messages, documents
+   and form requests; the "Push notifications" card on the client profile's
+   Security tab (devices, recent notifications, stop a device); the daily
+   job retiring devices unseen for 60 days.
 5. **The store app.** Register through `@capacitor-firebase/messaging` behind
    `isNativeApp()`; no server change.

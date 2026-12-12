@@ -73,6 +73,32 @@ export interface RecipientGate {
   closed: boolean;
 }
 
+/** A device as the admin sees it: never the token. */
+export interface AdminDeviceRow {
+  id: string;
+  platform: PushPlatform;
+  label: string | null;
+  created_at: string;
+  last_seen_at: string;
+  last_success_at: string | null;
+  failure_count: number;
+}
+
+export interface AdminLogRow {
+  created_at: string;
+  kind: string;
+  status: PushLogStatus;
+  platform: PushPlatform | null;
+  error: string | null;
+}
+
+export interface AdminOutboxRow {
+  created_at: string;
+  kind: string;
+  status: string;
+  result: string | null;
+}
+
 export interface PushStore {
   /** The user's devices that are still sent to, most recently seen first. */
   activeDevices(userId: string): Promise<PushDevice[]>;
@@ -99,6 +125,12 @@ export interface PushStore {
   claimOutbox(limit: number): Promise<PushOutboxItem[]>;
   finishOutbox(id: string, outcome: OutboxOutcome): Promise<void>;
   recipientGate(userId: string): Promise<RecipientGate>;
+  /** For the admin client profile: active devices, without tokens. */
+  adminDevices(userId: string): Promise<AdminDeviceRow[]>;
+  /** For the admin client profile: the newest delivery attempts. */
+  recentLog(userId: string, limit: number): Promise<AdminLogRow[]>;
+  /** For the admin client profile: the newest outbox rows. */
+  recentOutbox(userId: string, limit: number): Promise<AdminOutboxRow[]>;
 }
 
 /** Distinct request ids; a row without one counts by itself. */
@@ -111,6 +143,9 @@ export function countRequests(rows: Array<{ request_id: string | null }>): numbe
   }
   return ids.size + anonymous;
 }
+
+/** The most rows an admin listing returns. */
+const MAX_LISTED = 50;
 
 /** The KV table the main function keeps account state in. */
 export const KV_TABLE = 'kv_store_91ed8379';
@@ -270,6 +305,40 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
       const security = (data as { value?: { deleted?: unknown; suspended?: unknown } } | null)
         ?.value;
       return { closed: security?.deleted === true || security?.suspended === true };
+    },
+
+    async adminDevices(userId) {
+      const { data, error } = await supabase()
+        .from('push_devices')
+        .select('id, platform, label, created_at, last_seen_at, last_success_at, failure_count')
+        .eq('user_id', userId)
+        .is('revoked_at', null)
+        .order('last_seen_at', { ascending: false })
+        .limit(MAX_LISTED);
+      if (error) throw new Error(`push_devices read failed: ${error.message}`);
+      return (data ?? []) as AdminDeviceRow[];
+    },
+
+    async recentLog(userId, limit) {
+      const { data, error } = await supabase()
+        .from('push_delivery_log')
+        .select('created_at, kind, status, platform, error')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(limit, MAX_LISTED));
+      if (error) throw new Error(`push_delivery_log read failed: ${error.message}`);
+      return (data ?? []) as AdminLogRow[];
+    },
+
+    async recentOutbox(userId, limit) {
+      const { data, error } = await supabase()
+        .from('push_outbox')
+        .select('created_at, kind, status, result')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(limit, MAX_LISTED));
+      if (error) throw new Error(`push_outbox read failed: ${error.message}`);
+      return (data ?? []) as AdminOutboxRow[];
     },
   };
 }

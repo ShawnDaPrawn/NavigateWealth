@@ -133,6 +133,46 @@ export function createFakeStore() {
     async recipientGate(userId) {
       return { closed: closed.has(userId) };
     },
+    async adminDevices(userId) {
+      const active = await store.activeDevices(userId);
+      return active.map((d) => {
+        const full = devices.find((x) => x.id === d.id)!;
+        return {
+          id: d.id,
+          platform: d.platform,
+          label: d.label,
+          created_at: d.created_at,
+          last_seen_at: d.last_seen_at,
+          last_success_at: full.last_success_at,
+          failure_count: d.failure_count,
+        };
+      });
+    },
+    async recentLog(userId, limit) {
+      return logs
+        .filter((l) => l.user_id === userId)
+        .reverse()
+        .slice(0, limit)
+        .map(({ created_at, kind, status, platform, error }) => ({
+          created_at,
+          kind,
+          status,
+          platform,
+          error,
+        }));
+    },
+    async recentOutbox(userId, limit) {
+      return outbox
+        .filter((o) => o.user_id === userId)
+        .reverse()
+        .slice(0, limit)
+        .map((o) => ({
+          created_at: '2026-12-12T08:00:00Z',
+          kind: o.kind,
+          status: o.status,
+          result: o.result,
+        }));
+    },
   };
 
   /** Queue a row as the database trigger would. */

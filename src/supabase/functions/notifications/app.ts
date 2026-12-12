@@ -27,10 +27,11 @@
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
-import { requireAuth } from '../server/auth-mw.ts';
+import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
 import { requireCronAuth } from '../server/cron-auth.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
+import { registerAdminRoutes } from './admin-routes.ts';
 import { registerDeviceRoutes } from './device-routes.ts';
 import { registerDispatchRoute } from './dispatch-route.ts';
 import { createFcmSender, type FcmSender } from './fcm.ts';
@@ -49,6 +50,8 @@ export const NOTIFICATIONS_BODY_LIMIT_BYTES = 16 * 1024;
 export interface NotificationsAppOptions {
   /** Who may use the device routes. Defaults to any signed-in user. */
   guard?: MiddlewareHandler;
+  /** Who may use the admin routes, after `guard`. Defaults to admins. */
+  adminGuard?: MiddlewareHandler;
   /** Who may ask for a dispatch. Defaults to the scheduled jobs' cron token. */
   cronGuard?: MiddlewareHandler;
   store?: () => PushStore;
@@ -108,6 +111,7 @@ export function createNotificationsApp(options: NotificationsAppOptions = {}): H
     webConfig: options.webConfig ?? (() => readWebConfig()),
     log: warn,
   });
+  registerAdminRoutes(app, options.adminGuard ?? requireAdmin, { store });
 
   return app;
 }

@@ -42,6 +42,31 @@ export interface PushSendResult {
   revoked: number;
 }
 
+/** A client's device, as an admin sees it on the client profile. */
+export interface AdminPushDevice extends PushDeviceSummary {
+  lastSuccessAt: string | null;
+  failureCount: number;
+}
+
+export interface AdminPushOverview {
+  devices: AdminPushDevice[];
+  history: Array<{
+    createdAt: string;
+    kind: string;
+    label: string;
+    status: 'accepted' | 'rejected' | 'failed' | 'not_configured' | 'no_devices';
+    platform: PushPlatform | null;
+    error: string | null;
+  }>;
+  outbox: Array<{
+    createdAt: string;
+    kind: string;
+    label: string;
+    status: string;
+    result: string | null;
+  }>;
+}
+
 export class PushApiError extends Error {
   constructor(
     message: string,
@@ -84,4 +109,14 @@ export const pushApi = {
   remove: (input: { token?: string; id?: string; reason?: 'signed_out' | 'turned_off' }) =>
     call<{ removed: boolean }>('POST', '/push/devices/remove', input),
   test: () => call<PushSendResult>('POST', '/push/test', {}),
+  /** Admin only: one client's devices and recent notifications. */
+  adminOverview: (userId: string) =>
+    call<AdminPushOverview>('GET', `/admin/users/${encodeURIComponent(userId)}/push`),
+  /** Admin only: stop sending to one of a client's devices. */
+  adminRevoke: (userId: string, deviceId: string) =>
+    call<{ removed: boolean }>(
+      'POST',
+      `/admin/users/${encodeURIComponent(userId)}/push/devices/${encodeURIComponent(deviceId)}/revoke`,
+      {},
+    ),
 };
