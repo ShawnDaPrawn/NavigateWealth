@@ -26,6 +26,17 @@ vi.mock('../../../../utils/push/webPush', () => ({
   disableWebPush: browser.disable,
 }));
 
+const app = vi.hoisted(() => ({
+  state: 'off' as string,
+  enable: vi.fn(),
+  disable: vi.fn(),
+}));
+vi.mock('../../../../utils/push/nativePush', () => ({
+  nativePushState: async () => app.state,
+  enableNativePush: app.enable,
+  disableNativePush: app.disable,
+}));
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { PushDeviceCard } from '../components/PushDeviceCard';
@@ -51,6 +62,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   browser.support = 'supported';
   browser.state = 'off';
+  app.state = 'off';
   server.config.mockResolvedValue({ enabled: true, web: WEB });
 });
 
@@ -62,11 +74,36 @@ describe('PushDeviceCard', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('shows nothing in the store app, which registers through its own plugin', () => {
+  it('in the store app, turns notifications on through the native plugin', async () => {
     browser.support = 'native';
+    server.config.mockResolvedValue({ enabled: true, web: null });
+    app.enable.mockImplementation(async () => {
+      app.state = 'on';
+      return { ok: true };
+    });
+    renderCard();
+
+    fireEvent.click(await screen.findByRole('switch', { name: /notifications on this device/i }));
+
+    await waitFor(() => expect(app.enable).toHaveBeenCalledWith('user-1'));
+    expect(browser.enable).not.toHaveBeenCalled();
+    expect(await screen.findByText('On for this device')).toBeTruthy();
+  });
+
+  it('in the store app, says where to allow notifications when the phone blocks them', async () => {
+    browser.support = 'native';
+    app.state = 'blocked';
+    renderCard();
+    expect(await screen.findByText(/phone.s settings/)).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('in the store app, shows nothing until push is switched on', async () => {
+    browser.support = 'native';
+    server.config.mockResolvedValue({ enabled: false, web: null });
     const { container } = renderCard();
+    await waitFor(() => expect(server.config).toHaveBeenCalled());
     expect(container.innerHTML).toBe('');
-    expect(server.config).not.toHaveBeenCalled();
   });
 
   it('turns notifications on from the switch, with the settings from the server', async () => {
