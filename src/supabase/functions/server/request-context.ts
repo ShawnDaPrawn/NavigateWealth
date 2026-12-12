@@ -48,6 +48,21 @@ export interface RequestContext {
    * than `/policies/documents/1`), so recording at the root labels it right.
    */
   capturedError?: Error;
+  /**
+   * Who the request was verified as, set by the auth guards in auth-mw.ts once
+   * the token has been checked with GoTrue and the role resolved from trusted
+   * sources. The audit trail attributes an entry to this person rather than to
+   * whatever a call site passed, because call sites have passed `'system'`, a
+   * hard-coded `'admin'` and an id read from the request body.
+   */
+  actor?: RequestActor;
+}
+
+/** The verified principal of a request. `email` is only a fallback for a name. */
+export interface RequestActor {
+  id: string;
+  role: string;
+  email?: string;
 }
 
 /**
@@ -119,6 +134,16 @@ export async function runWithRequestContext<T>(
  */
 export function getRequestContext(): RequestContext | undefined {
   return store?.getStore();
+}
+
+/**
+ * Note who this request was verified as. A no-op outside a request context
+ * (a sub-router exercised directly in a test, or a runtime without
+ * AsyncLocalStorage), which only costs the audit trail its attribution check.
+ */
+export function noteRequestActor(actor: RequestActor): void {
+  const context = store?.getStore();
+  if (context) context.actor = actor;
 }
 
 /** Test seam: forget the resolved instance so a test can exercise both paths. */

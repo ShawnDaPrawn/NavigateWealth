@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../auth/AuthContext';
 import {
@@ -9,7 +11,8 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { DashboardHeader } from './components/DashboardHeader';
-import { AuditTrailPage } from './components/AuditTrailPage';
+import { AuditTrailPage } from './audit-trail/AuditTrailPage';
+import { AUDIT_FILTER_PARAMS } from './audit-trail/useAuditFilters';
 import { NeedsAttentionCard } from './components/NeedsAttentionCard';
 import { KPIGrid } from './components/KPIGrid';
 import { CardError } from './components/CardError';
@@ -35,6 +38,20 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
   const [period, setPeriod] = useUrlState<DashboardPeriod>('period', 'month', DASHBOARD_PERIODS);
   // Top-bar breadcrumb: Dashboard / Audit trail.
   useBreadcrumbTrail(view === 'audit' ? [{ label: 'Audit trail' }] : []);
+
+  // Back from the audit trail takes its filters out of the address with it.
+  const [, setSearchParams] = useSearchParams();
+  const closeAuditTrail = useCallback(() => {
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.delete('view');
+        for (const key of AUDIT_FILTER_PARAMS) params.delete(key);
+        return params;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   // Fetch all dashboard data
   const { stats, metrics, tasks, errors, refetchStats, loadingStates } = useDashboardData(period);
@@ -72,7 +89,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
   }
 
   if (view === 'audit') {
-    return <AuditTrailPage onBack={() => setView('home')} />;
+    return <AuditTrailPage onBack={closeAuditTrail} />;
   }
 
   return (

@@ -1,27 +1,45 @@
 /**
  * Admin Audit Service
  *
- * General-purpose audit trail for admin actions across all modules.
- * Extends beyond the existing permission-audit-service.ts to cover:
+ * The audit trail: what staff, connected agents and scheduled jobs did in the
+ * admin. Every module that changes something calls `record` after the change
+ * has succeeded.
  *
- *   - Client lifecycle changes (suspend, unsuspend, soft-delete)
- *   - KV cleanup runs (dry-run + live)
- *   - Configuration changes (brand, resources, products)
- *   - Bulk operations (imports, batch updates)
- *   - Security-sensitive actions (password resets, role changes)
+ * WHERE IT LIVES: `public.admin_audit_log`, through
+ * `repositories/admin-audit-repository.ts`. Until 2026-12 the entries were
+ * key-value rows under `audit:admin:*`; every read loaded all of them, and the
+ * nightly cleanup deleted them after a year. The table is append-only and
+ * nothing deletes from it.
  *
- * Design decisions (Guidelines §12.2, §5.4):
- *   - Append-only log — entries are never modified or deleted during normal ops
- *   - Keys: `audit:admin:{timestamp}:{actorId}` for chronological ordering
- *   - No PII logged — only entity IDs, action types, and summaries
- *   - Entries are JSON-serialisable objects stored in KV
- *   - getByPrefix used for retrieval; stale entries cleaned by kv-cleanup-service
+ * WHO IS NAMED: the person the request was verified as (`request-context.ts`,
+ * set by the auth guards), not what the call site passed. Call sites have
+ * passed `'system'`, a hard-coded `'admin'` for a super admin, and an id read
+ * from the request body; 626 of the first 1,490 entries named nobody for that
+ * reason. A call that says it is a service or the system is left as it says:
+ * a scheduled job has no signed-in person behind it.
+ *
+ * The person's name is stored on the entry as it was when the entry was
+ * written. Summaries and metadata still carry no client personal information,
+ * only record ids (Guidelines §12.2).
+ *
+ * RESTRICTED ENTRIES: `restricted: true` keeps an entry off the audit trail
+ * screen and out of its export. It is still written. The database functions
+ * the screen reads through leave restricted entries out, so nothing in this
+ * file or its routes can show one.
  *
  * @module server/admin-audit-service
  */
 
-import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { getRequestContext } from './request-context.ts';
+import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import {
+  insertAuditRow,
+  listAuditActors,
+  pageAuditRows,
+  type AuditInsertRow,
+  type AuditPageRow,
+} from './repositories/admin-audit-repository.ts';
 
 const log = createModuleLogger('admin-audit');
 
@@ -41,32 +59,50 @@ export type AuditActionCategory =
   | 'compliance'
   | 'system';
 
+export const AUDIT_CATEGORIES: readonly AuditActionCategory[] = [
+  'client_lifecycle',
+  'kv_cleanup',
+  'configuration',
+  'bulk_operation',
+  'security',
+  'permissions',
+  'communication',
+  'compliance',
+  'system',
+];
+
 /** Severity levels for visual treatment in the UI. */
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 
+export const AUDIT_SEVERITIES: readonly AuditSeverity[] = ['info', 'warning', 'critical'];
+
+/** What kind of actor made the entry. Clients are stored but never listed. */
+export type AuditActorType = 'staff' | 'service' | 'system' | 'client';
+
 export interface AdminAuditEntry {
-  /** Unique entry ID (deterministic: timestamp + actorId) */
   id: string;
   /** ISO 8601 timestamp */
   timestamp: string;
-  /** The admin user who performed the action */
   actorId: string;
-  /** Human-readable actor label (role, not name — no PII) */
+  actorType: AuditActorType;
   actorRole: string;
-  /** Action category for grouping/filtering */
+  /** The staff member's name when the entry was written, if it was known. */
+  actorName?: string;
   category: AuditActionCategory;
   /** Machine-readable action type (e.g., 'client_suspended', 'kv_cleanup_live') */
   action: string;
-  /** Human-readable summary (must not contain PII) */
+  /** Human-readable summary (must not contain client personal information) */
   summary: string;
-  /** Severity level for UI treatment */
   severity: AuditSeverity;
   /** The entity type affected (e.g., 'client', 'configuration', 'system') */
   entityType?: string;
-  /** The entity ID affected (no PII — just the technical ID) */
+  /** The technical id of the entity affected */
   entityId?: string;
-  /** Additional structured metadata (no PII) */
+  /** Additional structured metadata (no client personal information) */
   metadata?: Record<string, unknown>;
+  /** The request that made the entry, e.g. `POST /make-server-91ed8379/clients/…` */
+  route?: string;
+  requestId?: string;
 }
 
 export interface AuditLogInput {
@@ -79,28 +115,173 @@ export interface AuditLogInput {
   entityType?: string;
   entityId?: string;
   metadata?: Record<string, unknown>;
+  /** Keep this entry off the audit trail screen and out of its export. */
+  restricted?: boolean;
 }
 
 export interface AuditQueryFilters {
+  /** Matches the summary, action, person, entity type and entity id. */
+  search?: string;
   category?: AuditActionCategory;
   actorId?: string;
   entityType?: string;
   entityId?: string;
   severity?: AuditSeverity;
-  /** ISO timestamp — only return entries after this point */
+  /** ISO timestamp — only entries at or after this point */
   since?: string;
+  /** ISO timestamp — only entries before this point */
+  until?: string;
   /** Maximum entries to return (default: 50) */
   limit?: number;
+  /** Entries to skip, for paging (default: 0) */
+  offset?: number;
+}
+
+export interface AuditActor {
+  actorId: string;
+  actorType: AuditActorType;
+  actorRole: string;
+  actorName?: string;
+  entries: number;
+  lastAt: string;
 }
 
 // ============================================================================
-// KV Key Helpers
+// Building an entry
 // ============================================================================
 
-const AUDIT_PREFIX = 'audit:admin:';
+const SUMMARY_MAX_LENGTH = 500;
+const METADATA_MAX_BYTES = 20_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function makeKey(timestamp: string, actorId: string): string {
-  return `${AUDIT_PREFIX}${timestamp}:${actorId}`;
+/** An actor id that names a connected agent or an API key rather than a person. */
+const SERVICE_ACTOR_RE = /^(connection|agent|api):/;
+
+export function resolveActorType(actorId: string, actorRole: string): AuditActorType {
+  if (actorRole === 'client') return 'client';
+  if (actorRole === 'service' || SERVICE_ACTOR_RE.test(actorId)) return 'service';
+  if (actorRole === 'system' || actorId === 'scheduled' || actorId === 'cron') return 'system';
+  return 'staff';
+}
+
+/**
+ * Who the entry is attributed to.
+ *
+ * The verified principal of the request wins over the call site, unless the
+ * call site says the actor is a service or the system: an agent's request and
+ * a scheduled job are not the signed-in person's own act even when one exists.
+ */
+function resolveActor(input: AuditLogInput): { id: string; role: string; email?: string } {
+  const claimedType = resolveActorType(input.actorId, input.actorRole);
+  if (claimedType === 'service' || claimedType === 'system') {
+    return { id: input.actorId, role: input.actorRole };
+  }
+  const verified = getRequestContext()?.actor;
+  if (verified) return verified;
+  return { id: input.actorId || 'unknown', role: input.actorRole || 'unknown' };
+}
+
+/** Staff names, per isolate. A miss is remembered too, so it is not looked up per entry. */
+const NAME_CACHE_MS = 10 * 60 * 1000;
+const nameCache = new Map<string, { name: string | null; at: number }>();
+
+async function staffName(actorId: string): Promise<string | null> {
+  if (!UUID_RE.test(actorId)) return null;
+  const cached = nameCache.get(actorId);
+  if (cached && Date.now() - cached.at < NAME_CACHE_MS) return cached.name;
+  let name: string | null;
+  try {
+    const profile = await personnelProfiles.get(actorId);
+    const full = [profile?.firstName, profile?.lastName]
+      .filter((part) => typeof part === 'string' && part.trim())
+      .join(' ')
+      .trim();
+    name = full || null;
+  } catch (err) {
+    // The entry is still written, without a name.
+    log.error('Could not read the staff record for an audit entry', err);
+    return null;
+  }
+  nameCache.set(actorId, { name, at: Date.now() });
+  return name;
+}
+
+/** Test seam. */
+export function __resetAdminAuditNamesForTests(): void {
+  nameCache.clear();
+}
+
+function boundedMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> | null {
+  if (!metadata) return null;
+  try {
+    const size = JSON.stringify(metadata).length;
+    if (size > METADATA_MAX_BYTES) return { truncated: true, originalBytes: size };
+    return metadata;
+  } catch {
+    return { truncated: true };
+  }
+}
+
+/** Build the row exactly as it is stored. Exported for the tests. */
+export async function toAuditRow(input: AuditLogInput, now: Date): Promise<AuditInsertRow> {
+  const actor = resolveActor(input);
+  const actorType = resolveActorType(actor.id, actor.role);
+  const context = getRequestContext();
+  const name = actorType === 'staff' ? await staffName(actor.id) : null;
+  const summary = (input.summary || input.action || 'Action recorded').trim();
+  return {
+    occurred_at: now.toISOString(),
+    actor_id: actor.id,
+    actor_type: actorType,
+    actor_role: actor.role,
+    actor_name: name ?? (actorType === 'staff' ? (actor.email ?? null) : null),
+    category: input.category,
+    action: input.action,
+    summary:
+      summary.length > SUMMARY_MAX_LENGTH
+        ? summary.slice(0, SUMMARY_MAX_LENGTH - 1) + '…'
+        : summary,
+    severity: input.severity ?? 'info',
+    entity_type: input.entityType || null,
+    entity_id: input.entityId || null,
+    metadata: boundedMetadata(input.metadata),
+    route: context?.route ?? null,
+    request_id: context?.requestId ?? null,
+    restricted: input.restricted === true,
+  };
+}
+
+function toEntry(row: Omit<AuditInsertRow, 'restricted'> & { id: string }): AdminAuditEntry {
+  return {
+    id: row.id,
+    timestamp: row.occurred_at,
+    actorId: row.actor_id,
+    actorType: row.actor_type,
+    actorRole: row.actor_role,
+    actorName: row.actor_name ?? undefined,
+    category: row.category as AuditActionCategory,
+    action: row.action,
+    summary: row.summary,
+    severity: row.severity,
+    entityType: row.entity_type ?? undefined,
+    entityId: row.entity_id ?? undefined,
+    metadata: row.metadata ?? undefined,
+    route: row.route ?? undefined,
+    requestId: row.request_id ?? undefined,
+  };
+}
+
+/**
+ * Keep an un-awaited write alive after the response has gone. Most call sites
+ * do not await `record`, and the Edge Runtime may suspend the isolate as soon
+ * as the response is returned.
+ */
+function keepAlive(pending: Promise<unknown>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } })
+    .EdgeRuntime;
+  if (typeof runtime?.waitUntil === 'function') runtime.waitUntil(pending);
 }
 
 // ============================================================================
@@ -109,115 +290,93 @@ function makeKey(timestamp: string, actorId: string): string {
 
 export const AdminAuditService = {
   /**
-   * Record an admin action in the audit log.
+   * Record an action in the audit trail. Call it after the change succeeded.
    *
-   * This is the primary entry point — all modules that perform
-   * admin-level mutations should call this after a successful write.
+   * Never throws: the action has already happened, and failing it because the
+   * record of it could not be written would be worse than the missing record.
+   * A failed write is logged as an error.
    */
-  async record(input: AuditLogInput): Promise<AdminAuditEntry> {
-    const timestamp = new Date().toISOString();
-    const id = `${timestamp}:${input.actorId}`;
-
-    const entry: AdminAuditEntry = {
-      id,
-      timestamp,
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      category: input.category,
-      action: input.action,
-      summary: input.summary,
-      severity: input.severity ?? 'info',
-      entityType: input.entityType,
-      entityId: input.entityId,
-      metadata: input.metadata,
-    };
-
-    const key = makeKey(timestamp, input.actorId);
-
-    try {
-      await kv.set(key, entry);
-      log.info('Audit entry recorded', { id, action: input.action, category: input.category });
-    } catch (err) {
-      // Audit write failure is non-blocking — log but do not throw.
-      // The calling operation has already succeeded; we must not roll it back
-      // just because the audit log failed to persist.
-      log.error('Failed to persist audit entry (non-blocking)', err);
-    }
-
-    return entry;
+  record(input: AuditLogInput): Promise<AdminAuditEntry> {
+    const pending = (async () => {
+      const now = new Date();
+      let row: AuditInsertRow;
+      try {
+        row = await toAuditRow(input, now);
+      } catch (err) {
+        log.error('Failed to build audit entry (non-blocking)', err);
+        row = {
+          occurred_at: now.toISOString(),
+          actor_id: input.actorId || 'unknown',
+          actor_type: resolveActorType(input.actorId, input.actorRole),
+          actor_role: input.actorRole || 'unknown',
+          actor_name: null,
+          category: input.category,
+          action: input.action,
+          summary: input.summary,
+          severity: input.severity ?? 'info',
+          entity_type: input.entityType || null,
+          entity_id: input.entityId || null,
+          metadata: null,
+          route: null,
+          request_id: null,
+          restricted: input.restricted === true,
+        };
+      }
+      try {
+        await insertAuditRow(row);
+        log.info('Audit entry recorded', { action: input.action, category: input.category });
+      } catch (err) {
+        log.error('Failed to persist audit entry (non-blocking)', err);
+      }
+      return toEntry({ ...row, id: `${row.occurred_at}:${row.actor_id}` });
+    })();
+    keepAlive(pending);
+    return pending;
   },
 
   /**
-   * Fetch audit log entries with optional filters.
-   *
-   * Returns entries sorted most-recent-first.
+   * One page of the audit trail, newest first, with the total that matches.
+   * Throws when the database cannot be read, so the screen can say so rather
+   * than show an empty log.
    */
+  async page(
+    filters: AuditQueryFilters = {},
+  ): Promise<{ entries: AdminAuditEntry[]; total: number }> {
+    const { rows, total } = await pageAuditRows({
+      search: filters.search,
+      category: filters.category,
+      severity: filters.severity,
+      actorId: filters.actorId,
+      entityType: filters.entityType,
+      entityId: filters.entityId,
+      from: filters.since,
+      to: filters.until,
+      limit: filters.limit ?? 50,
+      offset: filters.offset ?? 0,
+    });
+    return { entries: rows.map((row: AuditPageRow) => toEntry(row)), total };
+  },
+
+  /** The newest entries that match, for callers that show a short list. */
   async query(filters: AuditQueryFilters = {}): Promise<AdminAuditEntry[]> {
-    const limit = filters.limit ?? 50;
-
     try {
-      const raw = await kv.getByPrefix(AUDIT_PREFIX);
-      const entries: AdminAuditEntry[] = [];
-
-      for (const row of raw) {
-        try {
-          const val =
-            typeof row === 'string'
-              ? JSON.parse(row)
-              : ((row as Record<string, unknown>)?.value ?? row);
-
-          const entry = (typeof val === 'string' ? JSON.parse(val) : val) as AdminAuditEntry;
-          if (!entry || !entry.timestamp) continue;
-
-          // Apply filters
-          if (filters.category && entry.category !== filters.category) continue;
-          if (filters.actorId && entry.actorId !== filters.actorId) continue;
-          if (filters.entityType && entry.entityType !== filters.entityType) continue;
-          if (filters.entityId && entry.entityId !== filters.entityId) continue;
-          if (filters.severity && entry.severity !== filters.severity) continue;
-          if (filters.since && entry.timestamp < filters.since) continue;
-
-          entries.push(entry);
-        } catch {
-          // Skip unparseable entries
-        }
-      }
-
-      // Sort descending by timestamp
-      entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-      return entries.slice(0, limit);
+      return (await this.page(filters)).entries;
     } catch (err) {
       log.error('Failed to query audit entries', err);
       return [];
     }
   },
 
-  /**
-   * Get a count summary of recent audit entries by category.
-   * Used by the dashboard for quick status overview.
-   */
-  async getSummary(sinceDays: number = 7): Promise<Record<AuditActionCategory, number>> {
-    const since = new Date(Date.now() - sinceDays * 86_400_000).toISOString();
-    const entries = await this.query({ since, limit: 1000 });
-
-    const summary: Record<string, number> = {
-      client_lifecycle: 0,
-      kv_cleanup: 0,
-      configuration: 0,
-      bulk_operation: 0,
-      security: 0,
-      permissions: 0,
-      communication: 0,
-      compliance: 0,
-      system: 0,
-    };
-
-    for (const entry of entries) {
-      if (entry.category in summary) {
-        summary[entry.category]++;
-      }
-    }
-
-    return summary as Record<AuditActionCategory, number>;
+  /** Everyone with an entry on the audit trail, for the person filter. */
+  async actors(): Promise<AuditActor[]> {
+    const rows = await listAuditActors();
+    return rows.map((row) => ({
+      actorId: row.actor_id,
+      actorType: row.actor_type,
+      actorRole: row.actor_role,
+      actorName: row.actor_name ?? undefined,
+      entries: Number(row.entries),
+      lastAt: row.last_at,
+    }));
   },
 };

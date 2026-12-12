@@ -8,5 +8,5 @@ export const ENDPOINTS = {
   KV_CLEANUP_STATUS: '/kv-cleanup/status',
   KV_CLEANUP_RUN: '/kv-cleanup/run',
   ADMIN_AUDIT_LOG: '/admin-audit/log',
-  ADMIN_AUDIT_SUMMARY: '/admin-audit/summary',
+  ADMIN_AUDIT_ACTORS: '/admin-audit/actors',
 } as const;

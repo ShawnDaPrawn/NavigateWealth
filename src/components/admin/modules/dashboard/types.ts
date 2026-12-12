@@ -206,11 +206,17 @@ export type AuditActionCategory =
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 
+/** Who made an entry: a staff member, a connected agent or a scheduled job. */
+export type AuditActorType = 'staff' | 'service' | 'system' | 'client';
+
 export interface AdminAuditEntry {
   id: string;
   timestamp: string;
   actorId: string;
+  actorType?: AuditActorType;
   actorRole: string;
+  /** The staff member's name when the entry was written, if it was known. */
+  actorName?: string;
   category: AuditActionCategory;
   action: string;
   summary: string;
@@ -218,18 +224,39 @@ export interface AdminAuditEntry {
   entityType?: string;
   entityId?: string;
   metadata?: Record<string, unknown>;
+  /** The request that made the entry, e.g. `POST /make-server-91ed8379/clients/…`. */
+  route?: string;
+  requestId?: string;
 }
 
-export interface AuditSummary {
-  days: number;
-  summary: Record<AuditActionCategory, number>;
+/** Someone with entries on the audit trail, for the person filter. */
+export interface AuditActor {
+  actorId: string;
+  actorType: AuditActorType;
+  actorRole: string;
+  actorName?: string;
+  entries: number;
+  lastAt: string;
 }
 
-export interface AuditLogWidgetProps {
-  onModuleChange?: (module: string) => void;
-  maxEntries?: number;
-  /** Opens the audit trail page. */
-  onViewAll?: () => void;
+export interface AuditLogFilters {
+  search?: string;
+  category?: AuditActionCategory;
+  severity?: AuditSeverity;
+  /** An actor id from the person filter. */
+  actor?: string;
+  /** ISO timestamp, inclusive. */
+  from?: string;
+  /** ISO timestamp, exclusive. */
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditLogPage {
+  entries: AdminAuditEntry[];
+  /** How many entries match the filters in all, not just on this page. */
+  total: number;
 }
 
 // ── Dashboard Header & Modal Triggers ────────────────────────────────────────
