@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3,
   Download,
   Shield,
   Heart,
@@ -18,9 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { PolicyCategoryTab } from './PolicyCategoryTab';
-import { Button } from '../../ui/button';
 import { PolicyOverviewTab } from './PolicyOverviewTab';
-import { PolicyComparisonPanel } from './PolicyComparisonPanel';
 import type { FNAListFocus } from '../modules/fna';
 import { useUrlState, usePageTakeoverActive } from '../layout/page';
 import { useClientSubCrumbs } from '../layout/page';
@@ -40,7 +37,6 @@ const POLICY_VIEWS = [
   'employee-benefits',
   'tax-planning',
   'estate-planning',
-  'compare',
 ] as const;
 type PolicyView = (typeof POLICY_VIEWS)[number];
 
@@ -58,14 +54,21 @@ interface PolicyDetailsSectionProps {
 }
 
 export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetailsSectionProps) {
-  // The open category is in the address (?pcat=).
+  // The open category is in the address (?pcat=). Opening another category
+  // drops the view that was open inside the last one (?pview=), so every
+  // category opens on its policies.
   const [activePolicyTab, setActivePolicyTab] = useUrlState<PolicyView>(
     'pcat',
     'overview',
     POLICY_VIEWS,
+    { clears: ['pview'] },
   );
   useEffect(() => {
-    if (fnaFocus?.categorySubtabId) setActivePolicyTab(fnaFocus.categorySubtabId as PolicyView);
+    // Only when it is not open already: setting it again would drop the FNA
+    // view the category is opening on.
+    if (fnaFocus?.categorySubtabId && fnaFocus.categorySubtabId !== activePolicyTab) {
+      setActivePolicyTab(fnaFocus.categorySubtabId as PolicyView);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when opened on an FNA
   }, []);
 
@@ -131,12 +134,13 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
     // eslint-disable-next-line react-hooks/exhaustive-deps -- policySubtabs is static
   }, [policiesQuery.data]);
 
+  // No count while loading or when the read failed (not a false 0).
+  const countFor = (tabId: string) => (policiesQuery.isSuccess ? (counts[tabId] ?? 0) : undefined);
+
   const activeLabel =
     activePolicyTab === 'overview'
       ? 'Portfolio overview'
-      : activePolicyTab === 'compare'
-        ? 'Compare all policies'
-        : (policySubtabs.find((t) => t.id === activePolicyTab)?.label ?? '');
+      : (policySubtabs.find((t) => t.id === activePolicyTab)?.label ?? '');
   useClientSubCrumbs(activeLabel ? [{ label: activeLabel }] : []);
 
   const downloadReport = () =>
@@ -187,21 +191,9 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
           Categories
         </p>
         <ul className="flex gap-1 overflow-x-auto lg:flex-col">
-          {policySubtabs.map((tab) =>
-            railItem(
-              tab.id,
-              tab.label,
-              tab.icon,
-              // No count while loading or when the read failed (not a false 0).
-              policiesQuery.isSuccess ? (counts[tab.id] ?? 0) : undefined,
-            ),
-          )}
+          {policySubtabs.map((tab) => railItem(tab.id, tab.label, tab.icon, countFor(tab.id)))}
         </ul>
-        <p className="mb-1 mt-4 hidden px-3 text-xs font-medium text-nw-text-3 lg:block">
-          Across all
-        </p>
-        <ul className="flex gap-1 overflow-x-auto lg:flex-col">
-          {railItem('compare', 'Compare all policies', BarChart3)}
+        <ul className="mt-4 flex gap-1 overflow-x-auto lg:flex-col">
           <li>
             <button
               type="button"
@@ -216,23 +208,6 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
       </nav>
 
       <div className="min-w-0 space-y-6">
-        {activePolicyTab === 'compare' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-nw-ink">Compare all policies</h2>
-                <p className="text-sm text-nw-text-3">
-                  Every active policy side by side, with totals and coverage gaps.
-                </p>
-              </div>
-              <Button variant="outline" onClick={downloadReport}>
-                Download report
-              </Button>
-            </div>
-            <PolicyComparisonPanel clientId={clientId} />
-          </div>
-        )}
-
         {/* Overview Tab Content */}
         {activePolicyTab === 'overview' && (
           <PolicyOverviewTab
@@ -255,6 +230,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Life insurance, disability cover, and income protection"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('risk-planning')}
             {...focusFor('risk-planning')}
           />
         )}
@@ -269,6 +245,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Healthcare coverage and medical scheme memberships"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('medical-aid')}
             {...focusFor('medical-aid')}
           />
         )}
@@ -283,6 +260,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Pension funds, retirement annuities, and preservation funds"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('retirement')}
             {...focusFor('retirement')}
           />
         )}
@@ -297,6 +275,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Unit trusts, tax-free savings, and offshore investments"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('investments')}
             {...focusFor('investments')}
           />
         )}
@@ -311,6 +290,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Employer-sponsored benefits and group schemes"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('employee-benefits')}
             {...focusFor('employee-benefits')}
           />
         )}
@@ -325,6 +305,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Tax-efficient investment strategies and planning"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('tax-planning')}
             {...focusFor('tax-planning')}
           />
         )}
@@ -339,6 +320,7 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
             description="Wills, trusts, and estate management"
             clientId={selectedClient?.id || 'client_1'}
             clientDisplayName={clientDisplayName}
+            policyCount={countFor('estate-planning')}
             {...focusFor('estate-planning')}
           />
         )}
