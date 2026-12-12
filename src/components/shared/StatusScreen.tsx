@@ -10,7 +10,7 @@
  *
  * It renders in the public site, the client portal, the admin and the
  * installed app, so it carries its own tokens (`.nwl-tokens` from
- * brand-loader.css plus `--nws-` values in status-screen.css) rather than the
+ * brand-loader.css plus `--nwss-` values in status-screen.css) rather than the
  * public site's `.nw-site`. Its faces load on demand (see the effect below).
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
@@ -59,16 +59,16 @@ interface StatusScreenProps {
 /** The compass mark in range rings, with a mark of its own for each state. */
 function StatusPlot({ variant }: { variant: StatusScreenVariant }) {
   return (
-    <div className={cn('nws-plot', `nws-plot--${variant}`)} aria-hidden="true">
-      <svg className="nws-rings" viewBox="0 0 132 132" focusable="false">
-        <circle className="nws-ring-outer" cx="66" cy="66" r="64" />
-        <circle className="nws-ring-inner" cx="66" cy="66" r="44" />
+    <div className={cn('nwss-plot', `nwss-plot--${variant}`)} aria-hidden="true">
+      <svg className="nwss-rings" viewBox="0 0 132 132" focusable="false">
+        <circle className="nwss-ring-outer" cx="66" cy="66" r="64" />
+        <circle className="nwss-ring-inner" cx="66" cy="66" r="44" />
         {Array.from({ length: 12 }, (_, i) => i * 30)
           .filter((angle) => angle !== 0)
           .map((angle) => (
             <line
               key={angle}
-              className={angle % 90 === 0 ? 'nws-cardinal' : undefined}
+              className={angle % 90 === 0 ? 'nwss-cardinal' : undefined}
               x1="66"
               x2="66"
               y1="2"
@@ -77,28 +77,28 @@ function StatusPlot({ variant }: { variant: StatusScreenVariant }) {
             />
           ))}
         {/* North: the loader's lubber head. */}
-        <path className="nws-lubber" d="M61.5 -1.5h9L66 5.5z" />
+        <path className="nwss-lubber" d="M61.5 -1.5h9L66 5.5z" />
 
         {variant === 'update' && (
           // A refresh arc riding the inner ring, turning slowly.
-          <g className="nws-arc">
-            <path className="nws-arc-line" d="M66 22 A44 44 0 1 1 27.9 44" />
-            <path className="nws-arc-head" d="M30.9 38.8 L30.8 48 L23 43.5 z" />
+          <g className="nwss-arc">
+            <path className="nwss-arc-line" d="M66 22 A44 44 0 1 1 27.9 44" />
+            <path className="nwss-arc-head" d="M30.9 38.8 L30.8 48 L23 43.5 z" />
           </g>
         )}
 
         {variant === 'lost' && (
           // The heading needle, swung well off north: off course.
-          <g className="nws-needle">
-            <line className="nws-needle-line" x1="66" y1="66" x2="66" y2="12" />
-            <path className="nws-needle-head" d="M60.5 17 L66 6 L71.5 17 z" />
+          <g className="nwss-needle">
+            <line className="nwss-needle-line" x1="66" y1="66" x2="66" y2="12" />
+            <path className="nwss-needle-head" d="M60.5 17 L66 6 L71.5 17 z" />
           </g>
         )}
       </svg>
-      <span className="nws-halo" />
-      <BrandLoaderMark className="nws-mark" height={58} />
+      <span className="nwss-halo" />
+      <BrandLoaderMark className="nwss-mark" height={58} />
       {variant === 'error' && (
-        <span className="nws-badge">
+        <span className="nwss-badge">
           <svg viewBox="0 0 24 24" focusable="false">
             <path d="M12 7v6" />
             <path d="M12 16.5v.5" />
@@ -139,20 +139,20 @@ export function StatusScreen({
   }, []);
 
   const card = (
-    <div className="nws-card">
-      <div className="nws-body">
+    <div className="nwss-card">
+      <div className="nwss-body">
         <StatusPlot variant={variant} />
 
-        <p className="nws-eyebrow">
-          <span className="nws-eyebrow-dot" aria-hidden="true" />
+        <p className="nwss-eyebrow">
+          <span className="nwss-eyebrow-dot" aria-hidden="true" />
           {eyebrow}
         </p>
-        <Heading id={titleId} className="nws-title">
+        <Heading id={titleId} className="nwss-title">
           {title}
         </Heading>
-        <div className="nws-lead">{lead}</div>
+        <div className="nwss-lead">{lead}</div>
 
-        <div className="nws-actions">
+        <div className="nwss-actions">
           {actions.map((action, index) => {
             const primary = (action.kind ?? (index === 0 ? 'primary' : 'secondary')) === 'primary';
             const Icon = action.icon;
@@ -161,7 +161,7 @@ export function StatusScreen({
                 key={action.label}
                 ref={primary && index === 0 ? primaryRef : undefined}
                 type="button"
-                className={cn('nws-btn', !primary && 'nws-btn--quiet')}
+                className={cn('nwss-btn', !primary && 'nwss-btn--quiet')}
                 onClick={action.onClick}
               >
                 {Icon ? <Icon aria-hidden="true" /> : null}
@@ -172,21 +172,21 @@ export function StatusScreen({
         </div>
 
         {details ? (
-          <details className="nws-details">
+          <details className="nwss-details">
             <summary>Technical details</summary>
-            <div className="nws-details-body">{details}</div>
+            <div className="nwss-details-body">{details}</div>
           </details>
         ) : null}
       </div>
 
-      {note ? <div className="nws-note">{note}</div> : null}
+      {note ? <div className="nwss-note">{note}</div> : null}
     </div>
   );
 
   if (layout === 'inline') {
     return (
       <section
-        className={cn('nws nws--inline nwl-tokens', `nws--${variant}`, className)}
+        className={cn('nwss nwss--inline nwl-tokens', `nwss--${variant}`, className)}
         role={role}
         aria-labelledby={titleId}
       >
@@ -197,16 +197,16 @@ export function StatusScreen({
 
   return (
     <div
-      className={cn('nws nws--page nwl-tokens', `nws--${variant}`, className)}
+      className={cn('nwss nwss--page nwl-tokens', `nwss--${variant}`, className)}
       role={role}
       aria-labelledby={titleId}
     >
-      <div className="nws-grid" aria-hidden="true" />
-      <div className="nws-center">
+      <div className="nwss-grid" aria-hidden="true" />
+      <div className="nwss-center">
         {card}
-        <p className="nws-sig">
-          <span className="nws-sig-name">Navigate Wealth</span>
-          <span className="nws-sig-dot" aria-hidden="true">
+        <p className="nwss-sig">
+          <span className="nwss-sig-name">Navigate Wealth</span>
+          <span className="nwss-sig-dot" aria-hidden="true">
             ·
           </span>
           <span>FSP {COMPANY.fspNumber}</span>
