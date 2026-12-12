@@ -8,10 +8,13 @@ import type { Context } from 'npm:hono';
 
 import { WillAnswersSchema, type WillAnswers } from '../../../shared/wills/index.ts';
 
-/** The answers, or the 400 to send back in their place. */
+/**
+ * The answers, or the 400 to send back in their place. `body` is the whole
+ * parsed body, for a route that reads something else from it as well.
+ */
 export async function readAnswers(
   c: Context,
-): Promise<{ answers: WillAnswers } | { refusal: Response }> {
+): Promise<{ answers: WillAnswers; body: Record<string, unknown> } | { refusal: Response }> {
   let body: unknown;
   try {
     body = await c.req.json();
@@ -22,7 +25,7 @@ export async function readAnswers(
   }
 
   const parsed = WillAnswersSchema.safeParse((body as { answers?: unknown } | null)?.answers);
-  if (parsed.success) return { answers: parsed.data };
+  if (parsed.success) return { answers: parsed.data, body: body as Record<string, unknown> };
   return {
     refusal: c.json(
       {
