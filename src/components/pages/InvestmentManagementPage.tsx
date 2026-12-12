@@ -32,17 +32,19 @@ import {
   momentumLogo,
   justLogo,
 } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-// Product images
-import investmentGrowthImage from 'figma:asset/7f39ab25c8d51c8647ca73dc5c9126b4df46a0c6.png';
-import unitTrustImage from 'figma:asset/6c666aace2acbb23684f35d02f79057dd364f5c6.png';
-import taxFreeSavingsImage from 'figma:asset/05476d116bd826bed8f620f9ca8ef63eeaa74a6f.png';
-import offshoreUnitTrustsImage from 'figma:asset/3a20bd72e539d6d53bb18a444a908939ce9db465.png';
-import endowmentsImage from 'figma:asset/735ec93e5649f0d2d281ac7aa06355a572058b48.png';
-import offshoreEndowmentsImage from 'figma:asset/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f.png';
-import corporateImage from 'figma:asset/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6.png';
-import cashManagementImage from 'figma:asset/c9d654dd575becaa809d4d9ce31d124144ee1c67.png';
-import treasuryImage from 'figma:asset/58e37d5523feb65e353e0ac15275fd8643fc65e9.png';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const heroImage = getOptimizedFallbackUrl('service-investment-hero');
+const unitTrustImage = getOptimizedFallbackUrl('service-investment-unit-trusts');
+const taxFreeSavingsImage = getOptimizedFallbackUrl('service-investment-tax-free-savings');
+const offshoreUnitTrustsImage = getOptimizedFallbackUrl('service-investment-offshore-unit-trusts');
+const endowmentsImage = getOptimizedFallbackUrl('service-investment-endowments');
+const offshoreEndowmentsImage = getOptimizedFallbackUrl('service-investment-offshore-endowments');
+const corporateImage = getOptimizedFallbackUrl('service-investment-corporate');
+const cashManagementImage = getOptimizedFallbackUrl('service-investment-cash-management');
+const treasuryImage = getOptimizedFallbackUrl('service-investment-treasury');
 
 // ── Partner logos ─────────────────────────────────────────────────────────────
 
@@ -101,7 +103,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Access to diverse asset classes',
     ],
     image: unitTrustImage,
-    imageKey: '6c666aace2acbb23684f35d02f79057dd364f5c6',
+    imageKey: 'service-investment-unit-trusts',
   },
   'tax-free-savings': {
     title: 'Tax Free Savings',
@@ -123,7 +125,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Ideal for long-term wealth building',
     ],
     image: taxFreeSavingsImage,
-    imageKey: '05476d116bd826bed8f620f9ca8ef63eeaa74a6f',
+    imageKey: 'service-investment-tax-free-savings',
   },
   'offshore-unit-trusts': {
     title: 'Offshore Unit Trusts',
@@ -144,7 +146,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Exposure to developed economies',
     ],
     image: offshoreUnitTrustsImage,
-    imageKey: '3a20bd72e539d6d53bb18a444a908939ce9db465',
+    imageKey: 'service-investment-offshore-unit-trusts',
   },
   endowments: {
     title: 'Endowments',
@@ -165,7 +167,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Investment flexibility within wrapper',
     ],
     image: endowmentsImage,
-    imageKey: '735ec93e5649f0d2d281ac7aa06355a572058b48',
+    imageKey: 'service-investment-endowments',
   },
   'offshore-endowments': {
     title: 'Offshore Endowments',
@@ -187,7 +189,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Exchange control advantages',
     ],
     image: offshoreEndowmentsImage,
-    imageKey: 'cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f',
+    imageKey: 'service-investment-offshore-endowments',
   },
 };
 
@@ -225,7 +227,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Regular performance reporting',
     ],
     image: corporateImage,
-    imageKey: '76fc906be4d2c342ff5272cc2c0d901ad65ff7f6',
+    imageKey: 'service-investment-corporate',
   },
   'cash-management': {
     title: 'Cash Management',
@@ -249,7 +251,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Professional cash optimization',
     ],
     image: cashManagementImage,
-    imageKey: 'c9d654dd575becaa809d4d9ce31d124144ee1c67',
+    imageKey: 'service-investment-cash-management',
   },
   treasury: {
     title: 'Treasury Management',
@@ -273,7 +275,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Operational support solutions',
     ],
     image: treasuryImage,
-    imageKey: '58e37d5523feb65e353e0ac15275fd8643fc65e9',
+    imageKey: 'service-investment-treasury',
   },
 };
 
@@ -281,7 +283,7 @@ const businessProducts: Record<string, CoverContent> = {
 
 export function InvestmentManagementPage() {
   useImagePreload([
-    investmentGrowthImage,
+    heroImage,
     unitTrustImage,
     taxFreeSavingsImage,
     offshoreUnitTrustsImage,
@@ -306,10 +308,9 @@ export function InvestmentManagementPage() {
           searchHeading: { lead: 'Investment Management', accent: 'in South Africa' },
           description:
             "Expert investment management to build and preserve your wealth over time — with access to South Africa's leading fund managers.",
-          heroImage: investmentGrowthImage,
-          heroImageKey: 'investment-hero',
-          heroImageAlt:
-            'Investment growth concept showing stacked coins with growing plant representing wealth growth and investment protection',
+          heroImage: heroImage,
+          heroImageKey: 'service-investment-hero',
+          heroImageAlt: 'Father and son planting a young olive tree together in a sunny garden',
           statusLabel: 'Investment Status',
           statusValue: 'Individuals & Businesses',
           quoteLink: '/get-quote/investment-management/contact',
@@ -328,13 +329,13 @@ export function InvestmentManagementPage() {
           toggleOptions: individualToggleOptions,
           products: individualProducts,
           imageAltMap: {
-            'unit-trust': 'Unit trust portfolio diversification and professional fund management',
-            'tax-free-savings': 'Tax free savings account growth with zero tax on returns',
+            'unit-trust': 'Woman reviewing her investments on a laptop at her desk at home',
+            'tax-free-savings':
+              'Mother and daughter setting up a savings plan together at the kitchen table',
             'offshore-unit-trusts':
-              'Global offshore investment exposure across international markets',
-            endowments: 'Endowment policy tax efficiency and estate planning benefits',
-            'offshore-endowments':
-              'Offshore endowment combining global exposure with tax efficiency',
+              'Couple in an airport lounge at dawn, looking out at an aircraft',
+            endowments: 'Older couple reading a policy document together before signing it',
+            'offshore-endowments': 'Woman reading papers on a balcony overlooking the sea',
           },
           cardIcon: TrendingUp,
           cardLabel: 'Personal Investments',
@@ -348,9 +349,10 @@ export function InvestmentManagementPage() {
           toggleOptions: businessToggleOptions,
           products: businessProducts,
           imageAltMap: {
-            corporate: 'Corporate investment management and surplus fund optimisation',
-            'cash-management': 'Business cash management and idle funds optimisation',
-            treasury: 'Treasury management and working capital solutions',
+            corporate: 'Two business owners talking at a boardroom window overlooking the city',
+            'cash-management':
+              "Finance manager checking the business's cash position in a warehouse office",
+            treasury: 'Two finance executives reviewing liquidity schedules in a meeting room',
           },
           cardIcon: Briefcase,
           cardLabel: 'Business Investments',
@@ -421,7 +423,7 @@ export function InvestmentManagementPage() {
           { name: 'Investment Management' },
         ],
         preloadImages: [
-          investmentGrowthImage,
+          heroImage,
           unitTrustImage,
           taxFreeSavingsImage,
           offshoreUnitTrustsImage,
