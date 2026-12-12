@@ -342,11 +342,11 @@ describe('where a page ends', () => {
   });
 });
 
-describe('text the typeface cannot print', () => {
-  it('prints the accents and marks South African names and wording use', async () => {
+describe('the letters a will is written in', () => {
+  it('prints the accents and marks of English, Afrikaans, Sesotho and Setswana', async () => {
     const will = willOf(
       1,
-      'I leave my farm “Môreson” to Zoë Müller-Šuštar, née Lefèbvre – and to André’s son.',
+      'I leave my farm “Môreson” to Zoë Müller-Šuštar, née Lefèbvre – and ŉ beurs to André’s son.',
     );
 
     const pages = await read(
@@ -354,22 +354,45 @@ describe('text the typeface cannot print', () => {
     );
 
     expect(bodyText(pages)).toContain(
-      '“Môreson” to Zoë Müller-Šuštar, née Lefèbvre – and to André’s son.',
+      '“Môreson” to Zoë Müller-Šuštar, née Lefèbvre – and ŉ beurs to André’s son.',
     );
   });
 
+  it('prints the Tshivenda letters, in the text, under the signature and in the footer', async () => {
+    const will = willOf(1, 'I leave my house in Ṱhohoyanḓou to Ṋdivhuwo, Ḽuvhengo and Ṅwali.');
+
+    const pages = await read(
+      (await renderWillPdf(will, { ...ISSUED, testatorName: 'Ṋdivhuwo Ṱhalukanyo Mudau' })).bytes,
+    );
+
+    expect(bodyText(pages)).toContain('Ṱhohoyanḓou to Ṋdivhuwo, Ḽuvhengo and Ṅwali.');
+    expect(body(pages[0]).map((item) => item.str)).toContain('Ṋdivhuwo Ṱhalukanyo Mudau');
+    expect(foot(pages[0])).toContain('Last Will and Testament of Ṋdivhuwo Ṱhalukanyo Mudau');
+  });
+
+  it('prints a letter typed as a letter and a separate accent as the one letter it is', async () => {
+    const typed = 'Zoe\u0308 and N\u032Ddivhuwo';
+    expect(typed).not.toBe(typed.normalize('NFC'));
+
+    const pages = await read(
+      (await renderWillPdf(willOf(1, `I leave it to ${typed}.`), ISSUED)).bytes,
+    );
+
+    expect(bodyText(pages)).toContain('I leave it to Zoë and Ṋdivhuwo.');
+  });
+
   it('refuses a will with a letter it cannot print, and names the letter', async () => {
-    const will = willOf(1, 'I leave my house in Ṱhohoyanḓou to my sister.');
+    const will = willOf(1, 'I leave my house to Иван and to 李.');
 
     const attempt = renderWillPdf(will, ISSUED);
 
     await expect(attempt).rejects.toBeInstanceOf(UnprintableTextError);
-    await expect(attempt).rejects.toMatchObject({ characters: ['Ṱ', 'ḓ'] });
+    await expect(attempt).rejects.toMatchObject({ characters: ['И', 'в', 'а', 'н', '李'] });
   });
 
   it('refuses a name it cannot print rather than printing another name', async () => {
     await expect(
-      renderWillPdf(written(simpleWill()), { ...DRAFT, testatorName: 'Ṋdivhuwo Mudau' }),
-    ).rejects.toMatchObject({ characters: ['Ṋ'] });
+      renderWillPdf(written(simpleWill()), { ...DRAFT, testatorName: '李 Mudau' }),
+    ).rejects.toMatchObject({ characters: ['李'] });
   });
 });
