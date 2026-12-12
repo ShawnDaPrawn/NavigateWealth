@@ -32,7 +32,7 @@ import { PUBLISHED_REVIEWS } from '../../config/publishedReviews';
 import { AudiencePaths } from '../sections/AudiencePaths';
 import { EnquiryPanel } from '../sections/EnquiryPanel';
 import { FaqRail } from '../sections/FaqRail';
-import { HomeHero, type HeroAction, type HeroSlide } from '../sections/HomeHero';
+import { HomeHero, type HeroAction, type HeroSlide, type FilmSlide } from '../sections/HomeHero';
 import { InsightCards } from '../sections/InsightCards';
 import { PartnerWall } from '../sections/PartnerWall';
 import { ProcessSteps } from '../sections/ProcessSteps';
@@ -66,6 +66,48 @@ const SLIDES: HeroSlide[] = heroSlides.map((slide) => ({
   secondary: HERO_ACTION_OVERRIDES[slide.id]?.secondary ?? slide.secondaryAction,
 }));
 
+// The four films and their copy belong only to the Navigator homepage.
+// Pexels footage in slide order: Kampus Production (8912984, 8161702),
+// Taryn Elliott (6624738) and RDNE Stock project (8208434).
+const FILMS: FilmSlide[] = [
+  {
+    film: 'family',
+    title: 'Financial advice',
+    accent: 'for real life.',
+    description:
+      'From buying your first home to drawing your first pension, talk it through with an independent adviser in Pretoria.',
+    primary: { text: 'Book a Free Consultation', link: CONSULTATION_PATH },
+    secondary: { text: 'Our Services', link: '/services' },
+  },
+  {
+    film: 'retirement',
+    title: 'When could',
+    accent: 'you retire?',
+    description:
+      'Start with the income you’ll need each month. We’ll help you work out what to save and when you could retire.',
+    primary: { text: 'Plan My Retirement', link: '/retirement-planning' },
+    secondary: { text: 'Get a Quote', link: '/get-quote' },
+  },
+  {
+    film: 'coast',
+    title: 'Invest with a',
+    accent: 'goal in mind.',
+    description:
+      'What are you saving for, and when will you need it? Compare local and offshore options with an adviser.',
+    primary: { text: 'Explore Investments', link: '/investment-management' },
+    secondary: { text: 'Contact an Adviser', link: '/contact' },
+  },
+  {
+    film: 'income',
+    title: 'Who relies on',
+    accent: 'your income?',
+    description:
+      'Work out how your family would cover the bond, school fees and everyday bills if you couldn’t work.',
+    primary: { text: 'Protect My Family', link: '/risk-management' },
+    secondary: { text: 'Our Services', link: '/services' },
+  },
+];
+
 const WHY_US_ICONS = [Globe, Heart, Zap] as const;
 const WHY_US = whyUs.map((item, i) => ({ ...item, icon: WHY_US_ICONS[i] }));
 
@@ -98,6 +140,7 @@ export function NavigatorHomePage() {
         badge={`Proudly South African · Independent · FSP ${COMPANY.fspNumber}`}
         flagSrc={saFlag}
         slides={SLIDES}
+        films={FILMS}
         trustFacts={TRUST_FACTS}
       />
 
