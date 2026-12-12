@@ -29,7 +29,7 @@ import { southAfricanDate } from './sa-date.ts';
 import { createSupabaseWillStore, type WillStore } from './store.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.5.0';
+export const WILLS_VERSION = '1.6.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
