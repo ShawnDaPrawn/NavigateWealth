@@ -812,6 +812,13 @@ export function PolicyCategoryTab({
       {/* View Historical FNA Dialog */}
       {hasFNA && fnaConfig && selectedHistoricalFnaId && (
         <ViewPublishedFNADialog
+          key={JSON.stringify([clientId, fnaConfig.type, selectedHistoricalFnaId])}
+          resume={{
+            config: fnaConfig,
+            clientId,
+            clientName: clientDisplayName || undefined,
+            onPublished: handleFNAPublished,
+          }}
           open={viewFNADialogOpen && !!selectedHistoricalFnaId}
           onOpenChange={(open) => {
             setViewFNADialogOpen(open);

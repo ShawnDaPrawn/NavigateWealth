@@ -622,7 +622,7 @@ but cannot complete them.
 | Password Manager — AI bridge            | Rebuilt 2026-11-24 as a sidebar module (Practice → Password Manager) around services, logins and plain-English skills, exposed to outside agents (Claude, ChatGPT) over MCP at `/mcp/password-vault`. Navigate Wealth is a built-in service whose logins carry the platform map. Open until the owner adds the Navigate Wealth platform account agents sign in with, writes the first skills and connects the first agent. Super admins open it without two-factor; the code step in `vault-unlock.ts` is dormant. The broker-operations backend (`broker-ops-*.ts`) no longer has a screen and holds no data: remove it or give it one.                                                                                                                                                                                                                                                                                                      | `runbooks/password-manager.md`                                             |
 | Policy document intake — agents         | Live (2026-10-01). Migration `policy_document_intake` was run by the owner in the SQL editor, because the connector's approval prompt for SQL containing DELETE kept timing out, and recorded as `20261001120000`. That approval was for the install only. An agent that can make an HTTPS request uploads the PDF whole to `POST /policy-document-intake/upload` with its own agent token (a super admin issues one in the Portfolio tab), and it is normally stored in the same request. An agent with only the connector uses `policy_document_intake_submit(…)`, or `put_part` then submit; base64 rarely fits one statement, which is how the update bot was left with three short pieces under `agra678002-statement-2026-10-01`. Those are not a whole file: the worker refuses a PDF with no `%%EOF`, and an upload under that key clears them and submits its own file whole. Open until the first real hand-over reads `processed`. | `runbooks/policy-document-intake.md`                                       |
 | SubQ — second AI provider               | Built, off by default, and verified live on 2026-12-02 (structured JSON and PDF input both answered by SubQ). SubQ accepts no `temperature` but 1 and counts reasoning against `max_tokens`, so its requests omit the first and add headroom to the second. `callResponses` sends any model id starting `subq-` (e.g. `subq-savant-1.4`) to SubQ's OpenAI-compatible API and falls back to OpenAI on any failure, a missing key included. Two features can opt in, one secret each: the client document summariser (`OPENAI_SUMMARY_MODEL`) and the RoA module conversation (`OPENAI_ROA_MODEL`). Open until the owner saves `SUBQ_API_KEY` as an Edge Function secret and sets one of those to a SubQ id. Clearing it rolls back. Nothing else reaches SubQ: the bare Chat Completions callers have no fallback and must stay on OpenAI.                                                                                                     | `ai-model-config.ts`                                                       |
-| Will builder — Claude key               | Built: `POST /wills/draft` drafts a will for a signed-in admin, and no client can reach it until the portal slice (`ROADMAP.md` §9d). Open until the owner saves `ANTHROPIC_API_KEY` as an Edge Function secret in the Supabase dashboard, and a signed-in admin's `POST /functions/v1/wills/drafting/check` answers `{ "ready": true }`. That request asks the model one fixed question about nobody, in the form a drafting request takes, so it proves the key, the model id and the request options together. Without the key it answers 503 `AI_NOT_CONFIGURED` and sends nothing. The model is `claude-opus-5-5` unless `WILLS_CLAUDE_MODEL` names another; an id the account cannot serve answers 502 `AI_MODEL_UNAVAILABLE`.                                                                                                                                                                                                          | `src/supabase/functions/wills/claude.ts`                                   |
+| Will builder — Claude key               | Built: `POST /wills/drafts` stores a signed-in admin's answers in the `wills` table and drafts the will after the response; `GET /wills/drafts/:id` reads how it ended. No client can reach either until the portal slice (`ROADMAP.md` §9d). Without the key a draft ends as `failed` with `AI_NOT_CONFIGURED`. Open until the owner saves `ANTHROPIC_API_KEY` as an Edge Function secret in the Supabase dashboard, and a signed-in admin's `POST /functions/v1/wills/drafting/check` answers `{ "ready": true }`. That request asks the model one fixed question about nobody, in the form a drafting request takes, so it proves the key, the model id and the request options together. Without the key it answers 503 `AI_NOT_CONFIGURED` and sends nothing. The model is `claude-opus-5-5` unless `WILLS_CLAUDE_MODEL` names another; an id the account cannot serve answers 502 `AI_MODEL_UNAVAILABLE`.                               | `src/supabase/functions/wills/claude.ts`                                   |
 | Push notifications — Firebase secrets   | Built and switched off (slice 1 of 5). Open until the owner registers a Web app and a Web Push certificate in the Firebase project `navigate-wealth-app`, downloads a service account key, and sets `NW_FCM_SERVICE_ACCOUNT_JSON` and `NW_FCM_WEB_CONFIG` as Edge Function secrets; a signed-in user's `GET /functions/v1/notifications/push/config` then answers `enabled: true`. Until then every send is logged as `not_configured` and nothing fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | [`architecture/push-notifications.md`](architecture/push-notifications.md) |
 | Portfolio table — external agent        | Live and deployed. Each outside agent gets its own token: a super admin issues it under Integrations → Portfolio → Endpoint for external agents → Agent tokens, and the agent's name is recorded on every write it makes (a name in the body cannot change it). The original shared Vault token was carried over as the agent `shared` (migration `portfolio_agent_tokens`, applied). Open until the owner issues each bot (Grok/ChatGPT) its own token, sees its first dry run answer 200, and revokes `shared`. Run every bot every few hours, not every few minutes: the known debt below says why.                                                                                                                                                                                                                                                                                                                                        | `runbooks/portfolio-table.md`                                              |
 
@@ -936,16 +936,11 @@ is work not yet done, not budget.
 
 ## Known debt, tracked not blocking
 
-- **The Estate Planning FNA cannot be given an asset's base cost.** Its
-  Estate records step reads the client's Assets & liabilities and policy
-  register (`estate-client-records.ts`). Assets & liabilities holds a value
-  and no base cost, and the wizard has no field for one, so every property,
-  investment and business interest arrives with no gain and adds no CGT on
-  death. The results say so in an advisory note that names the assets
-  (`assetsWithUnknownGain` in `estate-planning-fna/utils.tsx`); the figure
-  itself stays nil. Closing this needs an owner decision on where an adviser
-  captures base cost: on the asset in Assets & liabilities, or as an editable
-  record in the wizard's Step 1.
+- **Estate Planning reads purchase prices from Assets & liabilities.**
+  Advisers can record the purchase price on a property, investment or
+  business interest. Reopen the analysis to load the change. The report
+  flags eligible assets that still have neither a purchase price nor a
+  recorded gain (see `assetsWithUnknownGain`).
 
 - **Legal PDFs use the Navigator layout (2026-11-23); the download is still
   an image of each page.** The owner approved a redesign from a mock-up of
@@ -1009,7 +1004,10 @@ is work not yet done, not budget.
   `esign-round-trip.e2e.test.ts`, which drives the wizard's and the signer
   client's real request bodies through the real routes, checks what the next
   signer is shown, and reads the burned PDF back (see `INCIDENTS.md`,
-  2026-11-17). Two rules live in shared code; change them there, not in a
+  2026-11-17). The field editor waits for a successful save before sending
+  and offers a discard choice on a failed save when leaving. It serialises
+  writes so that a slow earlier save cannot replace a later edit. Two rules
+  live in shared code; change them there, not in a
   renderer or route:
   - `shared/esign/fieldText.ts` — how a value sits in its box, on the signing
     screen and in the PDF.
@@ -1243,12 +1241,12 @@ is work not yet done, not budget.
 
 - **What is left after an FNA's lifecycle was made whole.** Every type now
   lists, opens, publishes, unpublishes and deletes through a real route (see
-  [`architecture/fna-wizards.md`](architecture/fna-wizards.md)). Still open:
+  [`architecture/fna-wizards.md`](architecture/fna-wizards.md)). To reopen
+  an accepted, uncalculated client intake, use **View → Resume draft** on
+  the client's list. This restores the original answers. Adviser changes
+  made in the wizard are not saved in the intake. Still open:
   - "Delete" means two things: on a Risk FNA it archives (the record is kept,
     off the list); on the other five it removes the record.
-  - An intake draft whose wizard was closed without publishing can be viewed
-    ("not calculated yet") and deleted, but not continued: the accepted intake
-    has left the queue, so finishing it means running the FNA again.
   - Four Risk and four Retirement intake drafts made before 2026-10-10 are on
     no client's FNA list, because the intake did not list them then. They are
     invisible until a one-off backfill adds them.
@@ -1289,7 +1287,7 @@ is work not yet done, not budget.
   client's record fresh from `GET /profile/client-record/:userId`, the same
   entry `/all-users` returns for one user. The drawer shows "Opening client
   profile" until that record arrives (one round trip; the Overview's profile,
-  policies and FNA-status reads start at the same moment), and shows an
+  policies, policy schemas and FNA-status reads start together), and shows an
   error or "Client not available" rather than ever falling back to the
   client-list row or a cached copy. Before this, the header, status, ID number
   and email came from a list row up to five minutes old, and the profile was

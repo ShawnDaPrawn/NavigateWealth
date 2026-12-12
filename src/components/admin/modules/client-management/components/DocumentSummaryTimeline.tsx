@@ -41,7 +41,13 @@ interface DocumentSummaryTimelineProps {
  * Permissions come from the server (`canEdit` / `canGenerate`) rather than
  * being re-derived here. Editing is super admin only.
  */
-export function DocumentSummaryTimeline({
+export function DocumentSummaryTimeline(props: DocumentSummaryTimelineProps) {
+  // Remount on a client switch. A slow response, pending edit or delete prompt
+  // from the last record must never appear under the next client's name.
+  return <ClientTimeline key={props.clientId} {...props} />;
+}
+
+function ClientTimeline({
   clientId,
   refreshToken,
   title = 'Activity timeline',
