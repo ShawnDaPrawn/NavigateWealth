@@ -37,9 +37,6 @@ interface DocumentSummaryEntryProps {
 /**
  * One entry on the client's document timeline: what a batch of documents was,
  * and what it shows was done.
- *
- * The edit form is inline rather than a dialog — a correction is usually one
- * word in the summary, and a modal makes that feel heavier than it is.
  */
 export function DocumentSummaryEntry({
   summary,
@@ -97,8 +94,8 @@ export function DocumentSummaryEntry({
           failed ? 'border-red-200 bg-red-50/40' : 'hover:border-gray-300'
         }`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
+          <div className="min-w-0 max-w-full flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">
                 {formatSummaryDate(summary.documentDate)}
@@ -135,7 +132,9 @@ export function DocumentSummaryEntry({
               {failed && <Badge className="bg-red-100 text-red-800 text-xs">Failed</Badge>}
             </div>
 
-            <h4 className="font-medium leading-snug">{summary.headline}</h4>
+            <h4 className="font-medium leading-snug [overflow-wrap:anywhere]">
+              {summary.headline}
+            </h4>
 
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{summary.title}</p>
           </div>
@@ -263,6 +262,7 @@ export function DocumentSummaryEntry({
         </Dialog>
 
         <>
+          {!failed && coverage.partial && <UnreadFiles summary={summary} coverage={coverage} />}
           <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{summary.summary}</p>
 
           {summary.highlights?.length > 0 && (
@@ -302,10 +302,9 @@ export function DocumentSummaryEntry({
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>Summarised {formatSummaryDate(summary.generatedAt)}</span>
             {summary.model && <span>· {summary.model}</span>}
-            {coverage.partial && (
+            {failed && coverage.partial && (
               <span className="text-amber-700">
-                · {coverage.analysed} of {coverage.total} files read by the AI; the rest are
-                described from their filing details only
+                · {coverage.analysed} of {coverage.total} files attached to the last attempt
               </span>
             )}
             {locked.length > 0 && (
@@ -320,6 +319,41 @@ export function DocumentSummaryEntry({
           </div>
         </>
       </div>
+    </div>
+  );
+}
+
+/** Only show what the stored record proves. Some older entries have no file list. */
+function UnreadFiles({
+  summary,
+  coverage,
+}: {
+  summary: DocumentSummary;
+  coverage: ReturnType<typeof analysedCoverage>;
+}) {
+  const { analysed, total } = coverage;
+  const unread = (summary.documents ?? []).filter((file) => !file.analysed);
+  const message =
+    analysed === 0
+      ? 'No file contents were read. This summary uses filing details only.'
+      : `${analysed} of ${total} files read by the AI`;
+  return (
+    <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 [overflow-wrap:anywhere]">
+      {unread.length === 0 ? (
+        <p>File coverage is unavailable. Check the original documents.</p>
+      ) : (
+        <details>
+          <summary className="cursor-pointer rounded font-medium hover:underline focus-visible:outline-2">
+            {message}
+          </summary>
+          <p className="mt-2 text-sm">Check these files manually before relying on the summary.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {unread.map((file) => (
+              <li key={file.id}>{file.fileName?.trim() || file.title || 'Untitled document'}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

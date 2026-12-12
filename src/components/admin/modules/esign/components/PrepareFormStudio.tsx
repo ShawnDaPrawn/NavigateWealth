@@ -4,7 +4,7 @@
  * Replaces the older PrepareFormEditor.
  */
 
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
 import { Button } from '../../../../ui/button';
 import { Loader2, ChevronDown, Magnet, Plus, X, FileText } from 'lucide-react';
 import { PDFViewer } from './PDFViewer';
@@ -53,7 +53,7 @@ interface PrepareFormStudioProps {
   signers: SignerFormData[];
   autoPopulateSuggestedFields?: boolean;
   onBack?: () => void;
-  onSaveFields?: (fields: EsignField[]) => Promise<void>;
+  onSaveFields?: (fields: EsignField[]) => Promise<boolean>;
   onSendForSignature?: (fields?: EsignField[]) => Promise<void>;
   sendActionLabel?: string;
   sendActionBusyLabel?: string;
@@ -280,7 +280,7 @@ export function PrepareFormStudio({
   });
 
   // ── Hook: Auto-save ──
-  const { autoSaving, lastSavedAt, persistFields, fieldsRef } = useAutoSave({
+  const { autoSaving, lastSavedAt, persistFields, fieldsRef, discardOnExit } = useAutoSave({
     fields,
     initialFields: envelope.fields || [],
     onSaveFields,
@@ -528,7 +528,19 @@ export function PrepareFormStudio({
     await persistFields();
   };
 
+  const [pendingAction, setPendingAction] = useState<'send' | 'back' | null>(null);
+  // A recipient can keep the same field assignments and change address.
+  // Compare the ordered payload, since an equivalent array is a common rerender.
+  const sendTarget = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    sendTarget.current = JSON.stringify([envelope.id, toDraftSignerPayload(signers)]);
+    return () => {
+      sendTarget.current = null;
+    };
+  }, [envelope.id, signers]);
+
   const handleSend = async () => {
+    const checkedTarget = sendTarget.current;
     const check = preflightIssues(fields, signers, { isTemplate });
     if (check.blocking.length > 0) {
       if (check.unassignedFieldIds.length > 0) selectMany(check.unassignedFieldIds);
@@ -547,13 +559,15 @@ export function PrepareFormStudio({
       if (!proceed) return;
     }
 
-    if (hasUnsavedChanges) {
-      await persistFields({ silent: true });
+    // Templates are created from the saved envelope. Never send or copy an
+    // older draft, or an edit made after the preflight check.
+    if (hasUnsavedChanges && !(await persistFields({ silent: true }))) return;
+    if (!sendTarget.current || fieldsRef.current !== fields) return;
+    if (sendTarget.current !== checkedTarget) {
+      toast.error('Recipients changed. Review them before continuing.');
+      return;
     }
-
-    if (onSendForSignature) {
-      await onSendForSignature(fieldsRef.current);
-    }
+    await onSendForSignature?.(fieldsRef.current);
   };
 
   /**
@@ -563,6 +577,7 @@ export function PrepareFormStudio({
   const handleBack = useCallback(async () => {
     if (hasUnsavedChanges) {
       const saved = await persistFields({ silent: true });
+      if (fieldsRef.current !== fields) return;
       if (!saved) {
         const discard = await askConfirm({
           title: 'Leave without saving?',
@@ -572,10 +587,23 @@ export function PrepareFormStudio({
           destructive: true,
         });
         if (!discard) return;
+        discardOnExit();
       }
     }
     onBack?.();
-  }, [hasUnsavedChanges, persistFields, onBack, askConfirm]);
+  }, [hasUnsavedChanges, persistFields, onBack, askConfirm, fieldsRef, fields, discardOnExit]);
+
+  // Both actions can await the same field save. Only one should continue.
+  const runAction = async (action: 'send' | 'back') => {
+    if (pendingAction || sending) return;
+    setPendingAction(action);
+    try {
+      if (action === 'send') await handleSend();
+      else await handleBack();
+    } finally {
+      setPendingAction(null);
+    }
+  };
 
   // ==================== SETTINGS POPOVER ====================
 
@@ -673,16 +701,17 @@ export function PrepareFormStudio({
           canUndo={canUndo}
           documentUrl={documentUrl}
           envelope={envelope}
-          handleBack={handleBack}
+          handleBack={() => runAction('back')}
           handleSave={handleSave}
-          handleSend={handleSend}
+          handleSend={() => runAction('send')}
           hasUnsavedChanges={hasUnsavedChanges}
           lastSavedAt={lastSavedAt}
           redo={redo}
           saving={saving}
           sendActionBusyLabel={sendActionBusyLabel}
           sendActionLabel={sendActionLabel}
-          sending={sending}
+          sending={sending || pendingAction === 'send'}
+          leaving={pendingAction === 'back'}
           setShowPageManager={setShowPageManager}
           pageManagerDisabledReason={
             envelopeDocuments.length > 1

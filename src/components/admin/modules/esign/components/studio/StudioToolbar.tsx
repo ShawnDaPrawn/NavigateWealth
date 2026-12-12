@@ -42,6 +42,7 @@ interface StudioToolbarProps {
   sendActionBusyLabel: string;
   sendActionLabel: string;
   sending: boolean;
+  leaving: boolean;
   setShowPageManager: Dispatch<SetStateAction<boolean>>;
   /**
    * Why the page manager can't be used here, if it can't. It edits a single
@@ -75,6 +76,7 @@ export function StudioToolbar({
   sendActionBusyLabel,
   sendActionLabel,
   sending,
+  leaving,
   setShowPageManager,
   pageManagerDisabledReason,
   setShowPreview,
@@ -86,10 +88,11 @@ export function StudioToolbar({
   snapEnabled,
   undo,
 }: StudioToolbarProps) {
+  const locked = sending || leaving;
   return (
     <div className="h-14 bg-white border-b flex items-center justify-between px-4 shadow-sm z-10 shrink-0 flex-wrap gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        <Button variant="ghost" size="sm" onClick={handleBack}>
+        <Button variant="ghost" size="sm" onClick={handleBack} disabled={locked}>
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back
         </Button>
@@ -106,7 +109,8 @@ export function StudioToolbar({
         <button
           type="button"
           onClick={() => setShowRecipients(true)}
-          className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-0.5 text-xs text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition shrink-0"
+          disabled={locked}
+          className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-0.5 text-xs text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
           title="Edit recipients"
         >
           <Users className="h-3 w-3" />
@@ -150,6 +154,7 @@ export function StudioToolbar({
           variant="ghost"
           size="sm"
           onClick={() => setShowSettings(true)}
+          disabled={locked}
           className="h-8 px-2 gap-1"
           title="Edit envelope settings"
         >
@@ -217,7 +222,7 @@ export function StudioToolbar({
 
         <Button
           onClick={handleSend}
-          disabled={sending}
+          disabled={locked}
           className="min-w-[140px] bg-purple-600 hover:bg-purple-700"
         >
           {sending ? (
