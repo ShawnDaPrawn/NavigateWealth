@@ -149,7 +149,7 @@ export const LEGAL_PDF_NAVIGATOR_CSS = `
 .nwlp .nwlp-band-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .nwlp .nwlp-band > :not(.nwlp-band-bg) { position: relative; }
 .nwlp .nwlp-band-top { display: flex; justify-content: space-between; align-items: center; gap: 8mm; }
-.nwlp .nwlp-logo { display: block; height: 19mm; width: auto; margin: -2mm 0 -2mm -1.4mm; }
+.nwlp .nwlp-logo { display: block; height: 7mm; width: auto; }
 .nwlp .nwlp-band-cat {
   font-size: 6.8pt;
   line-height: 1.5;

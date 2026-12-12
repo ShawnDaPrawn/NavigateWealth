@@ -32,7 +32,9 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const { generateContactPdf } = await import('../contact-pdf-generator.ts');
+const { generateContactPdf, pngAsPdfImage } = await import('../contact-pdf-generator.ts');
+const { BRAND_LOGO_ON_INK_PNG, BRAND_LOGO_DARK_PNG } =
+  await import('../../../../shared/brand/brandLogoPng.ts');
 
 type Data = Parameters<typeof generateContactPdf>[0];
 
@@ -207,8 +209,27 @@ describe('form type badge', () => {
     expect(pdf({ formType: 'newsletter' as Data['formType'] })).toContain('(ENQUIRY) Tj');
   });
 
-  it('always names the firm in the header', () => {
-    expect(pdf()).toContain('(NAVIGATE WEALTH) Tj');
+  it('draws the logo in the header, on the ink it was flattened onto', () => {
+    const out = pdf();
+    expect(out).toContain('0.051 0.086 0.149 rg');
+    expect(out).toMatch(/q [\d.]+ 0 0 16 \d+ [\d.]+ cm \/Im1 Do Q/);
+    expect(out).toContain('/XObject << /Im1 7 0 R >>');
+    expect(out).toContain(
+      `/Subtype /Image /Width ${BRAND_LOGO_ON_INK_PNG.width} /Height ${BRAND_LOGO_ON_INK_PNG.height}`,
+    );
+    expect(out).toContain('/Predictor 15 /Colors 3');
+    // The name in type is only the fallback.
+    expect(out).not.toContain('(NAVIGATE WEALTH) Tj');
+  });
+
+  it('only carries an 8-bit RGB PNG with no alpha as it is', () => {
+    const image = pngAsPdfImage(BRAND_LOGO_ON_INK_PNG.base64);
+    expect(image).not.toBeNull();
+    expect(image!.width).toBe(BRAND_LOGO_ON_INK_PNG.width);
+    expect(image!.data.charCodeAt(0)).toBe(0x78); // a zlib stream
+    // The transparent logo has an alpha channel, which would need an SMask.
+    expect(pngAsPdfImage(BRAND_LOGO_DARK_PNG.base64)).toBeNull();
+    expect(pngAsPdfImage(btoa('not a png'))).toBeNull();
   });
 });
 

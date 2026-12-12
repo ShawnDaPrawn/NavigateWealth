@@ -16,3 +16,14 @@ behind in `public/brand-assets/`.
 If something here is ever needed by the app, export a web format (SVG, or WebP
 via `npm run optimize:images`) into `public/brand-assets/` rather than moving
 the source back.
+
+## True North (December 2026)
+
+`true-north-2026-12/` is the current identity, as supplied in the Brand and
+Social Pack v1. `npm run brand:assets` reads its vector masters
+(`01-vector-masters/`) and writes the web files in `public/brand-assets/`;
+see the README there.
+
+The sail identity's sources (`approved-source/`, `extracted-source/`,
+`rollback-2026-03-24/`) were deleted when True North replaced it. They are in
+git history before December 2026.

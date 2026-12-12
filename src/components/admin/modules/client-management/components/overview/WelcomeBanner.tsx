@@ -15,6 +15,7 @@ import { ClientAvatar } from '../ClientAvatar';
 import type { HealthSubScores } from '../../utils';
 import type { Client, ProfileData } from '../../types';
 import type { DashboardMode } from '../clientOverviewConstants';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 // ── Health Score Ring ────────────────────────────────────────────────────
 
@@ -127,10 +128,18 @@ export function WelcomeBanner({
   return (
     <Card className="overflow-hidden print:shadow-none print:border">
       {/* Print-only header */}
-      <div className="hidden print:block border-b-2 border-[#6d28d9] px-6 py-3">
+      <div className="hidden print:block border-b-2 border-[#0d1626] px-6 py-3">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#6d28d9]">Navigate Wealth</h1>
+            <h1 className="m-0">
+              <img
+                src={BRAND_LOGO.svg.light}
+                alt="Navigate Wealth"
+                width={180}
+                height={22}
+                className="h-[22px] w-auto"
+              />
+            </h1>
             <p className="text-sm text-gray-600">
               {isClientMode ? 'My Financial Summary' : 'Client Portfolio Summary'}
             </p>

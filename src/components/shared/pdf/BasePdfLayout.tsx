@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export const BASE_PDF_CSS = `
     :root {
@@ -65,12 +66,6 @@ export const BASE_PDF_CSS = `
       font-size: 18px !important;
       font-weight: 800 !important;
       letter-spacing: -0.2px;
-    }
-
-    .pdf-preview-container .logo {
-      font-size: 20px !important;
-      font-weight: 800 !important;
-      line-height: 1 !important;
     }
 
     .pdf-preview-container .section-head h2 {
@@ -268,15 +263,13 @@ export const BASE_PDF_CSS = `
       min-width: 65mm;
     }
 
+    /* The Navigate Wealth logo (True North): an img, its height set here. */
     .logo {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: -0.35px;
-      white-space: nowrap;
-      line-height: 1;
+      display: block;
+      height: 6.5mm;
+      width: auto;
+      max-width: none;
     }
-
-    .logo .wealth { color: var(--nw-purple); }
 
     .brand-subline {
       font-size: 10.5px;
@@ -821,9 +814,8 @@ const PdfPage = ({
             <header className="page-header-full">
               <div className="header-row">
                 <div className="brand-block">
-                  <div className="logo">
-                    Navigate <span className="wealth">Wealth</span>
-                  </div>
+                  {/* PNG, not SVG: html2canvas draws it the same in every browser. */}
+                  <img className="logo" src={BRAND_LOGO.png.light} alt="Navigate Wealth" />
                   <div className="brand-subline">Independent Financial Advisory Services</div>
                 </div>
 

@@ -60,7 +60,7 @@ body {
 .sheet > tbody > tr > td { padding: 0; vertical-align: top; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8mm;
   padding-bottom: 4mm; border-bottom: 0.3mm solid var(--line); }
-.head img { height: 14mm; width: auto; display: block; }
+.head img { height: 6.5mm; width: auto; max-width: none; display: block; }
 .head .firm { text-align: right; font-size: 7.4pt; line-height: 1.5; color: var(--muted); }
 .head .firm b { color: var(--ink); font-weight: 600; }
 h1 { font-family: 'NWR Newsreader', Georgia, 'Times New Roman', serif; font-weight: 500; font-size: 22pt;

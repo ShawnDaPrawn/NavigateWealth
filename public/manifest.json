@@ -7,32 +7,32 @@
   "display": "standalone",
   "handle_links": "not-preferred",
   "launch_handler": { "client_mode": "focus-existing" },
-  "background_color": "#0B1220",
-  "theme_color": "#0B1220",
+  "background_color": "#0D1626",
+  "theme_color": "#0D1626",
   "orientation": "any",
   "description": "Your Navigate Wealth client portal — manage your investments, documents and communication with your adviser.",
   "categories": ["finance", "productivity", "business"],
   "icons": [
     {
-      "src": "/favicon-192x192.png?v=20260922",
+      "src": "/favicon-192x192.png?v=20261212",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/favicon-512x512.png?v=20260922",
+      "src": "/favicon-512x512.png?v=20261212",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/maskable-icon-192x192.png?v=20260922",
+      "src": "/maskable-icon-192x192.png?v=20261212",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/maskable-icon-512x512.png?v=20260922",
+      "src": "/maskable-icon-512x512.png?v=20261212",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

@@ -162,7 +162,7 @@ describe('the logo a recipient’s mail client loads', () => {
     const html = generateSignatureHtml({ ...DEFAULT_DATA, fullName: 'Z', logoSize: 24 }, 'light', {
       assetOrigin: SITE_ORIGIN,
     });
-    expect(html).toMatch(/width="195" height="24"/);
+    expect(html).toMatch(/width="196" height="24"/);
   });
 
   it('uses a custom logo when one is set', () => {

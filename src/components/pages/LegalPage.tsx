@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../utils/pdfPrintTitle';
 import { BASE_PDF_CSS } from '../shared/pdf';
 import { SITE_DESIGN } from '../../site/design';
+import { BRAND_LOGO, brandAssetUrl } from '@/shared/brand/brandLogo';
 
 const NavigatorLegalPage = React.lazy(() =>
   import('../../site/pages/NavigatorLegalPage').then((m) => ({
@@ -414,7 +415,7 @@ function LegacyLegalPage() {
           <header class="page-header-full">
             <div class="header-row">
               <div class="brand-block">
-                <div class="logo">Navigate <span class="wealth">Wealth</span></div>
+                <img class="logo" src="${brandAssetUrl(BRAND_LOGO.svg.light)}" alt="Navigate Wealth">
                 <div class="brand-subline">Independent Financial Advisory Services</div>
               </div>
               <div class="doc-block">

@@ -93,8 +93,8 @@ as a page of its own (`?calculator=<id>`).
 ## Printed forms
 
 A built form prints on the Navigate Wealth letterhead
-(`templates/FormPdfLayout.tsx`): the primary logo
-(`public/brand-assets/navigate-wealth-primary.svg`) and document title on page
+(`templates/FormPdfLayout.tsx`): the True North logo
+(`BRAND_LOGO` in `src/shared/brand/brandLogo.ts`) and document title on page
 one, a small running head on later pages, the regulatory footer and page number
 on every page. Margins and break rules live in `templates/formDocument.ts` and
 are shared by the builder canvas, the preview and the print window.

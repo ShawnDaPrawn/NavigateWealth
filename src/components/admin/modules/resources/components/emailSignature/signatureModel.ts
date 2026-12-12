@@ -12,6 +12,7 @@
  * feature stores a subset of it in localStorage.
  */
 import { COMPANY } from '@/config/companyFacts';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export type SignatureTheme = 'light' | 'dark';
 
@@ -87,8 +88,11 @@ export const DEFAULT_LOGO_PATH: Record<SignatureTheme, string> = {
   dark: '/brand-assets/email-signature/navigate-wealth-logo-dark.png',
 };
 
-/** The logo files' width ÷ height, so the image can be sized before it loads. */
-export const DEFAULT_LOGO_ASPECT = 977 / 120;
+/**
+ * The logo files' width ÷ height, so the image can be sized before it loads.
+ * They are the True North logo at 120px high (npm run brand:assets).
+ */
+export const DEFAULT_LOGO_ASPECT = BRAND_LOGO.aspect;
 
 export const DEFAULT_DATA: SignatureData = {
   fullName: '',

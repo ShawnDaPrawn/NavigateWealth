@@ -18,7 +18,7 @@
 
 import { PDFDocument, StandardFonts } from 'npm:pdf-lib@1.17.1';
 import type { PDFFont, PDFImage, PDFPage, RGB } from 'npm:pdf-lib@1.17.1';
-import { CERTIFICATE_LOGO_PNG_BASE64, CERTIFICATE_LOGO_SIZE } from './esign-certificate-logo.ts';
+import { BRAND_LOGO_LIGHT_PNG } from '../../../shared/brand/brandLogoPng.ts';
 import {
   CERT_COLORS,
   auditActor,
@@ -171,7 +171,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
   let logo: PDFImage | null = null;
   try {
     logo = await doc.embedPng(
-      Uint8Array.from(atob(CERTIFICATE_LOGO_PNG_BASE64), (c) => c.charCodeAt(0)),
+      Uint8Array.from(atob(BRAND_LOGO_LIGHT_PNG.base64), (c) => c.charCodeAt(0)),
     );
   } catch {
     logo = null; // the wordmark is drawn as text instead
@@ -309,9 +309,10 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     pages.push(page);
     rect(0, 0, PAGE_W, BAND_H, C.ink);
     if (logo) {
-      const h = 16.5;
-      const w = (CERTIFICATE_LOGO_SIZE.width / CERTIFICATE_LOGO_SIZE.height) * h;
-      page.drawImage(logo, { x: MX, y: PAGE_H - TOP - 4 - h, width: w, height: h });
+      // The True North logo, cropped to its ink: 14pt high, about 114pt wide.
+      const h = 14;
+      const w = (BRAND_LOGO_LIGHT_PNG.width / BRAND_LOGO_LIGHT_PNG.height) * h;
+      page.drawImage(logo, { x: MX, y: PAGE_H - TOP - 5.5 - h, width: w, height: h });
     } else {
       text('Navigate', MX, TOP + 4, 15, fonts.bold, C.ink);
       text(

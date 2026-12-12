@@ -28,7 +28,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import navigateWealthLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { getCurrentUser, getSupabaseClient, resendVerificationEmail } from '../../utils/auth';
 import { logger } from '../../utils/logger';
 import { COMPANY } from '../../config/companyFacts';
@@ -114,7 +114,7 @@ export function NavigatorVerifyEmailPage() {
   return (
     <div className="nw-site nwve">
       <Link to="/" className="nwve-home" aria-label="Navigate Wealth home">
-        <img src={navigateWealthLogo} alt="" className="nwve-logo" />
+        <img src={BRAND_LOGO.svg.light} alt="" className="nwve-logo" />
       </Link>
 
       <VerifyEmailProgress verified={verified} />

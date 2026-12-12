@@ -132,11 +132,13 @@ The native half is in. The half that sends and receives a notification is not.
 - **Android backup is off** (`android:allowBackup="false"`). The signed-in
   session lives in the WebView's storage. Cloud backup and phone-to-phone
   transfer would copy it off the device.
-- **The icon is the favicon, split, not redrawn.** Android's adaptive icon
+- **The icon is the app icon, split, not redrawn.** Android's adaptive icon
   needs a background layer and a foreground layer. The script cuts
-  `public/favicon.svg` into its two background rectangles and its mark, so the
-  store icon and the installed web app's icon are the same artwork.
-- **The splash is paper with the approved light mark**, the colour of the
+  `public/brand-assets/navigate-wealth-app-icon.svg` (the True North compass
+  on white, which `npm run brand:assets` also makes the installed web app's
+  icons from) into its background rectangle and its mark, so the store icon
+  and the installed web app's icon are the same artwork.
+- **The splash is paper with the compass for light backgrounds**, the colour of the
   screen that follows it. The WebView's own background is the same colour, so
   nothing flashes white before the first paint.
 - **Nothing native is hand-edited beyond that.** The rest of both projects is

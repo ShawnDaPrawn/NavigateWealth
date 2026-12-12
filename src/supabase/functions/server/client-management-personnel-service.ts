@@ -749,8 +749,8 @@ function buildInviteEmailHtml(fullName: string, inviteLink: string): string {
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; background: #f4f5f7; }
           .container { max-width: 560px; margin: 40px auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-          .header { background: linear-gradient(135deg, #6d28d9, #7c3aed); padding: 32px 40px; }
-          .header h1 { color: #ffffff; font-size: 22px; margin: 0; font-weight: 700; }
+          .header { background: #0d1626; padding: 32px 40px; }
+          .header h1 { color: #f6f4ef; font-family: 'Newsreader', Georgia, 'Times New Roman', serif; font-size: 24px; margin: 0; font-weight: 500; letter-spacing: -0.012em; }
           .body { padding: 32px 40px; color: #374151; line-height: 1.6; }
           .body p { margin: 0 0 16px; font-size: 15px; }
           .cta { display: inline-block; background: #6d28d9; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 600; font-size: 15px; margin: 8px 0 24px; }

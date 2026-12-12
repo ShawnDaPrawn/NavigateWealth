@@ -4,7 +4,7 @@
  * One layout for the moments the app has to stop and say something: a render
  * crash (ErrorBoundary), a stale build after a deploy ("a new version is
  * ready", also ErrorBoundary), and the installed app's 404. It is the offline
- * screen's family (OfflineScreen.tsx): paper and chart grid, the sail mark in
+ * screen's family (OfflineScreen.tsx): paper and chart grid, the compass mark in
  * range rings, a serif title, violet only on the main action, and the FSP line
  * under the card.
  *
@@ -56,7 +56,7 @@ interface StatusScreenProps {
   className?: string;
 }
 
-/** The sail mark in range rings, with a mark of its own for each state. */
+/** The compass mark in range rings, with a mark of its own for each state. */
 function StatusPlot({ variant }: { variant: StatusScreenVariant }) {
   return (
     <div className={cn('nws-plot', `nws-plot--${variant}`)} aria-hidden="true">
