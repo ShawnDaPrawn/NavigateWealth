@@ -104,6 +104,7 @@ Short READMEs live next to the thing they describe, which is where they belong.
 | [`../ios/App/CapApp-SPM/README.md`](../ios/App/CapApp-SPM/README.md)                           | Capacitor's own note on the Swift package folder it manages for the iOS app. Do not edit that folder |
 | [`../brand-source/README.md`](../brand-source/README.md)                                       | Why brand source material is not under `public/`                                                     |
 | [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                         | The web-ready brand assets the app actually uses                                                     |
+| [`../src/assets/service-pages/README.md`](../src/assets/service-pages/README.md)               | The service pages' photograph series: how it is served, its art direction and how to add one         |
 | [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                       | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue           |
 
 ## Conventions

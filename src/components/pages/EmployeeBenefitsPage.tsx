@@ -3,7 +3,6 @@
  * via ServicePageTemplate.
  */
 
-import image_e687c01861aee919fa24cf06bfbd5e069af5249c from 'figma:asset/e687c01861aee919fa24cf06bfbd5e069af5249c.png';
 import React from 'react';
 import { useImagePreload } from '../../hooks/useImagePreload';
 import { getSEOData, employeeBenefitsFAQs } from '../seo/seo-config';
@@ -22,7 +21,6 @@ import {
   MessageSquare,
   CheckCircle2,
 } from 'lucide-react';
-import employeeBenefitsBusinessImage from 'figma:asset/f7f8a616cb10a78c61dfc9f8e66eeefbfeac413c.png';
 import {
   allanGrayLogo,
   brightRockLogo,
@@ -38,15 +36,19 @@ import {
   stanlibLogo,
   sygniaLogo,
 } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-import lifeCoverImage from 'figma:asset/95a72733c6fb1b2e130e44b33bbad76a781daa85.png';
-import medicalAidImage from 'figma:asset/0eb19d8516137ad854c3e1eff7fd832575e13bbe.png';
-import retirementBenefitsImage from 'figma:asset/ba894cd523cb809fc58fbe47532929eda12b50da.png';
-import disabilityImage from 'figma:asset/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876.png';
-import wellnessImage from 'figma:asset/f4dccabf483213a63e0d519849049eacfd949bcb.png';
-import schemeDesignImage from 'figma:asset/cd48e241eab530d5767067af7cde123eed9c55d0.png';
-import administrationImage from 'figma:asset/689d26eedad1e179b7cb6a7e0aeb42b33aac8696.png';
-import complianceImage from 'figma:asset/842567497fa9b90bb6a11f4a8cd2092a0355be3e.png';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const employeeBenefitsHeroImage = getOptimizedFallbackUrl('service-employee-benefits-hero');
+const lifeCoverImage = getOptimizedFallbackUrl('service-employee-benefits-life-cover');
+const medicalAidImage = getOptimizedFallbackUrl('service-employee-benefits-medical-aid');
+const retirementBenefitsImage = getOptimizedFallbackUrl('service-employee-benefits-retirement');
+const disabilityImage = getOptimizedFallbackUrl('service-employee-benefits-disability');
+const wellnessImage = getOptimizedFallbackUrl('service-employee-benefits-wellness');
+const schemeDesignImage = getOptimizedFallbackUrl('service-employee-benefits-scheme-design');
+const administrationImage = getOptimizedFallbackUrl('service-employee-benefits-administration');
+const complianceImage = getOptimizedFallbackUrl('service-employee-benefits-compliance');
 
 const partnerLogos = [
   { id: 'discovery', name: 'Discovery', logo: discoveryLogo, est: '1992' },
@@ -101,7 +103,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Spouse and child cover options',
     ],
     image: lifeCoverImage,
-    imageKey: '95a72733c6fb1b2e130e44b33bbad76a781daa85',
+    imageKey: 'service-employee-benefits-life-cover',
   },
   'medical-aid': {
     title: 'Group Medical Aid',
@@ -122,7 +124,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Employer contribution support',
     ],
     image: medicalAidImage,
-    imageKey: '0eb19d8516137ad854c3e1eff7fd832575e13bbe',
+    imageKey: 'service-employee-benefits-medical-aid',
   },
   retirement: {
     title: 'Group Retirement Benefits',
@@ -144,7 +146,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Portability on job changes',
     ],
     image: retirementBenefitsImage,
-    imageKey: 'ba894cd523cb809fc58fbe47532929eda12b50da',
+    imageKey: 'service-employee-benefits-retirement',
   },
   disability: {
     title: 'Group Disability Benefits',
@@ -165,7 +167,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Rehabilitation support benefits',
     ],
     image: disabilityImage,
-    imageKey: '46902e1b4e7cc612eaf07c17fb1352b7bdb1d876',
+    imageKey: 'service-employee-benefits-disability',
   },
   wellness: {
     title: 'Employee Wellness Programs',
@@ -186,7 +188,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Health education resources',
     ],
     image: wellnessImage,
-    imageKey: 'f4dccabf483213a63e0d519849049eacfd949bcb',
+    imageKey: 'service-employee-benefits-wellness',
   },
 };
 
@@ -223,7 +225,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Tax-efficient structure optimization',
     ],
     image: schemeDesignImage,
-    imageKey: 'cd48e241eab530d5767067af7cde123eed9c55d0',
+    imageKey: 'service-employee-benefits-scheme-design',
   },
   administration: {
     title: 'Benefit Administration Services',
@@ -244,7 +246,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Reduced HR administrative burden',
     ],
     image: administrationImage,
-    imageKey: '689d26eedad1e179b7cb6a7e0aeb42b33aac8696',
+    imageKey: 'service-employee-benefits-administration',
   },
   compliance: {
     title: 'Regulatory Compliance',
@@ -266,14 +268,13 @@ const businessProducts: Record<string, CoverContent> = {
       'Risk mitigation strategies',
     ],
     image: complianceImage,
-    imageKey: '842567497fa9b90bb6a11f4a8cd2092a0355be3e',
+    imageKey: 'service-employee-benefits-compliance',
   },
 };
 
 export function EmployeeBenefitsPage() {
   useImagePreload([
-    image_e687c01861aee919fa24cf06bfbd5e069af5249c,
-    employeeBenefitsBusinessImage,
+    employeeBenefitsHeroImage,
     lifeCoverImage,
     medicalAidImage,
     retirementBenefitsImage,
@@ -298,10 +299,9 @@ export function EmployeeBenefitsPage() {
           searchHeading: { lead: 'Employee Benefits', accent: 'for South African Businesses' },
           description:
             'Tailored employee benefits solutions — from group risk cover and retirement funds to medical aid and wellness programmes.',
-          heroImage: image_e687c01861aee919fa24cf06bfbd5e069af5249c,
-          heroImageKey: 'employee-benefits-hero',
-          heroImageAlt:
-            'Happy employees representing comprehensive employee benefits and workplace wellbeing',
+          heroImage: employeeBenefitsHeroImage,
+          heroImageKey: 'service-employee-benefits-hero',
+          heroImageAlt: 'Colleagues sharing a laugh around a table in a bright office',
           statusLabel: 'Benefits Status',
           statusValue: 'Employees & Businesses',
           quoteLink: '/get-quote/employee-benefits/contact',
@@ -320,11 +320,11 @@ export function EmployeeBenefitsPage() {
           toggleOptions: individualToggleOptions,
           products: individualProducts,
           imageAltMap: {
-            'life-cover': 'Group life cover providing family financial protection',
-            'medical-aid': 'Group medical aid with comprehensive healthcare coverage',
-            retirement: 'Group retirement benefits with employer contributions',
-            disability: 'Group disability benefits and income protection',
-            wellness: 'Employee wellness program supporting health and productivity',
+            'life-cover': 'Employee relaxing at home with his wife and their baby',
+            'medical-aid': "Paediatrician examining a child on her mother's lap",
+            retirement: 'HR manager talking through retirement benefits with an employee',
+            disability: 'Employee on crutches being welcomed back to work by colleagues',
+            wellness: 'Employees taking part in a workplace stretching session',
           },
           cardIcon: Heart,
           cardLabel: 'Employee Benefits',
@@ -338,9 +338,10 @@ export function EmployeeBenefitsPage() {
           toggleOptions: businessToggleOptions,
           products: businessProducts,
           imageAltMap: {
-            'scheme-design': 'Group benefit scheme design and customization',
-            administration: 'Benefit administration and enrollment management',
-            compliance: 'Regulatory compliance for employee benefits',
+            'scheme-design': 'Adviser designing a benefits scheme with two business owners',
+            administration: 'HR administrator managing employee benefit records at her desk',
+            compliance:
+              'Compliance officer reviewing benefit policy documents with a business owner',
           },
           cardIcon: Briefcase,
           cardLabel: 'Business Benefits',
