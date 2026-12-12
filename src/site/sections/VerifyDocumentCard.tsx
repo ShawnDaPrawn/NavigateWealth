@@ -4,6 +4,7 @@
  * as on the board, so each stage's title and words are announced.
  */
 import type { ChangeEvent, DragEvent } from 'react';
+import type { IssuedWill } from '../../utils/wills/verifyWill';
 import { VerifyDocumentIcon } from './VerifyDocumentIcons';
 import {
   VerifyDocumentError,
@@ -11,6 +12,7 @@ import {
   VerifyDocumentVerified,
   type VerificationResult,
 } from './VerifyDocumentResult';
+import { VerifyWillByFile } from './VerifyWillResult';
 
 export type VerificationState =
   'idle' | 'hashing' | 'verifying' | 'verified' | 'not_found' | 'error';
@@ -28,6 +30,8 @@ const TITLES: Record<VerificationState, string> = {
 interface VerifyDocumentCardProps {
   state: VerificationState;
   result: VerificationResult | null;
+  /** Set when the file is not a signed document but a will that was issued. */
+  will: IssuedWill | null;
   hash: string;
   fileLabel: string;
   errorMsg: string;
@@ -44,6 +48,7 @@ interface VerifyDocumentCardProps {
 export function VerifyDocumentCard({
   state,
   result,
+  will,
   hash,
   fileLabel,
   errorMsg,
@@ -122,7 +127,11 @@ export function VerifyDocumentCard({
           </div>
         ) : null}
 
-        {state === 'verified' && result ? (
+        {state === 'verified' && will ? (
+          <VerifyWillByFile will={will} hash={hash} fileLabel={fileLabel} onReset={onReset} />
+        ) : null}
+
+        {state === 'verified' && result && !will ? (
           <VerifyDocumentVerified
             result={result}
             hash={hash}
