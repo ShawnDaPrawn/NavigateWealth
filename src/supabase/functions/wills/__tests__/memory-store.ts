@@ -3,8 +3,32 @@
  * keeps the rules the table keeps: a row is written once it is no longer
  * `drafting`, issued once, and a verification code names one will.
  */
+import {
+  WILL_BUILDER_OFF,
+  type WillBuilderSetting,
+  type WillBuilderSettingStore,
+} from '../setting';
 import { UnknownOwnerError, type StoredWill, type WillStore } from '../store';
 import type { WillFiles } from '../will-files';
+
+export interface MemorySetting extends WillBuilderSettingStore {
+  current: WillBuilderSetting;
+}
+
+/** The client setting, held in memory. Off unless a test says otherwise. */
+export function memorySetting(enabled = false): MemorySetting {
+  const setting: MemorySetting = {
+    current: { ...WILL_BUILDER_OFF, enabled },
+    async read() {
+      return setting.current;
+    },
+    async write(next, by, at) {
+      setting.current = { enabled: next, updatedAt: at, updatedBy: by };
+      return setting.current;
+    },
+  };
+  return setting;
+}
 
 export interface MemoryStore extends WillStore {
   rows: Map<string, StoredWill>;
