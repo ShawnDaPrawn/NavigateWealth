@@ -3,15 +3,6 @@
  * via ServicePageTemplate.
  */
 
-import image_89c93e439f4cc9d1a730de65d575c3c6f2e060ec from 'figma:asset/89c93e439f4cc9d1a730de65d575c3c6f2e060ec.png';
-import image_eae92cb5e7bd56806577215e734f8b397daa3e46 from 'figma:asset/eae92cb5e7bd56806577215e734f8b397daa3e46.png';
-import image_4660d44f48d1f87bfd648cf720e5e52343bf1111 from 'figma:asset/4660d44f48d1f87bfd648cf720e5e52343bf1111.png';
-import image_623b0c66ffd502c662b87b4c531d9fe340d2de88 from 'figma:asset/623b0c66ffd502c662b87b4c531d9fe340d2de88.png';
-import image_9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79 from 'figma:asset/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79.png';
-import image_365200c034a353b5beb7a8f5a03c2a1a537c101b from 'figma:asset/365200c034a353b5beb7a8f5a03c2a1a537c101b.png';
-import image_ec64cc77fab63db12f681738be6d7e622f955e8c from 'figma:asset/ec64cc77fab63db12f681738be6d7e622f955e8c.png';
-import image_c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39 from 'figma:asset/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39.png';
-import image_d84d9d4e620a44dabbbe1f028d18b3312e2327c0 from 'figma:asset/d84d9d4e620a44dabbbe1f028d18b3312e2327c0.png';
 import React from 'react';
 import { useImagePreload } from '../../hooks/useImagePreload';
 import { getSEOData, retirementPlanningFAQs } from '../seo/seo-config';
@@ -30,7 +21,6 @@ import {
   MessageSquare,
   CheckCircle2,
 } from 'lucide-react';
-import retirementHeroImage from 'figma:asset/b6c49e3128a8d7c0869121962a0c8a9836a4fef6.png';
 import {
   allanGrayLogo,
   sygniaLogo,
@@ -46,6 +36,20 @@ import {
   hollardLogo,
   capitalLegacyLogo,
 } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const retirementHeroImage = getOptimizedFallbackUrl('service-retirement-hero');
+const retirementAnnuityImage = getOptimizedFallbackUrl('service-retirement-annuities');
+const preservationImage = getOptimizedFallbackUrl('service-retirement-preservation');
+const livingAnnuityImage = getOptimizedFallbackUrl('service-retirement-living-annuities');
+const fixedAnnuityImage = getOptimizedFallbackUrl('service-retirement-fixed-annuity');
+const blendedAnnuityImage = getOptimizedFallbackUrl('service-retirement-blended-annuity');
+const pensionFundImage = getOptimizedFallbackUrl('service-retirement-pension-funds');
+const providentFundImage = getOptimizedFallbackUrl('service-retirement-provident-funds');
+const groupRaImage = getOptimizedFallbackUrl('service-retirement-group-ras');
+const annuityProductsImage = getOptimizedFallbackUrl('service-retirement-annuity-products');
 
 const partnerLogos = [
   { id: 'allan-gray', name: 'Allan Gray', logo: allanGrayLogo, est: '1973' },
@@ -101,8 +105,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Professional investment management',
       'Inflation-beating long-term returns',
     ],
-    image: image_9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79,
-    imageKey: '9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79',
+    image: retirementAnnuityImage,
+    imageKey: 'service-retirement-annuities',
   },
   preservation: {
     title: 'Preservation Funds',
@@ -122,8 +126,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Professional fund management',
       'Option to convert to living annuity',
     ],
-    image: image_365200c034a353b5beb7a8f5a03c2a1a537c101b,
-    imageKey: '365200c034a353b5beb7a8f5a03c2a1a537c101b',
+    image: preservationImage,
+    imageKey: 'service-retirement-preservation',
   },
   'living-annuities': {
     title: 'Living Annuities',
@@ -143,8 +147,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Inheritance benefits for heirs',
       'No prescribed minimum pension',
     ],
-    image: image_ec64cc77fab63db12f681738be6d7e622f955e8c,
-    imageKey: 'ec64cc77fab63db12f681738be6d7e622f955e8c',
+    image: livingAnnuityImage,
+    imageKey: 'service-retirement-living-annuities',
   },
   'fixed-annuity': {
     title: 'Fixed / Life Annuity',
@@ -164,8 +168,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Optional inflation-linked increases',
       'No investment risk exposure',
     ],
-    image: image_c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39,
-    imageKey: 'c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39',
+    image: fixedAnnuityImage,
+    imageKey: 'service-retirement-fixed-annuity',
   },
   'blended-annuity': {
     title: 'Blended Annuity',
@@ -185,8 +189,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Customizable allocation percentages',
       'Balance between security and flexibility',
     ],
-    image: image_d84d9d4e620a44dabbbe1f028d18b3312e2327c0,
-    imageKey: 'd84d9d4e620a44dabbbe1f028d18b3312e2327c0',
+    image: blendedAnnuityImage,
+    imageKey: 'service-retirement-blended-annuity',
   },
 };
 
@@ -224,8 +228,8 @@ const businessProducts: Record<string, CoverContent> = {
       'Competitive investment returns',
       'Employee retention benefits',
     ],
-    image: image_623b0c66ffd502c662b87b4c531d9fe340d2de88,
-    imageKey: '623b0c66ffd502c662b87b4c531d9fe340d2de88',
+    image: pensionFundImage,
+    imageKey: 'service-retirement-pension-funds',
   },
   'provident-funds': {
     title: 'Provident Funds',
@@ -246,8 +250,8 @@ const businessProducts: Record<string, CoverContent> = {
       'Optional preservation opportunities',
       'Simplified benefit communication',
     ],
-    image: image_4660d44f48d1f87bfd648cf720e5e52343bf1111,
-    imageKey: '4660d44f48d1f87bfd648cf720e5e52343bf1111',
+    image: providentFundImage,
+    imageKey: 'service-retirement-provident-funds',
   },
   'group-ras': {
     title: 'Group Retirement Annuities (RAs)',
@@ -268,8 +272,8 @@ const businessProducts: Record<string, CoverContent> = {
       'Payroll deduction convenience',
       'Annual tax deductions up to R350,000',
     ],
-    image: image_eae92cb5e7bd56806577215e734f8b397daa3e46,
-    imageKey: 'eae92cb5e7bd56806577215e734f8b397daa3e46',
+    image: groupRaImage,
+    imageKey: 'service-retirement-group-ras',
   },
   'annuity-products': {
     title: 'Annuity Products',
@@ -290,23 +294,23 @@ const businessProducts: Record<string, CoverContent> = {
       'Blended annuity combinations',
       'Professional retirement income planning',
     ],
-    image: image_89c93e439f4cc9d1a730de65d575c3c6f2e060ec,
-    imageKey: '89c93e439f4cc9d1a730de65d575c3c6f2e060ec',
+    image: annuityProductsImage,
+    imageKey: 'service-retirement-annuity-products',
   },
 };
 
 export function RetirementPlanningPage() {
   useImagePreload([
     retirementHeroImage,
-    image_9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79,
-    image_365200c034a353b5beb7a8f5a03c2a1a537c101b,
-    image_ec64cc77fab63db12f681738be6d7e622f955e8c,
-    image_c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39,
-    image_d84d9d4e620a44dabbbe1f028d18b3312e2327c0,
-    image_623b0c66ffd502c662b87b4c531d9fe340d2de88,
-    image_4660d44f48d1f87bfd648cf720e5e52343bf1111,
-    image_eae92cb5e7bd56806577215e734f8b397daa3e46,
-    image_89c93e439f4cc9d1a730de65d575c3c6f2e060ec,
+    retirementAnnuityImage,
+    preservationImage,
+    livingAnnuityImage,
+    fixedAnnuityImage,
+    blendedAnnuityImage,
+    pensionFundImage,
+    providentFundImage,
+    groupRaImage,
+    annuityProductsImage,
   ]);
 
   const seoData = getSEOData('retirement-planning');
@@ -324,9 +328,8 @@ export function RetirementPlanningPage() {
           description:
             'Comprehensive retirement planning for individuals and businesses — from retirement annuities to pension funds, tailored to your goals.',
           heroImage: retirementHeroImage,
-          heroImageKey: 'retirement-hero',
-          heroImageAlt:
-            'Happy retired couple enjoying financial freedom representing retirement planning success',
+          heroImageKey: 'service-retirement-hero',
+          heroImageAlt: 'Retired couple walking barefoot along a quiet beach at golden hour',
           statusLabel: 'Retirement Status',
           statusValue: 'Individuals & Businesses',
           quoteLink: '/get-quote/retirement-planning/contact',
@@ -345,11 +348,12 @@ export function RetirementPlanningPage() {
           toggleOptions: individualToggleOptions,
           products: individualProducts,
           imageAltMap: {
-            'retirement-annuities': 'Retirement annuity savings growth and tax deductions',
-            preservation: 'Preservation fund protecting accumulated retirement benefits',
-            'living-annuities': 'Living annuity providing flexible retirement income',
-            'fixed-annuity': 'Fixed annuity guaranteed income for life',
-            'blended-annuity': 'Blended annuity combining security with flexibility',
+            'retirement-annuities':
+              'Self-employed architect reviewing her retirement savings at her desk',
+            preservation: 'Man leaving an office building with his belongings as he changes jobs',
+            'living-annuities': 'Retired woman tending the vegetables in her garden',
+            'fixed-annuity': 'Elderly couple sharing a pot of tea on their stoep',
+            'blended-annuity': 'Retired man cycling along a quiet road through the Winelands',
           },
           cardIcon: PiggyBank,
           cardLabel: 'Personal Retirement',
@@ -363,10 +367,11 @@ export function RetirementPlanningPage() {
           toggleOptions: businessToggleOptions,
           products: businessProducts,
           imageAltMap: {
-            'pension-funds': 'Employer pension fund structured retirement benefits',
-            'provident-funds': 'Provident fund flexible employee retirement savings',
-            'group-ras': 'Group retirement annuity with individual ownership',
-            'annuity-products': 'Annuity products for retiring employees',
+            'pension-funds': 'Employees listening to a retirement fund information session',
+            'provident-funds': 'Logistics staff chatting during a break outside their workplace',
+            'group-ras': 'Coffee roastery owner standing with her staff behind the counter',
+            'annuity-products':
+              'Colleagues congratulating a long-serving employee at his retirement farewell',
           },
           cardIcon: Briefcase,
           cardLabel: 'Business Retirement',

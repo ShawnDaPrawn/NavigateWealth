@@ -55,6 +55,17 @@ export type DraftResult =
   | { status: 'needs_adviser'; findings: DraftFinding[] }
   | { status: 'failed'; failure: string };
 
+/** A will exists for the person it belongs to and for an admin, and for nobody else. */
+export const maySee = (will: StoredWill, who: { id: string; isAdmin: boolean }): boolean =>
+  who.isAdmin || will.userId === who.id;
+
+/**
+ * Who may read the will's text. A will held for an adviser is not the
+ * client's to read until it has been released.
+ */
+export const mayRead = (will: StoredWill, who: { id: string; isAdmin: boolean }): boolean =>
+  who.isAdmin || (will.userId === who.id && will.status !== 'held_for_review');
+
 /** The person a will was asked for has no account. */
 export class UnknownOwnerError extends Error {
   constructor() {

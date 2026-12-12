@@ -23,15 +23,17 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { discoveryLogo, momentumLogo } from '../shared/assets/provider-logos';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-// Product images
-import image_974aab623b920eed5028b31b90f6ad78d88b7922 from 'figma:asset/974aab623b920eed5028b31b90f6ad78d88b7922.png';
-import image_06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b from 'figma:asset/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b.png';
-import image_708b0e7710c401ef95a1826b60aa1fa5c231ef80 from 'figma:asset/708b0e7710c401ef95a1826b60aa1fa5c231ef80.png';
-import image_0e2b917f64eba502a24068ea5244bd25b0dfc9d5 from 'figma:asset/0e2b917f64eba502a24068ea5244bd25b0dfc9d5.png';
-import image_cfc1e439140eb46cc77ba92fad420182d167227d from 'figma:asset/cfc1e439140eb46cc77ba92fad420182d167227d.png';
-import wellnessProgramImage from 'figma:asset/0a60effb7ee71f5609f910b26a2203fd47255d98.png';
-import medicalHeroImage from 'figma:asset/d0fa22ed135e395dabc605d8378a0fbcd5642ed7.png';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const medicalHeroImage = getOptimizedFallbackUrl('service-medical-hero');
+const comprehensiveImage = getOptimizedFallbackUrl('service-medical-comprehensive');
+const hospitalPlanImage = getOptimizedFallbackUrl('service-medical-hospital');
+const savingsPlanImage = getOptimizedFallbackUrl('service-medical-savings');
+const groupSchemeImage = getOptimizedFallbackUrl('service-medical-group-schemes');
+const wellnessProgramImage = getOptimizedFallbackUrl('service-medical-wellness');
+const executiveHealthImage = getOptimizedFallbackUrl('service-medical-executive');
 
 // ── Partner logos for marquee ─────────────────────────────────────────────────
 
@@ -85,8 +87,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Preventative care benefits',
       'Emergency medical cover worldwide',
     ],
-    image: image_708b0e7710c401ef95a1826b60aa1fa5c231ef80,
-    imageKey: '708b0e7710c401ef95a1826b60aa1fa5c231ef80',
+    image: comprehensiveImage,
+    imageKey: 'service-medical-comprehensive',
   },
   hospital: {
     title: 'Hospital Plans',
@@ -110,8 +112,8 @@ const individualProducts: Record<string, CoverContent> = {
       'Chronic medication benefits',
       'Major diagnostic procedures',
     ],
-    image: image_0e2b917f64eba502a24068ea5244bd25b0dfc9d5,
-    imageKey: '0e2b917f64eba502a24068ea5244bd25b0dfc9d5',
+    image: hospitalPlanImage,
+    imageKey: 'service-medical-hospital',
   },
   savings: {
     title: 'Medical Savings Plans',
@@ -132,15 +134,15 @@ const individualProducts: Record<string, CoverContent> = {
       'Above threshold benefits',
       'Tax-deductible contributions',
     ],
-    image: image_cfc1e439140eb46cc77ba92fad420182d167227d,
-    imageKey: 'cfc1e439140eb46cc77ba92fad420182d167227d',
+    image: savingsPlanImage,
+    imageKey: 'service-medical-savings',
   },
 };
 
 const individualImageAltMap: Record<string, string> = {
-  comprehensive: 'Comprehensive medical aid coverage with doctor consultation',
-  hospital: 'Hospital plan providing emergency and major medical cover',
-  savings: 'Medical savings plan with personal savings component',
+  comprehensive: 'Doctor listening to a patient during a consultation',
+  hospital: 'Nurse accompanying a patient along a calm hospital corridor',
+  savings: 'Pharmacist handing a prescription to a customer',
 };
 
 // ── Business product data ─────────────────────────────────────────────────────
@@ -174,8 +176,8 @@ const businessProducts: Record<string, CoverContent> = {
       'Flexible contribution structures',
       'Enhanced wellness programs',
     ],
-    image: image_974aab623b920eed5028b31b90f6ad78d88b7922,
-    imageKey: '974aab623b920eed5028b31b90f6ad78d88b7922',
+    image: groupSchemeImage,
+    imageKey: 'service-medical-group-schemes',
   },
   wellness: {
     title: 'Corporate Wellness Programs',
@@ -196,7 +198,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Improved employee morale',
     ],
     image: wellnessProgramImage,
-    imageKey: '0a60effb7ee71f5609f910b26a2203fd47255d98',
+    imageKey: 'service-medical-wellness',
   },
   executive: {
     title: 'Executive Health Plans',
@@ -216,15 +218,15 @@ const businessProducts: Record<string, CoverContent> = {
       'International travel cover',
       'Concierge healthcare services',
     ],
-    image: image_06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b,
-    imageKey: '06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b',
+    image: executiveHealthImage,
+    imageKey: 'service-medical-executive',
   },
 };
 
 const businessImageAltMap: Record<string, string> = {
-  'group-schemes': 'Group medical scheme for employee teams and corporate healthcare',
-  wellness: 'Corporate wellness program supporting employee health',
-  executive: 'Executive health plan with premium healthcare services',
+  'group-schemes': 'Team of employees gathered for a talk about their health benefits',
+  wellness: 'Colleagues on a lunchtime walk through a leafy office park',
+  executive: 'Executive having a private health assessment with a doctor',
 };
 
 // ── Main page ─────────────────────────────────────────────────────────────────
@@ -234,12 +236,12 @@ export function MedicalAidPage() {
 
   useImagePreload([
     medicalHeroImage,
-    image_708b0e7710c401ef95a1826b60aa1fa5c231ef80,
-    image_0e2b917f64eba502a24068ea5244bd25b0dfc9d5,
-    image_cfc1e439140eb46cc77ba92fad420182d167227d,
-    image_974aab623b920eed5028b31b90f6ad78d88b7922,
+    comprehensiveImage,
+    hospitalPlanImage,
+    savingsPlanImage,
+    groupSchemeImage,
     wellnessProgramImage,
-    image_06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b,
+    executiveHealthImage,
   ]);
 
   return (
@@ -256,9 +258,8 @@ export function MedicalAidPage() {
           description:
             'Comprehensive medical aid solutions to ensure you and your family receive the best healthcare — tailored to your needs and budget.',
           heroImage: medicalHeroImage,
-          heroImageKey: 'medical-hero',
-          heroImageAlt:
-            'Healthcare professionals providing medical consultation representing comprehensive medical aid',
+          heroImageKey: 'service-medical-hero',
+          heroImageAlt: 'Doctor talking with a mother and her toddler in a bright clinic',
           statusLabel: 'Healthcare Status',
           statusValue: 'Individuals & Businesses',
           stats: [

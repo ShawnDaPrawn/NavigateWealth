@@ -108,6 +108,7 @@ Short READMEs live next to the thing they describe, which is where they belong.
 | [`../brand-source/true-north-2026-12/platform-specifications.md`](../brand-source/true-north-2026-12/platform-specifications.md) | Sizes the brand pack was cut to for each social and web platform                                     |
 | [`../brand-source/true-north-2026-12/source/BUILD.md`](../brand-source/true-north-2026-12/source/BUILD.md)                       | How the brand pack's files were rendered and checked                                                 |
 | [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                                                           | The web-ready brand assets the app actually uses                                                     |
+| [`../src/assets/service-pages/README.md`](../src/assets/service-pages/README.md)                                                 | The service pages' photograph series: how it is served, its art direction and how to add one         |
 | [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                                                         | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue           |
 
 ## Conventions

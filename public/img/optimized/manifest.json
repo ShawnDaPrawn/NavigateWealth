@@ -969,2210 +969,3176 @@
       ]
     },
     {
-      "key": "95a72733c6fb1b2e130e44b33bbad76a781daa85",
-      "source": "src/assets/95a72733c6fb1b2e130e44b33bbad76a781daa85.png",
+      "key": "service-employee-benefits-administration",
+      "source": "src/assets/service-pages/employee-benefits-administration.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-administration-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-administration-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-administration-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-administration-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-administration-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-administration-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-administration-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/95a72733c6fb1b2e130e44b33bbad76a781daa85-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-administration-1440.webp"
         }
       ]
     },
     {
-      "key": "0eb19d8516137ad854c3e1eff7fd832575e13bbe",
-      "source": "src/assets/0eb19d8516137ad854c3e1eff7fd832575e13bbe.png",
+      "key": "service-employee-benefits-compliance",
+      "source": "src/assets/service-pages/employee-benefits-compliance.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-compliance-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-compliance-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-compliance-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-compliance-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-compliance-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-compliance-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-compliance-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/0eb19d8516137ad854c3e1eff7fd832575e13bbe-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-compliance-1440.webp"
         }
       ]
     },
     {
-      "key": "ba894cd523cb809fc58fbe47532929eda12b50da",
-      "source": "src/assets/ba894cd523cb809fc58fbe47532929eda12b50da.png",
+      "key": "service-employee-benefits-disability",
+      "source": "src/assets/service-pages/employee-benefits-disability.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-disability-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-disability-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-disability-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-disability-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-disability-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-disability-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-disability-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/ba894cd523cb809fc58fbe47532929eda12b50da-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-disability-1440.webp"
         }
       ]
     },
     {
-      "key": "46902e1b4e7cc612eaf07c17fb1352b7bdb1d876",
-      "source": "src/assets/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876.png",
+      "key": "service-employee-benefits-hero",
+      "source": "src/assets/service-pages/employee-benefits-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/46902e1b4e7cc612eaf07c17fb1352b7bdb1d876-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "f4dccabf483213a63e0d519849049eacfd949bcb",
-      "source": "src/assets/f4dccabf483213a63e0d519849049eacfd949bcb.png",
+      "key": "service-employee-benefits-life-cover",
+      "source": "src/assets/service-pages/employee-benefits-life-cover.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/f4dccabf483213a63e0d519849049eacfd949bcb-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-life-cover-1440.webp"
         }
       ]
     },
     {
-      "key": "cd48e241eab530d5767067af7cde123eed9c55d0",
-      "source": "src/assets/cd48e241eab530d5767067af7cde123eed9c55d0.png",
+      "key": "service-employee-benefits-medical-aid",
+      "source": "src/assets/service-pages/employee-benefits-medical-aid.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/cd48e241eab530d5767067af7cde123eed9c55d0-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-medical-aid-1440.webp"
         }
       ]
     },
     {
-      "key": "689d26eedad1e179b7cb6a7e0aeb42b33aac8696",
-      "source": "src/assets/689d26eedad1e179b7cb6a7e0aeb42b33aac8696.png",
+      "key": "service-employee-benefits-retirement",
+      "source": "src/assets/service-pages/employee-benefits-retirement.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-retirement-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-retirement-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-retirement-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-retirement-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-retirement-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-retirement-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-retirement-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/689d26eedad1e179b7cb6a7e0aeb42b33aac8696-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-retirement-1440.webp"
         }
       ]
     },
     {
-      "key": "842567497fa9b90bb6a11f4a8cd2092a0355be3e",
-      "source": "src/assets/842567497fa9b90bb6a11f4a8cd2092a0355be3e.png",
+      "key": "service-employee-benefits-scheme-design",
+      "source": "src/assets/service-pages/employee-benefits-scheme-design.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/842567497fa9b90bb6a11f4a8cd2092a0355be3e-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-scheme-design-1440.webp"
         }
       ]
     },
     {
-      "key": "8c5fa58881863a67095e8aa29afc660f5cecd4d5",
-      "source": "src/assets/8c5fa58881863a67095e8aa29afc660f5cecd4d5.png",
+      "key": "service-employee-benefits-wellness",
+      "source": "src/assets/service-pages/employee-benefits-wellness.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-480.avif"
+          "path": "public/img/optimized/service-employee-benefits-wellness-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-480.webp"
+          "path": "public/img/optimized/service-employee-benefits-wellness-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-768.avif"
+          "path": "public/img/optimized/service-employee-benefits-wellness-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-768.webp"
+          "path": "public/img/optimized/service-employee-benefits-wellness-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-1024.avif"
+          "path": "public/img/optimized/service-employee-benefits-wellness-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-1024.webp"
+          "path": "public/img/optimized/service-employee-benefits-wellness-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-1440.avif"
+          "path": "public/img/optimized/service-employee-benefits-wellness-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/8c5fa58881863a67095e8aa29afc660f5cecd4d5-1440.webp"
+          "path": "public/img/optimized/service-employee-benefits-wellness-1440.webp"
         }
       ]
     },
     {
-      "key": "793671a4751683b2272084a4fbc7762f16d67490",
-      "source": "src/assets/793671a4751683b2272084a4fbc7762f16d67490.png",
+      "key": "service-estate-business-succession",
+      "source": "src/assets/service-pages/estate-business-succession.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-480.avif"
+          "path": "public/img/optimized/service-estate-business-succession-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-480.webp"
+          "path": "public/img/optimized/service-estate-business-succession-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-768.avif"
+          "path": "public/img/optimized/service-estate-business-succession-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-768.webp"
+          "path": "public/img/optimized/service-estate-business-succession-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-1024.avif"
+          "path": "public/img/optimized/service-estate-business-succession-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-1024.webp"
+          "path": "public/img/optimized/service-estate-business-succession-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-1440.avif"
+          "path": "public/img/optimized/service-estate-business-succession-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/793671a4751683b2272084a4fbc7762f16d67490-1440.webp"
+          "path": "public/img/optimized/service-estate-business-succession-1440.webp"
         }
       ]
     },
     {
-      "key": "dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9",
-      "source": "src/assets/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9.png",
+      "key": "service-estate-buy-sell",
+      "source": "src/assets/service-pages/estate-buy-sell.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-480.avif"
+          "path": "public/img/optimized/service-estate-buy-sell-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-480.webp"
+          "path": "public/img/optimized/service-estate-buy-sell-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-768.avif"
+          "path": "public/img/optimized/service-estate-buy-sell-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-768.webp"
+          "path": "public/img/optimized/service-estate-buy-sell-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-1024.avif"
+          "path": "public/img/optimized/service-estate-buy-sell-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-1024.webp"
+          "path": "public/img/optimized/service-estate-buy-sell-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-1440.avif"
+          "path": "public/img/optimized/service-estate-buy-sell-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/dc7d1f92bcbe7857fe86f217588dc8719ba5a2f9-1440.webp"
+          "path": "public/img/optimized/service-estate-buy-sell-1440.webp"
         }
       ]
     },
     {
-      "key": "c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39",
-      "source": "src/assets/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39.png",
+      "key": "service-estate-hero",
+      "source": "src/assets/service-pages/estate-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-480.avif"
+          "path": "public/img/optimized/service-estate-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-480.webp"
+          "path": "public/img/optimized/service-estate-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-768.avif"
+          "path": "public/img/optimized/service-estate-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-768.webp"
+          "path": "public/img/optimized/service-estate-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-1024.avif"
+          "path": "public/img/optimized/service-estate-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-1024.webp"
+          "path": "public/img/optimized/service-estate-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-1440.avif"
+          "path": "public/img/optimized/service-estate-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/c6ebf07ce2d2b7d5973be0c78b41cc2d3efbcf39-1440.webp"
+          "path": "public/img/optimized/service-estate-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "6c666aace2acbb23684f35d02f79057dd364f5c6",
-      "source": "src/assets/6c666aace2acbb23684f35d02f79057dd364f5c6.png",
+      "key": "service-estate-succession",
+      "source": "src/assets/service-pages/estate-succession.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-480.avif"
+          "path": "public/img/optimized/service-estate-succession-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-480.webp"
+          "path": "public/img/optimized/service-estate-succession-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-768.avif"
+          "path": "public/img/optimized/service-estate-succession-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-768.webp"
+          "path": "public/img/optimized/service-estate-succession-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-1024.avif"
+          "path": "public/img/optimized/service-estate-succession-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-1024.webp"
+          "path": "public/img/optimized/service-estate-succession-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-1440.avif"
+          "path": "public/img/optimized/service-estate-succession-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/6c666aace2acbb23684f35d02f79057dd364f5c6-1440.webp"
+          "path": "public/img/optimized/service-estate-succession-1440.webp"
         }
       ]
     },
     {
-      "key": "05476d116bd826bed8f620f9ca8ef63eeaa74a6f",
-      "source": "src/assets/05476d116bd826bed8f620f9ca8ef63eeaa74a6f.png",
+      "key": "service-estate-trusts",
+      "source": "src/assets/service-pages/estate-trusts.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-480.avif"
+          "path": "public/img/optimized/service-estate-trusts-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-480.webp"
+          "path": "public/img/optimized/service-estate-trusts-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-768.avif"
+          "path": "public/img/optimized/service-estate-trusts-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-768.webp"
+          "path": "public/img/optimized/service-estate-trusts-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-1024.avif"
+          "path": "public/img/optimized/service-estate-trusts-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-1024.webp"
+          "path": "public/img/optimized/service-estate-trusts-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-1440.avif"
+          "path": "public/img/optimized/service-estate-trusts-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/05476d116bd826bed8f620f9ca8ef63eeaa74a6f-1440.webp"
+          "path": "public/img/optimized/service-estate-trusts-1440.webp"
         }
       ]
     },
     {
-      "key": "3a20bd72e539d6d53bb18a444a908939ce9db465",
-      "source": "src/assets/3a20bd72e539d6d53bb18a444a908939ce9db465.png",
+      "key": "service-estate-wills",
+      "source": "src/assets/service-pages/estate-wills.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-480.avif"
+          "path": "public/img/optimized/service-estate-wills-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-480.webp"
+          "path": "public/img/optimized/service-estate-wills-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-768.avif"
+          "path": "public/img/optimized/service-estate-wills-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-768.webp"
+          "path": "public/img/optimized/service-estate-wills-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-1024.avif"
+          "path": "public/img/optimized/service-estate-wills-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-1024.webp"
+          "path": "public/img/optimized/service-estate-wills-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-1440.avif"
+          "path": "public/img/optimized/service-estate-wills-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/3a20bd72e539d6d53bb18a444a908939ce9db465-1440.webp"
+          "path": "public/img/optimized/service-estate-wills-1440.webp"
         }
       ]
     },
     {
-      "key": "735ec93e5649f0d2d281ac7aa06355a572058b48",
-      "source": "src/assets/735ec93e5649f0d2d281ac7aa06355a572058b48.png",
+      "key": "service-financial-cashflow",
+      "source": "src/assets/service-pages/financial-cashflow.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-480.avif"
+          "path": "public/img/optimized/service-financial-cashflow-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-480.webp"
+          "path": "public/img/optimized/service-financial-cashflow-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-768.avif"
+          "path": "public/img/optimized/service-financial-cashflow-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-768.webp"
+          "path": "public/img/optimized/service-financial-cashflow-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-1024.avif"
+          "path": "public/img/optimized/service-financial-cashflow-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-1024.webp"
+          "path": "public/img/optimized/service-financial-cashflow-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-1440.avif"
+          "path": "public/img/optimized/service-financial-cashflow-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/735ec93e5649f0d2d281ac7aa06355a572058b48-1440.webp"
+          "path": "public/img/optimized/service-financial-cashflow-1440.webp"
         }
       ]
     },
     {
-      "key": "cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f",
-      "source": "src/assets/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f.png",
+      "key": "service-financial-comprehensive",
+      "source": "src/assets/service-pages/financial-comprehensive.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-480.avif"
+          "path": "public/img/optimized/service-financial-comprehensive-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-480.webp"
+          "path": "public/img/optimized/service-financial-comprehensive-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-768.avif"
+          "path": "public/img/optimized/service-financial-comprehensive-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-768.webp"
+          "path": "public/img/optimized/service-financial-comprehensive-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-1024.avif"
+          "path": "public/img/optimized/service-financial-comprehensive-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-1024.webp"
+          "path": "public/img/optimized/service-financial-comprehensive-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-1440.avif"
+          "path": "public/img/optimized/service-financial-comprehensive-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/cdaed82d69fb87a2a9ba8ab94b6ed69c92ae131f-1440.webp"
+          "path": "public/img/optimized/service-financial-comprehensive-1440.webp"
         }
       ]
     },
     {
-      "key": "76fc906be4d2c342ff5272cc2c0d901ad65ff7f6",
-      "source": "src/assets/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6.png",
+      "key": "service-financial-corporate",
+      "source": "src/assets/service-pages/financial-corporate.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-480.avif"
+          "path": "public/img/optimized/service-financial-corporate-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-480.webp"
+          "path": "public/img/optimized/service-financial-corporate-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-768.avif"
+          "path": "public/img/optimized/service-financial-corporate-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-768.webp"
+          "path": "public/img/optimized/service-financial-corporate-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-1024.avif"
+          "path": "public/img/optimized/service-financial-corporate-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-1024.webp"
+          "path": "public/img/optimized/service-financial-corporate-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-1440.avif"
+          "path": "public/img/optimized/service-financial-corporate-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/76fc906be4d2c342ff5272cc2c0d901ad65ff7f6-1440.webp"
+          "path": "public/img/optimized/service-financial-corporate-1440.webp"
         }
       ]
     },
     {
-      "key": "c9d654dd575becaa809d4d9ce31d124144ee1c67",
-      "source": "src/assets/c9d654dd575becaa809d4d9ce31d124144ee1c67.png",
+      "key": "service-financial-debt",
+      "source": "src/assets/service-pages/financial-debt.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-480.avif"
+          "path": "public/img/optimized/service-financial-debt-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-480.webp"
+          "path": "public/img/optimized/service-financial-debt-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-768.avif"
+          "path": "public/img/optimized/service-financial-debt-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-768.webp"
+          "path": "public/img/optimized/service-financial-debt-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-1024.avif"
+          "path": "public/img/optimized/service-financial-debt-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-1024.webp"
+          "path": "public/img/optimized/service-financial-debt-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-1440.avif"
+          "path": "public/img/optimized/service-financial-debt-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/c9d654dd575becaa809d4d9ce31d124144ee1c67-1440.webp"
+          "path": "public/img/optimized/service-financial-debt-1440.webp"
         }
       ]
     },
     {
-      "key": "58e37d5523feb65e353e0ac15275fd8643fc65e9",
-      "source": "src/assets/58e37d5523feb65e353e0ac15275fd8643fc65e9.png",
+      "key": "service-financial-estate",
+      "source": "src/assets/service-pages/financial-estate.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-480.avif"
+          "path": "public/img/optimized/service-financial-estate-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-480.webp"
+          "path": "public/img/optimized/service-financial-estate-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-768.avif"
+          "path": "public/img/optimized/service-financial-estate-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-768.webp"
+          "path": "public/img/optimized/service-financial-estate-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-1024.avif"
+          "path": "public/img/optimized/service-financial-estate-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-1024.webp"
+          "path": "public/img/optimized/service-financial-estate-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-1440.avif"
+          "path": "public/img/optimized/service-financial-estate-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/58e37d5523feb65e353e0ac15275fd8643fc65e9-1440.webp"
+          "path": "public/img/optimized/service-financial-estate-1440.webp"
         }
       ]
     },
     {
-      "key": "708b0e7710c401ef95a1826b60aa1fa5c231ef80",
-      "source": "src/assets/708b0e7710c401ef95a1826b60aa1fa5c231ef80.png",
+      "key": "service-financial-executive",
+      "source": "src/assets/service-pages/financial-executive.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-480.avif"
+          "path": "public/img/optimized/service-financial-executive-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-480.webp"
+          "path": "public/img/optimized/service-financial-executive-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-768.avif"
+          "path": "public/img/optimized/service-financial-executive-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-768.webp"
+          "path": "public/img/optimized/service-financial-executive-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-1024.avif"
+          "path": "public/img/optimized/service-financial-executive-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-1024.webp"
+          "path": "public/img/optimized/service-financial-executive-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-1440.avif"
+          "path": "public/img/optimized/service-financial-executive-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/708b0e7710c401ef95a1826b60aa1fa5c231ef80-1440.webp"
+          "path": "public/img/optimized/service-financial-executive-1440.webp"
         }
       ]
     },
     {
-      "key": "0e2b917f64eba502a24068ea5244bd25b0dfc9d5",
-      "source": "src/assets/0e2b917f64eba502a24068ea5244bd25b0dfc9d5.png",
+      "key": "service-financial-hero",
+      "source": "src/assets/service-pages/financial-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-480.avif"
+          "path": "public/img/optimized/service-financial-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-480.webp"
+          "path": "public/img/optimized/service-financial-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-768.avif"
+          "path": "public/img/optimized/service-financial-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-768.webp"
+          "path": "public/img/optimized/service-financial-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-1024.avif"
+          "path": "public/img/optimized/service-financial-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-1024.webp"
+          "path": "public/img/optimized/service-financial-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-1440.avif"
+          "path": "public/img/optimized/service-financial-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/0e2b917f64eba502a24068ea5244bd25b0dfc9d5-1440.webp"
+          "path": "public/img/optimized/service-financial-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "cfc1e439140eb46cc77ba92fad420182d167227d",
-      "source": "src/assets/cfc1e439140eb46cc77ba92fad420182d167227d.png",
+      "key": "service-financial-investment",
+      "source": "src/assets/service-pages/financial-investment.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-480.avif"
+          "path": "public/img/optimized/service-financial-investment-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-480.webp"
+          "path": "public/img/optimized/service-financial-investment-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-768.avif"
+          "path": "public/img/optimized/service-financial-investment-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-768.webp"
+          "path": "public/img/optimized/service-financial-investment-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-1024.avif"
+          "path": "public/img/optimized/service-financial-investment-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-1024.webp"
+          "path": "public/img/optimized/service-financial-investment-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-1440.avif"
+          "path": "public/img/optimized/service-financial-investment-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/cfc1e439140eb46cc77ba92fad420182d167227d-1440.webp"
+          "path": "public/img/optimized/service-financial-investment-1440.webp"
         }
       ]
     },
     {
-      "key": "974aab623b920eed5028b31b90f6ad78d88b7922",
-      "source": "src/assets/974aab623b920eed5028b31b90f6ad78d88b7922.png",
+      "key": "service-financial-retirement",
+      "source": "src/assets/service-pages/financial-retirement.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-480.avif"
+          "path": "public/img/optimized/service-financial-retirement-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-480.webp"
+          "path": "public/img/optimized/service-financial-retirement-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-768.avif"
+          "path": "public/img/optimized/service-financial-retirement-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-768.webp"
+          "path": "public/img/optimized/service-financial-retirement-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-1024.avif"
+          "path": "public/img/optimized/service-financial-retirement-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-1024.webp"
+          "path": "public/img/optimized/service-financial-retirement-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-1440.avif"
+          "path": "public/img/optimized/service-financial-retirement-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/974aab623b920eed5028b31b90f6ad78d88b7922-1440.webp"
+          "path": "public/img/optimized/service-financial-retirement-1440.webp"
         }
       ]
     },
     {
-      "key": "0a60effb7ee71f5609f910b26a2203fd47255d98",
-      "source": "src/assets/0a60effb7ee71f5609f910b26a2203fd47255d98.png",
+      "key": "service-financial-tax",
+      "source": "src/assets/service-pages/financial-tax.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-480.avif"
+          "path": "public/img/optimized/service-financial-tax-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-480.webp"
+          "path": "public/img/optimized/service-financial-tax-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-768.avif"
+          "path": "public/img/optimized/service-financial-tax-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-768.webp"
+          "path": "public/img/optimized/service-financial-tax-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-1024.avif"
+          "path": "public/img/optimized/service-financial-tax-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-1024.webp"
+          "path": "public/img/optimized/service-financial-tax-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-1440.avif"
+          "path": "public/img/optimized/service-financial-tax-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/0a60effb7ee71f5609f910b26a2203fd47255d98-1440.webp"
+          "path": "public/img/optimized/service-financial-tax-1440.webp"
         }
       ]
     },
     {
-      "key": "06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b",
-      "source": "src/assets/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b.png",
+      "key": "service-investment-cash-management",
+      "source": "src/assets/service-pages/investment-cash-management.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-480.avif"
+          "path": "public/img/optimized/service-investment-cash-management-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-480.webp"
+          "path": "public/img/optimized/service-investment-cash-management-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-768.avif"
+          "path": "public/img/optimized/service-investment-cash-management-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-768.webp"
+          "path": "public/img/optimized/service-investment-cash-management-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-1024.avif"
+          "path": "public/img/optimized/service-investment-cash-management-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-1024.webp"
+          "path": "public/img/optimized/service-investment-cash-management-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-1440.avif"
+          "path": "public/img/optimized/service-investment-cash-management-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/06f4f0d6aa6b0eb2450e2a43380c2e2d29ad658b-1440.webp"
+          "path": "public/img/optimized/service-investment-cash-management-1440.webp"
         }
       ]
     },
     {
-      "key": "9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79",
-      "source": "src/assets/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79.png",
+      "key": "service-investment-corporate",
+      "source": "src/assets/service-pages/investment-corporate.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-480.avif"
+          "path": "public/img/optimized/service-investment-corporate-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-480.webp"
+          "path": "public/img/optimized/service-investment-corporate-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-768.avif"
+          "path": "public/img/optimized/service-investment-corporate-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-768.webp"
+          "path": "public/img/optimized/service-investment-corporate-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-1024.avif"
+          "path": "public/img/optimized/service-investment-corporate-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-1024.webp"
+          "path": "public/img/optimized/service-investment-corporate-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-1440.avif"
+          "path": "public/img/optimized/service-investment-corporate-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/9b5a01c260b3e9de54fd63026cbbfdec6cfc0d79-1440.webp"
+          "path": "public/img/optimized/service-investment-corporate-1440.webp"
         }
       ]
     },
     {
-      "key": "365200c034a353b5beb7a8f5a03c2a1a537c101b",
-      "source": "src/assets/365200c034a353b5beb7a8f5a03c2a1a537c101b.png",
+      "key": "service-investment-endowments",
+      "source": "src/assets/service-pages/investment-endowments.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-480.avif"
+          "path": "public/img/optimized/service-investment-endowments-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-480.webp"
+          "path": "public/img/optimized/service-investment-endowments-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-768.avif"
+          "path": "public/img/optimized/service-investment-endowments-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-768.webp"
+          "path": "public/img/optimized/service-investment-endowments-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-1024.avif"
+          "path": "public/img/optimized/service-investment-endowments-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-1024.webp"
+          "path": "public/img/optimized/service-investment-endowments-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-1440.avif"
+          "path": "public/img/optimized/service-investment-endowments-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/365200c034a353b5beb7a8f5a03c2a1a537c101b-1440.webp"
+          "path": "public/img/optimized/service-investment-endowments-1440.webp"
         }
       ]
     },
     {
-      "key": "ec64cc77fab63db12f681738be6d7e622f955e8c",
-      "source": "src/assets/ec64cc77fab63db12f681738be6d7e622f955e8c.png",
+      "key": "service-investment-hero",
+      "source": "src/assets/service-pages/investment-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-480.avif"
+          "path": "public/img/optimized/service-investment-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-480.webp"
+          "path": "public/img/optimized/service-investment-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-768.avif"
+          "path": "public/img/optimized/service-investment-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-768.webp"
+          "path": "public/img/optimized/service-investment-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-1024.avif"
+          "path": "public/img/optimized/service-investment-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-1024.webp"
+          "path": "public/img/optimized/service-investment-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-1440.avif"
+          "path": "public/img/optimized/service-investment-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/ec64cc77fab63db12f681738be6d7e622f955e8c-1440.webp"
+          "path": "public/img/optimized/service-investment-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "d84d9d4e620a44dabbbe1f028d18b3312e2327c0",
-      "source": "src/assets/d84d9d4e620a44dabbbe1f028d18b3312e2327c0.png",
+      "key": "service-investment-offshore-endowments",
+      "source": "src/assets/service-pages/investment-offshore-endowments.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-480.avif"
+          "path": "public/img/optimized/service-investment-offshore-endowments-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-480.webp"
+          "path": "public/img/optimized/service-investment-offshore-endowments-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-768.avif"
+          "path": "public/img/optimized/service-investment-offshore-endowments-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-768.webp"
+          "path": "public/img/optimized/service-investment-offshore-endowments-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-1024.avif"
+          "path": "public/img/optimized/service-investment-offshore-endowments-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-1024.webp"
+          "path": "public/img/optimized/service-investment-offshore-endowments-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-1440.avif"
+          "path": "public/img/optimized/service-investment-offshore-endowments-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/d84d9d4e620a44dabbbe1f028d18b3312e2327c0-1440.webp"
+          "path": "public/img/optimized/service-investment-offshore-endowments-1440.webp"
         }
       ]
     },
     {
-      "key": "623b0c66ffd502c662b87b4c531d9fe340d2de88",
-      "source": "src/assets/623b0c66ffd502c662b87b4c531d9fe340d2de88.png",
+      "key": "service-investment-offshore-unit-trusts",
+      "source": "src/assets/service-pages/investment-offshore-unit-trusts.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-480.avif"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-480.webp"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-768.avif"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-768.webp"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-1024.avif"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-1024.webp"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-1440.avif"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/623b0c66ffd502c662b87b4c531d9fe340d2de88-1440.webp"
+          "path": "public/img/optimized/service-investment-offshore-unit-trusts-1440.webp"
         }
       ]
     },
     {
-      "key": "4660d44f48d1f87bfd648cf720e5e52343bf1111",
-      "source": "src/assets/4660d44f48d1f87bfd648cf720e5e52343bf1111.png",
+      "key": "service-investment-tax-free-savings",
+      "source": "src/assets/service-pages/investment-tax-free-savings.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-480.avif"
+          "path": "public/img/optimized/service-investment-tax-free-savings-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-480.webp"
+          "path": "public/img/optimized/service-investment-tax-free-savings-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-768.avif"
+          "path": "public/img/optimized/service-investment-tax-free-savings-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-768.webp"
+          "path": "public/img/optimized/service-investment-tax-free-savings-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-1024.avif"
+          "path": "public/img/optimized/service-investment-tax-free-savings-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-1024.webp"
+          "path": "public/img/optimized/service-investment-tax-free-savings-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-1440.avif"
+          "path": "public/img/optimized/service-investment-tax-free-savings-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/4660d44f48d1f87bfd648cf720e5e52343bf1111-1440.webp"
+          "path": "public/img/optimized/service-investment-tax-free-savings-1440.webp"
         }
       ]
     },
     {
-      "key": "eae92cb5e7bd56806577215e734f8b397daa3e46",
-      "source": "src/assets/eae92cb5e7bd56806577215e734f8b397daa3e46.png",
+      "key": "service-investment-treasury",
+      "source": "src/assets/service-pages/investment-treasury.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-480.avif"
+          "path": "public/img/optimized/service-investment-treasury-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-480.webp"
+          "path": "public/img/optimized/service-investment-treasury-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-768.avif"
+          "path": "public/img/optimized/service-investment-treasury-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-768.webp"
+          "path": "public/img/optimized/service-investment-treasury-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-1024.avif"
+          "path": "public/img/optimized/service-investment-treasury-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-1024.webp"
+          "path": "public/img/optimized/service-investment-treasury-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-1440.avif"
+          "path": "public/img/optimized/service-investment-treasury-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/eae92cb5e7bd56806577215e734f8b397daa3e46-1440.webp"
+          "path": "public/img/optimized/service-investment-treasury-1440.webp"
         }
       ]
     },
     {
-      "key": "89c93e439f4cc9d1a730de65d575c3c6f2e060ec",
-      "source": "src/assets/89c93e439f4cc9d1a730de65d575c3c6f2e060ec.png",
+      "key": "service-investment-unit-trusts",
+      "source": "src/assets/service-pages/investment-unit-trusts.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-480.avif"
+          "path": "public/img/optimized/service-investment-unit-trusts-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-480.webp"
+          "path": "public/img/optimized/service-investment-unit-trusts-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-768.avif"
+          "path": "public/img/optimized/service-investment-unit-trusts-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-768.webp"
+          "path": "public/img/optimized/service-investment-unit-trusts-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-1024.avif"
+          "path": "public/img/optimized/service-investment-unit-trusts-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-1024.webp"
+          "path": "public/img/optimized/service-investment-unit-trusts-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-1440.avif"
+          "path": "public/img/optimized/service-investment-unit-trusts-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/89c93e439f4cc9d1a730de65d575c3c6f2e060ec-1440.webp"
+          "path": "public/img/optimized/service-investment-unit-trusts-1440.webp"
         }
       ]
     },
     {
-      "key": "00f21f624e8160ae5a1793de40e7c0e7ba1ee60d",
-      "source": "src/assets/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d.png",
+      "key": "service-medical-comprehensive",
+      "source": "src/assets/service-pages/medical-comprehensive.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-480.avif"
+          "path": "public/img/optimized/service-medical-comprehensive-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-480.webp"
+          "path": "public/img/optimized/service-medical-comprehensive-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-768.avif"
+          "path": "public/img/optimized/service-medical-comprehensive-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-768.webp"
+          "path": "public/img/optimized/service-medical-comprehensive-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-1024.avif"
+          "path": "public/img/optimized/service-medical-comprehensive-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-1024.webp"
+          "path": "public/img/optimized/service-medical-comprehensive-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-1440.avif"
+          "path": "public/img/optimized/service-medical-comprehensive-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/00f21f624e8160ae5a1793de40e7c0e7ba1ee60d-1440.webp"
+          "path": "public/img/optimized/service-medical-comprehensive-1440.webp"
         }
       ]
     },
     {
-      "key": "4edbc4d460d0ae6f679b5227752c118d5306e279",
-      "source": "src/assets/4edbc4d460d0ae6f679b5227752c118d5306e279.png",
+      "key": "service-medical-executive",
+      "source": "src/assets/service-pages/medical-executive.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-480.avif"
+          "path": "public/img/optimized/service-medical-executive-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-480.webp"
+          "path": "public/img/optimized/service-medical-executive-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-768.avif"
+          "path": "public/img/optimized/service-medical-executive-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-768.webp"
+          "path": "public/img/optimized/service-medical-executive-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-1024.avif"
+          "path": "public/img/optimized/service-medical-executive-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-1024.webp"
+          "path": "public/img/optimized/service-medical-executive-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-1440.avif"
+          "path": "public/img/optimized/service-medical-executive-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/4edbc4d460d0ae6f679b5227752c118d5306e279-1440.webp"
+          "path": "public/img/optimized/service-medical-executive-1440.webp"
         }
       ]
     },
     {
-      "key": "06a90a7204a3a0765a6ffe95ae6db0a382ea2312",
-      "source": "src/assets/06a90a7204a3a0765a6ffe95ae6db0a382ea2312.png",
+      "key": "service-medical-group-schemes",
+      "source": "src/assets/service-pages/medical-group-schemes.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-480.avif"
+          "path": "public/img/optimized/service-medical-group-schemes-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-480.webp"
+          "path": "public/img/optimized/service-medical-group-schemes-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-768.avif"
+          "path": "public/img/optimized/service-medical-group-schemes-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-768.webp"
+          "path": "public/img/optimized/service-medical-group-schemes-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-1024.avif"
+          "path": "public/img/optimized/service-medical-group-schemes-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-1024.webp"
+          "path": "public/img/optimized/service-medical-group-schemes-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-1440.avif"
+          "path": "public/img/optimized/service-medical-group-schemes-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/06a90a7204a3a0765a6ffe95ae6db0a382ea2312-1440.webp"
+          "path": "public/img/optimized/service-medical-group-schemes-1440.webp"
         }
       ]
     },
     {
-      "key": "a0ab0fcb56ab81f6626ad7140dbe807624f853ff",
-      "source": "src/assets/a0ab0fcb56ab81f6626ad7140dbe807624f853ff.png",
+      "key": "service-medical-hero",
+      "source": "src/assets/service-pages/medical-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-480.avif"
+          "path": "public/img/optimized/service-medical-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-480.webp"
+          "path": "public/img/optimized/service-medical-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-768.avif"
+          "path": "public/img/optimized/service-medical-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-768.webp"
+          "path": "public/img/optimized/service-medical-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-1024.avif"
+          "path": "public/img/optimized/service-medical-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-1024.webp"
+          "path": "public/img/optimized/service-medical-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-1440.avif"
+          "path": "public/img/optimized/service-medical-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/a0ab0fcb56ab81f6626ad7140dbe807624f853ff-1440.webp"
+          "path": "public/img/optimized/service-medical-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "4dff620ccf41d937ddc51c69e7668b15889a633c",
-      "source": "src/assets/4dff620ccf41d937ddc51c69e7668b15889a633c.png",
+      "key": "service-medical-hospital",
+      "source": "src/assets/service-pages/medical-hospital.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-480.avif"
+          "path": "public/img/optimized/service-medical-hospital-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-480.webp"
+          "path": "public/img/optimized/service-medical-hospital-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-768.avif"
+          "path": "public/img/optimized/service-medical-hospital-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-768.webp"
+          "path": "public/img/optimized/service-medical-hospital-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-1024.avif"
+          "path": "public/img/optimized/service-medical-hospital-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-1024.webp"
+          "path": "public/img/optimized/service-medical-hospital-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-1440.avif"
+          "path": "public/img/optimized/service-medical-hospital-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/4dff620ccf41d937ddc51c69e7668b15889a633c-1440.webp"
+          "path": "public/img/optimized/service-medical-hospital-1440.webp"
         }
       ]
     },
     {
-      "key": "654751ca8be2c3a6b86cd56b21742e6d3ec469ec",
-      "source": "src/assets/654751ca8be2c3a6b86cd56b21742e6d3ec469ec.png",
+      "key": "service-medical-savings",
+      "source": "src/assets/service-pages/medical-savings.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-480.avif"
+          "path": "public/img/optimized/service-medical-savings-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-480.webp"
+          "path": "public/img/optimized/service-medical-savings-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-768.avif"
+          "path": "public/img/optimized/service-medical-savings-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-768.webp"
+          "path": "public/img/optimized/service-medical-savings-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-1024.avif"
+          "path": "public/img/optimized/service-medical-savings-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-1024.webp"
+          "path": "public/img/optimized/service-medical-savings-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-1440.avif"
+          "path": "public/img/optimized/service-medical-savings-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/654751ca8be2c3a6b86cd56b21742e6d3ec469ec-1440.webp"
+          "path": "public/img/optimized/service-medical-savings-1440.webp"
         }
       ]
     },
     {
-      "key": "47655f7ea49b8154455dbaefe83366869b59cabb",
-      "source": "src/assets/47655f7ea49b8154455dbaefe83366869b59cabb.png",
+      "key": "service-medical-wellness",
+      "source": "src/assets/service-pages/medical-wellness.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-480.avif"
+          "path": "public/img/optimized/service-medical-wellness-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-480.webp"
+          "path": "public/img/optimized/service-medical-wellness-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-768.avif"
+          "path": "public/img/optimized/service-medical-wellness-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-768.webp"
+          "path": "public/img/optimized/service-medical-wellness-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-1024.avif"
+          "path": "public/img/optimized/service-medical-wellness-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-1024.webp"
+          "path": "public/img/optimized/service-medical-wellness-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-1440.avif"
+          "path": "public/img/optimized/service-medical-wellness-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/47655f7ea49b8154455dbaefe83366869b59cabb-1440.webp"
+          "path": "public/img/optimized/service-medical-wellness-1440.webp"
         }
       ]
     },
     {
-      "key": "d4773239f38262d45a5cc90213a838df6446dc6c",
-      "source": "src/assets/d4773239f38262d45a5cc90213a838df6446dc6c.png",
+      "key": "service-retirement-annuities",
+      "source": "src/assets/service-pages/retirement-annuities.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-480.avif"
+          "path": "public/img/optimized/service-retirement-annuities-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-480.webp"
+          "path": "public/img/optimized/service-retirement-annuities-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-768.avif"
+          "path": "public/img/optimized/service-retirement-annuities-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-768.webp"
+          "path": "public/img/optimized/service-retirement-annuities-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-1024.avif"
+          "path": "public/img/optimized/service-retirement-annuities-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-1024.webp"
+          "path": "public/img/optimized/service-retirement-annuities-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-1440.avif"
+          "path": "public/img/optimized/service-retirement-annuities-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/d4773239f38262d45a5cc90213a838df6446dc6c-1440.webp"
+          "path": "public/img/optimized/service-retirement-annuities-1440.webp"
         }
       ]
     },
     {
-      "key": "92b794db8aaf43fddd94915592627908c2f21176",
-      "source": "src/assets/92b794db8aaf43fddd94915592627908c2f21176.png",
+      "key": "service-retirement-annuity-products",
+      "source": "src/assets/service-pages/retirement-annuity-products.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-480.avif"
+          "path": "public/img/optimized/service-retirement-annuity-products-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-480.webp"
+          "path": "public/img/optimized/service-retirement-annuity-products-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-768.avif"
+          "path": "public/img/optimized/service-retirement-annuity-products-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-768.webp"
+          "path": "public/img/optimized/service-retirement-annuity-products-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-1024.avif"
+          "path": "public/img/optimized/service-retirement-annuity-products-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-1024.webp"
+          "path": "public/img/optimized/service-retirement-annuity-products-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-1440.avif"
+          "path": "public/img/optimized/service-retirement-annuity-products-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/92b794db8aaf43fddd94915592627908c2f21176-1440.webp"
+          "path": "public/img/optimized/service-retirement-annuity-products-1440.webp"
         }
       ]
     },
     {
-      "key": "3d217dec77363c6bc2c7322ec7ce8c6e59f53f53",
-      "source": "src/assets/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53.png",
+      "key": "service-retirement-blended-annuity",
+      "source": "src/assets/service-pages/retirement-blended-annuity.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-480.avif"
+          "path": "public/img/optimized/service-retirement-blended-annuity-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-480.webp"
+          "path": "public/img/optimized/service-retirement-blended-annuity-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-768.avif"
+          "path": "public/img/optimized/service-retirement-blended-annuity-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-768.webp"
+          "path": "public/img/optimized/service-retirement-blended-annuity-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-1024.avif"
+          "path": "public/img/optimized/service-retirement-blended-annuity-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-1024.webp"
+          "path": "public/img/optimized/service-retirement-blended-annuity-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-1440.avif"
+          "path": "public/img/optimized/service-retirement-blended-annuity-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53-1440.webp"
+          "path": "public/img/optimized/service-retirement-blended-annuity-1440.webp"
         }
       ]
     },
     {
-      "key": "e7d418f9f6e2453bebdad7920dc5d338fc768fd4",
-      "source": "src/assets/e7d418f9f6e2453bebdad7920dc5d338fc768fd4.png",
+      "key": "service-retirement-fixed-annuity",
+      "source": "src/assets/service-pages/retirement-fixed-annuity.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-480.avif"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-480.webp"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-768.avif"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-768.webp"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-1024.avif"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-1024.webp"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-1440.avif"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/e7d418f9f6e2453bebdad7920dc5d338fc768fd4-1440.webp"
+          "path": "public/img/optimized/service-retirement-fixed-annuity-1440.webp"
         }
       ]
     },
     {
-      "key": "db05bf347ddb2b3ee326a6593ba2e53e220a8b57",
-      "source": "src/assets/db05bf347ddb2b3ee326a6593ba2e53e220a8b57.png",
+      "key": "service-retirement-group-ras",
+      "source": "src/assets/service-pages/retirement-group-ras.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-480.avif"
+          "path": "public/img/optimized/service-retirement-group-ras-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-480.webp"
+          "path": "public/img/optimized/service-retirement-group-ras-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-768.avif"
+          "path": "public/img/optimized/service-retirement-group-ras-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-768.webp"
+          "path": "public/img/optimized/service-retirement-group-ras-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-1024.avif"
+          "path": "public/img/optimized/service-retirement-group-ras-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-1024.webp"
+          "path": "public/img/optimized/service-retirement-group-ras-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-1440.avif"
+          "path": "public/img/optimized/service-retirement-group-ras-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/db05bf347ddb2b3ee326a6593ba2e53e220a8b57-1440.webp"
+          "path": "public/img/optimized/service-retirement-group-ras-1440.webp"
         }
       ]
     },
     {
-      "key": "f418e978309128b782201b6c4f142b6e0a20d482",
-      "source": "src/assets/f418e978309128b782201b6c4f142b6e0a20d482.png",
+      "key": "service-retirement-hero",
+      "source": "src/assets/service-pages/retirement-hero.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-480.avif"
+          "path": "public/img/optimized/service-retirement-hero-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-480.webp"
+          "path": "public/img/optimized/service-retirement-hero-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-768.avif"
+          "path": "public/img/optimized/service-retirement-hero-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-768.webp"
+          "path": "public/img/optimized/service-retirement-hero-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-1024.avif"
+          "path": "public/img/optimized/service-retirement-hero-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-1024.webp"
+          "path": "public/img/optimized/service-retirement-hero-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-1440.avif"
+          "path": "public/img/optimized/service-retirement-hero-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/f418e978309128b782201b6c4f142b6e0a20d482-1440.webp"
+          "path": "public/img/optimized/service-retirement-hero-1440.webp"
         }
       ]
     },
     {
-      "key": "74818eb79f7881c1d63c16c0c2426eec343dfd42",
-      "source": "src/assets/74818eb79f7881c1d63c16c0c2426eec343dfd42.png",
+      "key": "service-retirement-living-annuities",
+      "source": "src/assets/service-pages/retirement-living-annuities.jpg",
       "outputs": [
         {
           "format": "avif",
           "width": 480,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-480.avif"
+          "path": "public/img/optimized/service-retirement-living-annuities-480.avif"
         },
         {
           "format": "webp",
           "width": 480,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-480.webp"
+          "path": "public/img/optimized/service-retirement-living-annuities-480.webp"
         },
         {
           "format": "avif",
           "width": 768,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-768.avif"
+          "path": "public/img/optimized/service-retirement-living-annuities-768.avif"
         },
         {
           "format": "webp",
           "width": 768,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-768.webp"
+          "path": "public/img/optimized/service-retirement-living-annuities-768.webp"
         },
         {
           "format": "avif",
           "width": 1024,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-1024.avif"
+          "path": "public/img/optimized/service-retirement-living-annuities-1024.avif"
         },
         {
           "format": "webp",
           "width": 1024,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-1024.webp"
+          "path": "public/img/optimized/service-retirement-living-annuities-1024.webp"
         },
         {
           "format": "avif",
           "width": 1440,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-1440.avif"
+          "path": "public/img/optimized/service-retirement-living-annuities-1440.avif"
         },
         {
           "format": "webp",
           "width": 1440,
-          "path": "public/img/optimized/74818eb79f7881c1d63c16c0c2426eec343dfd42-1440.webp"
+          "path": "public/img/optimized/service-retirement-living-annuities-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-retirement-pension-funds",
+      "source": "src/assets/service-pages/retirement-pension-funds.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-pension-funds-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-pension-funds-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-pension-funds-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-pension-funds-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-pension-funds-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-pension-funds-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-pension-funds-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-pension-funds-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-retirement-preservation",
+      "source": "src/assets/service-pages/retirement-preservation.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-preservation-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-preservation-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-preservation-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-preservation-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-preservation-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-preservation-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-preservation-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-preservation-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-retirement-provident-funds",
+      "source": "src/assets/service-pages/retirement-provident-funds.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-provident-funds-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-retirement-provident-funds-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-provident-funds-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-retirement-provident-funds-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-provident-funds-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-retirement-provident-funds-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-provident-funds-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-retirement-provident-funds-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-buy-sell",
+      "source": "src/assets/service-pages/risk-buy-sell.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-buy-sell-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-buy-sell-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-buy-sell-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-buy-sell-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-buy-sell-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-buy-sell-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-buy-sell-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-buy-sell-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-contingent-liability",
+      "source": "src/assets/service-pages/risk-contingent-liability.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-contingent-liability-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-contingent-liability-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-contingent-liability-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-contingent-liability-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-contingent-liability-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-contingent-liability-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-contingent-liability-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-contingent-liability-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-disability",
+      "source": "src/assets/service-pages/risk-disability.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-disability-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-disability-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-disability-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-disability-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-disability-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-disability-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-disability-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-disability-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-hero",
+      "source": "src/assets/service-pages/risk-hero.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-hero-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-hero-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-hero-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-hero-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-hero-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-hero-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-hero-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-hero-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-income-protection",
+      "source": "src/assets/service-pages/risk-income-protection.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-income-protection-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-income-protection-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-income-protection-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-income-protection-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-income-protection-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-income-protection-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-income-protection-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-income-protection-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-key-person",
+      "source": "src/assets/service-pages/risk-key-person.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-key-person-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-key-person-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-key-person-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-key-person-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-key-person-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-key-person-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-key-person-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-key-person-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-life-cover",
+      "source": "src/assets/service-pages/risk-life-cover.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-life-cover-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-life-cover-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-life-cover-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-life-cover-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-life-cover-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-life-cover-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-life-cover-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-life-cover-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-other-benefits",
+      "source": "src/assets/service-pages/risk-other-benefits.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-other-benefits-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-other-benefits-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-other-benefits-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-other-benefits-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-other-benefits-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-other-benefits-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-other-benefits-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-other-benefits-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-risk-severe-illness",
+      "source": "src/assets/service-pages/risk-severe-illness.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-severe-illness-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-risk-severe-illness-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-severe-illness-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-risk-severe-illness-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-severe-illness-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-risk-severe-illness-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-severe-illness-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-risk-severe-illness-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-compliance",
+      "source": "src/assets/service-pages/tax-compliance.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-compliance-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-compliance-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-compliance-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-compliance-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-compliance-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-compliance-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-compliance-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-compliance-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-corporate",
+      "source": "src/assets/service-pages/tax-corporate.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-corporate-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-corporate-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-corporate-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-corporate-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-corporate-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-corporate-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-corporate-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-corporate-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-estate",
+      "source": "src/assets/service-pages/tax-estate.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-estate-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-estate-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-estate-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-estate-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-estate-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-estate-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-estate-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-estate-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-hero",
+      "source": "src/assets/service-pages/tax-hero.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-hero-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-hero-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-hero-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-hero-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-hero-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-hero-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-hero-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-hero-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-investment",
+      "source": "src/assets/service-pages/tax-investment.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-investment-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-investment-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-investment-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-investment-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-investment-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-investment-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-investment-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-investment-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-payroll",
+      "source": "src/assets/service-pages/tax-payroll.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-payroll-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-payroll-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-payroll-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-payroll-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-payroll-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-payroll-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-payroll-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-payroll-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-personal",
+      "source": "src/assets/service-pages/tax-personal.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-personal-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-personal-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-personal-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-personal-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-personal-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-personal-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-personal-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-personal-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-retirement",
+      "source": "src/assets/service-pages/tax-retirement.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-retirement-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-retirement-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-retirement-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-retirement-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-retirement-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-retirement-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-retirement-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-retirement-1440.webp"
+        }
+      ]
+    },
+    {
+      "key": "service-tax-structures",
+      "source": "src/assets/service-pages/tax-structures.jpg",
+      "outputs": [
+        {
+          "format": "avif",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-structures-480.avif"
+        },
+        {
+          "format": "webp",
+          "width": 480,
+          "path": "public/img/optimized/service-tax-structures-480.webp"
+        },
+        {
+          "format": "avif",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-structures-768.avif"
+        },
+        {
+          "format": "webp",
+          "width": 768,
+          "path": "public/img/optimized/service-tax-structures-768.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-structures-1024.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1024,
+          "path": "public/img/optimized/service-tax-structures-1024.webp"
+        },
+        {
+          "format": "avif",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-structures-1440.avif"
+        },
+        {
+          "format": "webp",
+          "width": 1440,
+          "path": "public/img/optimized/service-tax-structures-1440.webp"
         }
       ]
     },
