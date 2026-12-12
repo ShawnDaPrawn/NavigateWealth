@@ -33,8 +33,10 @@ vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import { createWillsApp, WILLS_BODY_LIMIT_BYTES, WILLS_VERSION } from '../app';
 
-/** A guard that lets the caller through, as a signed-in admin would be. */
-const allow: MiddlewareHandler = async (_c, next) => {
+/** Stands in for the sign-in check: the caller is a signed-in admin. */
+const allow: MiddlewareHandler = async (c, next) => {
+  c.set('userId', '99999999-9999-4999-8999-999999999999');
+  c.set('userRole', 'admin');
   await next();
 };
 

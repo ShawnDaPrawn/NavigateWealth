@@ -46,7 +46,10 @@ import {
   type AskClaude,
 } from '../claude';
 
-const allow: MiddlewareHandler = async (_c, next) => {
+/** Stands in for the sign-in check: the caller is a signed-in admin. */
+const allow: MiddlewareHandler = async (c, next) => {
+  c.set('userId', '99999999-9999-4999-8999-999999999999');
+  c.set('userRole', 'admin');
   await next();
 };
 

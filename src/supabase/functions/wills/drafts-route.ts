@@ -14,11 +14,20 @@
  *
  * A will is read by the person it belongs to, or by an admin. To anyone else
  * it does not exist.
+ *
+ * A draft is the dearest thing a client can ask this function for: several
+ * requests to the largest model. So a client's requests for one are counted
+ * (`CLIENT_DRAFT_LIMIT`), inside the allowance every AI route shares. The
+ * count is taken only once the answers are known to make a will, so a slip
+ * in the questionnaire costs none of it. An admin drafting for a client is
+ * held to the shared allowance alone.
  */
 import type { Hono } from 'npm:hono';
 
 import { assessWill } from '../../../shared/wills/index.ts';
 import { aiUsageLimit } from '../server/ai-usage-limit.ts';
+import { checkRateLimit, type RateLimitConfig } from '../server/rateLimiter.ts';
+import { retryAfterSeconds } from '../server/retry-after.ts';
 import { scheduleRuntimeServerIssue } from '../server/quality-issues-runtime-server.ts';
 import { readAnswers } from './answers-body.ts';
 import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
@@ -28,6 +37,24 @@ import type { AssessmentSummary } from './draftWill.ts';
 import { maySee, UnknownOwnerError, type StoredWill, type WillStore } from './store.ts';
 import { willView } from './will-view.ts';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Enough to draft a will, read it, change an answer and draft it again a few
+ * times in a day, and no more.
+ */
+export const CLIENT_DRAFT_LIMIT: RateLimitConfig = {
+  maxAttempts: 5,
+  windowMs: DAY_MS,
+  blockDurationMs: DAY_MS,
+};
+
+/** Whether a client may ask for another draft, and if not, when. */
+export interface DraftAllowance {
+  allowed: boolean;
+  resetAt: Date;
+}
+
 export interface DraftsRouteOptions {
   store: WillStore;
   today: () => string;
@@ -35,12 +62,17 @@ export interface DraftsRouteOptions {
   /** Keeps work alive after the response has been sent. */
   afterResponse: (work: Promise<void>) => void;
   engineVersion: string;
+  /** Counts a client's request for a draft. A test passes its own. */
+  allowDraft?: (caller: string) => Promise<DraftAllowance>;
   now?: () => number;
 }
 
 export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): void {
   const { store, today, askFor, afterResponse, engineVersion } = options;
   const now = options.now ?? (() => Date.now());
+  const allowDraft =
+    options.allowDraft ??
+    ((caller: string) => checkRateLimit(caller, 'WILL_DRAFT', CLIENT_DRAFT_LIMIT));
 
   app.post('/wills/drafts', aiUsageLimit({ surface: 'wills-draft' }), async (c) => {
     const who = caller(c);
@@ -78,6 +110,22 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
         },
         422,
       );
+    }
+
+    if (!who.isAdmin) {
+      const allowance = await allowDraft(`user:${who.id}`);
+      if (!allowance.allowed) {
+        const wait = retryAfterSeconds(allowance.resetAt, now());
+        c.header('Retry-After', String(wait));
+        return c.json(
+          {
+            error: 'You have asked for as many drafts as one day allows. Please try again later.',
+            code: 'TOO_MANY_DRAFTS',
+            retryAfterSeconds: wait,
+          },
+          429,
+        );
+      }
     }
 
     let will: StoredWill;

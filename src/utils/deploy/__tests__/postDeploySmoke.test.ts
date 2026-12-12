@@ -145,7 +145,7 @@ describe('the wills function probes', () => {
 
   it('asks whether it booted and whether its route refuses a caller with no session', () => {
     expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
-      ['/health', '/verify'],
+      ['/health', '/verify', '/status'],
     );
     const gated = probes.filter((probe) => probe.surface === 'gated');
     expect(gated.length).toBeGreaterThanOrEqual(2);
@@ -188,6 +188,26 @@ describe('the wills function probes', () => {
     expect(route).toContain("app.post('/wills/verify'");
     expect(route).toContain(`refuse(c, '${verify!.json!.code}'`);
     expect(route).toContain('c.json({ error, code }, 400)');
+  });
+
+  it('expects the status to answer a caller with no session, whatever the setting is', () => {
+    const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/wills/app.ts'), 'utf8');
+    const route = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/wills/setting-route.ts'),
+      'utf8',
+    );
+    const status = probes.find((probe) => probe.path === '/status');
+
+    // No expected body: on and off are both a healthy answer.
+    expect(status).toMatchObject({ expectedStatus: 200, auth: 'none' });
+    expect(status!.json).toBeUndefined();
+    expect(status!.method ?? 'GET').toBe('GET');
+    expect(route).toContain("app.get('/wills/status'");
+    // Registered above the sign-in check, or the probe would get a 401.
+    expect(app.indexOf('registerStatusRoute(app')).toBeGreaterThan(-1);
+    expect(app.indexOf('registerStatusRoute(app')).toBeLessThan(
+      app.indexOf("app.use('/wills/*', guard)"),
+    );
   });
 
   it('is chosen by --function wills, and the main function stays the default', () => {

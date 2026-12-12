@@ -48,7 +48,14 @@ import {
   type AskClaude,
 } from '../claude';
 import { DRAFT_ABANDONED_AFTER_MS, DRAFT_TIME_LIMIT_MS } from '../draft-job';
-import { memoryFiles, memoryStore, type MemoryStore } from './memory-store';
+import { CLIENT_DRAFT_LIMIT, type DraftAllowance } from '../drafts-route';
+import {
+  memoryFiles,
+  memorySetting,
+  memoryStore,
+  type MemorySetting,
+  type MemoryStore,
+} from './memory-store';
 
 const CLIENT = '11111111-1111-4111-8111-111111111111';
 const OTHER_CLIENT = '22222222-2222-4222-8222-222222222222';
@@ -96,9 +103,19 @@ interface Setup {
   /** `null` leaves the real guard in place. */
   guard?: MiddlewareHandler | null;
   store?: MemoryStore;
+  /** Whether clients may use the builder. On, unless a test says otherwise. */
+  setting?: MemorySetting;
+  /** Counts a client's request for a draft. Allows it, unless a test says otherwise. */
+  allowDraft?: (caller: string) => Promise<DraftAllowance>;
 }
 
-function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {}) {
+function setUp({
+  ask = drafter(),
+  guard = signedInAs(CLIENT),
+  store,
+  setting = memorySetting(true),
+  allowDraft,
+}: Setup = {}) {
   const clock = { now: Date.now() };
   const wills = store ?? memoryStore(() => clock.now);
   const finishBy: number[] = [];
@@ -124,16 +141,19 @@ function setUp({ ask = drafter(), guard = signedInAs(CLIENT), store }: Setup = {
     },
     store: wills,
     files,
+    setting,
+    allowDraft,
     record: (entry) => audit.push(entry),
     afterResponse: (promise) => void work.push(promise),
     now: () => clock.now,
   });
-  const as = (other: MiddlewareHandler) => setUp({ ask, guard: other, store: wills }).app;
+  const as = (other: MiddlewareHandler) =>
+    setUp({ ask, guard: other, store: wills, setting, allowDraft }).app;
   const drafted = () => {
     start();
     return Promise.all(work);
   };
-  return { app, ask, store: wills, files, audit, finishBy, clock, as, drafted };
+  return { app, ask, store: wills, files, setting, audit, finishBy, clock, as, drafted };
 }
 
 function post(app: ReturnType<typeof createWillsApp>, body: unknown) {
@@ -228,6 +248,71 @@ describe('POST /wills/drafts', () => {
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ code: 'AI_USAGE_LIMIT' });
     expect(store.rows.size).toBe(0);
+  });
+
+  it('counts a client’s request for a draft, by who they are', async () => {
+    const counted: string[] = [];
+    const allowDraft = async (caller: string) => {
+      counted.push(caller);
+      return { allowed: true, resetAt: new Date(Date.now() + 60_000) };
+    };
+    const { app } = setUp({ allowDraft });
+
+    expect((await post(app, { answers: simpleWill() })).status).toBe(202);
+    expect(counted).toEqual([`user:${CLIENT}`]);
+  });
+
+  it('refuses a client who has asked for as many drafts as a day allows', async () => {
+    const setup = setUp({
+      allowDraft: async () => ({
+        allowed: false,
+        resetAt: new Date(setup.clock.now + 3 * 60 * 60_000),
+      }),
+    });
+    const { app, store, ask } = setup;
+
+    const response = await post(app, { answers: simpleWill() });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe(String(3 * 60 * 60));
+    expect(await response.json()).toMatchObject({
+      code: 'TOO_MANY_DRAFTS',
+      retryAfterSeconds: 3 * 60 * 60,
+    });
+    expect(store.rows.size).toBe(0);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('does not count a request whose answers cannot make a will', async () => {
+    const allowDraft = vi.fn(async () => ({ allowed: true, resetAt: new Date() }));
+    const { app } = setUp({ allowDraft });
+    const blocked = simpleWill();
+    blocked.residue.heirs = [{ personId: 'sister', sharePercent: 60 }];
+
+    expect((await post(app, { answers: blocked })).status).toBe(422);
+    expect((await post(app, { answers: { schemaVersion: 1 } })).status).toBe(400);
+    expect(allowDraft).not.toHaveBeenCalled();
+  });
+
+  it('does not count an admin’s request against the client limit', async () => {
+    const allowDraft = vi.fn(async () => ({ allowed: false, resetAt: new Date() }));
+    const { app } = setUp({ guard: signedInAs(ADMIN, 'admin'), allowDraft });
+
+    expect((await post(app, { answers: simpleWill(), forUserId: CLIENT })).status).toBe(202);
+    expect(allowDraft).not.toHaveBeenCalled();
+  });
+
+  it('counts a client under its own name with the limiter, five a day', async () => {
+    const { app } = setUp();
+
+    await post(app, { answers: simpleWill() });
+
+    expect(limiter.charged).toContain('WILL_DRAFT');
+    expect(CLIENT_DRAFT_LIMIT).toEqual({
+      maxAttempts: 5,
+      windowMs: 24 * 60 * 60 * 1000,
+      blockDurationMs: 24 * 60 * 60 * 1000,
+    });
   });
 
   it.each([

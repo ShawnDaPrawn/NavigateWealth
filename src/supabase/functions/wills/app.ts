@@ -7,34 +7,44 @@
  *
  * WHO MAY CALL IT
  * ---------------
- * Two routes answer without a session: the health probe, and the check of an
+ * Three routes answer without a session: the health probe, the check of an
  * issued will's code or file (`verify-route.ts`), which is for whoever holds
- * the document and is limited per caller. Every other route passes `guard`
- * first. The default guard is the main function's admin check, because the
- * will builder ships switched off (docs/ROADMAP.md §9d): until the portal
- * questionnaire lands behind its admin setting, a client has no route here
- * at all. `supabase/config.toml` leaves the gateway's own JWT check off for
- * this function, as it does for the main one, so this guard is the boundary.
- * A new route goes below the `app.use` that installs it, never above.
+ * the document and is limited per caller, and the status (`setting-route.ts`),
+ * which says only whether the builder is on for clients.
+ *
+ * Every other route passes two checks first. `guard` is the main function's
+ * sign-in check: it refuses a caller with no session and says who the rest
+ * are. The gate (`client-gate.ts`) then lets an admin through, and a client
+ * only while the will builder is switched on for clients (`setting.ts`). It
+ * ships switched off (docs/ROADMAP.md §9d), so until the owner switches it
+ * on a client is refused on every route here. A route that is for admins
+ * whatever the setting says puts `adminOnly` in front of its own handler.
+ *
+ * `supabase/config.toml` leaves the gateway's own JWT check off for this
+ * function, as it does for the main one, so these checks are the boundary.
+ * A new route goes below the `app.use` lines that install them, never above.
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import type { AuditLogInput } from '../server/admin-audit-service.ts';
-import { requireAdmin } from '../server/auth-mw.ts';
+import { requireAuth } from '../server/auth-mw.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { registerAssessRoute } from './assess-route.ts';
 import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
-import { registerDraftsRoutes } from './drafts-route.ts';
+import { clientGate } from './client-gate.ts';
+import { registerDraftsRoutes, type DraftAllowance } from './drafts-route.ts';
 import { registerIssueRoutes } from './issue-route.ts';
 import { registerWillPdfRoutes } from './will-pdf-route.ts';
 import { southAfricanDate } from './sa-date.ts';
+import { registerSettingRoutes, registerStatusRoute } from './setting-route.ts';
+import { createKvWillBuilderSetting, type WillBuilderSettingStore } from './setting.ts';
 import { createSupabaseWillStore, type WillStore } from './store.ts';
 import { registerVerifyRoute, type VerifyAllowance } from './verify-route.ts';
 import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.8.0';
+export const WILLS_VERSION = '1.9.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -47,8 +57,13 @@ export const WILLS_PREFIX = '/wills';
 export const WILLS_BODY_LIMIT_BYTES = 256 * 1024;
 
 export interface WillsAppOptions {
-  /** Who may use every route but the health probe. Defaults to admins. */
+  /**
+   * The sign-in check: refuses a caller with no session and says who the rest
+   * are. A test passes one that names its caller.
+   */
   guard?: MiddlewareHandler;
+  /** Whether clients may use the builder. A test passes one held in memory. */
+  setting?: WillBuilderSettingStore;
   /** Today's date in South Africa, as YYYY-MM-DD. A test passes a fixed day. */
   today?: () => string;
   /** How a request reaches Claude. A test passes a stand-in; nothing else does. */
@@ -61,6 +76,8 @@ export interface WillsAppOptions {
   record?: (entry: AuditLogInput) => unknown;
   /** Counts a public check of a will against its caller. A test passes its own. */
   allowVerify?: (caller: string) => Promise<VerifyAllowance>;
+  /** Counts a client's request for a draft. A test passes its own. */
+  allowDraft?: (caller: string) => Promise<DraftAllowance>;
   /** Keeps work alive after its response has been sent. A test collects it. */
   afterResponse?: (work: Promise<void>) => void;
   /** The time in milliseconds. A test moves it. */
@@ -78,7 +95,7 @@ function keepAliveAfterResponse(work: Promise<void>): void {
 }
 
 export function createWillsApp(options: WillsAppOptions = {}): Hono {
-  const guard = options.guard ?? requireAdmin;
+  const guard = options.guard ?? requireAuth;
   const today = options.today ?? (() => southAfricanDate());
   const askFor = options.askFor ?? ((finishBy) => createAskClaude({ finishBy }));
 
@@ -94,13 +111,18 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   });
 
   const store = options.store ?? createSupabaseWillStore();
+  const setting = options.setting ?? createKvWillBuilderSetting();
 
-  // Public on purpose, so it is registered above the guard: the check of an
-  // issued will's code or file.
+  // Public on purpose, so they are registered above the guard: the check of
+  // an issued will's code or file, and whether the builder is on for clients.
   registerVerifyRoute(app, { store, allow: options.allowVerify, now: options.now });
+  registerStatusRoute(app, setting);
 
-  // Everything registered from here on is behind the guard.
+  // Everything registered from here on is behind the sign-in check and the
+  // gate, in that order.
   app.use('/wills/*', guard);
+  app.use('/wills/*', clientGate(setting));
+  registerSettingRoutes(app, { setting, record: options.record, now: options.now });
   registerAssessRoute(app, today);
   registerDraftingCheckRoute(app, askFor);
   registerDraftsRoutes(app, {
@@ -109,6 +131,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
     askFor,
     afterResponse: options.afterResponse ?? keepAliveAfterResponse,
     engineVersion: WILLS_VERSION,
+    allowDraft: options.allowDraft,
     now: options.now,
   });
   registerWillPdfRoutes(app, { store, now: options.now });
