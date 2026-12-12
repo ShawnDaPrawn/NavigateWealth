@@ -24,11 +24,12 @@ import { registerAssessRoute } from './assess-route.ts';
 import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
 import { registerDraftsRoutes } from './drafts-route.ts';
+import { registerWillPdfRoutes } from './will-pdf-route.ts';
 import { southAfricanDate } from './sa-date.ts';
 import { createSupabaseWillStore, type WillStore } from './store.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.4.0';
+export const WILLS_VERSION = '1.5.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -85,14 +86,16 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   app.use('/wills/*', guard);
   registerAssessRoute(app, today);
   registerDraftingCheckRoute(app, askFor);
+  const store = options.store ?? createSupabaseWillStore();
   registerDraftsRoutes(app, {
-    store: options.store ?? createSupabaseWillStore(),
+    store,
     today,
     askFor,
     afterResponse: options.afterResponse ?? keepAliveAfterResponse,
     engineVersion: WILLS_VERSION,
     now: options.now,
   });
+  registerWillPdfRoutes(app, { store, now: options.now });
 
   return app;
 }
