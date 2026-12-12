@@ -20,7 +20,11 @@ import { tokensIn } from './tokens.ts';
 import { listOf } from './wording.ts';
 
 export interface DraftItem {
-  /** `bequest:<id>` or `residue`. */
+  /**
+   * `bequest:<id>` or `residue`. The `<id>` is the one the client's browser
+   * gave the gift, so this is never shown to a model: whatever drafts the item
+   * sends it under a label of its own.
+   */
   id: string;
   /** What kind of thing the item is about, for the model's orientation. */
   about: string;
