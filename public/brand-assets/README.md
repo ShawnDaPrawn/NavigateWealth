@@ -49,3 +49,13 @@ downloadable by anyone who guessed the path.
 The web-ready PNG and SVG logos the app actually uses stayed here. If something
 from `brand-source/` is ever needed at runtime, export a web format into this
 directory rather than moving the source back.
+
+## Email signature logos (2026-12-12)
+
+`email-signature/navigate-wealth-logo-light.png` and `-dark.png` are the
+horizontal compass-and-wordmark lockup from the True North brand pack
+(`02-png/color-on-{light,dark}/combined-horizontal-transparent.png`), cropped
+to the artwork and exported at 120px high. The admin's email signature
+generator links to them by absolute URL on www.navigatewealth.co, so a sent
+signature keeps loading them: do not rename or move them. PNG, not SVG,
+because Gmail and Outlook do not show SVG.

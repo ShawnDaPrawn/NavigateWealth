@@ -13,29 +13,28 @@ afterEach(() => {
 });
 
 describe('EmailSignatureGenerator', () => {
-  it('renders without crashing', () => {
-    const { container } = render(<EmailSignatureGenerator />);
-    expect(container.firstChild).toBeDefined();
-  });
-
-  it('renders heading', () => {
+  it('renders the heading', () => {
     render(<EmailSignatureGenerator />);
     expect(screen.getByText('Email signature generator')).toBeDefined();
   });
 
-  it('renders form fields', () => {
+  it('marks the full name as required', () => {
     render(<EmailSignatureGenerator />);
-    expect(screen.getByText(/Full Name/i)).toBeDefined();
+    expect(screen.getByLabelText(/Full name/).getAttribute('aria-required')).toBe('true');
   });
 
-  it('renders template selector', () => {
+  it('offers a light and a dark theme, not templates', () => {
     render(<EmailSignatureGenerator />);
-    const allModern = screen.queryAllByText(/modern/i);
-    expect(allModern.length).toBeGreaterThan(0);
+    const group = screen.getByRole('group', { name: 'Theme' });
+    expect(group.textContent).toContain('Light');
+    expect(group.textContent).toContain('Dark');
+    expect(screen.queryByText(/Modern|Elegant/)).toBeNull();
   });
 
-  it('renders non-empty container', () => {
-    const { container } = render(<EmailSignatureGenerator />);
-    expect(container.innerHTML.length).toBeGreaterThan(0);
+  it('offers copy, image and HTML downloads', () => {
+    render(<EmailSignatureGenerator />);
+    expect(screen.getByRole('button', { name: 'Copy signature' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Download image' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Download HTML' })).toBeDefined();
   });
 });

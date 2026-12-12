@@ -1,30 +1,24 @@
 /**
- * Characterization net for the `EmailSignatureGenerator` split.
- * ============================================================
+ * The email signature generator: what a user walks away with.
  *
- * The file is 1,640 lines: ~400 of pure HTML-building logic and ~1,200 of
- * component. Taking it apart means extracting React sub-components, and prop
- * threading is where a "pure move" quietly stops being one — a handler wired to
- * the wrong setter still renders, still type-checks, and silently does nothing.
- *
- * The existing `EmailSignatureGenerator.test.tsx` is five smoke assertions
- * ("renders without crashing", "container is non-empty"). Those pass whatever
- * the props do, so they are not a net for this.
- *
- * WHAT IS PINNED HERE
- * -------------------
- * The tool's actual output: the generated signature HTML, which reaches the DOM
- * through `dangerouslySetInnerHTML` and is therefore fully assertable. Plus the
- * interactions that feed it — editing a field, switching template, uploading a
- * logo, saving and reloading a format — because each of those is a state setter
- * that has to survive being passed across a new component boundary.
- *
- * Written and made green BEFORE the split, so a red run afterwards means the
- * split broke something rather than that the expectation was wrong.
+ * The output is the generated HTML (preview, clipboard, file) and the PNG
+ * layout. These tests pin the one design, its two themes, the logo URLs a
+ * recipient's mail client will fetch, escaping of typed values, the saved
+ * formats (including ones saved under the old four templates), and the
+ * regulated footer wording, which must not drift (§23.1).
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { EmailSignatureGenerator } from '../EmailSignatureGenerator';
+import {
+  DEFAULT_DATA,
+  DEFAULT_LOGO_PATH,
+  FSP_TAGLINE,
+  SITE_ORIGIN,
+  pickFormatFields,
+} from '../emailSignature/signatureModel';
+import { generateSignatureHtml } from '../emailSignature/signatureHtml';
+import { layoutSignatureImage, wrapText } from '../emailSignature/signatureImage';
 
 const writeText = vi.fn();
 
@@ -36,232 +30,338 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-/**
- * The preview renders the generated HTML through `dangerouslySetInnerHTML`, so
- * the signature markup is in the DOM. Grab the node that carries it.
- */
-function signatureHtml(container: HTMLElement): string {
-  const tables = Array.from(container.querySelectorAll('table'));
-  expect(tables.length, 'no signature table rendered').toBeGreaterThan(0);
-  return tables.map((t) => t.outerHTML).join('\n');
-}
+const NAME_FIELD = 'e.g. John Smith';
+const EMAIL_FIELD = 'name@navigatewealth.co';
 
-/**
- * The preview is gated on a non-empty full name (`isReady`), so DEFAULT_DATA
- * alone renders no signature. Every test that inspects the markup has to get
- * past that gate first — which is itself worth pinning, below.
- */
-function renderReady(name = 'Zora Mkhize') {
-  const result = render(<EmailSignatureGenerator />);
-  fireEvent.change(fieldByPlaceholder(result.container, NAME_FIELD), { target: { value: name } });
-  return result;
-}
-
-/**
- * Fields are addressed by placeholder rather than by walking up from a `<Label>`
- * to a shared ancestor. The wrapper structure is exactly what a component split
- * rearranges, so a lookup that depends on it would report false failures for
- * markup changes that broke nothing.
- */
-function fieldByPlaceholder(container: HTMLElement, placeholder: string): HTMLInputElement {
+function field(container: HTMLElement, placeholder: string): HTMLInputElement {
   const input = container.querySelector(`[placeholder="${placeholder}"]`);
   expect(input, `no field with placeholder "${placeholder}"`).toBeTruthy();
   return input as HTMLInputElement;
 }
 
-const NAME_FIELD = 'e.g. John Smith';
-const EMAIL_FIELD = 'name@navigatewealth.co';
+function renderReady(name = 'Zora Mkhize') {
+  const result = render(<EmailSignatureGenerator />);
+  fireEvent.change(field(result.container, NAME_FIELD), { target: { value: name } });
+  return result;
+}
+
+function previewHtml(): string {
+  return screen.getByTestId('signature-preview').innerHTML;
+}
+
+function copySignature(): string {
+  fireEvent.click(screen.getAllByRole('button', { name: /Copy signature/i })[0]);
+  return writeText.mock.calls.at(-1)![0] as string;
+}
+
+function pickTheme(name: 'Light' | 'Dark') {
+  const group = screen.getByRole('group', { name: 'Theme' });
+  fireEvent.click(within(group).getByRole('button', { name }));
+}
 
 describe('the preview is gated on a name being entered', () => {
-  it('renders no signature at all with the default (empty) name', () => {
-    const { container } = render(<EmailSignatureGenerator />);
-
-    expect(container.querySelectorAll('table')).toHaveLength(0);
+  it('shows no signature with the default (empty) name', () => {
+    render(<EmailSignatureGenerator />);
+    expect(screen.queryByTestId('signature-preview')).toBeNull();
   });
 
-  it('renders one once a name is typed', () => {
-    const { container } = renderReady();
-
-    expect(container.querySelectorAll('table').length).toBeGreaterThan(0);
+  it('shows one once a name is typed', () => {
+    renderReady();
+    expect(previewHtml()).toContain('Zora Mkhize');
   });
 });
 
-describe('the generated signature is the output that matters', () => {
-  it('carries an edited name through to the signature', () => {
+describe('the generated signature', () => {
+  it('carries an edited email through to the text and the mailto link', () => {
     const { container } = renderReady();
+    fireEvent.change(field(container, EMAIL_FIELD), { target: { value: 'zora@example.co.za' } });
 
-    expect(signatureHtml(container)).toContain('Zora Mkhize');
-  });
-
-  it('carries an edited email through to both the text and the mailto link', () => {
-    const { container } = renderReady();
-
-    fireEvent.change(fieldByPlaceholder(container, EMAIL_FIELD), {
-      target: { value: 'zora@example.co.za' },
-    });
-
-    const html = signatureHtml(container);
+    const html = previewHtml();
     expect(html).toContain('zora@example.co.za');
     expect(html).toContain('mailto:zora@example.co.za');
   });
 
-  /**
-   * Template differences are read off the CLIPBOARD, not the rendered preview.
-   * The preview sits inside `AnimatePresence mode="wait"` keyed on the template,
-   * and in jsdom the exit animation never completes, so the old node stays
-   * mounted and the DOM shows the previous template forever. Asserting on the
-   * DOM there would pin the animation's behaviour rather than the generator's.
-   * The clipboard reads the live `signatureHtml` memo, which is also the thing a
-   * user actually walks away with.
-   */
-  function copiedHtml(): string {
-    const copy = screen.getAllByText(/Copy signature/i)[0];
-    fireEvent.click(copy.closest('button') ?? copy);
-    return writeText.mock.calls.at(-1)![0] as string;
-  }
-
-  // The board puts the template in a "Template" select.
-  function clickTemplate(_container: HTMLElement, name: string): void {
-    fireEvent.click(screen.getByLabelText('Template'));
-    fireEvent.click(screen.getByRole('option', { name }));
-  }
-
-  it('produces different markup for each of the four templates', () => {
-    const { container } = renderReady();
-    const seen = new Set<string>();
-
-    for (const name of ['Modern', 'Elegant', 'Bold', 'Navigate']) {
-      clickTemplate(container, name);
-      seen.add(copiedHtml());
-    }
-
-    // Four templates generating identical HTML would mean the selector is not
-    // reaching the generator — exactly what a bad prop hand-off looks like from
-    // the outside.
-    expect(seen.size).toBe(4);
+  it('prefills the firm’s office phone and address', () => {
+    renderReady();
+    const html = previewHtml();
+    expect(html).toContain('+27 12 667 2505');
+    expect(html).toContain('tel:+27126672505');
+    expect(html).toContain('Route 21 Business Park');
   });
 
-  it('keeps the entered name when the template changes', () => {
-    const { container } = renderReady();
+  it('escapes what is typed, so markup in a field cannot break the signature', () => {
+    const html = generateSignatureHtml(
+      { ...DEFAULT_DATA, fullName: 'A <b>bold</b> & "quoted" name' },
+      'light',
+      { assetOrigin: '' },
+    );
+    expect(html).toContain('A &lt;b&gt;bold&lt;/b&gt; &amp; &quot;quoted&quot; name');
+    expect(html).not.toContain('<b>bold</b>');
+  });
 
-    clickTemplate(container, 'Bold');
+  it('refuses a javascript: social link', () => {
+    const html = generateSignatureHtml(
+      { ...DEFAULT_DATA, fullName: 'Z', linkedinUrl: 'javascript:alert(1)' },
+      'light',
+      { assetOrigin: '' },
+    );
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('>LinkedIn<');
+  });
 
-    expect(copiedHtml()).toContain('Zora Mkhize');
+  it('uses no inline SVG, which Gmail and Outlook drop', () => {
+    expect(
+      generateSignatureHtml({ ...DEFAULT_DATA, fullName: 'Z' }, 'dark', { assetOrigin: '' }),
+    ).not.toContain('<svg');
   });
 });
 
-describe('copy and download read the same generated HTML', () => {
-  it('copies the signature markup, not the page', async () => {
+describe('light and dark themes', () => {
+  it('light sits on the email background with the light logo', () => {
     renderReady();
+    const html = previewHtml();
+    expect(html).toContain('data-signature-theme="light"');
+    expect(html).toContain(DEFAULT_LOGO_PATH.light);
+    expect(html).not.toContain('bgcolor="#0d1626"');
+  });
 
-    const copy = screen.getAllByText(/Copy signature/i)[0];
-    fireEvent.click(copy.closest('button') ?? copy);
+  it('dark is an ink panel with the reversed logo', () => {
+    renderReady();
+    pickTheme('Dark');
+    const html = previewHtml();
+    expect(html).toContain('data-signature-theme="dark"');
+    expect(html).toContain('bgcolor="#0d1626"');
+    expect(html).toContain(DEFAULT_LOGO_PATH.dark);
+  });
 
+  it('the copied signature follows the theme too', () => {
+    renderReady();
+    const light = copySignature();
+    pickTheme('Dark');
+    const dark = copySignature();
+    expect(light).not.toBe(dark);
+    expect(dark).toContain('Zora Mkhize');
+  });
+});
+
+describe('the logo a recipient’s mail client loads', () => {
+  it('the preview loads it from the admin’s own origin', () => {
+    renderReady();
+    expect(previewHtml()).toContain(`src="${DEFAULT_LOGO_PATH.light}"`);
+  });
+
+  it('the copied HTML points at the live site, never a relative path', () => {
+    renderReady();
+    expect(copySignature()).toContain(`src="${SITE_ORIGIN}${DEFAULT_LOGO_PATH.light}"`);
+  });
+
+  it('carries a width as well as a height, which Outlook for Windows needs', () => {
+    const html = generateSignatureHtml({ ...DEFAULT_DATA, fullName: 'Z', logoSize: 24 }, 'light', {
+      assetOrigin: SITE_ORIGIN,
+    });
+    expect(html).toMatch(/width="195" height="24"/);
+  });
+
+  it('uses a custom logo when one is set', () => {
+    const html = generateSignatureHtml(
+      { ...DEFAULT_DATA, fullName: 'Z', logoUrl: 'https://cdn.example.com/l.png' },
+      'dark',
+      { assetOrigin: SITE_ORIGIN, customLogoAspect: 4 },
+    );
+    expect(html).toContain('src="https://cdn.example.com/l.png"');
+    expect(html).toMatch(/width="96" height="24"/);
+  });
+});
+
+describe('copying', () => {
+  it('falls back to the HTML source where rich clipboard writes are missing', () => {
+    renderReady();
+    const copied = copySignature();
     expect(writeText).toHaveBeenCalledTimes(1);
-    const copied = writeText.mock.calls[0][0] as string;
     expect(copied).toContain('Zora Mkhize');
     expect(copied).toContain('<table');
+  });
+
+  it('copies formatted HTML and plain text where the browser allows it', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText, write } });
+    class FakeClipboardItem {
+      constructor(public items: Record<string, Blob>) {}
+    }
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+
+    renderReady();
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: /Copy signature/i })[0]);
+    });
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(writeText).not.toHaveBeenCalled();
+    const item = write.mock.calls[0][0][0] as FakeClipboardItem;
+    expect(Object.keys(item.items).sort()).toEqual(['text/html', 'text/plain']);
+  });
+});
+
+describe('the regulated footer wording is kept verbatim (§23.1)', () => {
+  it('keeps the default disclaimer and FSP line', () => {
+    expect(DEFAULT_DATA.disclaimerText).toBe(
+      'This email and any attachments are confidential and intended solely for the addressee. If you are not the intended recipient, please notify the sender immediately and delete this email. Navigate Wealth is an authorised financial services provider (FSP No. 54606).',
+    );
+    expect(FSP_TAGLINE).toBe('Proudly South African · Fiercely Independent · FSP 54606');
+  });
+
+  it('shows the FSP line until it is switched off', () => {
+    renderReady();
+    expect(previewHtml()).toContain('Fiercely Independent');
+    fireEvent.click(screen.getByRole('switch'));
+    expect(previewHtml()).not.toContain('Fiercely Independent');
   });
 });
 
 describe('saved formats survive a round trip through localStorage', () => {
   const STORAGE_KEY = 'navigate_wealth_signature_formats';
 
-  it('writes a saved format under the documented key', () => {
+  it('writes a saved format, with its theme, under the documented key', () => {
     renderReady();
+    pickTheme('Dark');
 
-    const save = screen.getAllByText(/Save signature format/i)[0];
-    fireEvent.click(save.closest('button') ?? save);
-
-    const nameInput = document.querySelector(
-      'input[placeholder*="format" i], [role="dialog"] input',
-    ) as HTMLInputElement;
-    expect(nameInput, 'save-format dialog did not open with a name field').toBeTruthy();
-    fireEvent.change(nameInput, { target: { value: 'Adviser default' } });
-
-    const dialog = nameInput.closest('[role="dialog"]') as HTMLElement;
-    const confirm = within(dialog)
-      .getAllByRole('button')
-      .find((b) => /save/i.test(b.textContent ?? ''));
-    fireEvent.click(confirm!);
+    fireEvent.click(screen.getByRole('button', { name: /Save signature format/i }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Format name'), {
+      target: { value: 'Adviser default' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save format' }));
 
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as Array<
       Record<string, unknown>
     >;
     expect(stored).toHaveLength(1);
     expect(stored[0].name).toBe('Adviser default');
+    expect(stored[0].theme).toBe('dark');
+    expect(stored[0].fields).not.toHaveProperty('fullName');
   });
 
-  it('loads formats written before mount', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify([{ id: '1', name: 'Preloaded', fields: { name: 'Loaded Person' } }]),
-    );
-
+  it('lists formats written before mount', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ id: '1', name: 'Preloaded', fields: {} }]));
     render(<EmailSignatureGenerator />);
-
-    // Saved formats are listed in the "Saved format" select.
     fireEvent.click(screen.getByLabelText('Saved format'));
     expect(screen.getByRole('option', { name: 'Preloaded' })).toBeTruthy();
   });
 
   it('survives corrupt storage rather than failing to render', () => {
-    // The component swallows a parse error deliberately; pinning it means the
-    // try/catch cannot be dropped during the move without a test noticing.
     localStorage.setItem(STORAGE_KEY, 'not json');
-
-    const { container } = renderReady();
-
-    expect(signatureHtml(container).length).toBeGreaterThan(0);
+    renderReady();
+    expect(previewHtml()).toContain('Zora Mkhize');
   });
-});
 
-describe('reset returns the form to its defaults', () => {
-  it('discards an edited name, taking the preview back behind its gate', () => {
-    const { container } = renderReady();
-    expect(signatureHtml(container)).toContain('Zora Mkhize');
-
-    const reset = screen.getAllByText(/Reset/i)[0];
-    fireEvent.click(reset.closest('button') ?? reset);
-
-    // Resetting empties fullName, so `isReady` goes false and the preview
-    // disappears entirely — not merely loses the name.
-    expect(container.querySelectorAll('table')).toHaveLength(0);
-  });
-});
-
-describe('a saved format can be applied again', () => {
-  it('re-applies the same saved format after Reset', () => {
+  it('loads a format saved under the old templates, keeping what still applies', () => {
     localStorage.setItem(
-      'navigate_wealth_signature_formats',
+      STORAGE_KEY,
       JSON.stringify([
         {
           id: 'f1',
           name: 'Bold house style',
           createdAt: '2026-11-01T00:00:00.000Z',
           template: 'bold',
-          fields: { disclaimerText: 'Saved disclaimer text' },
+          fields: {
+            disclaimerText: 'Saved disclaimer text',
+            primaryColour: '#ff0000',
+            logoSize: 72,
+          },
         },
       ]),
     );
-    const { container } = renderReady();
+    renderReady();
+    fireEvent.click(screen.getByLabelText('Saved format'));
+    fireEvent.click(screen.getByRole('option', { name: 'Bold house style' }));
 
+    const html = copySignature();
+    expect(html).toContain('Saved disclaimer text');
+    expect(html).not.toContain('#ff0000');
+    // Clamped to the largest size offered.
+    expect(html).toContain('height="40"');
+  });
+
+  it('re-applies the same saved format after Reset', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        { id: 'f1', name: 'House', theme: 'dark', fields: { disclaimerText: 'House text' } },
+      ]),
+    );
+    const { container } = renderReady();
     const pick = () => {
       fireEvent.click(screen.getByLabelText('Saved format'));
-      fireEvent.click(screen.getByRole('option', { name: 'Bold house style' }));
+      fireEvent.click(screen.getByRole('option', { name: 'House' }));
     };
 
     pick();
-    expect(container.textContent).toContain('Bold');
-    fireEvent.click(screen.getAllByText(/Reset/i)[0]);
-    // Reset lets go of the format, so choosing it again loads it again.
-    fireEvent.change(fieldByPlaceholder(container, NAME_FIELD), {
-      target: { value: 'Zora Mkhize' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.change(field(container, NAME_FIELD), { target: { value: 'Zora Mkhize' } });
+    expect(previewHtml()).toContain('data-signature-theme="light"');
     pick();
-    fireEvent.click(screen.getAllByText(/Copy signature/i)[0]);
-    expect(writeText.mock.calls.at(-1)![0] as string).toContain('Saved disclaimer text');
+    const html = copySignature();
+    expect(html).toContain('House text');
+    expect(html).toContain('data-signature-theme="dark"');
+  });
+
+  it('pickFormatFields ignores unknown and mistyped values', () => {
+    expect(
+      pickFormatFields({ website: 'x.co', template: 'bold', logoSize: 'big', showFspTagline: 1 }),
+    ).toEqual({ website: 'x.co' });
+  });
+});
+
+describe('reset returns the form to its defaults', () => {
+  it('discards an edited name, taking the preview back behind its gate', () => {
+    renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.queryByTestId('signature-preview')).toBeNull();
+  });
+});
+
+describe('the PNG layout', () => {
+  // A stand-in for canvas text measurement: 6px a character.
+  const measure = (text: string) => text.length * 6;
+
+  it('draws the name, the contact lines and the logo', () => {
+    const layout = layoutSignatureImage(
+      { ...DEFAULT_DATA, fullName: 'Zora Mkhize', email: 'z@x.co' },
+      'light',
+      measure,
+      { aspect: 8 },
+    );
+    const texts = layout.ops.flatMap((o) => (o.kind === 'text' ? [o.text] : []));
+    expect(texts).toContain('Zora Mkhize');
+    expect(texts).toContain('z@x.co');
+    expect(layout.ops.some((o) => o.kind === 'image' && o.w === 192 && o.h === 24)).toBe(true);
+  });
+
+  it('paints the theme’s ground first: white for light, ink for dark', () => {
+    const data = { ...DEFAULT_DATA, fullName: 'Z' };
+    const light = layoutSignatureImage(data, 'light', measure, null).ops[0];
+    const dark = layoutSignatureImage(data, 'dark', measure, null).ops[0];
+    expect(light).toMatchObject({ kind: 'rect', x: 0, y: 0, colour: '#ffffff' });
+    expect(dark).toMatchObject({ kind: 'rect', x: 0, y: 0, colour: '#0d1626' });
+  });
+
+  it('wraps the disclaimer within the content width', () => {
+    const layout = layoutSignatureImage({ ...DEFAULT_DATA, fullName: 'Z' }, 'light', measure, null);
+    const disclaimerLines = layout.ops.filter(
+      (o) => o.kind === 'text' && o.style.font.startsWith('400 10px'),
+    );
+    expect(disclaimerLines.length).toBeGreaterThan(1);
+    for (const line of disclaimerLines) {
+      if (line.kind === 'text') expect(measure(line.text)).toBeLessThanOrEqual(layout.width);
+    }
+  });
+
+  it('wrapText keeps every word and never exceeds the width with more than one', () => {
+    const lines = wrapText('one two three four five', 20, { font: '' }, measure);
+    expect(lines.join(' ')).toBe('one two three four five');
+    for (const l of lines) if (l.includes(' ')) expect(measure(l)).toBeLessThanOrEqual(20);
   });
 });
