@@ -151,7 +151,8 @@ export function escalationProblem(percent: number, what = 'a yearly increase'): 
 
 /** "R1,234,567": whole rands, for sentences. Screens format figures themselves. */
 export function rands(amount: number): string {
-  return `${amount < 0 ? '-' : ''}R${numberText(Math.abs(amount))}`;
+  // Rounded first: an amount under half a rand below zero is R0, not "-R0".
+  return `${Math.round(amount) < 0 ? '-' : ''}R${numberText(Math.abs(amount))}`;
 }
 
 /** "12,000": a whole number with thousands separators, for sentences. */

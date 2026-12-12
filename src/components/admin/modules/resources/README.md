@@ -59,6 +59,11 @@ as a page of its own (`?calculator=<id>`).
   server has no update), and the printed report (`report.ts`: one
   Navigator-look layout built from the same result the screen shows, printed
   through the browser so text stays real).
+- A client's saved scenarios open side by side from the saved scenarios card
+  once there are two (`framework/compare.ts`, `ScenarioComparison.tsx`): the
+  inputs that differ, then every figure. Rows are matched by label, so a
+  figure whose label changes with the inputs gets a row for each wording;
+  keep labels fixed and put what varies in `meta`.
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
   see it marked "Soon" (GUIDELINES §8.5 rule 8). It is empty: everything
   planned in `docs/ROADMAP.md` §9c is built. The next calculator goes on it
