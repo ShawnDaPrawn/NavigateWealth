@@ -133,6 +133,11 @@ export interface WillStore {
     from: 'ready' | 'held_for_review',
     record: Omit<IssueRecord, 'issuedAt'>,
   ): Promise<IssueOutcome>;
+  /**
+   * The issued will a verification code names, or the one whose stored file
+   * has this SHA-256. Only an issued will has either.
+   */
+  findIssued(by: { code: string } | { sha256: string }): Promise<StoredWill | null>;
 }
 
 interface WillRow {
@@ -274,6 +279,19 @@ export function createSupabaseWillStore(): WillStore {
       }
       if (error) throw new Error(`Could not record the issued will: ${error.message}`);
       return (data ?? []).length > 0 ? 'issued' : 'not_issuable';
+    },
+
+    async findIssued(by) {
+      const [column, value] =
+        'code' in by ? ['verification_code', by.code] : ['pdf_sha256', by.sha256];
+      const { data, error } = await table()
+        .select()
+        .eq('status', 'issued')
+        .eq(column, value)
+        .limit(1);
+      if (error) throw new Error(`Could not look the will up: ${error.message}`);
+      const row = (data ?? [])[0];
+      return row ? fromRow(row as unknown as WillRow) : null;
     },
   };
 }

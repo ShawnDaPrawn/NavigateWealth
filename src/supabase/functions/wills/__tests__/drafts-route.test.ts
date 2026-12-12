@@ -496,4 +496,63 @@ describe('from answers to an issued will', () => {
 
     expect(audit).toMatchObject([{ action: 'will_issued', actorId: CLIENT }]);
   });
+
+  it('lets a person with no session check the issued will by its code and by its file', async () => {
+    const { app, store, drafted } = setUp();
+    const answers = simpleWill();
+    const { id } = await (await post(app, { answers })).json();
+    await drafted();
+    const { issue } = await (
+      await app.request(`/wills/drafts/${id}/issue`, { method: 'POST' })
+    ).json();
+    const file = new Uint8Array(
+      await (await app.request(`/wills/drafts/${id}/document.pdf`)).arrayBuffer(),
+    );
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', file));
+    const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+    // The real guard, and no session: every other route here answers 401.
+    const stranger = setUp({ guard: null, store }).app;
+    const check = (body: unknown) =>
+      stranger.request('/wills/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    limiter.charged.length = 0;
+
+    const known = { code: issue.code, testator: answers.testator.fullName, pages: issue.pages };
+    const byCode = await check({ code: issue.code.toLowerCase().replaceAll('-', ' ') });
+    expect(byCode.status).toBe(200);
+    expect(await byCode.json()).toMatchObject({ verified: true, matchedBy: 'code', will: known });
+    expect(await (await check({ hash })).json()).toMatchObject({
+      verified: true,
+      matchedBy: 'file',
+      will: known,
+    });
+
+    // One byte changed is another file.
+    file[file.length - 1] ^= 1;
+    const changed = new Uint8Array(await crypto.subtle.digest('SHA-256', file));
+    const changedHash = Array.from(changed, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    expect(await (await check({ hash: changedHash })).json()).toEqual({ verified: false });
+
+    expect(limiter.charged).toEqual(['WILL_VERIFY', 'WILL_VERIFY', 'WILL_VERIFY']);
+    expect((await stranger.request(`/wills/drafts/${id}`)).status).toBe(401);
+  });
+
+  it('turns a person away from the public check once they are over its limit', async () => {
+    const { app } = setUp({ guard: null });
+    limiter.allowed = false;
+
+    const response = await app.request('/wills/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'NW-0000-0000-0000' }),
+    });
+
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(await response.json()).toMatchObject({ code: 'TOO_MANY_CHECKS' });
+  });
 });
