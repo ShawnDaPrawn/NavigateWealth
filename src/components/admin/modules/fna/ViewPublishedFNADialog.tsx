@@ -10,6 +10,10 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { formatDate } from '../../../../shared/formatting/format';
+import type { FNAConfig } from './types';
+import { AcceptedIntakeWizard } from './wizard/AcceptedIntakeWizard';
+import { resumeIntakeDraft } from './wizard/intakeHandoff';
 import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
@@ -64,6 +68,13 @@ interface ViewPublishedFNADialogProps {
   onUnpublished?: () => void;
   /** Back-link text ("Risk planning FNAs"). Defaults to the FNA name in the plural. */
   backLabel?: string;
+  /** Only the client's own category page can reopen an accepted intake. */
+  resume?: {
+    config: FNAConfig;
+    clientId: string;
+    clientName?: string;
+    onPublished: (fnaId: string) => void;
+  };
 }
 
 /**
@@ -96,7 +107,9 @@ export function ViewPublishedFNADialog({
   unpublishFn,
   onUnpublished,
   backLabel,
+  resume,
 }: ViewPublishedFNADialogProps) {
+  const [resuming, setResuming] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   const [fnaData, setFnaData] = useState<Record<string, unknown> | undefined>(
     providedFnaData as Record<string, unknown> | undefined,
@@ -238,15 +251,32 @@ export function ViewPublishedFNADialog({
 
   if (!open) return null;
 
+  const handoff =
+    resume && resume.config.type === fnaType && fnaId && fnaData && status === 'draft'
+      ? resumeIntakeDraft(fnaData, resume.config.type, fnaId, resume.clientId, resume.clientName)
+      : null;
+  if (resuming && handoff && resume) {
+    return (
+      <AcceptedIntakeWizard
+        config={resume.config}
+        handoff={handoff}
+        onClose={() => onOpenChange(false)}
+        onFNAComplete={resume.onPublished}
+      />
+    );
+  }
+
   const canExport = !!(fnaData && ResultsView && hasCalculatedResults(fnaData));
   const dateValue = (fnaData?.publishedAt || fnaData?.updatedAt || fnaData?.createdAt) as
     string | undefined;
   const description = fnaData
     ? [
-        (fnaData.clientName as string) || undefined,
+        handoff?.clientName || (fnaData.clientName as string) || undefined,
         statusLabel,
         [
-          dateValue ? new Date(dateValue).toLocaleDateString('en-ZA') : null,
+          dateValue
+            ? formatDate(dateValue, { day: '2-digit', month: 'short', year: 'numeric' })
+            : null,
           fnaData.version ? `version ${fnaData.version as string}` : null,
         ]
           .filter(Boolean)
@@ -321,12 +351,21 @@ export function ViewPublishedFNADialog({
             <Loader2 className="h-8 w-8 animate-spin text-[#6d28d9]" aria-hidden="true" />
           </div>
         ) : fnaData && !hasCalculatedResults(fnaData) ? (
-          <div className="rounded-xl border border-nw-line bg-white py-12 text-center text-muted-foreground">
-            <p className="font-medium text-gray-900">Not calculated yet</p>
-            <p className="mt-1 text-sm">
-              This draft holds the client&apos;s intake answers. Run the {fnaTypeName} to calculate
-              and publish it.
-            </p>
+          <div className="rounded-lg border border-nw-line bg-white px-4 py-12 text-center text-nw-text-2">
+            <p className="font-medium text-nw-ink">Not calculated yet</p>
+            {handoff ? (
+              <>
+                <p className="mt-1 text-sm">
+                  Review the client’s original answers before calculating. Unsaved adviser changes
+                  are not included.
+                </p>
+                <Button className="mt-4" onClick={() => setResuming(true)}>
+                  Resume draft
+                </Button>
+              </>
+            ) : (
+              <p className="mt-1 text-sm">Run a new {fnaTypeName} to calculate and publish it.</p>
+            )}
           </div>
         ) : fnaData ? (
           ResultsView ? (

@@ -59,6 +59,7 @@ function respond(url: string) {
     return Promise.resolve({ success: true, data: { firstName: 'Aaron', lastName: surname } });
   }
   if (url.startsWith('/integrations/policies')) return Promise.resolve({ policies: [] });
+  if (url === '/integrations/schemas/batch') return Promise.resolve({ schemas: {} });
   if (url.startsWith('/fna/batch-status/client/'))
     return Promise.resolve({ success: true, data: [] });
   return Promise.reject(new Error(`unexpected request ${url}`));
@@ -147,6 +148,7 @@ describe('useFreshClientOnOpen', () => {
     expect(urls).toContain(`profile/client-record/${ID}`);
     expect(urls.some((url) => url.startsWith('profile/personal-info'))).toBe(true);
     expect(urls).toContain(`/integrations/policies?clientId=${ID}`);
+    expect(urls).toContain('/integrations/schemas/batch');
     expect(urls).toContain(`/fna/batch-status/client/${ID}`);
   });
 
@@ -165,6 +167,10 @@ describe('useFreshClientOnOpen', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current).toMatchObject({ client: { lastName: 'Teng-Smith' } });
     expect(recordRequests()).toHaveLength(2);
+    // The schemas are shared configuration. Only the client data needs a fresh read.
+    expect(
+      mockGet.mock.calls.filter(([url]) => url === '/integrations/schemas/batch'),
+    ).toHaveLength(1);
   });
 
   it('brings the list row behind the profile up to date', async () => {
