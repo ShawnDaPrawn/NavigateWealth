@@ -11,8 +11,6 @@ import { Card } from '../ui/card';
 import { OptimizedImage } from '../shared/OptimizedImage';
 import { ProviderLogo } from '../shared/ProviderLogo';
 import { ResponsiveImage } from '../shared/ResponsiveImage';
-// WORKAROUND: consultationImage reused as retirementPlanningImage — same asset hash.
-// If a distinct retirement image is added in Figma, replace this alias.
 import { prefetchImages } from '../../hooks/useImagePrefetch';
 import { getOptimizedImageUrl } from '../../utils/optimizedImages';
 import { ArrowRight, ChevronLeft, ChevronRight, Zap, Heart, Globe } from 'lucide-react';

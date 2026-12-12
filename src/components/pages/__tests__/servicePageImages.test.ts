@@ -25,6 +25,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getOptimizedWidths } from '../../../utils/optimizedImages';
+import { jpegSize } from './jpegSize';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const PAGES_DIR = join(REPO_ROOT, 'src', 'components', 'pages');
@@ -40,22 +41,6 @@ const SERVICE_PAGES = [
   'TaxPlanningPage.tsx',
   'EstatePlanningPage.tsx',
 ];
-
-/** Width and height from a baseline or progressive JPEG's SOF marker. */
-function jpegSize(file: string): { width: number; height: number } {
-  const buf = readFileSync(file);
-  let i = 2;
-  while (i < buf.length) {
-    if (buf[i] !== 0xff) throw new Error(`${file}: not a JPEG marker at ${i}`);
-    const marker = buf[i + 1];
-    const length = buf.readUInt16BE(i + 2);
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
-    }
-    i += 2 + length;
-  }
-  throw new Error(`${file}: no SOF marker`);
-}
 
 interface PageImages {
   file: string;

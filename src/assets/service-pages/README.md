@@ -13,7 +13,7 @@ images) in December 2026.
   the product panel both crop with `object-fit: cover` at shapes between about
   1:1 and 4:5, and the caption sits over the bottom third.
 - `npm run optimize:images` builds `public/img/optimized/service-<name>-<width>.{avif,webp}`
-  for every file here (`servicePageTargets` in `scripts/brand/optimize-images.mjs`).
+  for every file here (`photoSeriesTargets` in `scripts/brand/optimize-images.mjs`).
 - A page names the key twice: `getOptimizedFallbackUrl('service-<name>')` for the
   `image` / `heroImage` it builds, and the same string as the `imageKey` /
   `heroImageKey` beside it. `src/components/pages/__tests__/servicePageImages.test.ts`
