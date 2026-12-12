@@ -57,6 +57,19 @@ export function analysedCoverage(summary: DocumentSummary): {
   return { analysed, total, partial: total > 0 && analysed < total };
 }
 
+/**
+ * Files in the batch that need a password to open, by name, each once.
+ *
+ * Named because the fix is the adviser's: file an unlocked copy. A pack often
+ * holds the same file twice, so names are de-duplicated.
+ */
+export function passwordProtectedFiles(summary: DocumentSummary): string[] {
+  const names = (summary.documents ?? [])
+    .filter((doc) => doc.unreadReason === 'password-protected')
+    .map((doc) => doc.fileName || doc.title);
+  return [...new Set(names)];
+}
+
 /** Seed the edit form from a stored summary. */
 export function toEditDraft(summary: DocumentSummary): SummaryEditDraft {
   return {

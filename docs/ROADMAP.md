@@ -971,8 +971,12 @@ One slice per pull request, in this order:
    with what was wrong. If that fails too there is no will, and the answer
    says an adviser is needed. `writeWill` replaces the tokens after the model
    has finished. Admins only, and it stops itself after 135 seconds.
-7. **The review pass:** a second request that reads each drafted item against
-   its requirements before the will is written out.
+7. **The review pass** — done. After the code has read a draft, a second
+   request reads each item that passed against its requirements, as a
+   reviewer who did not write it: complete, nothing added, one meaning,
+   consistent. What either reading fails is drafted once more with the
+   reasons, and read again by both. A will is written out only when every
+   item has passed both.
 8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
    verification code, and the public `/verify` page reading it. Drafting
    moves to a background task that the browser polls: a draft is several

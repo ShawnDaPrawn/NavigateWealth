@@ -48,7 +48,7 @@ const allow: MiddlewareHandler = async (_c, next) => {
   await next();
 };
 
-/** Answers every drafting request with a paragraph that passes the check. */
+/** Drafts a paragraph that passes the check for every item, and passes every review. */
 function drafter() {
   const answers = simpleWill();
   const items = planWill(answers, assessWill(answers, TODAY)).clauses.flatMap((clause) =>
@@ -57,6 +57,11 @@ function drafter() {
   const ask = vi.fn<AskClaude>(async (question) => {
     // A request names each item by its place in the will: item-1, item-2, ...
     const labels = [...question.user.matchAll(/^Item id: (\S+)$/gm)].map((match) => match[1]);
+    if (question.purpose === 'review') {
+      return question.read({
+        items: labels.map((label) => ({ id: label, verdict: 'pass', problems: [] })),
+      });
+    }
     return question.read({
       items: labels.map((label) => {
         const item = items[Number(label.replace('item-', '')) - 1];
