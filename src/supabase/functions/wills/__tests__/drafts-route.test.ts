@@ -290,6 +290,21 @@ describe('a draft that runs after the response', () => {
     expect(store.rows.get(id)?.will).not.toBeNull();
   });
 
+  it('shows a held will to an admin, and not to its owner until an adviser has read it', async () => {
+    const { app, as, drafted } = setUp();
+    const answers = simpleWill();
+    answers.circumstances.hasForeignAssets = true;
+    const { id } = await (await post(app, { answers })).json();
+    await drafted();
+
+    const owner = await (await read(app, id)).json();
+    expect(owner).toMatchObject({ status: 'held_for_review' });
+    expect(owner).not.toHaveProperty('will');
+
+    const admin = await (await read(as(signedInAs(ADMIN, 'admin')), id)).json();
+    expect(admin.will.title).toBe('Last Will and Testament');
+  });
+
   it('stores why there is no will when two drafts fail', async () => {
     const ask: AskClaude = async (question) =>
       question.read({
@@ -400,9 +415,23 @@ describe('GET /wills/drafts/:id', () => {
   });
 
   it('refuses a caller with no session', async () => {
-    const response = await read(setUp({ guard: null }).app, '00000000-0000-4000-8000-000000000001');
+    const { app } = setUp({ guard: null });
 
-    expect(response.status).toBe(401);
+    expect((await read(app, '00000000-0000-4000-8000-000000000001')).status).toBe(401);
+    // The PDF of a will is behind the same check.
+    const pdf = await app.request('/wills/drafts/00000000-0000-4000-8000-000000000001/preview.pdf');
+    expect(pdf.status).toBe(401);
+  });
+
+  it('serves the drafted will as a PDF', async () => {
+    const { app, drafted } = setUp();
+    const { id } = await (await post(app, { answers: simpleWill() })).json();
+    await drafted();
+
+    const pdf = await app.request(`/wills/drafts/${id}/preview.pdf`);
+
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('Content-Type')).toBe('application/pdf');
   });
 
   it('marks a draft whose worker was stopped as failed, and a late ending changes nothing', async () => {
