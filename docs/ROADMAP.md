@@ -1062,10 +1062,16 @@ One slice per pull request, in this order:
       finished set, as a drafted will keeps it, opens as a working copy too,
       which is where changing a will starts. Removing a person removes them
       from every place the answers named them. No screen uses it yet.
-    - **The reading:** from a working copy, which steps apply, what is still
-      unanswered in each, what the rules say about the answers, and the
-      finished set once nothing is left open. Known to work when: its tests
-      pass on `main`.
+    - **The reading** — done. From a working copy
+      (`src/shared/wills/questionnaire/reading.ts`): which steps apply to this
+      person, which questions are still unanswered on each, what the rules say
+      about the answers that are there, and the finished set once nothing is
+      left open. The rules only read a finished set, so an unanswered question
+      is filled with a stand-in first; a step's findings are shown only once
+      that step has no question open, and the finished set is given only when
+      no step has one, so a stand-in is never shown or drafted from. Findings
+      about the will as a whole wait until every step is answered. No screen
+      uses it yet.
     - **The client:** the browser's calls to the will builder, the answers
       started from what the profile already holds, and one shared way to save
       a file. Known to work when: its tests pass on `main`.
