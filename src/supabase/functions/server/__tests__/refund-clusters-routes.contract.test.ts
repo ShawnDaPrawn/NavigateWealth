@@ -126,12 +126,13 @@ describe('super-admin gate', () => {
   });
 
   it('applies the gate as middleware, not per route', () => {
-    // One `ALL /*` entry is what makes the gate un-bypassable by a new route.
+    // An `ALL /*` entry is what makes the gate un-bypassable by a new route.
     // If someone converts it to per-route middleware, a route added later can
-    // quietly ship ungated — so the shape itself is pinned.
+    // quietly ship ungated — so the shape itself is pinned. There are two:
+    // the mark that keeps the module's audit entries restricted, then the
+    // gate (their order is pinned in locked-audit-restricted.test.ts).
     const all = routeRegistrations(app).filter((r) => r.method === 'ALL');
-    expect(all).toHaveLength(1);
-    expect(all[0].path).toBe('/*');
+    expect(all.map((r) => r.path)).toEqual(['/*', '/*']);
   });
 
   it.each(ROUTES)('$method $path ($name) rejects an unauthenticated caller', async (r) => {
