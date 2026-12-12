@@ -12,6 +12,7 @@ export interface EstateLiquidityValues {
   assets: number;
   liquidAssets: number;
   lifeCoverToEstate: number;
+  policiesToBeneficiaries: number;
   liabilities: number;
   capitalGainsTax: number;
   otherCosts: number;
@@ -36,7 +37,7 @@ function position(v: EstateLiquidityValues, extraCover = 0): Position {
   const cover = v.lifeCoverToEstate + extraCover;
   const estate = summariseEstate({
     assets: v.assets + cover,
-    policiesToBeneficiaries: 0,
+    policiesToBeneficiaries: v.policiesToBeneficiaries,
     liabilities: v.liabilities + v.capitalGainsTax,
     otherCosts: v.otherCosts,
     executorFeePercent: v.executorFeePercent,
@@ -113,6 +114,13 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
       kind: 'currency',
       group: HAS,
     },
+    {
+      key: 'policiesToBeneficiaries',
+      label: 'Life cover paid to named beneficiaries',
+      kind: 'currency',
+      group: HAS,
+      help: 'It is counted for duty although the executor never handles it. Leave out cover paid to a spouse.',
+    },
     { key: 'liabilities', label: 'Debts at death', kind: 'currency', group: OWES },
     {
       key: 'capitalGainsTax',
@@ -159,6 +167,7 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
     assets: 12000000,
     liquidAssets: 1500000,
     lifeCoverToEstate: 1000000,
+    policiesToBeneficiaries: 0,
     liabilities: 2500000,
     capitalGainsTax: 400000,
     otherCosts: 150000,
@@ -172,6 +181,7 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
       v.assets,
       v.liquidAssets,
       v.lifeCoverToEstate,
+      v.policiesToBeneficiaries,
       v.liabilities,
       v.capitalGainsTax,
       v.otherCosts,
@@ -200,7 +210,7 @@ export const estateLiquidityCalculator: CalculatorDefinition<EstateLiquidityValu
 
     const notes = [
       `Estate duty for the ${TAX_YEAR.label} tax year, after the abatement of ${rands(TAX_YEAR.estateDuty.abatement)} and what is left to a surviving spouse. The executor's fee is ${percentText(v.executorFeePercent)} of the assets and the life cover paid to the estate, plus VAT.`,
-      'Life cover paid to a named beneficiary is not cash in the estate: the executor cannot use it unless the beneficiary lends or gives it.',
+      'Life cover paid to a named beneficiary counts for duty but is not cash in the estate: the executor cannot use it unless the beneficiary lends or gives it.',
       'Retirement fund benefits are paid by the fund trustees to dependants and are not available to the executor.',
     ];
     if (shortfall > 0) {
