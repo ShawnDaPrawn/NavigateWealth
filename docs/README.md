@@ -29,6 +29,7 @@ that change only when the design changes.
 - [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — the OpenClaw gateway contract and capability model
 - [`fna-wizards.md`](architecture/fna-wizards.md) — the shared shell, four-step flow and client-key rules every FNA and INA wizard follows
 - [`mobile-app.md`](architecture/mobile-app.md) — the store app for Android and iOS: the Capacitor shell around the same web build, what the web app does differently inside it, and what a browser does that a WebView does not
+- [`push-notifications.md`](architecture/push-notifications.md) — push to the PWA and the store app through Firebase: the `notifications` function, the device table, the rules on what a notification may say, and the operator steps that switch it on
 - [`ask-vasco.md`](architecture/ask-vasco.md) — the one engine behind Ask Vasco on the website, in the client portal and for the team: what each place may read, how the model is chosen, the three knowledge libraries, and the book figures it shares with Reporting
 
 **`runbooks/`** — how to operate, verify or repair something that is running.

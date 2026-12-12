@@ -1,0 +1,165 @@
+/**
+ * The Supabase push store: which table each call touches, and that every read
+ * and write is scoped to the user it was given.
+ *
+ * Run: npx vitest run src/supabase/functions/notifications
+ */
+import { describe, expect, it } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { createSupabasePushStore } from '../push-store';
+
+type Call = [string, ...unknown[]];
+
+/** A query builder that records every call and resolves to the next scripted result. */
+function fakeClient(results: Array<{ data?: unknown; error?: unknown; count?: number }>) {
+  const queries: Array<{ table: string; calls: Call[] }> = [];
+  const client = {
+    from(table: string) {
+      const query = { table, calls: [] as Call[] };
+      queries.push(query);
+      const result = results.shift() ?? { data: null, error: null };
+      const builder: Record<string, unknown> = {};
+      for (const method of [
+        'select',
+        'insert',
+        'update',
+        'upsert',
+        'eq',
+        'is',
+        'gte',
+        'order',
+        'limit',
+        'single',
+      ]) {
+        builder[method] = (...args: unknown[]) => {
+          query.calls.push([method, ...args]);
+          return builder;
+        };
+      }
+      builder.then = (resolve: (value: unknown) => unknown) =>
+        resolve({ data: null, error: null, ...result });
+      return builder;
+    },
+  };
+  return { client: client as unknown as SupabaseClient, queries };
+}
+
+const method = (calls: Call[], name: string) => calls.filter(([m]) => m === name);
+
+describe('createSupabasePushStore', () => {
+  it('reads only the user’s unrevoked devices, freshest first', async () => {
+    const { client, queries } = fakeClient([{ data: [{ id: 'd1' }] }]);
+    const devices = await createSupabasePushStore(client).activeDevices('user-1');
+
+    expect(devices).toEqual([{ id: 'd1' }]);
+    expect(queries[0].table).toBe('push_devices');
+    expect(method(queries[0].calls, 'eq')).toEqual([['eq', 'user_id', 'user-1']]);
+    expect(method(queries[0].calls, 'is')).toEqual([['is', 'revoked_at', null]]);
+    expect(method(queries[0].calls, 'order')).toEqual([
+      ['order', 'last_seen_at', { ascending: false }],
+    ]);
+    expect(method(queries[0].calls, 'select')[0][1]).not.toContain('revoked_reason');
+  });
+
+  it('upserts a registration on the token and clears any earlier revocation', async () => {
+    const { client, queries } = fakeClient([{ data: { id: 'd1' } }]);
+    await createSupabasePushStore(client).registerDevice({
+      userId: 'user-1',
+      token: 'tok',
+      platform: 'web',
+      label: 'Chrome',
+    });
+
+    const [, row, options] = method(queries[0].calls, 'upsert')[0];
+    expect(row).toMatchObject({
+      user_id: 'user-1',
+      token: 'tok',
+      platform: 'web',
+      label: 'Chrome',
+      failure_count: 0,
+      revoked_at: null,
+      revoked_reason: null,
+    });
+    expect(options).toEqual({ onConflict: 'token' });
+  });
+
+  it('revokes the caller’s own device only, and says whether one matched', async () => {
+    const { client, queries } = fakeClient([{ data: [{ id: 'd1' }] }, { data: [] }]);
+    const store = createSupabasePushStore(client);
+
+    expect(await store.revokeOwnDevice('user-1', { token: 'tok' }, 'signed_out')).toBe(true);
+    expect(await store.revokeOwnDevice('user-1', { id: 'd9' }, 'turned_off')).toBe(false);
+    expect(await store.revokeOwnDevice('user-1', {}, 'turned_off')).toBe(false);
+
+    expect(method(queries[0].calls, 'update')[0][1]).toMatchObject({
+      revoked_reason: 'signed_out',
+    });
+    expect(method(queries[0].calls, 'eq')).toEqual([
+      ['eq', 'user_id', 'user-1'],
+      ['eq', 'token', 'tok'],
+    ]);
+    expect(method(queries[1].calls, 'eq')).toEqual([
+      ['eq', 'user_id', 'user-1'],
+      ['eq', 'id', 'd9'],
+    ]);
+    expect(queries).toHaveLength(2);
+  });
+
+  it('counts a failure on top of the stored count', async () => {
+    const { client, queries } = fakeClient([{ data: { failure_count: 2 } }, {}]);
+    expect(await createSupabasePushStore(client).recordFailure('d1')).toBe(3);
+    expect(method(queries[1].calls, 'update')[0][1]).toEqual({ failure_count: 3 });
+  });
+
+  it('writes the log, and skips an empty batch', async () => {
+    const { client, queries } = fakeClient([{}]);
+    const store = createSupabasePushStore(client);
+    await store.log([]);
+    expect(queries).toHaveLength(0);
+
+    const entry = {
+      user_id: 'user-1',
+      device_id: 'd1',
+      platform: 'web' as const,
+      kind: 'test',
+      status: 'accepted' as const,
+      error: null,
+      provider_message_id: 'm',
+      request_id: null,
+    };
+    await store.log([entry]);
+    expect(queries[0].table).toBe('push_delivery_log');
+    expect(method(queries[0].calls, 'insert')[0][1]).toEqual([entry]);
+  });
+
+  it('counts recent attempts of one kind for one user', async () => {
+    const { client, queries } = fakeClient([{ count: 4 }]);
+    expect(await createSupabasePushStore(client).countRecent('user-1', 'test', '2026-12-12')).toBe(
+      4,
+    );
+    expect(method(queries[0].calls, 'eq')).toEqual([
+      ['eq', 'user_id', 'user-1'],
+      ['eq', 'kind', 'test'],
+    ]);
+    expect(method(queries[0].calls, 'gte')).toEqual([['gte', 'created_at', '2026-12-12']]);
+  });
+
+  it('marks a success and revokes by id', async () => {
+    const { client, queries } = fakeClient([{}, {}]);
+    const store = createSupabasePushStore(client);
+    await store.markSuccess('d1');
+    await store.revokeDevice('d1', 'unregistered');
+    expect(method(queries[0].calls, 'update')[0][1]).toMatchObject({ failure_count: 0 });
+    expect(method(queries[1].calls, 'update')[0][1]).toMatchObject({
+      revoked_reason: 'unregistered',
+    });
+  });
+
+  it('turns a database error into a thrown error the caller can log', async () => {
+    const { client } = fakeClient([{ error: { message: 'permission denied' } }]);
+    await expect(createSupabasePushStore(client).activeDevices('user-1')).rejects.toThrow(
+      'permission denied',
+    );
+  });
+});
