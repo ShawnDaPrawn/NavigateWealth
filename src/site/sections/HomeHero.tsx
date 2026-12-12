@@ -1,6 +1,18 @@
 /**
  * The progress bar is the carousel clock, even if the browser can only
- * show a poster. One play state controls the bar and the active film.
+ * show a poster. Hovering or focusing the copy holds the slide; the films
+ * stop only for the pause button, reduced motion or an off-screen hero.
+ *
+ * The films in public/hero are cut from the Pexels originals (4K, except
+ * income at 1080p30): family 8912984 from 5.2s, retirement 8161702 from
+ * 1.0s, coast 6624738 from 0s, income 8208434 from 1.0s. Each is 6.4s at
+ * 1920x1080, 25fps, silent H.264 (libx264 veryslow, CRF 24, maxrate 4M,
+ * -movflags +faststart). Family and coast are shorter than 6.4s and are
+ * slowed with ffmpeg's minterpolate, never by repeating frames, which
+ * stutters. The family cut starts at 5.2s because the father sticks his
+ * tongue out at 3.1-3.7s and again at 5.0-5.16s. Each .webp poster is its clip's
+ * first frame, 1600x900, so the still and the film meet without a jump.
+ * Shrinking them below 1080p brought back the soft, blocky picture.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -49,26 +61,65 @@ const PRETORIA = '25°44′S 28°11′E';
 // mounted on phones, including for visitors who have motion enabled.
 const COMPACT = '(max-width: 860px)';
 
-function HeroFilm({ film, playing }: { film: string; playing: boolean }) {
+/** How long the incoming film takes to cover the outgoing one (home.css). */
+const DISSOLVE_MS = 400;
+
+/**
+ * One film of the stack. Every film stays mounted, so a film that has been
+ * shown once is never fetched or decoded again, and the next one is loaded
+ * while the current one plays: a slide change never waits on the network.
+ * The poster is the clip's own first frame, so the still and the moving
+ * picture meet without a jump.
+ */
+function HeroFilm({
+  film,
+  active,
+  load,
+  playing,
+}: {
+  film: string;
+  active: boolean;
+  load: boolean;
+  playing: boolean;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
+
+  // A film that comes back on screen starts from the top.
   useEffect(() => {
     const video = ref.current;
-    if (!video || !playing) return;
-    // Low Power Mode and autoplay policies may block even muted playback.
-    // Keep the still and the links usable in that case.
-    void video.play().catch(() => {});
-    return () => video.pause();
-  }, [playing]);
+    if (video && active && video.currentTime > 0) video.currentTime = 0;
+  }, [active]);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (active && playing) {
+      // Low Power Mode and autoplay policies may block even muted playback.
+      // Keep the still and the links usable in that case.
+      void video.play().catch(() => {});
+      return;
+    }
+    if (active) {
+      video.pause();
+      return;
+    }
+    // The outgoing film keeps moving underneath while the next one fades in.
+    const timer = window.setTimeout(() => video.pause(), DISSOLVE_MS);
+    return () => window.clearTimeout(timer);
+    // `load` is a dependency: the source is set a render after playback is
+    // allowed, and play() has to be asked again once it is there.
+  }, [active, playing, load]);
 
   return (
     <video
       ref={ref}
       className="nwhh-film"
+      data-active={active}
       muted
       playsInline
-      preload="none"
-      poster={`/hero/${film}.webp`}
-      src={`/hero/${film}.mp4`}
+      preload={load ? 'auto' : 'none'}
+      poster={load || active ? `/hero/${film}.webp` : undefined}
+      src={load ? `/hero/${film}.mp4` : undefined}
     />
   );
 }
@@ -112,7 +163,8 @@ export function HomeHero({
   const slides = compact ? compactSlides : films;
   const stage = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
-  const [previous, setPrevious] = useState<number | null>(null);
+  // Films that have started loading. A film stays loaded once it has begun.
+  const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set());
   useEffect(() => {
     if (compact || !stage.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
@@ -129,14 +181,26 @@ export function HomeHero({
     return () => motion?.removeEventListener?.('change', stop);
   }, []);
 
+  const current = slides.length > 0 ? index % slides.length : 0;
+  // The films move whenever the slides may: hovering or focusing the copy
+  // holds the slide, not the picture, so reading a slide never freezes it.
+  const filmsPlaying = !compact && visible && autoplay;
+  // While a film plays, load it and the one after it. Under reduced motion
+  // nothing plays, so only the stills are fetched.
+  useEffect(() => {
+    if (!filmsPlaying || films.length === 0) return;
+    const next = (current + 1) % films.length;
+    setLoaded((had) =>
+      had.has(current) && had.has(next) ? had : new Set([...had, current, next]),
+    );
+  }, [filmsPlaying, current, films.length]);
+
   if (slides.length === 0) return null;
-  const current = index % slides.length;
   const slide = slides[current];
   const compass = HEADINGS[current % HEADINGS.length];
   const running = (compact || visible) && autoplay && !hovered && !focused && slides.length > 1;
   function select(i: number) {
     if (current === i) return;
-    setPrevious(compact ? null : current);
     setIndex(i);
   }
   const advance = () => select((current + 1) % slides.length);
@@ -283,12 +347,16 @@ export function HomeHero({
   return (
     <section className="nwhh nwhh-desktop" aria-label="Hero">
       <div className="nwhh-stage" ref={stage}>
-        <div className="nwhh-media" aria-hidden="true" onAnimationEnd={() => setPrevious(null)}>
-          {/* Keep the outgoing frame underneath during the 400ms dissolve. */}
-          {previous !== null && films[previous] && (
-            <HeroFilm key={films[previous].film} film={films[previous].film} playing={false} />
-          )}
-          <HeroFilm key={films[current].film} film={films[current].film} playing={running} />
+        <div className="nwhh-media" aria-hidden="true">
+          {films.map(({ film }, i) => (
+            <HeroFilm
+              key={film}
+              film={film}
+              active={i === current}
+              load={loaded.has(i)}
+              playing={filmsPlaying}
+            />
+          ))}
         </div>
         <div className="nw-wrap nwhh-copy">
           {carousel}

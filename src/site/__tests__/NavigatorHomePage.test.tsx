@@ -169,19 +169,41 @@ describe('Navigator home page', () => {
     );
   });
 
-  it('only loads the current film, then dissolves from the previous one', async () => {
+  it('keeps every film mounted and loads only the current and the next', async () => {
     await renderPage();
     const hero = screen.getByRole('region', { name: 'Hero' });
-    for (const film of ['family', 'retirement', 'coast', 'income']) {
-      const videos = hero.querySelectorAll('video');
-      const active = videos[videos.length - 1];
-      expect(active.getAttribute('src')).toBe(`/hero/${film}.mp4`);
-      expect(active.getAttribute('poster')).toBe(`/hero/${film}.webp`);
-      expect(active.muted && active.playsInline).toBe(true);
-      expect(active.preload).toBe('none');
-      fireEvent.animationEnd(active);
+    const films = ['family', 'retirement', 'coast', 'income'];
+    const videos = () => Array.from(hero.querySelectorAll('video'));
+    const loaded = () => videos().filter((v) => v.getAttribute('src') !== null);
+    expect(videos()).toHaveLength(4);
+    for (const video of videos()) expect(video.muted && video.playsInline).toBe(true);
+
+    for (const [i, film] of films.entries()) {
+      const next = films[(i + 1) % films.length];
+      const active = videos().filter((v) => v.dataset.active === 'true');
+      expect(active).toHaveLength(1);
+      expect(active[0].getAttribute('src')).toBe(`/hero/${film}.mp4`);
+      expect(active[0].getAttribute('poster')).toBe(`/hero/${film}.webp`);
+      expect(active[0].preload).toBe('auto');
+      // The next film is already on its way before its slide comes up.
+      expect(loaded().map((v) => v.getAttribute('src'))).toContain(`/hero/${next}.mp4`);
+      if (i === 0) expect(loaded()).toHaveLength(2);
       endProgress();
     }
+    // Back at the first slide: the same four elements, nothing fetched again.
+    expect(videos()).toHaveLength(4);
+    expect(videos()[0].dataset.active).toBe('true');
+  });
+
+  it('keeps the film moving while the pointer holds a slide', async () => {
+    await renderPage();
+    const carousel = screen.getByRole('group', { name: 'Highlights' });
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    fireEvent.mouseEnter(carousel);
+    expect(screen.getByTestId('hero-progress').style.animationPlayState).toBe('paused');
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause slides' }));
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
   });
 
@@ -219,6 +241,10 @@ describe('Navigator home page', () => {
     expect(screen.getByTestId('hero-progress').style.animationPlayState).toBe('paused');
     expect(screen.getByRole('button', { name: 'Play slides' })).toBeDefined();
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    // Only the first still is fetched; no film is.
+    const hero = screen.getByRole('region', { name: 'Hero' });
+    expect(hero.querySelectorAll('video[src]')).toHaveLength(0);
+    expect(hero.querySelectorAll('video[poster]')).toHaveLength(1);
     // navigator.css shortens every animation to 0.01ms under reduced motion, so
     // the bar does end at once; that must not move the slide on.
     endProgress();
@@ -236,6 +262,43 @@ describe('Navigator home page', () => {
     expect(reduced).toMatch(
       /\.nwhh-dot-fill\s*\{\s*animation-duration:\s*var\(--nwhh-slide-ms, 8000ms\) !important;/,
     );
+  });
+
+  it('keeps the films under the shade and the copy', () => {
+    // jsdom has no layout, so this pins the stylesheet. The active film is
+    // raised over the outgoing one for the dissolve; without its own stacking
+    // context that lifted it over the headline and the buttons.
+    const css = readFileSync(resolve(__dirname, '../styles/home.css'), 'utf8');
+    // Every block whose selector list ends with this selector, joined.
+    const rule = (selector: string) => {
+      const blocks: string[] = [];
+      for (
+        let at = css.indexOf(`${selector} {`);
+        at > -1;
+        at = css.indexOf(`${selector} {`, at + 1)
+      ) {
+        blocks.push(css.slice(at, css.indexOf('}', at)));
+      }
+      expect(blocks.length, selector).toBeGreaterThan(0);
+      return blocks.join('\n');
+    };
+    expect(rule(".nw-site .nwhh-film[data-active='true']")).toMatch(/z-index:\s*1;/);
+    expect(rule('.nw-site .nwhh-media')).toMatch(/isolation:\s*isolate;/);
+    expect(rule('.nw-site .nwhh-media::after')).toMatch(/z-index:\s*2;/);
+  });
+
+  it('uses the standard site buttons in the hero, not restyled copies', () => {
+    // jsdom applies no stylesheets, so this pins the stylesheet itself. The
+    // hero once carried its own purple, height and corner radius for the two
+    // actions; the buttons are styled once, in navigator.css.
+    const css = readFileSync(resolve(__dirname, '../styles/home.css'), 'utf8');
+    const heroButtonRules =
+      css.match(/\.nwhh[\w-]*[^{}]*\.nw-(?:btn|ghost-dark|outline)[^{]*\{[^}]*\}/g) ?? [];
+    for (const rule of heroButtonRules) {
+      expect(rule).not.toMatch(
+        /\b(?:background|border-color|border-radius|height|font-weight|color)\s*:/,
+      );
+    }
   });
 
   it('does not advance while paused, even if the bar reports an end', async () => {
