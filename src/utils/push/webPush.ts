@@ -8,7 +8,7 @@
  * `disableWebPush` and `refreshWebPush`, so it is fetched only for a client
  * who has opted in or is opting in. Nothing here is imported by the public
  * site's first page (§13). The store app does not use this file: it registers
- * through its own plugin (ROADMAP §9b, slice 5), so every entry point here
+ * through its own plugin (`nativePush.ts`), so every entry point here
  * returns early inside the app.
  *
  * WHERE THE TOKEN IS REMEMBERED
@@ -142,6 +142,16 @@ async function currentToken(config: WebPushConfig): Promise<string | null> {
   });
 }
 
+/**
+ * The token this device held before, when Firebase has since rotated it, so
+ * the server can tell a rotation of a device someone turned off from a new
+ * device (RegisterDeviceInput.previousToken).
+ */
+function rotatedFrom(token: string): { previousToken?: string } {
+  const previous = readStorage(WEB_PUSH_TOKEN_KEY);
+  return previous && previous !== token ? { previousToken: previous } : {};
+}
+
 async function register(
   token: string,
   ownerId: string | undefined,
@@ -151,7 +161,7 @@ async function register(
     token,
     platform: 'web',
     label: describeThisBrowser(),
-    ...(refresh ? { refresh: true } : {}),
+    ...(refresh ? { refresh: true, ...rotatedFrom(token) } : {}),
   });
   writeStorage(WEB_PUSH_TOKEN_KEY, token);
   writeStorage(WEB_PUSH_OWNER_KEY, ownerId ?? null);

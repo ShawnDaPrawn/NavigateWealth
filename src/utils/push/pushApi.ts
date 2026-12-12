@@ -110,6 +110,8 @@ export const pushApi = {
     platform: PushPlatform;
     label: string | null;
     refresh?: boolean;
+    /** With `refresh`, the token this device held before Firebase rotated it. */
+    previousToken?: string;
   }) => call<{ device: PushDeviceSummary }>('POST', '/push/devices', input),
   remove: (input: { token?: string; id?: string; reason?: 'signed_out' | 'turned_off' }) =>
     call<{ removed: boolean }>('POST', '/push/devices/remove', input),

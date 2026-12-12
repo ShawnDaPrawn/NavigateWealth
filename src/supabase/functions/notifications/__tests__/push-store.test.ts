@@ -31,6 +31,7 @@ function fakeClient(results: Array<{ data?: unknown; error?: unknown; count?: nu
         'update',
         'upsert',
         'eq',
+        'in',
         'is',
         'gte',
         'order',
@@ -92,7 +93,7 @@ describe('createSupabasePushStore', () => {
 
   it('refuses a refresh of a token that was turned off, and writes nothing', async () => {
     const { client, queries } = fakeClient([
-      { data: { revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'admin' } },
+      { data: [{ revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'admin' }] },
     ]);
     const device = await createSupabasePushStore(client).registerDevice({
       userId: 'user-1',
@@ -104,13 +105,30 @@ describe('createSupabasePushStore', () => {
 
     expect(device).toBeNull();
     expect(queries).toHaveLength(1);
-    expect(method(queries[0].calls, 'eq')).toEqual([['eq', 'token', 'tok']]);
+    expect(method(queries[0].calls, 'in')).toEqual([['in', 'token', ['tok']]]);
+  });
+
+  it('refuses a rotated token when the token it replaces was turned off', async () => {
+    const { client, queries } = fakeClient([
+      { data: [{ revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'admin' }] },
+    ]);
+    const device = await createSupabasePushStore(client).registerDevice({
+      userId: 'user-1',
+      token: 'new-tok',
+      platform: 'android',
+      label: null,
+      refresh: true,
+      previousToken: 'old-tok',
+    });
+
+    expect(device).toBeNull();
+    expect(method(queries[0].calls, 'in')).toEqual([['in', 'token', ['new-tok', 'old-tok']]]);
   });
 
   it('lets a refresh through for an active or a stale token', async () => {
     for (const existing of [
-      null,
-      { revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'stale' },
+      [],
+      [{ revoked_at: '2026-12-12T10:00:00Z', revoked_reason: 'stale' }],
     ]) {
       const { client, queries } = fakeClient([{ data: existing }, { data: { id: 'd1' } }]);
       const device = await createSupabasePushStore(client).registerDevice({

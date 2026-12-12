@@ -3,11 +3,12 @@
 **Who this is for:** anyone sending a notification from a new place, changing
 what a notification says, or switching push on for the store app.
 
-**State (2026-12-12):** slices 1 to 4 of 5 are built: the device table, the
+**State (2026-12-12):** all five slices are built: the device table, the
 delivery log and the `notifications` Edge Function that sends; the PWA's
 opt-in; the push outbox, fed by delivered client emails (e-sign requests and
-reminders, adviser messages, documents and form requests); and the admin's
-view of a client's devices and notifications. A client can turn notifications on for a browser once an operator
+reminders, adviser messages, documents and form requests); the admin's
+view of a client's devices and notifications; and registration from the
+store app (`nativePush.ts`), not yet run on a phone. A client can turn notifications on for a browser once an operator
 has set the two Firebase secrets below; until then the opt-in card stays
 hidden and nothing is sent. The slices are listed at the end.
 
@@ -106,13 +107,19 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   Firebase rotated. The user id it was registered for is kept beside it
   (`nw.push.webTokenOwner`): when someone else signs in on the browser, the
   device moves to them at once, and the card reads "Off" for anyone but the
-  person who turned it on.
+  person who turned it on. The store app keeps its token under the same two
+  keys and follows the same rules (`nativePush.ts`).
 - **A refresh never turns a device back on.** It is sent with
   `refresh: true`, and the server refuses (409 `PUSH_DEVICE_REVOKED`) a
   token that was turned off: by the client on another device, at sign-out,
-  or by an adviser from the Security tab. The browser then lets go of the
-  token and reads "Off" until the client turns it on there. Only a device
-  retired for going unseen (`stale`) comes back by itself.
+  or by an adviser from the Security tab. The browser or app then lets go of
+  the token and reads "Off" until the client turns it on there. Only a
+  device retired for going unseen (`stale`) comes back by itself A token
+  Firebase rotated is sent with the one it replaces (`previousToken`): turned
+  off under the old token stays off under the new one, and an active
+  device's old token is retired as `replaced`. The card reads the permission
+  again whenever the page or app comes back to the front, so allowing
+  notifications in the settings and coming back shows the switch.
 
 ## From an email to a push
 
@@ -183,17 +190,17 @@ Every route except the health probe and the dispatch sits behind
 dispatch is registered above it, behind `requireCronAuth` instead: Postgres
 calls it and has no session.
 
-| Route                                                 | What it does                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `GET /health`                                         | Booted. No session needed.                                                           |
-| `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
-| `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).               |
-| `POST /push/devices`                                  | `{ token, platform, label?, refresh? }` registers or refreshes this device.          |
-| `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
-| `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
-| `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.         |
-| `POST /admin/users/:id/push/devices/:deviceId/revoke` | Admin only. Stops sending to one of that client's devices.                           |
-| `POST /push/dispatch`                                 | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session. |
+| Route                                                 | What it does                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /health`                                         | Booted. No session needed.                                                                  |
+| `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.         |
+| `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).                      |
+| `POST /push/devices`                                  | `{ token, platform, label?, refresh?, previousToken? }` registers or refreshes this device. |
+| `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.                    |
+| `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                        |
+| `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.                |
+| `POST /admin/users/:id/push/devices/:deviceId/revoke` | Admin only. Stops sending to one of that client's devices.                                  |
+| `POST /push/dispatch`                                 | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session.        |
 
 ## Switching it on — operator steps
 
@@ -254,5 +261,7 @@ where status in ('pending', 'sending') order by created_at;
    and form requests; the "Push notifications" card on the client profile's
    Security tab (devices, recent notifications, stop a device); the daily
    job retiring devices unseen for 60 days.
-5. **The store app.** Register through `@capacitor-firebase/messaging` behind
-   `isNativeApp()`; no server change.
+5. **The store app** (done, not run on a phone). Register through
+   `@capacitor-firebase/messaging` behind `isNativeApp()`, from the same
+   card; taps open their portal page; no server change. iPhones also need
+   the Apple push key in Firebase (ROADMAP §9b item 1).
