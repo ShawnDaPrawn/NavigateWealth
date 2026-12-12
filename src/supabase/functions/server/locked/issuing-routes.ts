@@ -55,6 +55,8 @@ function audit(
     entityType: 'issuing',
     entityId: options.entityId,
     metadata: options.metadata,
+    // Kept off the shared audit trail screen and out of its export.
+    restricted: true,
   });
 }
 

@@ -1019,6 +1019,36 @@ setting is switched on.
 
 ---
 
+## 9e. The audit trail (feature track)
+
+The admin audit trail records what staff, connected agents and scheduled jobs
+did. What is in place is in `STATUS.md` ("The admin audit trail is a table").
+One slice per pull request, in this order:
+
+1. **The record itself** — done. `admin_audit_log`, append-only; the person
+   named from the verified session; search, person, category, severity and
+   date filters; paging; one entry in full; the export covers everything that
+   matches.
+2. **Every staff write is recorded.** Today an action is on the trail only if
+   its route calls `AdminAuditService.record` (about 86 calls in 34 of some
+   130 route files). A recorder at the root of the app writes one entry for
+   every POST, PUT, PATCH and DELETE made by a verified non-client, unless the
+   handler already wrote a more specific one, with the module taken from the
+   path. Requests that change nothing (searches and previews sent as POST) are
+   listed and left out. Known to work when: an action in a module with no
+   `record` call (for example saving a note) appears on the trail under the
+   person who did it, and an action that already records appears once.
+3. **Sign-ins and refusals.** Staff sign-in and sign-out, and requests the
+   server refused (403), so the trail also shows who tried what. Known to work
+   when: a sign-in and a refused request each appear within a minute.
+
+The Edge Function is at its deploy guard: with slice 1 and `main` as of
+2026-12-12 it measures 4,455,140 bytes against 4,456,448, about 1 KB of room
+(see "Standing constraints" in `STATUS.md`). Slice 2 has to take code out of
+the function first, or live in a function of its own.
+
+---
+
 ## 10. Suggested sequencing
 
 Dependency-ordered, not calendar-ordered; each cell is a stream of small PRs

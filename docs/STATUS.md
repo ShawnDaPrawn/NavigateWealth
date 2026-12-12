@@ -601,6 +601,38 @@ stated prerequisite has already caused a production outage once.
   Investment INA) is the single goal store (see above). It shows the goals the
   client wrote on the application (`_applicationMeta.financialGoals`) and
   points to Goals. No FNA wizard reads `planningProfile` yet.
+- **The admin audit trail is a table, and it is append-only.** Since
+  2026-12-11 every `AdminAuditService.record` call writes a row to
+  `admin_audit_log` (migration `20261211232850`) through
+  `repositories/admin-audit-repository.ts`. Before that, entries were KV rows
+  (`audit:admin:*`), the screen read all of them on every load and showed the
+  newest 200, and the nightly KV cleanup deleted them after 365 days. What
+  holds now, and must keep holding:
+  - **Nothing edits or removes an entry.** Triggers refuse UPDATE, DELETE and
+    TRUNCATE for every role, `service_role` included, and it holds only SELECT
+    and INSERT. There is no retention job. Removing entries means a migration
+    that drops the triggers, on purpose.
+  - **Who did it comes from the verified session, not the call site.**
+    `auth-mw.ts` notes the signed-in user on the request context
+    (`noteRequestActor`) and the service uses that. Call sites had passed
+    `'system'` with a hard-coded `'admin'` role (626 of the 1,492 entries
+    copied over, which is why older entries read "Name not recorded") or an id
+    read from the request body. A call site that names a connected agent or a
+    scheduled job is left as it says. The person's name is stored on the entry
+    from their staff record at the time.
+  - **Reads go through SQL functions** (`admin_audit_page` and
+    `admin_audit_actors`; `admin_audit_summary` exists and nothing calls it
+    yet), which leave out entries made by clients and entries recorded as
+    `restricted`. The repository never
+    selects from the table, so a restricted entry cannot reach the screen, the
+    export or any other caller of the service. A call that must stay off the
+    shared trail passes `restricted: true`.
+  - **Coverage is still call-site by call-site.** About 86 `record` calls in
+    34 of some 130 route files. Recording every staff write request centrally
+    is the next slice (`ROADMAP.md`); until it merges, do not read an empty
+    trail as "nothing happened".
+  - The old `audit:admin:*` KV rows were copied, not deleted. The nightly
+    cleanup retires them at 365 days; the copies in the table stay.
 
 ## Open operator items
 
