@@ -13,8 +13,9 @@ import {
   type Pair,
   type ReportModel,
 } from './reportModel';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
-export const REPORT_LOGO = '/brand-assets/navigate-wealth-primary.svg';
+const REPORT_LOGO = BRAND_LOGO.svg.light;
 const PAGES = 4;
 
 const CAP = 'block text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6676]';
@@ -138,7 +139,7 @@ function Sheet({
       className="cmp-sheet relative mx-auto flex w-full max-w-[794px] flex-col gap-[18px] bg-white px-5 py-6 text-[#1b2333] shadow-sm ring-1 ring-nw-line sm:min-h-[1123px] sm:gap-[22px] sm:px-14 sm:pb-11 sm:pt-[52px]"
     >
       <div className="flex items-start justify-between gap-5">
-        <img src={REPORT_LOGO} alt="Navigate Wealth" className="h-[46px] w-auto sm:h-[58px]" />
+        <img src={REPORT_LOGO} alt="Navigate Wealth" className="h-[18px] w-auto sm:h-[22px]" />
         <div className="text-right text-[11px] leading-4 text-[#5E6676]">
           <b className="text-[#0D1626]">{model.report.number}</b>
           <br />

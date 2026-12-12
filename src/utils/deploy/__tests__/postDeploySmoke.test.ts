@@ -159,13 +159,21 @@ describe('the wills function probes', () => {
   it('expects what the function answers, read from its source', () => {
     // The probe and the app have no import relationship, and this check blocks
     // the deploy job: a probe that expects a field the app never sends would
-    // mark every healthy deploy failed.
+    // mark every healthy deploy failed. The health route is built by the
+    // shared function shell, with the service name the app passes it.
     const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/wills/app.ts'), 'utf8');
+    const shell = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/server/function-shell.ts'),
+      'utf8',
+    );
     const health = probes.find((probe) => probe.path === '/health');
 
-    expect(app).toContain("app.get('/wills/health'");
-    expect(app).toContain(`status: '${health!.json!.status}'`);
+    expect(app).toContain('createFunctionShell(');
+    expect(app).toContain("WILLS_PREFIX = '/wills'");
     expect(app).toContain(`service: '${health!.json!.service}'`);
+    expect(shell).toContain('app.get(`${options.prefix}/health`');
+    expect(shell).toContain(`status: '${health!.json!.status}'`);
+    expect(shell).toContain('service: options.service');
     expect(callSmoke('smoke.WILLS_BASE')).toMatch(/\/functions\/v1\/wills$/);
   });
 
@@ -174,6 +182,50 @@ describe('the wills function probes', () => {
     expect(callSmoke('smoke.functionFromArgs([])')).toBe('make-server-91ed8379');
     expect(() => callSmoke("smoke.functionFromArgs(['--function', 'willz'])")).toThrow();
     expect(callSmoke('smoke.FUNCTIONS.wills.probes.length')).toBe(probes.length);
+  });
+});
+
+describe('the notifications function probes', () => {
+  const probes = callSmoke('smoke.NOTIFICATIONS_PROBES') as Probe[];
+
+  it('asks whether it booted and whether its routes refuse a caller with no session', () => {
+    expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
+      ['/health'],
+    );
+    const gated = probes.filter((probe) => probe.surface === 'gated');
+    expect(gated.length).toBeGreaterThanOrEqual(2);
+    for (const probe of gated) expect(probe.expectedStatus, probe.name).toBe(401);
+    expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
+      'AUTH_INVALID',
+      'AUTH_REQUIRED',
+    ]);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/notifications/app.ts'),
+      'utf8',
+    );
+    const routes = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/notifications/device-routes.ts'),
+      'utf8',
+    );
+    const health = probes.find((probe) => probe.path === '/health');
+
+    expect(app).toContain('createFunctionShell(');
+    expect(app).toContain("NOTIFICATIONS_PREFIX = '/notifications'");
+    expect(app).toContain(`service: '${health!.json!.service}'`);
+    for (const probe of probes.filter((p) => p.surface === 'gated')) {
+      expect(routes, probe.name).toContain(`'/notifications${probe.path}'`);
+    }
+    expect(callSmoke('smoke.NOTIFICATIONS_BASE')).toMatch(/\/functions\/v1\/notifications$/);
+  });
+
+  it('is chosen by --function notifications', () => {
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'notifications'])")).toBe(
+      'notifications',
+    );
+    expect(callSmoke('smoke.FUNCTIONS.notifications.probes.length')).toBe(probes.length);
   });
 });
 

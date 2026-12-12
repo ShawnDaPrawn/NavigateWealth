@@ -10,6 +10,7 @@
  */
 
 import type { ClientPortfolioData } from '../../../utils/pdfGenerator';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 interface PDFPortfolioReportProps {
   clientData: ClientPortfolioData;
@@ -39,10 +40,18 @@ function fmtPremium(amount: number): string {
 
 function PageHeader({ clientData }: { clientData: ClientPortfolioData }) {
   return (
-    <div className="flex items-center justify-between border-b-2 border-purple-700 pb-4 mb-6">
+    <div className="flex items-center justify-between border-b-2 border-[#0d1626] pb-4 mb-6">
       <div>
-        <h1 className="text-2xl font-bold text-purple-800 leading-tight">Navigate Wealth</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Comprehensive Portfolio Report</p>
+        <h1 className="m-0">
+          <img
+            src={BRAND_LOGO.svg.light}
+            alt="Navigate Wealth"
+            width={196}
+            height={24}
+            className="h-6 w-auto"
+          />
+        </h1>
+        <p className="text-sm text-gray-500 mt-1.5">Comprehensive Portfolio Report</p>
       </div>
       <div className="text-right text-sm text-gray-600">
         <p>Report Date: {clientData.reportDate}</p>

@@ -1,0 +1,12 @@
+{
+  "imports": {
+    "zod": "npm:zod@4.6.5",
+    "npm:hono": "npm:hono@4.13.18",
+    "npm:hono/cors": "npm:hono@4.13.18/cors"
+  },
+  "compilerOptions": {
+    "lib": ["deno.window", "deno.unstable"],
+    "types": ["npm:@types/node"]
+  },
+  "lock": false
+}

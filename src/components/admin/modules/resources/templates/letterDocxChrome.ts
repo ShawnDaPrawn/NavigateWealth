@@ -16,7 +16,9 @@ import {
   PageNumber,
   TabStopPosition,
   TabStopType,
+  ImageRun,
 } from 'docx';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import {
   NW_PURPLE,
   TEXT_DARK,
@@ -30,7 +32,38 @@ import {
 // LETTERHEAD HEADER — Two-column company header using a table
 // ============================================================================
 
-export function buildLetterheadHeader(): Header {
+/** The logo's height on the letterhead, in pixels at 96 dpi (about 6.6mm). */
+const LOGO_PX_H = 25;
+
+/**
+ * The letterhead. `logo` is the PNG of the logo for light paper (see
+ * loadBrandLogoPng); without it the firm's name is set in type.
+ */
+export function buildLetterheadHeader(logo?: Uint8Array | null): Header {
+  const brandRuns = logo
+    ? [
+        new ImageRun({
+          type: 'png',
+          data: logo,
+          transformation: {
+            width: Math.round(LOGO_PX_H * BRAND_LOGO.aspect),
+            height: LOGO_PX_H,
+          },
+          altText: {
+            name: 'Navigate Wealth',
+            description: 'Navigate Wealth',
+            title: 'Navigate Wealth',
+          },
+        }),
+      ]
+    : [
+        new TextRun({
+          text: 'Navigate Wealth',
+          size: 40,
+          font: 'Georgia',
+          color: TEXT_DARK,
+        }),
+      ];
   const headerTable = new Table({
     rows: [
       new TableRow({
@@ -39,23 +72,8 @@ export function buildLetterheadHeader(): Header {
           new TableCell({
             children: [
               new Paragraph({
-                children: [
-                  new TextRun({
-                    text: 'Navigate ',
-                    bold: true,
-                    size: 44,
-                    font: 'Calibri',
-                    color: TEXT_DARK,
-                  }),
-                  new TextRun({
-                    text: 'Wealth',
-                    bold: true,
-                    size: 44,
-                    font: 'Calibri',
-                    color: NW_PURPLE,
-                  }),
-                ],
-                spacing: { after: 40 },
+                children: brandRuns,
+                spacing: { after: 80 },
               }),
               new Paragraph({
                 children: [

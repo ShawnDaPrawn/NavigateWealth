@@ -1,5 +1,5 @@
 /**
- * Drafting a will: what is sent to the model, what is done with what comes
+ * Drafting a will: what is sent to the model, the two readings of what comes
  * back, and when there is no will.
  *
  * `ask` is scripted here, so no test reaches a model.
@@ -31,19 +31,32 @@ function itemsOf(answers: WillAnswers): DraftItem[] {
   );
 }
 
+type Verdict = { verdict: 'pass' | 'fail'; problems: string[] };
+type Review = (item: DraftItem) => Verdict;
+
+const passes: Review = () => ({ verdict: 'pass', problems: [] });
+const failsFor =
+  (id: string, ...problems: string[]): Review =>
+  (item) =>
+    item.id === id ? { verdict: 'fail', problems } : passes(item);
+
 /** The items a request names, by the label each goes by in it (`item-1`, ...). */
 const labelsIn = (user: string): string[] =>
   [...user.matchAll(/^Item id: (\S+)$/gm)].map((match) => match[1]);
 
 /**
- * Stands in for the model. Each request is answered by the next writer in
- * `script`, for exactly the items the request names. `ids` is the will's own
- * id for each of those items, which the request itself never carries.
+ * Stands in for the model. Each drafting request is answered by the next
+ * writer in `drafts` and each review by the next reviewer in `reviews` (a
+ * review with no reviewer left passes everything), for exactly the items the
+ * request names. `ids` is the will's own id for each of those items, which
+ * the request itself never carries.
  */
-function scripted(answers: WillAnswers, script: Write[]) {
+function scripted(answers: WillAnswers, drafts: Write[], reviews: Review[] = []) {
   const items = itemsOf(answers);
   const itemCalled = (label: string) => items[Number(label.replace('item-', '')) - 1];
   const asked: Array<{ purpose: string; system: string; user: string; ids: string[] }> = [];
+  let drafted = 0;
+  let reviewed = 0;
   const ask: AskClaude = async (question) => {
     const labels = labelsIn(question.user);
     asked.push({
@@ -52,27 +65,39 @@ function scripted(answers: WillAnswers, script: Write[]) {
       user: question.user,
       ids: labels.map((label) => itemCalled(label).id),
     });
-    const write = script[asked.length - 1];
+    if (question.purpose === 'review') {
+      const review = reviews[reviewed++] ?? passes;
+      return question.read({
+        items: labels.map((label) => ({ id: label, ...review(itemCalled(label)) })),
+      });
+    }
+    const write = drafts[drafted++];
     if (!write)
       throw new Error(`The model was asked a ${question.purpose} the test did not expect`);
     return question.read({
       items: labels.map((label) => ({ id: label, paragraphs: write(itemCalled(label)) })),
     });
   };
-  return { ask, asked };
+  return { ask, asked, purposes: () => asked.map((request) => request.purpose) };
 }
 
 const giftAndResidue = () => simpleWill({ bequests: [bequest()] });
+const giftWithFigure: Write = (item) => (item.id === 'residue' ? sound(item) : withFigure(item));
 
 describe('draftWill', () => {
-  it('drafts every item in one request and writes the will out', async () => {
+  it('drafts every item in one request, has them reviewed in another, and writes the will', async () => {
     const answers = giftAndResidue();
-    const { ask, asked } = scripted(answers, [sound]);
+    const { ask, asked, purposes } = scripted(answers, [sound]);
 
     const outcome = await draftWill(answers, TODAY, ask);
 
-    expect(asked.map((request) => request.purpose)).toEqual(['draft']);
+    expect(purposes()).toEqual(['draft', 'review']);
     expect(asked[0].ids).toEqual(['bequest:gift-1', 'residue']);
+    expect(asked[1].ids).toEqual(['bequest:gift-1', 'residue']);
+    expect(asked[1].system).not.toBe(asked[0].system);
+    // The reviewer is shown what was asked for beside what was written.
+    expect(asked[1].user).toContain('Requirements:');
+    expect(asked[1].user).toMatch(/Paragraphs:\n\(1\) I leave \[\[/);
     expect(outcome.status).toBe('ready');
     if (outcome.status !== 'ready') return;
     const text = outcome.will.clauses.flatMap((clause) => clause.paragraphs).join('\n');
@@ -86,10 +111,11 @@ describe('draftWill', () => {
     const answers = simpleWill({
       bequests: [bequest({ type: 'cash', description: 'a cash gift', amount: 25000 })],
     });
-    const { ask, asked } = scripted(answers, [sound]);
+    const { ask, asked, purposes } = scripted(answers, [sound]);
 
     await draftWill(answers, TODAY, ask);
 
+    expect(purposes()).toEqual(['draft', 'review']);
     const sent = asked.map((request) => `${request.system}\n${request.user}`).join('\n');
     expect(sent).toMatch(/\[\[P\d+\]\]/);
     for (const secret of [
@@ -109,26 +135,29 @@ describe('draftWill', () => {
     }
   });
 
-  it('never sends an id the client chose, in the draft or the redraft', async () => {
+  it('never sends an id the client chose, in a draft, a review or a redraft', async () => {
     // A gift's id comes from the browser, and nothing stops it spelling out a
     // name and an identity number.
     const id = 'Thandi-Mokoena-8001015009087';
     const answers = simpleWill({
       bequests: [bequest(), bequest({ id, description: 'my gold watch' })],
     });
-    const { ask, asked } = scripted(answers, [
-      (item) => (item.id === `bequest:${id}` ? withFigure(item) : sound(item)),
-      sound,
-    ]);
+    const { ask, asked, purposes } = scripted(
+      answers,
+      [sound, sound],
+      [failsFor(`bequest:${id}`, 'It can be read two ways.')],
+    );
 
     const outcome = await draftWill(answers, TODAY, ask);
 
     expect(outcome.status).toBe('ready');
-    expect(asked.map((request) => request.purpose)).toEqual(['draft', 'redraft']);
+    expect(purposes()).toEqual(['draft', 'review', 'redraft', 'review']);
     expect(labelsIn(asked[0].user)).toEqual(['item-1', 'item-2', 'item-3']);
-    // The redraft calls the item what the first request called it.
-    expect(labelsIn(asked[1].user)).toEqual(['item-2']);
-    expect(asked[1].ids).toEqual([`bequest:${id}`]);
+    expect(labelsIn(asked[1].user)).toEqual(['item-1', 'item-2', 'item-3']);
+    // The redraft and its review call the item what the first request called it.
+    expect(labelsIn(asked[2].user)).toEqual(['item-2']);
+    expect(labelsIn(asked[3].user)).toEqual(['item-2']);
+    expect(asked[2].ids).toEqual([`bequest:${id}`]);
     for (const request of asked) {
       for (const secret of [id, 'Thandi', 'Mokoena', '8001015009087', 'bequest:']) {
         expect(request.user).not.toContain(secret);
@@ -151,68 +180,139 @@ describe('draftWill', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  it('holds a will the rules hold for an adviser, drafted all the same', async () => {
+  it('holds a will the rules hold for an adviser, drafted and reviewed all the same', async () => {
     const answers = simpleWill();
     answers.circumstances.hasForeignAssets = true;
-    const { ask } = scripted(answers, [sound]);
+    const { ask, purposes } = scripted(answers, [sound]);
 
     const outcome = await draftWill(answers, TODAY, ask);
 
+    expect(purposes()).toEqual(['draft', 'review']);
     expect(outcome.status).toBe('held_for_review');
     expect(outcome).toHaveProperty('will');
   });
 
-  it('drafts a failed item once more, alone, and says what was wrong with it', async () => {
+  it('keeps what the code refuses away from the reviewer, and redrafts it alone', async () => {
     const answers = giftAndResidue();
-    const { ask, asked } = scripted(answers, [
-      (item) => (item.id === 'residue' ? sound(item) : withFigure(item)),
-      sound,
-    ]);
+    const { ask, asked, purposes } = scripted(answers, [giftWithFigure, sound]);
 
     const outcome = await draftWill(answers, TODAY, ask);
 
-    expect(asked.map((request) => request.purpose)).toEqual(['draft', 'redraft']);
-    expect(asked[1].ids).toEqual(['bequest:gift-1']);
-    expect(asked[1].user).toContain('I also leave R5 000 to my neighbour.');
-    expect(asked[1].user).toMatch(/What was wrong:\n- The draft writes 5, 000\./);
+    expect(purposes()).toEqual(['draft', 'review', 'redraft', 'review']);
+    expect(asked[1].ids).toEqual(['residue']);
+    expect(asked[2].ids).toEqual(['bequest:gift-1']);
+    expect(asked[2].user).toContain('I also leave R5 000 to my neighbour.');
+    expect(asked[2].user).toMatch(/What was wrong:\n- The draft writes 5, 000\./);
+    // The residue passed both readings the first time, and is not read again.
+    expect(asked[3].ids).toEqual(['bequest:gift-1']);
     expect(outcome.status).toBe('ready');
   });
 
-  it('gives up after the second draft fails, with no will and the reasons', async () => {
+  it('asks for no review of a draft in which the code refuses everything', async () => {
     const answers = giftAndResidue();
-    const { ask, asked } = scripted(answers, [
-      (item) => (item.id === 'residue' ? sound(item) : withFigure(item)),
+    const { ask, purposes } = scripted(answers, [withFigure, sound]);
+
+    const outcome = await draftWill(answers, TODAY, ask);
+
+    expect(purposes()).toEqual(['draft', 'redraft', 'review']);
+    expect(outcome.status).toBe('ready');
+  });
+
+  it("redrafts what the reviewer fails, with the reviewer's reasons", async () => {
+    const answers = giftAndResidue();
+    const reason = 'Requirement 2 is missing: nothing says who takes if the heir dies first.';
+    const { ask, asked, purposes } = scripted(
+      answers,
+      [sound, sound],
+      [failsFor('residue', reason)],
+    );
+
+    const outcome = await draftWill(answers, TODAY, ask);
+
+    expect(purposes()).toEqual(['draft', 'review', 'redraft', 'review']);
+    expect(asked[2].ids).toEqual(['residue']);
+    expect(asked[2].user).toContain(`What was wrong:\n- ${reason}`);
+    expect(asked[3].ids).toEqual(['residue']);
+    expect(outcome.status).toBe('ready');
+  });
+
+  it('gives up when the second draft fails a reading too, with no will and the reasons', async () => {
+    const answers = giftAndResidue();
+    const { ask, purposes } = scripted(
+      answers,
+      [sound, sound],
+      [failsFor('residue', 'It can be read two ways.'), failsFor('residue', 'It still can.')],
+    );
+
+    const outcome = await draftWill(answers, TODAY, ask);
+
+    expect(purposes()).toEqual(['draft', 'review', 'redraft', 'review']);
+    expect(outcome.status).toBe('needs_adviser');
+    expect(outcome).not.toHaveProperty('will');
+    if (outcome.status !== 'needs_adviser') return;
+    expect(outcome.findings).toEqual([
+      { itemId: 'residue', source: 'review', problem: 'It still can.' },
+    ]);
+  });
+
+  it('gives up when the second draft fails the code, without asking for a review of it', async () => {
+    const answers = giftAndResidue();
+    const { ask, purposes } = scripted(answers, [
+      giftWithFigure,
       () => ['I leave everything I have to my family.'],
     ]);
 
     const outcome = await draftWill(answers, TODAY, ask);
 
-    expect(asked).toHaveLength(2);
+    expect(purposes()).toEqual(['draft', 'review', 'redraft']);
     expect(outcome.status).toBe('needs_adviser');
-    expect(outcome).not.toHaveProperty('will');
     if (outcome.status !== 'needs_adviser') return;
-    expect(new Set(outcome.findings.map((finding) => finding.itemId))).toEqual(
-      new Set(['bequest:gift-1']),
-    );
-    expect(outcome.findings[0]).toMatchObject({ source: 'check' });
+    expect(outcome.findings[0]).toMatchObject({ itemId: 'bequest:gift-1', source: 'check' });
     expect(outcome.findings[0].problem).toMatch(/leaves out \[\[/);
   });
 
-  it('treats an item the model left out as one that failed', async () => {
+  it('counts a fail with no reason, and an item the reviewer skipped, as failed', async () => {
     const answers = giftAndResidue();
-    const items = new Map(itemsOf(answers).map((item) => [item.id, item]));
-    const purposes: string[] = [];
+    const items = itemsOf(answers);
     const ask: AskClaude = async (question) => {
-      purposes.push(question.purpose);
-      const residue = items.get('residue') as DraftItem;
-      // Both times, the answer covers the residue (the second item) and
-      // forgets the gift.
-      return question.read({ items: [{ id: 'item-2', paragraphs: sound(residue) }] });
+      const labels = labelsIn(question.user);
+      if (question.purpose === 'review') {
+        // Fails the gift (item-1) with a blank reason, and says nothing about
+        // the residue (item-2).
+        return question.read({
+          items: labels
+            .filter((label) => label === 'item-1')
+            .map((label) => ({ id: label, verdict: 'fail', problems: [' '] })),
+        });
+      }
+      return question.read({
+        items: labels.map((label) => ({
+          id: label,
+          paragraphs: sound(items[Number(label.replace('item-', '')) - 1]),
+        })),
+      });
     };
 
     const outcome = await draftWill(answers, TODAY, ask);
 
-    expect(purposes).toEqual(['draft', 'redraft']);
+    expect(outcome.status).toBe('needs_adviser');
+    if (outcome.status !== 'needs_adviser') return;
+    expect(outcome.findings).toEqual([
+      { itemId: 'bequest:gift-1', source: 'review', problem: 'The review failed this item.' },
+      { itemId: 'residue', source: 'review', problem: 'The review did not cover this item.' },
+    ]);
+  });
+
+  it('treats an item the drafter left out as one that failed', async () => {
+    const answers = giftAndResidue();
+    const { ask, purposes } = scripted(answers, [
+      (item) => (item.id === 'residue' ? sound(item) : []),
+      (item) => (item.id === 'residue' ? sound(item) : []),
+    ]);
+
+    const outcome = await draftWill(answers, TODAY, ask);
+
+    expect(purposes()).toEqual(['draft', 'review', 'redraft']);
     expect(outcome.status).toBe('needs_adviser');
     if (outcome.status !== 'needs_adviser') return;
     expect(outcome.findings).toEqual([

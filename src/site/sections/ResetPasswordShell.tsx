@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import navigateWealthLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import '../styles/reset-password.css';
 
 interface ResetPasswordShellProps {
@@ -20,7 +20,7 @@ export function ResetPasswordShell({ children, footnote }: ResetPasswordShellPro
     <div className="nw-site">
       <div className="nwrp">
         <Link to="/" className="nwrp-home" aria-label="Navigate Wealth home">
-          <img src={navigateWealthLogo} alt="" className="nwrp-logo" decoding="async" />
+          <img src={BRAND_LOGO.svg.light} alt="" className="nwrp-logo" decoding="async" />
         </Link>
         <div className="nwrp-card">
           <div className="nwrp-card-rule" aria-hidden="true" />

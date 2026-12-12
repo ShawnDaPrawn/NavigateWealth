@@ -1,22 +1,8 @@
 /**
- * HomeHero — the home page's opening, as the "Main" board draws it: badge,
- * four rotating slides (each slide's headline is the page's H1, so the first
- * one is what search engines read), the compass "instrument" and the trust
- * strip.
- *
- * Rotation follows the WAI-ARIA carousel pattern and WCAG 2.2.2. Beyond the
- * board, the owner asked for a pause control (November 2026):
- * - a Pause / Play button beside the progress dots stops rotation for good;
- * - hovering or focusing the slides pauses it while you are there;
- * - with reduced motion requested, it starts paused;
- * - while it runs the slides are not a live region, so a screen reader is not
- *   interrupted; while paused, changing slide is announced.
- *
- * The timer is the progress bar itself: a slide advances when its bar's fill
- * animation ends, so pausing the animation pauses the slide and the two can
- * never drift apart.
+ * The progress bar is the carousel clock, even if the browser can only
+ * show a poster. One play state controls the bar and the active film.
  */
-import { useId, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Pause, Play } from 'lucide-react';
 import type { TrustFact } from '../../config/companyFacts';
@@ -39,7 +25,10 @@ export interface HeroSlide {
   secondary: HeroAction;
 }
 
+export type FilmSlide = Omit<HeroSlide, 'id'> & { film: string };
+
 interface HomeHeroProps {
+  films: readonly FilmSlide[];
   badge: string;
   flagSrc: string;
   slides: readonly HeroSlide[];
@@ -56,6 +45,34 @@ const HEADINGS = [
 ] as const;
 const PRETORIA = '25°44′S 28°11′E';
 
+// Match the existing compact compass breakpoint. No film or poster is
+// mounted on phones, including for visitors who have motion enabled.
+const COMPACT = '(max-width: 860px)';
+
+function HeroFilm({ film, playing }: { film: string; playing: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !playing) return;
+    // Low Power Mode and autoplay policies may block even muted playback.
+    // Keep the still and the links usable in that case.
+    void video.play().catch(() => {});
+    return () => video.pause();
+  }, [playing]);
+
+  return (
+    <video
+      ref={ref}
+      className="nwhh-film"
+      muted
+      playsInline
+      preload="none"
+      poster={`/hero/${film}.webp`}
+      src={`/hero/${film}.mp4`}
+    />
+  );
+}
+
 function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -64,7 +81,14 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-export function HomeHero({ badge, flagSrc, slides, trustFacts, slideMs = 8000 }: HomeHeroProps) {
+export function HomeHero({
+  badge,
+  flagSrc,
+  slides: compactSlides,
+  films,
+  trustFacts,
+  slideMs = 8000,
+}: HomeHeroProps) {
   const [index, setIndex] = useState(0);
   // Read before the first render: under reduced motion navigator.css shortens
   // every animation to 0.01ms, so a bar that ran for even one frame would end
@@ -73,277 +97,252 @@ export function HomeHero({ badge, flagSrc, slides, trustFacts, slideMs = 8000 }:
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
 
+  const [compact, setCompact] = useState(() => window.matchMedia?.(COMPACT).matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.(COMPACT);
+    const update = () => {
+      // Replacing the layout removes the old focus and hover targets.
+      setHovered(false);
+      setFocused(false);
+      setCompact(query.matches);
+    };
+    query?.addEventListener?.('change', update);
+    return () => query?.removeEventListener?.('change', update);
+  }, []);
+  const slides = compact ? compactSlides : films;
+  const stage = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+  const [previous, setPrevious] = useState<number | null>(null);
+  useEffect(() => {
+    if (compact || !stage.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(stage.current);
+    return () => observer.disconnect();
+  }, [compact]);
+
+  useEffect(() => {
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const stop = () => {
+      if (motion?.matches) setAutoplay(false);
+    };
+    motion?.addEventListener?.('change', stop);
+    return () => motion?.removeEventListener?.('change', stop);
+  }, []);
+
   if (slides.length === 0) return null;
-  const slide = slides[index % slides.length];
-  const running = autoplay && !hovered && !focused && slides.length > 1;
-  const compass = HEADINGS[index % HEADINGS.length];
-  const advance = () => setIndex((i) => (i + 1) % slides.length);
+  const current = index % slides.length;
+  const slide = slides[current];
+  const compass = HEADINGS[current % HEADINGS.length];
+  const running = (compact || visible) && autoplay && !hovered && !focused && slides.length > 1;
+  function select(i: number) {
+    if (current === i) return;
+    setPrevious(compact ? null : current);
+    setIndex(i);
+  }
+  const advance = () => select((current + 1) % slides.length);
 
-  return (
-    <section className="nwhh" aria-label="Hero">
-      <div className="nw-grid-bg" aria-hidden="true" />
-      <div className="nwhh-glow" aria-hidden="true" />
-      <div className="nw-wrap nwhh-inner">
-        <div className="nwhh-grid">
-          <div>
-            <p className="nwhh-pill">
-              <img src={flagSrc} alt="" width={24} height={17} />
-              {badge}
-            </p>
-
-            <div
-              className="nwhh-slides"
-              role="group"
-              aria-roledescription="carousel"
-              aria-label="Highlights"
-              aria-live={running ? 'off' : 'polite'}
-              onMouseEnter={() => setHovered(true)}
-              onMouseLeave={() => setHovered(false)}
-              onFocus={() => setFocused(true)}
-              onBlur={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-              }}
-            >
-              <div
-                key={slide.id}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${index + 1} of ${slides.length}`}
-              >
-                <h1 className="nwhh-title nwhh-up">
-                  {slide.title} <span className="nw-accent">{slide.accent}</span>
-                </h1>
-                <p className="nwhh-lead nwhh-up2">{slide.description}</p>
-                <div className="nwhh-ctas nwhh-up3">
-                  <Link className="nw-btn nw-btn--lg" to={slide.primary.link}>
-                    {slide.primary.text}
-                    <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
-                  </Link>
-                  <Link className="nw-ghost-dark nw-btn--lg" to={slide.secondary.link}>
-                    {slide.secondary.text}
-                  </Link>
-                </div>
-              </div>
-            </div>
-
-            {slides.length > 1 ? (
-              <div className="nwhh-controls">
-                <span className="nwhh-count nw-mono" aria-hidden="true">
-                  {pad2(index + 1)} / {pad2(slides.length)}
-                </span>
-                <div className="nwhh-dots">
-                  {slides.map((s, i) => {
-                    const active = i === index;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className="nwhh-dot"
-                        aria-label={`Show highlight ${i + 1} of ${slides.length}`}
-                        aria-current={active ? 'true' : undefined}
-                        onClick={() => setIndex(i)}
-                      >
-                        <span className="nwhh-dot-bar">
-                          {active ? (
-                            <span
-                              key={`${s.id}-${index}`}
-                              className="nwhh-dot-fill"
-                              data-testid="hero-progress"
-                              style={
-                                {
-                                  '--nwhh-slide-ms': `${slideMs}ms`,
-                                  animationPlayState: running ? 'running' : 'paused',
-                                } as CSSProperties
-                              }
-                              // Only a running bar moves the slide on. A paused
-                              // one can still report an end (reduced motion
-                              // shortens it to 0.01ms), which must not advance.
-                              onAnimationEnd={running ? advance : undefined}
-                            />
-                          ) : null}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  className="nwhh-pause"
-                  aria-label={autoplay ? 'Pause slides' : 'Play slides'}
-                  onClick={() => setAutoplay((on) => !on)}
-                >
-                  {autoplay ? (
-                    <Pause size={13} strokeWidth={2} aria-hidden="true" />
-                  ) : (
-                    <Play size={13} strokeWidth={2} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            ) : null}
-
-            <div className="nwhh-chip" aria-hidden="true">
-              <MiniCompass deg={compass.deg} />
-              <div>
-                <div className="nwhh-chip-l nw-mono">Heading {compass.label}</div>
-                <div className="nwhh-chip-v nw-mono">Pretoria · {PRETORIA}</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="nwhh-dial" aria-hidden="true">
-            <Compass deg={compass.deg} />
-            <div className="nwhh-readout nwhh-readout--tl">
-              <div className="nwhh-readout-l nw-mono">Heading</div>
-              <div className="nwhh-readout-v nw-mono">{compass.label}</div>
-            </div>
-            <div className="nwhh-readout nwhh-readout--br">
-              <div className="nwhh-readout-l nw-mono">Pretoria</div>
-              <div className="nwhh-readout-v nw-mono">{PRETORIA.replace(' ', ' · ')}</div>
-            </div>
+  const pause = (
+    <button
+      type="button"
+      className="nwhh-pause"
+      aria-label={autoplay ? 'Pause slides' : 'Play slides'}
+      onClick={() => setAutoplay((on) => !on)}
+    >
+      {autoplay ? (
+        <Pause size={13} strokeWidth={2} aria-hidden="true" />
+      ) : (
+        <Play size={13} strokeWidth={2} aria-hidden="true" />
+      )}
+    </button>
+  );
+  const carousel = (
+    <>
+      <p className="nwhh-pill">
+        <img src={flagSrc} alt="" width={24} height={17} />
+        {badge}
+      </p>
+      <div
+        className="nwhh-slides"
+        role="group"
+        aria-roledescription="carousel"
+        aria-label="Highlights"
+        aria-live={running ? 'off' : 'polite'}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+        }}
+      >
+        <div
+          key={slide.title}
+          role="group"
+          aria-roledescription="slide"
+          aria-label={`${current + 1} of ${slides.length}`}
+        >
+          <h1 className="nwhh-title nwhh-up">
+            {slide.title} <span className="nw-accent">{slide.accent}</span>
+          </h1>
+          <p className="nwhh-lead nwhh-up2">{slide.description}</p>
+          <div className="nwhh-ctas nwhh-up3">
+            <Link className="nw-btn nw-btn--lg" to={slide.primary.link}>
+              {slide.primary.text}
+              <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <Link className="nw-ghost-dark nw-btn--lg" to={slide.secondary.link}>
+              {slide.secondary.text}
+            </Link>
           </div>
         </div>
-
-        <ul className="nwhh-trust" aria-label="About the practice">
-          {trustFacts.map(({ value, label, icon: Icon }) => (
-            <li key={value}>
-              <span className="nwhh-trust-icon" aria-hidden="true">
-                <Icon size={19} strokeWidth={1.75} />
-              </span>
-              <span>
-                <span className="nwhh-trust-v">{value}</span>
-                <span className="nwhh-trust-l">{label}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
       </div>
+      {slides.length > 1 ? (
+        <div className="nwhh-controls">
+          {!compact && pause}
+          <span className={compact ? 'nwhh-count nw-mono' : 'nwhh-count'} aria-hidden="true">
+            {pad2(current + 1)} / {pad2(slides.length)}
+          </span>
+          <div className="nwhh-dots">
+            {slides.map((s, i) => {
+              const active = i === current;
+              return (
+                <button
+                  key={s.title}
+                  type="button"
+                  className="nwhh-dot"
+                  aria-label={`Show highlight ${i + 1} of ${slides.length}`}
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => select(i)}
+                >
+                  <span className="nwhh-dot-bar" data-complete={i < current} data-paused={!running}>
+                    {active ? (
+                      <span
+                        key={`${s.title}-${index}`}
+                        className="nwhh-dot-fill"
+                        data-testid="hero-progress"
+                        style={
+                          {
+                            '--nwhh-slide-ms': `${compact ? slideMs : 6000}ms`,
+                            animationPlayState: running ? 'running' : 'paused',
+                          } as CSSProperties
+                        }
+                        // Only a running bar moves the slide on. A paused
+                        // one can still report an end (reduced motion
+                        // shortens it to 0.01ms), which must not advance.
+                        onAnimationEnd={running ? advance : undefined}
+                      />
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {compact && pause}
+        </div>
+      ) : null}
+    </>
+  );
+  const trust = (
+    <ul className="nwhh-trust" aria-label="About the practice">
+      {trustFacts.map(({ value, label, icon: Icon }) => (
+        <li key={value}>
+          <span className="nwhh-trust-icon" aria-hidden="true">
+            <Icon size={19} strokeWidth={1.75} />
+          </span>
+          <span>
+            <span className="nwhh-trust-v">{value}</span>
+            <span className="nwhh-trust-l">{label}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (compact) {
+    return (
+      <section className="nwhh" aria-label="Hero">
+        <div className="nw-grid-bg" aria-hidden="true" />
+        <div className="nwhh-glow" aria-hidden="true" />
+        <div className="nw-wrap nwhh-inner">
+          <div className="nwhh-grid">
+            <div>
+              {carousel}
+              <div className="nwhh-chip" aria-hidden="true">
+                <MiniCompass deg={compass.deg} />
+                <div>
+                  <div className="nwhh-chip-l nw-mono">Heading {compass.label}</div>
+                  <div className="nwhh-chip-v nw-mono">Pretoria · {PRETORIA}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          {trust}
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="nwhh nwhh-desktop" aria-label="Hero">
+      <div className="nwhh-stage" ref={stage}>
+        <div className="nwhh-media" aria-hidden="true" onAnimationEnd={() => setPrevious(null)}>
+          {/* Keep the outgoing frame underneath during the 400ms dissolve. */}
+          {previous !== null && films[previous] && (
+            <HeroFilm key={films[previous].film} film={films[previous].film} playing={false} />
+          )}
+          <HeroFilm key={films[current].film} film={films[current].film} playing={running} />
+        </div>
+        <div className="nw-wrap nwhh-copy">
+          {carousel}
+          <Compass />
+        </div>
+      </div>
+      <div className="nw-wrap">{trust}</div>
     </section>
   );
 }
 
-/** The large compass rose beside the slides (desktop only). */
-function Compass({ deg }: { deg: number }) {
-  const uid = useId().replace(/:/g, '');
-  const needle = `nwhh-needle-${uid}`;
-  const dial = `nwhh-dial-${uid}`;
-  const marks: [string, number, number][] = [
-    ['030', 330, 88],
-    ['060', 396, 154],
-    ['120', 396, 334],
-    ['150', 330, 400],
-    ['210', 150, 400],
-    ['240', 84, 334],
-    ['300', 84, 154],
-    ['330', 150, 88],
-  ];
+function Compass() {
   return (
-    <svg viewBox="0 0 480 480" width="500" height="500" focusable="false">
-      <defs>
-        <linearGradient id={needle} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#E3D9C3" />
-          <stop offset="1" stopColor="#6D28D9" />
-        </linearGradient>
-        <radialGradient id={dial} cx="50%" cy="50%" r="50%">
-          <stop offset="0" stopColor="#0D1626" stopOpacity="0.26" />
-          <stop offset="0.72" stopColor="#0D1626" stopOpacity="0.05" />
-          <stop offset="1" stopColor="#0D1626" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="240" cy="240" r="236" fill={`url(#${dial})`} />
-      <circle cx="240" cy="240" r="224" fill="none" stroke="rgba(255,255,255,0.16)" />
+    <svg className="nwhh-compass" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
       <circle
-        cx="240"
-        cy="240"
-        r="208"
-        fill="none"
-        stroke="rgba(255,255,255,0.24)"
-        strokeWidth="8"
-        strokeDasharray="1 17.15"
+        cx="50"
+        cy="50"
+        r="46"
+        fill="#0D1626"
+        fillOpacity=".18"
+        stroke="white"
+        strokeOpacity=".5"
+        strokeWidth=".7"
       />
       <circle
-        cx="240"
-        cy="240"
-        r="208"
+        cx="50"
+        cy="50"
+        r="41"
         fill="none"
-        stroke="#C5CAD3"
-        strokeOpacity="0.75"
-        strokeWidth="16"
-        strokeDasharray="2 106.92"
+        stroke="white"
+        strokeOpacity=".8"
+        strokeWidth="2"
+        strokeDasharray=".8 3.494"
       />
       <circle
-        cx="240"
-        cy="240"
-        r="150"
+        cx="50"
+        cy="50"
+        r="39"
         fill="none"
-        stroke="rgba(255,255,255,0.09)"
-        strokeDasharray="2 6"
+        stroke="white"
+        strokeWidth="6"
+        strokeDasharray="1.5 18.92"
       />
-      <circle cx="240" cy="240" r="96" fill="none" stroke="rgba(255,255,255,0.1)" />
-      <line x1="40" y1="240" x2="440" y2="240" stroke="rgba(255,255,255,0.06)" />
-      <line x1="240" y1="40" x2="240" y2="440" stroke="rgba(255,255,255,0.06)" />
-      <g
-        fontFamily="Inter Variable, Inter, sans-serif"
-        fontSize="11"
-        fill="#9AA3B2"
-        textAnchor="middle"
-      >
-        <text x="240" y="64" fill="#E3D9C3" fontSize="15" fontWeight="600">
-          N
-        </text>
-        <text x="420" y="245" fill="#C5CAD3" fontSize="14" fontWeight="600">
-          E
-        </text>
-        <text x="240" y="425" fill="#C5CAD3" fontSize="14" fontWeight="600">
-          S
-        </text>
-        <text x="60" y="245" fill="#C5CAD3" fontSize="14" fontWeight="600">
-          W
-        </text>
-        {marks.map(([label, x, y]) => (
-          <text key={label} x={x} y={y}>
-            {label}
-          </text>
-        ))}
+      <text x="50" y="25" textAnchor="middle" fontSize="10" fill="white" fontWeight="600">
+        N
+      </text>
+      <g transform="rotate(32 50 50)">
+        <path fill="white" d="M50 15 56 50H44Z" />
+        <path fill="#C1A7E9" d="M50 85 56 50H44Z" />
+        <circle cx="50" cy="50" r="3.8" fill="#0D1626" stroke="white" />
       </g>
-      <polygon
-        points="296.6,183.4 258,240 296.6,296.6 240,258 183.4,296.6 222,240 183.4,183.4 240,222"
-        fill="rgba(255,255,255,0.02)"
-        stroke="rgba(255,255,255,0.12)"
-      />
-      <polygon
-        points="240,112 258.4,221.6 368,240 258.4,258.4 240,368 221.6,258.4 112,240 221.6,221.6"
-        fill="rgba(255,255,255,0.03)"
-        stroke="rgba(255,255,255,0.18)"
-      />
-      <polyline
-        points="96,372 168,318 238,262 314,196 372,128"
-        fill="none"
-        stroke="#C5CAD3"
-        strokeOpacity="0.55"
-        strokeWidth="1.5"
-        strokeDasharray="5 6"
-      />
-      <circle cx="168" cy="318" r="4" fill="#0D1626" stroke="#C5CAD3" strokeWidth="1.5" />
-      <circle cx="314" cy="196" r="4" fill="#0D1626" stroke="#C5CAD3" strokeWidth="1.5" />
-      <circle
-        cx="372"
-        cy="128"
-        r="6"
-        fill="#C5CAD3"
-        fillOpacity="0.25"
-        stroke="#C5CAD3"
-        strokeWidth="1.5"
-      />
-      <g className="nwhh-needle" style={{ transform: `rotate(${deg}deg)` }}>
-        <polygon points="240,78 251,240 229,240" fill={`url(#${needle})`} />
-        <polygon points="240,402 251,240 229,240" fill="rgba(255,255,255,0.22)" />
-      </g>
-      <circle cx="240" cy="240" r="12" fill="#0D1626" stroke="#C5CAD3" strokeWidth="2" />
-      <circle cx="240" cy="240" r="3.5" fill="#E3D9C3" />
     </svg>
   );
 }
-
 /** The small compass in the phone chip. */
 function MiniCompass({ deg }: { deg: number }) {
   return (

@@ -131,7 +131,7 @@ describe('ReportView', () => {
     const first = screen.getByRole('region', { name: 'Page 1 of 4: Summary' });
     expect(within(first).getByText('Client risk report')).toBeTruthy();
     expect(within(first).getByAltText('Navigate Wealth').getAttribute('src')).toBe(
-      '/brand-assets/navigate-wealth-primary.svg',
+      '/brand-assets/navigate-wealth-logo-light.svg',
     );
     expect(within(first).getByText('High risk')).toBeTruthy();
     expect(within(first).getByText(/Page 1 of 4/)).toBeTruthy();

@@ -801,14 +801,15 @@ In order:
 3. **Shared helpers for downloads, new tabs and sharing**, then move the
    portal's document flows onto them. Add a ratchet so inline `window.open`
    cannot grow.
-4. **Notifications.** The push plugin and both Firebase config files are in
-   the native projects, switched off until asked (see
-   [`architecture/mobile-app.md`](architecture/mobile-app.md)). Still to
-   build: a `device_tokens` table and per-user preferences (§21), the web code
-   that asks a client and registers the token, one server function every
-   "tell the client" path calls, and a Firebase service account in the Edge
-   Function's secrets for it to send with. iPhones also need item 1, for the
-   Apple push key. Message text stays generic (§23.4).
+4. **Notifications.** Built in slices, PWA first, in
+   [`architecture/push-notifications.md`](architecture/push-notifications.md).
+   Done: the device table, the delivery log and the `notifications` function
+   that sends through Firebase (slice 1). Still to build: the PWA opt-in
+   (slice 2), push as a preference and the first events (3), more events and
+   admin visibility (4), and registering from the store app (5). Push stays
+   off until an operator sets the two Firebase secrets that page lists.
+   iPhones in the store app also need item 1, for the Apple push key.
+   Message text stays generic (§23.4).
 5. **Biometric unlock and deep links.** Face ID or fingerprint to reopen a
    kept session. Universal links and app links so reset-password and
    verify-email open in the app.
@@ -971,8 +972,12 @@ One slice per pull request, in this order:
    with what was wrong. If that fails too there is no will, and the answer
    says an adviser is needed. `writeWill` replaces the tokens after the model
    has finished. Admins only, and it stops itself after 135 seconds.
-7. **The review pass:** a second request that reads each drafted item against
-   its requirements before the will is written out.
+7. **The review pass** — done. After the code has read a draft, a second
+   request reads each item that passed against its requirements, as a
+   reviewer who did not write it: complete, nothing added, one meaning,
+   consistent. What either reading fails is drafted once more with the
+   reasons, and read again by both. A will is written out only when every
+   item has passed both.
 8. **Issue and verify:** a `wills` table with Row Level Security, the PDF, the
    verification code, and the public `/verify` page reading it. Drafting
    moves to a background task that the browser polls: a draft is several

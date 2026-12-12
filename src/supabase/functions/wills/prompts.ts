@@ -1,18 +1,21 @@
 /**
- * What Claude is told when it drafts.
+ * What Claude is told when it drafts and when it reviews.
  *
- * The system prompt is fixed text: nothing about a client is ever placed in it.
- * What changes from one will to the next is the user message, built here from
- * the drafting tasks (`src/shared/wills/draft/draftTasks.ts`), and those hold
- * tokens in place of every name, asset, amount and share.
+ * Both system prompts are fixed text: nothing about a client is ever placed
+ * in them. What changes from one will to the next is the user message, built
+ * here from the drafting tasks (`src/shared/wills/draft/draftTasks.ts`), and
+ * those hold tokens in place of every name, asset, amount and share.
  *
  * An item is sent under a label the caller makes (`LabelOf`), never under its
  * own id: a gift's id is `bequest:<id>`, and that `<id>` was chosen by the
  * client's browser, so it could spell out a name or an identity number.
  *
- * The prompt explains the tokens and the reason for each rule, because the
- * draft is checked by code afterwards (`checkDraft`) and a model that knows
- * why a rule exists breaks it less often than one handed a list.
+ * The drafting prompt explains the tokens and the reason for each rule,
+ * because the draft is checked by code afterwards (`checkDraft`) and a model
+ * that knows why a rule exists breaks it less often than one handed a list.
+ * The review prompt is a different reader with a different job: it is told
+ * what the drafter was told to do, so that it fails a clause for what it
+ * provides and not for how it sounds.
  */
 import type { DraftItem } from '../../../shared/wills/index.ts';
 
@@ -58,6 +61,28 @@ Shape
 - Each paragraph becomes one numbered paragraph of the will. Start with the gift itself. Give each separate provision that follows (what happens if a person dies first, who pays a bond, a condition the law attaches) a paragraph of its own. Most items need two to four paragraphs.
 - Write no headings, no numbering, no lists and no notes to the reader. Return every item you were given, once, and no others.`;
 
+export const REVIEW_SYSTEM = `You are reviewing drafted clauses of a South African will before the person who made it is given it to sign. You did not write them. Your reading is the last check before the will is issued, so a clause passes only if you would let it stand in your own will.
+
+What you are given
+
+For each item: its id, such as item-1, the requirements the drafter was given, and the paragraphs the drafter wrote. An item is one gift of a particular thing, or the rest of the estate. A requirement is one thing the clause must provide.
+
+Names, assets, amounts and shares appear as tokens in double square brackets ([[P1]] a person or organisation, [[A1]] an asset, [[R1]] an amount in rand, [[S1]] a percentage share). They are replaced by the real details afterwards. Treat each token as the thing it stands for. Tokens have already been checked by a program: do not report a token as an error for being a token.
+
+What to check, for each item
+
+1. Complete. Every requirement is provided for. Nothing a requirement says is missing, weakened or made optional.
+2. Nothing added. The paragraphs give nothing, impose no condition and name no person that the requirements do not. A reason, a wish or an explanation the requirements do not contain is an addition.
+3. One meaning. An executor reading the paragraphs alone could carry them out in only one way. Look hardest at who takes what when someone has died before the testator, and at whether "they", "that person" or "that share" could point to two different people or things.
+4. Consistent. The paragraphs do not contradict each other.
+5. Faithful to who is who. Each token does the job the requirements give it: the person who receives is the person the requirements say receives.
+
+Do not fail an item for style alone. The drafter was told to write as the testator, in plain words and short sentences, without legal formula; that is intended. Do not ask for a provision the requirements do not contain, even one a careful will would usually have: the requirements are settled by rules outside this review.
+
+Your answer
+
+For each item, return its id exactly as given, a verdict of "pass" or "fail", and, for a fail, each problem as one sentence that says what is wrong and which requirement it concerns, so that the drafter can correct exactly that. A pass has no problems. Return every item you were given, once.`;
+
 /** What an item is called in a request. Never its own id; see the top of this file. */
 export type LabelOf = (item: DraftItem) => string;
 
@@ -97,6 +122,24 @@ export function redraftMessage(corrections: readonly Correction[], labelOf: Labe
         ...paragraphs.map((paragraph) => `- ${paragraph}`),
         'What was wrong:',
         ...problems.map((problem) => `- ${problem}`),
+      ].join('\n'),
+    ),
+  ].join('\n\n');
+}
+
+/** The review request: each item's requirements beside what was written for it. */
+export function reviewMessage(
+  items: readonly DraftItem[],
+  drafted: ReadonlyMap<string, readonly string[]>,
+  labelOf: LabelOf,
+): string {
+  return [
+    `Review the following ${items.length === 1 ? 'item' : `${items.length} items`}.`,
+    ...items.map((item) =>
+      [
+        itemBlock(item, labelOf),
+        'Paragraphs:',
+        ...(drafted.get(item.id) ?? []).map((paragraph, index) => `(${index + 1}) ${paragraph}`),
       ].join('\n'),
     ),
   ].join('\n\n');

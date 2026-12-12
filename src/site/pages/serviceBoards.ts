@@ -28,8 +28,6 @@ export interface ServiceBoard {
     ind: ServiceIconName;
     biz: ServiceIconName;
   };
-  /** Breadcrumb without the "Services" step (Financial Planning's board). */
-  shortCrumbs?: boolean;
   /** Width of the heading beside the tabs (`jump` layout): individuals, businesses. */
   headWidth?: [number, number];
   /** Tab padding (`jump` layout): individuals, businesses. */
@@ -107,7 +105,6 @@ export const SERVICE_BOARDS: Record<string, ServiceBoard> = {
   'financial-planning': {
     layout: 'jump',
     icons: { badge: 'compass', status: 'checkCircle', ind: 'clipboardList', biz: 'briefcase' },
-    shortCrumbs: true,
     headWidth: [600, 640],
     tabPad: [15, 16],
     partners: 'grid',
