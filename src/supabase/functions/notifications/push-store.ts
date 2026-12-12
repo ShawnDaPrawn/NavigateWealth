@@ -51,6 +51,12 @@ export interface RegisterDeviceInput {
    * (`stale`) comes back by itself.
    */
   refresh?: boolean;
+  /**
+   * With `refresh`: the token this install held before Firebase rotated it.
+   * Turned off under the old token means off under the new one too, so a
+   * rotation cannot turn a device back on.
+   */
+  previousToken?: string;
 }
 
 /** The only revocation a refresh may undo: the device simply went quiet. */
@@ -189,18 +195,22 @@ export function createSupabasePushStore(client?: SupabaseClient): PushStore {
       return (data ?? []) as PushDevice[];
     },
 
-    async registerDevice({ userId, token, platform, label, refresh }) {
+    async registerDevice({ userId, token, platform, label, refresh, previousToken }) {
       if (refresh) {
+        const tokens = previousToken && previousToken !== token ? [token, previousToken] : [token];
         const { data: existing, error: readError } = await supabase()
           .from('push_devices')
           .select('revoked_at, revoked_reason')
-          .eq('token', token)
-          .maybeSingle();
+          .in('token', tokens);
         if (readError) throw new Error(`push_devices read failed: ${readError.message}`);
-        const row = existing as { revoked_at: string | null; revoked_reason: string | null } | null;
-        if (row?.revoked_at && !REFRESH_REVIVES.has(row.revoked_reason as RevokeReason)) {
-          return null;
-        }
+        const rows = (existing ?? []) as Array<{
+          revoked_at: string | null;
+          revoked_reason: string | null;
+        }>;
+        const turnedOff = rows.some(
+          (row) => row.revoked_at && !REFRESH_REVIVES.has(row.revoked_reason as RevokeReason),
+        );
+        if (turnedOff) return null;
       }
       const { data, error } = await supabase()
         .from('push_devices')

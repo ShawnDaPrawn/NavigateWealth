@@ -114,7 +114,12 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   token that was turned off: by the client on another device, at sign-out,
   or by an adviser from the Security tab. The browser or app then lets go of
   the token and reads "Off" until the client turns it on there. Only a
-  device retired for going unseen (`stale`) comes back by itself.
+  device retired for going unseen (`stale`) comes back by itself A token
+  Firebase rotated is sent with the one it replaces (`previousToken`): turned
+  off under the old token stays off under the new one, and an active
+  device's old token is retired as `replaced`. The card reads the permission
+  again whenever the page or app comes back to the front, so allowing
+  notifications in the settings and coming back shows the switch.
 
 ## From an email to a push
 
@@ -185,17 +190,17 @@ Every route except the health probe and the dispatch sits behind
 dispatch is registered above it, behind `requireCronAuth` instead: Postgres
 calls it and has no session.
 
-| Route                                                 | What it does                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `GET /health`                                         | Booted. No session needed.                                                           |
-| `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.  |
-| `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).               |
-| `POST /push/devices`                                  | `{ token, platform, label?, refresh? }` registers or refreshes this device.          |
-| `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.             |
-| `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                 |
-| `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.         |
-| `POST /admin/users/:id/push/devices/:deviceId/revoke` | Admin only. Stops sending to one of that client's devices.                           |
-| `POST /push/dispatch`                                 | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session. |
+| Route                                                 | What it does                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /health`                                         | Booted. No session needed.                                                                  |
+| `GET /push/config`                                    | `{ enabled, web }`: whether push is on, and the browser's public Firebase settings.         |
+| `GET /push/devices`                                   | The caller's active devices (platform, label, dates; never the token).                      |
+| `POST /push/devices`                                  | `{ token, platform, label?, refresh?, previousToken? }` registers or refreshes this device. |
+| `POST /push/devices/remove`                           | `{ token or id, reason? }` stops sending to one of the caller's devices.                    |
+| `POST /push/test`                                     | Sends the `test` kind to the caller's devices. Five per ten minutes.                        |
+| `GET /admin/users/:id/push`                           | Admin only. A client's devices (no tokens), recent attempts and outbox rows.                |
+| `POST /admin/users/:id/push/devices/:deviceId/revoke` | Admin only. Stops sending to one of that client's devices.                                  |
+| `POST /push/dispatch`                                 | Sends what is due in `push_outbox`. Cron token only (`requireCronAuth`), no session.        |
 
 ## Switching it on — operator steps
 

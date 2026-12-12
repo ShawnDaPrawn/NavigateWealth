@@ -43,16 +43,14 @@ export function createFakeStore() {
         .filter((d) => d.user_id === userId && d.revoked_reason === null)
         .sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
     },
-    async registerDevice({ userId, token, platform, label, refresh }) {
+    async registerDevice({ userId, token, platform, label, refresh, previousToken }) {
       const now = tick();
       const existing = devices.find((d) => d.token === token);
-      if (
-        refresh &&
-        existing?.revoked_reason &&
-        !REFRESH_REVIVES.has(existing.revoked_reason as RevokeReason)
-      ) {
-        return null;
-      }
+      const previous = previousToken ? devices.find((d) => d.token === previousToken) : undefined;
+      const turnedOff = [existing, previous].some(
+        (d) => d?.revoked_reason && !REFRESH_REVIVES.has(d.revoked_reason as RevokeReason),
+      );
+      if (refresh && turnedOff) return null;
       if (existing) {
         Object.assign(existing, {
           user_id: userId,

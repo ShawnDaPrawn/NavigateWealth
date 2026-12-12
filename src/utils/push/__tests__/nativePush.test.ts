@@ -234,6 +234,27 @@ describe('listenForNativePush', () => {
     ]);
   });
 
+  it('names the token a rotation replaces, and lets go if it was turned off', async () => {
+    inApp('android');
+    const { listeners } = fakePlugin('granted');
+    await listenForNativePush(vi.fn());
+    window.localStorage.setItem(WEB_PUSH_TOKEN_KEY, TOKEN);
+    server.register.mockRejectedValueOnce(
+      Object.assign(new Error('turned off'), { code: 'PUSH_DEVICE_REVOKED' }),
+    );
+
+    listeners.get('tokenReceived')!({ token: 'rotated-token-0123456789' } as never);
+
+    await vi.waitFor(() => expect(window.localStorage.getItem(WEB_PUSH_TOKEN_KEY)).toBeNull());
+    expect(server.register).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'rotated-token-0123456789',
+        refresh: true,
+        previousToken: TOKEN,
+      }),
+    );
+  });
+
   it('registers a rotated token at once, but only while opted in', async () => {
     inApp('ios');
     const { listeners } = fakePlugin('granted');

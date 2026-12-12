@@ -228,7 +228,9 @@ describe('refreshWebPush', () => {
 
     await refreshWebPush(server.config, Date.now());
 
-    expect(server.register).toHaveBeenCalledWith(expect.objectContaining({ token: 'new-token' }));
+    expect(server.register).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'new-token', refresh: true, previousToken: 'old-token' }),
+    );
     expect(storedWebPushToken()).toBe('new-token');
   });
 

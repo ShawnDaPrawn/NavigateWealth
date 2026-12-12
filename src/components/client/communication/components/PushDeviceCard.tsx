@@ -52,14 +52,31 @@ export function PushDeviceCard() {
   const [state, setState] = useState<WebPushState>(() => (native ? 'off' : webPushState(user?.id)));
   const [busy, setBusy] = useState(false);
 
+  // Read again whenever the page comes back to the front: the blocked state
+  // tells the client to allow notifications in the phone's or browser's
+  // settings and come back, and coming back must show the switch.
   useEffect(() => {
-    if (!native) return;
     let live = true;
-    void nativePushState(user?.id).then((next) => {
-      if (live) setState(next);
-    });
+    const read = () => {
+      if (!native) {
+        setState(webPushState(user?.id));
+        return;
+      }
+      void nativePushState(user?.id).then((next) => {
+        if (live) setState(next);
+      });
+    };
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') read();
+    };
+    read();
+    document.addEventListener('visibilitychange', onReturn);
+    // Capacitor also fires 'resume' on the document when the app returns.
+    document.addEventListener('resume', onReturn);
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', onReturn);
+      document.removeEventListener('resume', onReturn);
     };
   }, [native, user?.id]);
 

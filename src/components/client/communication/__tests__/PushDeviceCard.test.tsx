@@ -98,6 +98,33 @@ describe('PushDeviceCard', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  it('shows the switch when the client comes back having allowed notifications', async () => {
+    browser.support = 'native';
+    app.state = 'blocked';
+    renderCard();
+    expect(await screen.findByText(/phone.s settings/)).toBeTruthy();
+
+    app.state = 'off';
+    document.dispatchEvent(new Event('resume'));
+
+    expect(
+      await screen.findByRole('switch', { name: /notifications on this device/i }),
+    ).toBeTruthy();
+  });
+
+  it('reads the browser again when the tab comes back to the front', async () => {
+    browser.state = 'blocked';
+    renderCard();
+    expect(await screen.findByText(/blocked for this site/)).toBeTruthy();
+
+    browser.state = 'off';
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(
+      await screen.findByRole('switch', { name: /notifications on this device/i }),
+    ).toBeTruthy();
+  });
+
   it('in the store app, shows nothing until push is switched on', async () => {
     browser.support = 'native';
     server.config.mockResolvedValue({ enabled: false, web: null });

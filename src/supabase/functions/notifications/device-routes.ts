@@ -108,6 +108,11 @@ export function registerDeviceRoutes(app: Hono, deps: DeviceRouteDeps): void {
       );
     }
 
+    // A rotated token names the one it replaces (see RegisterDeviceInput).
+    const previous =
+      typeof body?.previousToken === 'string' ? body.previousToken.trim() : undefined;
+    const previousToken = previous && TOKEN_PATTERN.test(previous) ? previous : undefined;
+
     const store = deps.store();
     const device = await store.registerDevice({
       userId,
@@ -115,6 +120,7 @@ export function registerDeviceRoutes(app: Hono, deps: DeviceRouteDeps): void {
       platform: body.platform,
       label: cleanLabel(body.label),
       refresh: body?.refresh === true,
+      previousToken,
     });
     if (!device) {
       // The app's daily refresh of a device someone turned off. It stays off
@@ -123,6 +129,11 @@ export function registerDeviceRoutes(app: Hono, deps: DeviceRouteDeps): void {
         { error: 'Notifications were turned off for this device', code: 'PUSH_DEVICE_REVOKED' },
         409,
       );
+    }
+
+    // The old token is dead once Firebase has replaced it.
+    if (previousToken && previousToken !== token) {
+      await store.revokeOwnDevice(userId, { token: previousToken }, 'replaced');
     }
 
     // One person, a handful of devices. Past the limit the stalest go: a

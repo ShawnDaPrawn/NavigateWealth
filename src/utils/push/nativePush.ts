@@ -100,6 +100,16 @@ function label(platform: 'android' | 'ios'): string {
   return platform === 'ios' ? 'Navigate Wealth app on iPhone' : 'Navigate Wealth app on Android';
 }
 
+/**
+ * The token this device held before, when Firebase has since rotated it, so
+ * the server can tell a rotation of a device someone turned off from a new
+ * device (RegisterDeviceInput.previousToken).
+ */
+function rotatedFrom(token: string): { previousToken?: string } {
+  const previous = readStorage(WEB_PUSH_TOKEN_KEY);
+  return previous && previous !== token ? { previousToken: previous } : {};
+}
+
 async function register(
   platform: 'android' | 'ios',
   token: string,
@@ -110,7 +120,7 @@ async function register(
     token,
     platform,
     label: label(platform),
-    ...(refresh ? { refresh: true } : {}),
+    ...(refresh ? { refresh: true, ...rotatedFrom(token) } : {}),
   });
   writeStorage(WEB_PUSH_TOKEN_KEY, token);
   writeStorage(WEB_PUSH_OWNER_KEY, ownerId ?? null);

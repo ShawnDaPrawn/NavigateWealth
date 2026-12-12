@@ -167,6 +167,39 @@ describe('device registration', () => {
     expect(first.devices[0].user_id).toBe('user-2');
   });
 
+  it('never lets a rotated token turn back on a device someone turned off', async () => {
+    const { app, devices } = build({ userId: 'user-1' });
+    await post(app, '/push/devices', { token: TOKEN_A, platform: 'android' });
+    devices[0].revoked_reason = 'admin';
+
+    const rotated = await post(app, '/push/devices', {
+      token: TOKEN_B,
+      platform: 'android',
+      refresh: true,
+      previousToken: TOKEN_A,
+    });
+
+    expect(rotated.status).toBe(409);
+    expect(await rotated.json()).toMatchObject({ code: 'PUSH_DEVICE_REVOKED' });
+    expect(devices.filter((d) => d.revoked_reason === null)).toHaveLength(0);
+  });
+
+  it('moves an active device to its rotated token and retires the old one', async () => {
+    const { app, devices } = build({ userId: 'user-1' });
+    await post(app, '/push/devices', { token: TOKEN_A, platform: 'android' });
+
+    const rotated = await post(app, '/push/devices', {
+      token: TOKEN_B,
+      platform: 'android',
+      refresh: true,
+      previousToken: TOKEN_A,
+    });
+
+    expect(rotated.status).toBe(200);
+    expect(devices.find((d) => d.token === TOKEN_A)?.revoked_reason).toBe('replaced');
+    expect(devices.find((d) => d.token === TOKEN_B)?.revoked_reason).toBeNull();
+  });
+
   it('never lets the daily refresh turn back on a device someone turned off', async () => {
     const { app, devices } = build({ userId: 'user-1' });
     await post(app, '/push/devices', { token: TOKEN_A, platform: 'web' });
