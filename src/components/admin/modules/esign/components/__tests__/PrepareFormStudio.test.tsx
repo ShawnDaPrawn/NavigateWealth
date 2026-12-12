@@ -16,11 +16,15 @@
  *   • Imports RTL helpers from the shared `@/test/utils` module.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@/test/utils';
+import { render, screen, waitFor, fireEvent, act } from '@/test/utils';
 import type { EsignEnvelope, SignerFormData } from '@/components/admin/modules/esign/types';
 
 vi.mock('@/components/admin/modules/esign/components/PDFViewer', () => ({
-  PDFViewer: () => <div data-testid="pdf-viewer-stub" />,
+  PDFViewer: ({ onFieldPlace }: { onFieldPlace: (field: { type: 'signature' }) => void }) => (
+    <button data-testid="pdf-viewer-stub" onClick={() => onFieldPlace({ type: 'signature' })}>
+      Place field
+    </button>
+  ),
 }));
 
 const listEnvelopeDocuments = vi.fn(async (..._args: unknown[]) => ({
@@ -104,6 +108,77 @@ describe('PrepareFormStudio', () => {
 });
 
 describe('PrepareFormStudio interactions', () => {
+  it.each([
+    ['Send', 'changed@example.test', 0, 0],
+    ['Send', signers[0].email, 1, 0],
+    ['Back', signers[0].email, 0, 1],
+  ] as const)(
+    'locks the studio during %s and checks the recipient after saving (%s)',
+    async (action, email, sends, exits) => {
+      let finish!: (ok: boolean) => void;
+      const save = new Promise<boolean>((resolve) => {
+        finish = resolve;
+      });
+      const recipient = { ...signers[0], recipientKey: 'same-slot' };
+      const props = {
+        envelope,
+        onBack: vi.fn(),
+        onSendForSignature: vi.fn(),
+        onSaveFields: () => save,
+      };
+      const { rerender } = render(<PrepareFormStudio {...props} signers={[recipient]} />);
+      fireEvent.click(screen.getByText('Place field'));
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      const disabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled;
+      const locked = [
+        disabled(screen.getByText('Back')),
+        disabled(screen.getByTitle('Edit recipients')),
+        disabled(screen.getByRole('button', { name: action === 'Back' ? 'Send' : 'Sending' })),
+      ];
+      // The parent may rebuild an equivalent array, or change an address without
+      // changing the recipient key or the assigned fields.
+      rerender(<PrepareFormStudio {...props} signers={[{ ...recipient, email }]} />);
+      await act(async () => {
+        finish(true);
+      });
+      expect(props.onSendForSignature).toHaveBeenCalledTimes(sends);
+      expect(props.onBack).toHaveBeenCalledTimes(exits);
+      expect(locked).toEqual([true, true, true]);
+      expect(disabled(screen.getByTitle('Edit recipients'))).toBe(false);
+    },
+  );
+
+  it('keeps unsaved edits on failed Send and Back, and respects an explicit discard', async () => {
+    const onSaveFields = vi.fn().mockResolvedValue(false);
+    const onBack = vi.fn();
+    const onSendForSignature = vi.fn();
+    const { unmount } = render(
+      <PrepareFormStudio
+        envelope={envelope}
+        signers={signers}
+        onSaveFields={onSaveFields}
+        onBack={onBack}
+        onSendForSignature={onSendForSignature}
+      />,
+    );
+    fireEvent.click(screen.getByText('Place field'));
+    const back = screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(back.disabled).toBe(false));
+    expect(onSaveFields).toHaveBeenCalledTimes(1);
+    fireEvent.click(back);
+    fireEvent.click(await screen.findByText('Stay'));
+    await waitFor(() => expect(back.disabled).toBe(false));
+    expect(onBack).not.toHaveBeenCalled();
+    expect(onSendForSignature).not.toHaveBeenCalled();
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    fireEvent.click(back);
+    fireEvent.click(await screen.findByText('Discard and leave'));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    unmount();
+    expect(onSaveFields).toHaveBeenCalledTimes(3);
+  });
+
   it('Save button is disabled on initial mount (no unsaved changes)', () => {
     render(<PrepareFormStudio envelope={envelope} signers={signers} />);
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);

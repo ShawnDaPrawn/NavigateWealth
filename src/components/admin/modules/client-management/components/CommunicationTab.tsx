@@ -129,6 +129,12 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
+  const refreshHistory = () => {
+    // Invalidating also refetches an active history. A second refetch would
+    // discard that response and start the same request all over again.
+    void queryClient.invalidateQueries({ queryKey: clientKeys.communicationLogs(client.id) });
+  };
+
   const sendMutation = useMutation({
     mutationFn: async (payload: ComposePayload) => {
       setError(null);
@@ -233,8 +239,7 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
         setTimeout(() => setSuccess(null), ccNote ? 8000 : 5000);
       }
 
-      queryClient.invalidateQueries({ queryKey: clientKeys.communicationLogs(client.id) });
-      refetch();
+      refreshHistory();
 
       // Remount ComposeForm to reset its internal state — but keep what the
       // admin typed when the send failed, so it can be corrected and retried.
@@ -253,8 +258,7 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
     },
     onSuccess: () => {
       toast.success('Communication deleted');
-      queryClient.invalidateQueries({ queryKey: clientKeys.communicationLogs(client.id) });
-      refetch();
+      refreshHistory();
       if (viewingCommunication) setViewingCommunication(null);
     },
     onError: (err: unknown) => {
