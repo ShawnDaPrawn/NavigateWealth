@@ -1,5 +1,6 @@
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import {
+  durationText,
   futureValue,
   inflationProblem,
   isNumber,
@@ -64,10 +65,13 @@ export const inflationCalculator: CalculatorDefinition<InflationValues> = {
     }
     table.rows.push([years, cost, buys]);
 
+    const term = durationText(years * 12);
+    const lost = (1 - buys / v.amount) * 100;
     return {
-      headline: `What costs ${rands(v.amount)} today is projected to cost ${rands(cost)} in ${years} years. ${rands(v.amount)} kept in cash will then buy what ${rands(buys)} buys today.`,
+      headline: `What costs ${rands(v.amount)} today is projected to cost ${rands(cost)} in ${term}. ${rands(v.amount)} kept in cash will then buy what ${rands(buys)} buys today.`,
+      // Labels stay the same whatever the term, so saved scenarios line up.
       figures: [
-        { label: `Cost in ${years} years`, value: cost, format: 'currency' },
+        { label: 'Future cost', value: cost, format: 'currency', meta: `In ${term}` },
         {
           label: 'Buying power of the same rands',
           value: buys,
@@ -76,8 +80,12 @@ export const inflationCalculator: CalculatorDefinition<InflationValues> = {
         },
         {
           label: 'Buying power lost',
-          value: (1 - buys / v.amount) * 100,
+          value: Math.max(0, lost),
           format: 'percent',
+          meta:
+            lost < 0
+              ? `Prices fall, so the same rands buy ${percentText(Math.round(-lost))} more`
+              : undefined,
         },
       ],
       tables: [table],

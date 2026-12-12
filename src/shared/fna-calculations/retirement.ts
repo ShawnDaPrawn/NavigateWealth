@@ -321,7 +321,7 @@ export function calculateRetirement(
     premiumEscalationOverridden
       ? `Contributions escalate at ${pct(premiumEscalation)} p.a. (adviser override).`
       : `Contributions escalate with salary at ${pct(premiumEscalation)} p.a., as they are a percentage of salary.`,
-    `Returns: ${pct(preRetReturn)} p.a. before retirement and ${pct(postRetReturn)} p.a. after, with inflation at ${pct(inflation)}; the retirement income keeps pace with inflation for ${yearsInRetirement} years.`,
+    `Returns: ${pct(preRetReturn)} p.a. before retirement and ${pct(postRetReturn)} p.a. after, with inflation at ${pct(inflation)}; the retirement income keeps pace with inflation for ${yearsInRetirement} ${yearsInRetirement === 1 ? 'year' : 'years'}.`,
     `Capital figures at retirement are in future rands; today's-money figures are deflated by ${pct(inflation)} inflation over ${yearsToRetirement} years.`,
     'Two-pot: any withdrawals from the savings component before retirement reduce the capital projected here.',
   ];
