@@ -10,7 +10,8 @@ import * as kv from './kv_store.tsx';
 import { getAuthContext, AuthError, enforceAccountSecurity } from './auth-mw.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
-import { PERSONNEL_ROLES } from './constants.ts';
+import { PERSONNEL_ROLES, resolveTrustedRole } from './constants.ts';
+import { noteRequestActor } from './request-context.ts';
 import { canAccessClientAs, isPlatformAdminRole } from './client-access.ts';
 import { PROFILE_KEY, getOpenAIKey, getSupabase } from './ai-advisor-shared.ts';
 import {
@@ -81,6 +82,13 @@ async function requireAuth(c: Context, next: Next) {
     // per-IP cap applied.
     c.set('user', user);
     c.set('userId', user.id);
+    // The audit trail reads the verified principal from here. Most callers
+    // are clients, whose requests it leaves alone; the role decides that.
+    noteRequestActor({
+      id: user.id,
+      role: resolveTrustedRole(user),
+      email: user.email ?? undefined,
+    });
     await next();
   } catch (error) {
     log.error('Auth middleware error:', error);

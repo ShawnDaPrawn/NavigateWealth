@@ -274,15 +274,3 @@ export function recalculateSingleGroupMembership(
     updatedAt: new Date().toISOString(),
   };
 }
-
-/**
- * Get groups that a specific client should belong to
- */
-export function getGroupsForClient(client: MatcherClient, groups: MatcherGroup[]): string[] {
-  return groups
-    .filter((group) => {
-      if (!group.filterConfig || !hasActiveFilters(group.filterConfig)) return false;
-      return clientMatchesFilters(client, group.filterConfig);
-    })
-    .map((group) => group.id);
-}

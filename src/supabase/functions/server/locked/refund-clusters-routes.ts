@@ -11,6 +11,7 @@
 import { Hono, type Context } from 'npm:hono';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import { requireSuperAdmin } from '../auth-mw.ts';
+import { noteRestrictedRequest } from '../request-context.ts';
 import { asyncHandler } from '../error.middleware.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { AdminAuditService } from '../admin-audit-service.ts';
@@ -31,6 +32,14 @@ const ALLOWED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png'];
 
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+// Whatever a request to this module writes to the audit log is restricted,
+// including the entry the server writes for a request that records nothing
+// itself. First, so that it also holds for a request the guard below refuses.
+app.use('*', async (_c, next) => {
+  noteRestrictedRequest();
+  await next();
+});
 
 // Every route in this module is super-admin only.
 app.use('*', requireSuperAdmin);

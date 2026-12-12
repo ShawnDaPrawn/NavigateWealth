@@ -12,6 +12,7 @@ import type { AdminAuditEntry, AuditActionCategory, AuditActorType, AuditSeverit
 // ── Categories and severities ───────────────────────────────────────────────
 
 export const AUDIT_CATEGORIES: readonly AuditActionCategory[] = [
+  'activity',
   'client_lifecycle',
   'communication',
   'compliance',
@@ -24,6 +25,7 @@ export const AUDIT_CATEGORIES: readonly AuditActionCategory[] = [
 ];
 
 export const CATEGORY_LABEL: Record<AuditActionCategory, string> = {
+  activity: 'General activity',
   client_lifecycle: 'Client lifecycle',
   communication: 'Communication',
   compliance: 'Compliance',

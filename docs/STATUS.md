@@ -105,7 +105,10 @@ stated prerequisite has already caused a production outage once.
   be raised again). On 2026-12-07 the payload was 4.246 MB, about 4 KB of
   room; removing 37 functions and constants that nothing imported took it to
   4.232 MB, about 18 KB of room. That is enough for a repair, not for a
-  feature. The same measurement now runs in the unit suite
+  feature. On 2026-12-12 it was back within 1.3 KB of the guard; the audit
+  trail's request recorder went in after 26 more functions and schemas that
+  nothing referenced came out (`rateLimiter.ts`, `authLogger.ts`,
+  `group-matcher.ts`, `common-schemas.ts`), which left about 4 KB of room. The same measurement now runs in the unit suite
   (`src/__tests__/edge-function-payload.test.ts`), so a change that goes over
   fails before it merges instead of merging and then failing to deploy, which
   is what #620 did (see `INCIDENTS.md`). Two things keep the payload down and
@@ -627,10 +630,35 @@ stated prerequisite has already caused a production outage once.
     selects from the table, so a restricted entry cannot reach the screen, the
     export or any other caller of the service. A call that must stay off the
     shared trail passes `restricted: true`.
-  - **Coverage is still call-site by call-site.** About 86 `record` calls in
-    34 of some 130 route files. Recording every staff write request centrally
-    is the next slice (`ROADMAP.md`); until it merges, do not read an empty
-    trail as "nothing happened".
+  - **Every staff write is recorded, with or without a `record` call.** About
+    86 `record` calls sit in 34 of some 130 route files; the rest used to change
+    things without a trace. Since 2026-12-12 `create-app.ts` hands every
+    finished request to `recordStaffRequest` (`admin-audit-service.ts`), which
+    writes one entry (category `activity`) when the request was a POST, PUT,
+    PATCH or DELETE that succeeded, was verified as someone who is not a
+    client, and wrote no entry of its own. The summary is the path's own words
+    (`PATCH /clients/<id>/profile` reads "Clients: update profile"); nothing is
+    read from the body. Three things keep that true:
+    - Whoever verifies a token must call `noteRequestActor`. The guards in
+      `auth-mw.ts` do, and so do the four files that check the token
+      themselves (`fna-auth.ts` for the needs analyses, `ai-advisor.ts`,
+      `ai-intelligence.ts`, `tasks-digest-routes.ts`); until this change those
+      four did not, so their writes had nobody to be attributed to. The
+      recorder's test fails when a file that calls `auth.getUser` does not.
+    - `NOT_AN_ACTION_RE` lists, route by route, the write-verb requests that
+      are left out: searches, previews and calculations that store nothing, a
+      question to a model, read receipts, the browser error reporter and the
+      record-of-advice autosave. It is exact routes and not a word list
+      because the same words sit on routes that store or send (see the
+      recorder's tests). A new read-only POST that is not added is recorded,
+      which is noise; a change is never dropped.
+    - A router whose entries must stay off the screen calls
+      `noteRestrictedRequest()` in its first middleware. Every entry written
+      during such a request is restricted, the recorder's included, whatever
+      the call site passed.
+      Not recorded yet: sign-ins, and requests the server refused (the next
+      slice in `ROADMAP.md`). Scheduled jobs and connected agents appear only
+      where their code calls `record`.
   - The old `audit:admin:*` KV rows were copied, not deleted. The nightly
     cleanup retires them at 365 days; the copies in the table stay.
 
