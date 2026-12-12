@@ -48,7 +48,7 @@ describe('LegalPdfNavigatorLayout', () => {
     const cover = container.querySelector('.nwlp-page.nwlp-cover') as HTMLElement;
     expect(cover).not.toBeNull();
     expect(cover.querySelector('.nwlp-logo')?.getAttribute('src')).toBe(
-      '/brand-assets/navigate-wealth-reversed.svg',
+      '/brand-assets/navigate-wealth-logo-dark.svg',
     );
     expect(cover.querySelector('.nwlp-title')?.textContent).toBe('Privacy Notice');
     expect(cover.querySelector('.nwlp-facts')?.textContent).toContain('08 April 2026');

@@ -109,6 +109,38 @@ describe('DocumentSummaryTimeline', () => {
     });
   });
 
+  it('names a password-protected file, so the adviser knows to file an unlocked copy', async () => {
+    respondWith({
+      summaries: [
+        makeSummary({
+          documents: [
+            {
+              id: 'a',
+              title: 'Overview',
+              fileName: 'overview.pdf',
+              productCategory: 'Investments',
+              analysed: true,
+            },
+            {
+              id: 'b',
+              title: 'Quote',
+              fileName: 'quote.pdf',
+              productCategory: 'Life',
+              analysed: false,
+              unreadReason: 'password-protected',
+            },
+          ],
+        }),
+      ],
+    });
+
+    render(<DocumentSummaryTimeline clientId="client-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Password-protected, so not read: quote\.pdf/i)).toBeTruthy();
+    });
+  });
+
   it('hides the edit affordance when the server says the user may not edit', async () => {
     respondWith({ summaries: [makeSummary()], canEdit: false });
 
@@ -280,5 +312,57 @@ describe('DocumentSummaryTimeline', () => {
 
     await waitFor(() => expect(screen.getByText('Failed')).toBeTruthy());
     expect(screen.getByText(/OpenAI request failed \(429\)/)).toBeTruthy();
+  });
+});
+
+describe('document coverage', () => {
+  it('shows exactly which files need manual review without sending another request', async () => {
+    const [read, skipped] = makeSummary().documents;
+    respondWith({
+      summaries: [
+        makeSummary({
+          documents: [
+            read,
+            skipped,
+            { ...skipped, id: 'third', title: 'Fees', fileName: 'fees.xlsx' },
+          ],
+          documentCount: 3,
+        }),
+      ],
+    });
+
+    render(<DocumentSummaryTimeline clientId="client-1" />);
+    const toggle = await screen.findByText(/1 of 3 files read by the AI/i);
+    fireEvent.click(toggle);
+    const details = toggle.closest('details');
+    expect(details?.open).toBe(true);
+    expect(details?.textContent).toContain('fees.xlsx');
+    expect(details?.textContent).toContain('Schedule');
+    expect(details?.textContent).not.toContain('FNA');
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a filing-details-only summary from a complete review', async () => {
+    const [read, skipped] = makeSummary().documents;
+    respondWith({
+      summaries: [
+        makeSummary({ documents: [skipped], documentCount: 1 }),
+        makeSummary({ id: 'other', documents: [read], documentCount: 1 }),
+      ],
+    });
+    render(<DocumentSummaryTimeline clientId="client-1" />);
+    expect(await screen.findByText(/No file contents were read/i)).toBeTruthy();
+    expect(screen.getAllByText(/filing details only/i)).toHaveLength(1);
+  });
+
+  it('clears documents and edit permissions immediately on a client switch', async () => {
+    respondWith({ canEdit: true, summaries: [makeSummary()] });
+    const { rerender } = render(<DocumentSummaryTimeline clientId="client-1" />);
+    await screen.findByTitle('Edit summary');
+    vi.mocked(api.get).mockReturnValueOnce(new Promise(() => {}));
+    rerender(<DocumentSummaryTimeline clientId="client-2" />);
+    expect(screen.queryByText(/Onboarding pack filed/)).toBeNull();
+    expect(screen.queryByTitle('Edit summary')).toBeNull();
   });
 });

@@ -30,6 +30,46 @@
       "source": "/resources/article/holiday-scams-fake-deals-and-banking-fraud-how-to-protect-yourself-this-easter",
       "destination": "/resources/article/holiday-scams-fake-deals-and-banking-fraud-how-to-protect-yourself",
       "statusCode": 301
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-:name(primary|primary-tagline|brand|logo-main|logo-main-v2|logo-black-purple|admin-logo-transparent).:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-logo-stacked-light.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-:name(reversed|reversed-tagline|lockup-horizontal-white).:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-logo-stacked-dark.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-:name(monochrome|monochrome-tagline).:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-logo-mono-black.svg",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-:name(icon|icon-padded|icon-only-light|icon-only-brand).:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-icon-light.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-icon-only-dark.:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-icon-dark.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-logo-only-:tone(light|brand).:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-wordmark-light.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-logo-only-dark.:ext(svg|png)",
+      "destination": "/brand-assets/navigate-wealth-wordmark-dark.:ext",
+      "permanent": false
+    },
+    {
+      "source": "/brand-assets/navigate-wealth-social.svg",
+      "destination": "/brand-assets/navigate-wealth-social.png",
+      "permanent": false
     }
   ],
   "headers": [
@@ -119,7 +159,10 @@
       "source": "/.well-known/oauth-protected-resource/mcp/password-vault",
       "destination": "/vault-resource.json"
     },
-    { "source": "/.well-known/oauth-authorization-server", "destination": "/broker-issuer.json" },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/broker-issuer.json"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

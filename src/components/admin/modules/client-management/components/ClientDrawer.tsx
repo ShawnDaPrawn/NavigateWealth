@@ -177,7 +177,11 @@ function ClientDrawerInner({
   }, []);
   // Never the list row: everything below the shell reads the record fetched by
   // this open (useFreshClientOnOpen explains why).
-  const fresh = useFreshClientOnOpen(listClient.id, open);
+  const fresh = useFreshClientOnOpen(
+    listClient.id,
+    open,
+    activeTab === 'overview' || activeTab === 'policies',
+  );
 
   const handleTabChange = (value: string) => {
     const nextTab = value as DrawerTab;

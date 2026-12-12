@@ -64,6 +64,16 @@ as a page of its own (`?calculator=<id>`).
   inputs that differ, then every figure. Rows are matched by label, so a
   figure whose label changes with the inputs gets a row for each wording;
   keep labels fixed and put what varies in `meta`.
+- A definition can name the calculators that follow from its answer
+  (`handOffs`: where to, the button's wording, and `carry`, which turns the
+  inputs and the result into the next calculator's inputs, or `null` when
+  there is nothing to carry). The workspace lists them under "Take this
+  further". `CalculatorsManager` keeps the carry and the way back: the next
+  calculator opens for the same client with a notice naming what was brought,
+  and Back returns to the first with its inputs as they were. Carried fields
+  count as typed, so a client's profile does not overwrite them. The catalogue
+  test fails a hand-off to a calculator that does not exist or to inputs it
+  rejects.
 - `PLANNED_CALCULATORS` is the build list. Staff do not see it; super admins
   see it marked "Soon" (GUIDELINES §8.5 rule 8). It is empty: everything
   planned in `docs/ROADMAP.md` §9c is built. The next calculator goes on it
@@ -93,8 +103,8 @@ as a page of its own (`?calculator=<id>`).
 ## Printed forms
 
 A built form prints on the Navigate Wealth letterhead
-(`templates/FormPdfLayout.tsx`): the primary logo
-(`public/brand-assets/navigate-wealth-primary.svg`) and document title on page
+(`templates/FormPdfLayout.tsx`): the True North logo
+(`BRAND_LOGO` in `src/shared/brand/brandLogo.ts`) and document title on page
 one, a small running head on later pages, the regulatory footer and page number
 on every page. Margins and break rules live in `templates/formDocument.ts` and
 are shared by the builder canvas, the preview and the print window.

@@ -16,6 +16,8 @@ export interface SummarisedDocument {
   productCategory: string;
   /** False when the file's contents could not be read by the model. */
   analysed: boolean;
+  /** Why an unread file was not read, when the adviser can act on it. */
+  unreadReason?: 'password-protected';
 }
 
 export interface DocumentSummary {

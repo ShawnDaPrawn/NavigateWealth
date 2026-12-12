@@ -92,7 +92,7 @@
   padding: 40px 36px 32px;
 }
 
-/* ── Signal plot: the sail mark inside range rings, a violet ping going out ── */
+/* ── Signal plot: the compass mark inside range rings, a violet ping going out ── */
 .nwo-plot {
   position: relative;
   width: var(--nwo-plot);

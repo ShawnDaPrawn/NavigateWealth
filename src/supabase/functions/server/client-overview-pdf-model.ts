@@ -197,6 +197,7 @@ export interface ClientOverviewReportData {
 export const BRAND = {
   primary: [109, 40, 217] as [number, number, number], // #6d28d9 — Navigate Wealth purple
   dark: [30, 27, 75] as [number, number, number], // #1e1b4b
+  ink: [13, 22, 38] as [number, number, number], // #0d1626 — the logo's ink
   text: [17, 24, 39] as [number, number, number], // gray-900
   muted: [107, 114, 128] as [number, number, number], // gray-500
   lightBg: [249, 250, 251] as [number, number, number], // gray-50

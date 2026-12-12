@@ -1,7 +1,7 @@
 /*
  * Navigator service pages. The boards come in three layouts (see
  * pages/serviceBoards.ts), and the page root carries one of `.nws--standard`,
- * `.nws--jump` or `.nws--risk`. The hero and the bars are drawn here; the
+ * `.nws--jump` or `.nws--risk`. The hero is drawn here; the
  * sections below them come from sections.css, with this page's measurements
  * laid over them. Scoped to `.nw-site`.
  */
@@ -68,53 +68,6 @@
   gap: 56px;
   padding-top: clamp(48px, 7vw, 88px);
 }
-.nw-site .nws-hero-wrap {
-  position: relative;
-  padding-top: clamp(32px, 5vw, 56px);
-  padding-bottom: clamp(56px, 8vw, 96px);
-}
-.nw-site .nws-hero-wrap .nws-hero-inner {
-  margin-top: clamp(28px, 4vw, 44px);
-  padding: 0;
-}
-
-.nw-site .nws-crumbs ol {
-  list-style: none;
-  margin: 0 0 22px;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.nw-site.nws--jump .nws-crumbs ol {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: none;
-}
-.nw-site .nws-crumbs li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--nw-cream);
-}
-.nw-site .nws-crumbs li + li::before {
-  content: '/';
-  color: var(--nw-muted);
-}
-.nw-site .nws-crumbs a {
-  color: var(--nw-on-dark-muted);
-  text-decoration: none;
-  transition: color 0.2s;
-}
-.nw-site .nws-crumbs a:hover {
-  color: var(--nw-white);
-}
-
 .nw-site .nws-badge {
   display: inline-flex;
   align-items: center;
@@ -337,90 +290,6 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--nw-white);
-}
-
-/* ── "On this page" (standard) and the jump bar ── */
-.nw-site .nws-subnav,
-.nw-site .nws-jump {
-  position: sticky;
-  top: 72px;
-  z-index: 40;
-  background: rgba(255, 255, 255, 0.95);
-  border-bottom: 1px solid var(--nw-line);
-}
-.nw-site .nws-jump {
-  z-index: 30;
-  background: rgba(255, 255, 255, 0.94);
-}
-.nw-site .nws-subnav-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  height: 60px;
-}
-.nw-site .nws-subnav-links {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.nw-site .nws-jump .nws-subnav-links {
-  gap: 4px;
-}
-.nw-site .nws-subnav-links::-webkit-scrollbar {
-  display: none;
-}
-.nw-site .nws-subnav-label {
-  flex-shrink: 0;
-  margin-right: 12px;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--nw-muted);
-}
-.nw-site .nws-jump .nws-subnav-label {
-  flex-shrink: 1;
-  margin-right: 8px;
-}
-.nw-site .nws-subnav-links a {
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: var(--nw-r-sm);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--nw-text);
-  text-decoration: none;
-  transition:
-    color 0.2s,
-    background-color 0.2s;
-}
-.nw-site .nws-jump .nws-subnav-links a {
-  display: inline;
-  height: auto;
-  padding: 10px 12px;
-}
-.nw-site .nws-subnav-links a:hover {
-  color: var(--nw-ink);
-  background: var(--nw-paper);
-}
-.nw-site .nws-subnav-cta {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 16px;
-  font-size: 14px;
-}
-
-/* The FAQ rail clears the header and this page's bar. */
-.nw-site.nws--standard .nw-faq-rail,
-.nw-site.nws--jump .nw-faq-rail {
-  top: calc(72px + 60px + 24px);
 }
 
 /* ── Products ── */
@@ -1138,23 +1007,12 @@
 }
 
 /* ── Breakpoints, as the boards' phone rules ── */
-@media (max-width: 860px) {
-  .nw-site .nws-subnav-label,
-  .nw-site .nws-jump .nws-subnav-cta {
-    display: none;
-  }
-}
 @media (max-width: 760px) {
-  .nw-site .nws-subnav,
-  .nw-site .nws-jump,
   .nw-site .nws-media {
     display: none;
   }
 }
 @media (max-width: 640px) {
-  .nw-site .nws-subnav .nws-subnav-cta {
-    display: none;
-  }
   .nw-site .nws-ctas {
     flex-direction: column;
     align-items: stretch;

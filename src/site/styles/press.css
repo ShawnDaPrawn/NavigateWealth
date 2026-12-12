@@ -133,7 +133,7 @@
 }
 .nw-site .nwpr2-brand-main img {
   max-width: 100%;
-  max-height: 170px;
+  max-height: 118px;
   object-fit: contain;
 }
 .nw-site .nwpr2-brand-dark {
@@ -149,7 +149,7 @@
 }
 .nw-site .nwpr2-brand-dark img {
   max-width: 100%;
-  max-height: 110px;
+  max-height: 78px;
   object-fit: contain;
 }
 .nw-site .nwpr2-brand-mark {
@@ -174,7 +174,7 @@
   justify-content: center;
 }
 .nw-site .nwpr2-brand-tile img {
-  height: 46px;
+  height: 40px;
   width: auto;
 }
 .nw-site .nwpr2-hex {

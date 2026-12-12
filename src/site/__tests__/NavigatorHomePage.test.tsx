@@ -87,7 +87,11 @@ async function renderPage() {
   return screen.findByRole('heading', { level: 1 });
 }
 
-beforeEach(() => stubFetch());
+beforeEach(() => {
+  stubFetch();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -98,13 +102,11 @@ afterEach(() => {
 describe('Navigator home page', () => {
   it("has one H1: the current slide's headline, as on the board", async () => {
     const h1 = await renderPage();
-    expect(h1.textContent).toBe('Secure Your Financial Future.');
+    expect(h1.textContent).toBe('Financial advice for real life.');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     endProgress();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Secure Your Retirement With Confidence.',
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('When could you retire?');
   });
 
   it('links only to routes the site already serves', async () => {
@@ -143,17 +145,44 @@ describe('Navigator home page', () => {
     await renderPage();
     const carousel = screen.getByRole('group', { name: 'Highlights' });
     expect(carousel.getAttribute('aria-live')).toBe('off');
-    expect(within(carousel).getByText(/Secure Your Financial/)).toBeDefined();
+    expect(within(carousel).getByText(/Financial advice/)).toBeDefined();
 
     endProgress();
-    expect(within(carousel).getByText(/Secure Your Retirement With/)).toBeDefined();
+    expect(within(carousel).getByText(/When could/)).toBeDefined();
     expect(within(carousel).getByRole('link', { name: 'Get a Quote' })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show highlight 4 of 4' }));
-    expect(within(carousel).getByText(/Protect What Matters/)).toBeDefined();
+    expect(within(carousel).getByText(/Who relies on/)).toBeDefined();
     expect(
       screen.getByRole('button', { name: 'Show highlight 4 of 4' }).getAttribute('aria-current'),
     ).toBe('true');
+  });
+
+  it('retains the compact carousel without downloading films or posters', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 860px)' }));
+    const heading = await renderPage();
+    expect(heading.textContent).toBe('Secure Your Financial Future.');
+    expect(document.querySelector('.nwhh-chip')).not.toBeNull();
+    expect(document.querySelector('video')).toBeNull();
+    expect(screen.getByTestId('hero-progress').style.getPropertyValue('--nwhh-slide-ms')).toBe(
+      '8000ms',
+    );
+  });
+
+  it('only loads the current film, then dissolves from the previous one', async () => {
+    await renderPage();
+    const hero = screen.getByRole('region', { name: 'Hero' });
+    for (const film of ['family', 'retirement', 'coast', 'income']) {
+      const videos = hero.querySelectorAll('video');
+      const active = videos[videos.length - 1];
+      expect(active.getAttribute('src')).toBe(`/hero/${film}.mp4`);
+      expect(active.getAttribute('poster')).toBe(`/hero/${film}.webp`);
+      expect(active.muted && active.playsInline).toBe(true);
+      expect(active.preload).toBe('none');
+      fireEvent.animationEnd(active);
+      endProgress();
+    }
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
   });
 
   it('can be paused and played again (WCAG 2.2.2)', async () => {
@@ -164,7 +193,7 @@ describe('Navigator home page', () => {
     expect(carousel.getAttribute('aria-live')).toBe('polite');
     endProgress();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Secure Your Financial Future.',
+      'Financial advice for real life.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Play slides' }));
     expect(screen.getByTestId('hero-progress').style.animationPlayState).toBe('running');
@@ -189,11 +218,12 @@ describe('Navigator home page', () => {
     await renderPage();
     expect(screen.getByTestId('hero-progress').style.animationPlayState).toBe('paused');
     expect(screen.getByRole('button', { name: 'Play slides' })).toBeDefined();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
     // navigator.css shortens every animation to 0.01ms under reduced motion, so
     // the bar does end at once; that must not move the slide on.
     endProgress();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Secure Your Financial Future.',
+      'Financial advice for real life.',
     );
   });
 
@@ -213,7 +243,7 @@ describe('Navigator home page', () => {
     fireEvent.mouseEnter(screen.getByRole('group', { name: 'Highlights' }));
     endProgress();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Secure Your Financial Future.',
+      'Financial advice for real life.',
     );
   });
 

@@ -42,7 +42,7 @@ export function usePrefill(
   calculator: CalculatorDefinition<CalculatorValues>,
   client: CalculatorClient | null,
   apply: (values: Partial<CalculatorValues>) => string[],
-): PrefillState & { retry: () => void } {
+): PrefillState & { retry: () => void; reapply: () => void } {
   const prefill = calculator.prefill;
   const clientId = client?.id ?? '';
   const query = useQuery({
@@ -58,6 +58,8 @@ export function usePrefill(
     found: number;
   } | null>(null);
   const appliedFor = useRef('');
+  // Raised to fill the same client's figures in again, after a reset.
+  const [round, setRound] = useState(0);
   const applyRef = useRef(apply);
   applyRef.current = apply;
 
@@ -77,17 +79,21 @@ export function usePrefill(
         .map((field) => field.label),
       found: Object.keys(mapped).length,
     });
-  }, [prefill, client, query.data, calculator.fields]);
+  }, [prefill, client, query.data, calculator.fields, round]);
 
   useEffect(() => {
     if (!clientId) appliedFor.current = '';
   }, [clientId]);
 
   const retry = () => void query.refetch();
-  if (!prefill || !client) return { status: 'idle', retry };
-  if (query.isError) return { status: 'error', retry };
+  const reapply = () => {
+    appliedFor.current = '';
+    setRound((current) => current + 1);
+  };
+  if (!prefill || !client) return { status: 'idle', retry, reapply };
+  if (query.isError) return { status: 'error', retry, reapply };
   if (filled?.clientId === client.id) {
-    return { status: 'filled', fields: filled.fields, found: filled.found, retry };
+    return { status: 'filled', fields: filled.fields, found: filled.found, retry, reapply };
   }
-  return { status: 'loading', retry };
+  return { status: 'loading', retry, reapply };
 }

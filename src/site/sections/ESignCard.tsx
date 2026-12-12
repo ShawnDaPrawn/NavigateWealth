@@ -9,7 +9,7 @@
  * dictionary), in the signer's language.
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import siteLogo from 'figma:asset/def9c4d4fdd055d486a64e8df869988fd6a2aca3.png';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { t, type SignerLang } from '../../components/esign-signer/i18n';
 import type { SignerOrderSummary } from '../../components/esign-signer/types';
 import { ESignIcon } from './ESignIcons';
@@ -38,7 +38,7 @@ export function ESignCardPage({
   return (
     <div className="nw-site nwes">
       <main className="nwes-cardpage" aria-label={label}>
-        <img className="nwes-logo" src={siteLogo} alt="Navigate Wealth" />
+        <img className="nwes-logo" src={BRAND_LOGO.svg.light} alt="Navigate Wealth" />
         <div className="nwes-card">
           <div className={`nwes-band nwes-band--${band}`} style={bandStyle} aria-hidden="true" />
           <div className="nwes-card-body">{children}</div>

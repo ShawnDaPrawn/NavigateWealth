@@ -570,22 +570,16 @@ export function EsignModule() {
     }
   };
 
-  const handleSaveFields = async (fields: EsignField[]) => {
-    if (!activeEnvelope) return;
-
-    try {
-      // `saveFields` reports failure by returning false (it does not throw),
-      // so check it — otherwise a rejected save was announced as a success.
-      if (!(await saveFields(activeEnvelope.id, fields))) {
-        toast.error('Failed to save fields — place at least one field and try again');
-        return;
-      }
-      setActiveEnvelope({ ...activeEnvelope, fields });
-      toast.success('Fields saved successfully');
-    } catch (err) {
-      logger.error('Failed to save esign fields', err);
-      toast.error('Failed to save fields');
+  const handleSaveFields = async (fields: EsignField[]): Promise<boolean> => {
+    if (!activeEnvelope) return false;
+    if (!(await saveFields(activeEnvelope.id, fields))) {
+      toast.error('Fields could not be saved. Check the fields and try again.');
+      return false;
     }
+    setActiveEnvelope((current) =>
+      current?.id === activeEnvelope.id ? { ...current, fields } : current,
+    );
+    return true;
   };
 
   /**

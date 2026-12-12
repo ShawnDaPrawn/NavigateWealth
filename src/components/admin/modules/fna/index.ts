@@ -25,6 +25,8 @@ export {
 } from './wizard/assumptionOverrides';
 export type { FNAAssumptionRow, FNAAssumptionFormat } from './wizard/assumptionOverrides';
 export { PublishFNADialog } from './PublishFNADialog';
+export { AcceptedIntakeWizard } from './wizard/AcceptedIntakeWizard';
+export type { IntakeHandoffState } from './wizard/intakeHandoff';
 export { ViewPublishedFNADialog } from './ViewPublishedFNADialog';
 
 // ── Hooks ───────────────────────────────────────────────────────────────────

@@ -801,14 +801,15 @@ In order:
 3. **Shared helpers for downloads, new tabs and sharing**, then move the
    portal's document flows onto them. Add a ratchet so inline `window.open`
    cannot grow.
-4. **Notifications.** The push plugin and both Firebase config files are in
-   the native projects, switched off until asked (see
-   [`architecture/mobile-app.md`](architecture/mobile-app.md)). Still to
-   build: a `device_tokens` table and per-user preferences (§21), the web code
-   that asks a client and registers the token, one server function every
-   "tell the client" path calls, and a Firebase service account in the Edge
-   Function's secrets for it to send with. iPhones also need item 1, for the
-   Apple push key. Message text stays generic (§23.4).
+4. **Notifications.** Built in slices, PWA first, in
+   [`architecture/push-notifications.md`](architecture/push-notifications.md).
+   Done: the device table, the delivery log and the `notifications` function
+   that sends through Firebase (slice 1). Still to build: the PWA opt-in
+   (slice 2), push as a preference and the first events (3), more events and
+   admin visibility (4), and registering from the store app (5). Push stays
+   off until an operator sets the two Firebase secrets that page lists.
+   iPhones in the store app also need item 1, for the Apple push key.
+   Message text stays generic (§23.4).
 5. **Biometric unlock and deep links.** Face ID or fingerprint to reopen a
    kept session. Universal links and app links so reset-password and
    verify-email open in the app.
@@ -885,8 +886,10 @@ One slice per pull request, in this order:
 13. **Scenarios side by side** — done. A client's saved scenarios for one
     calculator in one table: the inputs that differ and the figures that
     follow. On screen only; it is not in the printed report.
-14. **Hand-off:** a figure from one calculator opening as the input of the
-    next, with the same client.
+14. **Hand-off** — done. A calculator names the ones that follow from its
+    answer (`handOffs` on the definition); "Take this further" opens the next
+    with the figures and the client carried, and Back returns to the first
+    with its inputs as they were.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

@@ -19,6 +19,7 @@ import {
   type ReportModel,
   type ReportModelOptions,
 } from './reportModel';
+import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export interface ReportPdfOptions extends ReportModelOptions {
   /** The logo as a PNG data URL. Without it the header carries the name in type. */
@@ -35,7 +36,8 @@ export const WIDTH = PAGE_W - LEFT - RIGHT;
 export const TOP = 32;
 /** Content never goes below this; the footer sits under it. */
 export const BOTTOM = 272;
-export const LOGO_ASPECT = 1576 / 892;
+/** Width ÷ height of the horizontal logo. */
+export const LOGO_ASPECT = BRAND_LOGO.aspect;
 
 export const INK = '#0D1626';
 export const TEXT = '#2F3747';
@@ -709,7 +711,7 @@ function runningHeadAndFoot(doc: Doc, m: ReportModel, logo?: string) {
     let drewLogo = false;
     if (logo) {
       try {
-        doc.addImage(logo, 'PNG', LEFT, 9, 14 * LOGO_ASPECT, 14, 'nw-logo', 'FAST');
+        doc.addImage(logo, 'PNG', LEFT, 11, 5 * LOGO_ASPECT, 5, 'nw-logo', 'FAST');
         drewLogo = true;
       } catch {
         // An unreadable image falls back to the name in type.

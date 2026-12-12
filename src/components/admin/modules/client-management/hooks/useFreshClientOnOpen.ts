@@ -28,7 +28,10 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { clientKeys } from './queryKeys';
 import { fetchClientRecord } from './useClientList';
 import { getClientProfileQueryOptions } from '../api';
-import { clientPoliciesQueryOptions } from '../../../../../shared/api/clientPolicies';
+import {
+  clientPoliciesQueryOptions,
+  policySchemasQueryOptions,
+} from '../../../../../shared/api/clientPolicies';
 import { fnaBatchStatusQueryOptions } from '../../../../../shared/fna-intake/hooks/useFnaBatchStatus';
 import type { Client } from '../types';
 
@@ -64,7 +67,11 @@ export type FreshClientState =
   | { status: 'missing' }
   | { status: 'error'; retry: () => void };
 
-export function useFreshClientOnOpen(clientId: string, open: boolean): FreshClientState {
+export function useFreshClientOnOpen(
+  clientId: string,
+  open: boolean,
+  needsPolicySchemas = true,
+): FreshClientState {
   const queryClient = useQueryClient();
   // When this open started; null while closed. Only data fetched after it counts.
   const [openedAt, setOpenedAt] = useState<number | null>(null);
@@ -84,6 +91,13 @@ export function useFreshClientOnOpen(clientId: string, open: boolean): FreshClie
     void queryClient.prefetchQuery(fnaBatchStatusQueryOptions(clientId));
     setOpenedAt(startedAt);
   }, [open, clientId, queryClient]);
+
+  // The Overview cannot show figures until it has the policy field definitions.
+  // Start that shared read alongside the record, but skip unrelated deep links.
+  // Keep tab changes out of the reset above so they never wipe the open client.
+  useEffect(() => {
+    if (open && needsPolicySchemas) void queryClient.prefetchQuery(policySchemasQueryOptions());
+  }, [open, clientId, needsPolicySchemas, queryClient]);
 
   const record = useQuery({ ...clientRecordQueryOptions(clientId), enabled: openedAt !== null });
   const freshThisOpen = openedAt !== null && record.dataUpdatedAt >= openedAt;
