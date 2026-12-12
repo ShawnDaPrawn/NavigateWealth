@@ -592,7 +592,12 @@ export async function generateSummaryDraft(documents: DocumentForSummary[]): Pro
         });
       }
 
-      if (!metadataOnly && input.attached.length > 1) {
+      // One rung per failure. Dropping only after the FIRST: a second
+      // rejection goes metadata-only, however many files are still attached.
+      // Dropping on every failure meant a pack of more than two files ran out
+      // of attempts still sending files, and never reached the rung that
+      // cannot be rejected for them (a six-file pack failed this way live).
+      if (attempt === 1 && input.attached.length > 1) {
         const largest = input.attached.reduce((a, b) => (b.bytes > a.bytes ? b : a));
         excludeIds.add(largest.id);
         log.warn('Provider rejected a file — retrying without the largest attachment', {
