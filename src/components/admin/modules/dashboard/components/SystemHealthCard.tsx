@@ -11,7 +11,7 @@
  *
  * Guidelines:
  *   §8.3  — White card bg, bg-gray-50 icon container, stat card standards
- *   §8.4  — Consistent card header pattern matching AuditLogWidget
+ *   §8.4  — Consistent card header pattern
  *   §14.1 — Dry-run-first pattern for destructive admin operations
  */
 
