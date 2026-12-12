@@ -1035,7 +1035,8 @@ One slice per pull request, in this order:
       a file that matches says it is the will that was issued, unchanged.
       Both say what they do not show: that the will was signed, or that it is
       the person's latest.
-12. **The portal questionnaire,** behind the admin setting, in six parts.
+12. **The portal questionnaire,** behind the admin setting, in parts of about a
+    thousand lines each, one pull request a part.
     - **The setting and the gate** — done. One setting says whether clients
       may use the builder. It is off until an admin switches it on
       (`POST /wills/setting`), every change is in the audit trail, and
@@ -1053,18 +1054,43 @@ One slice per pull request, in this order:
       their text. One draft runs at a time for each person: a second request
       is answered with the one that is running, and the table refuses the two
       that arrive together.
-    - **The questionnaire, the people:** the portal route, its entry on the
-      estate planning page while the setting is on, and the steps about the
-      person, their family and the people the will names, at phone and
-      desktop widths (GUIDELINES §8.7). Known to work when: a client with the
-      setting on answers these steps on a phone, leaves, and finds them again.
-    - **The questionnaire, the estate:** gifts, the rest of the estate, young
-      heirs, guardians, the co-executor, circumstances and wishes. Known to
-      work when: a full set of answers passes `POST /wills/assess`.
-    - **Review, draft and download:** what the rules say about the answers in
-      plain words, the draft while it is written, the preview, issuing, the
-      document and how to sign it. Known to work when: a client drafts,
-      issues and downloads a will, and its code checks out on `/verify`.
+    - **The working copy** — done. The answers while a person is still giving
+      them (`src/shared/wills/questionnaire/working.ts`): a choice not made
+      and a yes-or-no not answered are kept as such, which a finished set of
+      answers cannot hold. What the server kept is read back trusting none of
+      it, so answers saved by an older questionnaire open in a newer one. A
+      finished set, as a drafted will keeps it, opens as a working copy too,
+      which is where changing a will starts. Removing a person removes them
+      from every place the answers named them. No screen uses it yet.
+    - **The reading:** from a working copy, which steps apply, what is still
+      unanswered in each, what the rules say about the answers, and the
+      finished set once nothing is left open. Known to work when: its tests
+      pass on `main`.
+    - **The client:** the browser's calls to the will builder, the answers
+      started from what the profile already holds, and one shared way to save
+      a file. Known to work when: its tests pass on `main`.
+    - **The parts of the questionnaire:** the fields, the dialog that is a
+      sheet on a phone, the list of steps, the list of what the rules say, and
+      the saving of answers as they are given. Known to work when: its tests
+      pass on `main`.
+    - **The page, the person and the executor:** the portal route, its entry
+      on the estate planning page for an admin and, while the setting is on,
+      for a client, and the first steps, at phone and desktop widths
+      (GUIDELINES §8.7). Known to work when: an admin opens the page on a
+      phone, answers, leaves, and finds the answers again.
+    - **Family and guardians:** the people the will names and who looks after
+      the children. Known to work when: a person added on a phone is there on
+      a desktop.
+    - **The estate:** gifts, the rest of the estate, young heirs,
+      circumstances and wishes. Known to work when: a full set of answers
+      passes `POST /wills/assess`.
+    - **Review and draft:** the answers in plain words, what is still open,
+      and the request for a draft. Known to work when: an admin asks for a
+      draft from the page and the will is in `GET /wills/drafts`.
+    - **The drafted will:** the draft while it is written, the preview,
+      issuing, the document and how to sign it. Known to work when: an admin
+      drafts, issues and downloads a will, and its code checks out on
+      `/verify`.
     - **The switch:** the admin screen that shows the setting and changes it.
       It comes last, so that it never switches on a builder a client cannot
       finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal
