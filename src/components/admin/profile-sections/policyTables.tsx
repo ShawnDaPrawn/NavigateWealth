@@ -1,12 +1,10 @@
 /**
- * Policy tables of the policy category tab: the per-policy card grid with
- * field values, status badges, and row actions. A plain JSX-returning
- * function called through a thin adapter in PolicyCategoryTab, so no new
- * component boundary appears in the tree.
- */
-/**
- * POLICY CATEGORY TAB COMPONENT (REFACTORED)
- * Displays and manages policies for a specific category with dynamic forms
+ * The policy groups of a category page: which policies go under which heading
+ * (pre- and post-retirement, voluntary and guaranteed investments, and so on)
+ * and with which schema. Each group is a `PolicyTable`: a summary and one
+ * schedule per policy. A plain JSX-returning function called through a thin
+ * adapter in PolicyCategoryTab, so no new component boundary appears in the
+ * tree.
  */
 
 import { PolicyTable } from './PolicyTable';
@@ -100,7 +98,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="purple"
           />
         )}
 
@@ -118,7 +115,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="green"
           />
         )}
 
@@ -136,7 +132,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="indigo"
           />
         )}
 
@@ -158,7 +153,6 @@ export function renderPolicyTables({
               canRefreshPolicy={canRefreshPolicy}
               refreshingPolicyId={refreshingPolicyId}
               formatFieldValue={formatFieldValue}
-              colorTheme="purple"
             />
           )}
       </div>
@@ -193,7 +187,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="blue"
             linkedGoals={linkedGoalsMap}
           />
         )}
@@ -212,7 +205,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="indigo"
             linkedGoals={linkedGoalsMap}
           />
         )}
@@ -231,7 +223,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="blue"
             linkedGoals={linkedGoalsMap}
           />
         )}
@@ -260,6 +251,7 @@ export function renderPolicyTables({
             title="Risk Benefits"
             policies={finalRiskPolicies}
             structure={riskSchema}
+            amountsHeading="Benefits"
             clientId={clientId}
             onEdit={handleEditPolicy}
             onArchive={setArchivingPolicy}
@@ -269,7 +261,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="amber"
           />
         )}
 
@@ -287,7 +278,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="orange"
           />
         )}
 
@@ -305,7 +295,6 @@ export function renderPolicyTables({
             canRefreshPolicy={canRefreshPolicy}
             refreshingPolicyId={refreshingPolicyId}
             formatFieldValue={formatFieldValue}
-            colorTheme="amber"
           />
         )}
       </div>
@@ -315,10 +304,11 @@ export function renderPolicyTables({
   // Default single table for other categories
   return (
     <PolicyTable
-      // The category's one table sits under the card's own "Policies" heading.
+      // The category's one group sits under the card's own "Policies" heading.
       title=""
       policies={policies}
       structure={tableStructure}
+      amountsHeading={categoryId === 'risk_planning' ? 'Benefits' : 'Values'}
       clientId={clientId}
       onEdit={handleEditPolicy}
       onArchive={setArchivingPolicy}
