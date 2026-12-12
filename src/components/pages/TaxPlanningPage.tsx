@@ -21,17 +21,19 @@ import {
   MessageSquare,
   CheckCircle2,
 } from 'lucide-react';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 
-import taxPlanningHeroImage from 'figma:asset/7f33deddff0f6240cb18dcef045f830436c30355.png';
-import personalTaxImage from 'figma:asset/92b794db8aaf43fddd94915592627908c2f21176.png';
-const investmentTaxImage =
-  'https://images.unsplash.com/photo-1727072206145-bf6f47befe9b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxpbnZlc3RtZW50JTIwdGF4JTIwc3RyYXRlZ3l8ZW58MXx8fHwxNzYwNTYwMjA1fDA&ixlib=rb-4.1.0&q=80&w=1080';
-import retirementTaxImage from 'figma:asset/3d217dec77363c6bc2c7322ec7ce8c6e59f53f53.png';
-import estateTaxImage from 'figma:asset/e7d418f9f6e2453bebdad7920dc5d338fc768fd4.png';
-import individualComplianceImage from 'figma:asset/db05bf347ddb2b3ee326a6593ba2e53e220a8b57.png';
-import corporateTaxImage from 'figma:asset/f418e978309128b782201b6c4f142b6e0a20d482.png';
-import payrollTaxImage from 'figma:asset/74818eb79f7881c1d63c16c0c2426eec343dfd42.png';
-import complianceTaxImage from 'figma:asset/793671a4751683b2272084a4fbc7762f16d67490.png';
+// Photographs: one generated series for the eight service pages, served as the
+// optimised variants in public/img/optimized (sources in src/assets/service-pages).
+const taxPlanningHeroImage = getOptimizedFallbackUrl('service-tax-hero');
+const personalTaxImage = getOptimizedFallbackUrl('service-tax-personal');
+const investmentTaxImage = getOptimizedFallbackUrl('service-tax-investment');
+const retirementTaxImage = getOptimizedFallbackUrl('service-tax-retirement');
+const estateTaxImage = getOptimizedFallbackUrl('service-tax-estate');
+const individualComplianceImage = getOptimizedFallbackUrl('service-tax-compliance');
+const corporateTaxImage = getOptimizedFallbackUrl('service-tax-corporate');
+const payrollTaxImage = getOptimizedFallbackUrl('service-tax-payroll');
+const structuresTaxImage = getOptimizedFallbackUrl('service-tax-structures');
 
 const partnerLogos = [{ id: 'profin', name: 'Profin Accounting', logo: profinLogo, est: '2010' }];
 
@@ -78,7 +80,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Year-round tax advisory support',
     ],
     image: personalTaxImage,
-    imageKey: '92b794db8aaf43fddd94915592627908c2f21176',
+    imageKey: 'service-tax-personal',
   },
   investment: {
     title: 'Investment Tax Strategies',
@@ -99,6 +101,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Portfolio tax efficiency analysis',
     ],
     image: investmentTaxImage,
+    imageKey: 'service-tax-investment',
   },
   retirement: {
     title: 'Retirement Tax Planning',
@@ -119,7 +122,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Preservation fund strategies',
     ],
     image: retirementTaxImage,
-    imageKey: '3d217dec77363c6bc2c7322ec7ce8c6e59f53f53',
+    imageKey: 'service-tax-retirement',
   },
   estate: {
     title: 'Estate Tax Planning',
@@ -140,7 +143,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Annual exemption utilization',
     ],
     image: estateTaxImage,
-    imageKey: 'e7d418f9f6e2453bebdad7920dc5d338fc768fd4',
+    imageKey: 'service-tax-estate',
   },
   compliance: {
     title: 'Tax Compliance & Returns',
@@ -162,7 +165,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Ongoing regulatory updates',
     ],
     image: individualComplianceImage,
-    imageKey: 'db05bf347ddb2b3ee326a6593ba2e53e220a8b57',
+    imageKey: 'service-tax-compliance',
   },
 };
 
@@ -198,7 +201,7 @@ const businessProducts: Record<string, CoverContent> = {
       'SARS compliance management',
     ],
     image: corporateTaxImage,
-    imageKey: 'f418e978309128b782201b6c4f142b6e0a20d482',
+    imageKey: 'service-tax-corporate',
   },
   payroll: {
     title: 'VAT & Payroll Tax Management',
@@ -219,7 +222,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Payroll tax optimization',
     ],
     image: payrollTaxImage,
-    imageKey: '74818eb79f7881c1d63c16c0c2426eec343dfd42',
+    imageKey: 'service-tax-payroll',
   },
   structures: {
     title: 'Tax-Efficient Business Structures',
@@ -239,8 +242,8 @@ const businessProducts: Record<string, CoverContent> = {
       'Operational tax efficiency',
       'Future growth tax planning',
     ],
-    image: complianceTaxImage,
-    imageKey: '793671a4751683b2272084a4fbc7762f16d67490',
+    image: structuresTaxImage,
+    imageKey: 'service-tax-structures',
   },
 };
 
@@ -254,7 +257,7 @@ export function TaxPlanningPage() {
     individualComplianceImage,
     corporateTaxImage,
     payrollTaxImage,
-    complianceTaxImage,
+    structuresTaxImage,
   ]);
 
   const seoData = getSEOData('tax-planning');
@@ -272,9 +275,8 @@ export function TaxPlanningPage() {
           description:
             'Expert tax planning strategies to minimize your tax burden and maximize your wealth — for individuals and businesses.',
           heroImage: taxPlanningHeroImage,
-          heroImageKey: 'tax-planning',
-          heroImageAlt:
-            'Professional tax planning consultation representing strategic tax optimisation',
+          heroImageKey: 'service-tax-hero',
+          heroImageAlt: 'Tax adviser explaining a tax plan to a couple',
           statusLabel: 'Tax Planning',
           statusValue: 'Individuals & Businesses',
           quoteLink: '/get-quote/tax-planning/contact',
@@ -293,11 +295,11 @@ export function TaxPlanningPage() {
           toggleOptions: individualToggleOptions,
           products: individualProducts,
           imageAltMap: {
-            personal: 'Personal tax planning and deduction optimization',
-            investment: 'Investment tax strategy and capital gains planning',
-            retirement: 'Retirement tax planning and contribution optimization',
-            estate: 'Estate tax planning and duty minimization',
-            compliance: 'Tax compliance and SARS return preparation',
+            personal: 'Young professional organising her receipts for tax season',
+            investment: 'Man reviewing his investment statements in his study',
+            retirement: 'Couple talking through their retirement contributions at home',
+            estate: 'Elderly mother and her son discussing her estate documents',
+            compliance: 'Tax documents being filed into a concertina folder',
           },
           cardIcon: Calculator,
           cardLabel: 'Personal Tax',
@@ -311,9 +313,10 @@ export function TaxPlanningPage() {
           toggleOptions: businessToggleOptions,
           products: businessProducts,
           imageAltMap: {
-            corporate: 'Corporate tax strategy and business optimization',
-            payroll: 'VAT and payroll tax management for businesses',
-            structures: 'Tax-efficient business structure design',
+            corporate:
+              'Business owners reviewing their annual financial statements with their accountant',
+            payroll: "Payroll officer processing the month's payroll",
+            structures: 'Entrepreneur planning in her newly fitted-out bakery before opening',
           },
           cardIcon: Briefcase,
           cardLabel: 'Business Tax',
