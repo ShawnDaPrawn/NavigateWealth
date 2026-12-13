@@ -1,5 +1,5 @@
 /** Step 6: who inherits everything that is left, and in what shares. */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 import type { WillWorking } from '../../../../shared/wills/questionnaire/working';
 import { Button } from '../../../ui/button';
@@ -59,6 +59,14 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
 
   const total = residue.heirs.reduce((sum, heir) => sum + (heir.sharePercent ?? 0), 0);
   const totalShown = Number(total.toFixed(2));
+  // One heir is asked nothing, unless kept answers give them less than
+  // everything. Then the share stays open while it is put right, so that it
+  // does not vanish under the person's hand on reaching 100.
+  const soleHeir = residue.heirs.length === 1;
+  const [correctingSoleShare, setCorrectingSoleShare] = useState(soleHeir && total !== 100);
+  if (soleHeir && total !== 100 && !correctingSoleShare) setCorrectingSoleShare(true);
+  if (!soleHeir && correctingSoleShare) setCorrectingSoleShare(false);
+  const askShares = residue.heirs.length > 1 || (soleHeir && correctingSoleShare);
 
   return (
     <div className="space-y-6">
@@ -74,7 +82,7 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
         organisations
       />
 
-      {residue.heirs.length > 1 ? (
+      {askShares ? (
         <Question
           label="What share does each heir receive?"
           hint="As percentages that add up to 100."

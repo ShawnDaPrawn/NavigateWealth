@@ -457,6 +457,7 @@ export function nextId(prefix: string, taken: ReadonlyArray<{ id: string }>): st
 export function withoutPerson(working: WillWorking, personId: string): WillWorking {
   const not = (other: string) => other !== personId;
   const cleared = (other: string) => (other === personId ? '' : other);
+  const heirs = working.residue.heirs.filter((heir) => heir.personId !== personId);
   return {
     ...working,
     people: working.people.filter((person) => person.id !== personId),
@@ -478,7 +479,12 @@ export function withoutPerson(working: WillWorking, personId: string): WillWorki
     })),
     residue: {
       ...working.residue,
-      heirs: working.residue.heirs.filter((heir) => heir.personId !== personId),
+      // One heir left takes everything, as when the heirs are chosen; several
+      // keep their shares for the person to settle.
+      heirs:
+        heirs.length === 1 && heirs.length < working.residue.heirs.length
+          ? [{ ...heirs[0], sharePercent: 100 }]
+          : heirs,
       substitutes: working.residue.substitutes.filter(
         (substitute) => substitute.forPersonId !== personId && substitute.personId !== personId,
       ),

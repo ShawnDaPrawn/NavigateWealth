@@ -106,6 +106,20 @@ describe('the rest of the estate', () => {
     expect(kept().residue.heirs).toEqual([{ personId: 'sister', sharePercent: 100 }]);
   });
 
+  it('lets the person correct the share of one heir who has less than everything', async () => {
+    // Answers kept with one heir on part of the estate, as the shares of a
+    // removed second heir would leave them.
+    const working = workingFromAnswers(simpleWill());
+    working.residue.heirs = [{ personId: 'sister', sharePercent: 60 }];
+    await openAt('residue', working);
+
+    expect(screen.getByText('What share does each heir receive?')).toBeTruthy();
+    expect(screen.getByText('Total: 60%')).toBeTruthy();
+    press('Share equally');
+    expect(screen.getByText('Total: 100%')).toBeTruthy();
+    expect(kept().residue.heirs).toEqual([{ personId: 'sister', sharePercent: 100 }]);
+  });
+
   it('asks who takes each heir’s place only when the person wants to name them', async () => {
     await openAt('residue', workingFromAnswers(simpleWill()));
     expect(screen.queryByText(/If Lerato Mokoena dies before you/)).toBeNull();
