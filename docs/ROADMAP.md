@@ -1102,24 +1102,30 @@ One slice per pull request, in this order:
       second later, one save at a time, and again when they move to another
       page of the portal. A tab closed within that second loses the last
       change. No screen uses them yet.
-    - **The page, the person and the executor:** the portal route, its entry
-      on the estate planning page for an admin and, while the setting is on,
-      for a client, and the first steps, at phone and desktop widths
-      (GUIDELINES §8.7). Known to work when: an admin opens the page on a
-      phone, answers, leaves, and finds the answers again.
-    - **Family and guardians:** the people the will names and who looks after
-      the children. Known to work when: a person added on a phone is there on
-      a desktop.
-    - **The estate:** gifts, the rest of the estate, young heirs,
-      circumstances and wishes. Known to work when: a full set of answers
-      passes `POST /wills/assess`.
+    - **The page, About you and the executor** — done. The portal route
+      `/dashboard/estate-planning/will` (`WillBuilderPage.tsx`): one step at a
+      time, the step in the address so that the back button goes to the step
+      before, the steps as a rail beside the form on a desktop and a sheet on
+      a phone, Back and Continue held at the bottom of a phone's screen
+      (GUIDELINES §8.7). Its first two steps, About you and Your executor,
+      with the dialog that adds a person. A step with no screen yet is left
+      out. Nothing links to the page until its last part is in: an admin
+      reaches it by its address, and a client is told it is not available
+      while the setting is off. Not yet opened with a real sign-in.
+    - **Family, guardians and the rest of the estate:** the people the will
+      names, who looks after the children, who inherits what is left, young
+      heirs, circumstances and wishes. Known to work when: a person added on
+      a phone is there on a desktop.
+    - **Gifts:** particular things and sums left to particular people. Known
+      to work when: a full set of answers passes `POST /wills/assess`.
     - **Review and draft:** the answers in plain words, what is still open,
       and the request for a draft. Known to work when: an admin asks for a
       draft from the page and the will is in `GET /wills/drafts`.
-    - **The drafted will:** the draft while it is written, the preview,
-      issuing, the document and how to sign it. Known to work when: an admin
-      drafts, issues and downloads a will, and its code checks out on
-      `/verify`.
+    - **The drafted will and the way in:** the draft while it is written, the
+      preview, issuing, the document and how to sign it; and the entry on the
+      estate planning page, for an admin and, while the setting is on, for a
+      client. Known to work when: an admin drafts, issues and downloads a
+      will, and its code checks out on `/verify`.
     - **The switch:** the admin screen that shows the setting and changes it.
       It comes last, so that it never switches on a builder a client cannot
       finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal
