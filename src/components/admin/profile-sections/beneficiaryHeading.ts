@@ -1,0 +1,50 @@
+/**
+ * What the beneficiaries of a policy are called, and the one line under that
+ * heading saying how they are paid.
+ *
+ * - A retirement fund's death benefit is paid by its trustees under section
+ *   37C of the Pension Funds Act, so its beneficiaries are nominations.
+ * - A living annuity, an endowment and risk cover pay the people named on the
+ *   policy directly.
+ * - Business cover pays a business, a partner or a creditor: "Proceeds paid to".
+ */
+
+/** Categories whose products are retirement funds (unless a living annuity). */
+const RETIREMENT_FUND_CATEGORIES = new Set([
+  'retirement_pre',
+  'retirement_planning',
+  'employee_benefits_retirement',
+]);
+
+export interface BeneficiaryHeading {
+  title: string;
+  note: string;
+}
+
+export function beneficiaryHeading({
+  categoryId,
+  productType,
+  business,
+}: {
+  categoryId?: string;
+  /** The policy's product or fund type, e.g. "Living Annuity". */
+  productType?: string;
+  /** The business purpose of risk cover, when it is business cover. */
+  business?: boolean;
+}): BeneficiaryHeading {
+  if (business) return { title: 'Proceeds paid to', note: '' };
+  const livingAnnuity = /living annuity/i.test(productType || '');
+  if (categoryId && RETIREMENT_FUND_CATEGORIES.has(categoryId) && !livingAnnuity) {
+    return {
+      title: 'Nominated beneficiaries',
+      note: 'Section 37C applies: the trustees decide who is paid.',
+    };
+  }
+  return { title: 'Beneficiaries', note: 'Paid to them directly, not through the estate.' };
+}
+
+/** The field that says what kind of product a policy is, if the structure has one. */
+export function isProductTypeField(field: { keyId?: unknown; name?: string }): boolean {
+  if (field.keyId === 'retirement_fund_type' || field.keyId === 'invest_product_type') return true;
+  return /^(product|fund) type$/i.test(String(field.name || '').trim());
+}

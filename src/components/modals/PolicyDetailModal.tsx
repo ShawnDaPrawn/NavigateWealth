@@ -19,6 +19,7 @@ import { formatCurrency } from '../../utils/currencyFormatter';
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '../../utils/supabase/client';
+import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/integrations`;
 
@@ -109,6 +110,7 @@ export function PolicyDetailModal({
 
   const formatValue = (type: string, value: unknown) => {
     if (value === null || value === undefined || value === '') return 'Not specified';
+    if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || 'Not specified';
     switch (type) {
       case 'currency':
         return formatCurrency(Number(value));

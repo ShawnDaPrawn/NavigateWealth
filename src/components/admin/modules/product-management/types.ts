@@ -80,6 +80,7 @@ export const FIELD_TYPES = [
   { value: 'boolean', label: 'Yes/No' },
   { value: 'dropdown', label: 'Dropdown' },
   { value: 'long_text', label: 'Long Text' },
+  { value: 'beneficiary_table', label: 'Beneficiaries' },
 ] as const;
 
 export interface ProductField {

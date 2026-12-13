@@ -28,6 +28,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../../utils/api';
+import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
 
 /** Compact snapshot format stored in history entries */
 interface FieldMappingSnapshot {
@@ -83,6 +84,7 @@ interface ExtractionComparisonDialogProps {
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return '\u2014';
+  if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || '\u2014';
   if (typeof value === 'number') {
     return `R${value.toLocaleString('en-ZA')}`;
   }

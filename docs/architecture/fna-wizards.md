@@ -127,6 +127,24 @@ reads the purpose yet: the client's risk totals (`risk_life_cover_total` and the
 rest, `integrations-derive.ts`), and so the existing cover a Risk FNA starts
 from, still count every active risk policy.
 
+Beneficiaries are rows, not a paragraph (owner, 2026-12-13). A field of type
+`beneficiary_table` ("Beneficiaries" in the Product Management type picker)
+stores `[{ name, relationship, share }]` on the policy, with the share in
+percent; `src/shared/beneficiaries.ts` reads and writes it for the admin, the
+client portal and the Edge Function. The form edits the rows and adds up the
+shares; the schedule shows them as a table and says when the shares do not add
+up to 100%. The heading follows how the benefit is paid
+(`profile-sections/beneficiaryHeading.ts`): "Nominated beneficiaries", with a
+section 37C note, for a retirement fund other than a living annuity;
+"Beneficiaries", paid directly, for a living annuity, an endowment and risk
+cover; "Proceeds paid to" for business cover. A spreadsheet or portal value
+may be the rows, their JSON, or text written "Name, relationship, 60%" with one
+beneficiary per line or semicolon. The export writes that text when it reads
+back as the same rows, and JSON when it would not (a name with a comma, a row
+without a share). Text that
+does not read that way (an older free-text entry) is kept and shown as written,
+never guessed into rows.
+
 Every type has a server route behind each call. Investment INA, Estate and Tax
 store a session under its client (`<prefix>:client:<clientId>:<id>`) and share
 `fna-client-scoped-sessions.ts`; Medical finds a wizard FNA or an intake one

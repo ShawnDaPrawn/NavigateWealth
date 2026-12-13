@@ -73,6 +73,15 @@ describe('formatPortfolioValue', () => {
     expect(formatPortfolioValue(column('text'), { a: 1 })).toBe('{"a":1}');
   });
 
+  it('writes beneficiaries as one line, not as JSON', () => {
+    const rows = [{ name: 'Thandi Mokoena', relationship: 'Spouse', share: 100 }];
+    expect(formatPortfolioValue(column('beneficiary_table'), rows)).toBe(
+      'Thandi Mokoena, Spouse, 100%',
+    );
+    expect(formatPortfolioValue(column('beneficiary_table'), [])).toBe('—');
+    expect(formatPortfolioValue(column('beneficiary_table'), 'As per will')).toBe('As per will');
+  });
+
   it('right-aligns only numeric columns', () => {
     expect(isNumericColumn(column('currency'))).toBe(true);
     expect(isNumericColumn(column('percentage'))).toBe(true);
