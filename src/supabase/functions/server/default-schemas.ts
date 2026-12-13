@@ -15,6 +15,21 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
         keyId: 'risk_date_of_inception',
       },
       {
+        // Personal cover, or business cover: see policyPurpose.ts on the client.
+        id: 'rp_purpose',
+        name: 'Purpose',
+        type: 'dropdown',
+        required: false,
+        keyId: 'risk_policy_purpose',
+        options: [
+          'Personal',
+          'Key person',
+          'Buy and sell',
+          'Contingent liability',
+          'Other business cover',
+        ],
+      },
+      {
         id: 'rp_2',
         name: 'Life Cover',
         type: 'currency',

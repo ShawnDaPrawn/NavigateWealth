@@ -16,6 +16,12 @@
  * Every field of the product structure has a place. An absent value is never
  * shown as R0: the line is left out of the schedule and is a dash in the
  * summary.
+ *
+ * Business cover (owner, 2026-12-13): a risk policy whose purpose is business
+ * cover is shown in a slate band of its own (`tone="slate"`), with its purpose
+ * in the heading strip and a Purpose column in the summary, and its
+ * beneficiaries read "Proceeds paid to". `renderPolicyTables` splits the
+ * policies; a client with no business cover has no business band at all.
  */
 import React, { useState } from 'react';
 import { Button } from '../../ui/button';
@@ -31,18 +37,32 @@ import {
   Archive,
   Trash2,
   Target,
-  CheckCircle,
   RotateCcw,
   RefreshCw,
   FileText,
   Sparkles,
 } from 'lucide-react';
 import { DsPill } from '../layout/page';
-import { ProviderLogo } from '../../shared/ProviderLogo';
-import { providerLogoForName } from '../../shared/assets/provider-logos';
 import { PolicyDocumentViewer, type ViewerDocumentMeta } from './PolicyDocumentViewer';
 import { normalizePolicyDataForStructure } from './policyFormModel';
-import { formatPolicyDate } from './policyDate';
+import {
+  describeLastUpdate,
+  fieldLabel,
+  hasFieldValue,
+  isBeneficiaryField,
+  isBenefitTypeField,
+  isGenericCoverField,
+  isHeadlineField,
+  isIncomeBenefit,
+  isInceptionField,
+  isNoteField,
+  isPolicyNumberField,
+  isWaitingPeriodField,
+  plainPeriod,
+} from './policyFields';
+import { goalHint, twoLineLabel } from './policyScheduleText';
+import { ProviderMark, PurposeTag } from './PolicyMarks';
+import { isBusinessPurpose, isPurposeField, purposeLabel } from './policyPurpose';
 
 /** A policy record returned from the integrations API */
 export interface PolicyRecord {
@@ -102,198 +122,10 @@ interface PolicyTableProps {
    */
   amountsHeading?: string;
   linkedGoals?: Record<string, LinkedGoalStatus>;
-}
-
-const fieldLabel = (field: SchemaField) => field.label || field.name || field.id;
-const keyOf = (field: SchemaField) => String(field.keyId ?? '');
-
-/**
- * Whether a field holds something worth a line. A benefit the policy does not
- * have is stored as empty or 0, and neither is shown.
- */
-function hasFieldValue(field: SchemaField, value: unknown): boolean {
-  if (value === null || value === undefined || value === '' || value === false) return false;
-  if (field.type === 'currency') {
-    const amount = Number(value);
-    // Not a number: show what was captured instead of hiding it.
-    return Number.isNaN(amount) || amount !== 0;
-  }
-  return true;
-}
-
-const isPolicyNumberField = (field: SchemaField) =>
-  /policy_?number/i.test(keyOf(field)) ||
-  /^policy\s*(number|no\.?|#)$/i.test(fieldLabel(field).trim());
-
-const isInceptionField = (field: SchemaField) =>
-  field.type === 'date_inception' ||
-  /incept/i.test(keyOf(field)) ||
-  /incept|commencement/i.test(fieldLabel(field));
-
-const isBeneficiaryField = (field: SchemaField) => /beneficiar/i.test(fieldLabel(field));
-
-const isNoteField = (field: SchemaField) =>
-  field.type === 'long_text' && !isBeneficiaryField(field);
-
-/** The amount a policy is known by at a glance: what it costs each month. */
-const isHeadlineField = (field: SchemaField) =>
-  field.type === 'currency' &&
-  /^(monthly\s+)?(premium|contribution)s?$/i.test(fieldLabel(field).trim());
-
-const isWaitingPeriodField = (field: SchemaField) => /waiting/i.test(fieldLabel(field));
-
-/** Income benefits pay monthly; every other benefit is a lump sum. */
-const isIncomeBenefit = (field: SchemaField) =>
-  /\bicb\b|income/i.test(fieldLabel(field)) || /income/i.test(keyOf(field));
-
-/**
- * An amount whose label says nothing about the benefit ("Cover Amount", "Sum
- * Assured"), so how it pays out depends on the policy's benefit type.
- */
-const isGenericCoverField = (field: SchemaField) =>
-  /^(cover|sum assured|benefit)( amount)?$/i.test(fieldLabel(field).trim());
-
-const isBenefitTypeField = (field: SchemaField) =>
-  /^(benefit|cover) type$|^type of (benefit|cover)$/i.test(fieldLabel(field).trim());
-
-/** "1 - Month" as captured from the dropdown, read as "1 month". */
-function plainPeriod(value: string): string {
-  return value
-    .replace(/\s*-\s*/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-/** A heading of three words or more on two balanced lines, so a column stays narrow. */
-function twoLineLabel(label: string): React.ReactNode {
-  const words = label.split(/\s+/);
-  if (words.length < 3) return label;
-  let cut = 1;
-  let best = Infinity;
-  for (let i = 1; i < words.length; i += 1) {
-    const diff = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
-    if (diff < best) {
-      best = diff;
-      cut = i;
-    }
-  }
-  return (
-    <>
-      {words.slice(0, cut).join(' ')}
-      <br />
-      {words.slice(cut).join(' ')}
-    </>
-  );
-}
-
-const SOURCE_LABEL: Record<string, string> = {
-  portal: 'Provider portal',
-  document: 'Policy document',
-  portfolio_table: 'Portfolio table',
-};
-
-/** Where this policy's values last came from, and when, in a few words. */
-function describeLastUpdate(policy: PolicyRecord): string {
-  const history = (policy as Record<string, unknown>).integrationSyncHistory as
-    Array<{ publishedAt?: string; source?: string }> | undefined;
-  const latest = Array.isArray(history) && history.length > 0 ? history[history.length - 1] : null;
-  const when = latest?.publishedAt ? new Date(latest.publishedAt) : null;
-  if (latest && when && !Number.isNaN(when.getTime())) {
-    const source = SOURCE_LABEL[latest.source ?? ''] ?? 'Spreadsheet';
-    return `${source}, ${formatPolicyDate(when)}`;
-  }
-  const extraction = (policy as Record<string, unknown>).extraction as
-    { status?: string } | undefined;
-  if (extraction?.status === 'completed') return 'Read from the policy document';
-  return 'Entered by hand';
-}
-
-/** What the linked goal says about one of the policy's values (Investments). */
-function goalHint(field: SchemaField, linkedGoal: LinkedGoalStatus | undefined) {
-  if (!linkedGoal) return null;
-  const label = field.label || field.name || '';
-
-  // Maturity value (the goal's target amount)
-  if (
-    field.keyId === 'invest_maturity_value' ||
-    field.id === 'invest_maturity_value' ||
-    label === 'Estimated Maturity Value' ||
-    label === 'Est Maturity Value'
-  ) {
-    return (
-      <span className="ds-meta">
-        Goal:{' '}
-        <span className="font-semibold text-blue-700">
-          R{Number(linkedGoal.targetAmount).toLocaleString()}
-        </span>
-      </span>
-    );
-  }
-  // Maturity date (the goal's date)
-  if (
-    (field.keyId === 'invest_maturity_date' ||
-      field.id === 'invest_maturity_date' ||
-      label === 'Maturity Date') &&
-    linkedGoal.targetDate
-  ) {
-    return (
-      <span className="ds-meta">
-        Goal:{' '}
-        <span className="font-semibold text-blue-700">
-          {new Date(linkedGoal.targetDate).toLocaleDateString()}
-        </span>
-      </span>
-    );
-  }
-  // Premium (the contribution the goal needs)
-  if (
-    field.keyId === 'invest_monthly_contribution' ||
-    field.id === 'invest_premium' ||
-    label === 'Premium'
-  ) {
-    return (linkedGoal.requiredMonthly ?? 0) > 0 ? (
-      <span className="inline-block rounded border border-red-100 bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700">
-        +{Math.round(linkedGoal.requiredMonthly ?? 0).toLocaleString()} /pm req
-      </span>
-    ) : (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
-        <CheckCircle className="h-3 w-3" aria-hidden="true" /> On Track
-      </span>
-    );
-  }
-  return null;
-}
-
-/** The provider's logo where the registry has one, otherwise its name. */
-function ProviderMark({ name, size }: { name: string; size: 'strip' | 'summary' }) {
-  const src = providerLogoForName(name);
-  if (!src) {
-    return (
-      <span className="whitespace-nowrap text-sm font-semibold text-nw-ink" data-provider-name="">
-        {name}
-      </span>
-    );
-  }
-  // The bundled logos are 2:1 with clear space around the mark, so the image
-  // box is taller than the slot and the mark itself sits at the slot's height.
-  return size === 'strip' ? (
-    <ProviderLogo
-      src={src}
-      alt={name}
-      width={136}
-      height={68}
-      className="-my-3 h-[68px] w-[136px] object-contain object-left"
-    />
-  ) : (
-    <ProviderLogo
-      src={src}
-      alt={name}
-      width={112}
-      height={56}
-      className="-my-3.5 h-14 w-28 object-contain object-left"
-    />
-  );
+  /** The band's colour: ink for a product group, slate for business cover. */
+  tone?: 'ink' | 'slate';
+  /** One line under the band's title, saying what sets the group apart. */
+  subtitle?: string;
 }
 
 export function PolicyTable({
@@ -311,6 +143,8 @@ export function PolicyTable({
   formatFieldValue,
   amountsHeading = 'Values',
   linkedGoals,
+  tone = 'ink',
+  subtitle,
 }: PolicyTableProps) {
   // Document viewer state — declared before the early return below so the hooks
   // always run in the same order every render (rules-of-hooks).
@@ -368,12 +202,14 @@ export function PolicyTable({
   const headlineField = structure.find(isHeadlineField);
   const beneficiaryFields = structure.filter(isBeneficiaryField);
   const noteFields = structure.filter(isNoteField);
+  const purposeField = structure.find((field) => isPurposeField(field));
   const waitingField = isCover ? structure.find(isWaitingPeriodField) : undefined;
   // Everything else: the amounts and the details of a policy.
   const restFields = structure.filter(
     (field) =>
       field !== numberField &&
       field !== inceptionField &&
+      field !== purposeField &&
       !beneficiaryFields.includes(field) &&
       !noteFields.includes(field),
   );
@@ -383,6 +219,12 @@ export function PolicyTable({
   const detailFields = restFields.filter(
     (field) => field.type !== 'currency' && field !== waitingField,
   );
+
+  // The purpose is said only where it sets a policy apart: business cover.
+  const businessPurposeOf = (policy: PolicyRecord) => {
+    const value = purposeField ? valueOf(policy, purposeField) : undefined;
+    return isBusinessPurpose(value) ? purposeLabel(value) : '';
+  };
 
   const policyNumberOf = (policy: PolicyRecord) => {
     const value = numberField ? valueOf(policy, numberField) : undefined;
@@ -396,6 +238,7 @@ export function PolicyTable({
     activePolicies.some((policy) => hasFieldValue(field, valueOf(policy, field))),
   );
   const showSummary = activePolicies.length > 1 && summaryFields.length > 0;
+  const summaryHasPurpose = activePolicies.some((policy) => businessPurposeOf(policy) !== '');
   const totalOf = (field: SchemaField) =>
     activePolicies.reduce((sum, policy) => {
       const amount = Number(valueOf(policy, field));
@@ -421,6 +264,9 @@ export function PolicyTable({
     return '—';
   };
 
+  const slate = tone === 'slate';
+  const totalRule = slate ? 'border-nw-biz' : 'border-nw-ink';
+
   const groups = (
     <div className="space-y-4">
       {showSummary && (
@@ -437,6 +283,14 @@ export function PolicyTable({
                 >
                   Policy
                 </th>
+                {summaryHasPurpose && (
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap border-b border-nw-line bg-nw-paper px-3 py-2.5 pl-6 text-left align-bottom text-xs font-semibold text-nw-text-2"
+                  >
+                    Purpose
+                  </th>
+                )}
                 {summaryFields.map((field) => (
                   <th
                     key={field.id}
@@ -463,6 +317,15 @@ export function PolicyTable({
                       )}
                     </div>
                   </td>
+                  {summaryHasPurpose && (
+                    <td className="whitespace-nowrap border-b border-nw-line-soft px-3 py-2.5 pl-6 text-left align-middle">
+                      {businessPurposeOf(policy) ? (
+                        <PurposeTag purpose={businessPurposeOf(policy)} />
+                      ) : (
+                        <span className="text-nw-muted">–</span>
+                      )}
+                    </td>
+                  )}
                   {summaryFields.map((field) => {
                     const money = field.type === 'currency';
                     const freeText = field.type === 'text';
@@ -490,11 +353,12 @@ export function PolicyTable({
             </tbody>
             <tfoot>
               <tr className="font-semibold">
-                <td className="border-t-2 border-nw-ink bg-nw-paper-3 py-3 pl-4 pr-3">Total</td>
+                <td className={`border-t-2 ${totalRule} bg-nw-paper-3 py-3 pl-4 pr-3`}>Total</td>
+                {summaryHasPurpose && <td className={`border-t-2 ${totalRule} bg-nw-paper-3`} />}
                 {summaryFields.map((field) => (
                   <td
                     key={field.id}
-                    className="whitespace-nowrap border-t-2 border-nw-ink bg-nw-paper-3 px-3 py-3 text-right tabular-nums last:pr-4"
+                    className={`whitespace-nowrap border-t-2 ${totalRule} bg-nw-paper-3 px-3 py-3 text-right tabular-nums last:pr-4`}
                   >
                     {field.type === 'currency' ? formatFieldValue(field, totalOf(field)) : null}
                   </td>
@@ -542,6 +406,7 @@ export function PolicyTable({
                   ? 'lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]'
                   : '';
         const headline = headlineField ? valueOf(policy, headlineField) : undefined;
+        const purpose = businessPurposeOf(policy);
         const hasDocument = !!(policy as Record<string, unknown>).document && !policy.archived;
         const extracted =
           ((policy as Record<string, unknown>).extraction as { status?: string } | undefined)
@@ -554,7 +419,13 @@ export function PolicyTable({
             className={`overflow-hidden rounded-md border border-nw-line ${policy.archived ? 'bg-gray-50/80' : 'bg-white'}`}
           >
             {/* The heading strip: who, which policy, since when, how current, what it costs. */}
-            <header className="flex flex-col border-b border-nw-line bg-nw-paper lg:grid lg:grid-cols-[172px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto] lg:items-center">
+            <header
+              className={`flex flex-col border-b border-nw-line bg-nw-paper lg:grid lg:items-center ${
+                purpose
+                  ? 'lg:grid-cols-[172px_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]'
+                  : 'lg:grid-cols-[172px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]'
+              }`}
+            >
               <div className="flex items-center justify-between gap-3 px-4 py-3 lg:contents">
                 <div
                   className={`flex h-10 min-w-0 items-center lg:px-4 ${policy.archived ? 'opacity-60' : ''}`}
@@ -645,7 +516,19 @@ export function PolicyTable({
                     )}
                   </dd>
                 </div>
-                <div className="min-w-0 border-l border-nw-line px-4 py-3">
+                {purpose && (
+                  <div className="min-w-0 border-l border-nw-line px-4 py-3">
+                    <dt className="ds-lbl">
+                      {purposeField ? fieldLabel(purposeField) : 'Purpose'}
+                    </dt>
+                    <dd className="mt-1">
+                      <PurposeTag purpose={purpose} />
+                    </dd>
+                  </div>
+                )}
+                <div
+                  className={`min-w-0 border-nw-line px-4 py-3 ${purpose ? 'border-t lg:border-l lg:border-t-0' : 'border-l'}`}
+                >
                   <dt className="ds-lbl">Inception</dt>
                   <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums">
                     {inceptionField ? shown(policy, inceptionField) : '–'}
@@ -653,14 +536,18 @@ export function PolicyTable({
                 </div>
                 <div
                   className={`min-w-0 border-t border-nw-line px-4 py-3 lg:border-l lg:border-t-0 ${
-                    headlineField ? '' : 'col-span-2 lg:col-span-2'
-                  }`}
+                    purpose ? 'border-l' : ''
+                  } ${headlineField ? '' : purpose ? 'lg:col-span-2' : 'col-span-2 lg:col-span-2'}`}
                 >
                   <dt className="ds-lbl">Last updated</dt>
                   <dd className="mt-0.5 text-sm font-semibold">{describeLastUpdate(policy)}</dd>
                 </div>
                 {headlineField && (
-                  <div className="min-w-0 border-l border-t border-nw-line px-4 py-3 lg:border-t-0">
+                  <div
+                    className={`min-w-0 border-t border-nw-line px-4 py-3 lg:border-l lg:border-t-0 ${
+                      purpose ? 'col-span-2 lg:col-span-1' : 'border-l'
+                    }`}
+                  >
                     <dt className="ds-lbl">{fieldLabel(headlineField)}</dt>
                     <dd className="mt-0.5 flex flex-col items-start text-base font-semibold tabular-nums">
                       {hasFieldValue(headlineField, headline) ? (
@@ -798,7 +685,7 @@ export function PolicyTable({
                     {beneficiaryFields.length > 0 && (
                       <div>
                         <h5 className="border-b border-nw-line pb-2 pt-2.5 text-xs font-semibold text-nw-text-2">
-                          Beneficiaries
+                          {purpose ? 'Proceeds paid to' : 'Beneficiaries'}
                         </h5>
                         {beneficiaries.length > 0 ? (
                           beneficiaries.map((field) => (
@@ -868,13 +755,18 @@ export function PolicyTable({
       aria-label={title}
       className="overflow-hidden rounded-lg border border-nw-line bg-white"
     >
-      <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-nw-ink px-5 py-3 text-white">
+      <header
+        className={`flex min-h-[52px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3 text-white ${
+          slate ? 'bg-nw-biz' : 'bg-nw-ink'
+        }`}
+      >
         <h4 className="flex items-center gap-2.5 text-[17px] font-semibold leading-6">
           {title}
           <span className="rounded bg-white/20 px-1.5 text-xs font-semibold leading-5">
             {policies.length} {policies.length === 1 ? 'policy' : 'policies'}
           </span>
         </h4>
+        {subtitle && <p className="text-[13px] text-white/80">{subtitle}</p>}
       </header>
       <div className="p-4 sm:p-5">{groups}</div>
     </section>

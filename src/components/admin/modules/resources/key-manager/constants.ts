@@ -107,6 +107,7 @@ export const KEY_USAGE_MAP: Record<string, KeyModuleName[]> = {
   risk_temporary_icb: [KEY_MODULES.RISK_FNA, KEY_MODULES.POLICY_MANAGEMENT],
   risk_permanent_icb: [KEY_MODULES.RISK_FNA, KEY_MODULES.POLICY_MANAGEMENT],
   risk_icb_waiting_period: [KEY_MODULES.RISK_FNA, KEY_MODULES.POLICY_MANAGEMENT],
+  risk_policy_purpose: [KEY_MODULES.POLICY_MANAGEMENT],
   risk_monthly_premium: [
     KEY_MODULES.RISK_FNA,
     KEY_MODULES.POLICY_MANAGEMENT,
