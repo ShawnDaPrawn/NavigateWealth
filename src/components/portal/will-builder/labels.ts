@@ -271,16 +271,17 @@ export const FUNERAL_OPTIONS: Option<Exclude<WillWorking['wishes']['funeral'], '
   { value: 'no_preference', label: 'No preference' },
 ];
 
-const RELATIONSHIP_WORDS = new Map<string, string>(
-  [...RELATIONSHIP_OPTIONS, ...ORGANISATION_RELATIONSHIP_OPTIONS].map((option) => [
-    option.value,
-    option.label,
-  ]),
-);
+/** The two lists share keys (`other`), so each kind reads its own. */
+const RELATIONSHIP_WORDS: Record<WorkingPerson['kind'], Map<string, string>> = {
+  person: new Map(RELATIONSHIP_OPTIONS.map((option) => [option.value, option.label])),
+  organisation: new Map(
+    ORGANISATION_RELATIONSHIP_OPTIONS.map((option) => [option.value, option.label]),
+  ),
+};
 
 /** "Child", "Charity or non-profit", or nothing while it is unanswered. */
 export const relationshipLabel = (person: WorkingPerson): string =>
-  RELATIONSHIP_WORDS.get(person.relationship) ?? '';
+  RELATIONSHIP_WORDS[person.kind].get(person.relationship) ?? '';
 
 /** A person as a line of text: their name, or what to call them until they have one. */
 export const personName = (person: WorkingPerson): string =>
