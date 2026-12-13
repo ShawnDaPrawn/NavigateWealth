@@ -1096,12 +1096,18 @@ One slice per pull request, in this order:
       out. Nothing links to the page until its last part is in: an admin
       reaches it by its address, and a client is told it is not available
       while the setting is off. Not yet opened with a real sign-in.
-    - **Family, guardians and the rest of the estate:** the people the will
-      names, who looks after the children, who inherits what is left, young
-      heirs, circumstances and wishes. Known to work when: a person added on
-      a phone is there on a desktop.
-    - **Gifts:** particular things and sums left to particular people. Known
-      to work when: a full set of answers passes `POST /wills/assess`.
+    - **Family, guardians, the rest of the estate and young heirs** — done.
+      Four more steps of the page: how the person is married and the people
+      the will names, each added, changed or removed in a dialog, with a
+      warning that says where the will names someone before they are removed;
+      who looks after children under 18, asked only of someone who has one;
+      who inherits what is left, in shares that must add up to 100%, and who
+      takes an heir's place; and how a young heir's inheritance is looked
+      after, asked only when one could inherit. Not yet opened with a real
+      sign-in.
+    - **Gifts, circumstances and wishes:** particular things and sums left to
+      particular people, and the last question step. Known to work when: a
+      full set of answers passes `POST /wills/assess`.
     - **Review and draft:** the answers in plain words, what is still open,
       and the request for a draft. Known to work when: an admin asks for a
       draft from the page and the will is in `GET /wills/drafts`.
