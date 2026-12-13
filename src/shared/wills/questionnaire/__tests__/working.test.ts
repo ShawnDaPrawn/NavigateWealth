@@ -233,6 +233,30 @@ describe('taking a person off the list', () => {
     expect(mentionsOf(before, 'sister')).toHaveLength(7);
   });
 
+  it('gives the one heir left everything, since there is no one to share with', () => {
+    const before = sisterEverywhere();
+    before.residue.heirs = [
+      { personId: 'husband', sharePercent: 60 },
+      { personId: 'sister', sharePercent: 40 },
+    ];
+    expect(withoutPerson(before, 'sister').residue.heirs).toEqual([
+      { personId: 'husband', sharePercent: 100 },
+    ]);
+  });
+
+  it('leaves the shares of several heirs left for the person to settle', () => {
+    const before = sisterEverywhere();
+    before.residue.heirs = [
+      { personId: 'husband', sharePercent: 50 },
+      { personId: 'daughter', sharePercent: 30 },
+      { personId: 'sister', sharePercent: 20 },
+    ];
+    expect(withoutPerson(before, 'sister').residue.heirs).toEqual([
+      { personId: 'husband', sharePercent: 50 },
+      { personId: 'daughter', sharePercent: 30 },
+    ]);
+  });
+
   it('changes nothing for someone the will does not know', () => {
     const before = sisterEverywhere();
     expect(withoutPerson(before, 'nobody')).toEqual(before);
