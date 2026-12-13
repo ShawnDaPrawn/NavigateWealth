@@ -5,8 +5,11 @@ import type { ReactNode } from 'react';
 import { PostComposer } from '../PostComposer';
 import type { SocialProfile } from '../types';
 
-// The composer mounts the media picker, which reads the library through React
-// Query. The picker only fetches once opened, so no request is made here.
+// The picker mounts with the composer, even before the dialog opens.
+vi.mock('../api', () => ({
+  channelAssetsApi: { list: vi.fn().mockResolvedValue([]) },
+}));
+
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;

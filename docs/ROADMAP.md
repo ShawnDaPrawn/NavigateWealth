@@ -72,6 +72,7 @@ strict types, the API client, lazy-router, code splitting,
 | `quality/baselines/route-auth-baseline`           | reviewed list                 | Routes with no visible guard (includes public-by-design)         |
 | `quality/baselines/depcruise-baseline`            | **met** — 0, rules at `error` | Module-boundary violations                                       |
 | `quality/baselines/kv-direct-access-baseline`     | 0                             | Call sites reaching `kv_store` instead of a repository           |
+| `quality/baselines/kv-store-importers-baseline`   | 0                             | Server modules importing `kv_store` outside repositories         |
 | `quality/baselines/raw-fetch-baseline`            | ~10                           | Raw `fetch()` past the API client                                |
 | `quality/baselines/eslint-warning-baseline`       | **met** — 0                   | Warning ratchet; next step is stepping the file-size budget down |
 | `quality/baselines/contract-coverage-baseline`    | grows                         | Validated response call sites (floors a gain, fails on falls)    |
@@ -482,15 +483,15 @@ Sequenced after WS0; runs in parallel with WS1/WS2. The order inside matters:
 1. **Repositories first (S5 enabler).** Migrate the hot read paths —
    `reporting-service` dashboard, tasks, publications-admin — onto the seeded
    repository layer with bounded, paginated reads and explicit truncation
-   handling. Then work `.kv-direct-import-baseline` (175) down
-   namespace-by-namespace; each migrated namespace is a small PR.
+   handling. Migrate one namespace per PR. Lower the direct call and
+   importer baselines as each set of callers moves behind its repository.
    _Gate:_ no unbounded `getByPrefix` on any request path (make this the F9
    test); a scale test asserts correct behaviour past 1,000 rows.
 2. **Promote entities to Postgres (Stage D).** `clients` → `applications` →
    `tasks` → `policies` → `communications`, each via the proven FNA-intake
    pattern: migration + RLS → dual-write → backfill → read-flag → cutover.
    Because reads go through repositories by then, each cutover is a repository
-   swap, not a 175-file edit. One entity per epic; `clients` first (highest
+   swap. One entity per epic; `clients` first (highest
    query pressure, most cross-feature reads). The `policies` step also retires
    the two whole-namespace reads of `policies:client:*`, behind the Review
    tab's policy index and the portfolio table's book (§9a item 6).
@@ -1262,7 +1263,8 @@ this roadmap is complete when:
 - [ ] WS0 punch list empty; no open finding in the remediation plan's CRITICAL/HIGH sections.
 - [ ] `verify_jwt = true` in production; public surface served by its own function.
 - [ ] `quality/baselines/anon-key-bearer-baseline`, `quality/baselines/route-validation-baseline`,
-      `quality/baselines/depcruise-baseline`, `.kv-direct-import-baseline` all **0**, with
+      `quality/baselines/depcruise-baseline`, `quality/baselines/kv-direct-access-baseline`
+      and `quality/baselines/kv-store-importers-baseline` all **0**, with
       depcruise rules and `max-lines` promoted to `error`.
 - [ ] `quality/baselines/auth-implementations-baseline` = 2; `quality/baselines/raw-fetch-baseline` ≤ ~10, each
       survivor individually justified in code.

@@ -5,7 +5,13 @@
  * It keeps public use bounded without changing authenticated Vasco flows.
  */
 
-import * as kv from './kv_store.tsx';
+import {
+  guardrailKeys,
+  guardrailStore,
+  type VascoGuardrailStore,
+  type UsageKey,
+} from './repositories/vasco-guardrails-repository.ts';
+export type { VascoGuardrailStore } from './repositories/vasco-guardrails-repository.ts';
 
 export const VASCO_PUBLIC_LIMITS = {
   visitorDaily: 10,
@@ -18,8 +24,6 @@ export const VASCO_PUBLIC_LIMITS = {
   maxResponseTokens: 600,
 } as const;
 
-const USAGE_PREFIX = 'vasco:guardrails:usage';
-const BUDGET_PREFIX = 'vasco:guardrails:budget';
 const FALLBACK_VISITOR_ID = 'anonymous';
 
 export type VascoGuardrailBlockCode =
@@ -37,11 +41,6 @@ export type VascoGuardrailAnalyticsEvent =
 export interface VascoPublicGuardrailMessage {
   role: string;
   content: string;
-}
-
-export interface VascoGuardrailStore {
-  get: (key: string) => Promise<unknown>;
-  set: (key: string, value: unknown) => Promise<void>;
 }
 
 export interface VascoPublicGuardrailInput {
@@ -129,7 +128,7 @@ function getEstimatedTokens(value: unknown): number {
 
 async function setCount(
   store: VascoGuardrailStore,
-  key: string,
+  key: UsageKey,
   count: number,
   now: number,
 ): Promise<void> {
@@ -206,7 +205,7 @@ export async function evaluateVascoPublicGuardrails({
   visitorId,
   messages,
   now = Date.now(),
-  store = kv,
+  store = guardrailStore,
 }: VascoPublicGuardrailInput): Promise<VascoPublicGuardrailResult> {
   const normalizedIp = normalizeIdentifier(ip, 'unknown');
   const normalizedVisitorId = normalizeIdentifier(visitorId, FALLBACK_VISITOR_ID);
@@ -279,11 +278,12 @@ export async function evaluateVascoPublicGuardrails({
       });
     }
 
-    const date = dayStamp(now);
-    const visitorKey = `${USAGE_PREFIX}:${date}:visitor:${visitorHash}`;
-    const ipKey = `${USAGE_PREFIX}:${date}:ip:${ipHash}`;
-    const burstKey = `${USAGE_PREFIX}:${date}:burst:${burstStamp(now)}:${visitorHash}:${ipHash}`;
-    const budgetKey = `${BUDGET_PREFIX}:${date}`;
+    const { visitorKey, ipKey, burstKey, budgetKey } = guardrailKeys(
+      dayStamp(now),
+      visitorHash,
+      ipHash,
+      burstStamp(now),
+    );
 
     const [visitorEntry, ipEntry, burstEntry, budgetEntry] = await Promise.all([
       store.get(visitorKey),

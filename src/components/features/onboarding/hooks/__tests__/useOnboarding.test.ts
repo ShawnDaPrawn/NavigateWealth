@@ -17,7 +17,7 @@
  *   →  ../../../../../utils/services/applicationService
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll, beforeAll } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useOnboarding } from '../useOnboarding';
 
@@ -98,8 +98,19 @@ function makeValidStep1() {
 
 // ── Setup ──────────────────────────────────────────────────────────────────────
 
+// Browser unload bypasses the application service. Keep its fetch mocked
+// through Testing Library cleanup, which itself unmounts the hook.
+const unloadSave = vi.fn<typeof fetch>();
+beforeAll(() => {
+  vi.stubGlobal('fetch', unloadSave);
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  unloadSave.mockResolvedValue(new Response(null, { status: 204 }));
   setupDefaultAuth();
   // Default: no application on server yet (the service answers success with
   // data null) — fast resolve
@@ -262,6 +273,40 @@ describe('useOnboarding — load from server', () => {
     await act(async () => {});
 
     expect(result.current.currentStep).toBe(2);
+  });
+});
+
+describe('useOnboarding — unload save', () => {
+  it('flushes an unsaved edit once on unmount using the cached session', async () => {
+    const { result, unmount } = renderHook(() => useOnboarding());
+    await act(async () => {});
+    act(() => result.current.updateData('firstName', 'Edited'));
+    unmount();
+
+    expect(unloadSave).toHaveBeenCalledTimes(1);
+    const [url, options] = unloadSave.mock.calls[0];
+    expect(url).toBe(
+      'https://test-project.supabase.co/functions/v1/make-server-91ed8379/applications/save-progress',
+    );
+    expect(options).toMatchObject({
+      method: 'POST',
+      keepalive: true,
+      headers: { Authorization: 'Bearer test-session-token' },
+    });
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      userId: DEFAULT_USER.id,
+      applicationData: { firstName: 'Edited', currentStep: 1 },
+    });
+  });
+
+  it('does not overwrite an application that failed to load on unmount', async () => {
+    mockGetApplication.mockResolvedValueOnce({ success: false, error: 'Server unavailable' });
+    const { result, unmount } = renderHook(() => useOnboarding());
+    await act(async () => {});
+    expect(result.current.loadError).toBe('Server unavailable');
+    act(() => result.current.updateData('firstName', 'Edited'));
+    unmount();
+    expect(unloadSave).not.toHaveBeenCalled();
   });
 });
 
