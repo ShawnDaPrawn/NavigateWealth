@@ -1083,10 +1083,18 @@ One slice per pull request, in this order:
       over a file the page holds (`src/utils/platform/saveFile.ts`,
       GUIDELINES §8.8). In the store app such a download does nothing yet
       (§9b item 3). No screen uses these yet.
-    - **The parts of the questionnaire:** the fields, the dialog that is a
-      sheet on a phone, the list of steps, the list of what the rules say, and
-      the saving of answers as they are given. Known to work when: its tests
-      pass on `main`.
+    - **The fields** — done. A question with its label, hint and message, a
+      row of choice cards that are real radio buttons, a yes-or-no and the
+      inputs (`src/components/portal/will-builder/fields.tsx`); the words on
+      each choice (`labels.ts`), which explain a question and are not the
+      will's wording; and the portal's dialog for a short form, a full-screen
+      sheet on a phone (`src/components/portal/PortalSheetDialog.tsx`). A test
+      refuses a height or a field's text size written in rem, because this
+      app's root font is 14px and such a button came out 39px tall
+      (GUIDELINES §8.7). No screen uses them yet.
+    - **The step list and the saving:** the list of steps, the list of what
+      the rules say, and the saving of answers as they are given. Known to
+      work when: its tests pass on `main`.
     - **The page, the person and the executor:** the portal route, its entry
       on the estate planning page for an admin and, while the setting is on,
       for a client, and the first steps, at phone and desktop widths
