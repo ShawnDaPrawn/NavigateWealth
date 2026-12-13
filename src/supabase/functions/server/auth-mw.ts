@@ -9,6 +9,7 @@
 import { Context, Next } from 'npm:hono';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import { logger } from './stderr-logger.ts';
+import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole } from './constants.ts';
 import * as kv from './kv_store.tsx';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
@@ -108,6 +109,7 @@ export async function enforceAccountSecurity(
   userId: string,
   issuedAtSeconds?: number | null,
   sessionId?: string | null,
+  trustedRole?: string,
 ): Promise<void> {
   let status: Record<string, unknown> | null;
   try {
@@ -121,7 +123,8 @@ export async function enforceAccountSecurity(
     );
   }
 
-  if (!status) return;
+  // The staff policy also covers an account with no personal preferences.
+  status ??= {};
   if (status.deleted === true) {
     throw new AuthError('Account is closed', 403, 'ACCOUNT_DELETED');
   }
@@ -148,7 +151,7 @@ export async function enforceAccountSecurity(
     }
   }
 
-  if (status.twoFactorEnabled === true) {
+  if (status.twoFactorEnabled === true || requiresStaffFactor(trustedRole)) {
     let verifiedAt: number | null = null;
     if (typeof sessionId === 'string' && sessionId) {
       try {
@@ -212,12 +215,12 @@ export async function getAuthContext(c: Context) {
     throw new AuthError('Invalid or expired session', 401, 'AUTH_INVALID');
   }
 
-  await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token));
-
   // Resolve role from trusted sources only (super-admin allowlist,
   // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
   // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
   const role = resolveTrustedRole(user);
+  await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token), role);
+
   noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
 
   return {
@@ -276,9 +279,18 @@ async function resolveAuthUser(
     return c.json({ error: 'Invalid or expired session', code: 'AUTH_INVALID' }, 401);
   }
 
+  // Resolve role from trusted sources only (super-admin allowlist,
+  // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
+  // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
+  const role = resolveTrustedRole(user);
   if (enforceSecurityState) {
     try {
-      await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token));
+      await enforceAccountSecurity(
+        user.id,
+        readTokenIssuedAt(token),
+        readTokenSessionId(token),
+        role,
+      );
     } catch (securityError) {
       if (securityError instanceof AuthError) {
         return c.json(
@@ -289,11 +301,6 @@ async function resolveAuthUser(
       throw securityError;
     }
   }
-
-  // Resolve role from trusted sources only (super-admin allowlist,
-  // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
-  // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
-  const role = resolveTrustedRole(user);
 
   // The audit trail reads the verified principal from here (request-context.ts).
   noteRequestActor({ id: user.id, role, email: user.email ?? undefined });

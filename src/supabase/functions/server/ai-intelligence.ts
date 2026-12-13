@@ -84,7 +84,12 @@ async function requireAdmin(c: Context, next: Next) {
     // its JWT stayed valid. Suspending an account does not invalidate an
     // already-issued token.
     try {
-      await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token));
+      await enforceAccountSecurity(
+        user.id,
+        readTokenIssuedAt(token),
+        readTokenSessionId(token),
+        resolveTrustedRole(user),
+      );
     } catch (securityError) {
       if (securityError instanceof AuthError) {
         return c.json(

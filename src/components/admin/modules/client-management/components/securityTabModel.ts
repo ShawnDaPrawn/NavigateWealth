@@ -31,6 +31,7 @@ export interface SecurityStatus {
   closedBy?: string;
   closureReason?: string;
   twoFactorEnabled: boolean;
+  twoFactorRequiredByRole?: boolean;
   passwordLastChanged?: string;
   pendingEmailChange?: PendingEmailChangeSummary | null;
 }

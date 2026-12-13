@@ -24,8 +24,11 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 
 // ── Deno runtime shim ────────────────────────────────────────────────────────
+let staffPolicy = '';
 beforeAll(() => {
-  vi.stubGlobal('Deno', { env: { get: () => 'test-value' } });
+  vi.stubGlobal('Deno', {
+    env: { get: (key: string) => (key === 'NW_STAFF_2FA_ROLES' ? staffPolicy : 'test-value') },
+  });
 });
 
 // ── In-memory KV ─────────────────────────────────────────────────────────────
@@ -34,6 +37,12 @@ const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
 vi.mock('../kv_store.tsx', () => ({
   get: vi.fn(async (key: string) => clone(kvStore.get(key) ?? null)),
+  setIfFieldEquals: vi.fn(async (key: string, value: unknown, field: string, expected: string) => {
+    const row = kvStore.get(key) as Record<string, unknown> | undefined;
+    if (!row || row[field] !== expected) return false;
+    kvStore.set(key, clone(value));
+    return true;
+  }),
   set: vi.fn(async (key: string, value: unknown) => {
     kvStore.set(key, clone(value));
   }),
@@ -161,14 +170,14 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
 // ── Email service stub ─────────────────────────────────────────────────────────
 vi.mock('../email-service.ts', () => ({
   sendEmail: vi.fn(async () => ({ success: true })),
-  sendTwoFactorEmail: vi.fn(async () => ({ success: true })),
+  sendTwoFactorEmail: vi.fn(async () => true),
   createEmailTemplate: vi.fn(() => '<html>test</html>'),
   getFooterSettings: vi.fn(async () => ({})),
 }));
 
 import securityApp from '../security.ts';
 
-const AUTH = { Authorization: 'Bearer test-token' };
+const AUTH = sessionAuth('sess-A');
 const OTHER_USER_ID = 'other-user-id';
 
 /** A bearer token carrying a GoTrue `session_id`; the auth stub never checks it. */
@@ -181,6 +190,7 @@ function sessionAuth(sessionId: string) {
 }
 
 beforeEach(() => {
+  staffPolicy = '';
   kvStore.clear();
   auditRows.length = 0;
   limiter.checkRateLimit.mockClear();
@@ -476,6 +486,8 @@ describe('security.ts route contracts', () => {
     it('returns 200 on valid code', async () => {
       const expiresAt = new Date(Date.now() + 60000).toISOString();
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt,
         attempts: 0,
@@ -495,6 +507,8 @@ describe('security.ts route contracts', () => {
   describe('per-session two-factor verification', () => {
     const seedCode = () =>
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         attempts: 0,
@@ -505,6 +519,124 @@ describe('security.ts route contracts', () => {
         body: JSON.stringify({ code }),
         headers: { ...headers, 'Content-Type': 'application/json' },
       });
+
+    const requestCode = (headers: Record<string, string> = AUTH) =>
+      securityApp.request('/test-user/2fa/send-code', { method: 'POST', body: '{}', headers });
+
+    it('binds issuance as well as verification to the requesting session', async () => {
+      expect((await requestCode()).status).toBe(200);
+      const { code } = kvStore.get('2fa:test-user:code') as { code: string };
+      expect((await verify(sessionAuth('sess-B'), code)).status).toBe(400);
+      expect(kvStore.has('2fa_sessions:test-user')).toBe(false);
+      expect((await verify(AUTH, code)).status).toBe(200);
+      expect(kvStore.get('2fa:test-user:code')).toEqual({ consumed: true });
+      expect((await verify(AUTH, code)).status).toBe(400);
+    });
+
+    it('only one concurrent verification can consume a challenge', async () => {
+      seedCode();
+      const results = await Promise.all([verify(AUTH), verify(AUTH)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    });
+
+    it('does not let a stale failure or expiry clobber a resend', async () => {
+      const { loginChallenges } = await import('../repositories/login-challenge-repository.ts');
+      const old = await loginChallenges.issue('test-user', 'sess-A', '111111');
+      const fresh = await loginChallenges.issue('test-user', 'sess-A', '222222');
+      expect(await loginChallenges.failedAttempt('test-user', old)).toBeNull();
+      expect(await loginChallenges.consume('test-user', old)).toBe(false);
+      expect(await loginChallenges.current('test-user', 'sess-A')).toEqual(fresh);
+    });
+
+    it('never issues or accepts codes without a session id', async () => {
+      const headers = { Authorization: 'Bearer sessionless' };
+      expect((await requestCode(headers)).status).toBe(401);
+      seedCode();
+      expect((await verify(headers)).status).toBe(401);
+      expect(kvStore.has('2fa_sessions:test-user')).toBe(false);
+    });
+
+    it('does not report failed delivery as a sent code or retain its secret', async () => {
+      const { sendTwoFactorEmail } = await import('../email-service.ts');
+      vi.mocked(sendTwoFactorEmail).mockResolvedValueOnce(false);
+      expect((await requestCode()).status).toBe(503);
+      expect(kvStore.get('2fa:test-user:code')).toEqual({ consumed: true });
+    });
+
+    it.each(['deleted', 'suspended'])(
+      'blocks sending and verification for a %s account',
+      async (flag) => {
+        kvStore.set('security:test-user', { [flag]: true });
+        expect((await requestCode()).status).toBe(403);
+        seedCode();
+        expect((await verify(AUTH)).status).toBe(403);
+      },
+    );
+
+    it.each([
+      'super_admin',
+      'super-admin',
+      'admin',
+      'adviser',
+      'compliance',
+      'paraplanner',
+      'viewer',
+    ])('recognises trusted staff role %s with the all-staff policy', async (role) => {
+      staffPolicy = 'all';
+      const res = await securityApp.request('/test-user/status', {
+        headers: { ...AUTH, 'x-test-role': role },
+      });
+      expect(await res.json()).toMatchObject({
+        status: { twoFactorEnabled: true, twoFactorRequiredByRole: true },
+      });
+    });
+
+    it('never applies the staff policy to a client or ignores a personal opt-in', async () => {
+      staffPolicy = 'all,client';
+      const headers = { ...AUTH, 'x-test-role': 'client' };
+      const status = () => securityApp.request('/test-user/status', { headers });
+      expect(await (await status()).json()).toMatchObject({
+        status: { twoFactorEnabled: false, twoFactorRequiredByRole: false },
+      });
+      kvStore.set('security:test-user', { twoFactorEnabled: true });
+      expect(await (await status()).json()).toMatchObject({
+        status: { twoFactorEnabled: true, twoFactorRequiredByRole: false },
+      });
+    });
+
+    it('does not let another administrator disable the mandatory factor for a staff target', async () => {
+      staffPolicy = 'super_admin';
+      const res = await securityApp.request('/owner-id/2fa', {
+        method: 'POST',
+        headers: { ...AUTH, 'x-test-role': 'super_admin' },
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(res.status).toBe(403);
+      expect(kvStore.has('security:owner-id')).toBe(false);
+    });
+
+    it('reports an effective staff requirement without changing the account setting', async () => {
+      staffPolicy = 'admin,adviser';
+      const status = await securityApp.request('/test-user/status', { headers: AUTH });
+      expect(await status.json()).toMatchObject({
+        status: {
+          twoFactorEnabled: true,
+          twoFactorRequiredByRole: true,
+          sessionTwoFactorVerified: false,
+        },
+      });
+      const disable = await securityApp.request('/test-user/2fa', {
+        method: 'POST',
+        headers: AUTH,
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(disable.status).toBe(403);
+      expect(kvStore.has('security:test-user')).toBe(false);
+      const client = await securityApp.request('/client-id/status', { headers: AUTH });
+      expect(await client.json()).toMatchObject({
+        status: { twoFactorEnabled: false, twoFactorRequiredByRole: false },
+      });
+    });
 
     it('unlocks the verifying session — and only that one', async () => {
       seedCode();
@@ -715,6 +847,8 @@ describe('security.ts route contracts', () => {
 
     it('rejects a wrong code of the same length and counts the attempt', async () => {
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         attempts: 0,
@@ -735,6 +869,8 @@ describe('security.ts route contracts', () => {
       // The shape a timing oracle would be walked through, digit by digit.
       // `constantTimeEqual` compares every character regardless.
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         attempts: 0,
@@ -753,6 +889,8 @@ describe('security.ts route contracts', () => {
       // constantTimeEqual returns false on a length mismatch rather than
       // indexing past the end of the shorter string.
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         attempts: 0,
@@ -770,6 +908,8 @@ describe('security.ts route contracts', () => {
     it('still accepts the correct code', async () => {
       // The constant-time comparison must not break the happy path.
       kvStore.set('2fa:test-user:code', {
+        sessionId: 'sess-A',
+        revision: 'r1',
         code: '654321',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         attempts: 0,

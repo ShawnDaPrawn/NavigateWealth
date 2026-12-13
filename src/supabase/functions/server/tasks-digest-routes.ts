@@ -174,6 +174,7 @@ async function requireCronOrAdminAuth(
             user.id,
             readTokenIssuedAt(token),
             readTokenSessionId(token),
+            resolveTrustedRole(user),
           );
         } catch (securityError) {
           if (securityError instanceof AuthError) {

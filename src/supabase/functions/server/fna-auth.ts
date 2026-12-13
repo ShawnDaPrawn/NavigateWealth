@@ -80,7 +80,12 @@ export async function authenticateUser(
     // JWT stayed valid, because suspending an account never invalidates an
     // already-issued token. Throws AuthError (403), preserved by the catch
     // below and mapped by fnaErrorResponse.
-    await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token));
+    await enforceAccountSecurity(
+      user.id,
+      readTokenIssuedAt(token),
+      readTokenSessionId(token),
+      resolveTrustedRole(user),
+    );
 
     // Role from trusted sources only — isFnaAdminRole grants admin powers to
     // 'adviser' as well, so privileged values in client-editable user_metadata
