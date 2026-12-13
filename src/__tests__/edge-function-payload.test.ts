@@ -21,6 +21,9 @@
  * Run: npx vitest run src/__tests__/edge-function-payload.test.ts
  */
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 function measure(): { output: string; passed: boolean } {
@@ -46,4 +49,33 @@ describe('Edge Function payload', () => {
     expect(output).not.toMatch(/import graph unavailable/);
     expect(passed, output).toBe(true);
   }, 120_000);
+});
+
+it('keeps import syntax and literal whitespace in the disposable deploy copy', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'edge-strip-'));
+  const dir = join(cwd, 'src/supabase/functions/server');
+  const entry = join(dir, 'index.tsx');
+  const lazy = join(dir, 'lazy.ts');
+  const script = resolve('scripts/build/strip-edge-function.mjs');
+  try {
+    mkdirSync(dir, { recursive: true });
+    const source =
+      'import "./side.ts";\nexport async function load() {\n  const num: number = 5;\n  return [num,await import("./lazy.ts")];\n}';
+    writeFileSync(entry, source);
+    writeFileSync(join(dir, 'side.ts'), 'export const side = true;');
+    writeFileSync(lazy, 'export const value = `line one\n    indented line two`;');
+    execFileSync(process.execPath, [script, '--check'], { cwd });
+    expect(readFileSync(entry, 'utf8')).toBe(source);
+    execFileSync(process.execPath, [script], {
+      cwd,
+      env: { ...process.env, STRIP_EDGE_ALLOW_DIRTY: '1' },
+    });
+    const output = readFileSync(entry, 'utf8');
+    expect(output).toContain('import "./side.ts"');
+    expect(output).toContain('import("./lazy.ts")');
+    expect(output).toContain('\nconst num = 5;');
+    expect(readFileSync(lazy, 'utf8')).toContain('line one\n    indented line two');
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

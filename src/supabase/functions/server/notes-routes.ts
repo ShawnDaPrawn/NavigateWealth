@@ -234,7 +234,14 @@ app.put(
       ...existing,
       title: body.title !== undefined ? body.title.trim() : existing.title,
       content: body.content !== undefined ? body.content : existing.content,
-      summary: body.summary !== undefined ? body.summary : existing.summary,
+      // Task conversion prefers the summary. A changed body invalidates it even
+      // when an older editor does not explicitly send summary: null.
+      summary:
+        body.content !== undefined && body.content !== existing.content
+          ? null
+          : body.summary !== undefined
+            ? body.summary
+            : existing.summary,
       clientId: newClientId,
       clientName: body.clientName !== undefined ? body.clientName : existing.clientName,
       tags: body.tags !== undefined ? body.tags : existing.tags,
@@ -244,7 +251,14 @@ app.put(
       updatedAt: now,
     };
 
-    const writes: Promise<void>[] = [kv.set(noteKey(id), updated)];
+    // A delayed autosave must never re-create a deleted note or relink it to a client.
+    if (!(await kv.setIfFieldEquals(noteKey(id), updated, 'updatedAt', existing.updatedAt))) {
+      return c.json(
+        { error: 'Note changed or was deleted during save. Review before retrying.' },
+        409,
+      );
+    }
+    const writes: Promise<void>[] = [];
 
     // Handle client link changes
     if (oldClientId !== newClientId) {
@@ -406,7 +420,17 @@ Rules:
         updatedAt: now,
       };
 
-      await kv.set(noteKey(id), updated);
+      // Generation may take seconds. A blind upsert here could undo edits or
+      // recreate a deleted note. Check the version in the write itself.
+      if (!(await kv.setIfFieldEquals(noteKey(id), updated, 'updatedAt', existing.updatedAt))) {
+        return c.json(
+          {
+            success: false,
+            error: 'The note changed or was deleted. Reopen it before generating a new summary.',
+          },
+          409,
+        );
+      }
 
       log.info('Note summarised successfully', { id, summaryLength: summary.length });
       return c.json({ success: true, summary, note: updated });

@@ -30,7 +30,11 @@ interface UseAutoSaveReturn {
   /** Mark the note as dirty (content changed) — triggers debounced save */
   markDirty: (input: Omit<UpdateNoteInput, 'id'>) => void;
   /** Flush any pending save immediately (e.g. before close) */
-  flush: () => Promise<void>;
+  flush: () => Promise<boolean>;
+  /** Includes both queued changes and a write awaiting acknowledgement. */
+  isDirty: boolean;
+  /** Suspend the debounce while confirming a discard. Returns a resume callback. */
+  pause: () => () => void;
   /** Reset status back to idle */
   reset: () => void;
 }
@@ -42,84 +46,102 @@ export function useAutoSave({
   onAutoSave,
 }: UseAutoSaveOptions): UseAutoSaveReturn {
   const [status, setStatus] = useState<AutoSaveStatus>('idle');
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<Omit<UpdateNoteInput, 'id'> | null>(null);
-  const onAutoSaveRef = useRef(onAutoSave);
-  onAutoSaveRef.current = onAutoSave;
+  const [isDirty, setDirty] = useState(false);
+  const save = useRef(onAutoSave);
+  save.current = onAutoSave;
 
-  const noteIdRef = useRef(noteId);
-  noteIdRef.current = noteId;
+  type Draft = Omit<UpdateNoteInput, 'id'>;
+  const pending = useRef<Draft | null>(null);
+  const active = useRef<Promise<boolean> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const session = useRef(0);
+  const retryNeeded = useRef(false);
 
-  // Clear timer on unmount or close
-  useEffect(() => {
-    if (!isOpen) {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      pendingRef.current = null;
-      setStatus('idle');
-    }
-  }, [isOpen]);
-
-  // Perform the actual save
-  const doSave = useCallback(async (data: Omit<UpdateNoteInput, 'id'>) => {
-    const id = noteIdRef.current;
-    if (!id) return;
-
-    setStatus('saving');
-    try {
-      await onAutoSaveRef.current({ id, ...data });
-      setStatus('saved');
-      // Reset "saved" indicator after 3s
-      setTimeout(() => {
-        setStatus((prev) => (prev === 'saved' ? 'idle' : prev));
-      }, 3000);
-    } catch {
-      setStatus('error');
-    }
+  const cancel = useCallback(() => {
+    session.current++;
+    retryNeeded.current = false;
+    clearTimeout(timer.current);
+    active.current = null;
+    pending.current = null;
   }, []);
+  const reset = useCallback(() => {
+    cancel();
+    setDirty(false);
+    setStatus('idle');
+  }, [cancel]);
 
-  // Mark as dirty — triggers debounced save
-  const markDirty = useCallback(
-    (data: Omit<UpdateNoteInput, 'id'>) => {
-      if (!noteIdRef.current) return; // Skip for new notes
+  useEffect(() => {
+    reset();
+    return cancel;
+  }, [noteId, isOpen, reset, cancel]);
 
-      pendingRef.current = data;
+  // A close, Save and the debounce timer must all wait on the same writer.
+  // Edits arriving during a request are merged into the next snapshot.
+  const flush = useCallback(async (): Promise<boolean> => {
+    const token = session.current;
+    clearTimeout(timer.current);
+    if (active.current) return active.current;
+    if (!noteId || !pending.current) return true;
 
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-
-      timerRef.current = setTimeout(() => {
-        const pending = pendingRef.current;
-        if (pending) {
-          pendingRef.current = null;
-          doSave(pending);
+    const write = async () => {
+      retryNeeded.current = false;
+      setStatus('saving');
+      while (pending.current) {
+        const draft = pending.current;
+        pending.current = null;
+        try {
+          await save.current({ ...draft, id: noteId });
+        } catch {
+          if (session.current === token) {
+            // Preserve newer edits and retry only on the next edit or explicit save.
+            pending.current = Object.assign({}, draft, pending.current);
+            clearTimeout(timer.current);
+            retryNeeded.current = true;
+            setStatus('error');
+          }
+          return false;
         }
-      }, debounceMs);
+        if (session.current !== token) return false;
+      }
+      setDirty(false);
+      setStatus('saved');
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setStatus('idle'), 3000);
+      return true;
+    };
+    active.current = write().finally(() => {
+      if (session.current === token) active.current = null;
+    });
+    return active.current;
+  }, [noteId]);
+
+  const pause = useCallback(() => {
+    clearTimeout(timer.current);
+    const token = session.current;
+    return () => {
+      if (token === session.current && pending.current && !active.current && !retryNeeded.current) {
+        timer.current = setTimeout(() => void flush(), debounceMs);
+      }
+    };
+  }, [flush, debounceMs]);
+
+  const markDirty = useCallback(
+    (draft: Draft) => {
+      if (!isOpen || !noteId) return;
+      retryNeeded.current = false;
+      pending.current = { ...pending.current, ...draft };
+      setDirty(true);
+      clearTimeout(timer.current);
+      if (!active.current) {
+        setStatus('idle');
+        timer.current = setTimeout(() => void flush(), debounceMs);
+      }
     },
-    [debounceMs, doSave],
+    [isOpen, noteId, debounceMs, flush],
   );
 
-  // Flush pending save immediately
-  const flush = useCallback(async () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const pending = pendingRef.current;
-    if (pending) {
-      pendingRef.current = null;
-      await doSave(pending);
-    }
-  }, [doSave]);
-
-  const reset = useCallback(() => {
-    setStatus('idle');
-  }, []);
-
-  // Memoised so the object's identity only changes when status does —
-  // consumers must not get a fresh object on every render.
-  return useMemo(() => ({ status, markDirty, flush, reset }), [status, markDirty, flush, reset]);
+  return useMemo(
+    () => ({ status, isDirty, markDirty, flush, reset, pause }),
+    [status, isDirty, markDirty, flush, reset, pause],
+  );
 }
