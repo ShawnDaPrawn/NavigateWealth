@@ -3,7 +3,7 @@ import { z } from 'npm:zod@4.6.5';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
-import * as kv from './kv_store.tsx';
+import { taskComments } from './repositories/task-comments-repository.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 
 const AddCommentSchema = z.object({
@@ -32,15 +32,7 @@ app.get(
     }
 
     try {
-      const key = `task_comments:${taskId}`;
-
-      // Ensure it's sorted by date (newest first usually, but Trello often does oldest first or newest first. Trello does oldest first usually for chat)
-      // Let's sort oldest first (chronological)
-      const comments = ((await kv.get(key)) || []).sort(
-        (a: { createdAt: string }, b: { createdAt: string }) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
-
+      const comments = await taskComments.newestFirst(taskId);
       return c.json({ success: true, comments });
     } catch (error) {
       log.error(`Failed to fetch comments for task ${taskId}`, error);
@@ -69,9 +61,6 @@ app.post(
     }
 
     try {
-      const key = `task_comments:${taskId}`;
-      const existingComments = (await kv.get(key)) || [];
-
       const newComment = {
         ...parsed.data.comment,
         id: crypto.randomUUID(),
@@ -79,9 +68,7 @@ app.post(
         createdAt: new Date().toISOString(),
       };
 
-      const updatedComments = [...(existingComments as Record<string, unknown>[]), newComment];
-      await kv.set(key, updatedComments);
-
+      await taskComments.append(newComment);
       return c.json({ success: true, comment: newComment });
     } catch (error) {
       log.error(`Failed to add comment for task ${taskId}`, error);
@@ -102,15 +89,7 @@ app.delete(
     }
 
     try {
-      const key = `task_comments:${taskId}`;
-      const existingComments = (await kv.get(key)) || [];
-
-      const updatedComments = existingComments.filter(
-        (comment: { id: string }) => comment.id !== commentId,
-      );
-
-      await kv.set(key, updatedComments);
-
+      await taskComments.removeComment(taskId, commentId);
       return c.json({ success: true });
     } catch (error) {
       log.error(`Failed to delete comment ${commentId} for task ${taskId}`, error);

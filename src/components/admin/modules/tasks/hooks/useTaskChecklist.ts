@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DropResult } from '@hello-pangea/dnd';
+import { toast } from 'sonner';
+import { tasksKeys } from '../../../../../utils/queryKeys';
+import { TasksAPI } from '../api';
+import type { TaskChecklistItem } from '../types';
+
+export function useTaskChecklist(taskId: string, saved: boolean, editable: boolean) {
+  const client = useQueryClient();
+  const key = tasksKeys.checklist(taskId);
+  const [newChecklistItem, setNewChecklistItem] = useState('');
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => TasksAPI.getChecklist(taskId),
+    enabled: saved,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+    meta: { persist: false },
+  });
+  useEffect(() => {
+    if (query.isError) toast.error("Couldn't load the checklist");
+  }, [query.isError]);
+
+  const write = useMutation({
+    mutationKey: key,
+    gcTime: 0,
+    retry: false,
+    networkMode: 'always',
+    mutationFn: (items: TaskChecklistItem[]) => TasksAPI.saveChecklist(taskId, items),
+    onSuccess: (items) => {
+      client.setQueriesData({ queryKey: key, exact: true }, items);
+    },
+    onError: () => toast.error('Could not save the checklist. Please try again.'),
+  });
+
+  // Saves replace the whole list. Never write over an unread list or race
+  // another save. A failed mutation reveals the last confirmed order again.
+  const disabled = !editable || (saved && !query.isSuccess) || query.isFetching || write.isPending;
+  const items = query.data ?? [];
+  function save(next: TaskChecklistItem[], onSuccess?: () => void) {
+    if (disabled || client.isMutating({ mutationKey: key })) return;
+    write.mutate(next, { onSuccess });
+  }
+  return {
+    checklistItems: write.isPending ? write.variables : items,
+    newChecklistItem,
+    setNewChecklistItem,
+    disabled,
+    saving: write.isPending,
+    isLoading: query.isLoading,
+    retry: query.isError ? () => void query.refetch() : undefined,
+    handleAddChecklistItem() {
+      const text = newChecklistItem.trim();
+      if (text)
+        save([...items, { id: crypto.randomUUID(), text, completed: false }], () =>
+          setNewChecklistItem(''),
+        );
+    },
+    handleToggleChecklistItem(id: string) {
+      save(items.map((item) => (item.id === id ? { ...item, completed: !item.completed } : item)));
+    },
+    handleDeleteChecklistItem(id: string) {
+      save(items.filter((item) => item.id !== id));
+    },
+    handleDragEnd({ source, destination }: DropResult) {
+      if (!destination || destination.index === source.index || !items[source.index]) return;
+      const next = [...items];
+      next.splice(destination.index, 0, ...next.splice(source.index, 1));
+      save(next);
+    },
+  };
+}

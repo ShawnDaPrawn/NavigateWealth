@@ -1,7 +1,6 @@
 # Quality ratchet baselines
 
-Each file here is a single committed number: the current size of a known
-backlog. A gate reads it, recounts the real thing, and fails when the count
+Each file records a limit or a set of limits. A gate reads it, recounts the real thing, and fails when the count
 moves the wrong way. That is the whole mechanism — no new debt gets in, and
 the existing debt is burned down by lowering the number.
 
@@ -24,6 +23,7 @@ here rather than in the repo root.
 | `kv-store-importers-baseline`   | server modules that import the raw KV store      | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | must not rise     |
 | `npm-audit-baseline`            | high + critical advisories                       | `.github/workflows/quality-check.yml`                                        | must not rise     |
 | `raw-fetch-baseline`            | raw `fetch()` calls                              | `src/utils/api/__tests__/raw-fetch-ratchet.test.ts`                          | must not rise     |
+| `source-lines.json`             | counted lines per oversized TypeScript file      | `eslint.config.mjs` and `src/__tests__/source-lines.test.ts`                 | must not rise     |
 | `route-auth-baseline`           | routes with no granular auth guard               | `src/supabase/functions/server/__tests__/route-auth-granular.test.ts`        | must not rise     |
 | `route-validation-baseline`     | routes with an unvalidated body                  | `src/supabase/functions/server/__tests__/validate.test.ts`                   | must not rise     |
 
@@ -45,7 +45,13 @@ A gate that gets re-baselined upward without justification is not a gate.
 npm run bundle:check -- --write-baseline
 ```
 
-The rest are plain integers, e.g.:
+For [source-lines.json](source-lines.json), lower a file's limit when it
+shrinks and remove it when the file reaches 600 counted lines or disappears.
+The pull request test rejects additions and increases. To find the counted
+length, temporarily remove just that entry and run ESLint on the file.
+A file over 600 will report its count.
+
+The remaining baselines are plain integers.
 
 ```
 node -e "require('fs').writeFileSync('quality/baselines/route-auth-baseline', 123 + '\n')"

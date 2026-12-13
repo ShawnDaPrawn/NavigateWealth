@@ -167,11 +167,65 @@ describe('documentation links', () => {
   });
 });
 
+describe('admin module guide', () => {
+  const root = 'src/components/admin/modules/';
+  const prefix = '../../' + root;
+
+  function guidanceErrors(body: string, names: string[], readmes: Set<string>): string[] {
+    const entries = body.split('\n');
+    return names.filter((name) => {
+      const path = prefix + name + '/';
+      const matches = entries.filter((row) => row.includes('](' + path + ')'));
+      if (matches.length !== 1) return true;
+      const guide = path + 'README.md';
+      const links = linkTargets(matches[0]).map(({ target }) => target);
+      if (readmes.has(name) && !links.includes(guide)) return true;
+      const explanation = matches[0].replace(LINK, '').replace(/^[-\s—]+/, '');
+      return !links.some((link) => /\.md(#.*)?$/.test(link)) && !/\w/.test(explanation);
+    });
+  }
+
+  it('accepts a constraint or guide, and catches bare folders and missing local guides', () => {
+    const row = '- [example](' + prefix + 'example/)';
+    const check = (body: string, local = false) =>
+      guidanceErrors(body, ['example'], new Set(local ? ['example'] : []));
+    expect(check(row + ' — Keep saved keys stable.')).toEqual([]);
+    expect(check(row + ' [Shared guide](fna-wizards.md)')).toEqual([]);
+    expect(check(row + ' [Local guide](' + prefix + 'example/README.md)', true)).toEqual([]);
+    expect(check('')).toEqual(['example']);
+    expect(check(row)).toEqual(['example']);
+    expect(check(row + ' — Short note.', true)).toEqual(['example']);
+  });
+
+  it('makes each admin module reachable with its constraints and any local guide', async () => {
+    const tracked = execFileSync('git', ['ls-files', '-z', root], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    const names = new Set(
+      tracked
+        .split('\0')
+        .map((file) => file.slice(root.length).split('/'))
+        .filter((parts) => parts.length > 1)
+        .map(([name]) => name),
+    );
+    const readmes = new Set<string>();
+    for (const name of names) {
+      const guide = root + name + '/README.md';
+      if (!existsSync(join(repoRoot, guide))) continue;
+      if (/^# .+ — standalone unit\r?\n/.test(await read(guide))) names.delete(name);
+      else readmes.add(name);
+    }
+    expect(names.has('tasks')).toBe(true);
+    const body = await read('docs/architecture/admin-modules.md');
+    expect(guidanceErrors(body, [...names], readmes)).toEqual([]);
+  });
+});
+
 describe('documentation index', () => {
   /**
-   * Files the index covers by a pattern rather than one row each. Listing seven
-   * near-identical module READMEs individually would bury the entries that
-   * matter, and the archived launch records are reached through their folder.
+   * The module map links individual guides. Archived launch records are
+   * reached through their folder.
    */
   const COVERED_BY_PATTERN = [
     /^src\/components\/admin\/modules\/[^/]+\/README\.md$/,

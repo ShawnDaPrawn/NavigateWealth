@@ -63,24 +63,24 @@ strict types, the API client, lazy-router, code splitting,
 > and 55 lint warnings when both had already been burned down to 0). Read the
 > baseline file for "where are we"; read this table for "where are we going".
 
-| Ratchet / measure                                 | Target                        | Meaning                                                          |
-| ------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------- |
-| `quality/baselines/anon-key-bearer-baseline`      | 0                             | SPA call sites still sending the public anon key as a bearer     |
-| `quality/baselines/auth-implementations-baseline` | 2                             | Hand-rolled token verifiers (target: `auth-mw` + login itself)   |
-| `quality/baselines/auth-without-authz-baseline`   | ~2                            | Handlers that authenticate and discard the answer                |
-| `quality/baselines/route-validation-baseline`     | 0                             | Body-reading mutating routes with no schema                      |
-| `quality/baselines/route-auth-baseline`           | reviewed list                 | Routes with no visible guard (includes public-by-design)         |
-| `quality/baselines/depcruise-baseline`            | **met** — 0, rules at `error` | Module-boundary violations                                       |
-| `quality/baselines/kv-direct-access-baseline`     | 0                             | Call sites reaching `kv_store` instead of a repository           |
-| `quality/baselines/kv-store-importers-baseline`   | 0                             | Server modules importing `kv_store` outside repositories         |
-| `quality/baselines/raw-fetch-baseline`            | ~10                           | Raw `fetch()` past the API client                                |
-| `quality/baselines/eslint-warning-baseline`       | **met** — 0                   | Warning ratchet; next step is stepping the file-size budget down |
-| `quality/baselines/contract-coverage-baseline`    | grows                         | Validated response call sites (floors a gain, fails on falls)    |
-| `quality/baselines/npm-audit-baseline`            | 0                             | High/critical advisories                                         |
-| `quality/baselines/deno-check-baseline`           | **met** — hold at 0           | Edge type errors                                                 |
-| Backend coverage (floored)                        | 40%+                          | `quality/vitest.config.server.ts`, ratchets up only              |
-| SPA coverage (floored)                            | 50%+                          | Excludes backend; per-layer by design                            |
-| Files > 1,000 raw lines                           | 0 at budget 600               | Readability ceiling; god files listed in §4                      |
+| Ratchet / measure                                                             | Target                        | Meaning                                                          |
+| ----------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------- |
+| `quality/baselines/anon-key-bearer-baseline`                                  | 0                             | SPA call sites still sending the public anon key as a bearer     |
+| `quality/baselines/auth-implementations-baseline`                             | 2                             | Hand-rolled token verifiers (target: `auth-mw` + login itself)   |
+| `quality/baselines/auth-without-authz-baseline`                               | ~2                            | Handlers that authenticate and discard the answer                |
+| `quality/baselines/route-validation-baseline`                                 | 0                             | Body-reading mutating routes with no schema                      |
+| `quality/baselines/route-auth-baseline`                                       | reviewed list                 | Routes with no visible guard (includes public-by-design)         |
+| `quality/baselines/depcruise-baseline`                                        | **met** — 0, rules at `error` | Module-boundary violations                                       |
+| `quality/baselines/kv-direct-access-baseline`                                 | 0                             | Call sites reaching `kv_store` instead of a repository           |
+| `quality/baselines/kv-store-importers-baseline`                               | 0                             | Server modules importing `kv_store` outside repositories         |
+| `quality/baselines/raw-fetch-baseline`                                        | ~10                           | Raw `fetch()` past the API client                                |
+| `quality/baselines/eslint-warning-baseline`                                   | **met** — 0                   | Warning ratchet; next step is stepping the file-size budget down |
+| `quality/baselines/contract-coverage-baseline`                                | grows                         | Validated response call sites (floors a gain, fails on falls)    |
+| `quality/baselines/npm-audit-baseline`                                        | 0                             | High/critical advisories                                         |
+| `quality/baselines/deno-check-baseline`                                       | **met** — hold at 0           | Edge type errors                                                 |
+| Backend coverage (floored)                                                    | 40%+                          | `quality/vitest.config.server.ts`, ratchets up only              |
+| SPA coverage (floored)                                                        | 50%+                          | Excludes backend; per-layer by design                            |
+| [Source files over 600 counted lines](../quality/baselines/source-lines.json) | 0                             | Individual ESLint limits under §4.3                              |
 
 ### 1.3 Security remainder — still open at HEAD, re-verified today
 
@@ -251,40 +251,23 @@ path.
 
 ### 4.3 Split the god components (F2 burn-down)
 
-Files that breach the 1,000-line lint budget are split under
-**touch-it-you-fix-it** — when the file is opened for some other reason — except
-the worst few, which are worth scheduling because every future change pays their
-reading cost.
-
-**The list is not written down here, deliberately.** This section used to carry a
-table of the eight worst offenders with their line counts, "re-measured today".
-By the time it was next read, every single row was wrong: three of the eight
-paths no longer existed, and the five that did had been split to between 21% and
-48% of their listed size. `RoAModuleContractManager.tsx` was listed at 2,125
-lines and is 545. Scheduling from that table means scheduling work that is
-already done.
-
-Ask the filesystem instead:
+[Source limits](../quality/baselines/source-lines.json) lists each remaining
+exception to the 600-line rule, including tests. To plan the next split,
+sort the current limits by size.
 
 ```bash
-git ls-files 'src/**/*.ts' 'src/**/*.tsx' \
-  | xargs wc -l | sort -rn | awk '$1 > 1000 && $2 != "total"' | head -20
+node -e "console.table(Object.entries(require('./quality/baselines/source-lines.json')).sort((a, b) => b[1] - a[1]).slice(0, 20))"
 ```
 
-`npm run lint` reports the same breaches as `max-lines` warnings, ratcheted
-against `quality/baselines/eslint-warning-baseline`, so the count cannot grow
-silently. Lowering the file-size budget from 1,000 toward 600 is the way this
-ends; the budget lives in `eslint.config.mjs`.
+ESLint excludes blank lines and comment-only lines. It rejects growth in
+each file independently and gives new files 600 lines. Pull request tests
+reject new exceptions and higher limits. Keep the warning allowance at zero.
 
-Rules for every split: pure move first, behaviour later; keep the module's
-barrel the only public surface; add or keep a characterization test. When the
-`max-lines` contribution reaches 0, step the budget 1000 → 800 → 600,
-re-measuring and re-baselining `quality/baselines/eslint-warning-baseline` at each step
-(files between thresholds surface only when the budget steps — expect the
-count to rise before it falls).
+Cover the behaviour first. Move one responsibility at a time, preserve public
+exports and lower or remove the matching entry. Keep raw line counts separate
+when reviewing the longest files.
 
-- **Effort:** L (spread). **Gate:** `quality/baselines/eslint-warning-baseline` at 0 with the
-  budget at 600 and `max-lines` promoted to `error`.
+- **Effort** L, across releases. **Finish** when the source limit map is empty.
 
 ### 4.4 Converge the two raw-fetch stragglers (A14, F10)
 

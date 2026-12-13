@@ -150,6 +150,42 @@ describe('settleLinkedIssueTask', () => {
 });
 
 describe('runIssueAutomation', () => {
+  it('reports failure when the task was written but its generated steps were not', async () => {
+    const { set } = await import('../kv_store.tsx');
+    vi.mocked(set)
+      .mockImplementationOnce(async (key, value) => {
+        kvStore.set(key, value);
+      })
+      .mockRejectedValueOnce(new Error('checklist unavailable'));
+    await expect(runIssueAutomation([issue()], {}, 'quality-feed')).rejects.toThrow(
+      'checklist unavailable',
+    );
+    expect([...kvStore.keys()].filter((key) => key.startsWith('task:'))).toHaveLength(1);
+    expect([...kvStore.keys()].some((key) => key.startsWith('task_checklist:'))).toBe(false);
+  });
+
+  it('writes the generated steps on create and replaces them under the same task ID on refresh', async () => {
+    const result = await runIssueAutomation([issue()], {}, 'quality-feed');
+    const id = result.workflowState['fp-1']?.linkedTaskId;
+    expect(id).toBeTruthy();
+    const key = 'task_checklist:' + id;
+    const generated = kvStore.get(key) as { id: string; text: string; completed: boolean }[];
+    expect(generated.length).toBeGreaterThan(0);
+    generated.forEach((step, index) => {
+      expect(step).toEqual({
+        id: id + '-issue-step-' + (index + 1),
+        text: expect.any(String),
+        completed: false,
+      });
+    });
+
+    kvStore.set(key, [{ ...generated[0], completed: true }]);
+    const refreshed = await runIssueAutomation([issue()], result.workflowState, 'quality-feed');
+    expect(refreshed.automation.tasksCreated).toBe(0);
+    expect(kvStore.get(key)).toEqual(generated);
+    expect([...kvStore.keys()].filter((k) => k.startsWith('task_checklist:'))).toEqual([key]);
+  });
+
   it('archives to-dos of resolved and vanished issues and reports the count', async () => {
     kvStore.set('task:t-open', task('t-open'));
     kvStore.set('task:t-resolved', task('t-resolved'));

@@ -112,6 +112,21 @@ policies (owner, 2026-12-12) and there is no separate FNA page or "All FNAs"
 button. The Portfolio overview shows each category's FNA as a status ("FNA
 published 05 Dec 2026", "No FNA yet") that opens the category on its FNAs.
 
+A risk policy can carry a purpose: personal cover, or business cover such as
+key person, buy and sell or contingent liability (owner, 2026-12-12). It is an
+ordinary dropdown field in the Risk planning structure, found by its key
+`risk_policy_purpose` or by the name "Purpose" (`profile-sections/policyPurpose.ts`),
+so its name and options are edited in Product Management; no purpose, or
+"Personal", is personal cover and any other option is business cover. When a
+client has business cover, `renderPolicyTables` shows it in a slate "Business
+cover" band under a "Personal cover" band, each with its own summary and
+totals, and never a total across the two; a client with none keeps one group
+and sees no purpose at all. A business policy's schedule shows its purpose in
+the heading strip and calls its beneficiaries "Proceeds paid to". Nothing else
+reads the purpose yet: the client's risk totals (`risk_life_cover_total` and the
+rest, `integrations-derive.ts`), and so the existing cover a Risk FNA starts
+from, still count every active risk policy.
+
 Every type has a server route behind each call. Investment INA, Estate and Tax
 store a session under its client (`<prefix>:client:<clientId>:<id>`) and share
 `fna-client-scoped-sessions.ts`; Medical finds a wizard FNA or an intake one

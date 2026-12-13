@@ -259,7 +259,10 @@ async function readyToSign() {
   fireEvent.click(
     await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 }),
   );
-  await screen.findByRole('button', { name: /complete \d+ required field/i });
+  // The first run of the redesign in this file loads its signing view lazily.
+  // Under coverage on a busy CI runner that cold import has taken more than
+  // the 5 s default (quality-check, 2026-12-13), so this wait allows longer.
+  await screen.findByRole('button', { name: /complete \d+ required field/i }, { timeout: 10000 });
 }
 
 async function openField(name: string) {

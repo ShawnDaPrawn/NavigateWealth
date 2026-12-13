@@ -1,8 +1,3 @@
-/**
- * The checklist section of the task form modal: progress bar, drag-sortable
- * items, and the add-item input. JSX moved verbatim from TaskFormModal.tsx;
- * every captured name became a prop.
- */
 import React from 'react';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -15,18 +10,22 @@ import type { TaskChecklistItem } from '../types';
 
 interface TaskChecklistSectionProps {
   checklistItems: TaskChecklistItem[];
+  disabled: boolean;
+  retry?: () => void;
   newChecklistItem: string;
   setNewChecklistItem: React.Dispatch<React.SetStateAction<string>>;
-  handleAddChecklistItem: () => Promise<void>;
-  handleToggleChecklistItem: (itemId: string) => Promise<void>;
-  handleDeleteChecklistItem: (itemId: string) => Promise<void>;
-  handleDragEnd: (result: DropResult) => Promise<void>;
+  handleAddChecklistItem: () => void;
+  handleToggleChecklistItem: (itemId: string) => void;
+  handleDeleteChecklistItem: (itemId: string) => void;
+  handleDragEnd: (result: DropResult) => void;
   /** Items still loading: rows shaped like the list. */
   isLoading?: boolean;
 }
 
 export function TaskChecklistSection({
   checklistItems,
+  disabled,
+  retry,
   newChecklistItem,
   setNewChecklistItem,
   handleAddChecklistItem,
@@ -76,12 +75,22 @@ export function TaskChecklistSection({
         )}
 
         {/* Checklist Items */}
+        {retry && (
+          <Button type="button" variant="outline" onClick={retry}>
+            Retry checklist
+          </Button>
+        )}
         <DragDropContext onDragEnd={handleDragEnd}>
           <Droppable droppableId="checklist">
             {(provided) => (
               <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-2">
                 {checklistItems.map((item, index) => (
-                  <Draggable key={item.id} draggableId={item.id} index={index}>
+                  <Draggable
+                    key={item.id}
+                    isDragDisabled={disabled}
+                    draggableId={item.id}
+                    index={index}
+                  >
                     {(provided, snapshot) => (
                       <div
                         ref={provided.innerRef}
@@ -96,6 +105,7 @@ export function TaskChecklistSection({
                         </div>
                         <Checkbox
                           id={`checklist-${item.id}`}
+                          disabled={disabled}
                           checked={item.completed}
                           onCheckedChange={() => handleToggleChecklistItem(item.id)}
                         />
@@ -107,6 +117,8 @@ export function TaskChecklistSection({
                         </Label>
                         <button
                           type="button"
+                          disabled={disabled}
+                          aria-label="Remove checklist item"
                           onClick={() => handleDeleteChecklistItem(item.id)}
                           className="text-gray-400 hover:text-red-500 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity"
                         >
@@ -126,6 +138,8 @@ export function TaskChecklistSection({
         <div className="pl-8">
           <div className="flex gap-2">
             <Input
+              disabled={disabled}
+              maxLength={500}
               value={newChecklistItem}
               onChange={(e) => setNewChecklistItem(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddChecklistItem())}
@@ -135,7 +149,7 @@ export function TaskChecklistSection({
             <Button
               type="button"
               onClick={handleAddChecklistItem}
-              disabled={!newChecklistItem.trim()}
+              disabled={disabled || !newChecklistItem.trim()}
               variant="secondary"
               className="shrink-0 h-9"
             >
