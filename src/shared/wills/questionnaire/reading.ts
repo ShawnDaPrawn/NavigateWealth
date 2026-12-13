@@ -198,12 +198,30 @@ function bequestGaps({ hasBequests, bequests }: WillWorking): Gap[] {
     const at = (field: string) => `bequests.${bequest.id}.${field}`;
     if (!bequest.type) gap(at('type'), 'Say what kind of gift this is.', bequest.id);
     if (!filled(bequest.description, 3)) gap(at('description'), 'Describe this gift.', bequest.id);
+    // Who a gift is for, and how much a sum of money is, are questions of the
+    // gift's own. Asked here, they are asked whatever is open on other steps.
+    if (bequest.type === 'cash' && !(bequest.amount !== null && bequest.amount > 0)) {
+      gap(at('amount'), 'Give the amount of this gift in rand.', bequest.id);
+    }
+    if (bequest.beneficiaryPersonIds.length === 0) {
+      gap(at('beneficiaryPersonIds'), 'Say who receives this gift.', bequest.id);
+    }
+    if (
+      bequest.type !== 'cash' &&
+      bequest.right !== 'ownership' &&
+      bequest.bareOwnerPersonIds.length === 0
+    ) {
+      gap(at('bareOwnerPersonIds'), 'Say who owns this in the end.', bequest.id);
+    }
     if (!bequest.ifBeneficiaryPredeceases) {
       gap(
         at('ifBeneficiaryPredeceases'),
         'Say what happens to this gift if the person it is for dies before you.',
         bequest.id,
       );
+    }
+    if (bequest.ifBeneficiaryPredeceases === 'substitute' && !bequest.substitutePersonId) {
+      gap(at('substitutePersonId'), 'Say who receives this gift then.', bequest.id);
     }
     if (bequest.type === 'fixed_property') {
       if (!bequest.bond) {
