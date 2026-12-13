@@ -1112,9 +1112,15 @@ One slice per pull request, in this order:
       takes an heir's place; and how a young heir's inheritance is looked
       after, asked only when one could inherit. Not yet opened with a real
       sign-in.
-    - **Gifts, circumstances and wishes:** particular things and sums left to
-      particular people, and the last question step. Known to work when: a
-      full set of answers passes `POST /wills/assess`.
+    - **Gifts, circumstances and wishes** — done. The last two question
+      steps: particular things and sums left to particular people, each added
+      or changed in a dialog that says at each field what is still open; and
+      the facts that decide whether an adviser reads the will first (something
+      owned abroad, a trust, an earlier will), with the person's wishes for
+      their funeral and organ donation. Who receives a gift, how much a sum of money is, and anyone a
+      gift says is named are now questions of the gift, asked whatever is
+      open on other steps; before, they were left to the rules, which wait
+      for the steps before. Not yet opened with a real sign-in.
     - **Review and draft:** the answers in plain words, what is still open,
       and the request for a draft. Known to work when: an admin asks for a
       draft from the page and the will is in `GET /wills/drafts`.
