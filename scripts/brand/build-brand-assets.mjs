@@ -6,8 +6,9 @@
  * `npm run brand:assets` when the pack changes, then `npm run mobile:assets`,
  * and commit what both write. Nothing runs it automatically.
  *
- * NOTHING IS DRAWN HERE. Every shape is the pack's own vector master; this
- * only crops, names and rasterises it:
+ * ONE THING IS DRAWN HERE: the browser-tab favicon (see below). Every other
+ * shape is the pack's own vector master; this only crops, names and
+ * rasterises it:
  *
  * - The masters carry 24 units of clear space on every side. The web copies
  *   are cropped to the artwork, so a CSS height is the logo's height and two
@@ -20,10 +21,15 @@
  *   mail clients and the server's PDFs.
  * - The app icon (`navigate-wealth-app-icon.svg`) is the pack's icon on
  *   white, the treatment of the pack's own apple-touch and Android icons. The
- *   favicons, the installed web app's icons and the native apps' icons
- *   (scripts/brand/generate-native-app-assets.mjs) are all made from it.
- * - The browser-tab favicon (`favicon.svg`) is the pack's micro icon, drawn
- *   for small sizes, and turns its navy white on a dark browser.
+ *   installed web app's icons (`favicon-192x192.png`, `favicon-512x512.png`,
+ *   the maskable pair, `apple-touch-icon.png`) and the native apps' icons
+ *   (scripts/brand/generate-native-app-assets.mjs) are all made from it. A
+ *   home screen needs a tile; a browser tab does not, so none of these is
+ *   linked as a tab icon.
+ * - The browser-tab favicon (`favicon.svg`, `favicon-32x32.png`,
+ *   `favicon.ico`) has no background and fills its square. It is the pack's
+ *   compass redrawn at a heavier weight, because the pack's micro icon has a
+ *   ring about one pixel wide at 16px: see `faviconCompass` below.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -178,7 +184,6 @@ async function iconPng(size, { maskable = false } = {}) {
     .toBuffer();
 }
 
-await write(path.join(root, 'public/favicon-32x32.png'), await iconPng(32));
 await write(path.join(root, 'public/favicon-192x192.png'), await iconPng(192));
 await write(path.join(root, 'public/favicon-512x512.png'), await iconPng(512));
 await write(path.join(root, 'public/apple-touch-icon.png'), await iconPng(180));
@@ -191,17 +196,106 @@ await write(
   await iconPng(512, { maskable: true }),
 );
 
-// ── Browser-tab favicon: the micro icon, navy, white on a dark browser ───────
-const micro = await fs.readFile(path.join(masters, 'color-on-light/icon-micro.svg'), 'utf8');
-const microBody = micro
-  .replace(/<svg[^>]*>/, '')
-  .replace(/<title>[\s\S]*?<\/title>/, '')
-  .replace(/<\/svg>\s*$/, '')
-  .replace(`fill="${NAVY}"`, `class="ring" fill="${NAVY}"`);
-const favicon =
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 112 112" role="img" aria-label="Navigate Wealth">` +
-  `<style>@media (prefers-color-scheme: dark){.ring{fill:${WHITE}}}</style>${microBody}</svg>\n`;
-await write(path.join(root, 'public/favicon.svg'), favicon);
+// ── Browser-tab favicon: the compass at tab weight, on no background ─────────
+/**
+ * The compass for 16–48px, in the units of the pack's 128 square.
+ *
+ * It is the pack's own construction (`compass` in the pack's
+ * source/build_identity.py: same centre, same axis, same two arcs and two
+ * needles) at a heavier weight. The pack's micro icon has a ring 8 units
+ * wide, which is about one pixel in a 16px tab icon and reads as a grey
+ * smudge; this ring is 14 units, two solid pixels, and the needles are
+ * widened to match. Change the weight here, never in the pack's masters.
+ */
+const FAVICON = { ring: 44, weight: 14, needleBase: 10, needleHalf: 18, needleTip: 61 };
+/** The needle's axis, and how far either side of it each arc of the ring stops. */
+const COMPASS_AXIS = -58;
+const COMPASS_GAP = 26;
+/** Violet on a dark tab: the brand violet is too dark to read there at 16px. */
+const VIOLET = '#6D28D9';
+const VIOLET_ON_DARK = '#8B5CF6';
+
+function faviconCompass() {
+  const { ring, weight, needleBase, needleHalf, needleTip } = FAVICON;
+  const n = (value) => String(Math.round(value * 1000) / 1000);
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const at = (r, deg) => `${n(64 + r * Math.cos(rad(deg)))},${n(64 + r * Math.sin(rad(deg)))}`;
+  const outer = ring + weight / 2;
+  const inner = ring - weight / 2;
+  const arc = (from, to) =>
+    `M${at(outer, from)} A${outer},${outer} 0 0 1 ${at(outer, to)} ` +
+    `L${at(inner, to)} A${inner},${inner} 0 0 0 ${at(inner, from)} Z`;
+  const u = [Math.cos(rad(COMPASS_AXIS)), Math.sin(rad(COMPASS_AXIS))];
+  const v = [-u[1], u[0]];
+  const needle = (side) =>
+    'M' +
+    [
+      [side * u[0] * needleTip, side * u[1] * needleTip],
+      [side * u[0] * needleBase + v[0] * needleHalf, side * u[1] * needleBase + v[1] * needleHalf],
+      [side * u[0] * needleBase - v[0] * needleHalf, side * u[1] * needleBase - v[1] * needleHalf],
+    ]
+      .map(([x, y]) => `${n(64 + x)},${n(64 + y)}`)
+      .join(' L') +
+    ' Z';
+  // The square that holds the ring and both needle tips, with one unit to spare.
+  const reach = Math.max(outer, Math.abs(u[0]) * needleTip, Math.abs(u[1]) * needleTip) + 1;
+  return {
+    viewBox: `${n(64 - reach)} ${n(64 - reach)} ${n(2 * reach)} ${n(2 * reach)}`,
+    ink:
+      `<path d="${arc(COMPASS_AXIS + COMPASS_GAP, COMPASS_AXIS + 180 - COMPASS_GAP)}"/>` +
+      `<path d="${arc(COMPASS_AXIS + 180 + COMPASS_GAP, COMPASS_AXIS + 360 - COMPASS_GAP)}"/>` +
+      `<path d="${needle(-1)}"/>`,
+    north: `<path class="north" fill="${VIOLET}" d="${needle(1)}"/>`,
+  };
+}
+
+const tab = faviconCompass();
+// Navy and violet on a light browser, white and a lighter violet on a dark
+// one. Chromium and Firefox draw this file in a tab whenever it is offered.
+await write(
+  path.join(root, 'public/favicon.svg'),
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${tab.viewBox}" role="img" aria-label="Navigate Wealth">` +
+    `<style>@media (prefers-color-scheme: dark){.ink{fill:${WHITE}}.north{fill:${VIOLET_ON_DARK}}}</style>` +
+    `<g class="ink" fill="${NAVY}">${tab.ink}</g>${tab.north}</svg>\n`,
+);
+
+// The same drawing as PNG, for what does not draw an SVG favicon. A PNG
+// cannot follow the browser's theme, so these are the light-browser colours.
+const tabStatic =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${tab.viewBox}">` +
+  `<g fill="${NAVY}">${tab.ink}</g>${tab.north}</svg>`;
+const tabPng = (size) =>
+  sharp(Buffer.from(tabStatic), { density: 72 * 8 })
+    .resize(size, size)
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+await write(path.join(root, 'public/favicon-32x32.png'), await tabPng(32));
+
+// `/favicon.ico` is asked for by name by feed readers, link previews and old
+// browsers, whatever the page links. An ICO file is a directory of images;
+// each one here is a PNG.
+{
+  const images = await Promise.all([16, 32, 48].map(async (size) => [size, await tabPng(size)]));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(images.length, 4);
+  let offset = header.length + 16 * images.length;
+  const directory = images.map(([size, png]) => {
+    const entry = Buffer.alloc(16);
+    entry.writeUInt8(size, 0);
+    entry.writeUInt8(size, 1);
+    entry.writeUInt16LE(1, 4); // colour planes
+    entry.writeUInt16LE(32, 6); // bits per pixel
+    entry.writeUInt32LE(png.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    offset += png.length;
+    return entry;
+  });
+  await write(
+    path.join(root, 'public/favicon.ico'),
+    Buffer.concat([header, ...directory, ...images.map(([, png]) => png)]),
+  );
+}
 
 // ── Organisation logo for search engines (structured data) ───────────────────
 await write(
