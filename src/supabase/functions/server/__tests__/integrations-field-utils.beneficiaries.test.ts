@@ -55,6 +55,17 @@ describe('beneficiary rows in integrations', () => {
     const cell = serialiseTemplateCellValue(rows);
     expect(cell).toBe('Thandi Mokoena, Spouse, 60%; Sipho Mokoena, Son, 40%');
     expect(coerceFieldValue(field, cell)).toEqual({ value: rows });
+    // Rows the text cannot carry back exactly export as JSON, so an unchanged
+    // spreadsheet never rewrites them.
+    for (const awkward of [
+      [{ name: 'Mokoena, Thandi', relationship: 'Spouse', share: 100 }],
+      [{ name: 'Thandi Mokoena', relationship: 'Spouse', share: null }],
+      [{ name: 'A; B', relationship: '', share: 50 }],
+      [{ name: '', relationship: 'Spouse', share: 100 }],
+    ]) {
+      const exported = serialiseTemplateCellValue(awkward);
+      expect(coerceFieldValue(field, exported)).toEqual({ value: awkward });
+    }
     // Other objects still export as JSON.
     expect(serialiseTemplateCellValue({ a: 1 })).toBe('{"a":1}');
   });

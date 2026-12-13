@@ -129,3 +129,17 @@ export function formatBeneficiaryText(value: unknown): string {
     .map((row) => [row.name, row.relationship, formatShare(row.share)].filter(Boolean).join(', '))
     .join('; ');
 }
+
+/**
+ * A spreadsheet cell for beneficiary rows: the readable text when it reads
+ * back as exactly the same rows, otherwise JSON. A name with a comma, or a row
+ * without a share, would not survive the text, and an unchanged spreadsheet
+ * must never rewrite what it was given.
+ */
+export function beneficiaryCellValue(value: unknown): string {
+  const { rows, text } = parseBeneficiaries(value);
+  if (rows.length === 0) return text;
+  const line = formatBeneficiaryText(rows);
+  const same = JSON.stringify(parseBeneficiaries(line).rows) === JSON.stringify(rows);
+  return same ? line : JSON.stringify(rows);
+}

@@ -3,6 +3,7 @@ import {
   formatBeneficiaryText,
   formatShare,
   hasBeneficiaries,
+  beneficiaryCellValue,
   isBeneficiaryList,
   parseBeneficiaries,
   totalShare,
@@ -101,5 +102,16 @@ describe('isBeneficiaryList', () => {
     expect(isBeneficiaryList(['a', 'b'])).toBe(false);
     expect(isBeneficiaryList([{ fund: 'X' }])).toBe(false);
     expect(isBeneficiaryList('Thandi, Spouse, 100%')).toBe(false);
+  });
+});
+
+describe('beneficiaryCellValue', () => {
+  it('writes readable text only when it reads back as the same rows', () => {
+    expect(beneficiaryCellValue(rows)).toBe('Thandi Mokoena, Spouse, 60%; Sipho Mokoena, Son, 40%');
+    const comma = [{ name: 'Mokoena, Thandi', relationship: 'Spouse', share: 100 }];
+    expect(beneficiaryCellValue(comma)).toBe(JSON.stringify(comma));
+    expect(parseBeneficiaries(beneficiaryCellValue(comma)).rows).toEqual(comma);
+    expect(beneficiaryCellValue('As per will')).toBe('As per will');
+    expect(beneficiaryCellValue([])).toBe('');
   });
 });

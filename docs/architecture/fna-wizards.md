@@ -139,7 +139,9 @@ section 37C note, for a retirement fund other than a living annuity;
 "Beneficiaries", paid directly, for a living annuity, an endowment and risk
 cover; "Proceeds paid to" for business cover. A spreadsheet or portal value
 may be the rows, their JSON, or text written "Name, relationship, 60%" with one
-beneficiary per line or semicolon, and the export writes that text. Text that
+beneficiary per line or semicolon. The export writes that text when it reads
+back as the same rows, and JSON when it would not (a name with a comma, a row
+without a share). Text that
 does not read that way (an older free-text entry) is kept and shown as written,
 never guessed into rows.
 
