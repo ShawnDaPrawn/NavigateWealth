@@ -97,18 +97,13 @@ stated prerequisite has already caused a production outage once.
 
 ## Standing constraints
 
-- **The Edge Function is at its size limit. The next server feature needs the
-  function split first.** A deploy uploads every module the function imports
-  as source. Supabase refuses above 5 MB as it measures it, and the deploy
-  stops earlier, at a guard of 4.25 MB of stripped source
-  (`scripts/build/strip-edge-function.mjs`, which says why the guard cannot
-  be raised again). On 2026-12-07 the payload was 4.246 MB, about 4 KB of
-  room; removing 37 functions and constants that nothing imported took it to
-  4.232 MB, about 18 KB of room. That is enough for a repair, not for a
-  feature. On 2026-12-12 it was back within 1.3 KB of the guard; the audit
-  trail's request recorder went in after 26 more functions and schemas that
-  nothing referenced came out (`rateLimiter.ts`, `authLogger.ts`,
-  `group-matcher.ts`, `common-schemas.ts`), which left about 4 KB of room. The same measurement now runs in the unit suite
+- **Keep new server features in separate functions.** The main function had
+  about 4 KB left under its 4.25 MB deployment guard. On 2026-12-13,
+  `scripts/build/strip-edge-function.mjs` measured 3.88 MB after trimming
+  indentation in the deployment copy. It keeps import and export lines intact
+  and uses the smaller copy only when a second parse reproduces the original
+  esbuild output byte for byte. This leaves about 375 KiB of room for repairs.
+  Run the script with `--check` to measure without writing. The same measurement runs in the unit suite
   (`src/__tests__/edge-function-payload.test.ts`), so a change that goes over
   fails before it merges instead of merging and then failing to deploy, which
   is what #620 did (see `INCIDENTS.md`). Two things keep the payload down and

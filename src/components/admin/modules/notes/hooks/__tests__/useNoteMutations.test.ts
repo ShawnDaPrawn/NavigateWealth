@@ -212,7 +212,7 @@ describe('useUpdateNote', () => {
     expect(mockUpdateNote).toHaveBeenCalledWith(input);
   });
 
-  it('onSuccess invalidates list, detail, clientNotes, and all', () => {
+  it('refreshes all affected notes once, including a formerly linked client', () => {
     let opts: CapturedMutationOptions | undefined;
     mockUseMutation.mockImplementationOnce((o: unknown) => {
       opts = o as typeof opts;
@@ -223,9 +223,7 @@ describe('useUpdateNote', () => {
 
     opts!.onSuccess(NOTE, { id: 'note-1' });
 
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: noteKeys.list('p-1') });
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: noteKeys.detail('note-1') });
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: noteKeys.clientNotes('c-1') });
+    expect(mockInvalidateQueries).toHaveBeenCalledTimes(1);
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: noteKeys.all });
   });
 

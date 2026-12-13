@@ -4,6 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@/test/utils';
+import { act } from '@/test/utils';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import type { Note } from '../../types';
 
 vi.mock('@/components/admin/modules/notes/hooks/useSummariseNote', () => ({
@@ -38,7 +40,7 @@ const onSave = vi.fn().mockResolvedValue(undefined);
 beforeEach(() => vi.clearAllMocks());
 
 function renderPage(props: Partial<React.ComponentProps<typeof NoteEditorModal>> = {}) {
-  return render(
+  const element = (
     <NoteEditorModal
       variant="page"
       isOpen
@@ -47,8 +49,14 @@ function renderPage(props: Partial<React.ComponentProps<typeof NoteEditorModal>>
       personnelName="Erin"
       onSave={onSave}
       {...props}
-    />,
+    />
   );
+  const router = createMemoryRouter([
+    { path: '/', element },
+    { path: '/away', element: <div>Left editor</div> },
+  ]);
+  render(<RouterProvider router={router} />);
+  return router;
 }
 
 describe('Note page', () => {
@@ -93,5 +101,61 @@ describe('Note page', () => {
     expect(onDelete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith('n-1'));
+  });
+});
+
+describe('Draft protection', () => {
+  it('keeps a failed Back open, then retries the original edit once', async () => {
+    const onAutoSave = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    renderPage({ note, onAutoSave });
+    const editor = screen.getByRole('textbox', { name: 'Note' });
+    fireEvent.change(editor, { target: { value: 'Do not lose' } });
+    const back = screen.getByRole('button', { name: 'Back to notes' });
+    fireEvent.click(back);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/save failed/i);
+    expect(onClose).not.toHaveBeenCalled();
+    expect((editor as HTMLTextAreaElement).value).toBe('Do not lose');
+    fireEvent.click(back);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onAutoSave).toHaveBeenCalledTimes(2);
+    expect(onAutoSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: note.id, content: 'Do not lose', summary: null }),
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('preserves the latest title and tags and stops conversion on failure', async () => {
+    const onAutoSave = vi.fn().mockRejectedValue(new Error('offline'));
+    const onConvertToTask = vi.fn();
+    renderPage({ note, onAutoSave, onConvertToTask });
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Next steps' } });
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'call, follow up' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert to task' }));
+    await screen.findByRole('alert');
+    expect(onAutoSave).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Next steps', tags: ['call', 'follow up'] }),
+    );
+    expect(onConvertToTask).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('protects a new note on refresh, cancel and navigation, and allows a deliberate discard', async () => {
+    const router = renderPage();
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'New draft' } });
+    const refresh = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(refresh);
+    expect(refresh.defaultPrevented).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByText('Stay on Page'));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      await router.navigate('/away');
+    });
+    fireEvent.click(await screen.findByText('Discard Changes'));
+    expect(await screen.findByText('Left editor')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

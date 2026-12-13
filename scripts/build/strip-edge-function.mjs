@@ -154,6 +154,22 @@ async function importGraph() {
   }
 }
 
+/**
+ * Recover indentation bytes only if esbuild prints the identical program
+ * after a second parse. Indentation inside a template literal, for example,
+ * is data: keep the original output for the whole module in that case.
+ * Keep line numbers and import/export lines intact, including lazy imports.
+ * The deploy CLI discovers modules by scanning the printed source (#582).
+ */
+function trimIndentation(code, options) {
+  const candidate = code
+    .split('\n')
+    .map((line) => (/\b(?:import|export)\b/.test(line) ? line : line.trimStart()))
+    .join('\n');
+  if (candidate === code) return code;
+  return transformSync(candidate, options).code === code ? candidate : code;
+}
+
 async function main() {
   // `--check`: measure and assert, write nothing. Safe on a working tree.
   const checkOnly = process.argv.includes('--check');
@@ -170,20 +186,21 @@ async function main() {
   let after = 0;
   let shipped = 0;
   let shippedFiles = 0;
+  let saved = 0;
   const failures = [];
 
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     before += Buffer.byteLength(source);
     try {
-      const { code } = transformSync(source, {
+      const options = {
         loader: extname(file) === '.tsx' ? 'tsx' : 'ts',
         format: 'esm',
         target: 'esnext',
         // Strip types and comments only. Identifiers and syntax are left alone
         // so a stack trace from production still names real functions.
         //
-        // Whitespace stays too, and must: `minifyWhitespace` was tried on
+        // Preserve spacing within lines: `minifyWhitespace` was tried on
         // 2026-11-29 (#582) and broke the deploy. It prints `import"./x.ts"`
         // with no space, and the Supabase CLI finds the files to upload by
         // scanning source for import statements. It no longer recognised
@@ -204,12 +221,15 @@ async function main() {
         // untouched. No edge-reachable file contains JSX today; this is here so
         // that if one ever does, it stays as valid as it was before stripping.
         jsx: 'preserve',
-      });
+      };
+      const printed = transformSync(source, options).code;
+      const code = graph?.has(resolve(file)) ? trimIndentation(printed, options) : printed;
       if (!checkOnly) writeFileSync(file, code);
       after += Buffer.byteLength(code);
       if (!graph || graph.has(resolve(file))) {
         shipped += Buffer.byteLength(code);
         shippedFiles++;
+        saved += Buffer.byteLength(printed) - Buffer.byteLength(code);
       }
     } catch (error) {
       failures.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
@@ -235,6 +255,11 @@ async function main() {
     `strip-edge-function: the function imports ${shippedFiles} of them, ` +
       `${shippedMb.toFixed(2)} MB after stripping` +
       (graph ? '' : ' (import graph unavailable: counting every file)'),
+  );
+
+  console.log(
+    `strip-edge-function: ${saved} bytes of indentation removed, ` +
+      `${MAX_PAYLOAD_MB * 1024 * 1024 - shipped} bytes remaining under the guard`,
   );
 
   if (shippedMb > MAX_PAYLOAD_MB) {

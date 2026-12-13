@@ -43,14 +43,9 @@ export function useUpdateNote() {
 
   return useMutation({
     mutationFn: (input: UpdateNoteInput) => NotesAPI.updateNote(input),
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: noteKeys.list(data.personnelId) });
-      qc.invalidateQueries({ queryKey: noteKeys.detail(data.id) });
-      // Invalidate both old and new client caches
-      if (data.clientId) {
-        qc.invalidateQueries({ queryKey: noteKeys.clientNotes(data.clientId) });
-      }
-      // Broad invalidation for client notes that may have been unlinked
+    onSuccess: () => {
+      // One prefix covers detail, personnel and both old and new client lists.
+      // Separate invalidations cancelled and restarted the same active requests.
       qc.invalidateQueries({ queryKey: noteKeys.all });
     },
     onError: (error: Error) => {

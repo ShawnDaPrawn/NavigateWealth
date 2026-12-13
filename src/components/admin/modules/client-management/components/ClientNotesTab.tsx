@@ -12,7 +12,6 @@ import { useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorState, Notice } from '../../../layout/page';
 import { useClientSubCrumbs } from '../../../layout/page';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../auth/AuthContext';
 import type { Client } from '../types';
 import type { Note, CreateNoteInput, UpdateNoteInput } from '../../notes';
@@ -23,8 +22,6 @@ import {
   useDeleteNote,
   useConvertNoteToTask,
 } from '../../notes';
-import { NotesAPI } from '../../notes';
-import { noteKeys } from '../../../../../utils/queryKeys';
 import { NoteCard } from '../../notes';
 import { NoteEditorModal } from '../../notes';
 
@@ -40,7 +37,6 @@ interface ClientNotesTabProps {
 
 export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const personnelId = user?.id || '';
   const personnelName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Admin';
   const clientFullName = [selectedClient.firstName, selectedClient.lastName]
@@ -156,15 +152,6 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
     [convertToTask],
   );
 
-  // ── Silent auto-save handler ────────────────────────────────────────────
-  const handleAutoSave = useCallback(
-    async (input: UpdateNoteInput) => {
-      await NotesAPI.updateNote(input);
-      queryClient.invalidateQueries({ queryKey: noteKeys.detail(input.id) });
-    },
-    [queryClient],
-  );
-
   // ── Loading ───────────────────────────────────────────────────────────────
   // A failed load is an error, never "No notes for this client".
   if (notesError && !isLoading && notes.length === 0) {
@@ -219,7 +206,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
       defaultClientId={selectedClient.id}
       defaultClientName={clientFullName}
       onSave={handleSave}
-      onAutoSave={handleAutoSave}
+      onAutoSave={handleSave}
       onDelete={(id) => {
         deleteNote.mutate(id);
       }}

@@ -16,25 +16,28 @@ export function AutoSaveIndicator({ status }: { status: AutoSaveStatus }) {
   > = {
     saving: {
       icon: <Loader2 className="h-3 w-3 animate-spin" />,
-      text: 'Saving...',
-      className: 'text-gray-400',
+      text: 'Saving',
+      className: 'text-gray-600',
     },
     saved: {
       icon: <Cloud className="h-3 w-3" />,
       text: 'Saved',
-      className: 'text-green-500',
+      className: 'text-green-700',
     },
     error: {
       icon: <CloudOff className="h-3 w-3" />,
-      text: 'Save failed',
-      className: 'text-red-500',
+      text: 'Save failed. Retry with Save.',
+      className: 'text-red-700',
     },
   };
 
   const cfg = configs[status];
 
   return (
-    <span className={`flex items-center gap-1 text-[11px] ${cfg.className} transition-opacity`}>
+    <span
+      role={status === 'error' ? 'alert' : 'status'}
+      className={`flex items-center gap-1 text-[11px] ${cfg.className} transition-opacity`}
+    >
       {cfg.icon}
       {cfg.text}
     </span>

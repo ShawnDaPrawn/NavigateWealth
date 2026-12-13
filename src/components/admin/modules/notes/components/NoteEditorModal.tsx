@@ -18,6 +18,11 @@ import type { Note, NoteColor, CreateNoteInput, UpdateNoteInput } from '../types
 import type { CustomColourLabels } from '../types';
 import { NOTE_COLOR_CONFIG, NOTE_COLORS } from '../constants';
 import { getColourTooltipLabel } from '../hooks/useColourLabels';
+import {
+  UnsavedChangesDialog,
+  useOptionalUnsavedChangesRegistry,
+  useUnsavedChangesGuard,
+} from '../../../../shared/unsaved-changes';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useSummariseNote } from '../hooks/useSummariseNote';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -63,6 +68,12 @@ interface ClientOption {
   id: string;
   name: string;
 }
+
+const parseTags = (value: string) =>
+  value
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
 
 type EditorMode = 'write' | 'summarise';
 
@@ -135,6 +146,8 @@ export function NoteEditorModal({
   const [clientId, setClientId] = useState<string | null>(null);
   const [clientName, setClientName] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [manualDirty, setManualDirty] = useState(false);
+  const saving = useRef(false);
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const [editorMode, setEditorMode] = useState<EditorMode>('write');
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
@@ -143,6 +156,7 @@ export function NoteEditorModal({
   const [localSummary, setLocalSummary] = useState<string | null>(null);
   const summariseMutation = useSummariseNote();
 
+  const bodyRevision = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // ── Auto-save ───────────────────────────────────────────────────────────
@@ -153,29 +167,36 @@ export function NoteEditorModal({
     onAutoSave: onAutoSave || (async () => {}),
   });
 
-  // Build the current payload for auto-save
-  const buildAutoSavePayload = useCallback((): Omit<UpdateNoteInput, 'id'> => {
-    const tags = tagsInput
-      .split(',')
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0);
-    return { title: title.trim(), content, color, tags, clientId, clientName };
-  }, [title, content, color, tagsInput, clientId, clientName]);
+  const draft = useCallback(
+    () => ({
+      title: title.trim(),
+      content,
+      color,
+      tags: parseTags(tagsInput),
+      clientId,
+      clientName,
+    }),
+    [title, content, color, tagsInput, clientId, clientName],
+  );
 
-  // Trigger auto-save on content changes (only for existing notes with onAutoSave)
-  const triggerAutoSave = useCallback(() => {
-    if (!isEditing || !onAutoSave || !title.trim()) return;
-    autoSave.markDirty(buildAutoSavePayload());
-  }, [isEditing, onAutoSave, title, autoSave, buildAutoSavePayload]);
+  // State setters don't update the current render's values. Always include the
+  // new field in the snapshot, even when the next click immediately closes it.
+  const changed = useCallback(
+    (patch: Omit<UpdateNoteInput, 'id'>) => {
+      const next = { ...draft(), ...patch };
+      const manual = !note || !onAutoSave || !next.title;
+      setManualDirty(manual);
+      if (!manual) autoSave.markDirty(next);
+    },
+    [draft, note, onAutoSave, autoSave],
+  );
 
   // ── Reset form when opening ─────────────────────────────────────────────
-  // Depends on autoSave.reset (stable) rather than the autoSave object — the
-  // object's identity changes every render, which re-ran this effect on each
-  // keystroke and wiped the form.
-  const resetAutoSaveStatus = autoSave.reset;
   // Load the form when a different note opens, not every time the same note
   // is refreshed (pin, archive, a list refetch): that would replace an
   // unsaved draft with the older server copy.
+  const defaults = useRef({ defaultClientId, defaultClientName });
+  defaults.current = { defaultClientId, defaultClientName };
   const latestNote = useRef(note);
   latestNote.current = note;
   const noteId = note?.id ?? null;
@@ -197,216 +218,152 @@ export function NoteEditorModal({
       setContent('');
       setColor('default');
       setTagsInput('');
-      setClientId(defaultClientId || null);
-      setClientName(defaultClientName || null);
+      setClientId(defaults.current.defaultClientId || null);
+      setClientName(defaults.current.defaultClientName || null);
       setIsTitleEditing(false);
       setLocalSummary(null);
     }
+    bodyRevision.current++;
     setEditorMode('write');
     setTitleError(null);
-    resetAutoSaveStatus();
-  }, [noteId, isOpen, defaultClientId, defaultClientName, resetAutoSaveStatus]);
+    setManualDirty(false);
+  }, [noteId, isOpen]);
 
-  // ── Summarise handler ──────────────────────────────────────────────────
-  const handleSummarise = useCallback(async () => {
-    if (!note?.id || !content.trim()) return;
-
-    // First flush any pending auto-save so the server has the latest content
-    await autoSave.flush();
-
-    summariseMutation.mutate(note.id, {
-      onSuccess: (data) => {
-        setLocalSummary(data.summary);
-      },
-    });
-  }, [note?.id, content, autoSave, summariseMutation]);
-
-  const handleClearSummary = useCallback(() => {
-    setLocalSummary(null);
-    // Also clear from server via auto-save
-    if (isEditing && onAutoSave && note?.id) {
-      const tags = tagsInput
-        .split(',')
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
-      autoSave.markDirty({
-        title: title.trim(),
-        content,
-        color,
-        tags,
-        clientId,
-        clientName,
-        summary: null,
-      });
-    }
-  }, [
-    isEditing,
-    onAutoSave,
-    note?.id,
-    title,
-    content,
-    color,
-    tagsInput,
-    clientId,
-    clientName,
-    autoSave,
-  ]);
-
-  // ── Explicit save ───────────────────────────────────────────────────────
-  const handleSave = useCallback(async () => {
+  const saveDraft = useCallback(async (): Promise<boolean> => {
+    if (saving.current) return false;
     if (!title.trim()) {
       setTitleError('Give the note a title');
+      setIsTitleEditing(true);
       document.getElementById('note-title')?.focus();
-      return;
+      return false;
     }
-    setTitleError(null);
-
+    saving.current = true;
     setIsSaving(true);
+    setTitleError(null);
     try {
-      // Flush any pending auto-save first
-      await autoSave.flush();
-
-      const tags = tagsInput
-        .split(',')
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
-
-      if (isEditing && note) {
-        await onSave({
-          id: note.id,
-          title: title.trim(),
-          content,
-          color,
-          tags,
-          clientId,
-          clientName,
-        } as UpdateNoteInput);
-      } else {
-        await onSave({
-          title: title.trim(),
-          content,
-          personnelId,
-          personnelName,
-          color,
-          tags,
-          clientId,
-          clientName,
-        } as CreateNoteInput);
-      }
-      onClose();
+      // Both parents persist edits with the same mutation. Don't submit it
+      // a second time after a successful autosave.
+      if (note && onAutoSave) return await autoSave.flush();
+      const data = draft();
+      await onSave(note ? { ...data, id: note.id } : { ...data, personnelId, personnelName });
+      setManualDirty(false);
+      return true;
     } catch {
-      // Error handled by mutation hook
+      // The mutation reports the error. Leave the draft open for retry.
+      return false;
     } finally {
+      saving.current = false;
       setIsSaving(false);
     }
-  }, [
-    title,
-    content,
-    color,
-    tagsInput,
-    clientId,
-    clientName,
-    note,
-    isEditing,
-    personnelId,
-    personnelName,
-    onSave,
-    onClose,
-    autoSave,
-  ]);
+  }, [title, note, onAutoSave, autoSave, draft, onSave, personnelId, personnelName]);
 
-  // Keyboard shortcut: Ctrl/Cmd+S to save
+  const dirty = isOpen && (manualDirty || autoSave.isDirty || isSaving);
+  const registry = useOptionalUnsavedChangesRegistry();
+  const { dialogProps, tryAction, markResolved } = useUnsavedChangesGuard({
+    isDirty: dirty,
+    onSave: saveDraft,
+    onDiscard: () => {
+      autoSave.reset();
+      setManualDirty(false);
+    },
+    message: 'You have unsaved changes to this note. Save before leaving?',
+  });
+  useEffect(() => {
+    if (!registry || !dirty) return;
+    const id = 'note-editor';
+    registry.register({ id, isDirty: true, tryAction });
+    return () => registry.unregister(id);
+  }, [registry, dirty, tryAction]);
+
+  const { pause } = autoSave;
+  useEffect(() => {
+    if (dialogProps.open) return pause();
+  }, [dialogProps.open, pause]);
+
+  const close = useCallback(() => {
+    markResolved();
+    onClose();
+  }, [markResolved, onClose]);
+
+  // Actions that read the server copy must stop when the write fails.
+  const afterSave = useCallback(
+    async (action: () => void) => {
+      if (!saving.current && (!dirty || (await saveDraft()))) action();
+    },
+    [dirty, saveDraft],
+  );
+
+  const handleClose = () => {
+    if (saving.current) return;
+    if (manualDirty) tryAction(close);
+    else void afterSave(close);
+  };
+
+  const handleSave = useCallback(async () => {
+    if (await saveDraft()) close();
+  }, [close, saveDraft]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
-        e.preventDefault();
-        handleSave();
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === 's') {
+        event.preventDefault();
+        if (!dialogProps.open) void handleSave();
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, handleSave]);
+  }, [isOpen, handleSave, dialogProps.open]);
 
-  // ── Change handlers (with auto-save trigger) ───────────────────────────
+  const handleSummarise = () => {
+    if (!note || !content.trim()) return;
+    const revision = bodyRevision.current;
+    void afterSave(() => {
+      summariseMutation.mutate(note.id, {
+        onSuccess: (data) => {
+          if (latestNote.current?.id === note.id && revision === bodyRevision.current)
+            setLocalSummary(data.summary);
+        },
+      });
+    });
+  };
+  const handleClearSummary = () => {
+    setLocalSummary(null);
+    changed({ summary: null });
+  };
+
   const handleTitleChange = (val: string) => {
     setTitle(val);
     if (titleError && val.trim()) setTitleError(null);
-  };
-
-  const handleTitleBlur = () => {
-    if (isEditing) {
-      setIsTitleEditing(false);
-      triggerAutoSave();
-    }
+    changed({ title: val.trim() });
   };
 
   const handleContentChange = useCallback(
     (val: string) => {
+      bodyRevision.current++;
       setContent(val);
-      // When content changes, invalidate existing summary
-      if (localSummary) {
-        setLocalSummary(null);
-      }
-      // Debounce content auto-save
-      if (isEditing && onAutoSave && title.trim()) {
-        const tags = tagsInput
-          .split(',')
-          .map((t) => t.trim())
-          .filter((t) => t.length > 0);
-        autoSave.markDirty({
-          title: title.trim(),
-          content: val,
-          color,
-          tags,
-          clientId,
-          clientName,
-          summary: null,
-        });
-      }
+      setLocalSummary(null);
+      changed({ content: val, summary: null });
     },
-    [localSummary, isEditing, onAutoSave, title, tagsInput, autoSave, color, clientId, clientName],
+    [changed],
   );
 
-  const handleColorChange = (c: NoteColor) => {
-    setColor(c);
-    if (isEditing && onAutoSave && title.trim()) {
-      const tags = tagsInput
-        .split(',')
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
-      autoSave.markDirty({ title: title.trim(), content, color: c, tags, clientId, clientName });
-    }
+  const handleColorChange = (next: NoteColor) => {
+    setColor(next);
+    changed({ color: next });
   };
-
-  const handleTagsChange = (val: string) => {
-    setTagsInput(val);
+  const handleTagsChange = (value: string) => {
+    setTagsInput(value);
+    changed({ tags: parseTags(value) });
   };
-
-  const handleTagsBlur = () => {
-    triggerAutoSave();
-  };
-
   const handleClientChange = (val: string) => {
-    if (val === '__none__') {
-      setClientId(null);
-      setClientName(null);
-    } else {
-      const client = clients.find((c) => c.id === val);
-      if (client) {
-        setClientId(client.id);
-        setClientName(client.name);
-      }
-    }
-    // Auto-save after client change
-    setTimeout(triggerAutoSave, 50);
+    const client = clients.find((candidate) => candidate.id === val);
+    if (!client && val !== '__none__') return;
+    const next = { clientId: client?.id ?? null, clientName: client?.name ?? null };
+    setClientId(next.clientId);
+    setClientName(next.clientName);
+    changed(next);
   };
-
-  // ── Flush auto-save before close ────────────────────────────────────────
-  const handleClose = useCallback(async () => {
-    await autoSave.flush();
-    onClose();
-  }, [autoSave, onClose]);
 
   // ── Delete (asks first) ─────────────────────────────────────────────────
   const handleDelete = useCallback(async () => {
@@ -418,9 +375,13 @@ export function NoteEditorModal({
       destructive: true,
     });
     if (!ok) return;
+    if (saving.current) return;
+    // A save may have started while the confirmation was open.
+    if (!(await autoSave.flush())) return;
+    autoSave.reset();
     onDelete(note.id);
-    onClose();
-  }, [note, onDelete, confirm, onClose]);
+    close();
+  }, [note, onDelete, confirm, autoSave, close]);
 
   // ── Derived ─────────────────────────────────────────────────────────────
   const colorCfg = NOTE_COLOR_CONFIG[color];
@@ -498,6 +459,7 @@ export function NoteEditorModal({
     <div className="flex-1">
       {editorMode === 'write' ? (
         <Textarea
+          aria-label="Note"
           ref={textareaRef}
           value={content}
           onChange={(e) => handleContentChange(e.target.value)}
@@ -637,7 +599,6 @@ export function NoteEditorModal({
     <NoteEditorMetadata
       tagsInput={tagsInput}
       handleTagsChange={handleTagsChange}
-      handleTagsBlur={handleTagsBlur}
       clientId={clientId}
       clientName={clientName}
       clients={clients}
@@ -658,14 +619,14 @@ export function NoteEditorModal({
     const isArchived = !!note?.isArchived;
     const showMenu = isEditing && !!(onTogglePin || onToggleArchive || onDelete);
     return (
-      <div className="ds-page">
+      <div className="ds-page" aria-busy={isSaving}>
         <BackLink label={`Back to ${backLabel}`} onClick={() => void handleClose()} />
         <div className="ds-ph">
           <div className="min-w-0">
             <h1 className="break-words">
               {isEditing ? note?.title || 'Untitled note' : 'New note'}
             </h1>
-            <div className="ds-meta mt-1 flex items-center gap-3">
+            <div className="ds-meta mt-1 flex flex-wrap items-center gap-3">
               <span>
                 Note{isPinned ? ' · Pinned' : ''}
                 {isArchived ? ' · Archived' : ''}
@@ -677,8 +638,10 @@ export function NoteEditorModal({
             {isEditing && !isConverted && onConvertToTask && (
               <DsButton
                 onClick={() => {
-                  onConvertToTask(note!.id);
-                  onClose();
+                  void afterSave(() => {
+                    onConvertToTask(note!.id);
+                    close();
+                  });
                 }}
                 title={
                   localSummary
@@ -689,7 +652,9 @@ export function NoteEditorModal({
                 Convert to task
               </DsButton>
             )}
-            <DsButton onClick={() => void handleClose()}>Cancel</DsButton>
+            <DsButton disabled={isSaving} onClick={() => tryAction(close)}>
+              Cancel
+            </DsButton>
             {showMenu && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -699,15 +664,17 @@ export function NoteEditorModal({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   {onTogglePin && (
-                    <DropdownMenuItem onSelect={() => onTogglePin(note!)}>
+                    <DropdownMenuItem onSelect={() => void afterSave(() => onTogglePin(note!))}>
                       {isPinned ? 'Unpin' : 'Pin'}
                     </DropdownMenuItem>
                   )}
                   {onToggleArchive && (
                     <DropdownMenuItem
                       onSelect={() => {
-                        onToggleArchive(note!);
-                        onClose();
+                        void afterSave(() => {
+                          onToggleArchive(note!);
+                          close();
+                        });
                       }}
                     >
                       {isArchived ? 'Unarchive' : 'Archive'}
@@ -741,7 +708,10 @@ export function NoteEditorModal({
           </div>
         </div>
 
-        <div className="ds-card ds-card-b flex max-w-[880px] flex-col gap-4">
+        <fieldset
+          disabled={isSaving}
+          className="ds-card ds-card-b flex min-w-0 max-w-[880px] flex-col gap-4"
+        >
           {titleError && (
             <FormErrorBanner count={1} action={isEditing ? 'save the note' : 'create the note'} />
           )}
@@ -753,7 +723,6 @@ export function NoteEditorModal({
               id="note-title"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
-              onBlur={handleTitleBlur}
               autoFocus={!isEditing}
               placeholder="Note title"
               aria-invalid={!!titleError}
@@ -835,7 +804,8 @@ export function NoteEditorModal({
               </Button>
             </div>
           )}
-        </div>
+        </fieldset>
+        <UnsavedChangesDialog {...dialogProps} isSaving={dialogProps.isSaving || isSaving} />
         {confirmDialog}
       </div>
     );
@@ -885,12 +855,20 @@ export function NoteEditorModal({
           </div>
 
           {/* ── Body ───────────────────────────────────────────────────── */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <fieldset disabled={isSaving} className="min-w-0 flex-1 overflow-y-auto p-6 space-y-4">
             {/* Title */}
             <div>
               {isEditing && !isTitleEditing ? (
                 <div
                   className="group flex items-center gap-2 cursor-pointer rounded-md px-3 py-2 -ml-3 hover:bg-black/5 transition-colors min-h-[44px]"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setIsTitleEditing(true);
+                    }
+                  }}
                   onClick={() => setIsTitleEditing(true)}
                   title="Click to edit title"
                 >
@@ -901,10 +879,14 @@ export function NoteEditorModal({
                 </div>
               ) : (
                 <Input
+                  id="note-title"
+                  aria-label="Title"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  onBlur={handleTitleBlur}
                   autoFocus={!isEditing || isTitleEditing}
+                  onBlur={() => {
+                    if (title.trim()) setIsTitleEditing(false);
+                  }}
                   placeholder="Note title..."
                   className="text-xl font-bold border-0 border-b rounded-none px-0 h-auto py-2 focus-visible:ring-0 focus-visible:border-gray-400 bg-transparent placeholder:text-gray-400 placeholder:font-normal"
                 />
@@ -919,7 +901,7 @@ export function NoteEditorModal({
             <Separator />
 
             {metadataBlock}
-          </div>
+          </fieldset>
 
           {/* ── Footer ─────────────────────────────────────────────────── */}
           <div
@@ -946,8 +928,10 @@ export function NoteEditorModal({
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          onConvertToTask(note!.id);
-                          onClose();
+                          void afterSave(() => {
+                            onConvertToTask(note!.id);
+                            close();
+                          });
                         }}
                       >
                         <ListTodo className="h-4 w-4 mr-1" /> Convert to Task
@@ -967,7 +951,12 @@ export function NoteEditorModal({
               <span className="mr-2 hidden text-[10px] text-gray-400 sm:inline">
                 {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+S to save
               </span>
-              <Button type="button" variant="outline" onClick={handleClose}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSaving}
+                onClick={() => tryAction(close)}
+              >
                 Cancel
               </Button>
               <Button
@@ -991,6 +980,7 @@ export function NoteEditorModal({
         </DialogContent>
       </Dialog>
 
+      <UnsavedChangesDialog {...dialogProps} isSaving={dialogProps.isSaving || isSaving} />
       {confirmDialog}
     </div>
   );

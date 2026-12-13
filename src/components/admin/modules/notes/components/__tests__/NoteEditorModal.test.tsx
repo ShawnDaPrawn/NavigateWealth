@@ -20,6 +20,12 @@ vi.mock('@/components/admin/modules/notes/components/VoiceRecorderButton', () =>
   VoiceRecorderButton: () => null,
 }));
 
+// Router-backed navigation is covered by the page tests.
+vi.mock('react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router')>()),
+  useBlocker: () => ({ state: 'unblocked' }),
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));

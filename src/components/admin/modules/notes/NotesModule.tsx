@@ -15,6 +15,7 @@
  */
 
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useOptionalUnsavedChangesRegistry } from '../../../shared/unsaved-changes';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthContext';
 import type {
@@ -504,15 +505,6 @@ export function NotesModule() {
     [selectedNotes, queryClient],
   );
 
-  // ── Silent auto-save handler ─────────────────────────────────────────────
-  const handleAutoSave = useCallback(
-    async (input: UpdateNoteInput) => {
-      await NotesAPI.updateNote(input);
-      queryClient.invalidateQueries({ queryKey: noteKeys.detail(input.id) });
-    },
-    [queryClient],
-  );
-
   // ── Note card handlers bundle ─────────────────────────────────────────────
   const cardHandlers = useMemo(
     () => ({
@@ -556,6 +548,7 @@ export function NotesModule() {
     },
   });
 
+  const registry = useOptionalUnsavedChangesRegistry();
   const closeEditor = useCallback(() => {
     setEditorOpen(false);
     setSelectedNote(null);
@@ -567,7 +560,10 @@ export function NotesModule() {
   useBreadcrumbTrail(
     editorOpen
       ? [
-          { label: tabLabel, onClick: closeEditor },
+          {
+            label: tabLabel,
+            onClick: () => (registry ? registry.tryLeaveAny(closeEditor) : closeEditor()),
+          },
           { label: selectedNote ? selectedNote.title || 'Untitled note' : 'New note' },
         ]
       : [{ label: tabLabel }],
@@ -589,7 +585,7 @@ export function NotesModule() {
         personnelName={personnelName}
         clients={clientOptions}
         onSave={handleSave}
-        onAutoSave={handleAutoSave}
+        onAutoSave={handleSave}
         onDelete={(id) => {
           deleteNote.mutate(id);
         }}

@@ -37,7 +37,6 @@ interface ClientOption {
 interface NoteEditorMetadataProps {
   tagsInput: string;
   handleTagsChange: (val: string) => void;
-  handleTagsBlur: () => void;
   clientId: string | null;
   clientName: string | null;
   clients: ClientOption[];
@@ -53,7 +52,6 @@ interface NoteEditorMetadataProps {
 export function NoteEditorMetadata({
   tagsInput,
   handleTagsChange,
-  handleTagsBlur,
   clientId,
   clientName,
   clients,
@@ -75,7 +73,7 @@ export function NoteEditorMetadata({
           <Input
             value={tagsInput}
             onChange={(e) => handleTagsChange(e.target.value)}
-            onBlur={handleTagsBlur}
+            aria-label="Tags"
             placeholder="meeting, follow-up, important (comma-separated)"
             className="h-9 text-sm mt-1"
           />
@@ -94,6 +92,7 @@ export function NoteEditorMetadata({
                   type="button"
                   variant="outline"
                   role="combobox"
+                  aria-label="Link to client"
                   aria-expanded={clientPickerOpen}
                   className="w-full justify-between h-9 text-sm mt-1 font-normal"
                 >

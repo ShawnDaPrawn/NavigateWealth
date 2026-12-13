@@ -290,3 +290,72 @@ describe('useAutoSave — isOpen effect', () => {
     expect(onAutoSave).not.toHaveBeenCalled();
   });
 });
+
+describe('autosave ordering', () => {
+  it('waits for the active save, then sends the latest changes only once', async () => {
+    let release!: () => void;
+    const save = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((done) => {
+            release = done;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAutoSave(makeOptions({ onAutoSave: save })));
+    let first!: Promise<unknown>;
+    let second!: Promise<unknown>;
+    act(() => {
+      result.current.markDirty({ content: 'first', summary: null });
+      first = result.current.flush();
+    });
+    act(() => {
+      result.current.markDirty({ content: 'next' });
+      result.current.markDirty({ content: 'last' });
+      second = result.current.flush();
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+      await Promise.all([first, second]);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ id: NOTE_ID, content: 'last' });
+    expect(result.current.status).toBe('saved');
+  });
+
+  it('retains a failed save for an explicit retry', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAutoSave(makeOptions({ onAutoSave: save })));
+    await act(async () => {
+      result.current.markDirty({ content: 'retry' });
+      expect(await result.current.flush()).toBe(false);
+    });
+    expect(result.current.status).toBe('error');
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ id: NOTE_ID, content: 'retry' });
+  });
+
+  it('never sends a pending edit under another note id or after unmount', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender, unmount } = renderHook(
+      (noteId: string) => useAutoSave(makeOptions({ noteId, onAutoSave: save })),
+      { initialProps: NOTE_ID },
+    );
+    act(() => result.current.markDirty({ content: 'first' }));
+    rerender('other');
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    act(() => result.current.markDirty({ content: 'another' }));
+    unmount();
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+});

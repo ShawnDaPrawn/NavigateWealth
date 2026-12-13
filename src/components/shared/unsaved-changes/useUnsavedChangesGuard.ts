@@ -158,5 +158,6 @@ export function useUnsavedChangesGuard({
       onSaveAndLeave: handleSaveAndLeave,
     },
     tryAction,
+    markResolved,
   };
 }
