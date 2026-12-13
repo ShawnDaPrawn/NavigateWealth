@@ -279,6 +279,48 @@ export const NOTIFICATIONS_PROBES = [
 ];
 
 /**
+ * The fund library function, deployed and checked after `notifications`
+ * (`node scripts/ops/post-deploy-smoke.mjs --function funds`).
+ */
+export const FUNDS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/funds`;
+
+/**
+ * Did it boot, and do its routes refuse a caller with no session. The
+ * gateway's JWT check is off for this function (supabase/config.toml), so the
+ * 401s below can only come from the function's own guard.
+ *
+ * @type {Probe[]}
+ */
+export const FUNDS_PROBES = [
+  {
+    name: 'funds liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'funds' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'funds library unauthenticated',
+    surface: 'gated',
+    path: '/library',
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'funds add anon-key-as-bearer',
+    surface: 'gated',
+    path: '/library',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
@@ -289,6 +331,7 @@ export const FUNCTIONS = {
     probes: NOTIFICATIONS_PROBES,
     baseUrl: process.env.NW_NOTIFICATIONS_FUNCTION_URL ?? NOTIFICATIONS_BASE,
   },
+  funds: { probes: FUNDS_PROBES, baseUrl: process.env.NW_FUNDS_FUNCTION_URL ?? FUNDS_BASE },
 };
 
 /**

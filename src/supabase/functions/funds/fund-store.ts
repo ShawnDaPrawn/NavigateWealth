@@ -1,0 +1,172 @@
+/**
+ * The fund library table, `public.funds` (migration 20261213210118), behind
+ * one small interface so the routes can be tested without a database.
+ *
+ * The table is service-role only (RLS on, no policies). Who may read and who
+ * may write is decided by the routes' guards, before a call reaches here.
+ */
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+
+import {
+  ASSET_CLASSES,
+  fundNameKey,
+  type AssetMix,
+  type Fund,
+  type FundInput,
+} from '../../../shared/funds/fund.ts';
+
+/** A name already used by another fund in the library. */
+export class DuplicateFundError extends Error {
+  constructor() {
+    super('A fund with this name is already in the library');
+  }
+}
+
+export interface FundListQuery {
+  /** Matched against name, manager and category; letters and digits only. */
+  q?: string;
+  limit: number;
+  includeArchived?: boolean;
+}
+
+export interface FundStore {
+  /** Funds by name; one more than `limit` is asked for, to tell the caller there are more. */
+  list(query: FundListQuery): Promise<{ funds: Fund[]; truncated: boolean }>;
+  create(input: FundInput, userId: string): Promise<Fund>;
+  /** Null when no fund has this id. */
+  update(id: string, input: FundInput, archived: boolean, userId: string): Promise<Fund | null>;
+}
+
+export interface FundRow {
+  id: string;
+  name: string;
+  manager: string | null;
+  asisa_category: string | null;
+  equity: number | string | null;
+  bonds: number | string | null;
+  property: number | string | null;
+  cash: number | string | null;
+  other: number | string | null;
+  offshore: number | string | null;
+  annual_cost: number | string | null;
+  fact_sheet_date: string | null;
+  archived_at: string | null;
+  updated_at: string;
+}
+
+const COLUMNS =
+  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, archived_at, updated_at';
+
+/** Postgres numerics can come back as strings. */
+function num(value: number | string | null): number | null {
+  if (value === null || value === undefined) return null;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function fundFromRow(row: FundRow): Fund {
+  const mix = {} as AssetMix;
+  for (const key of ASSET_CLASSES) mix[key] = num(row[key]);
+  return {
+    id: row.id,
+    name: row.name,
+    manager: row.manager,
+    asisaCategory: row.asisa_category,
+    mix,
+    offshore: num(row.offshore),
+    annualCost: num(row.annual_cost),
+    factSheetDate: row.fact_sheet_date,
+    archived: row.archived_at !== null,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function rowFromInput(input: FundInput): Record<string, unknown> {
+  return {
+    name: input.name,
+    name_key: fundNameKey(input.name),
+    manager: input.manager,
+    asisa_category: input.asisaCategory,
+    ...input.mix,
+    offshore: input.offshore,
+    annual_cost: input.annualCost,
+    fact_sheet_date: input.factSheetDate,
+  };
+}
+
+/** What a search may contain: the name key's letters, digits and spaces. */
+export function searchTerm(q: string | undefined): string {
+  return fundNameKey(q ?? '').slice(0, 60);
+}
+
+const UNIQUE_VIOLATION = '23505';
+
+export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
+  let db: SupabaseClient | undefined = client;
+  const supabase = (): SupabaseClient => {
+    db ??= createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    return db;
+  };
+
+  return {
+    async list({ q, limit, includeArchived }) {
+      let query = supabase()
+        .from('funds')
+        .select(COLUMNS)
+        .order('name', { ascending: true })
+        .limit(limit + 1);
+      if (!includeArchived) query = query.is('archived_at', null);
+      const term = searchTerm(q);
+      if (term) {
+        // Only letters, digits and spaces reach the filter, so nothing in it
+        // can be read as PostgREST syntax.
+        const like = `%${term.replace(/ /g, '%')}%`;
+        query = query.or(
+          `name_key.ilike.${like},manager.ilike.${like},asisa_category.ilike.${like}`,
+        );
+      }
+      const { data, error } = await query;
+      if (error) throw new Error(`funds read failed: ${error.message}`);
+      const rows = (data ?? []) as FundRow[];
+      return { funds: rows.slice(0, limit).map(fundFromRow), truncated: rows.length > limit };
+    },
+
+    async create(input, userId) {
+      const { data, error } = await supabase()
+        .from('funds')
+        .insert({ ...rowFromInput(input), created_by: userId, updated_by: userId })
+        .select(COLUMNS)
+        .single();
+      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error || !data) throw new Error(`funds write failed: ${error?.message}`);
+      return fundFromRow(data as FundRow);
+    },
+
+    async update(id, input, archived, userId) {
+      const { data: existing, error: readError } = await supabase()
+        .from('funds')
+        .select('archived_at')
+        .eq('id', id)
+        .maybeSingle();
+      if (readError) throw new Error(`funds read failed: ${readError.message}`);
+      if (!existing) return null;
+      const wasArchivedAt = (existing as { archived_at: string | null }).archived_at;
+      const now = new Date().toISOString();
+      const { data, error } = await supabase()
+        .from('funds')
+        .update({
+          ...rowFromInput(input),
+          // Keep the first archive time when an archived fund is edited.
+          archived_at: archived ? (wasArchivedAt ?? now) : null,
+          updated_at: now,
+          updated_by: userId,
+        })
+        .eq('id', id)
+        .select(COLUMNS)
+        .maybeSingle();
+      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error) throw new Error(`funds write failed: ${error.message}`);
+      return data ? fundFromRow(data as FundRow) : null;
+    },
+  };
+}

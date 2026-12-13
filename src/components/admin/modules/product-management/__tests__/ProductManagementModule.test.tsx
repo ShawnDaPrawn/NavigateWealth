@@ -14,6 +14,9 @@ vi.mock('../ProviderManagementTab', () => ({ ProviderManagementTab: () => <p>pro
 vi.mock('../ProductManagementTab', () => ({ ProductManagementTab: () => <p>structure</p> }));
 vi.mock('../IntegrationsTab', () => ({ IntegrationsTab: () => <p>integrations body</p> }));
 vi.mock('../../resources', () => ({ UniversalKeyManager: () => <p>keys</p> }));
+vi.mock('../fund-library/FundLibraryTab', () => ({
+  FundLibraryTab: () => <p>fund library body</p>,
+}));
 
 import { ProductManagementModule } from '../ProductManagementModule';
 
@@ -41,6 +44,12 @@ describe('ProductManagementModule', () => {
     renderAt('/?tab=integrations');
     expect(screen.getByRole('heading', { level: 1, name: 'Product Management' })).toBeTruthy();
     expect(screen.getByText('integrations body')).toBeTruthy();
+  });
+
+  it('opens the fund library from its tab', async () => {
+    renderAt('/?tab=funds');
+    expect(screen.getByRole('tab', { name: 'Fund library' })).toBeTruthy();
+    expect(await screen.findByText('fund library body')).toBeTruthy();
   });
 
   it('gives an open integration the whole page (no module header or tabs)', () => {
