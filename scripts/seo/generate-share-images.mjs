@@ -201,7 +201,25 @@ export const SHARE_CARDS = [
     accent: 'Compliance',
     lead: 'Our legal documents, privacy policies and regulatory disclosures, in one place.',
   },
+  // The public calculators' cards come from the same file as their pages'
+  // titles and descriptions, so a card never names a calculator the site
+  // does not publish.
+  ...publicCalculatorCards(),
 ];
+
+function publicCalculatorCards() {
+  const data = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'src/shared/calculators/public-calculators.json'), 'utf8'),
+  );
+  return [
+    { file: path.basename(data.index.ogImage), layout: 'brand', ...data.index.card },
+    ...data.calculators.map((calculator) => ({
+      file: `calculator-${calculator.id}.png`,
+      layout: 'brand',
+      ...calculator.card,
+    })),
+  ];
+}
 
 const escapeHtml = (value) =>
   String(value)

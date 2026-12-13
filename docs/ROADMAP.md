@@ -883,6 +883,27 @@ One slice per pull request, in this order:
     amount left empty is R0; an age, a count, a term or a rate left empty is
     waited for, and the screen names what is still to enter. `defaults` stays
     on each definition as the worked example the tests run.
+16. **Public calculators** — a lead resource on the logged-out website, built
+    in four slices, each merged before the next:
+    1. _Done._ `/calculators` and `/calculators/:id` for the retirement
+       planner, bond repayment and income tax. They are listed in
+       `src/shared/calculators/public-calculators.json`, which the build's
+       prerender reads too: titles, descriptions, share pictures, the
+       sitemap and llms.txt. The pages draw the admin's definitions through
+       `readScreen` (`src/shared/calculators/screen.ts`), so the two screens
+       give the same answer. They open empty, carry the line Ask Vasco
+       already publishes ("General information only — not personal financial
+       advice."), and keep figures in the page: nothing is stored, sent or
+       put in the address. Linked from the header, the footer and the HTML
+       sitemap.
+    2. A call to action matched to each answer, into the consultation and
+       `/get-quote` flows, and funnel events with no figures in them.
+    3. "Email me my report", arriving as a `calculator` submission. Its form
+       reuses the callback form's published consent sentence.
+    4. The rest of the starter set (two-pot, bond affordability, life cover,
+       emergency fund, savings goal, tax-free savings, education funding,
+       cost of delay, estate duty), "Take this further" between public
+       calculators, and links from the service pages.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

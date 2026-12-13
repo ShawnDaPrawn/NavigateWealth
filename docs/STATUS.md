@@ -541,6 +541,16 @@ stated prerequisite has already caused a production outage once.
   section is hidden while that list is empty. `companyFacts.test.ts` fails if a
   public page reintroduces the removed figures. Navigate Wealth is presented as
   founder-led (Shawn Francisco); do not reintroduce headcounts.
+- **The public calculators are one list.** `/calculators` and
+  `/calculators/:id` (December 2026) publish the calculators named in
+  `src/shared/calculators/public-calculators.json`; the app's pages, the
+  prerender, the share pictures (their cards are drawn from the same file),
+  the sitemap and llms.txt all read it. A page draws the admin's own
+  definition, opens empty and keeps the visitor's figures in the page; it puts
+  none in the address and sends none anywhere. They exist only in the
+  Navigator design, so both designs serve them. An id not in the list is a
+  page not found, so adding a calculator to the admin never publishes it.
+  ROADMAP §9c item 16 has the slices still to come.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is
   whatever `scripts/seo/seo-static-data.mjs` (`createStaticSeoHead`) wrote at

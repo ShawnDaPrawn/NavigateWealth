@@ -10,7 +10,10 @@ import {
   type CalculatorNumberFormat,
   type CalculatorValues,
 } from '../../../../../../shared/calculators/types';
-import { formatCalculatorInput, formatCalculatorNumber } from './format';
+import {
+  formatCalculatorInput,
+  formatCalculatorNumber,
+} from '../../../../../../shared/calculators/format';
 
 export interface ComparedScenario {
   name: string;

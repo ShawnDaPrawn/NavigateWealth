@@ -1,9 +1,10 @@
-import type {
-  CalculatorField,
-  CalculatorNumberFormat,
-} from '../../../../../../shared/calculators/types';
-import { durationText } from '../../../../../../shared/calculators/maths';
-import { formatCurrencyWhole } from '../../../../../../utils/currencyFormatter';
+/**
+ * How a calculator's numbers are written, the same on the admin screen, the
+ * printed report, the scenario comparison and the public website.
+ */
+import type { CalculatorField, CalculatorNumberFormat } from './types';
+import { durationText } from './maths';
+import { formatCurrencyWhole } from '../../utils/currencyFormatter';
 
 /** One number from a calculator result, as the screen and the report show it. */
 export function formatCalculatorNumber(value: number, format: CalculatorNumberFormat): string {
