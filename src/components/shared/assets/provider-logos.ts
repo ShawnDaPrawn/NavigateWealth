@@ -154,3 +154,24 @@ export const PROVIDER_LOGO_MAP: Record<string, string> = {
   sygnia: sygniaLogo,
   'yellow-square': yellowSquareLogo,
 } as const;
+
+/**
+ * The bundled logo for a provider as its name is stored on a policy or a
+ * provider record ("Allan Gray", "Discovery Health", "Hollard "), or undefined
+ * when the registry has none (Ninety One, say), so the caller writes the name
+ * instead. Matching is on the slug, then on a slug the name starts with.
+ */
+export function providerLogoForName(
+  name: string | undefined | null,
+  logos: Record<string, string> = PROVIDER_LOGO_MAP,
+): string | undefined {
+  const slug = String(name ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!slug) return undefined;
+  if (logos[slug]) return logos[slug];
+  const prefix = Object.keys(logos).find((key) => slug.startsWith(`${key}-`));
+  return prefix ? logos[prefix] || undefined : undefined;
+}

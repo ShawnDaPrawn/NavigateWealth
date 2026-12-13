@@ -1,21 +1,32 @@
 /**
- * PolicyTable — a summary and a schedule per policy
- * =================================================
+ * PolicyTable — the banded group, its summary and a schedule per policy
+ * ====================================================================
  *
- * The policies of a group used to be one wide table, a column per schema
- * field. A life policy without income protection still showed the column, as
- * "R0"; the table ran off the page; and beneficiaries typed into Notes were
- * squeezed into a cell (owner, 2026-12-12).
+ * The approved layout (owner, 2026-12-13, "Direction 1"). Earlier the policies
+ * of a group were one wide table, a column per schema field: a life policy
+ * without income protection still showed the column as "R0", the table ran off
+ * the page, and beneficiaries typed into Notes were squeezed into a cell. Then
+ * a summary picked a few amount columns so it looked tidy, and the owner asked
+ * what happened to every other field.
  *
- * Pinned here: a policy's schedule lists only what that policy holds; the
- * summary appears once there is more than one policy, has a column only for an
- * amount somebody holds, shows a dash (never R0) where a policy lacks it, and
- * totals the active policies; notes are a paragraph of their own; and the
- * policy number is in the heading, not repeated as a detail.
+ * Pinned here: every field of the structure has a place. Policy number,
+ * inception, where the values came from and the premium are the heading strip;
+ * amounts are a table (with how each benefit is paid, for cover); the other
+ * fields are details; beneficiaries and notes sit on the right. The summary
+ * appears once there is more than one active policy, has a column for every
+ * field somebody holds, totals only the amounts, and never shows R0.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@/test/utils';
 import { PolicyTable, type PolicyRecord, type SchemaField } from '../PolicyTable';
+
+// The bundled logos are stubbed to nothing under Vitest, so give two providers
+// a logo here and leave the rest to fall back to their names.
+vi.mock('../../../shared/assets/provider-logos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../shared/assets/provider-logos')>()),
+  providerLogoForName: (name: string) =>
+    name === 'BrightRock' || name === 'Hollard' ? `/logos/${name}.png` : undefined,
+}));
 
 const structure: SchemaField[] = [
   { id: 'num', name: 'Policy number', type: 'text' },
@@ -23,6 +34,7 @@ const structure: SchemaField[] = [
   { id: 'life', name: 'Life Cover', type: 'currency' },
   { id: 'illness', name: 'Severe Illness', type: 'currency' },
   { id: 'icb', name: 'Temporary ICB', type: 'currency' },
+  { id: 'wait', name: 'ICB Waiting Period', type: 'dropdown' },
   { id: 'funeral', name: 'Funeral Cover', type: 'currency' },
   { id: 'premium', name: 'Premium', type: 'currency' },
   { id: 'notes', name: 'Notes', type: 'long_text' },
@@ -37,8 +49,9 @@ const full: PolicyRecord = {
     life: 4988289,
     illness: 2851522,
     icb: 28515,
+    wait: '1 - Month',
     premium: 2486,
-    notes: 'Beneficiaries: Maria 60%\nNoah 40%',
+    notes: 'Premium escalates at 6% a year.\nReviewed in November.',
   },
 };
 const lifeOnly: PolicyRecord = {
@@ -51,7 +64,10 @@ const lifeOnly: PolicyRecord = {
 const money = (field: SchemaField, value: unknown) =>
   field.type === 'currency' ? `R${Number(value)}` : String(value ?? '');
 
-function renderGroup(policies: PolicyRecord[]) {
+function renderGroup(
+  policies: PolicyRecord[],
+  over: Partial<Parameters<typeof PolicyTable>[0]> = {},
+) {
   return render(
     <PolicyTable
       title=""
@@ -64,6 +80,7 @@ function renderGroup(policies: PolicyRecord[]) {
       onDelete={vi.fn()}
       formatFieldValue={money}
       amountsHeading="Benefits"
+      {...over}
     />,
   );
 }
@@ -74,7 +91,6 @@ describe('PolicyTable — the schedule of one policy', () => {
     const schedule = screen.getByRole('article', { name: 'Hollard 7445565' });
     expect(within(schedule).getByText('Life Cover')).toBeTruthy();
     expect(within(schedule).getByText('R500000')).toBeTruthy();
-    expect(within(schedule).getByText('Premium')).toBeTruthy();
     expect(within(schedule).queryByText('Severe Illness')).toBeNull();
     expect(within(schedule).queryByText('Temporary ICB')).toBeNull();
     expect(within(schedule).queryByText('Funeral Cover')).toBeNull();
@@ -84,48 +100,124 @@ describe('PolicyTable — the schedule of one policy', () => {
     expect(within(schedule).queryByText('Notes')).toBeNull();
   });
 
-  it('gives notes a paragraph of their own and keeps the policy number in the heading', () => {
+  it('puts the policy number, inception, provenance and premium in the heading strip', () => {
     renderGroup([full]);
     const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
-    expect(within(schedule).getByText('Benefits')).toBeTruthy();
-    const notes = within(schedule).getByText(/Beneficiaries: Maria 60%/);
+    const strip = schedule.querySelector('header') as HTMLElement;
+    expect(within(strip).getByText('Policy number')).toBeTruthy();
+    expect(within(strip).getByText('700056377')).toBeTruthy();
+    expect(within(strip).getByText('Inception')).toBeTruthy();
+    expect(within(strip).getByText('1 Mar 2021')).toBeTruthy();
+    expect(within(strip).getByText('Entered by hand')).toBeTruthy();
+    expect(within(strip).getByText('Premium')).toBeTruthy();
+    expect(within(strip).getByText('R2486')).toBeTruthy();
+    // Each is said once: not repeated as a line of the body.
+    expect(within(schedule).getAllByText('700056377')).toHaveLength(1);
+    expect(within(schedule).getAllByText('R2486')).toHaveLength(1);
+    expect(within(schedule).queryByText('Date of Inception')).toBeNull();
+  });
+
+  it('shows the provider logo, or the name where there is no logo', () => {
+    renderGroup([full, { ...lifeOnly, id: 'p-91', providerName: 'Ninety One' }]);
+    expect(screen.getAllByRole('img', { name: 'BrightRock' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('img', { name: 'Ninety One' })).toBeNull();
+    expect(screen.getAllByText('Ninety One').length).toBeGreaterThan(0);
+  });
+
+  it('says how each benefit is paid, folding the waiting period into income benefits', () => {
+    renderGroup([full]);
+    const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
+    const rows = within(schedule)
+      .getAllByRole('row')
+      .map((row) => row.textContent);
+    expect(rows).toContain('BenefitCoverPaid as');
+    expect(rows).toContain('Life CoverR4988289Lump sum');
+    expect(rows).toContain('Temporary ICBR28515Monthly, after 1 month');
+    // The waiting period is said with the benefit, not again as a detail.
+    expect(within(schedule).queryByText('ICB Waiting Period')).toBeNull();
+  });
+
+  it('gives notes a paragraph of their own', () => {
+    renderGroup([full]);
+    const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
+    const notes = within(schedule).getByText(/Premium escalates at 6%/);
     expect(notes.tagName).toBe('P');
     expect(notes.className).toContain('whitespace-pre-line');
-    expect(within(schedule).getByText('Date of Inception')).toBeTruthy();
-    // The number is in the heading once, not a "Policy number" line as well.
-    expect(within(schedule).queryByText('Policy number')).toBeNull();
-    expect(within(schedule).getAllByText('700056377')).toHaveLength(1);
   });
 
   it('has no summary for a single policy: the schedule is the summary', () => {
     renderGroup([full]);
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Policy summary' })).toBeNull();
+  });
+});
+
+describe('PolicyTable — beneficiaries', () => {
+  const withBeneficiaries: SchemaField[] = [
+    ...structure,
+    { id: 'benes', name: 'Beneficiaries', type: 'long_text' },
+  ];
+
+  it('shows the beneficiaries on the right, apart from the notes', () => {
+    renderGroup([{ ...full, data: { ...full.data, benes: 'Maria Francisco (spouse) 100%' } }], {
+      structure: withBeneficiaries,
+    });
+    const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
+    expect(within(schedule).getByText('Beneficiaries')).toBeTruthy();
+    expect(within(schedule).getByText('Maria Francisco (spouse) 100%')).toBeTruthy();
+    expect(within(schedule).getByText('Notes')).toBeTruthy();
+  });
+
+  it('says when a product that records beneficiaries has none, and offers to add them', () => {
+    const onEdit = vi.fn();
+    renderGroup([full], { structure: withBeneficiaries, onEdit });
+    const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
+    expect(within(schedule).getByText('No beneficiaries captured')).toBeTruthy();
+    within(schedule).getByRole('button', { name: 'Add beneficiaries' }).click();
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'p-full' }));
+  });
+
+  it('has no beneficiaries section when the product does not record them', () => {
+    renderGroup([full]);
+    expect(screen.queryByText('Beneficiaries')).toBeNull();
+    expect(screen.queryByText('No beneficiaries captured')).toBeNull();
   });
 });
 
 describe('PolicyTable — the summary of a group', () => {
-  it('has a column only for an amount somebody holds, a dash where a policy lacks it, and totals', () => {
+  it('has a column for every field somebody holds, a dash where a policy lacks it, and totals the amounts', () => {
     renderGroup([full, lifeOnly]);
     const table = screen.getByRole('table', { name: 'Policy summary' });
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent);
-    // Nobody has funeral cover, so it is not a column.
-    expect(headers).toEqual(['Policy', 'Life Cover', 'Severe Illness', 'Temporary ICB', 'Premium']);
+    // Nobody has funeral cover, so it is not a column. The waiting period is a
+    // field like any other here. Number, inception and notes are not columns.
+    expect(headers).toEqual([
+      'Policy',
+      'Life Cover',
+      'Severe Illness',
+      'Temporary ICB',
+      'ICB WaitingPeriod',
+      'Premium',
+    ]);
     const rows = within(table).getAllByRole('row');
     const cells = (row: HTMLElement) =>
       within(row)
         .getAllByRole('cell')
         .map((cell) => cell.textContent);
+    // The policy cell is the logo (an image) and the policy number.
+    expect(within(rows[1]).getByRole('img', { name: 'BrightRock' })).toBeTruthy();
     expect(cells(rows[1])).toEqual([
-      'BrightRock700056377',
+      '700056377',
       'R4988289',
       'R2851522',
       'R28515',
+      '1 - Month',
       'R2486',
     ]);
-    expect(cells(rows[2])).toEqual(['Hollard7445565', 'R500000', '–', '–', 'R312']);
-    expect(cells(rows[3])).toEqual(['Total', 'R5488289', 'R2851522', 'R28515', 'R2798']);
+    expect(cells(rows[2])).toEqual(['7445565', 'R500000', '–', '–', '–', 'R312']);
+    // Only amounts are totalled.
+    expect(cells(rows[3])).toEqual(['Total', 'R5488289', 'R2851522', 'R28515', '', 'R2798']);
     expect(table.textContent).not.toContain('R0');
   });
 
@@ -134,9 +226,24 @@ describe('PolicyTable — the summary of a group', () => {
       { ...full, archived: true, archivedReason: 'Lapsed' },
       { ...lifeOnly, archived: true, archivedReason: 'Replaced' },
     ]);
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Policy summary' })).toBeNull();
     expect(screen.getByText('Archived: Lapsed')).toBeTruthy();
     expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+});
+
+describe('PolicyTable — the banded group', () => {
+  it('heads a named group with its name and how many policies it holds', () => {
+    renderGroup([full, lifeOnly], { title: 'Pre-retirement' });
+    const group = screen.getByRole('region', { name: 'Pre-retirement' });
+    expect(within(group).getByRole('heading', { name: /Pre-retirement/ })).toBeTruthy();
+    expect(within(group).getByText('2 policies')).toBeTruthy();
+    expect(within(group).getByRole('table', { name: 'Pre-retirement summary' })).toBeTruthy();
+  });
+
+  it('adds no band for the single group under the card heading', () => {
+    renderGroup([full]);
+    expect(screen.queryByRole('region')).toBeNull();
   });
 });
 
@@ -172,7 +279,7 @@ describe('PolicyTable — a linked goal on an investment', () => {
     );
   }
 
-  it('keeps the premium line, as a dash, to say what the goal still needs each month', () => {
+  it('keeps the premium, as a dash, to say what the goal still needs each month', () => {
     renderLinked({ requiredMonthly: 500, targetAmount: 1000000 });
     const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
     expect(within(schedule).getByText('Linked: Education')).toBeTruthy();
@@ -185,7 +292,7 @@ describe('PolicyTable — a linked goal on an investment', () => {
     expect(schedule.textContent).not.toContain('RNaN');
   });
 
-  it('leaves those lines out when the policy has no linked goal', () => {
+  it('leaves the maturity line out when the policy has no linked goal', () => {
     render(
       <PolicyTable
         title=""
@@ -200,7 +307,17 @@ describe('PolicyTable — a linked goal on an investment', () => {
       />,
     );
     const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
-    expect(within(schedule).queryByText('Premium')).toBeNull();
     expect(within(schedule).queryByText('Estimated Maturity Value')).toBeNull();
+    expect(within(schedule).queryByText('+500 /pm req')).toBeNull();
+  });
+});
+
+describe('formatFieldValue — dates', () => {
+  it('writes a date the way the firm does, whatever the locale', async () => {
+    const { formatFieldValue } = await import('../policyTables');
+    expect(formatFieldValue({ type: 'date' }, '2014-03-01')).toBe('1 Mar 2014');
+    expect(formatFieldValue({ type: 'date' }, '2026-09-05T10:00:00Z')).toBe('5 Sep 2026');
+    // Text that is not a date is shown as it was captured, never "Invalid Date".
+    expect(formatFieldValue({ type: 'date' }, 'on maturity')).toBe('on maturity');
   });
 });

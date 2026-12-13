@@ -43,10 +43,10 @@ function makeProps(over: Partial<Parameters<typeof PolicyTable>[0]> = {}) {
   } as Parameters<typeof PolicyTable>[0];
 }
 
-describe('PolicyTable — provenance on the row', () => {
-  it('says nothing when the policy has never been updated by an automated source', () => {
+describe('PolicyTable — where the values last came from', () => {
+  it('says the values were entered by hand when no automated source has updated them', () => {
     render(<PolicyTable {...makeProps()} />);
-    expect(screen.queryByText(/Updated from the/)).toBeNull();
+    expect(screen.getByText('Entered by hand')).toBeDefined();
   });
 
   it('names the provider portal and the date of the last portal update', () => {
@@ -71,7 +71,7 @@ describe('PolicyTable — provenance on the row', () => {
         })}
       />,
     );
-    expect(screen.getByText(/Updated from the provider portal on/)).toBeDefined();
+    expect(screen.getByText(/^Provider portal, /)).toBeDefined();
   });
 
   it('distinguishes a value that came from a policy document', () => {
@@ -96,7 +96,7 @@ describe('PolicyTable — provenance on the row', () => {
         })}
       />,
     );
-    expect(screen.getByText(/Updated from the policy document on/)).toBeDefined();
+    expect(screen.getByText(/^Policy document, /)).toBeDefined();
   });
 
   it('reports the most recent entry when a policy has several', () => {
@@ -129,7 +129,7 @@ describe('PolicyTable — provenance on the row', () => {
         })}
       />,
     );
-    expect(screen.getByText(/Updated from the provider portal on/)).toBeDefined();
+    expect(screen.getByText(/^Provider portal, /)).toBeDefined();
     expect(screen.queryByText(/policy document/)).toBeNull();
   });
 
@@ -155,7 +155,8 @@ describe('PolicyTable — provenance on the row', () => {
         })}
       />,
     );
-    expect(screen.queryByText(/Updated from the/)).toBeNull();
+    expect(screen.queryByText(/Invalid Date/)).toBeNull();
+    expect(screen.getByText('Entered by hand')).toBeDefined();
   });
 });
 
