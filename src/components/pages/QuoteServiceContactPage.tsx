@@ -17,6 +17,11 @@ import { Badge } from '../ui/badge';
 import { ArrowRight, ArrowLeft, CheckCircle, Loader2, FileText } from 'lucide-react';
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import { WillDraftingFlow } from '../features/wills/WillDraftingFlow';
+import {
+  WILL_LEAD_PRODUCT,
+  willBuilderOpenToVisitors,
+} from '../features/wills/willBuilderForVisitors';
+import { VISITOR_WILL_PATH } from '../../utils/wills/visitorWill';
 import { getServiceConfig, isValidServiceId } from './quote/constants';
 import { ProviderStrip } from './quote/components/ProviderStrip';
 import { TrustBar } from './quote/components/TrustBar';
@@ -96,12 +101,16 @@ function LegacyQuoteServiceContactPage() {
       e.preventDefault();
       if (!isFormValid || !selectedService || !selectedConfig) return;
 
-      if (selectedService === 'estate-planning' && estateChoice === 'will') {
+      setIsSubmitting(true);
+
+      // While the will builder is on, a will is a lead like any other and
+      // then the questionnaire; otherwise it is the drafting form.
+      const draftingWill = selectedService === 'estate-planning' && estateChoice === 'will';
+      if (draftingWill && !(await willBuilderOpenToVisitors())) {
+        setIsSubmitting(false);
         setShowWillDrafting(true);
         return;
       }
-
-      setIsSubmitting(true);
 
       try {
         const response = await fetch(
@@ -117,7 +126,7 @@ function LegacyQuoteServiceContactPage() {
               lastName: lastName.trim(),
               email: email.trim(),
               phone: phone.trim(),
-              productName: selectedConfig.label,
+              productName: draftingWill ? WILL_LEAD_PRODUCT : selectedConfig.label,
               stage: 'initial',
               service: selectedService,
               website,
@@ -130,6 +139,11 @@ function LegacyQuoteServiceContactPage() {
         if (!response.ok) {
           console.error('Quote gateway submission error:', result);
           toast.error(result.error || 'Something went wrong. Please try again.');
+          return;
+        }
+
+        if (draftingWill) {
+          navigate(VISITOR_WILL_PATH);
           return;
         }
 

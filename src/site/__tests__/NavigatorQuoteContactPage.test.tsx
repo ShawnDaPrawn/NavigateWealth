@@ -560,3 +560,89 @@ describe('Navigator quote contact: estate planning', () => {
     expect(within(form()).getByRole('button', { name: /Continue to Quote Details/ })).toBeDefined();
   });
 });
+
+describe('Quote contact: a will while the will builder is on', () => {
+  /** The wills function's status, and the quote request's reply, by address. */
+  function stubWithStatus(
+    status: { ok: boolean; body: unknown },
+    submit: { ok: boolean; body: unknown } = { ok: true, body: OK_REPLY },
+  ) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: unknown) => {
+        const reply = String(url).endsWith('/status') ? status : submit;
+        return { ok: reply.ok, json: async () => reply.body };
+      }),
+    );
+  }
+
+  async function startWill(design: 'legacy' | 'navigator') {
+    mode.design = design;
+    await renderPage('/get-quote/estate-planning/contact?will=true');
+    // ?will=true has chosen the will on both designs.
+    await screen.findByRole('button', { name: /Start Will Drafting/ });
+    const root = design === 'navigator' ? form() : document.body;
+    fill(VALID, root);
+    await act(async () => {
+      fireEvent.click(within(root).getByRole('button', { name: /Start Will Drafting/ }));
+    });
+  }
+
+  afterEach(() => {
+    mode.design = 'navigator';
+  });
+
+  for (const design of ['navigator', 'legacy'] as const) {
+    it(`captures the lead and opens the questionnaire (${design})`, async () => {
+      stubWithStatus({ ok: true, body: { enabled: true } });
+      await startWill(design);
+      await waitFor(() => expect(location()).toBe('/get-quote/estate-planning/will'));
+      expect(screen.queryByTestId('will-flow')).toBeNull();
+      expect(submitCalls()).toHaveLength(1);
+      expect(JSON.parse(String(submitCalls()[0][1]!.body))).toMatchObject({
+        firstName: 'Thandi',
+        lastName: 'van der Merwe',
+        email: 'thandi@example.com',
+        phone: '082 000 0000',
+        productName: 'Last Will & Testament',
+        stage: 'initial',
+        service: 'estate-planning',
+      });
+      // The questionnaire opens on the name given here.
+      expect(JSON.parse(sessionStorage.getItem('nw_quote_gateway')!)).toMatchObject({
+        firstName: ' Thandi ',
+      });
+    });
+
+    it(`stays on the form and says so when the lead is refused (${design})`, async () => {
+      stubWithStatus(
+        { ok: true, body: { enabled: true } },
+        { ok: false, body: { error: 'Please try again later.' } },
+      );
+      await startWill(design);
+      expect(location()).toBe('/get-quote/estate-planning/contact?will=true');
+      expect(screen.queryByTestId('will-flow')).toBeNull();
+      if (design === 'navigator') {
+        await waitFor(() =>
+          expect(within(form()).getByRole('alert').textContent).toContain(
+            'Please try again later.',
+          ),
+        );
+      }
+    });
+
+    it(`opens the drafting form while the builder is off or cannot be read (${design})`, async () => {
+      stubWithStatus({ ok: true, body: { enabled: false } });
+      await startWill(design);
+      expect(screen.getByTestId('will-flow')).toBeDefined();
+      expect(submitCalls()).toHaveLength(0);
+      cleanup();
+      sessionStorage.clear();
+
+      stubWithStatus({ ok: false, body: { error: 'down' } });
+      await startWill(design);
+      expect(screen.getByTestId('will-flow')).toBeDefined();
+      expect(submitCalls()).toHaveLength(0);
+    });
+  }
+});

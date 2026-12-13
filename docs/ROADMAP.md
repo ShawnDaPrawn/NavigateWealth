@@ -1207,8 +1207,13 @@ One slice per pull request, in this order:
       someone who cannot yet, such as a new account, answers and drafts on
       that page against their account. A new account's confirmation email
       opened on another device leaves the answers behind on the first.
-    - **The quote page:** "Draft My Will" captures the lead and opens the
-      visitor's questionnaire while the setting is on.
+    - **The quote page — done.** While the setting is on, "Start Will
+      Drafting" sends the lead as the quote page sends any other (product
+      "Last Will & Testament") and then opens the visitor's questionnaire;
+      a refused lead keeps the visitor on the form with the reason. While
+      it is off, or cannot be read, it opens `WillDraftingFlow` as before.
+      Both site designs do the same. The admin's "AI will drafting" invite
+      links to the same page, so it follows.
 14. **Updates and review:** reopening a will with what changed on the profile,
     uploading the signed copy, the adviser review queue.
 15. **Admin drafting on the same engine,** and the OpenAI will chat retired.
