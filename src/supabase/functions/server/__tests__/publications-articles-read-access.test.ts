@@ -28,6 +28,8 @@ vi.mock('../auth-mw.ts', () => ({
   },
 }));
 
+const { getByPrefix, getByPrefixWhereFieldEquals, listByPrefix, get } =
+  await import('../kv_store.tsx');
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const routes = (await import('../publications-articles-read-routes.ts')).default;
 const { toPublicArticle } = await import('../publications-route-helpers.ts');
@@ -47,6 +49,7 @@ const ADMIN = { Authorization: 'Bearer t', 'x-test-role': 'admin' };
 const CLIENT = { Authorization: 'Bearer t', 'x-test-role': 'client' };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   kvStore.clear();
   seed('pub', 'published');
   seed('draft', 'draft');
@@ -172,5 +175,124 @@ describe('public reads return public fields only', () => {
     expect(
       toPublicArticle({ id: 'x', title: 'T', internal_next_idea: 'n', some_new_field: 1 }),
     ).toEqual({ id: 'x', title: 'T' });
+  });
+});
+
+describe('article read volume and response compatibility', () => {
+  beforeEach(() => {
+    kvStore.set('article_category:c', { id: 'c', name: 'News', slug: 'news' });
+    kvStore.set('article_type:t', { id: 't', name: 'Opinion', slug: 'opinion' });
+    for (const [id, status, featured, day] of [
+      ['a', 'published', true, '02'],
+      ['b', 'published', true, '04'],
+      ['c', 'published', false, '05'],
+      ['d', 'draft', true, '06'],
+      ['e', 'published', 'true', '07'],
+    ] as const) {
+      kvStore.set('article:' + id, {
+        id,
+        title: 'Article ' + id,
+        slug: 'story-' + id,
+        status,
+        category_id: 'c',
+        type_id: 't',
+        is_featured: featured,
+        published_at: '2026-10-' + day + 'T00:00:00Z',
+        internal_research_notes: 'Private',
+      });
+    }
+  });
+
+  it('asks for featured candidates and still checks status and strict boolean membership', async () => {
+    const response = await routes.request('/articles?is_featured=true&limit=1');
+    expect(await response.json()).toEqual({
+      success: true,
+      data: [expect.objectContaining({ id: 'b', category_name: 'News', type_slug: 'opinion' })],
+      pagination: { page: 1, limit: 1, total: 2, total_pages: 2 },
+    });
+    expect(getByPrefixWhereFieldEquals).toHaveBeenCalledWith('article:', 'is_featured', 'true');
+    expect(getByPrefix).not.toHaveBeenCalledWith('article:');
+    expect(await ids(await routes.request('/articles?is_featured=true&page=2&limit=1'))).toEqual([
+      'a',
+    ]);
+    expect(
+      await ids(await routes.request('/articles?is_featured=true', { headers: ADMIN })),
+    ).toEqual(['a', 'b', 'd']);
+  });
+
+  it('limits a public read to published candidates before search, ordering and pagination', async () => {
+    const response = await routes.request(
+      '/articles?status=draft&type_id=t&category_id=c&search=ARTICLE&page=2&limit=2',
+      { headers: CLIENT },
+    );
+    const { data, pagination } = await response.json();
+    expect(data.map((a: { id: string }) => a.id)).toEqual(['b', 'a']);
+    expect(data[0]).not.toHaveProperty('internal_research_notes');
+    expect(pagination).toEqual({ page: 2, limit: 2, total: 4, total_pages: 2 });
+    expect(getByPrefixWhereFieldEquals).toHaveBeenCalledWith('article:', 'status', 'published');
+    expect(getByPrefix).not.toHaveBeenCalledWith('article:');
+  });
+
+  it.each(['slug', 'by-slug'])(
+    'looks up just the requested slug and its labels via /%s',
+    async (route) => {
+      const res = await routes.request('/articles/' + route + '/story-b');
+      expect(await res.json()).toMatchObject({
+        success: true,
+        data: {
+          id: 'b',
+          category_name: 'News',
+          category_slug: 'news',
+          type_name: 'Opinion',
+          type_slug: 'opinion',
+        },
+      });
+      expect(getByPrefixWhereFieldEquals).toHaveBeenCalledWith('article:', 'slug', 'story-b');
+      expect(getByPrefix).not.toHaveBeenCalled();
+      expect(listByPrefix).not.toHaveBeenCalled();
+      expect(get).toHaveBeenCalledWith('article_category:c');
+      expect(get).toHaveBeenCalledWith('article_type:t');
+    },
+  );
+
+  it.each(['story-d', 'missing'])(
+    'skips label reads for an unpublished or missing slug %s',
+    async (slug) => {
+      const res = await routes.request('/articles/slug/' + slug, { headers: ADMIN });
+      expect(res.status).toBe(404);
+      expect(get).not.toHaveBeenCalled();
+      expect(listByPrefix).not.toHaveBeenCalled();
+      expect(getByPrefix).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps labels beyond the first dictionary page', async () => {
+    for (let i = 0; i < 105; i++) {
+      kvStore.set('article_category:' + i, { id: String(i), name: 'Other', slug: 'other-' + i });
+    }
+    const res = await routes.request('/articles?is_featured=true&limit=1');
+    expect(await res.json()).toMatchObject({ data: [{ id: 'b', category_name: 'News' }] });
+    expect(listByPrefix).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses the same default labels for missing references on both reads', async () => {
+    kvStore.delete('article_category:c');
+    kvStore.delete('article_type:t');
+    const detail = await routes.request('/articles/by-slug/story-b');
+    const page = await routes.request('/articles?is_featured=true&limit=1');
+    const { data } = await detail.json();
+    expect(data).toMatchObject({
+      category_name: 'Uncategorized',
+      category_slug: 'uncategorized',
+      type_name: 'Article',
+      type_slug: 'article',
+    });
+    expect((await page.json()).data).toEqual([data]);
+  });
+
+  it('propagates a database failure instead of falling back to a full read', async () => {
+    vi.mocked(getByPrefixWhereFieldEquals).mockRejectedValueOnce(new Error('offline'));
+    expect((await routes.request('/articles?status=published')).status).toBe(500);
+    expect(getByPrefix).not.toHaveBeenCalled();
   });
 });

@@ -89,7 +89,10 @@ export function makeKvMock() {
       const out: unknown[] = [];
       kvStore.forEach((v, k) => {
         if (!k.startsWith(prefix)) return;
-        if ((v as Record<string, unknown> | null)?.[field] !== equals) return;
+        // PostgREST uses ->> here. A JSON boolean is compared as text, and
+        // null or missing fields never satisfy an equality predicate.
+        const actual = (v as Record<string, unknown> | null)?.[field];
+        if (actual == null || String(actual) !== equals) return;
         out.push(clone(v));
       });
       return out;

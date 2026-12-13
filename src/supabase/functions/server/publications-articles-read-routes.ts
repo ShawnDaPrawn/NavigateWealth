@@ -24,7 +24,14 @@ import { Hono } from 'npm:hono';
 import type { Context } from 'npm:hono';
 import { getAuthContext } from './auth-mw.ts';
 import { isPlatformAdminRole } from './client-access.ts';
-import * as kv from './kv_store.tsx';
+import {
+  articles as articleStore,
+  articleCategories,
+  articleTypes,
+  articleLabelMap,
+  listArticleCandidates,
+  findArticleBySlug,
+} from './repositories/articles-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   type Article,
@@ -47,6 +54,20 @@ async function callerIsAdmin(c: Context): Promise<boolean> {
   }
 }
 
+function withLabels(
+  article: Article,
+  category?: ArticleCategory | null,
+  type?: ArticleType | null,
+) {
+  return {
+    ...article,
+    category_name: category?.name || 'Uncategorized',
+    category_slug: category?.slug || 'uncategorized',
+    type_name: type?.name || 'Article',
+    type_slug: type?.slug || 'article',
+  };
+}
+
 articlesReadRoutes.get('/articles', async (c) => {
   try {
     const requestedStatus = c.req.query('status');
@@ -59,15 +80,12 @@ articlesReadRoutes.get('/articles', async (c) => {
     const page = parseInt(c.req.query('page') || '1');
     const limit = parseInt(c.req.query('limit') || '1000');
 
-    // Three independent reads, issued together. All three ran unconditionally
-    // before — there is no early return between them — so this is the same
-    // work in one round trip instead of three. On the hottest public route in
-    // the app that is two saved crossings of whatever distance separates the
-    // executing region from Postgres; see docs/runbooks/edge-function-latency.md.
+    // Keep the three independent reads parallel. Waiting for the list before
+    // fetching labels adds a round trip on every public page.
     const [rawArticles, categories, types] = await Promise.all([
-      kv.getByPrefix('article:'),
-      kv.getByPrefix('article_category:'),
-      kv.getByPrefix('article_type:'),
+      listArticleCandidates(status, is_featured === 'true'),
+      articleLabelMap(articleCategories),
+      articleLabelMap(articleTypes),
     ]);
 
     let articles = rawArticles;
@@ -106,28 +124,14 @@ articlesReadRoutes.get('/articles', async (c) => {
       return dateB - dateA;
     });
 
-    // Enrich articles with category and type names (both fetched above).
-    const categoryMap = new Map(categories.map((cat: ArticleCategory) => [cat.id, cat]));
-    const typeMap = new Map(types.map((type: ArticleType) => [type.id, type]));
-
-    const enrichedArticles = articles.map((article: Article) => {
-      const category = article.category_id ? categoryMap.get(article.category_id) : null;
-      const type = article.type_id ? typeMap.get(article.type_id) : null;
-
-      return {
-        ...article,
-        category_name: category?.name || 'Uncategorized',
-        category_slug: category?.slug || 'uncategorized',
-        type_name: type?.name || 'Article',
-        type_slug: type?.slug || 'article',
-      };
-    });
-
-    // Pagination
-    const total = enrichedArticles.length;
+    // Only copy and enrich the requested page. The total covers all matches.
+    const total = articles.length;
     const startIndex = (page - 1) * limit;
-    const endIndex = startIndex + limit;
-    const paginatedArticles = enrichedArticles.slice(startIndex, endIndex);
+    const paginatedArticles = articles
+      .slice(startIndex, startIndex + limit)
+      .map((article) =>
+        withLabels(article, categories.get(article.category_id), types.get(article.type_id)),
+      );
 
     return c.json({
       success: true,
@@ -148,7 +152,7 @@ articlesReadRoutes.get('/articles', async (c) => {
 articlesReadRoutes.get('/articles/:id', async (c) => {
   try {
     const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+    const article = await articleStore.get(id);
     if (!article) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
@@ -170,90 +174,27 @@ articlesReadRoutes.get('/articles/:id', async (c) => {
   }
 });
 
-articlesReadRoutes.get('/articles/by-slug/:slug', async (c) => {
+async function readBySlug(c: Context) {
   try {
-    const slug = c.req.param('slug')!;
-    const articles = await kv.getByPrefix('article:');
-    const article = articles.find((a: Article) => a.slug === slug);
-
-    if (!article) {
+    const article = await findArticleBySlug(c.req.param('slug')!);
+    if (!article || article.status !== 'published') {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
 
-    // Only serve published articles to the public — archived/draft articles
-    // must not be accessible via slug lookup on the website
-    if (article.status !== 'published') {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    // Enrich with category and type names. Paired rather than folded into the
-    // lookup above: these run only once the article is known to exist and to
-    // be published, and hoisting them would fetch two namespaces on every 404.
-    const [categories, types] = await Promise.all([
-      kv.getByPrefix('article_category:'),
-      kv.getByPrefix('article_type:'),
+    // Look up only the two labels this article references, after visibility
+    // is known. Unpublished or missing articles never trigger extra reads.
+    const [category, type] = await Promise.all([
+      article.category_id ? articleCategories.get(article.category_id) : null,
+      article.type_id ? articleTypes.get(article.type_id) : null,
     ]);
-    const category = article.category_id
-      ? categories.find((cat: ArticleCategory) => cat.id === article.category_id)
-      : null;
-    const type = article.type_id ? types.find((t: ArticleType) => t.id === article.type_id) : null;
-
-    const enrichedArticle = {
-      ...article,
-      category_name: category?.name || 'Uncategorized',
-      category_slug: category?.slug || 'uncategorized',
-      type_name: type?.name || 'Article',
-      type_slug: type?.slug || 'article',
-    };
-
-    return c.json({ success: true, data: toPublicArticle(enrichedArticle) });
+    return c.json({ success: true, data: toPublicArticle(withLabels(article, category, type)) });
   } catch (error) {
     log.error('Error fetching article by slug', error);
     return c.json({ success: false, error: 'Failed to fetch article' }, 500);
   }
-});
+}
 
-articlesReadRoutes.get('/articles/slug/:slug', async (c) => {
-  try {
-    const slug = c.req.param('slug')!;
-    const articles = await kv.getByPrefix('article:');
-    const article = articles.find((a: Article) => a.slug === slug);
-
-    if (!article) {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    // Only serve published articles to the public — archived/draft articles
-    // must not be accessible via slug lookup on the website
-    if (article.status !== 'published') {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    // Enrich with category and type names. Paired rather than folded into the
-    // lookup above: these run only once the article is known to exist and to
-    // be published, and hoisting them would fetch two namespaces on every 404.
-    const [categories, types] = await Promise.all([
-      kv.getByPrefix('article_category:'),
-      kv.getByPrefix('article_type:'),
-    ]);
-    const category = article.category_id
-      ? categories.find((cat: ArticleCategory) => cat.id === article.category_id)
-      : null;
-    const type = article.type_id ? types.find((t: ArticleType) => t.id === article.type_id) : null;
-
-    const enrichedArticle = {
-      ...article,
-      category_name: category?.name || 'Uncategorized',
-      category_slug: category?.slug || 'uncategorized',
-      type_name: type?.name || 'Article',
-      type_slug: type?.slug || 'article',
-    };
-
-    return c.json({ success: true, data: toPublicArticle(enrichedArticle) });
-  } catch (error) {
-    log.error('Error fetching article by slug', error);
-    return c.json({ success: false, error: 'Failed to fetch article' }, 500);
-  }
-});
+articlesReadRoutes.get('/articles/by-slug/:slug', readBySlug);
+articlesReadRoutes.get('/articles/slug/:slug', readBySlug);
 
 export default articlesReadRoutes;
