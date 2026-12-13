@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   evaluateVascoPublicGuardrails,
   isVascoPublicTopicAllowed,
   VASCO_PUBLIC_LIMITS,
   type VascoGuardrailStore,
 } from '../vasco-guardrails.ts';
+
+const raw = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
+vi.mock('../kv_store.tsx', () => raw);
 
 function createMemoryStore(seed: Record<string, unknown> = {}): VascoGuardrailStore {
   const values = new Map<string, unknown>(Object.entries(seed));
@@ -20,6 +23,31 @@ const now = Date.UTC(2026, 4, 23, 9, 0, 0);
 const financeMessages = [{ role: 'user', content: 'How does estate duty work in South Africa?' }];
 
 describe('Vasco public guardrails', () => {
+  it('updates the existing public quotas through the default repository', async () => {
+    raw.get.mockImplementation(async (key: string) => {
+      if (key === 'vasco:guardrails:usage:2026-05-23:visitor:ivp66r') return 3;
+      if (key === 'vasco:guardrails:budget:2026-05-23') return { estimatedTokens: 31 };
+      return null;
+    });
+    const result = await evaluateVascoPublicGuardrails({
+      ip: '203.0.113.10',
+      visitorId: 'visitor-a',
+      messages: financeMessages,
+      now,
+    });
+    expect(result.allowed).toBe(true);
+    const updatedAt = new Date(now).toISOString();
+    expect(raw.set.mock.calls).toEqual([
+      ['vasco:guardrails:usage:2026-05-23:visitor:ivp66r', { count: 4, updatedAt }],
+      ['vasco:guardrails:usage:2026-05-23:ip:1m270j1', { count: 1, updatedAt }],
+      ['vasco:guardrails:usage:2026-05-23:burst:5931756:ivp66r:1m270j1', { count: 1, updatedAt }],
+      [
+        'vasco:guardrails:budget:2026-05-23',
+        { estimatedTokens: 31 + result.estimatedTokens, updatedAt },
+      ],
+    ]);
+  });
+
   it('allows valid financial questions within quota', async () => {
     const result = await evaluateVascoPublicGuardrails({
       ip: '203.0.113.10',

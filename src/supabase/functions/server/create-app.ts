@@ -487,9 +487,8 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     let kv: 'ok' | 'fail' = 'ok';
     let kvError: string | undefined;
     try {
-      const store = await import('./kv_store.tsx');
-      // Trivial round-trip: read a sentinel key (returns null if missing — that's fine).
-      await store.get('__readiness_probe__');
+      const { probeStorage } = await import('./repositories/readiness-repository.ts');
+      await probeStorage();
     } catch (error) {
       kv = 'fail';
       kvError = error instanceof Error ? error.message : 'unknown';
