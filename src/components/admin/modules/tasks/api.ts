@@ -13,6 +13,7 @@ import { logger } from '../../../../utils/logger';
 import type {
   Task,
   TaskChecklistItem,
+  TaskComment,
   CreateTaskInput,
   UpdateTaskInput,
   TaskStats,
@@ -106,6 +107,48 @@ export const TasksAPI = {
     }
   },
 
+  async getComments(taskId: string): Promise<TaskComment[]> {
+    try {
+      const data = await api.get<{ comments: TaskComment[] }>(ENDPOINTS.COMMENTS(taskId));
+      if (!Array.isArray(data?.comments)) throw new TaskApiError('Expected a list of comments');
+      return data.comments;
+    } catch (error) {
+      handleError(error, 'getComments');
+    }
+  },
+
+  async addComment(taskId: string, text: string, authorName: string): Promise<TaskComment> {
+    try {
+      const data = await api.post<{ comment: TaskComment }>(ENDPOINTS.COMMENTS(taskId), {
+        comment: { text, authorName },
+      });
+      if (!data?.comment?.id || data.comment.taskId !== taskId) {
+        throw new TaskApiError('Expected the saved task comment');
+      }
+      return data.comment;
+    } catch (error) {
+      handleError(error, 'addComment');
+    }
+  },
+
+  async deleteComment(taskId: string, commentId: string): Promise<void> {
+    try {
+      await api.delete(ENDPOINTS.COMMENT(taskId, commentId));
+    } catch (error) {
+      handleError(error, 'deleteComment');
+    }
+  },
+
+  async getChecklist(taskId: string): Promise<TaskChecklistItem[]> {
+    try {
+      const data = await api.get<{ checklist: TaskChecklistItem[] }>(ENDPOINTS.CHECKLIST(taskId));
+      if (!Array.isArray(data?.checklist)) throw new TaskApiError('Expected a checklist');
+      return data.checklist;
+    } catch (error) {
+      handleError(error, 'getChecklist');
+    }
+  },
+
   /**
    * Replace the checklist for a task.
    */
@@ -120,6 +163,9 @@ export const TasksAPI = {
         ENDPOINTS.CHECKLIST(taskId),
         { checklist },
       );
+      if (!data?.success || (!Array.isArray(data.checklist) && checklist.length)) {
+        throw new TaskApiError('Checklist save was not confirmed');
+      }
       return data.checklist || [];
     } catch (error) {
       handleError(error, `saveChecklist(${taskId})`);

@@ -1,12 +1,5 @@
 import { useState, useEffect } from 'react';
-import type {
-  Task,
-  CreateTaskInput,
-  TaskStatus,
-  TaskPriority,
-  TaskChecklistItem,
-  ReminderFrequency,
-} from '../types';
+import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency } from '../types';
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { STATUS_DISPLAY_LABELS, PRIORITY_LABELS } from '../constants';
 import { communicationApi } from '../../communication';
@@ -41,11 +34,11 @@ import {
 } from '../../../../ui/dropdown-menu';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { FormErrorBanner, useConfirm } from '../../../layout/page';
-import { DropResult } from '@hello-pangea/dnd';
 import { toast } from 'sonner';
 import { logger } from '../../../../../utils/logger';
-import { useAuth } from '../../../../auth/AuthContext';
-import { type Attachment, type TaskComment } from './taskFormModalModel';
+import type { Attachment } from './taskFormModalModel';
+import { useTaskComments } from '../hooks/useTaskComments';
+import { useTaskChecklist } from '../hooks/useTaskChecklist';
 import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskActivitySection } from './TaskActivitySection';
@@ -65,7 +58,12 @@ interface TaskPageProps {
  * A task as a page of its own (design system: records and long forms are
  * pages). Create and edit share it; the same sections as the old dialog.
  */
-export function TaskPage({
+export function TaskPage(props: TaskPageProps) {
+  // Reset drafts and in-flight UI state only when the selected record changes.
+  return <TaskEditor key={props.task?.id ?? 'new'} {...props} />;
+}
+
+function TaskEditor({
   onClose,
   task,
   mode,
@@ -79,23 +77,17 @@ export function TaskPage({
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
-  const { user } = useAuth();
-  // Comments are signed with the name of the person writing them.
-  const commentAuthor = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Admin';
+  // Creation is permission-checked by the board. A new task and its detail
+  // records must share the same ID before the task itself has been saved.
+  const [targetId] = useState(() => task?.id ?? crypto.randomUUID());
+  const editable = !task || canEdit;
+  const checklist = useTaskChecklist(targetId, !!task, editable);
+  const activity = useTaskComments(targetId, !!task, editable);
+  const savingDetails = checklist.saving || activity.saving;
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false);
-
-  // Checklist state
-  const [checklistItems, setChecklistItems] = useState<TaskChecklistItem[]>([]);
-  const [newChecklistItem, setNewChecklistItem] = useState('');
-  const [isLoadingChecklist, setIsLoadingChecklist] = useState(false);
-
-  // Comments state
-  const [comments, setComments] = useState<TaskComment[]>([]);
-  const [newComment, setNewComment] = useState('');
-  const [isLoadingComments, setIsLoadingComments] = useState(false);
 
   const [formData, setFormData] = useState<Partial<CreateTaskInput>>({
     title: '',
@@ -111,8 +103,6 @@ export function TaskPage({
   });
 
   const [tagsInput, setTagsInput] = useState('');
-
-  const [tempId, setTempId] = useState<string | null>(null);
 
   useEffect(() => {
     if (task) {
@@ -130,9 +120,6 @@ export function TaskPage({
       });
       setTagsInput(task.tags?.join(', ') || '');
       fetchAttachments(task.id);
-      fetchChecklist(task.id);
-      fetchComments(task.id);
-      setTempId(null);
     } else {
       setFormData({
         title: '',
@@ -148,10 +135,6 @@ export function TaskPage({
       });
       setTagsInput('');
       setAttachments([]);
-      setChecklistItems([]);
-      // Generate a temporary ID for new task attachments
-      const newTempId = crypto.randomUUID();
-      setTempId(newTempId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when another task opens; a refetch must not wipe unsaved edits
   }, [task?.id]);
@@ -171,137 +154,11 @@ export function TaskPage({
     }
   };
 
-  const fetchChecklist = async (taskId: string) => {
-    setIsLoadingChecklist(true);
-    try {
-      const data = await api.get<{ checklist?: TaskChecklistItem[] }>(`/task-checklists/${taskId}`);
-      setChecklistItems(data.checklist || []);
-    } catch (e) {
-      logger.error('Error loading checklist', e);
-      toast.error("Couldn't load the checklist", { description: 'Reopen the task to try again.' });
-    } finally {
-      setIsLoadingChecklist(false);
-    }
-  };
-
-  const fetchComments = async (taskId: string) => {
-    setIsLoadingComments(true);
-    try {
-      const data = await api.get<{ comments?: TaskComment[] }>(`/task-comments/${taskId}`);
-      setComments(data.comments || []);
-    } catch (e) {
-      logger.error('Error loading comments', e);
-      toast.error("Couldn't load the activity", { description: 'Reopen the task to try again.' });
-    } finally {
-      setIsLoadingComments(false);
-    }
-  };
-
-  const handleAddComment = async () => {
-    if (!newComment.trim()) return;
-
-    const targetId = task?.id || tempId;
-    if (!targetId) return;
-
-    try {
-      const commentData = { text: newComment.trim(), userName: commentAuthor };
-      const data = await api.post<{ comment?: TaskComment }>(`/task-comments/${targetId}`, {
-        comment: commentData,
-      });
-      if (data.comment) {
-        setComments((prev) => [data.comment!, ...prev]);
-        setNewComment('');
-      }
-    } catch (e) {
-      logger.error('Error adding comment', e);
-      toast.error('Could not add the comment. Please try again.');
-    }
-  };
-
-  const handleDeleteComment = async (commentId: string) => {
-    const targetId = task?.id || tempId;
-    if (!targetId) return;
-
-    try {
-      await api.delete(`/task-comments/${targetId}/${commentId}`);
-      setComments((prev) => prev.filter((c) => c.id !== commentId));
-    } catch (e) {
-      logger.error('Error deleting comment', e);
-      toast.error('Could not delete the comment. Please try again.');
-    }
-  };
-
-  const saveChecklist = async (taskId: string, items: TaskChecklistItem[]) => {
-    try {
-      await api.post(`/task-checklists/${taskId}`, { checklist: items });
-    } catch (e) {
-      logger.error('Error saving checklist', e);
-      toast.error('Could not save the checklist. Please try again.');
-    }
-  };
-
-  const handleAddChecklistItem = async () => {
-    if (!newChecklistItem.trim()) return;
-
-    const newItem: TaskChecklistItem = {
-      id: crypto.randomUUID(),
-      text: newChecklistItem.trim(),
-      completed: false,
-    };
-
-    const updatedList = [...checklistItems, newItem];
-    setChecklistItems(updatedList);
-    setNewChecklistItem('');
-
-    const targetId = task?.id || tempId;
-    if (targetId) {
-      await saveChecklist(targetId, updatedList);
-    }
-  };
-
-  const handleToggleChecklistItem = async (itemId: string) => {
-    const updatedList = checklistItems.map((item) =>
-      item.id === itemId ? { ...item, completed: !item.completed } : item,
-    );
-    setChecklistItems(updatedList);
-
-    const targetId = task?.id || tempId;
-    if (targetId) {
-      await saveChecklist(targetId, updatedList);
-    }
-  };
-
-  const handleDeleteChecklistItem = async (itemId: string) => {
-    const updatedList = checklistItems.filter((item) => item.id !== itemId);
-    setChecklistItems(updatedList);
-
-    const targetId = task?.id || tempId;
-    if (targetId) {
-      await saveChecklist(targetId, updatedList);
-    }
-  };
-
-  const handleDragEnd = async (result: DropResult) => {
-    if (!result.destination) return;
-
-    const items = Array.from(checklistItems);
-    const [reorderedItem] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, reorderedItem);
-
-    setChecklistItems(items);
-
-    const targetId = task?.id || tempId;
-    if (targetId) {
-      await saveChecklist(targetId, items);
-    }
-  };
-
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const targetId = task?.id || tempId;
-    if (!targetId) return;
+    if (!editable) return;
 
     setIsUploading(true);
     try {
@@ -324,8 +181,7 @@ export function TaskPage({
   };
 
   const handleDeleteAttachment = async (attachmentId: string) => {
-    const targetId = task?.id || tempId;
-    if (!targetId) return;
+    if (!editable) return;
     const name = attachments.find((a) => a.id === attachmentId)?.name;
     const ok = await confirm({
       title: 'Delete attachment?',
@@ -375,6 +231,7 @@ export function TaskPage({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!editable || savingDetails) return;
 
     if (!formData.title?.trim()) {
       setTitleError('Give the task a title');
@@ -418,9 +275,8 @@ export function TaskPage({
         });
       } else {
         // No existing task — create a new one
-        // Use the tempId as the actual ID for the new task to link attachments
         await createTask.mutateAsync({
-          id: tempId || undefined,
+          id: targetId,
           ...taskData,
         } as CreateTaskInput);
       }
@@ -512,7 +368,7 @@ export function TaskPage({
             <Button
               variant="outline"
               onClick={() => handleStatusChange(quickMove.to)}
-              disabled={updateTask.isPending}
+              disabled={updateTask.isPending || savingDetails}
             >
               <quickMove.icon className="h-4 w-4" aria-hidden="true" />
               {quickMove.label}
@@ -524,7 +380,12 @@ export function TaskPage({
           {showMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="More task actions">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={savingDetails}
+                  aria-label="More task actions"
+                >
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
@@ -549,7 +410,10 @@ export function TaskPage({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button onClick={() => void handleSubmit()} disabled={isSaving}>
+          <Button
+            onClick={() => void handleSubmit()}
+            disabled={!editable || isSaving || savingDetails}
+          >
             {isSaving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -580,6 +444,7 @@ export function TaskPage({
             Title <span className="text-red-600">*</span>
           </Label>
           <Input
+            disabled={!editable}
             id="task-title"
             value={formData.title}
             onChange={(e) => {
@@ -618,6 +483,7 @@ export function TaskPage({
                 </div>
               )}
               <Input
+                disabled={!editable}
                 id="task-assignee"
                 value={formData.assignee_initials || ''}
                 onChange={(e) => setFormData({ ...formData, assignee_initials: e.target.value })}
@@ -630,6 +496,7 @@ export function TaskPage({
           <div className="space-y-1.5">
             <Label htmlFor="task-priority">Priority</Label>
             <Select
+              disabled={!editable}
               value={formData.priority}
               onValueChange={(val) => setFormData({ ...formData, priority: val as TaskPriority })}
             >
@@ -648,6 +515,7 @@ export function TaskPage({
           <div className="space-y-1.5">
             <Label htmlFor="task-due">Due date</Label>
             <Input
+              disabled={!editable}
               id="task-due"
               type="date"
               value={formData.due_date ? formData.due_date.split('T')[0] : ''}
@@ -661,6 +529,7 @@ export function TaskPage({
               Reminder
             </Label>
             <Select
+              disabled={!editable}
               value={formData.reminder_frequency || 'none'}
               onValueChange={(val) =>
                 setFormData({
@@ -688,6 +557,7 @@ export function TaskPage({
         <div className="space-y-1.5">
           <Label htmlFor="task-tags">Tags</Label>
           <Input
+            disabled={!editable}
             id="task-tags"
             value={tagsInput}
             onChange={(e) => setTagsInput(e.target.value)}
@@ -706,6 +576,7 @@ export function TaskPage({
           </div>
           <div className="pl-9">
             <Textarea
+              disabled={!editable}
               id="task-description"
               value={formData.description || ''}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -715,18 +586,10 @@ export function TaskPage({
           </div>
         </div>
 
-        <TaskChecklistSection
-          checklistItems={checklistItems}
-          newChecklistItem={newChecklistItem}
-          setNewChecklistItem={setNewChecklistItem}
-          handleAddChecklistItem={handleAddChecklistItem}
-          handleToggleChecklistItem={handleToggleChecklistItem}
-          handleDeleteChecklistItem={handleDeleteChecklistItem}
-          handleDragEnd={handleDragEnd}
-          isLoading={isLoadingChecklist}
-        />
+        <TaskChecklistSection {...checklist} />
 
         <TaskAttachmentsSection
+          readOnly={!editable}
           attachments={attachments}
           isUploading={isUploading}
           handleFileUpload={handleFileUpload}
@@ -734,14 +597,7 @@ export function TaskPage({
           isLoading={isLoadingAttachments}
         />
 
-        <TaskActivitySection
-          comments={comments}
-          isLoadingComments={isLoadingComments}
-          newComment={newComment}
-          setNewComment={setNewComment}
-          handleAddComment={handleAddComment}
-          handleDeleteComment={handleDeleteComment}
-        />
+        <TaskActivitySection {...activity} />
       </form>
 
       {confirmDialog}

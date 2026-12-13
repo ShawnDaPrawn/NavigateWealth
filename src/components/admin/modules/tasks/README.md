@@ -52,3 +52,23 @@ behind. The deletion still returns success. Archiving retains both records.
 
 The [route tests](../../../../supabase/functions/server/__tests__/task-details-routes.contract.test.ts)
 cover access, list order, task isolation and each failure path.
+
+## Editing a task
+
+[TaskPage](components/TaskPage.tsx) keeps the form and draft ID stable while
+the same task is selected. A different task gets a fresh editor. The board
+checks create permission before opening a draft. Editing a saved task needs
+edit permission. The server still enforces admin access independently.
+
+[Comments](hooks/useTaskComments.ts) and [checklists](hooks/useTaskChecklist.ts)
+use separate per-task queries through the [task API](api.ts). Both opt out
+of browser persistence. Do not enable writes over a failed or incomplete
+load. Retry first. On a new task, use its generated ID for the details and
+the subsequent create request. A failed comment save keeps the draft. A
+failed checklist save restores the last confirmed order and completion.
+
+The comment route accepts the display label as `authorName`. Read `userName`
+as a fallback on older records. Keep detail actions on non-submit buttons
+so a comment or attachment change cannot submit the whole task form.
+The [page tests](components/__tests__/TaskPage.test.tsx) exercise these
+boundaries, including a task switch during a slow read and a pending save.
