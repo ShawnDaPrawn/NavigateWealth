@@ -64,6 +64,24 @@ export interface CalculatorField<V extends CalculatorValues = CalculatorValues> 
   decimals?: number;
 }
 
+/**
+ * True for an input that opens empty: a figure about the person (an amount,
+ * an age, a term, a rate that is theirs). An assumption keeps the house
+ * figure, and a choice or a switch always has a position.
+ */
+export function startsEmpty(field: Pick<CalculatorField, 'kind' | 'assumption'>): boolean {
+  return !field.assumption && field.kind !== 'select' && field.kind !== 'toggle';
+}
+
+/**
+ * True for an input the answer waits for while it is empty. An amount left
+ * empty is nothing, R0. An age, a count, a term or a rate left empty is not
+ * zero, so nothing is worked out until it is given.
+ */
+export function waitsWhenEmpty(field: Pick<CalculatorField, 'kind' | 'assumption'>): boolean {
+  return startsEmpty(field) && field.kind !== 'currency';
+}
+
 /** The fields the current inputs call for, in order. */
 export function visibleFields<V extends CalculatorValues>(
   fields: ReadonlyArray<CalculatorField<V>>,
@@ -133,6 +151,12 @@ export interface CalculatorDefinition<V extends CalculatorValues = CalculatorVal
   /** What comes out: shown before opening. */
   gives: string[];
   fields: ReadonlyArray<CalculatorField<V>>;
+  /**
+   * A worked example: one value for every field. A calculator opens with the
+   * assumptions, choices and switches from it and with every figure about the
+   * person empty (`openingInputs`), so the amounts, ages and terms here are
+   * never shown as though they were somebody's. Tests use the whole example.
+   */
   defaults: V;
   /** The reason the inputs cannot be calculated, or null when they can. */
   problem: (values: V) => string | null;
@@ -202,6 +226,38 @@ export function restoreCalculatorValues<V extends CalculatorValues>(
     values[key] = saved as CalculatorValue;
   }
   return values as V;
+}
+
+/** What is on a calculator's screen: a value for every field, and which of them are still empty. */
+export interface CalculatorInputs<V extends CalculatorValues = CalculatorValues> {
+  /** Complete, so `problem` and `compute` never meet a missing value: an empty input holds 0. */
+  values: V;
+  /** Keys of the inputs nothing can be worked out without (`waitsWhenEmpty`) that nobody has given. */
+  unanswered: string[];
+}
+
+/**
+ * What a calculator opens with: its assumptions, choices and switches as
+ * written, and every figure about the person empty unless `given` has it.
+ * `given` is read the way a saved scenario is, so a value of the wrong kind
+ * or for a field that no longer exists is left out.
+ */
+export function openingInputs<V extends CalculatorValues>(
+  calculator: Pick<CalculatorDefinition<V>, 'defaults' | 'restore' | 'fields'>,
+  given: Record<string, unknown> = {},
+): CalculatorInputs<V> {
+  const restored = restoreCalculatorValues(calculator, given) as Record<string, CalculatorValue>;
+  const source = { ...given, ...(calculator.restore?.(given) ?? {}) } as Record<string, unknown>;
+  const values = { ...restored };
+  const unanswered: string[] = [];
+  for (const field of calculator.fields) {
+    // Restoring keeps a given value only when it is usable, and then it is the given one.
+    const wasGiven = source[field.key] !== undefined && restored[field.key] === source[field.key];
+    if (!startsEmpty(field) || wasGiven) continue;
+    values[field.key] = 0;
+    if (waitsWhenEmpty(field)) unanswered.push(field.key);
+  }
+  return { values: values as V, unanswered };
 }
 
 /** A calculator that is planned but not built. Shown to super admins only. */
