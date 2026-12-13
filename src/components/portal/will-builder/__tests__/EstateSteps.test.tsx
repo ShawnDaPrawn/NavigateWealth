@@ -1,6 +1,6 @@
 /**
- * The will builder's later steps in the client portal: the rest of the
- * estate and young heirs.
+ * The will builder's later steps in the client portal: particular gifts, the
+ * rest of the estate, young heirs, and the person's circumstances and wishes.
  *
  * Run: npx vitest run src/components/portal/will-builder/__tests__/EstateSteps.test.tsx
  */
@@ -65,6 +65,174 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe('particular gifts', () => {
+  const noAnswer = () => {
+    const working = workingFromAnswers(simpleWill());
+    working.hasBequests = null;
+    return working;
+  };
+
+  it('asks for a gift once the person says they want to leave one', async () => {
+    await openAt('bequests', noAnswer());
+    expect(screen.queryByRole('button', { name: 'Add a gift' })).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Yes'));
+    expect(screen.getByText('No gift has been added yet.')).toBeTruthy();
+    press('Continue');
+    expect(stepHeading()).toBe('Particular gifts');
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+  });
+
+  it('goes straight on when there is nothing particular to leave', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('No'));
+    press('Continue');
+    expect(stepHeading()).toBe('The rest of your estate');
+  });
+
+  it('adds a sum of money once it has an amount and someone to receive it', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+
+    fireEvent.click(dialog.getByLabelText('A sum of money'));
+    fireEvent.change(dialog.getByLabelText('Describe it'), {
+      target: { value: 'A gift of money for her studies' },
+    });
+    fireEvent.click(dialog.getByLabelText('It becomes part of the rest of my estate'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(dialog.getByText('Say who receives this gift.')).toBeTruthy();
+    expect(dialog.getByText('Give the amount of this gift in rand.')).toBeTruthy();
+
+    fireEvent.change(dialog.getByLabelText('How much, in rand?'), { target: { value: '25000' } });
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('A gift of money for her studies')).toBeTruthy();
+    expect(screen.getByText(/A sum of money · R\s?25\s?000/)).toBeTruthy();
+
+    const [gift] = kept().bequests;
+    expect(gift).toMatchObject({
+      type: 'cash',
+      amount: 25000,
+      beneficiaryPersonIds: ['sister'],
+      ifBeneficiaryPredeceases: 'residue',
+    });
+  });
+
+  it('asks who receives a gift whatever is still open on an earlier step', async () => {
+    // What the rules say about a step waits for the steps before it. Who a
+    // gift is for is a question of the dialog's own, so it does not wait.
+    const working = noAnswer();
+    working.testator.address = '';
+    await openAt('bequests', working);
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByLabelText('A sum of money'));
+    fireEvent.change(dialog.getByLabelText('Describe it'), {
+      target: { value: 'A gift of money for her studies' },
+    });
+    fireEvent.click(dialog.getByLabelText('It becomes part of the rest of my estate'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByRole('dialog', { name: 'Add a gift' })).toBeTruthy();
+    expect(dialog.getByText('Say who receives this gift.')).toBeTruthy();
+    expect(dialog.getByText('Give the amount of this gift in rand.')).toBeTruthy();
+  });
+
+  it('keeps a gift with a question open out of the will, and says which question', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(dialog.getAllByRole('alert').length).toBeGreaterThan(0);
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('No gift has been added yet.')).toBeTruthy();
+  });
+
+  it('asks about the bond, the co-owners and the land only for a property', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+
+    expect(dialog.queryByText('Is there a bond on it?')).toBeNull();
+    fireEvent.click(dialog.getByLabelText('A house, flat or land'));
+    expect(dialog.getByText('Is there a bond on it?')).toBeTruthy();
+    expect(dialog.getByText('Do you own it with someone else?')).toBeTruthy();
+    expect(dialog.getByText('Is it farm land?')).toBeTruthy();
+    expect(dialog.queryByText('How much, in rand?')).toBeNull();
+  });
+
+  it('gives money outright when a gift with a lifetime right becomes money', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByLabelText('A house, flat or land'));
+    fireEvent.click(dialog.getByLabelText(/They have the use of it for life/));
+    expect(dialog.getByText('Who owns it in the end?')).toBeTruthy();
+
+    // Money can only be owned, and the question about it is not shown.
+    fireEvent.click(dialog.getByLabelText('A sum of money'));
+    expect(dialog.queryByText('Who owns it in the end?')).toBeNull();
+    fireEvent.change(dialog.getByLabelText('Describe it'), {
+      target: { value: 'A gift of money for her studies' },
+    });
+    fireEvent.change(dialog.getByLabelText('How much, in rand?'), { target: { value: '25000' } });
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    fireEvent.click(dialog.getByLabelText('It becomes part of the rest of my estate'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(kept().bequests[0]).toMatchObject({ type: 'cash', right: 'ownership' });
+  });
+
+  it('keeps a right to live in a gift for a home only', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByLabelText('A house, flat or land'));
+    fireEvent.click(dialog.getByLabelText(/They may live in it for life/));
+
+    fireEvent.click(dialog.getByLabelText('A vehicle'));
+    expect(dialog.queryByLabelText(/They may live in it for life/)).toBeNull();
+    expect((dialog.getByLabelText('They own it outright') as HTMLInputElement).checked).toBe(true);
+    expect(dialog.queryByText('Who owns it in the end?')).toBeNull();
+  });
+
+  it('removes a gift', async () => {
+    const working = workingFromAnswers(
+      simpleWill({
+        bequests: [
+          {
+            id: 'gift-1',
+            type: 'vehicle',
+            description: 'My Toyota Hilux, CA 123-456',
+            right: 'ownership',
+            beneficiaryPersonIds: ['sister'],
+            bareOwnerPersonIds: [],
+            ifBeneficiaryPredeceases: 'residue',
+          },
+        ],
+      }),
+    );
+    await openAt('bequests', working);
+    expect(screen.getByText('To Lerato Mokoena')).toBeTruthy();
+
+    press('Remove the gift: My Toyota Hilux, CA 123-456');
+    expect(screen.getByText('No gift has been added yet.')).toBeTruthy();
+    expect(kept().bequests).toEqual([]);
+  });
+});
+
 describe('the rest of the estate', () => {
   it('does not ask one heir for a share', async () => {
     await openAt('residue', workingFromAnswers(simpleWill()));
@@ -83,6 +251,8 @@ describe('the rest of the estate', () => {
 
     expect(screen.getByText('What share does each heir receive?')).toBeTruthy();
     expect(screen.getByText('Total: 100%')).toBeTruthy();
+    press('Continue');
+    expect(stepHeading()).toBe('The rest of your estate');
 
     press('Share equally');
     expect(screen.getByText('Total: 100%')).toBeTruthy();
@@ -193,5 +363,37 @@ describe('young heirs', () => {
     expect(trustees.queryByRole('checkbox', { name: /Tshwane Animal Shelter/ })).toBeNull();
     expect(trustees.queryByRole('button', { name: 'Add an organisation' })).toBeNull();
     expect(trustees.getByRole('checkbox', { name: /Lerato Mokoena/ })).toBeTruthy();
+  });
+});
+
+describe('circumstances and wishes', () => {
+  const unanswered = () => {
+    const working = workingFromAnswers(simpleWill());
+    working.circumstances.hasForeignAssets = null;
+    return working;
+  };
+
+  it('says an adviser will read the will first when something abroad is owned', async () => {
+    await openAt('circumstances', unanswered());
+    expect(screen.queryByText('An adviser will read your will first')).toBeNull();
+    fireEvent.click(question('Do you own anything outside South Africa?').getByLabelText('Yes'));
+    expect(screen.getByText('An adviser will read your will first')).toBeTruthy();
+    expect(kept().circumstances.hasForeignAssets).toBe(true);
+  });
+
+  it('keeps the wishes the person gives', async () => {
+    await openAt('circumstances', workingFromAnswers(simpleWill()));
+    fireEvent.click(screen.getByLabelText('Cremation'));
+    fireEvent.change(screen.getByLabelText('Anything to add about your funeral'), {
+      target: { value: 'A small service at home.' },
+    });
+    fireEvent.click(
+      question('Do you wish to donate your organs and tissue?').getByLabelText('Yes'),
+    );
+    expect(kept().wishes).toEqual({
+      funeral: 'cremation',
+      funeralNote: 'A small service at home.',
+      organDonor: true,
+    });
   });
 });

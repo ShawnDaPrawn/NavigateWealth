@@ -32,26 +32,11 @@ describe('stepState', () => {
 
   it('is "blocked" when every question is answered and the rules refuse one', () => {
     const working = workingFromAnswers(simpleWill());
-    // A sum of money with no amount: answered, and refused.
-    working.hasBequests = true;
-    working.bequests = [
-      {
-        id: 'gift-1',
-        type: 'cash',
-        description: 'For her studies',
-        amount: null,
-        beneficiaryPersonIds: ['sister'],
-        right: 'ownership',
-        bareOwnerPersonIds: [],
-        ifBeneficiaryPredeceases: 'residue',
-        substitutePersonId: '',
-        bond: '',
-        jointlyOwned: null,
-        farmLand: null,
-        buySellAgreement: null,
-      },
-    ];
-    expect(stepState(readQuestionnaire(working, TODAY), 'bequests', 'you')).toBe('blocked');
+    // An identity number whose check digit is wrong: answered, and refused.
+    working.testator.idNumber = '8001015009080';
+    const reading = readQuestionnaire(working, TODAY);
+    expect(stepState(reading, 'you', 'family')).toBe('blocked');
+    expect(stepState(reading, 'family', 'you')).toBe('answered');
   });
 
   it('never calls the review answered: it asks nothing', () => {
