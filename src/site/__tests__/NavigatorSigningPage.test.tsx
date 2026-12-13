@@ -43,7 +43,12 @@ vi.mock('pdfjs-dist', () => {
   return {
     GlobalWorkerOptions: { workerSrc: '' },
     version: '4.0.0',
-    getDocument: () => ({ promise: Promise.resolve(pdf), destroy() {} }),
+    // The document arrives a moment after the page is drawn, as it does from
+    // the network. Both designs show "I'm ready to sign" disabled until then.
+    // An instant load hid a test that clicked the disabled button: on a busy
+    // runner the load lost the race, the click was dropped and the test
+    // waited out its timeout. This delay makes that ordering happen every run.
+    getDocument: () => ({ promise: new Promise((r) => setTimeout(r, 25, pdf)), destroy() {} }),
   };
 });
 
@@ -256,13 +261,15 @@ afterEach(() => {
 // ── Drivers: the same steps, through each design's controls ────────────────
 
 async function readyToSign() {
-  fireEvent.click(
-    await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 }),
-  );
-  // The first run of the redesign in this file loads its signing view lazily.
-  // Under coverage on a busy CI runner that cold import has taken more than
-  // the 5 s default (quality-check, 2026-12-13), so this wait allows longer.
-  await screen.findByRole('button', { name: /complete \d+ required field/i }, { timeout: 10000 });
+  // The button is drawn while the document is still loading, disabled
+  // (documentUnavailable in BottomActionBar, pdfLoading in ESignWorkspace).
+  // React ignores a click on a disabled button, so wait until it is enabled.
+  // Clicking as soon as it appeared failed quality-check on PR 713 whenever
+  // the document load lost the race.
+  const ready = () => screen.getByRole('button', { name: /i'm ready to sign/i });
+  await waitFor(() => expect(ready()).toHaveProperty('disabled', false));
+  fireEvent.click(ready());
+  await screen.findByRole('button', { name: /complete \d+ required field/i });
 }
 
 async function openField(name: string) {
@@ -331,9 +338,7 @@ async function run(design: Design, server: Server, path: (d: Design) => Promise<
   startServer(server);
   await renderPage(design);
   await path(design);
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 30));
-  });
+  await act(() => new Promise((r) => setTimeout(r, 30)));
   const made = requests();
   cleanup();
   vi.unstubAllGlobals();
@@ -797,6 +802,9 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
     startServer({ validate: ok(session(over)) });
     await renderPage('navigator');
     await heading(title);
+    // Audit the workspace with its document and fields drawn, not the
+    // loading state it shows first.
+    await waitFor(() => expect(screen.queryByText('Loading document...')).toBeNull());
     const result = await axe.run(document, {
       runOnly: ['wcag2a', 'wcag2aa'],
       rules: {
