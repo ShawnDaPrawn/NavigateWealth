@@ -73,11 +73,14 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
   const [attempt, setAttempt] = useState(0);
 
   // What the saving below reads: the latest working copy, whether it differs
-  // from what the server holds, and the one save that may be in flight.
+  // from what the server holds, and the one request (a save, or forgetting
+  // the answers) that may be in flight.
   const latest = useRef(working);
   const unsaved = useRef(false);
   const inFlight = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set while starting again, when the old answers must not be sent. */
+  const discarding = useRef(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -107,33 +110,40 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     };
   }, [userId, attempt]);
 
+  /** Makes `job` the one request in flight until it settles. */
+  const track = (job: Promise<boolean>): Promise<boolean> => {
+    const tracked = job.finally(() => {
+      if (inFlight.current === tracked) inFlight.current = null;
+    });
+    inFlight.current = tracked;
+    return tracked;
+  };
+
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
     }
-    // One save at a time: wait for the one in flight, then send what changed since.
-    if (inFlight.current) await inFlight.current;
+    // One request at a time. Another caller may start one while this one
+    // waits, so wait until none is out, then send what changed since.
+    while (inFlight.current) await inFlight.current;
     if (!unsaved.current) return true;
 
     unsaved.current = false;
     setSaveState('saving');
-    const sending = willsApi
-      .saveAnswers(latest.current)
-      .then(() => {
-        if (!unsaved.current) setSaveState('saved');
-        return true;
-      })
-      .catch(() => {
-        unsaved.current = true;
-        setSaveState('failed');
-        return false;
-      })
-      .finally(() => {
-        inFlight.current = null;
-      });
-    inFlight.current = sending;
-    return sending;
+    return track(
+      willsApi
+        .saveAnswers(latest.current)
+        .then(() => {
+          if (!unsaved.current) setSaveState('saved');
+          return true;
+        })
+        .catch(() => {
+          if (!discarding.current) unsaved.current = true;
+          setSaveState('failed');
+          return false;
+        }),
+    );
   }, []);
 
   const update = useCallback(
@@ -152,9 +162,35 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
 
   const startAgain = useCallback(async () => {
     if (!userId) return;
-    if (timer.current) clearTimeout(timer.current);
-    if (inFlight.current) await inFlight.current;
-    await willsApi.saveAnswers(null);
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    // The old answers are discarded from here on: neither a failed save nor
+    // leaving the page may send them again.
+    discarding.current = true;
+    unsaved.current = false;
+    try {
+      while (inFlight.current) await inFlight.current;
+      // The forgetting goes through the same line as the saves, so a save
+      // asked for meanwhile is sent after it, never before.
+      const forgetting = willsApi.saveAnswers(null);
+      void track(
+        forgetting.then(
+          () => true,
+          () => false,
+        ),
+      );
+      try {
+        await forgetting;
+      } catch (error) {
+        // Still on the server and still on the screen: keep them in step.
+        unsaved.current = true;
+        throw error;
+      }
+    } finally {
+      discarding.current = false;
+    }
     const start = prefillFromProfile(await loadProfile(userId));
     latest.current = start;
     unsaved.current = false;

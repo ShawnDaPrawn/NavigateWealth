@@ -186,6 +186,51 @@ describe('keeping answers', () => {
     expect(result.current.saveState).toBe('saved');
   });
 
+  it('tells a caller waiting behind a save only once the save covering its answers is done', async () => {
+    const { result, unmount } = await open();
+    let finishFirst: (value: unknown) => void = () => undefined;
+    let failSecond: (error: unknown) => void = () => undefined;
+    saveAnswers
+      .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((_, reject) => (failSecond = reject)))
+      .mockRejectedValueOnce(new Error('offline'));
+
+    act(() => result.current.update(rename('First')));
+    let first: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      first = result.current.saveNow();
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saving'));
+
+    // Two callers arrive while the first save is out, after another change.
+    act(() => result.current.update(rename('Second')));
+    let second: Promise<boolean> = Promise.resolve(false);
+    let third: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      second = result.current.saveNow();
+      third = result.current.saveNow();
+    });
+    let thirdAnswer: boolean | undefined;
+    void third.then((kept) => (thirdAnswer = kept));
+
+    await act(async () => {
+      finishFirst(KEPT);
+      await first;
+    });
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalledTimes(2));
+    expect(thirdAnswer).toBeUndefined();
+
+    await act(async () => {
+      failSecond(new Error('offline'));
+      await second;
+      await third;
+    });
+    expect(thirdAnswer).toBe(false);
+    expect(result.current.saveState).toBe('failed');
+    // What is still unsaved goes when the page is left, within this test.
+    await act(async () => unmount());
+  });
+
   it('says when a save failed, and sends the answers again when asked', async () => {
     const { result } = await open();
     saveAnswers.mockRejectedValueOnce(new Error('offline'));
@@ -244,5 +289,56 @@ describe('starting again', () => {
     expect(result.current.working.people).toEqual([]);
     expect(result.current.fromProfile).toBe(true);
     expect(result.current.saveState).toBe('idle');
+  });
+
+  it('does not send the old answers back when the page is left while starting again', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    const { result, unmount } = await open();
+    act(() => result.current.update(rename('Someone Else')));
+
+    let forgotten: (value: unknown) => void = () => undefined;
+    saveAnswers.mockImplementationOnce(() => new Promise((resolve) => (forgotten = resolve)));
+    let again: Promise<void> = Promise.resolve();
+    act(() => {
+      again = result.current.startAgain();
+    });
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalledWith(null));
+
+    unmount();
+    await act(async () => {
+      forgotten(KEPT);
+      await again;
+    });
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a save already out before forgetting, and does not send it again', async () => {
+    const { result } = await open();
+    let finishSave: (value: unknown) => void = () => undefined;
+    saveAnswers.mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
+    act(() => result.current.update(rename('Someone Else')));
+    act(() => {
+      void result.current.saveNow();
+    });
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalledTimes(1));
+
+    let again: Promise<void> = Promise.resolve();
+    act(() => {
+      again = result.current.startAgain();
+    });
+    // A save asked for during the reset waits for the forgetting.
+    let later: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      later = result.current.saveNow();
+    });
+    await act(async () => {
+      finishSave(KEPT);
+      await again;
+      await later;
+    });
+    expect(saveAnswers.mock.calls.map(([sent]) => (sent === null ? null : 'answers'))).toEqual([
+      'answers',
+      null,
+    ]);
   });
 });
