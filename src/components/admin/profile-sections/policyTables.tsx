@@ -1,13 +1,14 @@
 /**
  * The policy groups of a category page: which policies go under which heading
  * (pre- and post-retirement, voluntary and guaranteed investments, and so on)
- * and with which schema. Each group is a `PolicyTable`: a summary and one
- * schedule per policy. A plain JSX-returning function called through a thin
+ * and with which schema. Each group is a `PolicyTable`: a banded section with
+ * a summary and one schedule per policy. A plain JSX-returning function called through a thin
  * adapter in PolicyCategoryTab, so no new component boundary appears in the
  * tree.
  */
 
 import { PolicyTable } from './PolicyTable';
+import { formatPolicyDate } from './policyDate';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -23,8 +24,10 @@ export const formatFieldValue = (
     case 'percentage':
       return `${value}%`;
     case 'date':
-    case 'date_inception':
-      return new Date(value as string).toLocaleDateString();
+    case 'date_inception': {
+      const date = new Date(value as string);
+      return Number.isNaN(date.getTime()) ? String(value) : formatPolicyDate(date);
+    }
     case 'boolean':
       return value === true || value === 'true' ? 'Yes' : 'No';
     default:
@@ -86,7 +89,7 @@ export function renderPolicyTables({
       <div className="space-y-6">
         {hasPre && (
           <PolicyTable
-            title="Pre-Retirement"
+            title="Pre-retirement"
             policies={prePolicies}
             structure={preSchema}
             clientId={clientId}
@@ -103,7 +106,7 @@ export function renderPolicyTables({
 
         {hasPost && (
           <PolicyTable
-            title="Post-Retirement (Living Annuity)"
+            title="Post-retirement (living annuity)"
             policies={postPolicies}
             structure={postSchema}
             clientId={clientId}
@@ -120,7 +123,7 @@ export function renderPolicyTables({
 
         {hasFixed && (
           <PolicyTable
-            title="Post-Retirement (Fixed Annuity)"
+            title="Post-retirement (fixed annuity)"
             policies={fixedPolicies}
             structure={fixedSchema}
             clientId={clientId}
@@ -141,7 +144,7 @@ export function renderPolicyTables({
           // Fallback if no specific categories found but we have policies
           policies.length > 0 && (
             <PolicyTable
-              title="Retirement Policies"
+              title="Retirement policies"
               policies={policies}
               structure={tableStructure}
               clientId={clientId}
@@ -175,7 +178,7 @@ export function renderPolicyTables({
       <div className="space-y-6">
         {hasVol && (
           <PolicyTable
-            title="Voluntary Investments"
+            title="Voluntary investments"
             policies={volPolicies}
             structure={volSchema}
             clientId={clientId}
@@ -193,7 +196,7 @@ export function renderPolicyTables({
 
         {hasGua && (
           <PolicyTable
-            title="Guaranteed Investments"
+            title="Guaranteed investments"
             policies={guaPolicies}
             structure={guaSchema}
             clientId={clientId}
@@ -248,7 +251,7 @@ export function renderPolicyTables({
       <div className="space-y-6">
         {hasRisk && (
           <PolicyTable
-            title="Risk Benefits"
+            title="Risk benefits"
             policies={finalRiskPolicies}
             structure={riskSchema}
             amountsHeading="Benefits"
@@ -266,7 +269,7 @@ export function renderPolicyTables({
 
         {hasRet && (
           <PolicyTable
-            title="Retirement Funds"
+            title="Retirement funds"
             policies={finalRetPolicies}
             structure={retSchema}
             clientId={clientId}
@@ -283,7 +286,7 @@ export function renderPolicyTables({
 
         {!hasRisk && !hasRet && policies.length > 0 && (
           <PolicyTable
-            title="Employee Benefits"
+            title="Employee benefits"
             policies={policies}
             structure={tableStructure}
             clientId={clientId}
