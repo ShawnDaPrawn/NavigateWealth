@@ -9,18 +9,56 @@
  * direct-access ratchet is right that those belong here rather than in another
  * hand-rolled `kv.*` loop.
  *
- * SCOPE: the existing article routes still reach `article:` directly. This
- * file owns the three namespaces the bulk delete touches and nothing else.
+ * Public article reads share this repository. Narrow the database result
+ * before transferring article bodies to the function.
  */
 
-import { createKvRepository } from './kv-repository.ts';
+import * as kv from '../kv_store.tsx';
+import { createKvRepository, type KvRepository } from './kv-repository.ts';
 import type {
   Article,
+  ArticleCategory,
+  ArticleType,
   ArticleTagLink,
   DeletedArticleRecord,
 } from '../publications-route-helpers.ts';
 
-export const articles = createKvRepository<Article>('article:');
+const ARTICLE_PREFIX = 'article:';
+export const articles = createKvRepository<Article>(ARTICLE_PREFIX);
+export const articleCategories = createKvRepository<ArticleCategory>('article_category:');
+export const articleTypes = createKvRepository<ArticleType>('article_type:');
+
+/** These are candidates. The handler still enforces visibility and the boolean flag. */
+export function listArticleCandidates(
+  status: string | undefined,
+  featured: boolean,
+): Promise<Article[]> {
+  // The featured set is much smaller than the set of all published articles.
+  if (featured) return kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'is_featured', 'true');
+  if (status === 'published')
+    return kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'status', 'published');
+  return articles.listAll('Admin publications list across all editorial states');
+}
+
+export async function findArticleBySlug(slug: string): Promise<Article | undefined> {
+  const matches: Article[] = await kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'slug', slug);
+  // Preserve first match in key order and strict comparison even for a malformed record.
+  return matches.find((a) => a.slug === slug);
+}
+
+/** Fetch the two small label dictionaries alongside the list, in bounded pages. */
+export async function articleLabelMap<T extends ArticleCategory | ArticleType>(
+  repo: KvRepository<T>,
+) {
+  const labels = new Map<string, T>();
+  let cursor: string | undefined;
+  do {
+    const page = await repo.list({ startAfter: cursor });
+    for (const row of page.items) labels.set(row.id, row);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return labels;
+}
 
 /**
  * Tombstones for deleted articles. The email-engagement reports read these so
