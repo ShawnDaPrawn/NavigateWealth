@@ -170,3 +170,60 @@ describe('a will’s pages', () => {
     });
   });
 });
+
+describe('the save sent as the page is left', () => {
+  /** A session token that expires `inSeconds` from now. */
+  const jwt = (inSeconds: number, who = 'someone') => {
+    const part = (value: object) =>
+      btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const exp = Math.floor(Date.now() / 1000) + inSeconds;
+    return `${part({ alg: 'HS256' })}.${part({ sub: who, exp })}.signature`;
+  };
+  const init = (fetched: ReturnType<typeof answer>) =>
+    fetched.mock.calls.at(-1)?.[1 as never] as unknown as RequestInit;
+
+  it('starts at once, with the session it already has, in a request that outlives the page', async () => {
+    const token = jwt(3600, 'at-once');
+    getAccessToken.mockResolvedValue(token);
+    answer(200, { answers: null, updatedAt: null });
+    await willsApi.savedAnswers();
+
+    const fetched = answer(200, { updatedAt: 'now' });
+    getAccessToken.mockClear();
+    const saving = willsApi.saveAnswers(emptyWorking(), { keepalive: true });
+    // Sent inside the caller's turn: an unloading page gives it no other.
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(init(fetched).keepalive).toBe(true);
+    expect((init(fetched).headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
+    expect(await saving).toEqual({ updatedAt: 'now' });
+  });
+
+  it('asks the session again rather than send a token about to expire', async () => {
+    getAccessToken.mockResolvedValue(jwt(10, 'stale'));
+    answer(200, { answers: null, updatedAt: null });
+    await willsApi.savedAnswers();
+
+    const fresh = jwt(3600, 'fresh');
+    getAccessToken.mockResolvedValue(fresh);
+    const fetched = answer(200, { updatedAt: 'now' });
+    await willsApi.saveAnswers(emptyWorking(), { keepalive: true });
+    expect(getAccessToken).toHaveBeenCalled();
+    expect(init(fetched).keepalive).toBe(true);
+    expect((init(fetched).headers as Record<string, string>).Authorization).toBe(`Bearer ${fresh}`);
+  });
+
+  it('is an ordinary request when the answers are too large to outlive the page', async () => {
+    const fetched = answer(200, { updatedAt: 'now' });
+    const working = emptyWorking();
+    working.testator.fullName = 'x'.repeat(70_000);
+    await willsApi.saveAnswers(working, { keepalive: true });
+    expect(init(fetched).keepalive).toBe(false);
+  });
+
+  it('is not asked for by an ordinary save', async () => {
+    const fetched = answer(200, { updatedAt: 'now' });
+    await willsApi.saveAnswers(emptyWorking());
+    expect(init(fetched).keepalive).toBeFalsy();
+  });
+});

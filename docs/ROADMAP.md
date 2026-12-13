@@ -1092,8 +1092,15 @@ One slice per pull request, in this order:
       person who has kept nothing, with what their profile says; nothing is
       kept until they change an answer, and then each change is saved about a
       second later, one save at a time, and again when they move to another
-      page of the portal. A tab closed within that second loses the last
-      change. No screen uses them yet.
+      page of the portal. A reload, a closed tab or another site within that
+      second sends the change as the browser hides the page
+      (`visibilitychange`, `pagehide`), in a `keepalive` request started at
+      once with the session token already in hand. It relies on the CORS
+      preflight cached when the questionnaire opened (Chromium keeps it for
+      two hours), because Chromium drops a keepalive request whose preflight
+      it must send while the page unloads. A save still out at that moment
+      makes the newer change wait for it, and can lose it. No screen uses
+      them yet.
     - **The page, About you and the executor** — done. The portal route
       `/dashboard/estate-planning/will` (`WillBuilderPage.tsx`): one step at a
       time, the step in the address so that the back button goes to the step
