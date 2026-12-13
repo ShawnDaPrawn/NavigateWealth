@@ -170,6 +170,44 @@ describe('particular gifts', () => {
     expect(dialog.queryByText('How much, in rand?')).toBeNull();
   });
 
+  it('gives money outright when a gift with a lifetime right becomes money', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByLabelText('A house, flat or land'));
+    fireEvent.click(dialog.getByLabelText(/They have the use of it for life/));
+    expect(dialog.getByText('Who owns it in the end?')).toBeTruthy();
+
+    // Money can only be owned, and the question about it is not shown.
+    fireEvent.click(dialog.getByLabelText('A sum of money'));
+    expect(dialog.queryByText('Who owns it in the end?')).toBeNull();
+    fireEvent.change(dialog.getByLabelText('Describe it'), {
+      target: { value: 'A gift of money for her studies' },
+    });
+    fireEvent.change(dialog.getByLabelText('How much, in rand?'), { target: { value: '25000' } });
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    fireEvent.click(dialog.getByLabelText('It becomes part of the rest of my estate'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(kept().bequests[0]).toMatchObject({ type: 'cash', right: 'ownership' });
+  });
+
+  it('keeps a right to live in a gift for a home only', async () => {
+    await openAt('bequests', noAnswer());
+    fireEvent.click(screen.getByLabelText('Yes'));
+    press('Add a gift');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a gift' }));
+    fireEvent.click(dialog.getByLabelText('A house, flat or land'));
+    fireEvent.click(dialog.getByLabelText(/They may live in it for life/));
+
+    fireEvent.click(dialog.getByLabelText('A vehicle'));
+    expect(dialog.queryByLabelText(/They may live in it for life/)).toBeNull();
+    expect((dialog.getByLabelText('They own it outright') as HTMLInputElement).checked).toBe(true);
+    expect(dialog.queryByText('Who owns it in the end?')).toBeNull();
+  });
+
   it('removes a gift', async () => {
     const working = workingFromAnswers(
       simpleWill({

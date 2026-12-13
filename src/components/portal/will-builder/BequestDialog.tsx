@@ -85,6 +85,17 @@ export function BequestDialog({
     if (open.length === 0 && refused.length === 0) onSave(draft);
   };
 
+  // Money can only be owned, and only a home can be lived in. A right the new
+  // kind of gift cannot have goes back to ownership, or its question would be
+  // hidden while the rules still refused it.
+  const setType = (type: WorkingBequest['type']) => {
+    const fits =
+      type === 'cash'
+        ? draft.right === 'ownership'
+        : draft.right !== 'habitation' || type === 'fixed_property';
+    set(fits ? { type } : { type, right: 'ownership' });
+  };
+
   const limited = draft.right !== 'ownership';
   return (
     <PortalSheetDialog
@@ -109,7 +120,7 @@ export function BequestDialog({
           message={messageFor('type')}
           options={BEQUEST_TYPE_OPTIONS}
           value={draft.type}
-          onChange={(type) => set({ type })}
+          onChange={setType}
           columns={2}
         />
 
