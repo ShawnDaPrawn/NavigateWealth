@@ -116,6 +116,23 @@ describe('risk planning — personal and business cover', () => {
     expect(total('Business cover')).toEqual(['Total', '', 'R5,000,000', 'R3,370']);
   });
 
+  // Codex review on the pull request: a policy captured under the default
+  // field id (`rp_purpose`) while the firm's structure gives the field another
+  // id is shown with its purpose, so it must be banded by it too.
+  it('bands a policy by the same purpose it shows, whatever field id it was captured under', () => {
+    const capturedOnDefault: PolicyRecord = {
+      id: 'b3',
+      providerName: 'Liberty',
+      data: { num: '88112', rp_purpose: 'Contingent liability', life: 750000, premium: 410 },
+    };
+    renderRisk([personal, capturedOnDefault]);
+    const businessBand = screen.getByRole('region', { name: 'Business cover' });
+    const schedule = within(businessBand).getByRole('article', { name: 'Liberty 88112' });
+    expect(within(schedule).getByText('Contingent liability')).toBeTruthy();
+    const personalBand = screen.getByRole('region', { name: 'Personal cover' });
+    expect(within(personalBand).queryByRole('article', { name: 'Liberty 88112' })).toBeNull();
+  });
+
   it('says the purpose of business cover in the summary', () => {
     renderRisk([buyAndSell, keyPerson]);
     const summary = screen.getByRole('table', { name: 'Business cover summary' });

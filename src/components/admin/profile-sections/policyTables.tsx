@@ -10,6 +10,7 @@
 import { PolicyTable } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
 import { isBusinessPurpose, isPurposeField } from './policyPurpose';
+import { normalizePolicyDataForStructure } from './policyFormModel';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -310,8 +311,17 @@ export function renderPolicyTables({
   // a slate band under it. A client with no business cover keeps one group.
   if (categoryId === 'risk_planning') {
     const purposeField = tableStructure.find((field) => isPurposeField(field));
+    // Read the purpose the way the schedule shows it: a policy captured under
+    // the default field id is resolved onto the firm's field by its key.
+    const keyedStructure = tableStructure.map((field) => ({
+      id: field.id,
+      keyId: typeof field.keyId === 'string' ? field.keyId : undefined,
+    }));
     const isBusiness = (policy: PolicyRecord) =>
-      !!purposeField && isBusinessPurpose(policy.data?.[purposeField.id]);
+      !!purposeField &&
+      isBusinessPurpose(
+        normalizePolicyDataForStructure(policy.data || {}, keyedStructure)[purposeField.id],
+      );
     const businessPolicies = policies.filter(isBusiness);
     if (businessPolicies.length > 0) {
       const personalPolicies = policies.filter((policy) => !isBusiness(policy));
