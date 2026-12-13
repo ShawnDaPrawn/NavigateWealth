@@ -10,9 +10,11 @@ import { emptyWorking } from '../../../shared/wills/questionnaire/working';
 import {
   VISITOR_WILL_DAYS,
   VISITOR_WILL_KEY,
+  VISITOR_WILL_PATH,
   forgetVisitorWill,
   loadVisitorWill,
   saveVisitorWill,
+  visitorWillReturn,
 } from '../visitorWill';
 
 const NOW = Date.UTC(2026, 11, 13, 10, 0, 0);
@@ -84,5 +86,18 @@ describe('visitorWill', () => {
     expect(saveVisitorWill(answered(), NOW)).toBe(false);
     expect(loadVisitorWill(NOW)).toBeNull();
     expect(() => forgetVisitorWill()).not.toThrow();
+  });
+});
+
+describe('visitorWillReturn', () => {
+  it('sends someone who answered on this device back to the review', () => {
+    saveVisitorWill(answered(), NOW);
+    expect(visitorWillReturn(NOW)).toBe(`${VISITOR_WILL_PATH}?step=review`);
+  });
+
+  it('sends nobody anywhere when nothing, or nothing recent, is kept', () => {
+    expect(visitorWillReturn(NOW)).toBeNull();
+    saveVisitorWill(answered(), NOW);
+    expect(visitorWillReturn(NOW + VISITOR_WILL_DAYS * DAY)).toBeNull();
   });
 });
