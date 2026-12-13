@@ -33,6 +33,7 @@ import {
   justLogo,
 } from '../shared/assets/provider-logos';
 import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+import { SERVICE_FIGURES as F } from './servicePageFigures';
 
 // Photographs: one generated series for the eight service pages, served as the
 // optimised variants in public/img/optimized (sources in src/assets/service-pages).
@@ -53,12 +54,12 @@ const partnerLogos = [
   { id: 'sygnia', name: 'Sygnia', logo: sygniaLogo, est: '2003' },
   { id: 'discovery', name: 'Discovery', logo: discoveryLogo, est: '1992' },
   { id: 'liberty', name: 'Liberty', logo: libertyLogo, est: '1957' },
-  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '1974' },
+  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '2002' },
   { id: 'inn8', name: 'INN8', logo: inn8Logo, est: '2018' },
   { id: 'old-mutual', name: 'Old Mutual', logo: oldMutualLogo, est: '1845' },
   { id: 'sanlam', name: 'Sanlam', logo: sanlamLogo, est: '1918' },
   { id: 'momentum', name: 'Momentum', logo: momentumLogo, est: '1966' },
-  { id: 'just', name: 'JUST', logo: justLogo, est: '2012' },
+  { id: 'just', name: 'JUST', logo: justLogo, est: '2014' },
 ];
 
 // ── Individual products ───────────────────────────────────────────────────────
@@ -107,20 +108,18 @@ const individualProducts: Record<string, CoverContent> = {
   },
   'tax-free-savings': {
     title: 'Tax Free Savings',
-    description:
-      'Tax-efficient investment accounts with R36,000 annual and R500,000 lifetime limits.',
-    benefitsDescription:
-      'Tax Free Savings Accounts offer exceptional tax benefits with no tax on interest, dividends, or capital gains. With an annual contribution limit of R36,000 and lifetime limit of R500,000, these accounts provide a powerful wealth-building tool for long-term investors seeking to maximize after-tax returns while maintaining investment flexibility.',
+    description: `Tax-efficient investment accounts with ${F.tfsaAnnualLimit} annual and ${F.tfsaLifetimeLimit} lifetime limits.`,
+    benefitsDescription: `Tax Free Savings Accounts offer exceptional tax benefits with no tax on interest, dividends, or capital gains. With an annual contribution limit of ${F.tfsaAnnualLimit} and a lifetime limit of ${F.tfsaLifetimeLimit}, these accounts provide a powerful wealth-building tool for long-term investors. Contributions above either limit are taxed at ${F.tfsaExcessPenalty}, and money you withdraw does not restore your limits.`,
     features: [
       { title: 'Zero Tax', description: 'No tax on interest, dividends, or capital gains' },
-      { title: 'Annual Limit', description: 'R36,000 contribution per year' },
-      { title: 'Lifetime Limit', description: 'R500,000 total contributions' },
+      { title: 'Annual Limit', description: `${F.tfsaAnnualLimit} contribution per year` },
+      { title: 'Lifetime Limit', description: `${F.tfsaLifetimeLimit} total contributions` },
       { title: 'Flexible Investments', description: 'Choose from a range of investment options' },
     ],
     benefits: [
       'Zero tax on investment returns',
-      'R36,000 annual contribution limit',
-      'R500,000 lifetime contribution limit',
+      `${F.tfsaAnnualLimit} annual contribution limit`,
+      `${F.tfsaLifetimeLimit} lifetime contribution limit`,
       'Flexible investment choices',
       'Ideal for long-term wealth building',
     ],
@@ -130,19 +129,21 @@ const individualProducts: Record<string, CoverContent> = {
   'offshore-unit-trusts': {
     title: 'Offshore Unit Trusts',
     description: 'Global investment exposure through international unit trust funds.',
-    benefitsDescription:
-      'Offshore unit trusts provide diversification beyond South African borders, offering exposure to developed markets, global currencies, and international investment opportunities. These funds protect your wealth from local economic volatility and currency depreciation while accessing superior growth prospects in developed economies and emerging markets worldwide.',
+    benefitsDescription: `Offshore unit trusts provide diversification beyond South African borders, offering exposure to developed markets, global currencies, and international investment opportunities. Investing abroad reduces your reliance on the local economy and the rand, and opens up companies and industries that are not listed in South Africa. You can invest directly offshore using your annual allowances (${F.offshoreDiscretionaryAllowance} without tax clearance, and a further ${F.offshoreInvestmentAllowance} with a SARS tax compliance PIN), or in rands through feeder funds.`,
     features: [
       { title: 'Global Markets', description: 'Access developed and emerging economies' },
-      { title: 'Currency Hedge', description: 'Diversify beyond the South African rand' },
+      {
+        title: 'Currency Diversification',
+        description: 'Hold assets beyond the South African rand',
+      },
       { title: 'International Managers', description: 'World-class fund management expertise' },
-      { title: 'Volatility Protection', description: 'Reduce local concentration risk' },
+      { title: 'Lower Concentration Risk', description: 'Reduce reliance on one economy' },
     ],
     benefits: [
       'Global market diversification',
       'Currency diversification benefits',
       'Access to international managers',
-      'Protection from local volatility',
+      'Less reliance on the local economy',
       'Exposure to developed economies',
     ],
     image: offshoreUnitTrustsImage,
@@ -150,20 +151,22 @@ const individualProducts: Record<string, CoverContent> = {
   },
   endowments: {
     title: 'Endowments',
-    description: 'Tax-efficient investment wrappers with favorable estate planning benefits.',
-    benefitsDescription:
-      'Endowment policies combine investment growth with tax efficiency and estate planning benefits. These investment wrappers offer reduced tax rates on investment returns (maximum 30% CGT vs 45% for individuals), no income tax on withdrawals after five years, and simplified estate planning with proceeds paid directly to beneficiaries outside of the estate.',
+    description: `Investment policies taxed at a flat ${F.endowmentIncomeRate}, suited to investors on a higher marginal tax rate.`,
+    benefitsDescription: `Endowment policies combine investment growth with tax efficiency and estate planning benefits. The insurer pays the tax inside the policy, at a flat ${F.endowmentIncomeRate} on income and an effective ${F.endowmentCapitalGainsRate} on capital gains, which favours investors whose marginal tax rate is above ${F.endowmentIncomeRate}. Proceeds are paid out with no further tax in your hands, and access is restricted for the first five years. With a beneficiary nominated, proceeds are paid directly to them without waiting for the estate to be wound up and without executor's fees, although estate duty can still apply.`,
     features: [
-      { title: 'Tax Efficiency', description: 'Reduced capital gains tax rates within the policy' },
-      { title: 'Estate Benefits', description: 'Proceeds bypass your estate on death' },
-      { title: 'Maturity Benefit', description: 'Tax-free withdrawals after 5 years' },
+      {
+        title: 'Tax Efficiency',
+        description: `Flat ${F.endowmentIncomeRate} on income, ${F.endowmentCapitalGainsRate} on capital gains`,
+      },
+      { title: 'Estate Benefits', description: 'Paid directly to your nominated beneficiaries' },
+      { title: 'Five-Year Term', description: 'Restricted access for the first five years' },
       { title: 'Investment Flexibility', description: 'Range of underlying investment choices' },
     ],
     benefits: [
-      'Reduced capital gains tax rates',
-      'Tax-free withdrawals after 5 years',
-      'Estate planning advantages',
-      'No executor fees on proceeds',
+      `Flat ${F.endowmentIncomeRate} tax rate inside the policy`,
+      'No further tax on proceeds paid to you',
+      'Paid directly to nominated beneficiaries',
+      "No executor's fees on proceeds",
       'Investment flexibility within wrapper',
     ],
     image: endowmentsImage,
@@ -174,19 +177,19 @@ const individualProducts: Record<string, CoverContent> = {
     description:
       'International endowment structures combining global exposure with tax efficiency.',
     benefitsDescription:
-      'Offshore endowments merge the tax benefits of traditional endowments with international investment exposure and currency diversification. These sophisticated investment vehicles provide access to global markets while maintaining favorable tax treatment, estate planning benefits, and protection from South African exchange control restrictions, ideal for wealth preservation and international diversification.',
+      'Offshore endowments combine the tax treatment of an endowment with international investment exposure and currency diversification. The insurer pays the tax inside the policy and handles the reporting, so there is no offshore tax return to manage, and nominating beneficiaries can avoid the need for a foreign will, foreign probate and inheritance taxes in other countries.',
     features: [
       { title: 'Global Exposure', description: 'Access international markets and currencies' },
       { title: 'Tax Benefits', description: 'Favourable tax treatment on returns' },
       { title: 'Estate Planning', description: 'Simplified succession and transfer' },
-      { title: 'Exchange Control', description: 'Advantages over direct offshore investing' },
+      { title: 'Simpler Administration', description: 'Tax paid and reported inside the policy' },
     ],
     benefits: [
       'Global investment exposure',
       'Tax-efficient structure',
       'Currency diversification',
       'Estate planning benefits',
-      'Exchange control advantages',
+      'Can avoid foreign probate for beneficiaries',
     ],
     image: offshoreEndowmentsImage,
     imageKey: 'service-investment-offshore-endowments',
@@ -389,7 +392,7 @@ export function InvestmentManagementPage() {
           },
           {
             name: 'Tax Free Savings',
-            description: 'Tax-efficient accounts with R36,000 annual and R500,000 lifetime limits.',
+            description: `Tax-efficient accounts with ${F.tfsaAnnualLimit} annual and ${F.tfsaLifetimeLimit} lifetime limits.`,
           },
           {
             name: 'Offshore Unit Trusts',
