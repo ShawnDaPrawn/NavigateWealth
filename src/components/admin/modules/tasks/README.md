@@ -20,6 +20,28 @@ These writes still read and replace an array. Simultaneous changes can
 overwrite one another. Moving storage behind a repository preserves this
 contract and gives a future concurrency change a single place to address it.
 
+## Checklists
+
+The [admin routes](../../../../supabase/functions/server/tasks-checklist-routes.ts)
+and [issue automation](../../../../supabase/functions/server/quality-issues-automation.ts)
+use the same [checklist repository](../../../../supabase/functions/server/repositories/task-checklist-repository.ts).
+The key is `task_checklist:<taskId>`. A missing row returns an empty
+array. Saving replaces the entire array in display order. The last successful
+write wins, including a save of an empty array. A failed read or write returns
+an error to the route and must never be presented as a successful save.
+
+The admin route accepts up to 100 entries. Each has a non-empty ID and 1 to
+500 characters of text. Completion defaults to false. Pass through additional
+fields on existing items when changing order or toggling a checkbox.
+
+Issue Manager creates steps with IDs derived from the task ID and step number.
+Refreshing a linked automated task regenerates its checklist, including
+resetting completion. Do not rely on manual edits surviving that refresh.
+The task write and checklist write are separate. A failed checklist write
+propagates to the automation caller after the task has already been written.
+The [automation tests](../../../../supabase/functions/server/__tests__/quality-issues-automation.test.ts)
+cover creation and refresh.
+
 ## When a task is deleted
 
 The [task route](../../../../supabase/functions/server/tasks-routes.ts)

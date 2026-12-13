@@ -18,6 +18,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import * as kv from './kv_store.tsx';
+import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import type { KvTask, RawKvTask } from './tasks-types.ts';
 import {
@@ -405,7 +406,7 @@ app.delete(
       await kv.del(taskKey(id));
       // Also clean up related data
       try {
-        await kv.del(`task_checklist:${id}`);
+        await taskChecklists.removeForTask(id);
       } catch (err) {
         log.warn(`Best-effort cleanup of task_checklist:${id} failed`, { error: String(err) });
       }
