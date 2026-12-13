@@ -40,13 +40,15 @@ import { SigningWorkflowDialogs } from './SigningWorkflowDialogs';
 import { SigningZoomControls } from './SigningZoomControls';
 import { SigningHeader } from './steps/SigningHeader';
 import { BottomActionBar } from './steps/BottomActionBar';
-import { useSigningWorkflow, type SigningWorkflowProps } from './hooks/useSigningWorkflow';
+import {
+  signingSessionKey,
+  useSigningWorkflow,
+  type ActiveSigningProps,
+  type SigningWorkflowProps,
+} from './hooks/useSigningWorkflow';
 
 export function SigningWorkflow(props: SigningWorkflowProps) {
-  const workflow = useSigningWorkflow(props);
-
-  // ── Early-return if session missing ────────────────────────────────────
-  if (!workflow) {
+  if (!props.sessionData) {
     return (
       <div className="flex items-center justify-center min-h-screen p-4 bg-gray-50">
         <Card className="p-8 text-center max-w-sm">
@@ -60,6 +62,17 @@ export function SigningWorkflow(props: SigningWorkflowProps) {
     );
   }
 
+  return (
+    <ActiveSigningWorkflow
+      key={signingSessionKey(props.token, props.sessionData)}
+      {...props}
+      sessionData={props.sessionData}
+    />
+  );
+}
+
+function ActiveSigningWorkflow(props: ActiveSigningProps) {
+  const workflow = useSigningWorkflow(props);
   const {
     zoom,
     isSubmitting,
@@ -99,7 +112,7 @@ export function SigningWorkflow(props: SigningWorkflowProps) {
     renderedPages,
     pdfLoading,
     pdfError,
-    setPdfError,
+    retryPdf,
     setCanvasRef,
     setPlaceholderRef,
     sessionData,
@@ -191,7 +204,7 @@ export function SigningWorkflow(props: SigningWorkflowProps) {
                   <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
                   <h3 className="text-lg font-medium text-gray-900">Failed to load document</h3>
                   <p className="text-sm text-gray-500 mt-2">{pdfError}</p>
-                  <Button variant="outline" className="mt-4" onClick={() => setPdfError(null)}>
+                  <Button variant="outline" className="mt-4" onClick={retryPdf}>
                     Try Again
                   </Button>
                 </Card>
@@ -313,6 +326,7 @@ export function SigningWorkflow(props: SigningWorkflowProps) {
       </div>
 
       <BottomActionBar
+        documentUnavailable={pdfLoading || !!pdfError}
         isReading={isReading}
         isFieldsLocked={isFieldsLocked}
         isSubmitting={isSubmitting}

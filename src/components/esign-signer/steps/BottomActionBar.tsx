@@ -6,6 +6,7 @@ interface BottomActionBarProps {
   isReading: boolean;
   isFieldsLocked: boolean;
   isSubmitting: boolean;
+  documentUnavailable: boolean;
   allRequiredFieldsCompleted: boolean;
   phase: 'reading' | 'signing';
   progress: number;
@@ -22,6 +23,7 @@ export function BottomActionBar({
   isReading,
   isFieldsLocked,
   isSubmitting,
+  documentUnavailable,
   allRequiredFieldsCompleted,
   phase,
   progress,
@@ -79,7 +81,7 @@ export function BottomActionBar({
         {/* PRIMARY CTA — always present, label & color reflect intent */}
         <Button
           onClick={onPrimaryCta}
-          disabled={isFieldsLocked || isSubmitting}
+          disabled={isFieldsLocked || isSubmitting || documentUnavailable}
           className={`h-12 px-4 md:px-6 text-sm md:text-base font-semibold shadow-md flex-1 md:flex-none md:min-w-[260px] ${primaryCtaTone}`}
         >
           {isSubmitting ? (

@@ -149,11 +149,13 @@ export default defineConfig({
       // and could dip the %, so RE-MEASURE before trusting headroom.
       //
       // The 70/65/70/70 end-goal is long-horizon — floor only ratchets up.
+      // 2026-12-13. Measured on f802928 (lines / functions / branches / statements)
+      // 59.98 / 54.54 / 53.03 / 59.27. Keep headroom for small changes in the denominator.
       thresholds: {
-        lines: 30.0,
-        functions: 25.0,
-        branches: 20.0,
-        statements: 29.0,
+        lines: 59,
+        functions: 53,
+        branches: 51,
+        statements: 58,
       },
     },
   },

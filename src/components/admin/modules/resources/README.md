@@ -133,3 +133,18 @@ Centralised in `hooks/queryKeys.ts`.
 
 - `FormDefinition.component` is a React component reference (not a string), assigned at transformation time based on the resource category.
 - Block data types use `unknown` (not `any`) for the index signature to maintain type safety.
+
+## Resource form builder
+
+`builder/registry.ts` registers block definitions. Import the registry at the
+builder boundary and use `block-store.ts` inside blocks to look up a child
+without re-entering registration.
+
+A block's `editor` is a React component. Mount it with JSX. The properties panel
+uses the selected block id as its key. Each nested child has a keyed parent.
+That keeps editors open as their values change and isolates transient state
+when switching between sections of the same type. Keep saved field values in
+the block data passed through `onChange`.
+
+Run `npm test -- PropertiesPanel.test` to check editing a child, changing the
+selection and returning to a section with a reused child id.

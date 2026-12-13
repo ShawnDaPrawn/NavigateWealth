@@ -25,6 +25,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           variant="ghost"
           size="icon"
           className="h-8 w-8 rounded-full"
+          aria-label="Zoom out"
           onClick={onZoomOut}
           disabled={zoom <= 50}
         >
@@ -35,6 +36,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           variant="ghost"
           size="icon"
           className="h-8 w-8 rounded-full"
+          aria-label="Zoom in"
           onClick={onZoomIn}
           disabled={zoom >= 200}
         >
@@ -48,6 +50,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           variant="ghost"
           size="icon"
           className="h-8 w-8 rounded-full"
+          aria-label="Zoom out"
           onClick={onZoomOut}
           disabled={zoom <= 50}
         >
@@ -58,6 +61,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           variant="ghost"
           size="icon"
           className="h-8 w-8 rounded-full"
+          aria-label="Zoom in"
           onClick={onZoomIn}
           disabled={zoom >= 200}
         >
