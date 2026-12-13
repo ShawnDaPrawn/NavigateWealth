@@ -84,22 +84,91 @@ export class WillsApiError extends Error {
 
 const NETWORK = 'The will builder could not be reached. Check your connection and try again.';
 
+/**
+ * The last session token a call was given, and when it expires, for a save
+ * that cannot wait for one: see `send`'s `keepalive`.
+ */
+let lastSession: { token: string; expiresAt: number } | null = null;
+
+/** A token is used from memory only with this long still to run. */
+const TOKEN_MARGIN_MS = 60_000;
+
+/** When a session token (a JWT) expires, in ms, or null if it does not say. */
+function expiresAt(token: string): number | null {
+  try {
+    const payload = token.split('.')[1] ?? '';
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    const exp = (JSON.parse(json) as { exp?: unknown }).exp;
+    return typeof exp === 'number' ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function remember(token: string | null): void {
+  const expires = token ? expiresAt(token) : null;
+  lastSession = token && expires ? { token, expiresAt: expires } : null;
+}
+
+/** The remembered token, if it has a while still to run. */
+function tokenInHand(): string | null {
+  return lastSession && lastSession.expiresAt - Date.now() > TOKEN_MARGIN_MS
+    ? lastSession.token
+    : null;
+}
+
+/**
+ * Browsers refuse a keepalive request whose body passes 64 KiB (shared by
+ * every keepalive request still out), so a larger body goes as an ordinary
+ * request, which at least still works while the page stays open.
+ */
+const KEEPALIVE_MAX_BYTES = 60_000;
+
+export interface SendOptions {
+  /**
+   * The request is for a page that may be going away (a reload, a closed tab,
+   * another site). It is started within the caller's turn, with the session
+   * token from memory when there is one, because an unloading page runs no
+   * later task; and it is marked `keepalive` so the browser finishes it after
+   * the page has gone.
+   *
+   * It carries `Authorization`, so it needs a CORS preflight, and Chromium
+   * drops a keepalive request whose preflight it has to send while the page
+   * unloads. It is delivered because the preflight is already cached: the
+   * function's shell allows POST and these headers with `maxAge`
+   * (`server/function-shell.ts`), and opening the questionnaire preflights
+   * the same URL. Browsers keep that for a while (Chromium: two hours), so
+   * keep `maxAge` there.
+   */
+  keepalive?: boolean;
+}
+
 async function send(
   method: 'GET' | 'POST',
   path: string,
   body: unknown,
   needsSession: boolean,
+  { keepalive = false }: SendOptions = {},
 ): Promise<Response> {
-  const token = needsSession ? await api.getAccessToken() : null;
+  // `??` awaits only when there is no token in hand, so with one the fetch
+  // below starts before this function first yields.
+  const token = needsSession
+    ? ((keepalive ? tokenInHand() : null) ?? (await api.getAccessToken()))
+    : null;
   if (needsSession && !token) throw new WillsApiError('Sign in required', 401, 'AUTH_REQUIRED');
+  if (needsSession) remember(token);
+  const text = body === undefined ? undefined : JSON.stringify(body);
   try {
     return await fetch(`${WILLS_BASE_URL}${path}`, {
       method,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(text === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: text,
+      ...(keepalive
+        ? { keepalive: new TextEncoder().encode(text ?? '').length <= KEEPALIVE_MAX_BYTES }
+        : {}),
     });
   } catch {
     throw new WillsApiError(NETWORK, 0, 'NETWORK');
@@ -122,8 +191,9 @@ async function call<T>(
   path: string,
   body?: unknown,
   needsSession = true,
+  options?: SendOptions,
 ): Promise<T> {
-  const response = await send(method, path, body, needsSession);
+  const response = await send(method, path, body, needsSession, options);
   if (!response.ok) throw await refusal(response);
   return (await response.json()) as T;
 }
@@ -143,9 +213,12 @@ export const willsApi = {
 
   /** The questionnaire as the person left it, or `answers: null`. */
   savedAnswers: () => call<SavedWorking>('GET', '/answers'),
-  /** Keeps the questionnaire between sittings. `null` forgets it. */
-  saveAnswers: (working: WillWorking | null) =>
-    call<{ updatedAt: string | null }>('POST', '/answers', { answers: working }),
+  /**
+   * Keeps the questionnaire between sittings. `null` forgets it. With
+   * `keepalive`, the save is one the page may not live to see finished.
+   */
+  saveAnswers: (working: WillWorking | null, options?: SendOptions) =>
+    call<{ updatedAt: string | null }>('POST', '/answers', { answers: working }, true, options),
 
   /** What the rules make of a finished set of answers. */
   assess: (answers: WillAnswers) =>

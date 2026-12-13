@@ -3,7 +3,7 @@
  *
  * Run: npx vitest run src/components/portal/will-builder/__tests__/useWillQuestionnaire.test.tsx
  */
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { simpleWill } from '../../../../shared/wills/__tests__/fixtures';
@@ -23,7 +23,7 @@ vi.mock('../../../../utils/wills/willsApi', async (original) => ({
   ...(await original<typeof import('../../../../utils/wills/willsApi')>()),
   willsApi: {
     savedAnswers: () => savedAnswers(),
-    saveAnswers: (working: unknown) => saveAnswers(working),
+    saveAnswers: (...args: unknown[]) => saveAnswers(...args),
   },
 }));
 
@@ -52,9 +52,20 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  // Unmount here, before the mocks are cleared: a hook left with unsaved
+  // answers sends them on unmount, which must not count in the next test.
+  cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
+  // Undo `tabIs`: jsdom's own getter is on the prototype.
+  delete (document as { visibilityState?: unknown }).visibilityState;
 });
+
+/** The tab is put in the background (`hidden`) or brought back (`visible`). */
+function tabIs(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
 
 describe('saToday', () => {
   it('is the date in South Africa, which is ahead of UTC', () => {
@@ -274,6 +285,77 @@ describe('keeping answers', () => {
     const { unmount } = await open();
     unmount();
     expect(saveAnswers).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaving the site', () => {
+  // A reload, a closed tab or another site unloads the page without
+  // unmounting React, so the timer's save would never be sent. The browser
+  // says so first with `visibilitychange` (hidden) and `pagehide`.
+  it('sends an answer changed just before the tab is hidden, at once, in a request that outlives the page', async () => {
+    const { result } = await open();
+    vi.useFakeTimers();
+    act(() => result.current.update(rename('Thandi M')));
+    expect(saveAnswers).not.toHaveBeenCalled();
+
+    act(() => tabIs('hidden'));
+    // Started inside the event, before the page can be torn down.
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+    expect(saveAnswers.mock.calls[0][0].testator.fullName).toBe('Thandi M');
+    expect(saveAnswers.mock.calls[0][1]).toEqual({ keepalive: true });
+
+    // The timer does not send it a second time.
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_AFTER_MS * 2));
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+    expect(result.current.saveState).toBe('saved');
+  });
+
+  it('sends an answer changed just before the page is hidden by a reload or close (pagehide)', async () => {
+    const { result } = await open();
+    vi.useFakeTimers();
+    act(() => result.current.update(rename('Thandi M')));
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+    expect(saveAnswers.mock.calls[0][0].testator.fullName).toBe('Thandi M');
+    expect(saveAnswers.mock.calls[0][1]).toEqual({ keepalive: true });
+  });
+
+  it('sends it once when the tab is hidden and then the page goes', async () => {
+    const { result } = await open();
+    act(() => result.current.update(rename('Thandi M')));
+    act(() => tabIs('hidden'));
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when everything is kept, or when the tab comes back into view', async () => {
+    const { result } = await open();
+    act(() => tabIs('hidden'));
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(saveAnswers).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    act(() => result.current.update(rename('Thandi M')));
+    act(() => tabIs('visible'));
+    expect(saveAnswers).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once the page is left in-app', async () => {
+    const { result, unmount } = await open();
+    act(() => result.current.update(rename('Thandi M')));
+    unmount();
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
+    tabIs('hidden');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(saveAnswers).toHaveBeenCalledTimes(1);
   });
 });
 
