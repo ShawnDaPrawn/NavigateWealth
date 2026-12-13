@@ -3,7 +3,7 @@ import { z } from 'npm:zod@4.6.5';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
-import * as kv from './kv_store.tsx';
+import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 
 const ChecklistItemSchema = z
@@ -35,8 +35,7 @@ app.get(
     }
 
     try {
-      const key = `task_checklist:${taskId}`;
-      const checklist = (await kv.get(key)) || [];
+      const checklist = await taskChecklists.read(taskId);
 
       return c.json({ success: true, checklist });
     } catch (error) {
@@ -66,8 +65,7 @@ app.post(
     }
 
     try {
-      const key = `task_checklist:${taskId}`;
-      await kv.set(key, parsed.data.checklist);
+      await taskChecklists.replace(taskId, parsed.data.checklist);
 
       return c.json({ success: true, checklist: parsed.data.checklist });
     } catch (error) {

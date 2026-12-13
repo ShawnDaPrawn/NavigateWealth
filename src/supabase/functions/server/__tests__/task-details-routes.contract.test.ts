@@ -20,6 +20,7 @@ vi.mock('../auth-mw.ts', () => ({
 
 import * as store from '../kv_store.tsx';
 import comments from '../task-comments-routes.ts';
+import checklists from '../tasks-checklist-routes.ts';
 import tasks from '../tasks-routes.ts';
 
 const admin = { Authorization: 'Bearer admin', 'Content-Type': 'application/json' };
@@ -126,6 +127,75 @@ describe('task comments', () => {
     expect(await added.json()).toEqual({ success: false, error: 'Failed to add comment' });
     expect(await removed.json()).toEqual({ success: false, error: 'Failed to delete comment' });
     expect(kvStore.get('task_comments:a')).toEqual(saved);
+  });
+});
+
+describe('task checklists', () => {
+  const load = () => checklists.request('/a', { headers: admin });
+  const save = (checklist: unknown) => checklists.request('/a', post({ checklist }));
+  const first = { id: 'one', text: 'Verify', completed: true, legacyField: 12 };
+  const second = { id: 'two', text: 'Review', completed: false };
+
+  it.each(['GET', 'POST'])(
+    'requires admin access for %s before storage or parsing',
+    async (method) => {
+      expect((await checklists.request('/a', { method })).status).toBe(401);
+      const headers = { Authorization: 'Bearer client' };
+      expect((await checklists.request('/a', { method, headers })).status).toBe(403);
+      expect(store.get).not.toHaveBeenCalled();
+      expect(store.set).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps extra fields and order through a toggle, reorder, reload and clear', async () => {
+    kvStore.set('task_checklist:b', [first]);
+    expect(await (await load()).json()).toEqual({ success: true, checklist: [] });
+    const initial = await save([first, { id: second.id, text: second.text }]);
+    expect(await initial.json()).toEqual({ success: true, checklist: [first, second] });
+    const changed = [second, { ...first, completed: false }];
+    expect((await save(changed)).status).toBe(200);
+    expect(kvStore.get('task_checklist:a')).toEqual(changed);
+    expect(await (await load()).json()).toEqual({ success: true, checklist: changed });
+    expect((await save([])).status).toBe(200);
+    expect(kvStore.get('task_checklist:a')).toEqual([]);
+    expect(kvStore.get('task_checklist:b')).toEqual([first]);
+  });
+
+  it('accepts 100 entries of 500 characters and leaves them intact on invalid updates', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({
+      ...second,
+      id: String(i),
+      text: 'x'.repeat(500),
+    }));
+    expect((await save(full)).status).toBe(200);
+    for (const invalid of [
+      [...full, first],
+      null,
+      [{ ...first, id: '' }],
+      [{ ...first, text: '' }],
+      [{ ...first, text: 'x'.repeat(501) }],
+      [{ ...second, completed: 'yes' }],
+    ]) {
+      expect((await save(invalid)).status).toBe(400);
+    }
+    expect(store.set).toHaveBeenCalledTimes(1);
+    expect(kvStore.get('task_checklist:a')).toEqual(full);
+  });
+
+  it('distinguishes unavailable storage from empty data and reports failed replacements', async () => {
+    kvStore.set('task_checklist:a', [first]);
+    vi.mocked(store.get).mockRejectedValueOnce(new Error('private failure'));
+    const unavailable = await load();
+    expect(unavailable.status).toBe(500);
+    expect(await unavailable.json()).toEqual({
+      success: false,
+      error: 'Failed to fetch checklist',
+    });
+    vi.mocked(store.set).mockRejectedValueOnce(new Error('private failure'));
+    const failed = await save([second]);
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ success: false, error: 'Failed to save checklist' });
+    expect((await (await load()).json()).checklist).toEqual([first]);
   });
 });
 
