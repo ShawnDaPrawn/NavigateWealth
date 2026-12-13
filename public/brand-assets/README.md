@@ -38,7 +38,7 @@ dark backgrounds (white ink, violet needle). Each comes as SVG and as a PNG.
 | `navigate-wealth-logo-stacked-{light,dark}`             | Compass above the wordmark, for square spaces.   |
 | `navigate-wealth-wordmark-{light,dark}`                 | Wordmark alone.                                  |
 | `navigate-wealth-icon-{light,dark}`                     | Compass alone.                                   |
-| `navigate-wealth-icon-micro-{light,dark}.svg`           | Compass drawn for 16–32px (the favicon).         |
+| `navigate-wealth-icon-micro-{light,dark}.svg`           | The pack's compass for 16–24px placements.       |
 | `navigate-wealth-logo-mono-{black,white}.svg`           | One-colour logo, for single-ink print.           |
 | `navigate-wealth-app-icon.svg`                          | The square app icon: compass on white.           |
 | `navigate-wealth-social.png`                            | Square profile image (structured-data logo).     |
@@ -48,6 +48,24 @@ dark backgrounds (white ink, violet needle). Each comes as SVG and as a PNG.
 
 The horizontal logo must not be drawn narrower than 160px; use the icon
 below that.
+
+## The browser-tab icon
+
+`public/favicon.svg`, `public/favicon-32x32.png` and `public/favicon.ico` are
+the compass on no background, filling the square. They are the one drawing
+the script makes itself: the pack's construction of the compass at a heavier
+weight (`faviconCompass` in the script), because the pack's micro icon has a
+ring about one pixel wide at 16px. The SVG turns white, with a lighter
+violet, on a dark browser; the PNG and the ICO cannot, and carry the
+light-browser colours.
+
+`public/favicon-192x192.png`, `favicon-512x512.png`, the two
+`maskable-icon-*` files and `apple-touch-icon.png` are a different thing
+under a similar name: the installed app's icon, the compass on a white tile,
+for a home screen. The manifest, the push notification and
+`apple-touch-icon` use them. `index.html` must not link one as `rel="icon"`:
+a tab then shows a small compass in a white box.
+`src/shared/brand/__tests__/favicon.test.ts` holds all of this.
 
 ## Share images
 
