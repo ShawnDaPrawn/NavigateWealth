@@ -37,6 +37,7 @@ import {
   capitalLegacyLogo,
 } from '../shared/assets/provider-logos';
 import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+import { SERVICE_FIGURES as F } from './servicePageFigures';
 
 // Photographs: one generated series for the eight service pages, served as the
 // optimised variants in public/img/optimized (sources in src/assets/service-pages).
@@ -59,12 +60,12 @@ const partnerLogos = [
   { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2005' },
   { id: 'discovery', name: 'Discovery', logo: discoveryLogo, est: '1992' },
   { id: 'liberty', name: 'Liberty', logo: libertyLogo, est: '1957' },
-  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '1974' },
+  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '2002' },
   { id: 'inn8', name: 'INN8', logo: inn8Logo, est: '2018' },
   { id: 'old-mutual', name: 'Old Mutual', logo: oldMutualLogo, est: '1845' },
   { id: 'sanlam', name: 'Sanlam', logo: sanlamLogo, est: '1918' },
   { id: 'momentum', name: 'Momentum', logo: momentumLogo, est: '1966' },
-  { id: 'just', name: 'JUST', logo: justLogo, est: '2012' },
+  { id: 'just', name: 'JUST', logo: justLogo, est: '2014' },
 ];
 
 const INDIVIDUAL_TAB_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -88,10 +89,16 @@ const individualProducts: Record<string, CoverContent> = {
     title: 'Retirement Annuities',
     description: 'Tax-efficient long-term retirement savings with maximum annual deductions.',
     benefitsDescription:
-      'Retirement annuities provide the cornerstone of retirement planning with generous tax deductions and long-term growth potential. These tax-advantaged vehicles allow you to save systematically for retirement while reducing your annual tax liability, ensuring your golden years are financially secure.',
+      'Retirement annuities provide the cornerstone of retirement planning with generous tax deductions and long-term growth potential. These tax-advantaged vehicles allow you to save systematically for retirement while reducing your annual tax liability. Under the two-pot system, one-third of each contribution goes to a savings component you can draw on once a tax year, and two-thirds is preserved for retirement.',
     features: [
-      { title: 'Tax Deductions', description: 'Annual deductions up to R350,000' },
-      { title: 'Tax-Free Growth', description: 'No tax on investment returns until retirement' },
+      {
+        title: 'Tax Deductions',
+        description: `${F.retirementDeductionRate} of income, up to ${F.retirementDeductionCap} a year`,
+      },
+      {
+        title: 'Tax-Free Growth',
+        description: 'No tax on interest, dividends or gains in the fund',
+      },
       { title: 'Flexible Contributions', description: 'Choose your monthly or lump-sum amounts' },
       {
         title: 'Professional Management',
@@ -99,30 +106,33 @@ const individualProducts: Record<string, CoverContent> = {
       },
     ],
     benefits: [
-      'Annual tax deduction up to R350,000',
+      `Annual tax deduction up to ${F.retirementDeductionCap}`,
       'Tax-free growth until retirement',
       'Flexible contribution options',
       'Professional investment management',
-      'Inflation-beating long-term returns',
+      'Savings pot access once a tax year (two-pot system)',
     ],
     image: retirementAnnuityImage,
     imageKey: 'service-retirement-annuities',
   },
   preservation: {
     title: 'Preservation Funds',
-    description: 'Preserve and grow your retirement benefits when changing jobs or retiring.',
+    description: 'Preserve and grow your retirement benefits when you leave an employer.',
     benefitsDescription:
-      'Preservation funds protect your accumulated retirement benefits when leaving employment, ensuring your retirement savings continue to grow tax-efficiently. These vehicles prevent the temptation to cash out retirement savings early, preserving your financial future.',
+      'Preservation funds protect your accumulated retirement benefits when leaving employment, so your retirement savings stay invested and tax-sheltered. Under the two-pot system your savings component can be drawn on once a tax year and your retirement component stays invested until you retire. The one full or partial withdrawal before retirement applies only to savings built up before 1 September 2024.',
     features: [
       { title: 'Benefit Preservation', description: 'Protect accumulated retirement savings' },
       { title: 'Tax-Free Growth', description: 'Continue tax-efficient compounding' },
-      { title: 'One Withdrawal', description: 'Option for one pre-retirement withdrawal' },
+      {
+        title: 'Two-Pot Access',
+        description: 'Savings pot once a tax year; one vested withdrawal',
+      },
       { title: 'Annuity Conversion', description: 'Convert to living annuity at retirement' },
     ],
     benefits: [
       'Preserve existing retirement benefits',
       'Continue tax-efficient growth',
-      'No immediate tax implications',
+      'No tax on transfer from your employer fund',
       'Professional fund management',
       'Option to convert to living annuity',
     ],
@@ -133,38 +143,41 @@ const individualProducts: Record<string, CoverContent> = {
     title: 'Living Annuities',
     description: 'Flexible retirement income with investment choice and control.',
     benefitsDescription:
-      'Living annuities provide flexible retirement income solutions that allow you to remain invested while drawing a regular income. You maintain control over investment decisions and withdrawal rates, ensuring your retirement capital continues to grow while providing necessary income.',
+      'Living annuities provide flexible retirement income solutions that allow you to remain invested while drawing a regular income. You keep control over investment decisions and choose your drawdown rate once a year. Your capital stays invested, so the income is not guaranteed: it depends on your drawdown rate and on investment returns.',
     features: [
-      { title: 'Flexible Drawdowns', description: 'Choose between 2.5% and 17.5% per year' },
+      {
+        title: 'Flexible Drawdowns',
+        description: `Choose between ${F.livingAnnuityMinDrawdown} and ${F.livingAnnuityMaxDrawdown} per year`,
+      },
       { title: 'Investment Control', description: 'Select your own investment portfolio' },
-      { title: 'Capital Growth', description: 'Remaining capital continues to grow' },
-      { title: 'Inheritance', description: 'Remaining capital passes to your heirs' },
+      { title: 'Capital Growth', description: 'Remaining capital stays invested' },
+      { title: 'Inheritance', description: 'Remaining capital passes to your beneficiaries' },
     ],
     benefits: [
-      'Flexible withdrawal rates (2.5% - 17.5%)',
+      `Flexible withdrawal rates (${F.livingAnnuityMinDrawdown} - ${F.livingAnnuityMaxDrawdown})`,
       'Investment choice and control',
       'Capital growth potential',
-      'Inheritance benefits for heirs',
-      'No prescribed minimum pension',
+      'Remaining capital passes to beneficiaries',
+      'Drawdown rate reviewed once a year',
     ],
     image: livingAnnuityImage,
     imageKey: 'service-retirement-living-annuities',
   },
   'fixed-annuity': {
     title: 'Fixed / Life Annuity',
-    description: 'Guaranteed retirement income for life with fixed payment amounts.',
+    description: 'Guaranteed retirement income for life, at a level or increasing rate.',
     benefitsDescription:
-      'Fixed or Life Annuities provide guaranteed income for life, offering peace of mind with predictable monthly payments. These annuities protect against longevity risk, ensuring you never outlive your retirement savings while providing stable, inflation-adjusted income throughout your retirement years.',
+      'Fixed or Life Annuities provide guaranteed income for life, offering peace of mind with predictable monthly payments. These annuities protect against longevity risk, so you cannot outlive your income. You choose at the outset whether the income stays level or increases each year, for example in line with inflation, and the choice cannot be changed afterwards.',
     features: [
-      { title: 'Guaranteed Income', description: 'Fixed monthly payments for life' },
-      { title: 'Longevity Protection', description: 'Never outlive your retirement savings' },
+      { title: 'Guaranteed Income', description: 'Monthly income paid for life' },
+      { title: 'Longevity Protection', description: 'Income that cannot run out' },
       { title: 'Inflation Options', description: 'Choose inflation-linked increases' },
       { title: 'No Investment Risk', description: 'Income unaffected by market movements' },
     ],
     benefits: [
       'Guaranteed income for life',
       'Protection against longevity risk',
-      'Fixed monthly payment amounts',
+      'Level or annually increasing income',
       'Optional inflation-linked increases',
       'No investment risk exposure',
     ],
@@ -214,18 +227,21 @@ const businessProducts: Record<string, CoverContent> = {
     description:
       'Traditional employer-sponsored retirement benefits with defined contributions and tax advantages.',
     benefitsDescription:
-      'Pension funds provide structured retirement benefits for employees through employer and employee contributions. These funds offer tax-deductible contributions, professional fund management, and mandatory preservation rules that ensure employees build substantial retirement savings while providing employers with valuable retention tools.',
+      'Pension funds provide structured retirement benefits for employees through employer and employee contributions. These funds offer tax-deductible contributions and professional fund management. Under the two-pot system, two-thirds of each contribution is preserved until retirement, while one-third goes to a savings component members can draw on once a tax year.',
     features: [
       { title: 'Tax-Deductible', description: 'Employer contributions are tax-deductible' },
-      { title: 'Preservation Rules', description: 'Mandatory preservation at resignation' },
+      {
+        title: 'Preservation Rules',
+        description: 'Two-thirds of contributions kept for retirement',
+      },
       { title: 'Trustee Governance', description: 'Professional trustee oversight' },
       { title: 'Retention Tool', description: 'Valuable employee retention benefit' },
     ],
     benefits: [
       'Tax-deductible employer contributions',
-      'Mandatory preservation at resignation',
+      'Two-thirds of contributions kept for retirement',
       'Professional trustee governance',
-      'Competitive investment returns',
+      'Default investment portfolios for members',
       'Employee retention benefits',
     ],
     image: pensionFundImage,
@@ -234,21 +250,20 @@ const businessProducts: Record<string, CoverContent> = {
   'provident-funds': {
     title: 'Provident Funds',
     description:
-      'Flexible retirement savings allowing employees full access to accumulated benefits.',
+      'Employer-sponsored retirement savings, now under the same rules as pension funds for new contributions.',
     benefitsDescription:
-      'Provident funds offer greater flexibility than pension funds by allowing employees to access their full accumulated benefit at retirement or resignation. This flexibility makes them attractive to employees while still providing valuable retirement savings and tax benefits for long-term contributors, with options for preservation and continued growth.',
+      'Provident funds once allowed members to take their whole benefit in cash at retirement. Since 1 March 2021, new contributions follow the same rules as pension funds: up to one-third may be taken as a lump sum and the rest buys an income. Savings built up before that date, with their growth, can still be taken in cash, as can the benefits of members who were 55 or older on that date and stayed in the same fund. The two-pot system applies to contributions from 1 September 2024.',
     features: [
-      { title: 'Full Access', description: 'Full benefit access at retirement' },
-      { title: 'Flexible Withdrawal', description: 'Options at resignation' },
-      { title: 'Tax Benefits', description: 'Tax-efficient employee benefits' },
-      { title: 'Preservation Option', description: 'Optional preservation opportunities' },
+      { title: 'Vested Rights', description: 'Pre-March 2021 savings can still be taken in cash' },
+      { title: 'Aligned Rules', description: 'New contributions follow pension fund rules' },
+      { title: 'Tax Benefits', description: 'Same tax deduction as a pension fund' },
+      { title: 'Two-Pot Access', description: 'Savings pot withdrawal once a tax year' },
     ],
     benefits: [
-      'Full benefit access at retirement',
-      'Flexible withdrawal options at resignation',
-      'Tax-efficient employee benefits',
-      'Optional preservation opportunities',
-      'Simplified benefit communication',
+      'Cash access to pre-March 2021 savings at retirement',
+      'Same tax deduction as a pension fund',
+      'Savings pot access once a tax year',
+      'Two-thirds of contributions kept for retirement',
     ],
     image: providentFundImage,
     imageKey: 'service-retirement-provident-funds',
@@ -270,7 +285,7 @@ const businessProducts: Record<string, CoverContent> = {
       'Maximum portability between jobs',
       'Group discount rates',
       'Payroll deduction convenience',
-      'Annual tax deductions up to R350,000',
+      `Annual tax deductions up to ${F.retirementDeductionCap}`,
     ],
     image: groupRaImage,
     imageKey: 'service-retirement-group-ras',
@@ -424,7 +439,8 @@ export function RetirementPlanningPage() {
           },
           {
             name: 'Provident Funds',
-            description: 'Flexible retirement savings with full benefit access.',
+            description:
+              'Employer-sponsored retirement savings, with vested rights on pre-2021 benefits.',
           },
           {
             name: 'Group Retirement Annuities',
