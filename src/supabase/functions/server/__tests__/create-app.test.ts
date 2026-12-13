@@ -159,6 +159,8 @@ describe('createApp: health probes', () => {
       `${PREFIX}/health/ready`,
     );
     expect(res.status).toBe(200);
+    const kv = await import('../kv_store.tsx');
+    expect(kv.get).toHaveBeenCalledWith('__readiness_probe__');
     // The exact shape the post-deploy smoke asserts on (scripts/ops/post-deploy-smoke.mjs).
     await expect(res.json()).resolves.toMatchObject({
       status: 'ready',

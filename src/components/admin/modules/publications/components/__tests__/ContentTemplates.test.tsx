@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as rtlRender } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { ReactElement } from 'react';
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
-vi.mock('../api', () => ({
+vi.mock('../../api', () => ({
   PublicationsAPI: {
     Templates: {
       getTemplates: vi.fn().mockResolvedValue([]),
@@ -23,9 +23,9 @@ beforeEach(() => {
 import { ContentTemplates } from '../ContentTemplates';
 
 describe('ContentTemplates', () => {
-  it('renders without crashing', () => {
-    const { container } = render(<ContentTemplates />);
-    expect(container.firstChild).toBeDefined();
+  it('shows the empty state after the template query resolves', async () => {
+    render(<ContentTemplates />);
+    expect(await screen.findByText('No templates yet')).toBeDefined();
   });
 
   it('renders non-empty container', () => {
