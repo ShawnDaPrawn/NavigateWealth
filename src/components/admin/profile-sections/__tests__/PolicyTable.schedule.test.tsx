@@ -137,6 +137,38 @@ describe('PolicyTable — the schedule of one policy', () => {
     expect(within(schedule).queryByText('ICB Waiting Period')).toBeNull();
   });
 
+  it('reads a generic cover amount by the benefit type, and does not guess', () => {
+    // The employee benefits risk structure keeps every benefit under one
+    // "Cover Amount"; whether it pays monthly is in "Benefit Type".
+    const groupRisk: SchemaField[] = [
+      { id: 'num', name: 'Policy Number', type: 'text' },
+      { id: 'type', name: 'Benefit Type', type: 'dropdown' },
+      { id: 'cover', name: 'Cover Amount', type: 'currency' },
+    ];
+    const policy = (id: string, type: string): PolicyRecord => ({
+      id,
+      providerName: 'Ninety One',
+      data: { num: id, type, cover: 100000 },
+    });
+    renderGroup(
+      [
+        policy('ip', 'Group Income Protection'),
+        policy('gl', 'Group Life'),
+        policy('gd', 'Group Disability'),
+      ],
+      { structure: groupRisk },
+    );
+    const coverRow = (id: string) =>
+      within(screen.getByRole('article', { name: `Ninety One ${id}` }))
+        .getAllByRole('row')
+        .map((row) => row.textContent)
+        .find((text) => text?.startsWith('Cover Amount'));
+    expect(coverRow('ip')).toBe('Cover AmountR100000Monthly');
+    expect(coverRow('gl')).toBe('Cover AmountR100000Lump sum');
+    // Group disability can pay either way: the schedule leaves it unsaid.
+    expect(coverRow('gd')).toBe('Cover AmountR100000—');
+  });
+
   it('gives notes a paragraph of their own', () => {
     renderGroup([full]);
     const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });

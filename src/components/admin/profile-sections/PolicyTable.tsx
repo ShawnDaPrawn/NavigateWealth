@@ -146,6 +146,16 @@ const isWaitingPeriodField = (field: SchemaField) => /waiting/i.test(fieldLabel(
 const isIncomeBenefit = (field: SchemaField) =>
   /\bicb\b|income/i.test(fieldLabel(field)) || /income/i.test(keyOf(field));
 
+/**
+ * An amount whose label says nothing about the benefit ("Cover Amount", "Sum
+ * Assured"), so how it pays out depends on the policy's benefit type.
+ */
+const isGenericCoverField = (field: SchemaField) =>
+  /^(cover|sum assured|benefit)( amount)?$/i.test(fieldLabel(field).trim());
+
+const isBenefitTypeField = (field: SchemaField) =>
+  /^(benefit|cover) type$|^type of (benefit|cover)$/i.test(fieldLabel(field).trim());
+
 /** "1 - Month" as captured from the dropdown, read as "1 month". */
 function plainPeriod(value: string): string {
   return value
@@ -392,12 +402,23 @@ export function PolicyTable({
       return Number.isFinite(amount) ? sum + amount : sum;
     }, 0);
 
-  const paidAs = (policy: PolicyRecord, field: SchemaField) => {
-    if (!isIncomeBenefit(field)) return 'Lump sum';
+  const benefitTypeField = structure.find(isBenefitTypeField);
+  const monthly = (policy: PolicyRecord, field: SchemaField) => {
     const wait = waitingField ? valueOf(policy, waitingField) : undefined;
     return hasFieldValue(waitingField ?? field, wait)
       ? `Monthly, after ${plainPeriod(String(wait))}`
       : 'Monthly';
+  };
+  const paidAs = (policy: PolicyRecord, field: SchemaField) => {
+    if (isIncomeBenefit(field)) return monthly(policy, field);
+    if (!isGenericCoverField(field)) return 'Lump sum';
+    // A generic amount: the benefit type says how it pays, and when it does
+    // not say clearly (no type, or "Group Disability", which can be either),
+    // the schedule does not guess.
+    const type = benefitTypeField ? String(valueOf(policy, benefitTypeField) ?? '') : '';
+    if (/income|\bicb\b/i.test(type)) return monthly(policy, field);
+    if (/life|funeral|death|lump/i.test(type)) return 'Lump sum';
+    return '—';
   };
 
   const groups = (
