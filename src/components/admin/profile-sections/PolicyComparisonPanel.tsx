@@ -25,7 +25,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { api } from '../../../utils/api';
-import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
+import { structuredFieldText } from '@/shared/policyFieldText';
 
 interface KeyField {
   label: string;
@@ -55,7 +55,8 @@ interface PolicyComparisonPanelProps {
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
-  if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || '—';
+  const listText = structuredFieldText(value);
+  if (listText !== null) return listText || '—';
   if (typeof value === 'number') {
     return `R${value.toLocaleString('en-ZA')}`;
   }

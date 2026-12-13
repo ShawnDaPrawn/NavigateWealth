@@ -17,11 +17,9 @@ import {
   type PortfolioColumn,
   type PortfolioRow,
 } from '@/shared/integrations/portfolio-table';
-import {
-  BENEFICIARY_TABLE_TYPE,
-  formatBeneficiaryText,
-  isBeneficiaryList,
-} from '@/shared/beneficiaries';
+import { BENEFICIARY_TABLE_TYPE, formatBeneficiaryText } from '@/shared/beneficiaries';
+import { FUND_TABLE_TYPE, formatFundHoldingsText } from '@/shared/funds/holdings';
+import { structuredFieldText } from '@/shared/policyFieldText';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -78,9 +76,12 @@ export function formatPortfolioValue(column: PortfolioColumn, value: unknown): s
   if (column.type === 'boolean' && (value === 'true' || value === 'false')) {
     return value === 'true' ? 'Yes' : 'No';
   }
-  if (column.type === BENEFICIARY_TABLE_TYPE || isBeneficiaryList(value)) {
+  const listText = structuredFieldText(value);
+  if (listText !== null) return listText || '—';
+  if (column.type === BENEFICIARY_TABLE_TYPE) {
     return formatBeneficiaryText(value) || '—';
   }
+  if (column.type === FUND_TABLE_TYPE) return formatFundHoldingsText(value) || '—';
   if (typeof value === 'object') return JSON.stringify(value);
   const numeric = Number(value);
   if (column.type === 'currency' && Number.isFinite(numeric)) return formatCurrency(numeric);

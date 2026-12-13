@@ -25,10 +25,47 @@ Admins keep the library in **Product management → Fund library**.
 | Browser client | `src/utils/funds/fundsApi.ts`                                                |
 | Screen         | `src/components/admin/modules/product-management/fund-library/`              |
 
-The work comes in two slices of the policy redesign. Slice 4a, the library,
-is built. Slice 4b is still to come: a `fund_table` field on policies, a fund
-picker in the policy form, and the Funds block and "Where this money is
-invested" on the schedule.
+The work comes in slices of the policy redesign. Slice 4a built the library.
+Slice 4b-1 puts funds on a policy (below). Slice 4b-2 is still to come: the
+group block "Where this money is invested" and the library's "Policies"
+column.
+
+## Funds on a policy
+
+A product structure can hold a field of type `fund_table` ("Funds" in the
+field-type list). The retirement, voluntary investment and employee benefit
+retirement structures carry one by default. Its value is stored on the policy
+as:
+
+```json
+{
+  "asAt": "2026-11-30",
+  "holdings": [
+    { "fundId": "<funds.id>", "name": "Balanced Fund", "value": 840000, "contribution": 60 }
+  ]
+}
+```
+
+- `fundId` is null for a fund typed in that is not in the library yet. Its
+  name is kept, and it counts towards the value but not the asset mix.
+- `contribution` is the share of new contributions in percent. The form warns
+  when the shares do not add up to 100 but still saves.
+- The model and its maths live in `src/shared/funds/holdings.ts`, shared by
+  the browser and the Edge Function. `lookThrough` weights each fund's mix,
+  offshore share and cost by value. Funds without a mix are left out and the
+  rest re-weighted, and `coverage` says how much of the value that covers.
+
+| Part                      | Where                                                      |
+| ------------------------- | ---------------------------------------------------------- |
+| Picker in the policy form | `src/components/admin/profile-sections/FundTableInput.tsx` |
+| Funds band on a schedule  | `src/components/admin/profile-sections/PolicyFunds.tsx`    |
+| Library lookup            | `src/components/admin/profile-sections/useFundLookup.ts`   |
+| Plain-text value          | `src/shared/policyFieldText.ts`, used by every formatter   |
+| Spreadsheet import        | `integrations-field-utils.ts` reads the exported JSON back |
+
+The band's asset mix and cost come from the library as it stands today, not
+as it stood when the policy was saved, so refreshing a fact sheet updates
+every schedule that holds the fund.
 
 ## Why a table and a function of its own
 
@@ -82,9 +119,9 @@ the browser.
 
 ## Still to come
 
-- **Slice 4b:** funds on policies, the look-through mix and the weighted cost.
+- **Slice 4b-2:** "Where this money is invested" across a group of policies.
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
 - The design's "Policies" column, showing how many policies hold each fund,
-  arrives with slice 4b.
+  arrives with slice 4b-2.

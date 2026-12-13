@@ -17,11 +17,17 @@ import {
 } from './integrations-spreadsheet.ts';
 import { normaliseColumnName } from './integrations-config-utils.ts';
 import { BENEFICIARY_TABLE_TYPE, parseBeneficiaries } from '../../../shared/beneficiaries.ts';
+import {
+  FUND_TABLE_TYPE,
+  isFundHoldings,
+  parseFundHoldings,
+} from '../../../shared/funds/holdings.ts';
 import type { SchemaField, KvSchema, KvPolicy } from './integrations-types.ts';
 import type { IntegrationFieldBinding } from './integrations-core-types.ts';
 
 export function isBlank(value: unknown): boolean {
   if (Array.isArray(value)) return value.length === 0;
+  if (isFundHoldings(value)) return value.holdings.length === 0;
   return value === undefined || value === null || String(value).trim() === '';
 }
 
@@ -128,6 +134,18 @@ export function coerceFieldValue(
     // that does not read as rows is kept as written.
     const { rows, text } = parseBeneficiaries(raw);
     return { value: rows.length > 0 ? rows : text };
+  }
+
+  if (fieldType === FUND_TABLE_TYPE) {
+    // The object the form saves, or its JSON from an exported spreadsheet.
+    // Funds are never read from free text: a name alone cannot be matched to
+    // the fund library safely.
+    const parsed = parseFundHoldings(raw);
+    if (parsed.holdings.length > 0) return { value: parsed };
+    return {
+      value,
+      error: `${field.name} could not be read: leave the exported value as it is, or change the funds on the policy`,
+    };
   }
 
   if (fieldType === 'dropdown' && Array.isArray(field.options) && field.options.length > 0) {
