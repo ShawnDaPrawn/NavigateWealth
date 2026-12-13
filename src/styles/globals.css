@@ -59,6 +59,10 @@ body.schedule-consultation-modal-open footer.bg-black {
      is for actions, active states and focus only. */
   --nw-ink: #0d1626;
   --nw-ink-2: #12203a;
+  /* Business cover: the slate band, tag and rule of cover that pays a business. */
+  --nw-biz: #465468;
+  --nw-biz-tint: #eef1f5;
+  --nw-biz-line: #ccd4df;
   --nw-ink-3: #1c2638;
   --nw-paper: #f6f4ef;
   --nw-paper-2: #efebe3;
@@ -238,6 +242,9 @@ body.schedule-consultation-modal-open footer.bg-black {
   --color-nw-nav-text: var(--nw-nav-text);
   --color-nw-count: var(--nw-count);
   --color-nw-ink-2: var(--nw-ink-2);
+  --color-nw-biz: var(--nw-biz);
+  --color-nw-biz-tint: var(--nw-biz-tint);
+  --color-nw-biz-line: var(--nw-biz-line);
   --color-nw-paper: var(--nw-paper);
   --color-nw-paper-2: var(--nw-paper-2);
   --color-nw-paper-3: var(--nw-paper-3);

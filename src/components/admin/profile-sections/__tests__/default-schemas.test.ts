@@ -18,6 +18,24 @@ describe('DEFAULT_SCHEMAS', () => {
     expect(Array.isArray(DEFAULT_SCHEMAS.risk_planning.fields)).toBe(true);
   });
 
+  it('offers a purpose on a risk policy, under a registered risk key, with Personal first', () => {
+    const purpose = DEFAULT_SCHEMAS.risk_planning.fields.find(
+      (field) => field.keyId === 'risk_policy_purpose',
+    );
+    expect(purpose?.type).toBe('dropdown');
+    expect(purpose?.required).toBe(false);
+    expect(purpose?.options?.[0]).toBe('Personal');
+    expect(purpose?.options).toEqual(
+      expect.arrayContaining(['Key person', 'Buy and sell', 'Contingent liability']),
+    );
+    expect(ALL_PRODUCT_KEYS.find((key) => key.id === 'risk_policy_purpose')?.category).toBe('risk');
+    // No other product carries it: only risk cover is split this way.
+    for (const [categoryId, schema] of Object.entries(DEFAULT_SCHEMAS)) {
+      if (categoryId === 'risk_planning') continue;
+      expect(schema.fields.some((field) => field.keyId === 'risk_policy_purpose')).toBe(false);
+    }
+  });
+
   it('has medical_aid schema', () => {
     expect(DEFAULT_SCHEMAS.medical_aid).toBeDefined();
   });

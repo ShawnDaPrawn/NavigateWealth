@@ -75,6 +75,15 @@ export const RISK_KEYS: ProductKey[] = [
     dataType: 'date',
     isCalculated: false,
   },
+  {
+    id: 'risk_policy_purpose',
+    category: 'risk',
+    name: 'Policy Purpose',
+    description:
+      'What the policy is for: personal cover, or business cover such as key person, buy and sell or contingent liability',
+    dataType: 'text',
+    isCalculated: false,
+  },
 
   // Calculated total keys (derived from summing individual fields, not assignable)
   {
