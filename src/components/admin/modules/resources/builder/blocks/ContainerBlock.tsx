@@ -1,13 +1,3 @@
-/* eslint-disable react-hooks/rules-of-hooks --
- * TODO(Phase 4): the BlockDefinition `editor` render-function below calls
- * useState/useCallback, which react-hooks/rules-of-hooks flags because `editor`
- * is a lowercase object-property function, not a named component/hook. Whether
- * this is a real violation or a structural false-positive depends on how the
- * block builder renders `def.editor` (as <Comp/> vs a bare call) — verify and
- * either promote it to a real component or confirm it is always called
- * unconditionally. Quarantined here so the rule can be promoted to "error"
- * repo-wide; remove this directive when resolved.
- */
 import { useState, useCallback, useMemo } from 'react';
 import { Boxes, Plus, Trash2, ChevronUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockDefinition, getBlockDefinition } from '../block-store';
@@ -150,7 +140,7 @@ export const ContainerBlock: BlockDefinition = {
   // ==========================================================================
   // EDITOR — condition fields + nested block manager
   // ==========================================================================
-  editor: ({ block, onChange }) => {
+  editor: function ContainerEditor({ block, onChange }) {
     const data = block.data as ContainerData & { conditionOperator?: ConditionOperator };
     const operator: ConditionOperator = data.conditionOperator || 'equals';
     const childBlocks: FormBlock[] = useMemo(() => data.blocks || [], [data.blocks]);
@@ -290,6 +280,7 @@ export const ContainerBlock: BlockDefinition = {
             <div className="space-y-1">
               {childBlocks.map((child, idx) => {
                 const childDef = getBlockDefinition(child.type);
+                const ChildEditor = childDef?.editor;
                 const isExpanded = expandedChildId === child.id;
 
                 return (
@@ -354,13 +345,12 @@ export const ContainerBlock: BlockDefinition = {
                     </div>
 
                     {/* Child block editor — expanded */}
-                    {isExpanded && childDef && (
+                    {isExpanded && ChildEditor && (
                       <div className="p-3 bg-gray-50 border-t border-gray-100">
-                        {childDef.editor({
-                          block: child,
-                          onChange: (key: string | Record<string, unknown>, value?: unknown) =>
-                            updateChildBlock(child.id, key, value),
-                        })}
+                        <ChildEditor
+                          block={child}
+                          onChange={(key, value) => updateChildBlock(child.id, key, value)}
+                        />
                       </div>
                     )}
                   </div>

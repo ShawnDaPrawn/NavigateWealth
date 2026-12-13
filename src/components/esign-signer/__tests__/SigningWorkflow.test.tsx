@@ -77,7 +77,7 @@ vi.mock('pdfjs-dist', () => {
   return {
     GlobalWorkerOptions: { workerSrc: '' },
     version: '4.0.0',
-    getDocument: vi.fn(() => ({ promise: Promise.resolve(pdf), destroy() {} })),
+    getDocument: vi.fn(() => ({ promise: Promise.resolve(pdf), destroy: vi.fn() })),
   };
 });
 
@@ -96,7 +96,9 @@ vi.mock('../services/esignSignerService', () => ({
   uploadAttachmentForSigner: vi.fn(),
 }));
 
+import { getDocument } from 'pdfjs-dist';
 import { SigningWorkflow } from '../SigningWorkflow';
+import { ESignWorkspace } from '../../../site/sections/ESignWorkspace';
 
 function makeSession(over: Partial<SignerSessionData> = {}): SignerSessionData {
   return {
@@ -186,5 +188,59 @@ describe('SigningWorkflow', () => {
       />,
     );
     expect(document.body.textContent).toBeTruthy();
+  });
+});
+
+describe.each([SigningWorkflow, ESignWorkspace])('signer session lifecycle', (Workspace) => {
+  const view = (sessionData: SignerSessionData | null, token = 'first') => (
+    <Workspace
+      lang="en"
+      token={token}
+      sessionData={sessionData}
+      onComplete={vi.fn()}
+      onReject={vi.fn()}
+      submitSignature={vi.fn()}
+    />
+  );
+
+  it('retries a failed PDF request without submitting or replacing the session', async () => {
+    vi.mocked(getDocument).mockImplementationOnce(() => {
+      throw new Error('Network unavailable');
+    });
+    render(view(makeSession()));
+    const retry = await screen.findByRole('button', { name: /try again/i });
+    expect(
+      (screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(retry);
+    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(document.querySelector('[data-page-number="1"] canvas')).toBeTruthy(),
+    );
+    expect(
+      (screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('can acquire, lose and reacquire a session without changing hook order', async () => {
+    const { rerender } = render(view(null));
+    expect(screen.getByText('Session Error')).toBeTruthy();
+    rerender(view(makeSession()));
+    fireEvent.click(await screen.findByRole('button', { name: /ready to sign/i }));
+    expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
+    rerender(view(null));
+    expect(vi.mocked(getDocument).mock.results[0].value.destroy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Session Error')).toBeTruthy();
+    rerender(view(makeSession(), 'second'));
+    expect(await screen.findByRole('button', { name: /ready to sign/i })).toBeTruthy();
+  });
+
+  it('keeps the phase on refresh and starts a different session in reading mode', async () => {
+    const { rerender } = render(view(makeSession()));
+    fireEvent.click(await screen.findByRole('button', { name: /ready to sign/i }));
+    rerender(view(makeSession({ envelope_title: 'New title' })));
+    expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
+    rerender(view(makeSession({ envelope_id: 'env-2' }), 'second'));
+    expect(await screen.findByRole('button', { name: /ready to sign/i })).toBeTruthy();
   });
 });

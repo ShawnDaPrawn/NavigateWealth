@@ -304,11 +304,13 @@ export default defineConfig({
       // token parsing, the hash compare, the active flag and expiry all
       // execute. Measured 40.03 / 30.64 / 39.46 / 40.67 across 4,240 tests —
       // the first time this backend has been over 40%.
+      // 2026-12-13. Measured on f802928 (lines / functions / branches / statements)
+      // 62.47 / 64.82 / 53.54 / 61.79. Keep headroom for small changes in the denominator.
       thresholds: {
-        statements: 39.8,
-        branches: 30.4,
-        functions: 39.2,
-        lines: 40.4,
+        statements: 60,
+        branches: 52,
+        functions: 63,
+        lines: 61,
       },
     },
   },

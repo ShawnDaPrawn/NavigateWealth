@@ -12,7 +12,7 @@
  *   registry.ts     ← blocks/*.tsx  (registry re-exports everything for convenience)
  */
 
-import { ReactNode } from 'react';
+import type { ReactNode, ComponentType } from 'react';
 import { BlockType, FormBlock } from './types';
 import { LucideIcon } from 'lucide-react';
 
@@ -36,11 +36,11 @@ export interface BlockDefinition {
   initialData: Record<string, unknown>;
   /** Render the block on the A4 canvas (WYSIWYG preview). */
   render: (props: { block: FormBlock }) => ReactNode;
-  /** Render the properties-panel editor for this block. */
-  editor: (props: {
+  /** Mount with JSX and the block id as key. Editors can have their own hooks. */
+  editor: ComponentType<{
     block: FormBlock;
     onChange: (key: string | Record<string, unknown>, value?: unknown) => void;
-  }) => ReactNode;
+  }>;
 }
 
 // ============================================================================

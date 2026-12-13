@@ -129,6 +129,7 @@ export const PropertiesPanel = ({
   };
 
   const definition = getBlockDefinition(block.type);
+  const Editor = definition?.editor;
 
   return (
     <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full">
@@ -191,11 +192,8 @@ export const PropertiesPanel = ({
       <div className="flex-1 overflow-y-auto">
         {/* Block Properties */}
         <div className="p-4 space-y-6">
-          {definition ? (
-            definition.editor({
-              block,
-              onChange: (key, value) => handleChange(key, value),
-            })
+          {Editor ? (
+            <Editor key={block.id} block={block} onChange={handleChange} />
           ) : (
             <div className="p-4 bg-amber-50 text-amber-700 text-xs rounded border border-amber-200">
               No editor registered for block type: <code className="font-mono">{block.type}</code>

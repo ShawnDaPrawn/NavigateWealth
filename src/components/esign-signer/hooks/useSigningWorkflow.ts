@@ -7,27 +7,11 @@
  * CTA, submission with the ECTA consent, decline, pause, zoom and the
  * attachment upload.
  *
- * Moved verbatim out of SigningWorkflow.tsx so the live workflow and the
- * Navigator redesign (src/site/sections/ESignWorkspace.tsx) render the same
- * PDF the same way and send exactly the same calls and payloads; they differ
- * only in how the workspace is drawn. The per-page and per-field values the
- * live JSX worked out inline (pageView, fieldView), and its two inline
- * handlers (makeInlineCommit, handleAttachmentChange), are here unchanged so
- * both designs share them.
- *
- * Returns null when there is no session, where the live component drew its
- * "Session Error" card.
+ * Both signing screens consume the same rules, actions and field coordinates.
+ * PDF loading, layout and page rendering live in useSigningPdf.
+ * Each screen mounts the workflow only for an active signer session.
  */
-
-/* eslint-disable react-hooks/rules-of-hooks --
- * TODO(Phase 4/5): this 1823-line god-file calls 24 hooks after an early
- * return. The correct fix (likely a wrapper-split around the loading/early
- * guard so the inner component calls its hooks unconditionally) changes hook
- * ordering in the live e-signature SIGNER flow and must be done behind
- * characterization tests first — this file is already on the Phase 5/6
- * decomposition list. Quarantined here so react-hooks/rules-of-hooks can be
- * promoted to "error" repo-wide; remove this directive when the file is fixed.
- */
+import { useSigningPdf } from './useSigningPdf';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import type { SignerSessionData, SignatureData, SignerField } from '../types';
 import { evaluateRuleState } from '../services/ruleEngine';
@@ -35,14 +19,6 @@ import { esignSignerService, uploadAttachmentForSigner } from '../services/esign
 import { isValidSaId, maskSaId, inProgressKey } from '../signingIdentity';
 import { useInProgressSignatures } from '../useInProgressSignatures';
 import { sastIsoDate } from '../../../shared/esign/fieldText';
-
-// ── pdf.js bootstrap (canvas-based rendering — works on all browsers including mobile) ──
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
-const STANDARD_FONT_DATA_URL = '/pdfjs/standard_fonts/';
 
 export interface SigningWorkflowProps {
   token: string;
@@ -55,6 +31,13 @@ export interface SigningWorkflowProps {
   ) => Promise<{ success: boolean; error?: string }>;
 }
 
+export type ActiveSigningProps = SigningWorkflowProps & { sessionData: SignerSessionData };
+
+/** Keep local state across refreshes but never reuse it for another signing session. */
+export function signingSessionKey(token: string, session: SignerSessionData) {
+  return JSON.stringify([token, session.envelope_id, session.signer_id]);
+}
+
 export type WorkflowPhase = 'reading' | 'signing';
 
 export function useSigningWorkflow({
@@ -63,7 +46,7 @@ export function useSigningWorkflow({
   onComplete,
   onReject,
   submitSignature,
-}: SigningWorkflowProps) {
+}: ActiveSigningProps) {
   // ── Phase: reading vs signing ──────────────────────────────────────────
   // We always start in 'reading' so the signer sees the document first
   // before any fields are interactive. They cross the threshold by tapping
@@ -104,17 +87,16 @@ export function useSigningWorkflow({
   // them. Held in state (not just a ref) so adopting also re-saves to the
   // server-side profile for next time.
   const [adoptedSignature, setAdoptedSignature] = useState<string | null>(
-    sessionData?.saved_signature ?? null,
+    sessionData.saved_signature ?? null,
   );
   const [adoptedInitials, setAdoptedInitials] = useState<string | null>(
-    sessionData?.saved_initials ?? null,
+    sessionData.saved_initials ?? null,
   );
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // ── Auto-fill auto_date fields on mount ───────────────────────────────
   useEffect(() => {
-    if (!sessionData) return;
     const autoDateFields = sessionData.fields.filter(
       (f) => f.type === 'auto_date' && f.signer_id === sessionData.signer_id,
     );
@@ -136,268 +118,22 @@ export function useSigningWorkflow({
   // Restores paused work on mount and saves it on every change.
   useInProgressSignatures({ token, signatures, phase, setSignatures, setPhase });
 
-  // ── pdf.js state ──────────────────────────────────────────────────────
-  const pdfDocRef = useRef<Record<string, unknown> | null>(null);
-  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
-  const renderTasksRef = useRef<Map<number, { cancel: () => void }>>(new Map());
-  // P7.6 — page-on-demand rendering. `renderedPages` holds the page
-  // numbers that have ever been rendered at the current zoom; pages
-  // outside this set show a placeholder skeleton. The IntersectionObserver
-  // below watches the placeholder elements and schedules the render
-  // when they enter the viewport (with a small root margin so pages
-  // appear already painted by the time the user scrolls to them).
-  const [renderedPages, setRenderedPages] = useState<Set<number>>(new Set());
-  const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set());
-  const pageObserverRef = useRef<IntersectionObserver | null>(null);
-  const placeholderRefs = useRef<Map<number, HTMLDivElement>>(new Map());
-
   // P3.5 — hidden file input wired up to the active attachment field.
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [_attachmentUploading, setAttachmentUploading] = useState<string | null>(null);
   const [_attachments, setAttachments] = useState<
     Record<string, { id: string; filename: string; size: number }>
   >({});
-  const [pdfLoading, setPdfLoading] = useState(true);
-  const [pdfError, setPdfError] = useState<string | null>(null);
 
-  interface PageDim {
-    pageNumber: number;
-    width: number;
-    height: number;
-  }
-  const [pageDims, setPageDims] = useState<PageDim[]>([]);
-
-  // ── Load PDF document via pdf.js ──────────────────────────────────────
-  useEffect(() => {
-    if (!sessionData?.document_url) {
-      setPdfLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    const load = async () => {
-      setPdfLoading(true);
-      setPdfError(null);
-      setPageDims([]);
-
-      try {
-        const loadingTask = pdfjsLib.getDocument({
-          url: sessionData.document_url,
-          withCredentials: false,
-          standardFontDataUrl: STANDARD_FONT_DATA_URL,
-        });
-        const pdf = await loadingTask.promise;
-
-        if (cancelled) {
-          pdf.destroy();
-          return;
-        }
-
-        pdfDocRef.current = pdf as unknown as Record<string, unknown>;
-
-        const dims: PageDim[] = [];
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const vp = page.getViewport({ scale: 1 });
-          dims.push({ pageNumber: i, width: vp.width, height: vp.height });
-        }
-
-        if (!cancelled) {
-          setPageDims(dims);
-          setPdfLoading(false);
-        }
-      } catch (err: unknown) {
-        console.error('Failed to load PDF for signing:', err);
-        if (!cancelled) {
-          setPdfError(err instanceof Error ? err.message : 'Failed to load PDF document.');
-          setPdfLoading(false);
-        }
-      }
-    };
-
-    load();
-
-    const renderTasks = renderTasksRef.current;
-    return () => {
-      cancelled = true;
-      renderTasks.forEach((task) => {
-        try {
-          task.cancel();
-        } catch {
-          /* noop */
-        }
-      });
-      renderTasks.clear();
-      if (pdfDocRef.current) {
-        (pdfDocRef.current as { destroy: () => void }).destroy();
-        pdfDocRef.current = null;
-      }
-    };
-  }, [sessionData?.document_url]);
-
-  // ── P7.6 — render a specific page lazily when it becomes visible ──────
-  const renderPage = useCallback(
-    async (pageNumber: number) => {
-      const pdf = pdfDocRef.current as {
-        getPage: (n: number) => Promise<{
-          getViewport: (o: { scale: number }) => { width: number; height: number };
-          render: (o: {
-            canvasContext: CanvasRenderingContext2D;
-            viewport: { width: number; height: number };
-          }) => { promise: Promise<void>; cancel: () => void };
-        }>;
-      } | null;
-      if (!pdf) return;
-      const canvas = canvasRefs.current.get(pageNumber);
-      if (!canvas) return;
-      const scale = zoom / 100;
-
-      // Cancel any in-flight render for this page so a rapid zoom change
-      // doesn't leave us painting stale pixels.
-      const existing = renderTasksRef.current.get(pageNumber);
-      if (existing) {
-        try {
-          existing.cancel();
-        } catch {
-          /* noop */
-        }
-      }
-
-      try {
-        const page = await pdf.getPage(pageNumber);
-        const viewport = page.getViewport({ scale });
-
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        const renderTask = page.render({ canvasContext: ctx, viewport });
-        renderTasksRef.current.set(pageNumber, renderTask);
-        await renderTask.promise;
-
-        setRenderedPages((prev) => {
-          if (prev.has(pageNumber)) return prev;
-          const next = new Set(prev);
-          next.add(pageNumber);
-          return next;
-        });
-      } catch (err: unknown) {
-        if ((err as { name?: string })?.name !== 'RenderingCancelledException') {
-          console.error(`Failed to render signing page ${pageNumber}:`, err);
-        }
-      }
-    },
-    [zoom],
-  );
-
-  // ── P7.6 — zoom change invalidates every previously-rendered page ─────
-  // but we only re-render ones that are currently visible. Pages that
-  // scroll back into view later will re-render on the observer tick.
-  useEffect(() => {
-    if (pageDims.length === 0) return;
-    // Cancel all in-flight renders from the previous zoom.
-    renderTasksRef.current.forEach((task) => {
-      try {
-        task.cancel();
-      } catch {
-        /* noop */
-      }
-    });
-    renderTasksRef.current.clear();
-    setRenderedPages(new Set());
-    // Re-render whatever is currently visible.
-    visiblePages.forEach((pageNumber) => {
-      void renderPage(pageNumber);
-    });
-    // `visiblePages` is intentionally omitted from the deps — we only
-    // want this effect to fire on zoom changes (and initial load once
-    // pageDims populates). The observer tick handles visible-set
-    // deltas independently.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, pageDims.length, renderPage]);
-
-  // ── P7.6 — IntersectionObserver drives on-demand rendering ─────────────
-  useEffect(() => {
-    if (pageDims.length === 0 || typeof window === 'undefined') return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setVisiblePages((prev) => {
-          const next = new Set(prev);
-          let changed = false;
-          for (const entry of entries) {
-            const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
-            if (!Number.isFinite(pageNumber)) continue;
-            if (entry.isIntersecting) {
-              if (!next.has(pageNumber)) {
-                next.add(pageNumber);
-                changed = true;
-                // Fire the render as soon as the page enters the viewport
-                // (or within the 300px prefetch margin below).
-                void renderPage(pageNumber);
-              }
-            } else if (next.has(pageNumber)) {
-              next.delete(pageNumber);
-              changed = true;
-            }
-          }
-          return changed ? next : prev;
-        });
-      },
-      { rootMargin: '300px 0px' },
-    );
-
-    pageObserverRef.current = observer;
-    for (const [, el] of placeholderRefs.current) observer.observe(el);
-    return () => {
-      observer.disconnect();
-      pageObserverRef.current = null;
-    };
-  }, [pageDims.length, renderPage]);
-
-  const setCanvasRef = useCallback(
-    (pageNumber: number) => (el: HTMLCanvasElement | null) => {
-      if (el) {
-        canvasRefs.current.set(pageNumber, el);
-      } else {
-        canvasRefs.current.delete(pageNumber);
-      }
-    },
-    [],
-  );
-
-  /**
-   * P7.6 — attach an observed placeholder for a page. The placeholder
-   * element lives in the DOM with the correct width/height derived
-   * from the pre-computed dims so scroll position is preserved when
-   * the canvas bitmap is eventually painted in.
-   */
-  const setPlaceholderRef = useCallback(
-    (pageNumber: number) => (el: HTMLDivElement | null) => {
-      const observer = pageObserverRef.current;
-      if (el) {
-        placeholderRefs.current.set(pageNumber, el);
-        if (observer) observer.observe(el);
-      } else {
-        const prev = placeholderRefs.current.get(pageNumber);
-        if (prev && observer) observer.unobserve(prev);
-        placeholderRefs.current.delete(pageNumber);
-      }
-    },
-    [],
-  );
-
-  // ── No session: the live component drew its "Session Error" card here ──
-  if (!sessionData) {
-    return null;
-  }
+  const {
+    pageDims,
+    renderedPages,
+    pdfLoading,
+    pdfError,
+    retryPdf,
+    setCanvasRef,
+    setPlaceholderRef,
+  } = useSigningPdf(sessionData.document_url, zoom);
 
   const { envelope_title, fields = [] } = sessionData;
   const isFieldsLocked = sessionData.is_turn === false;
@@ -907,11 +643,11 @@ export function useSigningWorkflow({
   // ==================== DOWNLOAD ORIGINAL FOR READ ====================
 
   const handleDownloadOriginal = useCallback(() => {
-    if (!sessionData?.document_url) return;
+    if (!sessionData.document_url) return;
     // Opening in a new tab gives the signer a Download / Print option via
     // the browser's built-in PDF viewer on every platform.
     window.open(sessionData.document_url, '_blank', 'noopener,noreferrer');
-  }, [sessionData?.document_url]);
+  }, [sessionData.document_url]);
 
   const isReading = phase === 'reading';
 
@@ -1064,7 +800,7 @@ export function useSigningWorkflow({
     renderedPages,
     pdfLoading,
     pdfError,
-    setPdfError,
+    retryPdf,
     setCanvasRef,
     setPlaceholderRef,
     sessionData,
