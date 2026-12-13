@@ -158,5 +158,7 @@ export const ENDPOINTS = {
   DUPLICATE: (id: string) => `/tasks/${id}/duplicate`,
   ARCHIVE: (id: string) => `/tasks/${id}/archive`,
   UNARCHIVE: (id: string) => `/tasks/${id}/unarchive`,
+  COMMENTS: (id: string) => `/task-comments/${id}`,
+  COMMENT: (id: string, commentId: string) => `/task-comments/${id}/${commentId}`,
   CHECKLIST: (id: string) => `/task-checklists/${id}`,
 } as const;

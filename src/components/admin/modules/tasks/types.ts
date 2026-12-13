@@ -87,7 +87,11 @@ export interface TaskComment {
   /** Creation timestamp (ISO 8601) */
   createdAt: string;
 
-  /** User ID (optional) */
+  authorName?: string;
+  authorId?: string;
+  authorInitials?: string;
+
+  /** Older records used the user prefix. */
   userId?: string;
 
   /** User Name (optional) */

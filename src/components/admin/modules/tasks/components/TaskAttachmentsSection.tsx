@@ -11,6 +11,7 @@ import { Skeleton } from '../../../../ui/skeleton';
 interface TaskAttachmentsSectionProps {
   attachments: Attachment[];
   isUploading: boolean;
+  readOnly: boolean;
   handleFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleDeleteAttachment: (attachmentId: string) => Promise<void>;
   /** Attachments still loading: rows shaped like the list. */
@@ -20,6 +21,7 @@ interface TaskAttachmentsSectionProps {
 export function TaskAttachmentsSection({
   attachments,
   isUploading,
+  readOnly,
   handleFileUpload,
   handleDeleteAttachment,
   isLoading = false,
@@ -39,11 +41,11 @@ export function TaskAttachmentsSection({
             id="file-upload"
             className="hidden"
             onChange={handleFileUpload}
-            disabled={isUploading}
+            disabled={isUploading || readOnly}
           />
           <label
             htmlFor="file-upload"
-            className={`text-xs font-medium flex items-center gap-2 cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-900 px-3 py-1.5 rounded-md transition-colors ${isUploading ? 'opacity-50 pointer-events-none' : ''}`}
+            className={`text-xs font-medium flex items-center gap-2 cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-900 px-3 py-1.5 rounded-md transition-colors ${isUploading || readOnly ? 'opacity-50 pointer-events-none' : ''}`}
           >
             {isUploading ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -86,6 +88,8 @@ export function TaskAttachmentsSection({
                 <span>{(att.size / 1024).toFixed(1)} KB</span>
                 <span>•</span>
                 <button
+                  type="button"
+                  disabled={readOnly}
                   onClick={() => handleDeleteAttachment(att.id)}
                   className="text-gray-500 hover:text-red-600 underline"
                 >

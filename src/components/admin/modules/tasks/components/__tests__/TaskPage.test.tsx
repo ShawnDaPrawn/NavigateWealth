@@ -5,16 +5,22 @@
  * to prevent React Query context requirements and drag-drop DOM errors.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@/test/utils';
+import { act, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
 
 const { mutationStub } = vi.hoisted(() => ({
   mutationStub: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));
 
-const created = vi.hoisted(() => vi.fn());
+const { created, updated, apiPost, apiDelete, drag } = vi.hoisted(() => ({
+  created: vi.fn(),
+  updated: vi.fn(),
+  apiPost: vi.fn(),
+  apiDelete: vi.fn(),
+  drag: { end: (_result: unknown) => {} },
+}));
 vi.mock('@/components/admin/modules/tasks/hooks', () => ({
   useCreateTask: () => ({ mutate: vi.fn(), mutateAsync: created, isPending: false }),
-  useUpdateTask: mutationStub,
+  useUpdateTask: () => ({ ...mutationStub(), mutateAsync: updated }),
   useDeleteTask: mutationStub,
   useDuplicateTask: mutationStub,
 }));
@@ -25,11 +31,24 @@ vi.mock('@/components/admin/modules/communication/api', () => ({
 
 const apiGet = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/api', () => ({
-  api: { get: (url: string) => apiGet(url), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  api: { get: (url: string) => apiGet(url), post: apiPost, put: vi.fn(), delete: apiDelete },
+}));
+
+vi.mock('@/utils/api/client', () => ({
+  api: { get: (url: string) => apiGet(url), post: apiPost, delete: apiDelete },
 }));
 
 vi.mock('@hello-pangea/dnd', () => ({
-  DragDropContext: ({ children }: { children: React.ReactNode }) => children,
+  DragDropContext: ({
+    children,
+    onDragEnd,
+  }: {
+    children: React.ReactNode;
+    onDragEnd: typeof drag.end;
+  }) => {
+    drag.end = onDragEnd;
+    return children;
+  },
   Droppable: ({
     children,
   }: {
@@ -61,12 +80,36 @@ vi.mock('@/components/auth/AuthContext', () => ({
 
 import { fireEvent } from '@/test/utils';
 import { TaskPage } from '../TaskPage';
+import type { Task } from '../../types';
+
+const fixture: Task = {
+  id: 't-1',
+  title: 'Test Task',
+  status: 'new',
+  priority: 'medium',
+  description: null,
+  reminder_frequency: null,
+  last_reminder_sent: null,
+  is_template: false,
+  due_date: null,
+  assignee_initials: null,
+  assignee_id: null,
+  tags: [],
+  category: null,
+  created_by: 'test',
+  created_at: '2026-01-01',
+  updated_at: '2026-01-01',
+  completed_at: null,
+  sort_order: 0,
+};
 
 const noop = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  apiGet.mockResolvedValue({});
+  apiGet.mockResolvedValue({ success: true, comments: [], checklist: [], attachments: [] });
+  apiPost.mockReset();
+  apiDelete.mockResolvedValue({ success: true });
 });
 
 describe('TaskPage', () => {
@@ -94,8 +137,7 @@ describe('TaskPage', () => {
   });
 
   it('shows an existing task with its title, status and the next move', async () => {
-    const task = { id: 't-1', title: 'Test Task', status: 'new', priority: 'medium' };
-    render(<TaskPage onClose={noop} mode="view" task={task as never} />);
+    render(<TaskPage onClose={noop} mode="view" task={fixture} />);
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Test Task' })).toBeTruthy();
@@ -107,12 +149,11 @@ describe('TaskPage', () => {
   });
 
   it('hides the next move and the menu without edit and delete rights', () => {
-    const task = { id: 't-1', title: 'Test Task', status: 'in_progress', priority: 'medium' };
     render(
       <TaskPage
         onClose={noop}
         mode="view"
-        task={task as never}
+        task={{ ...fixture, status: 'in_progress' }}
         canEdit={false}
         canDelete={false}
       />,
@@ -123,19 +164,233 @@ describe('TaskPage', () => {
 
   it('says when the attachments, checklist or activity cannot load', async () => {
     apiGet.mockRejectedValue(new Error('boom'));
-    const task = { id: 't-1', title: 'Test Task', status: 'new', priority: 'medium' };
-    render(<TaskPage onClose={noop} mode="view" task={task as never} />);
+    render(<TaskPage onClose={noop} mode="view" task={fixture} />);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the attachments"));
-    expect(toastError).toHaveBeenCalledWith("Couldn't load the checklist");
-    expect(toastError).toHaveBeenCalledWith("Couldn't load the activity");
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the checklist"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the activity"));
   });
 
   it('shows skeleton rows while the sections load', () => {
     apiGet.mockReturnValue(new Promise(() => {}));
-    const task = { id: 't-1', title: 'Test Task', status: 'new', priority: 'medium' };
-    render(<TaskPage onClose={noop} mode="view" task={task as never} />);
+    render(<TaskPage onClose={noop} mode="view" task={fixture} />);
     expect(screen.getByRole('status', { name: 'Loading attachments' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading checklist' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading comments' })).toBeTruthy();
+  });
+});
+
+const example = (id: string, canEdit = true) => (
+  <TaskPage
+    onClose={noop}
+    mode="view"
+    canEdit={canEdit}
+    canDelete={false}
+    task={{ ...fixture, id, title: 'Task ' + id }}
+  />
+);
+const note = {
+  id: 'n',
+  taskId: 'a',
+  text: 'A note',
+  authorName: 'Erin Admin',
+  createdAt: '2026-12-01',
+};
+const steps = [
+  { id: '1', text: 'First', completed: false },
+  { id: '2', text: 'Next', completed: true },
+];
+const commentInput = () => screen.getByPlaceholderText(/Write a comment/) as HTMLTextAreaElement;
+const stepInput = () => screen.getByPlaceholderText(/Add an item/) as HTMLInputElement;
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const ready = () =>
+  waitFor(() => {
+    expect(screen.queryByRole('status', { name: 'Loading comments' })).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading checklist' })).toBeNull();
+  });
+
+describe('task detail changes', () => {
+  it('saves a named comment without submitting or closing the parent task', async () => {
+    apiPost.mockResolvedValue({ success: true, comment: note });
+    const { queryClient } = render(example('a'));
+    await ready();
+    fireEvent.change(commentInput(), { target: { value: '  A note  ' } });
+    click('Save Comment');
+    await screen.findByText('A note');
+    expect(updated).not.toHaveBeenCalled();
+    expect(noop).not.toHaveBeenCalled();
+    expect(apiPost).toHaveBeenCalledWith('/task-comments/a', {
+      comment: { text: 'A note', authorName: 'Erin Admin' },
+    });
+    expect(screen.getByText('Erin Admin')).toBeTruthy();
+    expect(commentInput().value).toBe('');
+    const queries = queryClient.getQueryCache().getAll();
+    expect(queries).toHaveLength(2);
+    for (const query of queries) expect(query.meta?.persist).toBe(false);
+  });
+
+  it('reads older author labels and removes only the comment without leaving the task', async () => {
+    apiGet.mockResolvedValue({
+      success: true,
+      comments: [{ ...note, authorName: undefined, userName: 'Earlier author' }],
+      checklist: [],
+    });
+    render(example('a'));
+    await screen.findByText('Earlier author');
+    click('Delete');
+    await waitFor(() => expect(screen.queryByText('A note')).toBeNull());
+    expect(apiDelete).toHaveBeenCalledWith('/task-comments/a/n');
+    expect(updated).not.toHaveBeenCalled();
+    expect(noop).not.toHaveBeenCalled();
+    click('Back to board');
+    expect(noop).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows another task’s delayed response or carries the draft across', async () => {
+    const slow = Promise.withResolvers<unknown>();
+    apiGet.mockImplementation((url: string) =>
+      url.endsWith('/a')
+        ? slow.promise
+        : Promise.resolve({
+            success: true,
+            comments: [{ ...note, taskId: 'b', text: 'Other note' }],
+            checklist: [steps[1]],
+          }),
+    );
+    const { rerender } = render(example('a'));
+    rerender(example('b'));
+    await screen.findByText('Other note');
+    fireEvent.change(commentInput(), { target: { value: 'Unsent' } });
+    await act(async () => {
+      slow.resolve({ success: true, comments: [note], checklist: [steps[0]] });
+      await slow.promise;
+    });
+    expect(screen.queryByText('A note')).toBeNull();
+    expect(screen.queryByText('First')).toBeNull();
+    expect(screen.getByText('Other note')).toBeTruthy();
+    rerender(example('c'));
+    await ready();
+    expect(commentInput().value).toBe('');
+  });
+
+  it('keeps read-only task content visible while disabling edits', async () => {
+    apiGet.mockResolvedValue({ success: true, comments: [note], checklist: steps });
+    render(example('a', false));
+    await screen.findByText('A note');
+    expect(commentInput().disabled).toBe(true);
+    expect(stepInput().disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'First' }));
+    click('Delete');
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(apiDelete).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unsent draft after a failed post and lets the user retry once', async () => {
+    apiPost
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ success: true, comment: note });
+    render(example('a'));
+    await ready();
+    fireEvent.change(commentInput(), { target: { value: 'A note' } });
+    click('Save Comment');
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Could not add the comment. Please try again.'),
+    );
+    expect(commentInput().value).toBe('A note');
+    click('Save Comment');
+    await waitFor(() => expect(commentInput().value).toBe(''));
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(noop).not.toHaveBeenCalled();
+  });
+
+  it('rolls back failed edits and saves a drag in the displayed order', async () => {
+    apiGet.mockResolvedValue({ success: true, comments: [], checklist: steps });
+    apiPost
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async (_url, body) => ({ success: true, ...body }));
+    render(example('a'));
+    await screen.findByText('First');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'First' }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Could not save the checklist. Please try again.'),
+    );
+    expect(screen.getByRole('checkbox', { name: 'First' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    await act(async () => drag.end({ source: { index: 1 }, destination: { index: 0 } }));
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenLastCalledWith('/task-checklists/a', {
+        checklist: [steps[1], steps[0]],
+      }),
+    );
+    expect(screen.getAllByRole('checkbox')[0].getAttribute('aria-checked')).toBe('true');
+    expect(noop).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed checklist load read-only until retry returns the saved list', async () => {
+    apiGet.mockImplementation(async (path: string) => {
+      if (path.includes('checklists')) throw Error('offline');
+      return { success: true, comments: [] };
+    });
+    render(example('a'));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the checklist"));
+    expect(stepInput().disabled).toBe(true);
+    apiGet.mockResolvedValue({ success: true, checklist: steps });
+    click('Retry checklist');
+    await screen.findByText('First');
+    expect(stepInput().disabled).toBe(false);
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
+  it('uses one ID for draft steps and the new task even with create-only access', async () => {
+    apiPost.mockImplementation(async (_url, body) => ({ success: true, ...body }));
+    render(<TaskPage mode="create" canEdit={false} onClose={noop} />);
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Draft task' } });
+    fireEvent.change(stepInput(), { target: { value: 'First' } });
+    click('Add');
+    await waitFor(() => expect(stepInput().value).toBe(''));
+    click('Create task');
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+    expect(apiPost.mock.calls[0][0]).toBe('/task-checklists/' + created.mock.calls[0][0].id);
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('late task writes', () => {
+  it('does not queue duplicate saves or put a late comment into the next task', async () => {
+    const pending = Promise.withResolvers<unknown>();
+    apiPost.mockReturnValueOnce(pending.promise);
+    const { rerender } = render(example('a'));
+    await ready();
+    fireEvent.change(commentInput(), { target: { value: 'A note' } });
+    click('Save Comment');
+    click('Save Comment');
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    rerender(example('b'));
+    await ready();
+    fireEvent.change(commentInput(), { target: { value: 'New draft' } });
+    await act(async () => {
+      pending.resolve({ success: true, comment: note });
+      await pending.promise;
+    });
+    expect(screen.queryByText('A note')).toBeNull();
+    expect(commentInput().value).toBe('New draft');
+    expect(updated).not.toHaveBeenCalled();
+  });
+
+  it('does not submit the task when requesting attachment deletion', async () => {
+    apiGet.mockResolvedValue({
+      comments: [],
+      checklist: [],
+      attachments: [{ id: 'x', name: 'Sample', size: 22, uploadedAt: '2026-12-05' }],
+    });
+    render(example('a'));
+    await screen.findByText('Sample');
+    click('Delete');
+    await screen.findByText('Delete attachment?');
+    expect(updated).not.toHaveBeenCalled();
+    expect(noop).not.toHaveBeenCalled();
   });
 });

@@ -344,3 +344,26 @@ describe('TaskFilterAPI.getFilteredTasks', () => {
     expect(tasks.every((t) => t.status === 'new')).toBe(true);
   });
 });
+
+describe('TasksAPI task details', () => {
+  it('distinguishes an empty list from a missing or invalid list', async () => {
+    mockApiGet.mockResolvedValueOnce({ comments: [] }).mockResolvedValueOnce({ checklist: [] });
+    await expect(TasksAPI.getComments('a')).resolves.toEqual([]);
+    await expect(TasksAPI.getChecklist('a')).resolves.toEqual([]);
+    expect(mockApiGet).toHaveBeenNthCalledWith(1, '/task-comments/a');
+    expect(mockApiGet).toHaveBeenNthCalledWith(2, '/task-checklists/a');
+    mockApiGet.mockResolvedValueOnce({}).mockResolvedValueOnce({ checklist: 'invalid' });
+    await expect(TasksAPI.getComments('a')).rejects.toBeInstanceOf(TaskApiError);
+    await expect(TasksAPI.getChecklist('a')).rejects.toBeInstanceOf(TaskApiError);
+  });
+
+  it('rejects an unrelated returned comment and a missing replacement list', async () => {
+    mockApiPost
+      .mockResolvedValueOnce({ comment: { id: 'n', taskId: 'other' } })
+      .mockResolvedValueOnce({ success: true });
+    await expect(TasksAPI.addComment('a', 'Note', 'Admin')).rejects.toBeInstanceOf(TaskApiError);
+    await expect(
+      TasksAPI.saveChecklist('a', [{ id: 'step', text: 'Check', completed: false }]),
+    ).rejects.toBeInstanceOf(TaskApiError);
+  });
+});
