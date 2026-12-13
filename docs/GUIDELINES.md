@@ -1318,6 +1318,9 @@ comments excluded), and CI allows zero warnings. **Target: 600 lines.**
   `*.spec.ts(x)`. Playwright specs live in `e2e/`.
 - Edge Function tests live in `src/supabase/functions/server/__tests__/` and
   mock the `npm:`, `jsr:` and `Deno.*` specifiers so they run under Node.
+- Mock network requests in Vitest, including writes during component cleanup.
+  The shared test setup rejects unmocked fetches and fails the suite even
+  when a caller catches the error. Local data and blob URLs still work.
 - Coverage must not fall below the floor in `vitest.config.ts`, or the
   per-layer floors in `quality/vitest.config.server.ts`. Floors rise over time
   and are never lowered to make a change pass.
@@ -1362,15 +1365,18 @@ neighbours are.
 
 ### 21.2 Access goes through repositories
 
-**Ratcheted** — `kv-direct-access-baseline`, counted by
-`__tests__/kv-repository.test.ts`.
+**Ratcheted** by `__tests__/kv-access.test.ts` in the server suite.
 
 - Services read and write through a repository in
   `src/supabase/functions/server/repositories/`.
-- A new direct `kv.*` call in a service raises the count and fails CI. The
-  count covers the whole server tree, so one added line anywhere can trip it.
-- When a repository replaces direct calls, lower the baseline in the same pull
-  request.
+- `kv-direct-access-baseline` counts calls to the imported store. The check
+  resolves import bindings, including renamed imports, and ignores comments.
+  `kv-store-importers-baseline` separately counts modules that import the store.
+  Both measurements cover the production server tree outside repositories.
+- Keep the store inside the repository. Passing it to a service, re-exporting
+  it or loading it dynamically in a route hides who owns the keys and fails CI.
+- Lower each affected baseline in the same pull request as the move. If
+  splitting a module would add an importer, extract the repository first.
 
 ### 21.3 Reads are bounded
 

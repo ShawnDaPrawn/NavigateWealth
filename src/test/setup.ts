@@ -10,8 +10,25 @@
  * independent of that detection and is harmless where it already runs —
  * `cleanup()` is idempotent.
  */
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
+
+// Both Vitest suites load this before test imports. A mocked API client does
+// not intercept background fetches such as an unload save. Reject network
+// requests here, and fail even if a best-effort caller swallows the rejection.
+// Keep URLs, headers and bodies out of the failure report.
+const localFetch = globalThis.fetch;
+let unexpectedFetch: Error | undefined;
+globalThis.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : 'url' in input ? input.url : input.href;
+  if (/^(data|blob):/i.test(url)) return localFetch(input, init);
+  const failure = new TypeError('Unexpected network fetch in Vitest. Mock it in the test.');
+  unexpectedFetch ??= failure;
+  throw failure;
+};
+afterAll(() => {
+  if (unexpectedFetch) throw unexpectedFetch;
+});
 
 // findBy*/waitFor give up after 1s by default. The public pages load their
 // Navigator design lazily, and the first test in each suite pays for that

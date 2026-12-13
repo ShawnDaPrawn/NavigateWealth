@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('../api', () => ({
+vi.mock('../../api', () => ({
   systemHealthApi: {
     getLastCleanupRun: vi.fn().mockResolvedValue(null),
     runCleanup: vi.fn().mockResolvedValue({ purged: 0, dryRun: true }),
@@ -11,9 +11,9 @@ vi.mock('../api', () => ({
 import { SystemHealthCard } from '../SystemHealthCard';
 
 describe('SystemHealthCard', () => {
-  it('renders without crashing', () => {
-    const { container } = render(<SystemHealthCard />);
-    expect(container.firstChild).toBeDefined();
+  it('shows the empty history when the status check returns no run', async () => {
+    render(<SystemHealthCard />);
+    expect(await screen.findByText('No cleanup run yet')).toBeDefined();
   });
 
   it('renders System Health heading', () => {
