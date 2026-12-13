@@ -101,9 +101,9 @@ const individualProducts: Record<string, CoverContent> = {
       { title: 'Family Income Benefit', description: 'Regular monthly payments to your family' },
     ],
     benefits: [
-      'Tax-free payout to beneficiaries',
-      'Coverage from R100,000 to R50 million',
-      'Premium can remain level for life',
+      'Payout free of income tax for beneficiaries',
+      'Cover amount set by your needs analysis',
+      'Level or age-rated premium patterns',
       'Option to increase cover at life events',
     ],
     image: lifeCoverImage,
@@ -124,9 +124,9 @@ const individualProducts: Record<string, CoverContent> = {
       },
     ],
     benefits: [
-      'Up to 75% of annual income as lump sum',
+      'Lump sum sized to your income and capital needs',
       'Immediate access to substantial capital',
-      'Covers both physical and mental disabilities',
+      'Payout free of income tax',
       'Worldwide coverage available',
     ],
     image: disabilityCoverImage,
@@ -136,12 +136,18 @@ const individualProducts: Record<string, CoverContent> = {
     title: 'Severe Illness Cover',
     description: "Financial support when you're diagnosed with a critical illness.",
     benefitsDescription:
-      "Severe illness cover provides vital financial support when you're diagnosed with a major medical condition, allowing you to focus entirely on your recovery without financial stress. This ensures you have access to the best possible care.",
+      "Severe illness cover pays a lump sum when you're diagnosed with a covered condition, so you can focus on your recovery. The payout is yours to use as you choose: treatment your medical aid does not cover, time off work, or changes at home.",
     features: [
-      { title: 'Critical Illness List', description: 'Coverage for over 60 critical conditions' },
+      { title: 'Covered Conditions', description: 'A wide range of defined critical conditions' },
       { title: 'Early Stage Cover', description: 'Partial payments for early-stage conditions' },
-      { title: 'Survival Benefit', description: 'Additional payment after surviving 12 months' },
-      { title: 'Medical Expenses', description: 'Cover for treatment and medication costs' },
+      {
+        title: 'Severity-Based Payouts',
+        description: 'Payout tiered by how severe the condition is',
+      },
+      {
+        title: 'Flexible Use',
+        description: 'Spend the payout on treatment, recovery or living costs',
+      },
     ],
     benefits: [
       'Tax-free lump sum payment',
@@ -156,18 +162,22 @@ const individualProducts: Record<string, CoverContent> = {
     title: 'Income Protection',
     description: "Monthly income replacement if you can't work due to illness or injury.",
     benefitsDescription:
-      'Income protection acts as a financial safety net, providing regular monthly payments when illness or injury prevents you from working. This ensures you can continue to meet your financial obligations and maintain your lifestyle.',
+      'Income protection acts as a financial safety net, providing regular monthly payments when illness or injury prevents you from working. Premiums are not tax-deductible, so the benefit is paid tax-free, and insurers cover up to 100% of your net (after-tax) income, subject to their own limits.',
     features: [
       { title: 'Monthly Benefit', description: 'Regular income replacement payments' },
-      { title: 'Waiting Period', description: 'Choose from 30 days to 24 months' },
+      {
+        title: 'Waiting Period',
+        description: 'From 7 days to 24 months, depending on the insurer',
+      },
       { title: 'Benefit Period', description: 'Payments until retirement age if needed' },
       { title: 'Partial Disability', description: 'Proportional benefits for reduced capacity' },
     ],
     benefits: [
-      'Up to 75% of gross monthly income',
+      'Up to 100% of net (after-tax) monthly income',
+      'Benefit payments are tax-free',
       'Inflation-linked increases available',
       'Covers illness and accidental injury',
-      'Return to work incentives included',
+      'Rehabilitation and return-to-work support',
     ],
     image: incomeProtectionImage,
     imageKey: 'service-risk-income-protection',
@@ -224,10 +234,13 @@ const businessProducts: Record<string, CoverContent> = {
       },
       { title: 'Valuation Agreement', description: 'Pre-agreed business valuation method' },
       { title: 'Trigger Events', description: 'Cover for death, disability and critical illness' },
-      { title: 'Tax Efficiency', description: 'Structured to minimise estate duty and CGT' },
+      {
+        title: 'Estate Duty',
+        description: 'Structured to qualify for the buy-and-sell exemption',
+      },
     ],
     benefits: [
-      'Automatic valuation and transfer process',
+      'Pre-agreed valuation and transfer process',
       'Prevents external parties gaining control',
       'Immediate funds for share purchase',
       "Protects surviving partners' interests",
@@ -264,13 +277,13 @@ const businessProducts: Record<string, CoverContent> = {
     benefitsDescription:
       'Contingent Liability cover protects your business and remaining owners from inherited financial obligations when a business owner or guarantor dies, ensuring that business debts and loans are settled without threatening operations.',
     features: [
-      { title: 'Debt Settlement', description: 'Automatic repayment of guaranteed debts' },
+      { title: 'Debt Settlement', description: 'Funds to repay guaranteed debts' },
       { title: 'Personal Guarantees', description: 'Covers personally signed loan guarantees' },
       { title: 'Business Loans', description: 'Protects against bank and creditor claims' },
       { title: 'Asset Protection', description: 'Prevents forced liquidation of assets' },
     ],
     benefits: [
-      'Automatic settlement of guaranteed debts',
+      'Funds to settle guaranteed debts',
       'Protects surviving owners from liability',
       'Maintains business credit rating',
       'Prevents forced asset liquidation',
@@ -316,7 +329,7 @@ export function RiskManagementPage() {
           titleLine2: 'Matters Most',
           searchHeading: { lead: 'Life Cover and Risk Management', accent: 'in South Africa' },
           description:
-            'Comprehensive risk cover for individuals and businesses. We search the market to find you the best protection at the right price — tailored to your life.',
+            'Comprehensive risk cover for individuals and businesses. We compare cover across the insurers we work with to find protection that fits your needs and budget — tailored to your life.',
           heroImage: riskHeroImage,
           heroImageKey: 'service-risk-hero',
           heroImageAlt: 'Young family having a picnic on a hillside at golden hour',
@@ -396,7 +409,8 @@ export function RiskManagementPage() {
           },
           {
             name: 'Income Protection',
-            description: 'Monthly income replacement of up to 75% if unable to work.',
+            description:
+              'Monthly income replacement of up to 100% of net (after-tax) income if unable to work.',
           },
           {
             name: 'Buy & Sell Agreements',

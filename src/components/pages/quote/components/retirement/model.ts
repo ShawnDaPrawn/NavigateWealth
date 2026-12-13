@@ -24,12 +24,12 @@ export const PRODUCT_OPTIONS: ProductOption[] = [
   {
     id: 'provident_preservation',
     label: 'Provident Preservation Fund',
-    info: 'Used to preserve funds when leaving an employer provident fund. No new contributions allowed. One full or partial withdrawal permitted before retirement.',
+    info: 'Used to preserve funds when leaving an employer provident fund. No new contributions allowed. Savings built up before 1 September 2024 allow one full or partial withdrawal before retirement.',
   },
   {
     id: 'pension_preservation',
     label: 'Pension Preservation Fund',
-    info: 'Used to preserve funds when leaving an employer pension fund. No new contributions allowed. One withdrawal permitted before retirement.',
+    info: 'Used to preserve funds when leaving an employer pension fund. No new contributions allowed. Savings built up before 1 September 2024 allow one full or partial withdrawal before retirement.',
   },
   {
     id: 'not_sure',

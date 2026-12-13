@@ -31,7 +31,7 @@ const businessSuccessionImage = getOptimizedFallbackUrl('service-estate-business
 const buySellImage = getOptimizedFallbackUrl('service-estate-buy-sell');
 
 const partnerLogos = [
-  { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2005' },
+  { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2012' },
   { id: 'ew-serfontein', name: 'EW Serfontein & Associates', logo: ewSerfonteinLogo, est: '1998' },
 ];
 
@@ -75,18 +75,18 @@ const individualProducts: Record<string, CoverContent> = {
   },
   trusts: {
     title: 'Trust Structures',
-    description: 'Family and inter vivos trusts for asset protection and tax efficiency.',
+    description: 'Family and inter vivos trusts for asset protection and estate planning.',
     benefitsDescription:
-      'Trust structures provide sophisticated asset protection and tax planning opportunities while ensuring wealth preservation across generations. Our trust solutions offer creditor protection, estate duty savings, and flexible wealth distribution mechanisms.',
+      'Trust structures can protect assets and preserve wealth across generations. Growth on assets held in a properly run trust falls outside your estate for estate duty, and trustees can distribute flexibly as circumstances change. Trusts are taxed at higher rates than individuals and carry administration duties, so they suit some estates and not others.',
     features: [
       { title: 'Asset Protection', description: 'Shield assets from creditor claims' },
-      { title: 'Tax Efficiency', description: 'Reduce estate duty and capital gains tax' },
+      { title: 'Estate Duty Planning', description: 'Future growth accrues outside your estate' },
       { title: 'Wealth Preservation', description: 'Multi-generational wealth protection' },
       { title: 'Flexible Distribution', description: 'Customisable beneficiary arrangements' },
     ],
     benefits: [
       'Asset protection',
-      'Tax efficiency',
+      'Estate duty planning',
       'Creditor protection',
       'Wealth preservation',
       'Flexible distribution',
@@ -161,10 +161,13 @@ const businessProducts: Record<string, CoverContent> = {
       },
       { title: 'Valuation Method', description: 'Pre-agreed business valuation formula' },
       { title: 'Insurance Funding', description: 'Life insurance funds the share purchase' },
-      { title: 'Tax Efficiency', description: 'Structured to minimise estate duty and CGT' },
+      {
+        title: 'Estate Duty',
+        description: 'Structured to qualify for the buy-and-sell exemption',
+      },
     ],
     benefits: [
-      'Automatic valuation and transfer',
+      'Pre-agreed valuation and transfer',
       'Prevents external parties gaining control',
       'Immediate funds for share purchase',
       'Protects surviving partners',

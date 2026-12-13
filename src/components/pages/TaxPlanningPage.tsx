@@ -22,6 +22,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+import { SERVICE_FIGURES as F } from './servicePageFigures';
 
 // Photographs: one generated series for the eight service pages, served as the
 // optimised variants in public/img/optimized (sources in src/assets/service-pages).
@@ -89,7 +90,10 @@ const individualProducts: Record<string, CoverContent> = {
       'Investment tax strategies focus on structuring your investment portfolio to minimize tax implications while maximizing after-tax returns. Our approach includes capital gains tax planning, offshore investment structuring, and utilizing tax-advantaged investment vehicles to optimize your wealth accumulation.',
     features: [
       { title: 'CGT Planning', description: 'Capital gains tax optimisation strategies' },
-      { title: 'Tax-Free Vehicles', description: 'Utilise TFSAs and endowments' },
+      {
+        title: 'Tax-Efficient Vehicles',
+        description: 'Use TFSAs, retirement funds and endowments',
+      },
       { title: 'Offshore Structuring', description: 'International investment tax planning' },
       { title: 'Portfolio Efficiency', description: 'Tax-efficient portfolio construction' },
     ],
@@ -109,7 +113,10 @@ const individualProducts: Record<string, CoverContent> = {
     benefitsDescription:
       'Retirement tax planning ensures you maximize tax deductions on retirement contributions while structuring your retirement savings for optimal tax efficiency. Our strategies help you take full advantage of retirement annuity deductions and plan for tax-efficient retirement income.',
     features: [
-      { title: 'Contribution Limits', description: 'Maximise allowable RA deductions' },
+      {
+        title: 'Contribution Limits',
+        description: `Deduct ${F.retirementDeductionRate} of income, up to ${F.retirementDeductionCap}`,
+      },
       { title: 'Tax-Free Growth', description: 'Optimise tax-sheltered retirement growth' },
       { title: 'Income Planning', description: 'Tax-efficient retirement income strategies' },
       { title: 'Preservation Strategy', description: 'Optimal preservation fund planning' },
@@ -132,7 +139,10 @@ const individualProducts: Record<string, CoverContent> = {
     features: [
       { title: 'Estate Duty', description: 'Minimise estate duty exposure' },
       { title: 'Trust Structures', description: 'Optimise trust arrangements for tax' },
-      { title: 'Donation Strategy', description: 'Strategic use of annual exemptions' },
+      {
+        title: 'Donation Strategy',
+        description: `Use the ${F.donationsExemption} annual donations exemption`,
+      },
       { title: 'Succession Planning', description: 'Tax-efficient wealth transfer' },
     ],
     benefits: [
@@ -153,7 +163,7 @@ const individualProducts: Record<string, CoverContent> = {
       'Tax compliance services ensure accurate and timely submission of all tax returns while maintaining full compliance with SARS regulations. Our comprehensive approach includes ongoing compliance monitoring, professional return preparation, and proactive communication with SARS when necessary.',
     features: [
       { title: 'Return Preparation', description: 'Professional annual return filing' },
-      { title: 'Timely Submission', description: 'Never miss a SARS deadline' },
+      { title: 'Timely Submission', description: 'Returns filed by the SARS deadlines' },
       { title: 'Compliance Monitoring', description: 'Ongoing regulatory compliance checks' },
       { title: 'Audit Support', description: 'SARS audit support through Profin Accounting' },
     ],
