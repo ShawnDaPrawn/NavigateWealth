@@ -1223,7 +1223,9 @@ A change is complete only when:
 8. The screen works at phone width (§8.6). A client portal screen works at
    phone and desktop width alike (§8.7), and inside the store app (§8.8).
 9. Accessibility standards are met.
-10. Documentation is updated. [`STATUS.md`](STATUS.md) still describes reality.
+10. Check the [admin module guide](architecture/admin-modules.md) for affected
+    constraints. If one changes, explain why in the guide or link to its updated
+    source. Keep [`STATUS.md`](STATUS.md) accurate.
 11. Security is reviewed: authorisation, validation, sensitive data.
 12. Data consistency is verified for lifecycle operations.
 13. Frontend types match the server's responses.
@@ -1300,15 +1302,16 @@ Module client interfaces extend `BaseClient` from
 
 ### 20.1 Maximum file size
 
-**Enforced at 1000 lines** — ESLint `max-lines` warns at 1000 (blank lines and
-comments excluded), and CI allows zero warnings. **Target: 600 lines.**
+ESLint enforces **600 counted lines** for Navigate Wealth TypeScript under
+`src/`, including tests. Blank lines, comment-only lines and declaration files
+are excluded. The warning allowance stays at zero.
 
-- No new file exceeds 600 lines. Many existing files do; they are split when
-  they are reworked, along the module structure in §4.
-- The lint ceiling is lowered towards 600 as the backlog shrinks.
-- `scripts/**` and the provider-portal worker are exempt.
-- The limit is a review trigger. Split for a real responsibility boundary,
-  never to game the count.
+- Existing larger files have [individual limits](../quality/baselines/source-lines.json).
+  Lower the matching number when splitting a file. Remove its entry at 600
+  or below, or when the file is deleted. A new filename starts at 600.
+- Extract a complete responsibility behind the existing module boundary.
+  Preserve behaviour with a test before moving it.
+- The existing rules for scripts and the provider-portal worker stay in place.
 
 ### 20.2 Test location and coverage floor
 

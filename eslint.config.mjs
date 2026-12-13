@@ -11,6 +11,7 @@
 //
 // eslint-config-prettier MUST stay last so it disables any stylistic rules that
 // would conflict with Prettier (Prettier owns formatting; ESLint owns code quality).
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -23,6 +24,39 @@ import eslintConfigPrettier from 'eslint-config-prettier';
 const CONTROL =
   'JSXElement[openingElement.name.name=/^(button|\\w*Button|AlertDialogAction|AlertDialogCancel|\\w*TabsTrigger|SegmentedTrigger|\\w*Menu\\w*Item|\\w*MenuSubTrigger)$/]';
 const ELLIPSIS = '(…|\\.\\.\\.|&hellip;)';
+
+// Use ESLint's own line counter for both the default and each legacy file.
+// A smaller file cannot buy extra space in another one.
+const lineRule = (max) => ['error', { max, skipBlankLines: true, skipComments: true }];
+const sourceLimits = JSON.parse(
+  readFileSync(new URL('./quality/baselines/source-lines.json', import.meta.url), 'utf8'),
+);
+const legacyLimits = Object.entries(sourceLimits).map(([file, max]) => {
+  if (
+    !/^src\/[\w./-]+\.tsx?$/.test(file) ||
+    file.includes('..') ||
+    !Number.isInteger(max) ||
+    max <= 600 ||
+    max > 1000
+  ) {
+    throw new Error('Invalid source line limit for ' + file);
+  }
+  return { files: [file], rules: { 'max-lines': lineRule(max) } };
+});
+
+// Independently maintained workspaces retain the existing global ceiling.
+// Discover these by their own top-level declaration so removal is self-contained.
+const modules = new URL('./src/components/admin/modules/', import.meta.url);
+const standalone = readdirSync(modules, { withFileTypes: true }).flatMap((entry) => {
+  if (!entry.isDirectory() || !/^[\w-]+$/.test(entry.name)) return [];
+  const guide = new URL(entry.name + '/README.md', modules);
+  if (!existsSync(guide) || !/^# .+ — standalone unit\r?\n/.test(readFileSync(guide, 'utf8'))) {
+    return [];
+  }
+  return ['src/components/admin/modules/', 'src/supabase/functions/server/'].map(
+    (base) => base + entry.name + '/**',
+  );
+});
 
 export default tseslint.config(
   // 1. Global ignores: build output, deps, generated/build artifacts.
@@ -232,13 +266,7 @@ export default tseslint.config(
   //    as each warning bucket is burned down (mirrors the typecheck burn-down).
   {
     rules: {
-      // Phase 7 file-size guard — WARN. Lowered 2000 → 1000 (Stage 1) to catch
-      // new god-files at PR time. The target ceiling is 600 (Stage 2), to be
-      // applied once the in-flight backend/frontend splits (Sessions B, D, E)
-      // land and no file exceeds 1000 lines. The files that warn at 1000 today
-      // are exactly the ones those splits must decompose. Kept as "warn" (not
-      // "error") so the existing backlog doesn't block CI; promote to "error"
-      // once the backlog clears. The /scripts/** override (§7c) stays "off".
+      // General ceiling. App TypeScript has a tighter rule below.
       'max-lines': ['warn', { max: 1000, skipBlankLines: true, skipComments: true }],
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': [
@@ -329,6 +357,14 @@ export default tseslint.config(
       '@typescript-eslint/no-misused-promises': 'error',
     },
   },
+
+  // 7e. App and server TypeScript, including tests. No wildcard exceptions.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: standalone,
+    rules: { 'max-lines': lineRule(600) },
+  },
+  ...legacyLimits,
 
   // 8. Disable stylistic rules that conflict with Prettier. Keep LAST.
   eslintConfigPrettier,
