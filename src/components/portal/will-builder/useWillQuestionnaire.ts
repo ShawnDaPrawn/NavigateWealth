@@ -5,7 +5,9 @@
  * It opens with what was kept. A person who has kept nothing starts from
  * their profile (`prefillFromProfile`), and nothing is kept until they change
  * an answer. After that every change is saved a moment later, one save at a
- * time, and the last one is sent when the page is left.
+ * time, and the last one is sent when the page is left: in the app, when the
+ * screen unmounts; out of it (a reload, a closed tab, another site), when the
+ * browser hides the page, which React does not see.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -119,13 +121,19 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     return tracked;
   };
 
-  const saveNow = useCallback(async (): Promise<boolean> => {
+  /**
+   * Sends what has not been saved yet. `keepalive` is for a page that may be
+   * going away: the request is started in the caller's turn and outlives the
+   * page (see `willsApi.saveAnswers`).
+   */
+  const flush = useCallback(async (keepalive: boolean): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
     }
     // One request at a time. Another caller may start one while this one
-    // waits, so wait until none is out, then send what changed since.
+    // waits, so wait until none is out, then send what changed since. With
+    // none out there is no wait, so a keepalive save starts at once.
     while (inFlight.current) await inFlight.current;
     if (!unsaved.current) return true;
 
@@ -133,7 +141,7 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     setSaveState('saving');
     return track(
       willsApi
-        .saveAnswers(latest.current)
+        .saveAnswers(latest.current, { keepalive })
         .then(() => {
           if (!unsaved.current) setSaveState('saved');
           return true;
@@ -145,6 +153,8 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
         }),
     );
   }, []);
+
+  const saveNow = useCallback(() => flush(false), [flush]);
 
   const update = useCallback(
     (change: (working: WillWorking) => WillWorking) => {
@@ -208,6 +218,26 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     },
     [saveNow],
   );
+
+  // A reload, a closed tab or another site does not unmount React, so the
+  // timer's save would be lost with the page. The browser says first: the
+  // page is hidden (`visibilitychange`), and on the way out `pagehide`, which
+  // also covers browsers that skip the former. A tab put in the background
+  // is saved the same way, since it may never be brought back.
+  useEffect(() => {
+    const leaving = () => {
+      if (unsaved.current) void flush(true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') leaving();
+    };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', leaving);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', leaving);
+    };
+  }, [flush]);
 
   const today = saToday();
   const reading = useMemo(() => readQuestionnaire(working, today), [working, today]);
