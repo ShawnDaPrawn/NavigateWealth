@@ -125,6 +125,9 @@ const TaxPlanningDashboardPage = React.lazy(
 const EstatePlanningDashboardPage = React.lazy(
   () => import('../components/pages/EstatePlanningDashboardPage'),
 );
+const WillBuilderPage = React.lazy(
+  () => import('../components/portal/will-builder/WillBuilderPage'),
+);
 const AIAdvisorPage = React.lazy(() => import('../components/pages/AIAdvisorPage'));
 const HistoryPage = React.lazy(() => import('../components/pages/HistoryPage'));
 const ProductsServicesPage = React.lazy(() => import('../components/pages/ProductsServicesPage'));
@@ -617,6 +620,16 @@ export function AppRoutes() {
             <DashboardRoute>
               <AppLayout>
                 <EstatePlanningDashboardPage />
+              </AppLayout>
+            </DashboardRoute>
+          }
+        />
+        <Route
+          path="/dashboard/estate-planning/will"
+          element={
+            <DashboardRoute>
+              <AppLayout>
+                <WillBuilderPage />
               </AppLayout>
             </DashboardRoute>
           }
