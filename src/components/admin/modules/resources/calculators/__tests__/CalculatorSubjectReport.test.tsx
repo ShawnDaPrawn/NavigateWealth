@@ -61,18 +61,22 @@ vi.mock('../framework/report', async (original) => ({
 
 import { toast } from 'sonner';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+import { enterExample } from './enterExample';
 import { buildCalculatorReportHtml, reportDate } from '../framework/report';
 import { ageFromDateOfBirth } from '../framework/usePrefill';
 
 const inflation = inflationCalculator as unknown as CalculatorDefinition<CalculatorValues>;
 
+/** Opens the inflation calculator and enters its worked example, so there is an answer to print and save. */
 function renderWorkspace() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <CalculatorWorkspace calculator={inflation} onBack={vi.fn()} />
     </QueryClientProvider>,
   );
+  enterExample(inflation);
+  return view;
 }
 
 beforeEach(() => {
@@ -296,8 +300,8 @@ describe("filling from a client's profile", () => {
     ).toBeTruthy();
     expect(screen.getByLabelText('Current age')).toHaveProperty('value', '52');
     expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
-    // Not on the profile: the adviser's figure is left alone.
-    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+    // Not on the profile: left empty for the adviser, never a made-up figure.
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '');
   });
 
   it("does not leave one client's figures on screen under the next client", async () => {
@@ -327,10 +331,13 @@ describe("filling from a client's profile", () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Pick another client' }));
     await waitFor(() => expect(screen.getByLabelText('Current age')).toHaveProperty('value', '31'));
-    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '500,000');
-    expect(screen.getByLabelText('Gross monthly income')).toHaveProperty('value', '50,000');
-    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+    expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Gross monthly income')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '');
     expect(screen.getByText(/^Current age\./)).toBeTruthy();
+    // The answer waits for what the second profile does not hold.
+    expect(screen.getByText('Still to enter')).toBeTruthy();
+    expect(screen.getByText('Retirement age.')).toBeTruthy();
   });
 
   it("goes back to the client's own figures on Reset, so the notice stays true", async () => {
@@ -348,7 +355,7 @@ describe("filling from a client's profile", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(screen.getByLabelText('Current age')).toHaveProperty('value', '52'));
     expect(screen.getByLabelText('Retirement savings now')).toHaveProperty('value', '1,250,000');
-    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '7,500');
+    expect(screen.getByLabelText('Monthly contributions')).toHaveProperty('value', '');
     expect(screen.getByText("Filled from the client's profile:")).toBeTruthy();
   });
 
@@ -361,6 +368,7 @@ describe("filling from a client's profile", () => {
     renderPlanner();
     fireEvent.click(screen.getByRole('button', { name: 'Pick client' }));
     expect(await screen.findByText("The client's figures could not be loaded.")).toBeTruthy();
+    enterExample(planner);
     expect(screen.getByText('Capital at retirement')).toBeTruthy();
   });
 
