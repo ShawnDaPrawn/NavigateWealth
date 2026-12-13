@@ -78,7 +78,7 @@
   "src/components/admin/profile-sections/PolicyDocumentUpload.tsx": 642,
   "src/components/admin/profile-sections/PolicyFormDialog.tsx": 719,
   "src/components/admin/profile-sections/PolicyOverviewTab.tsx": 751,
-  "src/components/admin/profile-sections/PolicyTable.tsx": 765,
+  "src/components/admin/profile-sections/PolicyTable.tsx": 685,
   "src/components/client/fna-results/EstatePlanningResults.tsx": 687,
   "src/components/client/fna-results/MedicalResults.tsx": 634,
   "src/components/esign-signer/hooks/useSigningWorkflow.ts": 619,

@@ -3,6 +3,8 @@
  * Used when the server API is unreachable
  */
 
+import { RISK_POLICY_PURPOSE_KEY, RISK_POLICY_PURPOSES } from './policyPurpose';
+
 interface DefaultSchemaField {
   id: string;
   name: string;
@@ -16,6 +18,14 @@ export const DEFAULT_SCHEMAS: Record<string, { fields: DefaultSchemaField[] }> =
   risk_planning: {
     fields: [
       { id: 'rp_1', name: 'Policy Number', type: 'text', required: true },
+      {
+        id: 'rp_purpose',
+        name: 'Purpose',
+        type: 'dropdown',
+        required: false,
+        keyId: RISK_POLICY_PURPOSE_KEY,
+        options: [...RISK_POLICY_PURPOSES],
+      },
       { id: 'rp_2', name: 'Life Cover', type: 'currency', required: true },
       { id: 'rp_3', name: 'Severe Illness', type: 'currency', required: false },
       { id: 'rp_4', name: 'Capital Disability', type: 'currency', required: false },

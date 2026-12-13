@@ -9,6 +9,8 @@
 
 import { PolicyTable } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
+import { isBusinessPurpose, isPurposeField } from './policyPurpose';
+import { normalizePolicyDataForStructure } from './policyFormModel';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -302,6 +304,60 @@ export function renderPolicyTables({
         )}
       </div>
     );
+  }
+
+  // Risk cover that pays a business is read apart from the client's own cover
+  // (owner, 2026-12-13): personal cover in the usual band, business cover in
+  // a slate band under it. A client with no business cover keeps one group.
+  if (categoryId === 'risk_planning') {
+    const purposeField = tableStructure.find((field) => isPurposeField(field));
+    // Read the purpose the way the schedule shows it: a policy captured under
+    // the default field id is resolved onto the firm's field by its key.
+    const keyedStructure = tableStructure.map((field) => ({
+      id: field.id,
+      keyId: typeof field.keyId === 'string' ? field.keyId : undefined,
+    }));
+    const isBusiness = (policy: PolicyRecord) =>
+      !!purposeField &&
+      isBusinessPurpose(
+        normalizePolicyDataForStructure(policy.data || {}, keyedStructure)[purposeField.id],
+      );
+    const businessPolicies = policies.filter(isBusiness);
+    if (businessPolicies.length > 0) {
+      const personalPolicies = policies.filter((policy) => !isBusiness(policy));
+      const shared = {
+        structure: tableStructure,
+        amountsHeading: 'Benefits',
+        clientId,
+        onEdit: handleEditPolicy,
+        onArchive: setArchivingPolicy,
+        onReinstate: handleReinstatePolicy,
+        onDelete: setDeletingPolicy,
+        onRefreshFromProvider: handleRefreshPolicy,
+        canRefreshPolicy,
+        refreshingPolicyId,
+        formatFieldValue,
+      };
+      return (
+        <div className="space-y-6">
+          {personalPolicies.length > 0 && (
+            <PolicyTable
+              {...shared}
+              title="Personal cover"
+              subtitle="Pays the client's beneficiaries"
+              policies={personalPolicies}
+            />
+          )}
+          <PolicyTable
+            {...shared}
+            title="Business cover"
+            subtitle="Pays a business, a partner or a creditor"
+            tone="slate"
+            policies={businessPolicies}
+          />
+        </div>
+      );
+    }
   }
 
   // Default single table for other categories
