@@ -1,0 +1,32 @@
+# Tasks
+
+Keep the board, archive and task page on the same task ID. An issue that
+recurs can reopen an archived task. Deleting one has different consequences.
+
+## Comments
+
+Only an admin can use the [comment routes](../../../../supabase/functions/server/task-comments-routes.ts).
+The server validates the text (1 to 5,000 characters) and supplies the ID,
+task ID and timestamp. Comment labels are display data and confer no permissions.
+
+The [comments repository](../../../../supabase/functions/server/repositories/task-comments-repository.ts)
+keeps one array at `task_comments:<taskId>`. A missing row means no comments.
+Append in insertion order, keep older records intact, and return a copy
+sorted newest first. Deleting a comment filters that task's array by comment ID.
+A repeated delete succeeds. A failed read or write returns an error. Never turn
+a failed read into an empty list and write it back.
+
+These writes still read and replace an array. Simultaneous changes can
+overwrite one another. Moving storage behind a repository preserves this
+contract and gives a future concurrency change a single place to address it.
+
+## When a task is deleted
+
+The [task route](../../../../supabase/functions/server/tasks-routes.ts)
+removes the task first. If this fails, both related records are left alone.
+After success it attempts checklist and comment cleanup independently.
+A cleanup failure produces a warning and can leave that related record
+behind. The deletion still returns success. Archiving retains both records.
+
+The [route tests](../../../../supabase/functions/server/__tests__/task-details-routes.contract.test.ts)
+cover access, list order, task isolation and each failure path.

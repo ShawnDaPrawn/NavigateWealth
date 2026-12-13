@@ -12,7 +12,7 @@ the source for conventions shared by every module.
 - [dashboard](../../src/components/admin/modules/dashboard/) — Keep prefetch and dashboard query keys aligned so the first screen can reuse the result when the admin profile is ready. [Prefetch](../../src/components/admin/modules/dashboard/prefetch.ts)
 - [reporting](../../src/components/admin/modules/reporting/) — Saved reports select columns by heading. Keep [report sources](../../src/components/admin/modules/reporting/reportSources.ts) aligned with the server exports when a heading changes.
 - [issues](../../src/components/admin/modules/issues/) — Reopening a recurring issue must reuse its linked task. Resolving it archives the task when no unresolved issue still needs it. [Issue automation](../../src/supabase/functions/server/quality-issues-automation.ts)
-- [tasks](../../src/components/admin/modules/tasks/) — Keep task IDs stable across comments, checklists and issue updates. Test deletion and reopening separately because archiving preserves the task.
+- [tasks](../../src/components/admin/modules/tasks/) — Keep task IDs stable across comments, checklists and issue updates. Test deletion and reopening separately because archiving preserves the task. [Module guide](../../src/components/admin/modules/tasks/README.md)
 - [calendar](../../src/components/admin/modules/calendar/) — Preserve date boundaries and the client filter together. The [events API](../../src/components/admin/modules/calendar/api.ts) sends start and end values as supplied.
 - [notes](../../src/components/admin/modules/notes/) — Pin order belongs to the signed-in staff member. A missing or corrupt [saved order](../../src/components/admin/modules/notes/pinOrder.ts) must leave the notes usable.
 

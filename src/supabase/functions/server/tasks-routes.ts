@@ -18,6 +18,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import * as kv from './kv_store.tsx';
+import { taskComments } from './repositories/task-comments-repository.ts';
 import type { KvTask, RawKvTask } from './tasks-types.ts';
 import {
   CreateTaskSchema,
@@ -409,7 +410,7 @@ app.delete(
         log.warn(`Best-effort cleanup of task_checklist:${id} failed`, { error: String(err) });
       }
       try {
-        await kv.del(`task_comments:${id}`);
+        await taskComments.removeForTask(id);
       } catch (err) {
         log.warn(`Best-effort cleanup of task_comments:${id} failed`, { error: String(err) });
       }
