@@ -51,7 +51,7 @@ vi.mock('../../../../utils/wills/willsApi', async (original) => ({
 }));
 
 import { WillsApiError } from '../../../../utils/wills/willsApi';
-import { POLL_EVERY_MS } from '../useWillRecord';
+import { HELD_POLL_EVERY_MS, POLL_EVERY_MS } from '../useWillRecord';
 import { WillBuilderPage } from '../WillBuilderPage';
 
 const WILL = '/dashboard/estate-planning/will';
@@ -118,6 +118,8 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
+  // Answers queued for one test are not left for the next.
+  for (const call of Object.values(server)) call.mockReset();
 });
 
 describe('a will that was sent to be drafted', () => {
@@ -257,6 +259,40 @@ describe('a will that was sent to be drafted', () => {
     expect(screen.queryByText('Nobody is named last')).toBeNull();
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Make this my will' })).toBeNull();
+  });
+
+  it('shows the will once an adviser releases it, while the page is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const held = will({
+      status: 'held_for_review',
+      will: undefined,
+      assessment: { complexity: 'complex', canIssue: true, heldForReview: true, issues: [] },
+    });
+    server.get
+      .mockResolvedValueOnce(held)
+      .mockRejectedValueOnce(new WillsApiError('offline', 0, 'NETWORK'))
+      .mockResolvedValueOnce(held)
+      .mockResolvedValue(will({ status: 'issued', issue: ISSUE }));
+    await open(`${WILL}?will=will-1`);
+    await screen.findByRole('heading', { name: 'An adviser is reading your will' });
+
+    // An adviser takes longer than a draft, so a held will is asked after less often.
+    await act(() => vi.advanceTimersByTimeAsync(POLL_EVERY_MS));
+    expect(server.get).toHaveBeenCalledTimes(1);
+
+    // A dropped connection leaves the held will on screen, and it is asked after again.
+    await act(() => vi.advanceTimersByTimeAsync(HELD_POLL_EVERY_MS));
+    expect(server.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('heading', { name: 'An adviser is reading your will' })).toBeTruthy();
+
+    await act(() => vi.advanceTimersByTimeAsync(HELD_POLL_EVERY_MS * 2));
+    expect(server.get).toHaveBeenCalledTimes(4);
+    expect(await screen.findByRole('heading', { name: 'Your will is ready to sign' })).toBeTruthy();
+    expect(screen.getByText('NW-7K2M-9QXT-4HPD')).toBeTruthy();
+
+    // An issued will is not asked after again.
+    await act(() => vi.advanceTimersByTimeAsync(HELD_POLL_EVERY_MS * 3));
+    expect(server.get).toHaveBeenCalledTimes(4);
   });
 
   it.each([

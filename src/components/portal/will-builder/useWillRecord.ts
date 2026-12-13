@@ -1,6 +1,8 @@
 /**
- * One of the person's wills, read from the server and read again every few
- * seconds while it is still being drafted.
+ * One of the person's wills, read from the server and read again while it is
+ * still on its way: every few seconds while it is being drafted, and every
+ * half minute while an adviser holds it, so a will the adviser releases
+ * appears on a page the person left open.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -8,6 +10,15 @@ import { willsApi, WillsApiError, type WillView } from '../../../utils/wills/wil
 
 /** How often a will that is being drafted is asked after. */
 export const POLL_EVERY_MS = 4000;
+/** How often a will an adviser holds is asked after. */
+export const HELD_POLL_EVERY_MS = 30_000;
+
+/** How long to wait before asking after a will again, or null when it has arrived. */
+function nextReadIn(status: WillView['status'] | undefined): number | null {
+  if (status === 'drafting') return POLL_EVERY_MS;
+  if (status === 'held_for_review') return HELD_POLL_EVERY_MS;
+  return null;
+}
 
 export type WillRecordPhase = 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -28,15 +39,17 @@ export function useWillRecord(willId: string) {
         shown.current = next;
         setView(next);
         setPhase('ready');
-        if (next.status === 'drafting') timer = setTimeout(read, POLL_EVERY_MS);
+        const wait = nextReadIn(next.status);
+        if (wait !== null) timer = setTimeout(read, wait);
       } catch (error) {
         if (cancelled) return;
+        const wait = nextReadIn(shown.current?.status);
         if (error instanceof WillsApiError && error.status === 404) {
           setPhase('missing');
-        } else if (shown.current?.status === 'drafting') {
-          // A draft on screen stays there through a dropped connection, and
-          // is asked after again at the next turn.
-          timer = setTimeout(read, POLL_EVERY_MS);
+        } else if (wait !== null) {
+          // A will on its way stays on screen through a dropped connection,
+          // and is asked after again at the next turn.
+          timer = setTimeout(read, wait);
         } else if (!shown.current) {
           setPhase('failed');
         }
