@@ -4,6 +4,7 @@
  * automation pass. Moved verbatim from quality-issues-routes.ts.
  */
 import * as kv from './kv_store.tsx';
+import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import {
   getQualityIssueAutomationAlerts,
   hasQualityIssueRecurredAfterResolution,
@@ -164,9 +165,7 @@ export function taskKey(id: string): string {
   return `task:${id}`;
 }
 
-export function taskChecklistKey(id: string): string {
-  return `task_checklist:${id}`;
-}
+export { taskChecklistKey } from './repositories/task-checklist-repository.ts';
 
 async function loadAllTasks(): Promise<RawKvTask[]> {
   try {
@@ -331,7 +330,7 @@ export async function saveIssueTaskChecklist(
   alert: QualityIssueAlert,
 ): Promise<void> {
   const plan = buildQualityIssueTaskPlan(issue, alert);
-  await kv.set(taskChecklistKey(taskId), buildTaskChecklist(taskId, plan.checklist));
+  await taskChecklists.replace(taskId, buildTaskChecklist(taskId, plan.checklist));
 }
 
 export async function refreshLinkedIssueTask(
@@ -371,7 +370,7 @@ export async function refreshLinkedIssueTask(
   };
 
   await kv.set(taskKey(taskId), updated);
-  await kv.set(taskChecklistKey(taskId), buildTaskChecklist(taskId, plan.checklist));
+  await taskChecklists.replace(taskId, buildTaskChecklist(taskId, plan.checklist));
   return { changed: true, title: plan.title };
 }
 
