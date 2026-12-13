@@ -11,6 +11,7 @@
  */
 import type { Context, Next } from 'npm:hono';
 import type { VaultLockState } from '../../../shared/password-manager.ts';
+import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { readTokenSessionId } from './jwt-claims.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
 import { sessionTwoFactorVerifiedAt } from './repositories/two-factor-session-repository.ts';
@@ -33,9 +34,16 @@ export function skipsTwoFactor(c: Context): boolean {
   return Boolean(c.get('userId')) && (role === 'super_admin' || role === 'super-admin');
 }
 
+async function factorEnabled(c: Context, userId: string) {
+  return (
+    requiresStaffFactor(c.get('userRole')) ||
+    (await security.get(userId))?.twoFactorEnabled === true
+  );
+}
+
 export async function lockState(c: Context): Promise<VaultLockState> {
   const id = identity(c);
-  const twoFactorEnabled = Boolean(id && (await security.get(id.userId))?.twoFactorEnabled);
+  const twoFactorEnabled = Boolean(id && (await factorEnabled(c, id.userId)));
   if (skipsTwoFactor(c))
     return { unlocked: true, twoFactorEnabled, twoFactorRequired: false, expiresAt: null };
   const record = id ? await unlocks.get(id.key) : null;
@@ -52,7 +60,7 @@ export async function lockState(c: Context): Promise<VaultLockState> {
 export async function unlock(c: Context): Promise<VaultLockState | 'verify' | 'no2fa'> {
   if (skipsTwoFactor(c)) return lockState(c);
   const id = identity(c);
-  if (!id || !(await security.get(id.userId))?.twoFactorEnabled) return 'no2fa';
+  if (!id || !(await factorEnabled(c, id.userId))) return 'no2fa';
   const verifiedAt = await sessionTwoFactorVerifiedAt(id.userId, id.sessionId);
   if (!verifiedAt || Date.now() - verifiedAt > FRESH_VERIFY_MS) return 'verify';
   await unlocks.put(id.key, { lastActive: Date.now() });

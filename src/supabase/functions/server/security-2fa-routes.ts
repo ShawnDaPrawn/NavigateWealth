@@ -29,6 +29,7 @@ import {
   getSupabase,
   logSafeError,
   ensureSelfOrAdmin,
+  factorRequiredForTarget,
   ensureAdmin,
   ensureCanAdministerTarget,
   resolveDeliveryEmail,
@@ -41,6 +42,7 @@ import {
   clearSessionTwoFactor,
   recordSessionTwoFactor,
 } from './repositories/two-factor-session-repository.ts';
+import { loginChallenges } from './repositories/login-challenge-repository.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -238,6 +240,12 @@ app.post('/:userId/2fa', requireAuth, async (c) => {
       );
     }
     const { enabled } = parsed.data;
+    if (!enabled && (await factorRequiredForTarget(c, userId))) {
+      return c.json(
+        { success: false, error: 'Two-factor verification is required for this staff role.' },
+        403,
+      );
+    }
     const method = (body as Record<string, unknown>).method;
 
     log.info(`🔑 ${enabled ? 'Enabling' : 'Disabling'} 2FA for user: ${userId}`);
@@ -308,7 +316,12 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
     const denied = ensureSelf(c, userId);
     if (denied) return denied;
 
-    log.info(`📧 Generating 2FA code for user: ${userId}`);
+    const sessionId = readTokenSessionId(bearerToken(c));
+    if (!sessionId) return c.json({ success: false, error: 'Please sign in again.' }, 401);
+    const status: UserSecurityStatus | null = await kv.get(`security:${userId}`);
+    if (status?.suspended || status?.deleted) {
+      return c.json({ success: false, error: 'Account unavailable.' }, 403);
+    }
 
     // Get user details from Supabase
     const { data: user, error: getUserError } = await getSupabase().auth.admin.getUserById(userId);
@@ -346,20 +359,16 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
     // last Math.random()-derived secret left in the server.
     const code = secureRandomDigits(6);
 
-    // Store code with expiration (5 minutes)
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-    await kv.set(`2fa:${userId}:code`, {
-      code,
-      expiresAt,
-      attempts: 0,
-    });
-
-    log.info(`🔑 Generated 2FA code for user ${userId}, expires at ${expiresAt}`);
-
-    // Use the existing static import here. The dynamic import path has been
-    // failing in production edge runtime, which blocks the login flow for
-    // users who have email-based 2FA enabled.
-    await sendTwoFactorEmail(targetEmail, code);
+    const challenge = await loginChallenges.issue(userId, sessionId, code);
+    // Only acknowledge dispatch if the mail service accepted the request.
+    const sent = await sendTwoFactorEmail(targetEmail, code).catch(() => false);
+    if (!sent) {
+      await loginChallenges.consume(userId, challenge);
+      return c.json(
+        { success: false, error: 'Could not send a verification code. Please try again.' },
+        503,
+      );
+    }
 
     // Log activity
     const timestamp = new Date().toISOString();
@@ -372,7 +381,7 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
       success: true,
     });
 
-    log.info(`✅ 2FA code sent successfully to ${targetEmail}`);
+    log.info('Two-factor code dispatched');
 
     return c.json({
       success: true,
@@ -420,7 +429,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
       twoFactorEnabled: false,
     };
 
-    if (securityStatus.suspended) {
+    if (securityStatus.suspended || securityStatus.deleted) {
       log.info('❌ Account is suspended — rejecting 2FA verification');
       return c.json(
         {
@@ -444,7 +453,9 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
     }
 
     // ── Get stored code ──────────────────────────────────────────
-    const storedData = await kv.get(`2fa:${userId}:code`);
+    const sessionId = readTokenSessionId(bearerToken(c));
+    if (!sessionId) return c.json({ success: false, error: 'Please sign in again.' }, 401);
+    const storedData = await loginChallenges.current(userId, sessionId);
 
     if (!storedData) {
       log.info('❌ No 2FA code found or code expired');
@@ -455,16 +466,17 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
     }
 
     // Check if expired
-    if (new Date(storedData.expiresAt) < new Date()) {
+    const expiry = Date.parse(storedData.expiresAt);
+    if (!Number.isFinite(expiry) || expiry <= Date.now()) {
       log.info('❌ 2FA code expired');
-      await kv.del(`2fa:${userId}:code`);
+      await loginChallenges.consume(userId, storedData);
       return c.json({ success: false, error: 'Code has expired. Please request a new one.' }, 400);
     }
 
     // Check per-code attempts (max 3 per individual code)
     if (storedData.attempts >= 3) {
       log.info('❌ Too many failed attempts for this code');
-      await kv.del(`2fa:${userId}:code`);
+      await loginChallenges.consume(userId, storedData);
       return c.json(
         { success: false, error: 'Too many failed attempts. Please request a new code.' },
         400,
@@ -479,11 +491,9 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
     if (!constantTimeEqual(String(storedData.code ?? ''), String(code ?? ''))) {
       log.info('❌ Invalid 2FA code');
 
-      // Increment per-code attempts
-      await kv.set(`2fa:${userId}:code`, {
-        ...storedData,
-        attempts: storedData.attempts + 1,
-      });
+      const failed = await loginChallenges.failedAttempt(userId, storedData);
+      if (!failed)
+        return c.json({ success: false, error: 'Code changed. Use the latest code.' }, 400);
 
       // ── Increment cumulative failure counter ───────────────────
       const failureRecord = (await kv.get(`2fa_failures:${userId}`)) || { count: 0 };
@@ -537,7 +547,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
         }
 
         // Delete the current code to prevent further attempts
-        await kv.del(`2fa:${userId}:code`);
+        await loginChallenges.consume(userId, failed);
 
         // Log the suspension activity
         const suspLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -660,25 +670,17 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
       );
     }
 
-    // ── Code is valid ────────────────────────────────────────────
-    await kv.del(`2fa:${userId}:code`);
-
-    // Reset cumulative failure counter on success
-    await kv.del(`2fa_failures:${userId}`);
-
-    // Unlock THIS sign-in — the one whose token presented the code. The gate in
-    // auth-mw checks the verification against the session, so another sign-in
-    // (an attacker's, with a stolen password) still has to pass its own.
-    const sessionId = readTokenSessionId(bearerToken(c));
-    if (sessionId) {
-      await recordSessionTwoFactor(userId, sessionId);
-    } else {
-      log.warn('2FA verified on a token with no session id; nothing to unlock');
+    // Only one verifier can claim the code, even across simultaneous requests.
+    if (!(await loginChallenges.consume(userId, storedData))) {
+      return c.json(
+        { success: false, error: 'Invalid or expired code. Please request a new one.' },
+        400,
+      );
     }
-
-    // Kept for display ("last verified") only; it no longer grants access.
-    securityStatus.last2faVerifiedAt = new Date().toISOString();
-    await kv.set(`security:${userId}`, securityStatus);
+    await kv.del(`2fa_failures:${userId}`);
+    await recordSessionTwoFactor(userId, sessionId);
+    // The session store supplies the verification timestamp. Do not write an
+    // earlier snapshot of account security over a concurrent suspension.
 
     // Log successful verification
     const timestamp = new Date().toISOString();

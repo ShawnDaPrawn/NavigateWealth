@@ -87,20 +87,21 @@ import { LoginPage } from '../LoginPage';
 
 type Status = {
   twoFactorEnabled?: boolean;
+  twoFactorRequiredByRole?: boolean;
   sessionTwoFactorVerified?: boolean;
   suspended?: boolean;
   deleted?: boolean;
 };
 
 /** Route the page's three server calls; record what each one was sent. */
-function serverResponding(status: Status | 'error', { verifyOk = true } = {}) {
+function serverResponding(status: Status | 'error', { verifyOk = true, delivered = true } = {}) {
   const fetchMock = vi.fn(async (url: string) => {
     if (url.endsWith('/status')) {
       if (status === 'error') return { ok: false, json: async () => ({}) };
       return { ok: true, json: async () => ({ success: true, status }) };
     }
     if (url.endsWith('/2fa/send-code')) {
-      return { ok: true, json: async () => ({ success: true }) };
+      return { ok: true, json: async () => ({ success: delivered }) };
     }
     if (url.endsWith('/2fa/verify-code')) {
       return verifyOk
@@ -139,6 +140,15 @@ beforeEach(() => {
 });
 
 describe('LoginPage — two-factor sign-in', () => {
+  it('requires a staff challenge even when the personal preference is false', async () => {
+    serverResponding({ twoFactorEnabled: false, twoFactorRequiredByRole: true });
+    render(<LoginPage />);
+    await submitCredentials();
+    await screen.findByRole('button', { name: /submit code/i });
+    expect(installSession).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('nw_show_2fa_prompt')).toBeNull();
+  });
+
   it('does not install the session while the challenge is open', async () => {
     const fetchMock = serverResponding({ twoFactorEnabled: true });
     render(<LoginPage />);
@@ -224,6 +234,23 @@ describe('LoginPage — sign-ins that must never be installed', () => {
 
     await screen.findByText(message);
     expect(discardPendingSession).toHaveBeenCalledWith(PENDING);
+    expect(installSession).not.toHaveBeenCalled();
+  });
+
+  it('discards a held session when the mail service did not accept the challenge', async () => {
+    serverResponding({ twoFactorEnabled: true }, { delivered: false });
+    render(<LoginPage />);
+    await submitCredentials();
+    await waitFor(() => expect(discardPendingSession).toHaveBeenCalledWith(PENDING));
+    expect(installSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /submit code/i })).toBeNull();
+  });
+
+  it('discards a sign-in when a successful response omits the factor decision', async () => {
+    serverResponding({});
+    render(<LoginPage />);
+    await submitCredentials();
+    await waitFor(() => expect(discardPendingSession).toHaveBeenCalledWith(PENDING));
     expect(installSession).not.toHaveBeenCalled();
   });
 

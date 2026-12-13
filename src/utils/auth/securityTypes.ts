@@ -13,6 +13,7 @@ export type TwoFactorMethod = 'email' | 'sms';
 
 export interface SecurityStatus {
   twoFactorEnabled: boolean;
+  twoFactorRequiredByRole?: boolean;
   twoFactorMethod: TwoFactorMethod; // Default to 'email' if not set
   loginNotifications: boolean;
   passwordLastChanged: string | null;

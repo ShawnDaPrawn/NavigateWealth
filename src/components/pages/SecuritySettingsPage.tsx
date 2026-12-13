@@ -807,7 +807,9 @@ export function SecuritySettingsPage() {
                       </div>
                       <div>
                         <p className="text-sm font-medium text-gray-900">
-                          Enable Two-Factor Authentication
+                          {securitySettings.twoFactorRequiredByRole
+                            ? 'Two-factor authentication is required for your staff role'
+                            : 'Enable Two-Factor Authentication'}
                         </p>
                         <p className="text-xs text-gray-500 mt-0.5">
                           Verification sent to {user?.email}
@@ -817,7 +819,8 @@ export function SecuritySettingsPage() {
                     <Switch
                       checked={securitySettings.twoFactorEnabled}
                       onCheckedChange={handleEnable2FAClick}
-                      disabled={isLoading}
+                      aria-label="Two-factor authentication"
+                      disabled={isLoading || securitySettings.twoFactorRequiredByRole}
                       className="data-[state=checked]:bg-[#6d28d9]"
                     />
                   </div>

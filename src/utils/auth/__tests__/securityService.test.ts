@@ -160,9 +160,21 @@ describe('securityService object', () => {
     const res = await securityService.getSecurityStatus('uid');
     expect(res).toEqual({
       twoFactorEnabled: true,
+      twoFactorRequiredByRole: false,
       twoFactorMethod: 'sms',
       loginNotifications: false,
       passwordLastChanged: '2026-01-01',
+    });
+  });
+
+  it('keeps a role requirement visible even when the personal setting is off', async () => {
+    apiGet.mockResolvedValue({
+      success: true,
+      status: { twoFactorEnabled: false, twoFactorRequiredByRole: true },
+    });
+    await expect(securityService.getSecurityStatus('uid')).resolves.toMatchObject({
+      twoFactorEnabled: true,
+      twoFactorRequiredByRole: true,
     });
   });
 

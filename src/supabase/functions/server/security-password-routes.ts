@@ -23,6 +23,7 @@ import {
   getSupabase,
   logSafeError,
   ensureSelfOrAdmin,
+  factorRequiredForTarget,
   ensureCanAdministerTarget,
   isAdminRole,
   verifyCurrentPassword,
@@ -324,47 +325,58 @@ Didn't expect this? Contact us immediately.
  * GET /security/:userId/status
  * Get user security status (including suspension status)
  */
-app.get('/:userId/status', requirePrimaryAuth, async (c) => {
-  try {
-    const userId = c.req.param('userId')!;
-    const denied = ensureSelfOrAdmin(c, userId);
-    if (denied) return denied;
+app.get(
+  '/:userId/status',
+  requirePrimaryAuth,
+  // Only a self-check may run while the login challenge is still pending.
+  (c, next) => (c.get('userId') === c.req.param('userId') ? next() : requireAuth(c, next)),
+  async (c) => {
+    try {
+      const userId = c.req.param('userId')!;
+      const denied = ensureSelfOrAdmin(c, userId);
+      if (denied) return denied;
 
-    log.info(`🔍 Fetching security status for user: ${userId}`);
+      log.info(`🔍 Fetching security status for user: ${userId}`);
 
-    const securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
-      suspended: false,
-      twoFactorEnabled: false,
-    };
-    const pendingEmailChange = getEmailChangeSummary(await getPendingEmailChange(userId));
+      const securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
+        suspended: false,
+        twoFactorEnabled: false,
+      };
+      const twoFactorRequiredByRole = await factorRequiredForTarget(c, userId);
+      const pendingEmailChange = getEmailChangeSummary(await getPendingEmailChange(userId));
 
-    // Whether THIS sign-in has passed 2FA — the thing the rest of the API now
-    // checks. The login page used to skip the challenge on the account-wide
-    // `last2faVerifiedAt`, which would now strand a fresh sign-in: skipped
-    // here, refused everywhere else. Only meaningful for the caller's own
-    // account; an admin reading someone else's status has a different session.
-    let sessionTwoFactorVerified = false;
-    const sessionId = readTokenSessionId(stripBearerPrefix(c.req.header('Authorization')));
-    if (c.get('userId') === userId && sessionId) {
-      const verifiedAt = await sessionTwoFactorVerifiedAt(userId, sessionId);
-      sessionTwoFactorVerified =
-        verifiedAt !== null && Date.now() - verifiedAt < TWO_FACTOR_GRACE_MS;
+      // Whether THIS sign-in has passed 2FA — the thing the rest of the API now
+      // checks. The login page used to skip the challenge on the account-wide
+      // `last2faVerifiedAt`, which would now strand a fresh sign-in: skipped
+      // here, refused everywhere else. Only meaningful for the caller's own
+      // account; an admin reading someone else's status has a different session.
+      let sessionTwoFactorVerified = false;
+      const sessionId = readTokenSessionId(stripBearerPrefix(c.req.header('Authorization')));
+      if (c.get('userId') === userId && sessionId) {
+        const verifiedAt = await sessionTwoFactorVerifiedAt(userId, sessionId);
+        sessionTwoFactorVerified =
+          verifiedAt !== null && Date.now() - verifiedAt < TWO_FACTOR_GRACE_MS;
+        if (verifiedAt !== null)
+          securityStatus.last2faVerifiedAt = new Date(verifiedAt).toISOString();
+      }
+
+      log.info(`✅ Security status retrieved for user ${userId}`);
+
+      return c.json({
+        success: true,
+        status: {
+          ...securityStatus,
+          twoFactorRequiredByRole,
+          twoFactorEnabled: twoFactorRequiredByRole || securityStatus.twoFactorEnabled === true,
+          pendingEmailChange,
+          sessionTwoFactorVerified,
+        },
+      });
+    } catch (error) {
+      const errorMsg = logSafeError('Error fetching security status', error);
+      return c.json({ success: false, error: errorMsg }, 500);
     }
-
-    log.info(`✅ Security status retrieved for user ${userId}`);
-
-    return c.json({
-      success: true,
-      status: {
-        ...securityStatus,
-        pendingEmailChange,
-        sessionTwoFactorVerified,
-      },
-    });
-  } catch (error) {
-    const errorMsg = logSafeError('Error fetching security status', error);
-    return c.json({ success: false, error: errorMsg }, 500);
-  }
-});
+  },
+);
 
 export default app;

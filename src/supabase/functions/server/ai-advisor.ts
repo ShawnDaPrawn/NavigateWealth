@@ -66,7 +66,12 @@ async function requireAuth(c: Context, next: Next) {
     // ai-intelligence.ts. Without it a suspended account keeps talking to the
     // advisor until its token expires on its own.
     try {
-      await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token));
+      await enforceAccountSecurity(
+        user.id,
+        readTokenIssuedAt(token),
+        readTokenSessionId(token),
+        resolveTrustedRole(user),
+      );
     } catch (securityError) {
       if (securityError instanceof AuthError) {
         return c.json(

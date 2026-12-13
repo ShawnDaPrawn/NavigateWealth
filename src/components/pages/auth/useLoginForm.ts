@@ -129,7 +129,7 @@ export function useLoginForm() {
           throw new Error('Security status request failed');
         }
         const securityData = await securityResponse.json();
-        if (!securityData.success) {
+        if (securityData?.success !== true) {
           throw new Error('Security status response was invalid');
         }
 
@@ -152,16 +152,20 @@ export function useLoginForm() {
           return;
         }
 
+        // An absent preference is not proof that a challenge can be skipped.
+        if (typeof securityData.status?.twoFactorEnabled !== 'boolean') {
+          throw new Error('Security status response was incomplete');
+        }
+        const needsFactor =
+          securityData.status.twoFactorEnabled ||
+          securityData.status.twoFactorRequiredByRole === true;
         // The challenge is skipped only if THIS session has already passed it.
         // The server records verification per sign-in and refuses every other
         // API call until this session verifies, so skipping on the account-wide
         // `last2faVerifiedAt` (as this used to) would leave a fresh sign-in
         // stranded — and was the gap that let a second sign-in with a stolen
         // password ride on the owner's code.
-        if (
-          securityData.status?.twoFactorEnabled &&
-          securityData.status?.sessionTwoFactorVerified !== true
-        ) {
+        if (needsFactor && securityData.status?.sessionTwoFactorVerified !== true) {
           const sendCodeResponse = await fetch(
             `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/security/${userId}/2fa/send-code`,
             {
@@ -174,7 +178,7 @@ export function useLoginForm() {
             },
           );
 
-          if (!sendCodeResponse.ok) {
+          if (!sendCodeResponse.ok || (await sendCodeResponse.json())?.success !== true) {
             throw new Error('Failed to send 2FA code');
           }
 
@@ -186,7 +190,7 @@ export function useLoginForm() {
         }
 
         // 2FA is not enabled — flag this so the dashboard can prompt the user
-        if (!securityData.status?.twoFactorEnabled) {
+        if (!needsFactor) {
           sessionStorage.setItem('nw_show_2fa_prompt', 'true');
         }
       } catch (twoFAError: unknown) {
@@ -287,10 +291,10 @@ export function useLoginForm() {
               },
             );
             const data = await response.json();
-            if (!response.ok || !data.success) {
+            if (!response.ok || data?.success !== true) {
               // If the account was suspended due to too many failures,
               // close the modal and show the suspension error on the login page.
-              if (data.suspended) {
+              if (data?.suspended) {
                 const suspended = pendingSession;
                 setShow2FAModal(false);
                 setPendingSession(null);
@@ -302,7 +306,7 @@ export function useLoginForm() {
                 );
                 return { success: false, error: '' }; // Error shown on login page, not in modal
               }
-              return { success: false, error: data.error || 'Verification failed' };
+              return { success: false, error: data?.error || 'Verification failed' };
             }
             return { success: true };
           },
@@ -319,8 +323,8 @@ export function useLoginForm() {
               },
             );
             const data = await response.json();
-            if (!response.ok || !data.success) {
-              return { success: false, error: data.error || 'Failed to resend code' };
+            if (!response.ok || data?.success !== true) {
+              return { success: false, error: data?.error || 'Failed to resend code' };
             }
             return { success: true };
           },

@@ -456,15 +456,16 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
             <div className="space-y-0.5">
               <h3 className="text-[15px] font-semibold text-nw-ink">Two-factor authentication</h3>
               <p className="text-sm text-nw-text-3">
-                Require a one-time verification code sent to the client&apos;s registered email
-                address during login.
+                {securityStatus.twoFactorRequiredByRole
+                  ? 'Required for this staff role.'
+                  : 'Require an email verification code during sign-in.'}
               </p>
             </div>
             <Switch
               aria-label="Two-factor authentication"
               checked={!!securityStatus.twoFactorEnabled}
               onCheckedChange={handleToggle2FA}
-              disabled={activeAction === 'twoFactor'}
+              disabled={activeAction === 'twoFactor' || securityStatus.twoFactorRequiredByRole}
               className="shrink-0"
             />
           </div>
