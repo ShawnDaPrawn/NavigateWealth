@@ -3,11 +3,17 @@
  * keeping it on the server between sittings.
  *
  * It opens with what was kept. A person who has kept nothing starts from
- * their profile (`prefillFromProfile`), and nothing is kept until they change
- * an answer. After that every change is saved a moment later, one save at a
- * time, and the last one is sent when the page is left: in the app, when the
- * screen unmounts; out of it (a reload, a closed tab, another site), when the
+ * the answers they gave on this device before they signed in, if there are
+ * any (`visitorWill`), and those are saved to their account at once and then
+ * forgotten on the device. Otherwise they start from their profile
+ * (`prefillFromProfile`), and nothing is kept until they change an answer.
+ * After that every change is saved a moment later, one save at a time, and
+ * the last one is sent when the page is left: in the app, when the screen
+ * unmounts; out of it (a reload, a closed tab, another site), when the
  * browser hides the page, which React does not see.
+ *
+ * A person who has answers kept and also answers on this device keeps the
+ * kept ones; the others are set aside, for them to use or forget.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -22,6 +28,7 @@ import {
 } from '../../../shared/wills/questionnaire/working';
 import { api } from '../../../utils/api/client';
 import { prefillFromProfile, type ProfileForWill } from '../../../utils/wills/prefillFromProfile';
+import { forgetVisitorWill, loadVisitorWill } from '../../../utils/wills/visitorWill';
 import { willsApi, WillsApiError } from '../../../utils/wills/willsApi';
 
 /** How long after the last change the questionnaire is saved. */
@@ -30,12 +37,24 @@ export const SAVE_AFTER_MS = 1200;
 export type QuestionnairePhase = 'loading' | 'ready' | 'unavailable' | 'failed';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
+/**
+ * What became of answers given on this device before signing in: none
+ * there, brought over into the questionnaire, or set aside because the
+ * person already had answers kept.
+ */
+export type VisitorAnswers = 'none' | 'brought' | 'set_aside';
+
 export interface WillQuestionnaire {
   phase: QuestionnairePhase;
   working: WillWorking;
   reading: QuestionnaireReading;
   /** Answers were filled in from the profile and the person has changed none yet. */
   fromProfile: boolean;
+  visitorAnswers: VisitorAnswers;
+  /** Puts the answers set aside in place of the kept ones. */
+  takeVisitorAnswers: () => void;
+  /** Forgets the answers set aside, keeping the kept ones. */
+  dropVisitorAnswers: () => void;
   saveState: SaveState;
   update: (change: (working: WillWorking) => WillWorking) => void;
   /** Sends what has not been saved yet. Resolves to whether it is now kept. */
@@ -71,6 +90,8 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
   const [phase, setPhase] = useState<QuestionnairePhase>('loading');
   const [working, setWorking] = useState<WillWorking>(emptyWorking);
   const [fromProfile, setFromProfile] = useState(false);
+  const [visitorAnswers, setVisitorAnswers] = useState<VisitorAnswers>('none');
+  const setAside = useRef<WillWorking | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [attempt, setAttempt] = useState(0);
 
@@ -83,6 +104,8 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set while starting again, when the old answers must not be sent. */
   const discarding = useRef(false);
+  /** Set while the device's answers are in the working copy but not yet saved. */
+  const fromDevice = useRef(false);
 
   useEffect(() => {
     if (!userId) return;
@@ -91,14 +114,20 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     (async () => {
       try {
         const kept = await willsApi.savedAnswers();
+        const onDevice = loadVisitorWill();
+        const bring = !kept.answers && onDevice !== null;
         const start = kept.answers
           ? readWorking(kept.answers)
-          : prefillFromProfile(await loadProfile(userId));
+          : (onDevice ?? prefillFromProfile(await loadProfile(userId)));
         if (cancelled) return;
         latest.current = start;
-        unsaved.current = false;
+        // Answers brought from the device are not on the account yet.
+        unsaved.current = bring;
+        fromDevice.current = bring;
+        setAside.current = kept.answers ? onDevice : null;
         setWorking(start);
-        setFromProfile(!kept.answers);
+        setFromProfile(!kept.answers && !bring);
+        setVisitorAnswers(bring ? 'brought' : setAside.current ? 'set_aside' : 'none');
         setSaveState(kept.answers ? 'saved' : 'idle');
         setPhase('ready');
       } catch (error: unknown) {
@@ -144,6 +173,11 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
         .saveAnswers(latest.current, { keepalive })
         .then(() => {
           if (!unsaved.current) setSaveState('saved');
+          // On the account now, so no longer kept on the device.
+          if (fromDevice.current) {
+            fromDevice.current = false;
+            forgetVisitorWill();
+          }
           return true;
         })
         .catch(() => {
@@ -169,6 +203,26 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     },
     [saveNow],
   );
+
+  // Answers brought from the device are saved to the account at once.
+  useEffect(() => {
+    if (phase === 'ready' && fromDevice.current) void saveNow();
+  }, [phase, saveNow]);
+
+  const takeVisitorAnswers = useCallback(() => {
+    const aside = setAside.current;
+    if (!aside) return;
+    setAside.current = null;
+    setVisitorAnswers('brought');
+    fromDevice.current = true;
+    update(() => aside);
+  }, [update]);
+
+  const dropVisitorAnswers = useCallback(() => {
+    setAside.current = null;
+    setVisitorAnswers('none');
+    forgetVisitorWill();
+  }, []);
 
   const startAgain = useCallback(async () => {
     if (!userId) return;
@@ -201,6 +255,11 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
     } finally {
       discarding.current = false;
     }
+    // Every answer is forgotten, those on the device too.
+    fromDevice.current = false;
+    setAside.current = null;
+    forgetVisitorWill();
+    setVisitorAnswers('none');
     const start = prefillFromProfile(await loadProfile(userId));
     latest.current = start;
     unsaved.current = false;
@@ -242,5 +301,18 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
   const today = saToday();
   const reading = useMemo(() => readQuestionnaire(working, today), [working, today]);
 
-  return { phase, working, reading, fromProfile, saveState, update, saveNow, startAgain, reload };
+  return {
+    phase,
+    working,
+    reading,
+    fromProfile,
+    visitorAnswers,
+    takeVisitorAnswers,
+    dropVisitorAnswers,
+    saveState,
+    update,
+    saveNow,
+    startAgain,
+    reload,
+  };
 }

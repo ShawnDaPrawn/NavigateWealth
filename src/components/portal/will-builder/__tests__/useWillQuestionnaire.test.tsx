@@ -28,6 +28,12 @@ vi.mock('../../../../utils/wills/willsApi', async (original) => ({
 }));
 
 import { WillsApiError } from '../../../../utils/wills/willsApi';
+import { emptyWorking } from '../../../../shared/wills/questionnaire/working';
+import {
+  VISITOR_WILL_KEY,
+  loadVisitorWill,
+  saveVisitorWill,
+} from '../../../../utils/wills/visitorWill';
 import { SAVE_AFTER_MS, saToday, useWillQuestionnaire } from '../useWillQuestionnaire';
 
 const KEPT = { updatedAt: '2026-12-12T08:00:00Z' };
@@ -57,6 +63,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
+  window.localStorage.clear();
   // Undo `tabIs`: jsdom's own getter is on the prototype.
   delete (document as { visibilityState?: unknown }).visibilityState;
 });
@@ -65,6 +72,13 @@ afterEach(() => {
 function tabIs(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   document.dispatchEvent(new Event('visibilitychange'));
+}
+
+/** Answers a visitor gave on this device before signing in. */
+function keepOnDevice(fullName: string) {
+  const working = emptyWorking();
+  working.testator.fullName = fullName;
+  saveVisitorWill(working);
 }
 
 describe('saToday', () => {
@@ -422,5 +436,84 @@ describe('starting again', () => {
       'answers',
       null,
     ]);
+  });
+});
+
+describe('answers given on this device before signing in', () => {
+  it('brings them over when nothing is kept, saves them at once and forgets them here', async () => {
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    expect(result.current.working.testator.fullName).toBe('Visitor Answer');
+    expect(result.current.visitorAnswers).toBe('brought');
+    expect(result.current.fromProfile).toBe(false);
+    expect(getProfile).not.toHaveBeenCalled();
+    await waitFor(() => expect(saveAnswers).toHaveBeenCalledTimes(1));
+    expect(saveAnswers.mock.calls[0][0]).toMatchObject({
+      testator: { fullName: 'Visitor Answer' },
+    });
+    await waitFor(() => expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull());
+  });
+
+  it('keeps them on the device while the save fails, and forgets them once one goes through', async () => {
+    keepOnDevice('Visitor Answer');
+    saveAnswers.mockRejectedValueOnce(new Error('offline'));
+    const { result } = await open();
+    await waitFor(() => expect(result.current.saveState).toBe('failed'));
+    expect(loadVisitorWill()?.testator.fullName).toBe('Visitor Answer');
+
+    await act(async () => {
+      await result.current.saveNow();
+    });
+    expect(saveAnswers).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+  });
+
+  it('sets them aside when answers are kept, sending nothing', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    expect(result.current.working.testator.fullName).toBe('Thandi Mokoena');
+    expect(result.current.visitorAnswers).toBe('set_aside');
+    expect(saveAnswers).not.toHaveBeenCalled();
+    expect(loadVisitorWill()?.testator.fullName).toBe('Visitor Answer');
+  });
+
+  it('puts the ones set aside in place when asked, then forgets them here once saved', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    act(() => result.current.takeVisitorAnswers());
+    expect(result.current.working.testator.fullName).toBe('Visitor Answer');
+    expect(result.current.visitorAnswers).toBe('brought');
+    await act(async () => {
+      await result.current.saveNow();
+    });
+    expect(saveAnswers.mock.calls[0][0]).toMatchObject({
+      testator: { fullName: 'Visitor Answer' },
+    });
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+  });
+
+  it('forgets the ones set aside when asked, keeping the kept answers', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    act(() => result.current.dropVisitorAnswers());
+    expect(result.current.visitorAnswers).toBe('none');
+    expect(result.current.working.testator.fullName).toBe('Thandi Mokoena');
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+    expect(saveAnswers).not.toHaveBeenCalled();
+  });
+
+  it('forgets them too when the person starts again', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    await act(async () => {
+      await result.current.startAgain();
+    });
+    expect(result.current.visitorAnswers).toBe('none');
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+    expect(result.current.working.testator.fullName).toBe('Thandi Mokoena');
   });
 });
