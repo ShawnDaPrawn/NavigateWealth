@@ -28,26 +28,16 @@
  *  - Default for new personnel: no module access (secure by default)
  */
 
-import * as kv from './kv_store.tsx';
+import {
+  permissionRecords,
+  type PermissionSet,
+} from './repositories/personnel-permissions-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { isSuperAdminEmail } from './constants.ts';
 
 const log = createModuleLogger('permissions');
 
-const PERMISSIONS_PREFIX = 'permissions:';
-
-// Types (server-side, mirrors frontend types)
-interface ModuleAccess {
-  access: boolean;
-  capabilities?: string[];
-}
-
-interface PermissionSet {
-  personnelId: string;
-  modules: Record<string, ModuleAccess>;
-  updatedAt: string;
-  updatedBy: string;
-}
+export class PermissionConflict extends Error {}
 
 export const PermissionsService = {
   /**
@@ -66,13 +56,7 @@ export const PermissionsService = {
    * Returns null if no permissions have been set (implies no access)
    */
   async getPermissions(personnelId: string): Promise<PermissionSet | null> {
-    try {
-      const data = await kv.get(`${PERMISSIONS_PREFIX}${personnelId}`);
-      return data as PermissionSet | null;
-    } catch (error) {
-      log.error('Failed to get permissions', { personnelId, error });
-      return null;
-    }
+    return permissionRecords.get(personnelId);
   },
 
   /**
@@ -82,31 +66,38 @@ export const PermissionsService = {
    */
   async setPermissions(
     personnelId: string,
-    modules: Record<string, ModuleAccess>,
+    modules: PermissionSet['modules'],
     updatedBy: string,
   ): Promise<PermissionSet> {
-    const existing = await this.getPermissions(personnelId);
+    return (await this.saveChanges(personnelId, modules, updatedBy)).updated;
+  },
 
-    // Deep merge: for each incoming module, replace the full entry
-    const mergedModules: Record<string, ModuleAccess> = {
-      ...(existing?.modules || {}),
-    };
-
-    for (const [mod, access] of Object.entries(modules)) {
-      mergedModules[mod] = {
-        access: access.access,
-        capabilities: access.capabilities || [],
-      };
+  async saveChanges(
+    personnelId: string,
+    modules: PermissionSet['modules'],
+    updatedBy: string,
+    expectedUpdatedAt?: string | null,
+  ) {
+    const previous = await permissionRecords.get(personnelId);
+    if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== (previous?.updatedAt ?? null)) {
+      throw new PermissionConflict();
+    }
+    const mergedModules = { ...previous?.modules };
+    for (const [mod, grant] of Object.entries(modules)) {
+      mergedModules[mod] = { access: grant.access, capabilities: grant.capabilities ?? [] };
     }
 
+    // Advance even for two writes within a millisecond or a slow server clock.
+    const revision = previous
+      ? Math.max(Date.now(), Date.parse(previous.updatedAt) + 1)
+      : Date.now();
     const updated: PermissionSet = {
       personnelId,
       modules: mergedModules,
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date(revision).toISOString(),
       updatedBy,
     };
-
-    await kv.set(`${PERMISSIONS_PREFIX}${personnelId}`, updated);
+    if (!(await permissionRecords.save(updated, previous))) throw new PermissionConflict();
 
     // Count total capabilities for logging
     const totalCaps = Object.values(mergedModules).reduce(
@@ -122,7 +113,7 @@ export const PermissionsService = {
       totalCapabilities: totalCaps,
     });
 
-    return updated;
+    return { previous, updated };
   },
 
   /**
@@ -130,7 +121,7 @@ export const PermissionsService = {
    */
   async deletePermissions(personnelId: string): Promise<void> {
     try {
-      await kv.del(`${PERMISSIONS_PREFIX}${personnelId}`);
+      await permissionRecords.remove(personnelId);
       log.info('Permissions deleted', { personnelId });
     } catch (error) {
       log.error('Failed to delete permissions', { personnelId, error });
@@ -141,13 +132,7 @@ export const PermissionsService = {
    * Get permissions for multiple personnel members
    */
   async getAllPermissions(): Promise<PermissionSet[]> {
-    try {
-      const results = await kv.getByPrefix(PERMISSIONS_PREFIX);
-      return results as PermissionSet[];
-    } catch (error) {
-      log.error('Failed to get all permissions', { error });
-      return [];
-    }
+    return permissionRecords.listAll();
   },
 
   /**
@@ -176,6 +161,9 @@ export const PermissionsService = {
     // View is always granted when module is accessible
     if (capability === 'view') return true;
 
+    if (module === 'compliance' && capability === 'approve') {
+      return modulePerms.capabilities?.includes('approve') === true;
+    }
     // Backwards compat: no capabilities = full access
     if (!modulePerms.capabilities || modulePerms.capabilities.length === 0) {
       return true;

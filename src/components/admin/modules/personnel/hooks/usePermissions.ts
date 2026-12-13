@@ -80,7 +80,9 @@ export function useUpdatePermissions() {
     mutationFn: async (input: UpdatePermissionsInput) => {
       return personnelApi.updatePermissions(input);
     },
-    onSuccess: (_data, variables) => {
+    retry: false,
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(permissionKeys.detail(variables.personnelId), data);
       // Invalidate specific permissions
       queryClient.invalidateQueries({ queryKey: permissionKeys.detail(variables.personnelId) });
       // Also invalidate "me" in case admin is editing their own permissions
@@ -193,15 +195,18 @@ export function useCurrentUserPermissions(): ResolvedPermissions {
   const canDo = (module: AdminModule, capability: Capability): boolean => {
     // Super admin bypass — all capabilities
     if (isSuperAdmin) return true;
-    // Until known, grant all capabilities optimistically (same reasoning as can())
-    if (unresolved) return true;
+    // Keep navigation available offline without enabling privileged actions.
+    if (unresolved) return capability === 'view';
     // Module must be accessible first
     if (!can(module)) return false;
     // View is always granted when module is accessible
     if (capability === 'view') return true;
 
     const modulePerms = data?.modules?.[module];
-    if (!modulePerms) return false;
+    if (!modulePerms?.access) return false;
+    if (module === 'compliance' && capability === 'approve') {
+      return modulePerms.capabilities?.includes('approve') === true;
+    }
 
     // Backwards compatibility: if capabilities array is not set,
     // treat the user as having full access within the module.

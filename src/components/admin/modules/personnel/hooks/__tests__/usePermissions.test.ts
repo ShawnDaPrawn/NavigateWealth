@@ -19,7 +19,7 @@ const mockInvalidateQueries = vi.fn();
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (...args: unknown[]) => mockUseQuery(...args),
   useMutation: (...args: unknown[]) => mockUseMutation(...args),
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({ setQueryData: vi.fn(), invalidateQueries: mockInvalidateQueries }),
 }));
 
 vi.mock('sonner', () => ({
@@ -326,14 +326,16 @@ describe('useCurrentUserPermissions', () => {
   // Regression: offline, the query is PAUSED (isLoading false, no data, no
   // error). Permissions are not known yet, and the sidebar used to collapse to
   // Dashboard + Notes — even for a super admin.
-  it('can() and canDo() stay optimistic while the query is paused offline', () => {
+  it('keeps navigation available and holds privileged actions while paused offline', () => {
     mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isError: false });
 
     const { result } = renderHook(() => useCurrentUserPermissions());
 
     expect(result.current.can('clients')).toBe(true);
     expect(result.current.can('personnel')).toBe(true);
-    expect(result.current.canDo('publications', 'publish')).toBe(true);
+    expect(result.current.canDo('publications', 'publish')).toBe(false);
+    expect(result.current.canDo('personnel', 'manage_permissions')).toBe(false);
+    expect(result.current.canDo('clients', 'view')).toBe(true);
   });
 
   // A request that ended in an error with the backend reachable is an outcome,

@@ -1,6 +1,7 @@
 import { Hono } from 'npm:hono';
 import { PersonnelService } from './client-management-personnel-service.ts';
-import { PermissionsService } from './personnel-permissions-service.ts';
+import { moduleActions, isAssignableModule } from '../../../shared/personnel-permissions.ts';
+import { PermissionConflict, PermissionsService } from './personnel-permissions-service.ts';
 import { PermissionAuditService } from './permission-audit-service.ts';
 import { getAuthContext, requireRole, handleError } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -500,8 +501,39 @@ app.get('/permissions/:personnelId', async (c) => {
   }
 });
 
-const PermissionUpdateSchema = z.object({
-  modules: z.record(z.string(), z.record(z.string(), z.boolean())),
+const PermissionUpdateSchema = z.strictObject({
+  // Older clients may create a first grant, never blindly replace one.
+  expectedUpdatedAt: z.iso.datetime().nullable().default(null),
+  modules: z
+    .record(
+      z.string().refine(isAssignableModule),
+      z.strictObject({
+        access: z.boolean(),
+        capabilities: z.array(z.string().max(32)).max(9).optional(),
+      }),
+    )
+    .refine((modules) =>
+      Object.entries(modules).every(([name, grant]) => {
+        if (!isAssignableModule(name)) return false;
+        const allowed = new Set<string>(['view', ...moduleActions[name]]);
+        return grant.capabilities?.every((cap) => allowed.has(cap)) ?? true;
+      }),
+    )
+    .transform((modules) =>
+      Object.fromEntries(
+        Object.entries(modules).map(([name, grant]) => [
+          name,
+          {
+            access: grant.access,
+            capabilities: !grant.access
+              ? []
+              : grant.capabilities?.length
+                ? [...new Set(grant.capabilities)]
+                : ['view'],
+          },
+        ]),
+      ),
+    ),
 });
 
 /**
@@ -526,23 +558,30 @@ app.put('/permissions/:personnelId', async (c) => {
 
     log.info('Updating permissions', { userId: ctx.userId, personnelId });
 
-    // Fetch current permissions for audit diff
-    const currentPerms = await PermissionsService.getPermissions(personnelId);
-    const oldModules = (currentPerms?.modules || {}) as Record<string, unknown>;
-
-    const modulesArg = parsed.data.modules as unknown as Record<
-      string,
-      { access: boolean; capabilities?: string[] }
-    >;
-    const result = await PermissionsService.setPermissions(personnelId, modulesArg, ctx.userId);
-
-    // Record audit trail (fire-and-forget — don't block the response)
-    PermissionAuditService.recordDiff(personnelId, ctx.userId, oldModules, modulesArg).catch(
-      (err) => log.error('Failed to record permission audit', err),
+    const { previous, updated } = await PermissionsService.saveChanges(
+      personnelId,
+      parsed.data.modules,
+      ctx.userId,
+      parsed.data.expectedUpdatedAt,
     );
+    await PermissionAuditService.recordDiff(
+      personnelId,
+      ctx.userId,
+      previous?.modules ?? {},
+      updated.modules,
+    ).catch((err) => log.error('Failed to record permission audit', err));
 
-    return c.json({ data: result });
+    return c.json({ data: updated });
   } catch (e) {
+    if (e instanceof PermissionConflict) {
+      return c.json(
+        {
+          error:
+            'Permissions changed since you opened this profile. Reload and review the latest access before saving.',
+        },
+        409,
+      );
+    }
     return handleError(c, e);
   }
 });

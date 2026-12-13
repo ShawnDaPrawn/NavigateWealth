@@ -380,11 +380,9 @@ describe('fetchPermissions', () => {
     expect(mockApiGet).toHaveBeenCalledWith('personnel/permissions/per-001');
   });
 
-  it('returns default empty permissions on error', async () => {
+  it('distinguishes a failed read from a member with no access', async () => {
     mockApiGet.mockRejectedValue(new Error('Failed'));
-    const result = await fetchPermissions('per-001');
-    expect(result.personnelId).toBe('per-001');
-    expect(result.modules).toEqual({});
+    await expect(fetchPermissions('per-001')).rejects.toThrow('Failed');
   });
 });
 
@@ -399,19 +397,25 @@ describe('updatePermissions', () => {
     mockApiPut.mockResolvedValue({ data: perms });
     const result = await updatePermissions({
       personnelId: 'per-001',
-      modules: { clients: true as never },
+      expectedUpdatedAt: null,
+      modules: { clients: { access: true, capabilities: ['view'] } },
     });
     expect(result.personnelId).toBe('per-001');
-    expect(mockApiPut).toHaveBeenCalledWith('personnel/permissions/per-001', {
-      modules: { clients: true },
-    });
+    expect(mockApiPut).toHaveBeenCalledWith(
+      'personnel/permissions/per-001',
+      {
+        expectedUpdatedAt: null,
+        modules: { clients: { access: true, capabilities: ['view'] } },
+      },
+      { retryTransientFailures: false },
+    );
   });
 
   it('throws on API error', async () => {
     mockApiPut.mockRejectedValue(new Error('Failed'));
-    await expect(updatePermissions({ personnelId: 'per-001', modules: {} })).rejects.toThrow(
-      'Failed',
-    );
+    await expect(
+      updatePermissions({ expectedUpdatedAt: null, personnelId: 'per-001', modules: {} }),
+    ).rejects.toThrow('Failed');
   });
 });
 

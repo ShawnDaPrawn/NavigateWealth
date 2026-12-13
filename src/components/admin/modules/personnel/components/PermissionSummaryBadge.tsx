@@ -10,6 +10,7 @@
 import { Badge } from '../../../../ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../ui/tooltip';
 
+import { enabledActions } from '../../../../../shared/personnel-permissions';
 import type { PermissionSet } from '../types';
 import { moduleConfig } from '../../../layout/config';
 import { SUPER_ADMIN_EMAIL, PERMISSIONED_MODULES } from '../constants';
@@ -86,7 +87,10 @@ export function PermissionSummaryBadge({
   const modules = permissionSet.modules;
   const enabledModules = Object.entries(modules).filter(([_, v]) => v?.access === true);
   const enabledCount = enabledModules.length;
-  const totalCaps = enabledModules.reduce((sum, [_, v]) => sum + (v?.capabilities?.length || 0), 0);
+  const totalCaps = enabledModules.reduce(
+    (sum, [name, grant]) => sum + enabledActions(name, grant).length,
+    0,
+  );
 
   // Build tooltip content — list accessible modules
   const accessibleModuleNames = enabledModules

@@ -10,6 +10,7 @@
  * @module personnel/drawer/TabPermissions
  */
 
+import { enabledActions } from '../../../../../../shared/personnel-permissions';
 import { useState, useEffect, useCallback, type MutableRefObject } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Switch } from '../../../../../ui/switch';
@@ -22,7 +23,7 @@ import { usePermissions, useUpdatePermissions } from '../../hooks';
 import { PERMISSIONED_MODULES, SUPER_ADMIN_EMAIL, MODULE_CAPABILITIES } from '../../constants';
 import { moduleConfig, moduleGroups } from '../../../../layout/config';
 import type { AdminModule } from '../../../../layout/types';
-import type { Personnel, ModuleAccess, Capability } from '../../types';
+import type { Personnel, Capability, UpdatePermissionsInput } from '../../types';
 import { PermissionAuditTrail } from '../PermissionAuditTrail';
 
 interface TabPermissionsProps {
@@ -33,133 +34,72 @@ interface TabPermissionsProps {
   onFormStateChange?: (state: { dirty: boolean; saving: boolean }) => void;
 }
 
-export function TabPermissions({
-  selectedPersonnel,
-  saveRef,
-  onFormStateChange,
-}: TabPermissionsProps) {
+export function TabPermissions(props: TabPermissionsProps) {
+  return <PermissionEditor key={props.selectedPersonnel.id} {...props} />;
+}
+
+function PermissionEditor({ selectedPersonnel, saveRef, onFormStateChange }: TabPermissionsProps) {
   const isSuperAdmin = selectedPersonnel.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
   const isTargetSuperAdminRole = selectedPersonnel.role === 'super_admin';
 
-  // Fetch current permissions for this personnel member
-  const { data: permissionSet, isLoading } = usePermissions(selectedPersonnel.id, !isSuperAdmin);
+  const {
+    data: permissionSet,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = usePermissions(selectedPersonnel.id, !isSuperAdmin && !isTargetSuperAdminRole);
+  const { mutate: savePermissions, isPending: isSaving, error, reset } = useUpdatePermissions();
 
-  const { mutate: savePermissions, isPending: isSaving } = useUpdatePermissions();
+  // Keep the original revision pinned across background refetches. Only send
+  // edited modules so a save cannot reinterpret an unrelated legacy grant.
+  const [draft, setDraft] = useState<UpdatePermissionsInput | null>(null);
+  const localModules = { ...permissionSet?.modules, ...draft?.modules };
+  const isDirty = !!draft;
+  const conflict =
+    (error && 'statusCode' in error && error.statusCode === 409) ||
+    (draft && permissionSet && draft.expectedUpdatedAt !== permissionSet.updatedAt);
+  const blocked = isSaving || !!conflict || isError || !permissionSet;
 
-  // Local toggle state (controlled, not persisted until save)
-  const [localModules, setLocalModules] = useState<Partial<Record<AdminModule, ModuleAccess>>>({});
-  const [isDirty, setIsDirty] = useState(false);
-
-  // Sync local state when server data arrives
-  useEffect(() => {
-    if (permissionSet?.modules) {
-      setLocalModules(permissionSet.modules);
-      setIsDirty(false);
-    }
-  }, [permissionSet]);
-
-  // ── Module access toggle ──────────────────────────────────────────────
-  const handleToggle = useCallback((module: AdminModule, checked: boolean) => {
-    setLocalModules((prev) => {
-      const existing = prev[module];
-      return {
-        ...prev,
-        [module]: {
-          access: checked,
-          // When toggling on, preserve existing capabilities or start empty
-          capabilities: checked ? existing?.capabilities || [] : [],
-        },
-      };
-    });
-    setIsDirty(true);
-  }, []);
-
-  // ── Capability toggle ────────────────────────────────────────────────
-  const handleCapabilityToggle = useCallback(
-    (module: AdminModule, capability: Capability, checked: boolean) => {
-      setLocalModules((prev) => {
-        const existing = prev[module];
-        if (!existing) return prev;
-
-        const currentCaps = existing.capabilities || [];
-        const updatedCaps = checked
-          ? [...currentCaps, capability]
-          : currentCaps.filter((c) => c !== capability);
-
-        return {
-          ...prev,
-          [module]: {
-            ...existing,
-            capabilities: updatedCaps,
-          },
-        };
-      });
-      setIsDirty(true);
-    },
-    [],
-  );
-
-  // ── Bulk capability actions per module ────────────────────────────────
-  const handleSelectAllCapabilities = useCallback((module: AdminModule) => {
-    const caps = MODULE_CAPABILITIES[module];
-    if (!caps) return;
-    setLocalModules((prev) => ({
-      ...prev,
-      [module]: {
-        ...prev[module],
-        access: true,
-        capabilities: caps.map((c) => c.key),
-      },
+  function change(modules: UpdatePermissionsInput['modules']) {
+    if (blocked || !permissionSet) return;
+    setDraft((current) => ({
+      personnelId: selectedPersonnel.id,
+      expectedUpdatedAt: current ? current.expectedUpdatedAt : permissionSet.updatedAt,
+      modules: { ...current?.modules, ...modules },
     }));
-    setIsDirty(true);
-  }, []);
+  }
 
-  const handleDeselectAllCapabilities = useCallback((module: AdminModule) => {
-    setLocalModules((prev) => ({
-      ...prev,
-      [module]: {
-        ...prev[module],
-        access: prev[module]?.access ?? false,
-        capabilities: [],
-      },
-    }));
-    setIsDirty(true);
-  }, []);
+  function handleToggle(module: AdminModule, access: boolean) {
+    change({ [module]: { access, capabilities: access ? ['view'] : [] } });
+  }
 
-  // ── Module-level bulk actions ─────────────────────────────────────────
-  const handleSelectAll = useCallback(() => {
-    const allEnabled: Partial<Record<AdminModule, ModuleAccess>> = {};
-    PERMISSIONED_MODULES.forEach((m) => {
-      const caps = MODULE_CAPABILITIES[m];
-      allEnabled[m] = {
-        access: true,
-        capabilities: caps.map((c) => c.key),
-      };
-    });
-    setLocalModules(allEnabled);
-    setIsDirty(true);
-  }, []);
+  function setActions(module: AdminModule, actions: Capability[]) {
+    change({ [module]: { access: true, capabilities: actions.length ? actions : ['view'] } });
+  }
 
-  const handleDeselectAll = useCallback(() => {
-    const allDisabled: Partial<Record<AdminModule, ModuleAccess>> = {};
-    PERMISSIONED_MODULES.forEach((m) => {
-      allDisabled[m] = { access: false, capabilities: [] };
-    });
-    setLocalModules(allDisabled);
-    setIsDirty(true);
-  }, []);
-
-  // ── Save ──────────────────────────────────────────────────────────────
-  // The mutation toasts; a failed save keeps the changes so it can be retried.
-  const handleSave = useCallback(() => {
-    savePermissions(
-      {
-        personnelId: selectedPersonnel.id,
-        modules: localModules,
-      },
-      { onSuccess: () => setIsDirty(false) },
+  function handleCapabilityToggle(module: AdminModule, capability: Capability, checked: boolean) {
+    const current = enabledActions(module, localModules[module]);
+    setActions(
+      module,
+      checked ? [...current, capability] : current.filter((c) => c !== capability),
     );
-  }, [savePermissions, selectedPersonnel.id, localModules]);
+  }
+
+  function setAll(access: boolean) {
+    const modules: UpdatePermissionsInput['modules'] = {};
+    for (const module of PERMISSIONED_MODULES) {
+      modules[module] = {
+        access,
+        capabilities: access ? MODULE_CAPABILITIES[module].map((c) => c.key) : [],
+      };
+    }
+    change(modules);
+  }
+
+  const handleSave = useCallback(() => {
+    if (draft && !blocked) savePermissions(draft, { onSuccess: () => setDraft(null) });
+  }, [draft, blocked, savePermissions]);
 
   useEffect(() => {
     if (!saveRef) return;
@@ -170,8 +110,8 @@ export function TabPermissions({
   }, [saveRef, handleSave]);
 
   useEffect(() => {
-    onFormStateChange?.({ dirty: isDirty, saving: isSaving });
-  }, [isDirty, isSaving, onFormStateChange]);
+    onFormStateChange?.({ dirty: isDirty && !blocked, saving: isSaving });
+  }, [isDirty, blocked, isSaving, onFormStateChange]);
 
   // Leaving the tab takes its unsaved state with it.
   useEffect(() => () => onFormStateChange?.({ dirty: false, saving: false }), [onFormStateChange]);
@@ -180,7 +120,7 @@ export function TabPermissions({
   const enabledCount = PERMISSIONED_MODULES.filter((m) => localModules[m]?.access === true).length;
 
   const totalCapabilities = PERMISSIONED_MODULES.reduce((sum, m) => {
-    return sum + (localModules[m]?.capabilities?.length || 0);
+    return sum + enabledActions(m, localModules[m]).length;
   }, 0);
 
   // ══════════════════════════════════════════════════════════════════════
@@ -231,6 +171,30 @@ export function TabPermissions({
   // ══════════════════════════════════════════════════════════════════════
   // PERMISSION GRID
   // ══════════════════════════════════════════════════════════════════════
+  if (!permissionSet || isError || conflict) {
+    return (
+      <div className="space-y-2 py-4" role="alert">
+        <p>
+          {conflict
+            ? 'Permissions have changed. Reload and review the latest access before saving.'
+            : 'Could not load permissions. Editing is paused.'}
+        </p>
+        <Button
+          disabled={isFetching}
+          onClick={async () => {
+            const result = await refetch();
+            if (result.isSuccess && conflict) {
+              setDraft(null);
+              reset();
+            }
+          }}
+        >
+          {conflict ? 'Discard edits and reload' : 'Retry'}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 mt-4">
       <Card>
@@ -257,17 +221,29 @@ export function TabPermissions({
               {selectedPersonnel.firstName} {selectedPersonnel.lastName}
             </span>{' '}
             can perform. Switch a module on to grant access, then pick its capabilities. View is
-            always granted when a module is on; no capabilities selected means view only. Dashboard
-            is always accessible. Changes apply after saving.
+            always granted when a module is on. Clearing its capabilities gives view-only access.
+            Dashboard and Notes are always accessible. Changes apply after saving.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Bulk actions */}
           <div className="flex items-center gap-2 flex-wrap">
-            <Button variant="outline" size="sm" onClick={handleSelectAll} className="text-xs h-7">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={blocked}
+              onClick={() => setAll(true)}
+              className="text-xs h-7"
+            >
               Grant all
             </Button>
-            <Button variant="outline" size="sm" onClick={handleDeselectAll} className="text-xs h-7">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={blocked}
+              onClick={() => setAll(false)}
+              className="text-xs h-7"
+            >
               Revoke all
             </Button>
           </div>
@@ -290,7 +266,7 @@ export function TabPermissions({
                       const Icon = config.icon;
                       const isEnabled = localModules[module]?.access === true;
                       const capabilities = MODULE_CAPABILITIES[module] || [];
-                      const activeCaps = localModules[module]?.capabilities || [];
+                      const activeCaps: Capability[] = enabledActions(module, localModules[module]);
 
                       return (
                         <div
@@ -306,6 +282,7 @@ export function TabPermissions({
                           <div className="flex min-w-0 items-center gap-2.5 sm:w-56 sm:shrink-0">
                             <Switch
                               id={`perm-${module}`}
+                              disabled={blocked}
                               checked={isEnabled}
                               onCheckedChange={(checked) => handleToggle(module, checked)}
                             />
@@ -341,7 +318,7 @@ export function TabPermissions({
                                     key={cap.key}
                                     type="button"
                                     aria-pressed={isChecked}
-                                    disabled={!isEnabled}
+                                    disabled={blocked || !isEnabled}
                                     title={cap.description}
                                     onClick={() =>
                                       handleCapabilityToggle(module, cap.key, !isChecked)
@@ -366,7 +343,13 @@ export function TabPermissions({
                                 <span className="ml-auto flex items-center gap-2 text-[11px]">
                                   <button
                                     type="button"
-                                    onClick={() => handleSelectAllCapabilities(module)}
+                                    disabled={blocked}
+                                    onClick={() =>
+                                      setActions(
+                                        module,
+                                        capabilities.map((c) => c.key),
+                                      )
+                                    }
                                     className="font-medium text-purple-700 hover:text-purple-900"
                                     aria-label={`Select all ${config.label} capabilities`}
                                   >
@@ -374,7 +357,8 @@ export function TabPermissions({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeselectAllCapabilities(module)}
+                                    disabled={blocked}
+                                    onClick={() => setActions(module, [])}
                                     className="font-medium text-gray-500 hover:text-gray-700"
                                     aria-label={`Clear ${config.label} capabilities`}
                                   >

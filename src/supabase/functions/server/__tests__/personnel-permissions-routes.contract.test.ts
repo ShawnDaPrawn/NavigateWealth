@@ -66,6 +66,7 @@ vi.mock('../email-service.ts', () => ({
   getFooterSettings: vi.fn(async () => ({})),
 }));
 
+import { permissionRecords } from '../repositories/personnel-permissions-repository.ts';
 import { kvStore } from './helpers/contract-harness.ts';
 import { PermissionsService } from '../personnel-permissions-service.ts';
 import { PermissionAuditService } from '../permission-audit-service.ts';
@@ -409,6 +410,125 @@ describe('PUT /permissions/:personnelId', () => {
     return asUser('admin-1', 'admin');
   };
 
+  const save = (auth: string, modules: unknown, expectedUpdatedAt: string | null = null) =>
+    call('/permissions/p2', {
+      method: 'PUT',
+      auth,
+      body: JSON.stringify({ modules, expectedUpdatedAt }),
+    });
+
+  it('accepts real editor payloads and reserves explicit access management for an explicit grant', async () => {
+    const auth = await adminAuth();
+    const response = await save(auth, {
+      personnel: { access: true, capabilities: [] },
+      compliance: { access: true },
+      clients: { access: true, capabilities: ['export'] },
+      tasks: { access: false, capabilities: ['delete'] },
+    });
+    expect(response.status).toBe(200);
+    const { data } = await json(response);
+    expect(data.modules.personnel.capabilities).toEqual(['view']);
+    expect(data.modules.tasks.capabilities).toEqual([]);
+    await expect(
+      PermissionsService.hasCapability('p2', 'personnel', 'manage_permissions'),
+    ).resolves.toBe(false);
+    await expect(PermissionsService.hasCapability('p2', 'clients', 'export')).resolves.toBe(true);
+    await expect(PermissionsService.hasCapability('p2', 'clients', 'delete')).resolves.toBe(false);
+    await expect(PermissionsService.hasCapability('p2', 'compliance', 'approve')).resolves.toBe(
+      false,
+    );
+    expect((await call('/permissions/all', { auth: asUser('p2', 'admin') })).status).toBe(403);
+  });
+
+  it.each([
+    { unknown: { access: true } },
+    { tasks: { access: true, capabilities: ['manage_permissions'] } },
+    { clients: { access: true, capabilities: 'create' } },
+    { clients: { access: true, edit: true } },
+    { personnel: { capabilities: ['edit'] } },
+  ])('rejects an invalid grant before writing %j', async (modules) => {
+    const response = await save(await adminAuth(), modules);
+    expect(response.status).toBe(400);
+    expect(kvStore.has('permissions:p2')).toBe(false);
+  });
+
+  it('preserves untouched legacy grants and audits only changes in effective access', async () => {
+    const auth = await adminAuth();
+    const prior = await PermissionsService.setPermissions(
+      'p2',
+      { compliance: { access: true }, personnel: { access: true } },
+      'seed',
+    );
+    expect(
+      (await save(auth, { compliance: { access: true, capabilities: ['view'] } }, prior.updatedAt))
+        .status,
+    ).toBe(200);
+    await expect(
+      PermissionsService.hasCapability('p2', 'personnel', 'manage_permissions'),
+    ).resolves.toBe(true);
+    const [entry] = await PermissionAuditService.getForPersonnel('p2');
+    expect(entry.changes).toEqual(
+      ['create', 'edit', 'export'].map((capability) => ({
+        module: 'compliance',
+        type: 'capability_removed',
+        capability,
+      })),
+    );
+  });
+
+  it('allows one creator and one writer per revision, including with a frozen clock', async () => {
+    const auth = await adminAuth();
+    const change = (capability: string, version: string | null) =>
+      save(auth, { clients: { access: true, capabilities: [capability] } }, version);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const race = async (version: string | null) => {
+        const responses = await Promise.all([change('edit', version), change('delete', version)]);
+        expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+        const winner = await json(responses.find((r) => r.ok)!);
+        expect(await PermissionsService.getPermissions('p2')).toEqual(winner.data);
+        return winner.data.updatedAt as string;
+      };
+      const first = await race(null);
+      const second = await race(first);
+      expect(Date.parse(second)).toBeGreaterThan(Date.parse(first));
+      expect((await change('export', first)).status).toBe(409);
+      expect((await change('export', null)).status).toBe(409);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('returns a conflict if storage changes between read and conditional write', async () => {
+    const auth = await adminAuth();
+    const spy = vi.spyOn(permissionRecords, 'save').mockResolvedValueOnce(false);
+    try {
+      expect((await save(auth, { clients: { access: true } })).status).toBe(409);
+      expect(await PermissionAuditService.getForPersonnel('p2')).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not treat unavailable storage as an empty permission set', async () => {
+    const auth = asUser('boss', 'super_admin', SUPER_ADMIN_EMAIL);
+    const spy = vi.spyOn(permissionRecords, 'get').mockRejectedValue(new Error('storage down'));
+    try {
+      expect((await call('/permissions/p2', { auth })).status).toBe(500);
+      expect((await save(auth, { clients: { access: true } })).status).toBe(500);
+      expect(kvStore.has('permissions:p2')).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reads the whole directory across page boundaries', async () => {
+    for (let i = 0; i < 205; i++)
+      kvStore.set('permissions:member-' + i, { personnelId: 'member-' + i, modules: {} });
+    const members = await PermissionsService.getAllPermissions();
+    expect(new Set(members.map((m) => m.personnelId)).size).toBe(205);
+  });
+
   it('stores the change and records who made it', async () => {
     const auth = await adminAuth();
 
@@ -449,10 +569,6 @@ describe('PUT /permissions/:personnelId', () => {
       auth,
       body: JSON.stringify({ modules: { compliance: { access: true } } }),
     });
-
-    // The audit write is deliberately fire-and-forget so it cannot delay the
-    // response, so let the microtask queue drain before reading it back.
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const entries = await PermissionAuditService.getForPersonnel('p2');
     expect(entries.length).toBeGreaterThan(0);
