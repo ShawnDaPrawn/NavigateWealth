@@ -1073,9 +1073,16 @@ One slice per pull request, in this order:
       shown or drafted from. Findings
       about the will as a whole wait until every step is answered. No screen
       uses it yet.
-    - **The client:** the browser's calls to the will builder, the answers
-      started from what the profile already holds, and one shared way to save
-      a file. Known to work when: its tests pass on `main`.
+    - **The client** — done. The browser's calls to the will builder's routes
+      (`src/utils/wills/willsApi.ts`), each failure carrying the server's
+      code, so a screen can tell "switched off" from "a draft is already
+      running". A questionnaire started from what the client's profile already
+      says (`prefillFromProfile.ts`): name, identity number, address, marital
+      status and family members, and only where the profile means the same
+      thing a will does; the rest stays unanswered. One shared way to hand
+      over a file the page holds (`src/utils/platform/saveFile.ts`,
+      GUIDELINES §8.8). In the store app such a download does nothing yet
+      (§9b item 3). No screen uses these yet.
     - **The parts of the questionnaire:** the fields, the dialog that is a
       sheet on a phone, the list of steps, the list of what the rules say, and
       the saving of answers as they are given. Known to work when: its tests
