@@ -1,7 +1,8 @@
 /**
  * OverviewTab — the first thing an admin sees.
  *
- * Answers four questions in order: Is Vasco on? How much is it being used?
+ * Answers four questions in order: Is Vasco on (and is the will builder open
+ * to clients)? How much is it being used?
  * Is anything waiting for me (leads, knowledge that is not indexed)? And where
  * does Vasco work, and what can it read there? Vasco is one assistant in three
  * places (website, client portal, team); each place gets a card saying who it
@@ -49,6 +50,7 @@ import {
 } from '../hooks';
 import { VASCO_LIBRARIES } from '../../../../../shared/vasco-libraries';
 import { formatDate, plural } from '../format';
+import { WillBuilderSwitch } from './WillBuilderSwitch';
 import type { AIManagementTab, VascoSurfaceId, VascoSurfaceInfo } from '../types';
 
 interface OverviewTabProps {
@@ -323,6 +325,9 @@ export function OverviewTab({ onNavigate }: OverviewTabProps) {
           />
         </label>
       </section>
+
+      {/* ── Will builder switch ──────────────────────────────────────── */}
+      <WillBuilderSwitch />
 
       {/* ── Stat tiles ───────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1">

@@ -67,6 +67,8 @@ describe('a signed-in call', () => {
       { answers: emptyWorking() },
     ],
     ['saveAnswers(null)', () => willsApi.saveAnswers(null), 'POST', '/answers', { answers: null }],
+    ['setting', () => willsApi.setting(), 'GET', '/setting', undefined],
+    ['saveSetting', () => willsApi.saveSetting(true), 'POST', '/setting', { enabled: true }],
   ])('%s sends the session and the right request', async (_name, run, method, path, body) => {
     const fetched = answer(200, { ok: true });
     expect(await run()).toEqual({ ok: true });
