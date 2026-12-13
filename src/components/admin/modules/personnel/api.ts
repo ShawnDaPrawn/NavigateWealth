@@ -472,7 +472,7 @@ export async function fetchPermissions(personnelId: string): Promise<PermissionS
     return response.data;
   } catch (error) {
     logger.error('[API] Failed to fetch permissions', error, { personnelId });
-    return { personnelId, modules: {}, updatedAt: '', updatedBy: '' };
+    throw error;
   }
 }
 
@@ -483,7 +483,8 @@ export async function updatePermissions(input: UpdatePermissionsInput): Promise<
   try {
     const response = await api.put<{ data: PermissionSet }>(
       `personnel/permissions/${input.personnelId}`,
-      { modules: input.modules },
+      { modules: input.modules, expectedUpdatedAt: input.expectedUpdatedAt },
+      { retryTransientFailures: false },
     );
     return response.data;
   } catch (error) {

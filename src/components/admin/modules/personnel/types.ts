@@ -5,6 +5,7 @@
  * All TypeScript type definitions for the Personnel module.
  */
 
+import type { StaffAction } from '../../../../shared/personnel-permissions';
 import type { AdminModule } from '../../layout/types';
 
 // ============================================================================
@@ -52,16 +53,7 @@ export type CommissionEntity = 'personal' | 'company';
  *  - export:   Export data / generate reports (reporting, clients)
  *  - manage_permissions: Edit other users' permissions (personnel)
  */
-export type Capability =
-  | 'view'
-  | 'create'
-  | 'edit'
-  | 'delete'
-  | 'publish'
-  | 'approve'
-  | 'send'
-  | 'export'
-  | 'manage_permissions';
+export type Capability = 'view' | StaffAction;
 
 /**
  * Access configuration for a single module
@@ -71,7 +63,7 @@ export interface ModuleAccess {
   access: boolean;
 
   /** Granular capabilities within the module (Phase 2).
-   *  When empty or undefined, user has view-only access.
+   *  Use ['view'] for read-only. Empty or absent means legacy access.
    *  When populated, only listed capabilities are granted. */
   capabilities?: Capability[];
 }
@@ -88,16 +80,18 @@ export interface PermissionSet {
   modules: Partial<Record<AdminModule, ModuleAccess>>;
 
   /** ISO 8601 timestamp of last update */
-  updatedAt: string;
+  updatedAt: string | null;
 
   /** Personnel ID of the user who last updated these permissions */
-  updatedBy: string;
+  updatedBy: string | null;
 }
 
 /**
  * Input type for updating permissions
  */
 export interface UpdatePermissionsInput {
+  /** Revision the editor loaded. Null means create only. */
+  expectedUpdatedAt: string | null;
   /** Personnel ID to update */
   personnelId: string;
 
