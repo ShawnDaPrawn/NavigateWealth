@@ -77,7 +77,13 @@ vi.mock('pdfjs-dist', () => {
   return {
     GlobalWorkerOptions: { workerSrc: '' },
     version: '4.0.0',
-    getDocument: vi.fn(() => ({ promise: Promise.resolve(pdf), destroy: vi.fn() })),
+    // The document arrives a moment after the first render, as it does from
+    // the network, so a test that clicks the still-disabled CTA fails every
+    // run rather than only on a slow machine.
+    getDocument: vi.fn(() => ({
+      promise: new Promise((resolve) => setTimeout(() => resolve(pdf), 25)),
+      destroy: vi.fn(),
+    })),
   };
 });
 
@@ -160,6 +166,21 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+/**
+ * "I'm ready to sign" is drawn disabled until the document has loaded, and
+ * React drops a click on a disabled button. Clicking it as soon as it appears
+ * loses the click whenever the load is slower than the render, as on a busy
+ * CI runner, and the next wait times out. Wait for it to be enabled.
+ */
+async function clickReadyToSign() {
+  const ready = await waitFor(() => {
+    const button = screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    return button;
+  });
+  fireEvent.click(ready);
+}
+
 describe('SigningWorkflow', () => {
   it('renders the reading phase with signer identity and the ready CTA', async () => {
     renderWorkflow();
@@ -170,8 +191,7 @@ describe('SigningWorkflow', () => {
 
   it('crosses into the signing phase, surfacing the required-field CTA', async () => {
     renderWorkflow();
-    const ready = await screen.findByRole('button', { name: /ready to sign/i });
-    fireEvent.click(ready);
+    await clickReadyToSign();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
     });
@@ -226,7 +246,7 @@ describe.each([SigningWorkflow, ESignWorkspace])('signer session lifecycle', (Wo
     const { rerender } = render(view(null));
     expect(screen.getByText('Session Error')).toBeTruthy();
     rerender(view(makeSession()));
-    fireEvent.click(await screen.findByRole('button', { name: /ready to sign/i }));
+    await clickReadyToSign();
     expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
     rerender(view(null));
     expect(vi.mocked(getDocument).mock.results[0].value.destroy).toHaveBeenCalledTimes(1);
@@ -237,7 +257,7 @@ describe.each([SigningWorkflow, ESignWorkspace])('signer session lifecycle', (Wo
 
   it('keeps the phase on refresh and starts a different session in reading mode', async () => {
     const { rerender } = render(view(makeSession()));
-    fireEvent.click(await screen.findByRole('button', { name: /ready to sign/i }));
+    await clickReadyToSign();
     rerender(view(makeSession({ envelope_title: 'New title' })));
     expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
     rerender(view(makeSession({ envelope_id: 'env-2' }), 'second'));

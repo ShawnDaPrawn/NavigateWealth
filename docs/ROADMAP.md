@@ -875,6 +875,14 @@ One slice per pull request, in this order:
     answer (`handOffs` on the definition); "Take this further" opens the next
     with the figures and the client carried, and Back returns to the first
     with its inputs as they were.
+15. **Opens empty** — done. A calculator used to open on an answer for the
+    worked example in its `defaults`, as though those figures were somebody's.
+    It now opens with every figure about the person empty (`openingInputs` in
+    `types.ts`) until a client's profile, another calculator, a saved scenario
+    or the adviser supplies it. The assumptions keep the house figure. An
+    amount left empty is R0; an age, a count, a term or a rate left empty is
+    waited for, and the screen names what is still to enter. `defaults` stays
+    on each definition as the worked example the tests run.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.
