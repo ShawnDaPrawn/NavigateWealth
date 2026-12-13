@@ -13,6 +13,7 @@
  * @module server/permission-audit-service
  */
 
+import { enabledActions } from '../../../shared/personnel-permissions.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -123,8 +124,14 @@ export const PermissionAuditService = {
 
       // Capability diff (only if module remains accessible)
       if (newAccess) {
-        const oldCaps: string[] = (oldMod?.capabilities as string[]) || [];
-        const newCaps: string[] = (newMod?.capabilities as string[]) || [];
+        const oldCaps = enabledActions(mod, {
+          access: oldAccess,
+          capabilities: oldMod?.capabilities as string[] | undefined,
+        });
+        const newCaps = enabledActions(mod, {
+          access: newAccess,
+          capabilities: newMod?.capabilities as string[] | undefined,
+        });
 
         const added = newCaps.filter((c) => !oldCaps.includes(c));
         const removed = oldCaps.filter((c) => !newCaps.includes(c));

@@ -6,6 +6,7 @@
  * and configuration values.
  */
 
+import { moduleActions } from '../../../../shared/personnel-permissions';
 import type { UserRole, PersonnelStatus, Capability } from './types';
 import type { AdminModule } from '../../layout/types';
 import { SUPER_ADMIN_EMAIL } from '../../../../utils/auth/constants';
@@ -121,26 +122,7 @@ export const DEFAULT_FILTERS = {
  * Canonical registry of all admin modules available for permission assignment.
  * Dashboard is always accessible and excluded from the permission grid.
  */
-export const PERMISSIONED_MODULES: AdminModule[] = [
-  'clients',
-  'esign',
-  'personnel',
-  'advice-engine',
-  'product-management',
-  'resources',
-  'publications',
-  'compliance',
-  'tasks',
-  'applications',
-  'submissions',
-  'communication',
-  'newsletter',
-  'marketing',
-  'reporting',
-  'calendar',
-  'issues',
-  'ai-management',
-];
+export const PERMISSIONED_MODULES = Object.keys(moduleActions) as AdminModule[];
 
 /**
  * Modules that are always accessible regardless of permissions.

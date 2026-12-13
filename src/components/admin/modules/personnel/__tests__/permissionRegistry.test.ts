@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { enabledActions, moduleActions } from '../../../../../shared/personnel-permissions';
 import type { AdminModule } from '../../../layout/types';
 import { alwaysShowCounterModules, moduleGroups, operationsModules } from '../../../layout/config';
 import {
@@ -41,6 +42,17 @@ describe('personnel permission registry', () => {
   it('keeps Issue Manager visible as a zero-state counter', () => {
     expect(alwaysShowCounterModules).toContain('issues');
     expect(operationsModules).toContain('issues');
+  });
+
+  it('keeps every editor action aligned with server validation', () => {
+    for (const [module, actions] of Object.entries(moduleActions)) {
+      expect(MODULE_CAPABILITIES[module as AdminModule].map((c) => c.key)).toEqual(actions);
+    }
+    expect(enabledActions('compliance', { access: true, capabilities: [] })).not.toContain(
+      'approve',
+    );
+    expect(enabledActions('personnel', { access: true })).toContain('manage_permissions');
+    expect(enabledActions('personnel', { access: true, capabilities: ['view'] })).toEqual([]);
   });
 
   it('keeps permissioned modules represented in the capabilities registry', () => {

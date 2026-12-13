@@ -46,6 +46,7 @@ vi.mock('sonner', () => ({
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -149,9 +150,11 @@ describe('useInvitePersonnel', () => {
       role: 'adviser' as const,
       initialModuleAccess: ['esign' as never],
     });
-    expect(mockUpdatePermissions).toHaveBeenCalledWith(
-      expect.objectContaining({ personnelId: 'p-3' }),
-    );
+    expect(mockUpdatePermissions).toHaveBeenCalledWith({
+      personnelId: 'p-3',
+      expectedUpdatedAt: null,
+      modules: { esign: { access: true, capabilities: ['view'] } },
+    });
   });
 
   it('onSuccess fires toast.success and invalidates lists', async () => {
@@ -191,6 +194,21 @@ describe('useCreatePersonnelAccount', () => {
     expect(returned).toEqual({ profile, recoveryLink: 'https://example.com/reset' });
   });
 
+  it('warns when access failed after account creation without retrying creation', async () => {
+    const { toast } = await import('sonner');
+    mockCreateAccount.mockResolvedValue({ profile: { id: 'p-new' }, recoveryLink: null });
+    mockUpdatePermissions.mockRejectedValueOnce(new Error('conflict'));
+    const { result } = renderHook(() => useCreatePersonnelAccount());
+    const opts = getMutationOptions(result.current);
+    await opts.mutationFn({
+      email: 'staff@example.test',
+      role: 'adviser' as const,
+      initialModuleAccess: ['tasks' as never],
+    });
+    expect(mockCreateAccount).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Permissions tab'));
+  });
+
   it('mutationFn calls updatePermissions when initialModuleAccess and profile.id present', async () => {
     mockCreateAccount.mockResolvedValue({
       profile: { id: 'p-11' },
@@ -204,9 +222,11 @@ describe('useCreatePersonnelAccount', () => {
       role: 'adviser' as const,
       initialModuleAccess: ['personnel' as never],
     });
-    expect(mockUpdatePermissions).toHaveBeenCalledWith(
-      expect.objectContaining({ personnelId: 'p-11' }),
-    );
+    expect(mockUpdatePermissions).toHaveBeenCalledWith({
+      personnelId: 'p-11',
+      expectedUpdatedAt: null,
+      modules: { personnel: { access: true, capabilities: ['view'] } },
+    });
   });
 
   it('onSuccess fires toast.success and invalidates lists', async () => {

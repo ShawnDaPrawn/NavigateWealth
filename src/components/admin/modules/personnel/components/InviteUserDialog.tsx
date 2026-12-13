@@ -350,8 +350,8 @@ export function InviteUserDialog({
             <div className="flex items-start gap-2 px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
               <Info className="h-3.5 w-3.5 text-blue-600 mt-0.5 shrink-0" />
               <p className="text-[11px] text-blue-800">
-                The account is immediately active. Module permissions have been configured based on
-                the selected role. You can adjust them later via the Permissions tab.
+                The account is active. Check the Permissions tab to confirm view access and grant
+                any actions the staff member needs.
               </p>
             </div>
           </div>
@@ -697,7 +697,8 @@ export function InviteUserDialog({
                     <span className="font-medium text-gray-700">
                       {ROLE_OPTIONS.find((r) => r.value === selectedRole)?.label || selectedRole}
                     </span>{' '}
-                    role. Click to customise.
+                    role. Selected modules start with view-only access. Add actions on the
+                    Permissions tab.
                   </p>
                 </div>
               </div>

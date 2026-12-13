@@ -20,9 +20,17 @@ import type {
 } from '../types';
 import type { AdminModule } from '../../../layout/types';
 
-// ============================================================================
-// MUTATION HOOKS
-// ============================================================================
+async function grantInitialAccess(personnelId: string, selected?: AdminModule[]) {
+  if (!personnelId || !selected?.length) return;
+  const modules: Partial<Record<AdminModule, ModuleAccess>> = {};
+  for (const module of selected) modules[module] = { access: true, capabilities: ['view'] };
+  try {
+    await personnelApi.updatePermissions({ personnelId, modules, expectedUpdatedAt: null });
+  } catch {
+    // The account already exists. Never retry account creation to repair a grant.
+    toast.warning('Initial permissions could not be saved. Review the Permissions tab.');
+  }
+}
 
 /**
  * Hook to invite a new personnel member
@@ -41,23 +49,7 @@ export function useInvitePersonnel() {
       const { initialModuleAccess, ...inviteInput } = input;
       const result = await personnelApi.invite(inviteInput);
 
-      // If initial module access was provided, set permissions after creation
-      if (initialModuleAccess && initialModuleAccess.length > 0 && result?.id) {
-        try {
-          const modules: Partial<Record<AdminModule, ModuleAccess>> = {};
-          initialModuleAccess.forEach((m) => {
-            modules[m] = { access: true, capabilities: [] };
-          });
-          await personnelApi.updatePermissions({
-            personnelId: result.id,
-            modules,
-          });
-        } catch (permError) {
-          // Log but don't fail the invite — permissions can be set later
-          console.error('Failed to set initial permissions (non-fatal):', permError);
-        }
-      }
-
+      await grantInitialAccess(result?.id, initialModuleAccess);
       return result;
     },
     onSuccess: () => {
@@ -92,26 +84,7 @@ export function useCreatePersonnelAccount() {
       const { initialModuleAccess, ...createInput } = input;
       const result = await personnelApi.createAccount(createInput);
 
-      // Set initial module permissions if provided
-      if (initialModuleAccess && initialModuleAccess.length > 0 && result.profile?.id) {
-        try {
-          const modules: Partial<Record<AdminModule, ModuleAccess>> = {};
-          initialModuleAccess.forEach((m) => {
-            modules[m] = { access: true, capabilities: [] };
-          });
-          await personnelApi.updatePermissions({
-            personnelId: result.profile.id,
-            modules,
-          });
-        } catch (permError) {
-          // Log but don't fail — permissions can be set later
-          console.error(
-            'Failed to set initial permissions for created account (non-fatal):',
-            permError,
-          );
-        }
-      }
-
+      await grantInitialAccess(result.profile?.id, initialModuleAccess);
       return result;
     },
     onSuccess: () => {
