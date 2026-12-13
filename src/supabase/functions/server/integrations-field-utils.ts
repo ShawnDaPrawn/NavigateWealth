@@ -16,15 +16,23 @@ import {
   parseSpreadsheetDateSerial,
 } from './integrations-spreadsheet.ts';
 import { normaliseColumnName } from './integrations-config-utils.ts';
+import { BENEFICIARY_TABLE_TYPE, parseBeneficiaries } from '../../../shared/beneficiaries.ts';
 import type { SchemaField, KvSchema, KvPolicy } from './integrations-types.ts';
 import type { IntegrationFieldBinding } from './integrations-core-types.ts';
 
 export function isBlank(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 0;
   return value === undefined || value === null || String(value).trim() === '';
 }
 
+/** A value as text for comparing: lists and objects by their content. */
+function comparable(value: unknown): string {
+  if (value !== null && typeof value === 'object') return JSON.stringify(value);
+  return String(value ?? '').trim();
+}
+
 export function valuesDiffer(oldValue: unknown, newValue: unknown): boolean {
-  return String(oldValue ?? '').trim() !== String(newValue ?? '').trim();
+  return comparable(oldValue) !== comparable(newValue);
 }
 export function findPolicyNumberField(fields: SchemaField[]): SchemaField | undefined {
   return fields.find((field) => {
@@ -113,6 +121,13 @@ export function coerceFieldValue(
       return { value, error: `${field.name} must be a valid date` };
     }
     return { value: dateText };
+  }
+
+  if (fieldType === BENEFICIARY_TABLE_TYPE) {
+    // Rows, a JSON string of them, or "Name, relationship, 60%" lines. Text
+    // that does not read as rows is kept as written.
+    const { rows, text } = parseBeneficiaries(raw);
+    return { value: rows.length > 0 ? rows : text };
   }
 
   if (fieldType === 'dropdown' && Array.isArray(field.options) && field.options.length > 0) {

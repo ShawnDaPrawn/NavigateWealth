@@ -11,6 +11,7 @@ import { PolicyTable } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
 import { isBusinessPurpose, isPurposeField } from './policyPurpose';
 import { normalizePolicyDataForStructure } from './policyFormModel';
+import { BENEFICIARY_TABLE_TYPE, formatBeneficiaryText } from '@/shared/beneficiaries';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -19,6 +20,10 @@ export const formatFieldValue = (
   value: unknown,
 ): React.ReactNode => {
   if (!value && value !== 0) return '-';
+  if (field.type === BENEFICIARY_TABLE_TYPE || Array.isArray(value)) {
+    return formatBeneficiaryText(value) || '-';
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
 
   switch (field.type) {
     case 'currency':

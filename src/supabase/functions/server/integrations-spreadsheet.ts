@@ -1,4 +1,5 @@
 import * as XLSX from 'npm:@e965/xlsx@0.20.3';
+import { beneficiaryCellValue, isBeneficiaryList } from '../../../shared/beneficiaries.ts';
 
 export const CANONICAL_TEMPLATE_SHEET_NAME = 'Integration Update Template';
 export const TEMPLATE_DICTIONARY_SHEET_NAME = 'Field Dictionary';
@@ -124,6 +125,9 @@ export function hasVisibleRowData(rawData: Record<string, unknown>, headers: str
 
 export function serialiseTemplateCellValue(value: unknown): unknown {
   if (value === undefined || value === null) return '';
+  // Beneficiaries read as "Name, relationship, 60%; ..." when that reads back
+  // as the same rows, and as JSON when it would not.
+  if (isBeneficiaryList(value)) return beneficiaryCellValue(value);
   if (typeof value === 'object') {
     try {
       return JSON.stringify(value);

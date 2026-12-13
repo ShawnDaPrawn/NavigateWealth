@@ -3,6 +3,8 @@
  * Extracted to separate file to reduce main bundle size
  */
 
+import { EMPLOYEE_BENEFITS_SCHEMAS } from './default-schemas-employee-benefits.ts';
+
 export const DEFAULT_SCHEMAS: Record<string, unknown> = {
   risk_planning: {
     fields: [
@@ -64,6 +66,7 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
         required: true,
         keyId: 'risk_monthly_premium',
       },
+      { id: 'rp_beneficiaries', name: 'Beneficiaries', type: 'beneficiary_table', required: false },
       { id: 'rp_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
@@ -187,6 +190,12 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
         required: false,
         keyId: 'retirement_assumptions_escalation',
       },
+      {
+        id: 'ret_pre_beneficiaries',
+        name: 'Beneficiaries',
+        type: 'beneficiary_table',
+        required: false,
+      },
       { id: 'ret_pre_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
@@ -218,6 +227,12 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
       { id: 'ret_post_4', name: 'Drawdown Percentage', type: 'percentage', required: true },
       { id: 'ret_post_5', name: 'Anniversary Date', type: 'date', required: false },
       { id: 'ret_post_6', name: 'Income Amount', type: 'currency', required: true },
+      {
+        id: 'ret_post_beneficiaries',
+        name: 'Beneficiaries',
+        type: 'beneficiary_table',
+        required: false,
+      },
       { id: 'ret_post_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
@@ -275,7 +290,7 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
         keyId: 'post_retirement_fixed_annuity_guarantee_period',
       },
       { id: 'ret_post_fixed_7', name: 'Anniversary Date', type: 'date', required: false },
-      { id: 'ret_post_fixed_8', name: 'Beneficiaries', type: 'long_text', required: false },
+      { id: 'ret_post_fixed_8', name: 'Beneficiaries', type: 'beneficiary_table', required: false },
       { id: 'ret_post_fixed_9', name: 'Notes', type: 'long_text', required: false },
     ],
   },
@@ -390,142 +405,16 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
         required: true,
         keyId: 'invest_guaranteed_maturity_value',
       },
+      {
+        id: 'inv_gua_beneficiaries',
+        name: 'Beneficiaries',
+        type: 'beneficiary_table',
+        required: false,
+      },
       { id: 'inv_gua_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
-  employee_benefits: {
-    fields: [
-      { id: 'eb_1', name: 'Policy Number', type: 'text', required: true },
-      {
-        id: 'eb_inception',
-        name: 'Date of Inception',
-        type: 'date',
-        required: false,
-        keyId: 'eb_date_of_inception',
-      },
-      { id: 'eb_2', name: 'Employer', type: 'text', required: true },
-      {
-        id: 'eb_3',
-        name: 'Benefit Type',
-        type: 'dropdown',
-        required: true,
-        options: [
-          'Group Life',
-          'Group Disability',
-          'Group Income Protection',
-          'Pension Fund',
-          'Provident Fund',
-        ],
-      },
-      {
-        id: 'eb_4',
-        name: 'Cover Amount',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_group_life_cover',
-      },
-      {
-        id: 'eb_5',
-        name: 'Monthly Contribution',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_monthly_premium',
-      },
-      { id: 'eb_6', name: 'Notes', type: 'long_text', required: false },
-    ],
-  },
-  employee_benefits_risk: {
-    fields: [
-      { id: 'eb_risk_1', name: 'Policy Number', type: 'text', required: true },
-      {
-        id: 'eb_risk_inception',
-        name: 'Date of Inception',
-        type: 'date',
-        required: false,
-        keyId: 'eb_risk_date_of_inception',
-      },
-      { id: 'eb_risk_2', name: 'Employer', type: 'text', required: true },
-      {
-        id: 'eb_risk_3',
-        name: 'Benefit Type',
-        type: 'dropdown',
-        required: true,
-        options: ['Group Life', 'Group Disability', 'Group Income Protection', 'Funeral Cover'],
-        keyId: 'risk_product_type',
-      }, // Maybe map to a risk key or EB key?
-      {
-        id: 'eb_risk_4',
-        name: 'Life Cover',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_group_life_cover',
-      },
-      {
-        id: 'eb_risk_5',
-        name: 'Disability Cover',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_group_disability',
-      },
-      {
-        id: 'eb_risk_6',
-        name: 'Income Protection',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_group_ip_monthly',
-      },
-      {
-        id: 'eb_risk_7',
-        name: 'Monthly Premium',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_risk_monthly_premium',
-      },
-      { id: 'eb_risk_8', name: 'Notes', type: 'long_text', required: false },
-    ],
-  },
-  employee_benefits_retirement: {
-    fields: [
-      { id: 'eb_ret_1', name: 'Policy Number', type: 'text', required: true },
-      {
-        id: 'eb_ret_inception',
-        name: 'Date of Inception',
-        type: 'date',
-        required: false,
-        keyId: 'eb_retirement_date_of_inception',
-      },
-      { id: 'eb_ret_2', name: 'Employer', type: 'text', required: true },
-      {
-        id: 'eb_ret_3',
-        name: 'Fund Type',
-        type: 'dropdown',
-        required: true,
-        options: ['Pension Fund', 'Provident Fund', 'Umbrella Fund'],
-      },
-      {
-        id: 'eb_ret_4',
-        name: 'Fund Value',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_pension_fund_value',
-      }, // Or Provident, depending on type, but default schema picks one
-      {
-        id: 'eb_ret_5',
-        name: 'Employee Contribution',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_retirement_contribution_employee',
-      },
-      {
-        id: 'eb_ret_6',
-        name: 'Employer Contribution',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_retirement_contribution_employer',
-      },
-      { id: 'eb_ret_7', name: 'Notes', type: 'long_text', required: false },
-    ],
-  },
+  ...EMPLOYEE_BENEFITS_SCHEMAS,
   tax_planning: {
     fields: [
       { id: 'tax_1', name: 'Tax Reference Number', type: 'text', required: true },

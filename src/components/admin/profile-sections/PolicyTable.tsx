@@ -22,6 +22,10 @@
  * in the heading strip and a Purpose column in the summary, and its
  * beneficiaries read "Proceeds paid to". `renderPolicyTables` splits the
  * policies; a client with no business cover has no business band at all.
+ *
+ * Beneficiaries (owner, 2026-12-13) are rows of name, relationship and share
+ * (`PolicyBeneficiaries`). A retirement fund's are "Nominated beneficiaries"
+ * under section 37C; see `beneficiaryHeading`.
  */
 import React, { useState } from 'react';
 import { Button } from '../../ui/button';
@@ -63,6 +67,8 @@ import {
 import { goalHint, twoLineLabel } from './policyScheduleText';
 import { ProviderMark, PurposeTag } from './PolicyMarks';
 import { isBusinessPurpose, isPurposeField, purposeLabel } from './policyPurpose';
+import { PolicyBeneficiaries } from './PolicyBeneficiaries';
+import { beneficiaryHeading, isProductTypeField } from './beneficiaryHeading';
 
 /** A policy record returned from the integrations API */
 export interface PolicyRecord {
@@ -203,6 +209,7 @@ export function PolicyTable({
   const beneficiaryFields = structure.filter(isBeneficiaryField);
   const noteFields = structure.filter(isNoteField);
   const purposeField = structure.find((field) => isPurposeField(field));
+  const productTypeField = structure.find(isProductTypeField);
   const waitingField = isCover ? structure.find(isWaitingPeriodField) : undefined;
   // Everything else: the amounts and the details of a policy.
   const restFields = structure.filter(
@@ -683,30 +690,20 @@ export function PolicyTable({
                     }`}
                   >
                     {beneficiaryFields.length > 0 && (
-                      <div>
-                        <h5 className="border-b border-nw-line pb-2 pt-2.5 text-xs font-semibold text-nw-text-2">
-                          {purpose ? 'Proceeds paid to' : 'Beneficiaries'}
-                        </h5>
-                        {beneficiaries.length > 0 ? (
-                          beneficiaries.map((field) => (
-                            <p
-                              key={field.id}
-                              className="whitespace-pre-line break-words pt-2 text-sm text-nw-ink"
-                            >
-                              {formatFieldValue(field, valueOf(policy, field))}
-                            </p>
-                          ))
-                        ) : (
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-amber-800">
-                            <span>No beneficiaries captured</span>
-                            {!policy.archived && (
-                              <Button variant="outline" size="sm" onClick={() => onEdit(policy)}>
-                                Add beneficiaries
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      <PolicyBeneficiaries
+                        heading={beneficiaryHeading({
+                          categoryId: policy.categoryId,
+                          productType: productTypeField
+                            ? String(valueOf(policy, productTypeField) ?? '')
+                            : '',
+                          business: purpose !== '',
+                        })}
+                        fields={beneficiaries}
+                        valueOf={(field) => valueOf(policy, field)}
+                        formatFieldValue={formatFieldValue}
+                        archived={policy.archived}
+                        onAdd={() => onEdit(policy)}
+                      />
                     )}
                     {notes.map((field) => (
                       <div key={field.id}>

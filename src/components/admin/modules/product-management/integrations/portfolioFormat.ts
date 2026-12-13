@@ -17,6 +17,11 @@ import {
   type PortfolioColumn,
   type PortfolioRow,
 } from '@/shared/integrations/portfolio-table';
+import {
+  BENEFICIARY_TABLE_TYPE,
+  formatBeneficiaryText,
+  isBeneficiaryList,
+} from '@/shared/beneficiaries';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -72,6 +77,9 @@ export function formatPortfolioValue(column: PortfolioColumn, value: unknown): s
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (column.type === 'boolean' && (value === 'true' || value === 'false')) {
     return value === 'true' ? 'Yes' : 'No';
+  }
+  if (column.type === BENEFICIARY_TABLE_TYPE || isBeneficiaryList(value)) {
+    return formatBeneficiaryText(value) || '—';
   }
   if (typeof value === 'object') return JSON.stringify(value);
   const numeric = Number(value);
