@@ -45,6 +45,7 @@ vi.mock('@/components/shared/ClientPicker', () => ({
 
 import { CalculatorsManager } from '../CalculatorsManager';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+import { enterExample } from './enterExample';
 
 type Erased = CalculatorDefinition<CalculatorValues>;
 const lumpSum = retirementLumpSumCalculator as unknown as Erased;
@@ -69,6 +70,9 @@ describe('the hand-offs a calculator offers', () => {
   it('offers each next step with what it would carry, for the person on screen', () => {
     const onHandOff = vi.fn();
     wrap(<CalculatorWorkspace calculator={lumpSum} onBack={vi.fn()} onHandOff={onHandOff} />);
+    // Nothing follows from an empty screen.
+    expect(screen.queryByRole('heading', { name: 'Take this further' })).toBeNull();
+    enterExample(lumpSum);
     fireEvent.click(screen.getByRole('button', { name: 'New person' }));
     fireEvent.change(screen.getByLabelText('Name on the report'), {
       target: { value: 'Pieter Botha' },
@@ -86,6 +90,7 @@ describe('the hand-offs a calculator offers', () => {
 
   it('lets a long step wrap inside the card on a phone', () => {
     wrap(<CalculatorWorkspace calculator={lumpSum} onBack={vi.fn()} onHandOff={vi.fn()} />);
+    enterExample(lumpSum);
     const step = screen.getByRole('button', {
       name: 'Draw an income from what is left after the lump sum',
     });
@@ -98,12 +103,16 @@ describe('the hand-offs a calculator offers', () => {
     const { unmount } = wrap(
       <CalculatorWorkspace calculator={lumpSum} onBack={vi.fn()} onHandOff={vi.fn()} />,
     );
+    enterExample(lumpSum);
+    expect(screen.getByRole('heading', { name: 'Take this further' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Value of the fund at retirement'), {
       target: { value: '0' },
     });
     expect(screen.queryByRole('heading', { name: 'Take this further' })).toBeNull();
     unmount();
     wrap(<CalculatorWorkspace calculator={inflation} onBack={vi.fn()} onHandOff={vi.fn()} />);
+    enterExample(inflation);
+    expect(screen.getByText('How this is worked out')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Take this further' })).toBeNull();
   });
 });
@@ -126,26 +135,30 @@ describe('a calculator opened from another', () => {
       'value',
       '4,000,000',
     );
-    // Everything else is the calculator's own default.
-    expect(screen.getByLabelText('Age now')).toHaveProperty('value', '65');
+    // Everything else about the person is still to be entered, and the answer waits for it.
+    expect(screen.getByLabelText('Age now')).toHaveProperty('value', '');
+    expect(screen.getByText('Still to enter')).toBeTruthy();
+    expect(screen.getByText('Age now, Drawdown rate in the first year.')).toBeTruthy();
+    // The assumptions are the house's, not the person's.
+    expect(screen.getByLabelText('Inflation')).toHaveProperty('value', '5');
     const notice = screen.getByText('Brought from Retirement lump sum:').closest('div');
-    expect(notice?.parentElement?.textContent).toContain('Capital in the living annuity.');
+    expect(notice?.parentElement?.textContent).toContain(
+      'Capital in the living annuity. Enter the rest below.',
+    );
     expect(screen.getByLabelText('Name on the report')).toHaveProperty('value', 'Pieter Botha');
     expect(screen.getByRole('button', { name: 'Back to Retirement lump sum' })).toBeTruthy();
 
-    // Reset returns to the calculator's own figures and drops the notice.
+    // Reset empties the screen and drops the notice.
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect(screen.queryByText('Brought from Retirement lump sum:')).toBeNull();
-    expect(screen.getByLabelText('Capital in the living annuity')).toHaveProperty(
-      'value',
-      '5,000,000',
-    );
+    expect(screen.getByLabelText('Capital in the living annuity')).toHaveProperty('value', '');
   });
 });
 
 describe('from one calculator to the next and back', () => {
   it('opens the next calculator with the figure, and returns to the first as it was left', () => {
     wrap(<CalculatorsManager />, '/?calculator=retirement-lump-sum');
+    enterExample(lumpSum);
     fireEvent.change(screen.getByLabelText('Value of the fund at retirement'), {
       target: { value: '8000000' },
     });
@@ -171,12 +184,11 @@ describe('from one calculator to the next and back', () => {
     expect(screen.queryByText(/^Brought from/)).toBeNull();
   });
 
-  it('opens a calculator from the catalogue with its own figures', () => {
+  it("opens a calculator from the catalogue with nobody's figures on it", () => {
     wrap(<CalculatorsManager />, '/?calculator=living-annuity');
-    expect(screen.getByLabelText('Capital in the living annuity')).toHaveProperty(
-      'value',
-      '5,000,000',
-    );
+    expect(screen.getByLabelText('Capital in the living annuity')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Age now')).toHaveProperty('value', '');
+    expect(screen.getByText('No figures yet')).toBeTruthy();
     expect(screen.queryByText(/^Brought from/)).toBeNull();
   });
 });
