@@ -187,7 +187,9 @@ export const securityService = {
 
       if (data.success && data.status) {
         return {
-          twoFactorEnabled: data.status.twoFactorEnabled || false,
+          twoFactorEnabled:
+            data.status.twoFactorEnabled === true || data.status.twoFactorRequiredByRole === true,
+          twoFactorRequiredByRole: data.status.twoFactorRequiredByRole === true,
           twoFactorMethod: data.status.twoFactorMethod || 'email',
           loginNotifications: data.status.loginNotifications !== false,
           passwordLastChanged: data.status.passwordLastChanged || null,

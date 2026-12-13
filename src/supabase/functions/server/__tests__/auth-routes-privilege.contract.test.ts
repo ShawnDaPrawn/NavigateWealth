@@ -37,15 +37,18 @@ import {
   supa,
 } from './helpers/auth-routes-harness.ts';
 
+const policy = vi.hoisted(() => ({ roles: '' }));
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
     env: {
       get: (k: string) =>
-        k === 'SUPER_ADMIN_PASSWORD'
-          ? 'the-shared-super-admin-secret'
-          : k === 'SUPABASE_URL'
-            ? 'https://test.supabase.co'
-            : 'test',
+        k === 'NW_STAFF_2FA_ROLES'
+          ? policy.roles
+          : k === 'SUPER_ADMIN_PASSWORD'
+            ? 'the-shared-super-admin-secret'
+            : k === 'SUPABASE_URL'
+              ? 'https://test.supabase.co'
+              : 'test',
     },
   };
 });
@@ -94,6 +97,7 @@ function actingAs(role: string, { email = 'admin@navigatewealth.co', id = USER_I
 }
 
 beforeEach(() => {
+  policy.roles = '';
   kvStore.clear();
   vi.clearAllMocks();
   resetAuthMocks();
@@ -207,6 +211,24 @@ describe('security status', () => {
     const res = await get('good');
     expect(res.status).toBe(403);
     expect((await res.json()).code).toBe(code);
+  });
+
+  it('enforces the configured role before any personal security record exists', async () => {
+    actingAs('admin');
+    policy.roles = 'admin';
+    const res = await get('good');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+  });
+
+  it('accepts the current verified session for role enforcement without a personal setting', async () => {
+    policy.roles = 'admin';
+    actingAs('admin');
+    kvStore.set(`2fa_sessions:${USER_ID}`, { 'sess-A': new Date().toISOString() });
+    const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=/g, '');
+    const token = `${b64({ alg: 'HS256' })}.${b64({ sub: USER_ID, session_id: 'sess-A' })}.sig`;
+    expect((await get(token)).status).toBe(200);
+    expect((await get('other-session')).status).toBe(403);
   });
 
   it('allows an admin whose CURRENT session passed 2FA recently', async () => {

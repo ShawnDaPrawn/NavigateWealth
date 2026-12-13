@@ -18,6 +18,7 @@ import {
   normalizeEmail as normalizeContactEmail,
 } from './client-email-identity.ts';
 import { resolveClientFirstName } from './client-display-name.ts';
+import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole } from './constants.ts';
 import { secureRandomDigits } from './crypto-utils.ts';
 import { sha256Hex } from './sha256.ts';
@@ -130,6 +131,16 @@ export interface EmailChangeSummary {
 export const EMAIL_CHANGE_EXPIRY_MS = 15 * 60 * 1000;
 export const EMAIL_CHANGE_CODE_EXPIRY_MS = 10 * 60 * 1000;
 export const EMAIL_CHANGE_MAX_ATTEMPTS = 5;
+
+/** Only after the caller has passed the self/admin check. Never use an
+ * administrator's role to decide whether a client's setting is mandatory. */
+export async function factorRequiredForTarget(c: Context, userId: string): Promise<boolean> {
+  if (c.get('userId') === userId) return requiresStaffFactor(c.get('userRole'));
+  if (!Deno.env.get('NW_STAFF_2FA_ROLES')) return false;
+  const { data, error } = await getSupabase().auth.admin.getUserById(userId);
+  if (error || !data.user) throw new Error('Could not confirm the target role.');
+  return requiresStaffFactor(resolveTrustedRole(data.user));
+}
 
 export function isAdminRole(role: string | undefined): boolean {
   return role === 'admin' || role === 'super_admin' || role === 'super-admin';
