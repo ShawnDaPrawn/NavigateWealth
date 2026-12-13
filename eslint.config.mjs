@@ -73,13 +73,7 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
-      // Correctness rule — ENFORCED. The original 40 violations were triaged:
-      // 10 genuine "hook after early return" bugs were fixed, and the two files
-      // that need bigger work (SigningWorkflow.tsx — god-file, Phase 4/5;
-      // ContainerBlock.tsx — block-definition `editor` pattern) carry a
-      // file-level eslint-disable with a TODO. New violations now fail lint.
-      // (Scoped here, not in the global block, because the react-hooks plugin
-      // is only registered for the SPA.)
+      // Signer sessions and form block editors have their own component boundaries.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
@@ -117,6 +111,18 @@ export default tseslint.config(
         },
       ],
     },
+  },
+
+  // Prevent the former file-wide Hooks exemptions from returning.
+  {
+    files: [
+      'src/components/esign-signer/hooks/useSigning*.ts',
+      'src/components/esign-signer/SigningWorkflow.tsx',
+      'src/site/sections/ESignWorkspace.tsx',
+      'src/components/admin/modules/resources/builder/PropertiesPanel.tsx',
+      'src/components/admin/modules/resources/builder/blocks/*.tsx',
+    ],
+    linterOptions: { noInlineConfig: true },
   },
 
   // 3b. Numeric inputs — ENFORCED. Every number the user types goes through

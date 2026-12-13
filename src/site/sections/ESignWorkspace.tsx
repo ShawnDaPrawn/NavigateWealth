@@ -9,29 +9,19 @@
  * adopt-once signature; the same in-progress save; the same submit, decline
  * and pause calls with the same payloads; and the live words throughout.
  */
-import type { SignerSessionData, SignatureData } from '../../components/esign-signer/types';
-import { useSigningWorkflow } from '../../components/esign-signer/hooks/useSigningWorkflow';
+import {
+  signingSessionKey,
+  useSigningWorkflow,
+  type ActiveSigningProps,
+  type SigningWorkflowProps,
+} from '../../components/esign-signer/hooks/useSigningWorkflow';
 import { t, type SignerLang } from '../../components/esign-signer/i18n';
 import { ESignDialogs } from './ESignDialogs';
 import { ESignField, ESignPriorEntry } from './ESignField';
 import { ESignIcon } from './ESignIcons';
 
-interface ESignWorkspaceProps {
-  token: string;
-  sessionData: SignerSessionData | null;
-  lang: SignerLang;
-  onComplete: () => void;
-  onReject: (reason: string) => void;
-  submitSignature: (
-    token: string,
-    signatures: SignatureData[],
-  ) => Promise<{ success: boolean; error?: string }>;
-}
-
-export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
-  const workflow = useSigningWorkflow(props);
-
-  if (!workflow) {
+export function ESignWorkspace({ lang, ...props }: SigningWorkflowProps & { lang: SignerLang }) {
+  if (!props.sessionData) {
     return (
       <div className="nw-site nwes">
         <main className="nwes-cardpage nwes-cardpage--center" aria-label="Session Error">
@@ -52,6 +42,18 @@ export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
     );
   }
 
+  return (
+    <ActiveESignWorkspace
+      key={signingSessionKey(props.token, props.sessionData)}
+      {...props}
+      sessionData={props.sessionData}
+      lang={lang}
+    />
+  );
+}
+
+function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: SignerLang }) {
+  const workflow = useSigningWorkflow(props);
   const {
     zoom,
     isSubmitting,
@@ -60,7 +62,7 @@ export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
     renderedPages,
     pdfLoading,
     pdfError,
-    setPdfError,
+    retryPdf,
     setCanvasRef,
     setPlaceholderRef,
     sessionData,
@@ -173,11 +175,7 @@ export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
               <p className="nwes-end-text" role="alert">
                 {pdfError}
               </p>
-              <button
-                type="button"
-                className="nw-outline nwes-end-action"
-                onClick={() => setPdfError(null)}
-              >
+              <button type="button" className="nw-outline nwes-end-action" onClick={retryPdf}>
                 Try Again
               </button>
             </div>
@@ -327,7 +325,7 @@ export function ESignWorkspace({ lang, ...props }: ESignWorkspaceProps) {
             type="button"
             className={`nwes-cta nwes-cta--${tone} nwes-act-main`}
             onClick={handlePrimaryCta}
-            disabled={isFieldsLocked || isSubmitting}
+            disabled={isFieldsLocked || isSubmitting || pdfLoading || !!pdfError}
           >
             {isSubmitting ? (
               <>
