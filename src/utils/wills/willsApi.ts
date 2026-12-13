@@ -131,6 +131,14 @@ export interface SendOptions {
    * token from memory when there is one, because an unloading page runs no
    * later task; and it is marked `keepalive` so the browser finishes it after
    * the page has gone.
+   *
+   * It carries `Authorization`, so it needs a CORS preflight, and Chromium
+   * drops a keepalive request whose preflight it has to send while the page
+   * unloads. It is delivered because the preflight is already cached: the
+   * function's shell allows POST and these headers with `maxAge`
+   * (`server/function-shell.ts`), and opening the questionnaire preflights
+   * the same URL. Browsers keep that for a while (Chromium: two hours), so
+   * keep `maxAge` there.
    */
   keepalive?: boolean;
 }
