@@ -6,6 +6,7 @@
  */
 import type { PolicyRecord, SchemaField } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
+import { BENEFICIARY_TABLE_TYPE, hasBeneficiaries } from '@/shared/beneficiaries';
 
 export const fieldLabel = (field: SchemaField) => field.label || field.name || field.id;
 export const keyOf = (field: SchemaField) => String(field.keyId ?? '');
@@ -16,6 +17,8 @@ export const keyOf = (field: SchemaField) => String(field.keyId ?? '');
  */
 export function hasFieldValue(field: SchemaField, value: unknown): boolean {
   if (value === null || value === undefined || value === '' || value === false) return false;
+  if (field.type === BENEFICIARY_TABLE_TYPE) return hasBeneficiaries(value);
+  if (Array.isArray(value)) return value.length > 0;
   if (field.type === 'currency') {
     const amount = Number(value);
     // Not a number: show what was captured instead of hiding it.
@@ -33,7 +36,8 @@ export const isInceptionField = (field: SchemaField) =>
   /incept/i.test(keyOf(field)) ||
   /incept|commencement/i.test(fieldLabel(field));
 
-export const isBeneficiaryField = (field: SchemaField) => /beneficiar/i.test(fieldLabel(field));
+export const isBeneficiaryField = (field: SchemaField) =>
+  field.type === BENEFICIARY_TABLE_TYPE || /beneficiar/i.test(fieldLabel(field));
 
 export const isNoteField = (field: SchemaField) =>
   field.type === 'long_text' && !isBeneficiaryField(field);

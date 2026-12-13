@@ -79,6 +79,10 @@ export function SchemaLivePreview({ currentFields, selectedCategoryName }: Schem
         return field.options?.[rowIndex % (field.options?.length || 1)] || 'Option 1';
       case 'file_upload':
         return 'document.pdf';
+      case 'beneficiary_table':
+        return rowIndex === 0
+          ? 'Thandi Mokoena, spouse, 100%'
+          : 'Sipho Dlamini, son, 50%; Lerato Dlamini, daughter, 50%';
       case 'long_text':
         return 'This is a sample note content that is too long to display in the column cell directly. It requires a modal view to be readable.';
       default:

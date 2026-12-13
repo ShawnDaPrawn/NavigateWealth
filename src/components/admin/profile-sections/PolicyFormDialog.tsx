@@ -29,9 +29,11 @@ import {
   findFieldByKeyIds,
   hasPolicyValue,
   normalizePolicyDataForStructure,
+  preparePolicyDataForSave,
   getApplyableExtractedFields,
   type Provider,
   type ProductField,
+  type PolicyFieldValue,
 } from './policyFormModel';
 import { useClientSubCrumbs } from '../layout/page';
 import { renderPolicyFieldInput } from './policyFieldInputs';
@@ -335,7 +337,7 @@ export function PolicyFormDialog({
     [tableStructure],
   );
 
-  const handleFieldChange = (fieldId: string, value: string | number | boolean) => {
+  const handleFieldChange = (fieldId: string, value: PolicyFieldValue) => {
     setHasUnsavedEdits(true);
     setFormData((prev) => recalcMaturityValues({ ...prev, [fieldId]: value }));
     // Clear error for this field
@@ -362,11 +364,7 @@ export function PolicyFormDialog({
   };
 
   const handleSave = async () => {
-    const normalizedData = normalizePolicyDataForStructure(
-      formData,
-      tableStructure,
-      (editingPolicy?.data as Record<string, unknown> | undefined) || {},
-    );
+    const normalizedData = preparePolicyDataForSave(formData, tableStructure, editingPolicy?.data);
 
     if (!validateForm(normalizedData)) {
       toast.error('Please fill in all required fields');

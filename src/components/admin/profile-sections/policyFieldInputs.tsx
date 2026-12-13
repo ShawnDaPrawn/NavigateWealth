@@ -16,7 +16,8 @@ import { Switch } from '../../ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { CurrencyInputField } from '../../ui/currency-input';
 import { NumberInputField } from '../../ui/number-input';
-import type { ProductField } from './policyFormModel';
+import type { PolicyFieldValue, ProductField } from './policyFormModel';
+import { BeneficiaryTableInput } from './BeneficiaryTableInput';
 import { PolicyAssumptionsTool } from './PolicyAssumptionsTool';
 
 export function renderPolicyFieldInput({
@@ -33,7 +34,7 @@ export function renderPolicyFieldInput({
   formData: Record<string, unknown>;
   setFormData: React.Dispatch<React.SetStateAction<Record<string, unknown>>>;
   errors: Record<string, string>;
-  handleFieldChange: (fieldId: string, value: string | number | boolean) => void;
+  handleFieldChange: (fieldId: string, value: PolicyFieldValue) => void;
   recalcMaturityValues: (data: Record<string, unknown>) => Record<string, unknown>;
   tableStructure: ProductField[];
   /** Open the assumptions tool on its first render. */
@@ -228,6 +229,19 @@ export function renderPolicyFieldInput({
           />
           {hasError && <p className="text-xs text-red-500">{errors[field.id]}</p>}
         </div>
+      );
+
+    case 'beneficiary_table':
+      return (
+        <BeneficiaryTableInput
+          key={field.id}
+          id={field.id}
+          label={field.name}
+          required={field.required}
+          value={formData[field.id]}
+          error={errors[field.id]}
+          onChange={(rows) => handleFieldChange(field.id, rows)}
+        />
       );
 
     case 'file_upload':

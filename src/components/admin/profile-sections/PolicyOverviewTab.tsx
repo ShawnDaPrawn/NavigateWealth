@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Badge } from '../../ui/badge';
@@ -31,6 +31,7 @@ import {
 } from '../../../shared/api/clientPolicies';
 import { fnaKeys } from '../../../utils/queryKeys';
 import { PolicyComparisonPanel } from './PolicyComparisonPanel';
+import { formatFieldValue } from './policyTables';
 import { DsButton, DsCount, ErrorState } from '../layout/page';
 import { formatDate } from '../../../shared/formatting/format';
 
@@ -355,24 +356,6 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
         : {},
     [publishedFna, section.categoryId],
   );
-
-  const formatFieldValue = (field: SchemaField, value: unknown): React.ReactNode => {
-    if (!value && value !== 0) return '-';
-
-    switch (field.type) {
-      case 'currency':
-        return `R${Number(value).toLocaleString()}`;
-      case 'percentage':
-        return `${value}%`;
-      case 'date':
-      case 'date_inception':
-        return new Date(value as string).toLocaleDateString();
-      case 'boolean':
-        return value === true || value === 'true' ? 'Yes' : 'No';
-      default:
-        return value as React.ReactNode;
-    }
-  };
 
   // Calculate totals for currency columns
   const calculateTotal = (fieldId: string, currentPolicies: PolicyRecord[]) => {

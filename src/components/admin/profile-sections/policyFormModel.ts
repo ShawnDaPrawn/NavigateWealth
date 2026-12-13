@@ -4,6 +4,12 @@
  * data onto a product schema. No React, no API calls.
  */
 import { DEFAULT_SCHEMAS } from './default-schemas';
+import {
+  BENEFICIARY_TABLE_TYPE,
+  isBeneficiaryList,
+  parseBeneficiaries,
+  type BeneficiaryRow,
+} from '@/shared/beneficiaries';
 
 // Map subtab IDs to Product Category IDs
 export const SUBTAB_TO_CATEGORY: Record<string, string> = {
@@ -32,6 +38,9 @@ export interface ProductField {
   options?: string[];
   keyId?: string;
 }
+
+/** What one input of the policy form can hold. */
+export type PolicyFieldValue = string | number | boolean | BeneficiaryRow[];
 
 export function findFieldByKeyIds(
   structure: ProductField[],
@@ -81,7 +90,27 @@ export function hasPolicyValue(value: unknown): boolean {
   if (value === null || value === undefined) return false;
   if (typeof value === 'string') return value.trim().length > 0;
   if (typeof value === 'number') return Number.isFinite(value);
+  if (isBeneficiaryList(value)) return parseBeneficiaries(value).rows.length > 0;
+  if (Array.isArray(value)) return value.length > 0;
   return true;
+}
+
+/**
+ * Beneficiary rows as they are saved: rows left blank in the form are dropped,
+ * and a share typed as "60%" is stored as 60. Text an older entry holds is
+ * kept until rows replace it.
+ */
+export function cleanBeneficiaryValues(
+  data: Record<string, unknown>,
+  structure: ReadonlyArray<{ id: string; type?: string }>,
+): Record<string, unknown> {
+  const cleaned = { ...data };
+  for (const field of structure) {
+    if (field.type !== BENEFICIARY_TABLE_TYPE || !(field.id in cleaned)) continue;
+    const { rows, text } = parseBeneficiaries(cleaned[field.id]);
+    cleaned[field.id] = rows.length > 0 ? rows : text;
+  }
+  return cleaned;
 }
 
 export function normalizePolicyDataForStructure(
@@ -121,4 +150,17 @@ export function getApplyableExtractedFields(
   fields: Record<string, unknown>,
 ): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => hasPolicyValue(value)));
+}
+
+/** The form's values as they are saved: on the product's fields, rows cleaned. */
+export function preparePolicyDataForSave(
+  formData: Record<string, unknown>,
+  structure: ReadonlyArray<{ id: string; keyId?: string; type?: string }>,
+  storedData?: unknown,
+): Record<string, unknown> {
+  const fallback = (storedData as Record<string, unknown> | undefined) || {};
+  return cleanBeneficiaryValues(
+    normalizePolicyDataForStructure(formData, structure, fallback),
+    structure,
+  );
 }

@@ -17,6 +17,7 @@
  */
 
 import { Badge } from '../../ui/badge';
+import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
 
 /** Document type options matching the server validation */
 
@@ -146,6 +147,7 @@ export function getConfidenceBadge(confidence: number) {
 
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined) return '—';
+  if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || '—';
   if (typeof value === 'number') {
     return `R${value.toLocaleString('en-ZA')}`;
   }
