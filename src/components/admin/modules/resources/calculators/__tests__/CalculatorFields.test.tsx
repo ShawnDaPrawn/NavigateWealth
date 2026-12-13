@@ -18,6 +18,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 vi.mock('@/components/shared/ClientPicker', () => ({ ClientPicker: () => null }));
 
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
+import { enterExample } from './enterExample';
 import { buildCalculatorReportHtml } from '../framework/report';
 import { formatCalculatorNumber } from '../framework/format';
 
@@ -85,13 +86,16 @@ const loan: CalculatorDefinition<LoanValues> = {
 
 const erased = loan as unknown as CalculatorDefinition<CalculatorValues>;
 
+/** Opens a calculator and enters its worked example, so there is an answer on screen. */
 function renderWorkspace(calculator = erased) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <CalculatorWorkspace calculator={calculator} onBack={vi.fn()} />
     </QueryClientProvider>,
   );
+  enterExample(calculator);
+  return view;
 }
 
 describe('calculator fields', () => {
@@ -109,7 +113,10 @@ describe('calculator fields', () => {
     expect(screen.getAllByText('R100,000').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('switch', { name: 'Paying a deposit' }));
-    expect(screen.getByLabelText('Deposit')).toBeTruthy();
+    // It arrives empty, and an amount left empty is nothing.
+    expect(screen.getByLabelText('Deposit')).toHaveProperty('value', '');
+    expect(screen.getAllByText('R100,000').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Deposit'), { target: { value: '20000' } });
     expect(screen.getAllByText('R80,000').length).toBeGreaterThan(0);
   });
 

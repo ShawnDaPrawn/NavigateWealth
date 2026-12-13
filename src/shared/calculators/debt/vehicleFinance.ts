@@ -77,8 +77,15 @@ export const vehicleFinanceCalculator: CalculatorDefinition<VehicleFinanceValues
       kind: 'currency',
       decimals: 2,
       help: 'Charged once and added to the loan.',
+      assumption: true,
     },
-    { key: 'monthlyFee', label: 'Monthly service fee', kind: 'currency', decimals: 2 },
+    {
+      key: 'monthlyFee',
+      label: 'Monthly service fee',
+      kind: 'currency',
+      decimals: 2,
+      assumption: true,
+    },
   ],
   defaults: {
     price: 450000,

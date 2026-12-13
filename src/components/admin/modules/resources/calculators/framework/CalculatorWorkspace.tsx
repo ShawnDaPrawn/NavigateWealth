@@ -3,14 +3,21 @@
  * left with the assumptions under it, the answer on the right. It renders
  * from a `CalculatorDefinition`, so a new calculator needs no screen of its
  * own.
+ *
+ * It opens with nobody's figures on it. The inputs about the person are empty
+ * until a client's profile fills them, another calculator brings them, a
+ * saved scenario is opened or the adviser types them; only the assumptions
+ * start with a figure. Nothing is worked out until the figures are there.
  */
 import { useId, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Download, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   groupFields,
-  restoreCalculatorValues,
+  openingInputs,
+  startsEmpty,
   visibleFields,
+  waitsWhenEmpty,
   type CalculatorDefinition,
   type CalculatorField,
   type CalculatorResult,
@@ -94,17 +101,33 @@ export function CalculatorWorkspace({
         : [],
     [calculator, carried],
   );
-  const [values, setValues] = useState<CalculatorValues>(() =>
-    carried ? restoreCalculatorValues(calculator, carried.values) : calculator.defaults,
-  );
+  const [inputs, setInputs] = useState(() => openingInputs(calculator, carried?.values));
+  const { values, unanswered } = inputs;
   const [subject, setSubject] = useState<CalculatorSubject>(carried?.subject ?? EMPTY_SUBJECT);
   const [showBrought, setShowBrought] = useState(broughtKeys.length > 0);
   const [comparing, setComparing] = useState(false);
 
-  const problem = useMemo(() => calculator.problem(values), [calculator, values]);
+  const shown = visibleFields(calculator.fields, values);
+  const facts = shown.filter((field) => !field.assumption);
+  const assumptions = shown.filter((field) => field.assumption);
+  // The inputs on screen the answer cannot do without, which nobody has given.
+  const waiting = shown.filter((field) => unanswered.includes(field.key));
+  // True while no figure about the person is on the screen at all.
+  const personal = shown.filter(startsEmpty);
+  const noFigures =
+    personal.length > 0 &&
+    personal.every((field) =>
+      waitsWhenEmpty(field) ? unanswered.includes(field.key) : values[field.key] === 0,
+    );
+  const ready = !noFigures && waiting.length === 0;
+
+  const problem = useMemo(
+    () => (ready ? calculator.problem(values) : null),
+    [calculator, values, ready],
+  );
   const result = useMemo<CalculatorResult | null>(
-    () => (problem ? null : calculator.compute(values)),
-    [calculator, values, problem],
+    () => (ready && !problem ? calculator.compute(values) : null),
+    [calculator, values, ready, problem],
   );
 
   // The calculators this answer leads to, each with what it would open with.
@@ -119,16 +142,37 @@ export function CalculatorWorkspace({
     [calculator, values, result, onHandOff],
   );
 
-  const shown = visibleFields(calculator.fields, values);
-  const facts = shown.filter((field) => !field.assumption);
-  const assumptions = shown.filter((field) => field.assumption);
+  // A number input keeps what was typed for as long as it still means the
+  // stored number, and to it an empty field and 0 are the same number. So an
+  // input whose figure is replaced from outside is drawn afresh: otherwise a
+  // typed 0 would stay on screen after a reset had emptied the field.
+  const [drawn, setDrawn] = useState<Record<string, number>>({});
+  const redraw = (keys: ReadonlyArray<string>) =>
+    setDrawn((current) => ({
+      ...current,
+      ...Object.fromEntries(keys.map((key) => [key, (current[key] ?? 0) + 1])),
+    }));
+  const allKeys = calculator.fields.map((field) => field.key);
+  const startFrom = (given?: Record<string, unknown>) => {
+    setInputs(openingInputs(calculator, given));
+    redraw(allKeys);
+  };
+
   // The inputs the adviser has set since this person was chosen. The client's
   // profile figures arrive later and must not replace any of them.
   // Figures brought from another calculator count as set: they are the point of arriving here.
   const settled = useRef(new Set<string>(carried ? Object.keys(carried.values) : []));
-  const set = (key: string, value: CalculatorValue) => {
+  // `undefined` is an input that has been emptied.
+  const set = (key: string, value: CalculatorValue | undefined) => {
     settled.current.add(key);
-    setValues((current) => ({ ...current, [key]: value }));
+    const field = calculator.fields.find((candidate) => candidate.key === key);
+    const waits = value === undefined && field !== undefined && waitsWhenEmpty(field);
+    setInputs((current) => ({
+      values: { ...current.values, [key]: value ?? 0 },
+      unanswered: waits
+        ? [...new Set([...current.unanswered, key])]
+        : current.unanswered.filter((other) => other !== key),
+    }));
   };
   const changeSubject = (next: CalculatorSubject) => {
     const sameClient =
@@ -138,33 +182,38 @@ export function CalculatorWorkspace({
       // Another person's scenarios are not this comparison.
       setComparing(false);
       // Nor are a client's figures the next person's: where the next profile
-      // is silent, the screen goes back to the starting figures.
+      // is silent, the screen goes back to empty.
       if (subject.kind === 'client' && subject.client) {
-        setValues(calculator.defaults);
+        startFrom();
         setShowBrought(false);
       }
     }
     setSubject(next);
   };
-  const openScenario = (inputs: Record<string, unknown>) => {
+  const openScenario = (saved: Record<string, unknown>) => {
     // A scenario is the whole set of inputs: nothing from the profile goes over it.
     for (const key of Object.keys(calculator.defaults)) settled.current.add(key);
-    setValues(restoreCalculatorValues(calculator, inputs));
+    startFrom(saved);
   };
   const client = subject.kind === 'client' ? subject.client : null;
   const prefill = usePrefill(calculator, client, (profile) => {
     const taken = Object.fromEntries(
       Object.entries(profile).filter(([key]) => !settled.current.has(key)),
     );
-    setValues((current) => ({ ...current, ...taken }) as CalculatorValues);
-    return Object.keys(taken);
+    const keys = Object.keys(taken);
+    setInputs((current) => ({
+      values: { ...current.values, ...taken } as CalculatorValues,
+      unanswered: current.unanswered.filter((key) => !keys.includes(key)),
+    }));
+    redraw(keys);
+    return keys;
   });
 
-  // Back to where this person started: the starting figures, with the
-  // client's own filled in over them again.
+  // Back to where this person started: empty, with the client's own figures
+  // filled in again.
   const reset = () => {
     settled.current.clear();
-    setValues(calculator.defaults);
+    startFrom();
     setShowBrought(false);
     prefill.reapply();
   };
@@ -211,7 +260,7 @@ export function CalculatorWorkspace({
                 .filter((field) => broughtKeys.includes(field.key))
                 .map((field) => field.label)
                 .join(', ')}
-              . The rest are this calculator&apos;s own starting figures.
+              . Enter the rest below.
             </Notice>
           )}
           {prefill.status === 'loading' && (
@@ -242,16 +291,30 @@ export function CalculatorWorkspace({
               You can still enter them below.
             </Notice>
           )}
-          <FieldCard title="Inputs" fields={facts} values={values} onChange={set} />
+          <FieldCard
+            title="Inputs"
+            fields={facts}
+            values={values}
+            unanswered={unanswered}
+            drawn={drawn}
+            onChange={set}
+          />
           {assumptions.length > 0 && (
-            <FieldCard title="Assumptions" fields={assumptions} values={values} onChange={set} />
+            <FieldCard
+              title="Assumptions"
+              fields={assumptions}
+              values={values}
+              unanswered={unanswered}
+              drawn={drawn}
+              onChange={set}
+            />
           )}
           {client && (
             <CalculatorScenarios
               key={client.id}
               calculatorId={calculator.id}
               clientId={client.id}
-              values={problem ? null : values}
+              values={result ? values : null}
               onLoad={openScenario}
               onCompare={() => setComparing(true)}
             />
@@ -331,7 +394,17 @@ export function CalculatorWorkspace({
           ) : (
             <DsCard>
               <div aria-live="polite">
-                <DsState title="Check the inputs">{problem}</DsState>
+                {noFigures ? (
+                  <DsState title="No figures yet">
+                    {calculator.prefill && !client
+                      ? 'Choose a client to fill in what their profile holds, or enter the figures yourself. The answer appears here.'
+                      : 'Enter the figures and the answer appears here.'}
+                  </DsState>
+                ) : waiting.length > 0 ? (
+                  <DsState title="Still to enter">{waiting.map(fieldName).join(', ')}.</DsState>
+                ) : (
+                  <DsState title="Check the inputs">{problem}</DsState>
+                )}
               </div>
             </DsCard>
           )}
@@ -341,16 +414,26 @@ export function CalculatorWorkspace({
   );
 }
 
+/** A field's label, with its group where the label alone is shared ("Interest rate" of which debt). */
+function fieldName(field: CalculatorField): string {
+  return field.group ? `${field.label} (${field.group})` : field.label;
+}
+
 function FieldCard({
   title,
   fields,
   values,
+  unanswered,
+  drawn,
   onChange,
 }: {
   title: string;
   fields: ReadonlyArray<CalculatorField>;
   values: CalculatorValues;
-  onChange: (key: string, value: CalculatorValue) => void;
+  unanswered: ReadonlyArray<string>;
+  /** Raised for a field to draw its control afresh. */
+  drawn: Record<string, number>;
+  onChange: (key: string, value: CalculatorValue | undefined) => void;
 }) {
   return (
     <DsCard>
@@ -359,9 +442,9 @@ function FieldCard({
         {groupFields(fields).map((run) => {
           const controls = run.fields.map((field) => (
             <FieldControl
-              key={field.key}
+              key={`${field.key}:${drawn[field.key] ?? 0}`}
               field={field}
-              value={values[field.key]}
+              value={unanswered.includes(field.key) ? undefined : values[field.key]}
               onChange={(value) => onChange(field.key, value)}
             />
           ));
@@ -390,8 +473,10 @@ function FieldControl({
   onChange,
 }: {
   field: CalculatorField;
-  value: CalculatorValue;
-  onChange: (value: CalculatorValue) => void;
+  /** `undefined` while the input is empty and the answer waits for it. */
+  value: CalculatorValue | undefined;
+  /** `undefined` when the input has been emptied. */
+  onChange: (value: CalculatorValue | undefined) => void;
 }) {
   const id = useId();
   const helpId = field.help ? `${id}-help` : undefined;
@@ -439,7 +524,7 @@ function FieldControl({
           id={id}
           aria-describedby={helpId}
           value={typeof value === 'number' ? value : 0}
-          onValueChange={(next) => onChange(next ?? 0)}
+          onValueChange={onChange}
         />
       ) : (
         <div className="flex items-center gap-2">
@@ -449,8 +534,8 @@ function FieldControl({
             decimals={field.kind === 'percent' ? 2 : (field.decimals ?? 0)}
             // A return or an inflation rate can be negative; a count cannot.
             allowNegative={field.kind === 'percent'}
-            value={typeof value === 'number' ? value : 0}
-            onValueChange={(next) => onChange(next ?? 0)}
+            value={typeof value === 'number' ? value : null}
+            onValueChange={onChange}
           />
           {unit && <span className="shrink-0 text-sm text-nw-text-3">{unit}</span>}
         </div>
