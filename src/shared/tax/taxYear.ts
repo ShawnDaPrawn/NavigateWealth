@@ -1,8 +1,8 @@
 /**
  * The tax year's figures, in one place.
  *
- * Every FNA and every calculator reads the tables from here, so the Budget is
- * applied once. After a Budget:
+ * Every FNA, every calculator and the public service pages read the tables
+ * from here, so the Budget is applied once. After a Budget:
  *
  *  1. Change the figures below and `label` / `endsOn`.
  *  2. Run the suite. `taxYear.test.ts` checks the table against itself (each
@@ -10,6 +10,8 @@
  *     copies that cannot import this file because they ship inside the Edge
  *     Function, which is at its size limit (docs/STATUS.md, "Standing
  *     constraints"): the names of those copies are in that test.
+ *  3. Reword the FAQ answers that `serviceFigures.test.tsx` names: they are
+ *     JSON (`src/components/seo/faqs.json`) and cannot read this table.
  *
  * Where the figures come from (checked 10 December 2026): the SARS Budget Tax
  * Guide 2026 and the SARS rate pages (sars.gov.za/tax-rates), which agree with

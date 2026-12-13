@@ -32,7 +32,7 @@
     },
     {
       "question": "What is the difference between disability cover and income protection?",
-      "answer": "Disability cover (capital disability) pays a once-off lump sum if you become permanently disabled and unable to work. Income protection pays a monthly benefit — typically up to 75% of your gross income — for as long as you remain unable to work, up to retirement age. Many advisors recommend having both to cover both immediate capital needs and ongoing living expenses."
+      "answer": "Disability cover (capital disability) pays a once-off lump sum if you become permanently disabled and unable to work. Income protection pays a monthly benefit — up to 100% of your net (after-tax) income, subject to the insurer's limits — for as long as you remain unable to work, up to retirement age. Because the premiums are not tax-deductible, the monthly benefit is paid tax-free. Many advisors recommend having both to cover both immediate capital needs and ongoing living expenses."
     },
     {
       "question": "What does severe illness cover pay out for?",
@@ -58,7 +58,7 @@
     },
     {
       "question": "Can my employer provide medical aid as part of my benefits?",
-      "answer": "Yes. Many South African employers offer group medical aid schemes as part of their employee benefits package. Group schemes often provide reduced premiums through employer-negotiated rates and simplified administration through payroll deductions."
+      "answer": "Yes. Many South African employers offer medical aid as part of their employee benefits package, and many pay part of the contribution. A medical scheme must charge every member on the same plan the same contribution, so there is no group discount, but schemes commonly relax waiting periods for employer groups, and contributions are collected through payroll, which simplifies administration."
     },
     {
       "question": "What is gap cover and do I need it?",
@@ -76,15 +76,15 @@
     },
     {
       "question": "How much can I invest in a Tax Free Savings Account in South Africa?",
-      "answer": "You can contribute up to R36,000 per year to a Tax Free Savings Account (TFSA), with a lifetime limit of R500,000. All returns — interest, dividends, and capital gains — are completely tax-free, making TFSAs one of the most powerful wealth-building tools available to South African investors."
+      "answer": "You can contribute up to R46,000 per tax year to a Tax Free Savings Account (TFSA), with a lifetime limit of R500,000. All returns — interest, dividends, and capital gains — are completely tax-free, making TFSAs one of the most powerful wealth-building tools available to South African investors. Contributions above either limit are taxed at 40%, and withdrawals do not restore your limits."
     },
     {
       "question": "What are the benefits of offshore investing?",
-      "answer": "Offshore investing provides currency diversification, protecting your wealth from rand depreciation. It also gives access to global markets and companies not available locally, reduces concentration risk in the South African economy, and can offer superior growth opportunities in developed and emerging markets worldwide."
+      "answer": "Offshore investing provides currency diversification, so that not all of your wealth depends on the rand. It also gives access to global markets and companies not available locally and reduces concentration risk in the South African economy. Each adult can invest up to R2 million abroad per calendar year without tax clearance, and a further R10 million with a SARS tax compliance PIN."
     },
     {
       "question": "What is the difference between an endowment and a unit trust?",
-      "answer": "An endowment is a tax-efficient investment wrapper that holds underlying investments (including unit trusts). Endowments are taxed at a flat rate within the policy (lower than most individual marginal tax rates), proceeds bypass your estate on death, and withdrawals after five years may be more tax-efficient. Unit trusts are taxed at your marginal rate."
+      "answer": "An endowment is an investment policy that holds underlying investments (including unit trusts). The insurer pays the tax inside the policy at a flat 30% on income and an effective 12% on capital gains, which suits investors whose marginal tax rate is above 30%. Access is restricted for the first five years. With a beneficiary nominated, proceeds are paid directly to them without executor's fees, although estate duty can still apply. Returns from a unit trust held directly are taxed in your own hands: interest at your marginal rate, with capital gains included in your taxable income at 40%."
     },
     {
       "question": "How does Navigate Wealth select investment providers?",
@@ -94,7 +94,7 @@
   "retirement-planning": [
     {
       "question": "What is a retirement annuity (RA) in South Africa?",
-      "answer": "A retirement annuity is a personal retirement savings vehicle that offers tax deductions on contributions (up to 27.5% of taxable income, capped at R350,000 per year). Funds grow tax-free within the RA and are accessible from age 55. On retirement, up to one-third can be taken as a lump sum and the remainder must purchase an annuity."
+      "answer": "A retirement annuity is a personal retirement savings vehicle that offers tax deductions on contributions (27.5% of the greater of your remuneration or taxable income, capped at R430,000 per year across all your retirement funds). Funds grow tax-free within the RA. Under the two-pot system, one-third of each contribution goes to a savings component you can draw on once a tax year; the rest is accessible from age 55. At retirement, the retirement component must purchase an annuity, while the savings component and up to one-third of savings built up before 1 September 2024 can be taken as a lump sum."
     },
     {
       "question": "What is the difference between a living annuity and a guaranteed annuity?",
@@ -102,7 +102,7 @@
     },
     {
       "question": "What happens to my pension fund when I change jobs?",
-      "answer": "When you leave an employer, you can transfer your pension or provident fund benefit to a preservation fund. This maintains the tax-free growth and allows one withdrawal before retirement. Alternatively, you may transfer to a retirement annuity. Cashing out is possible but attracts significant tax and forfeits future growth."
+      "answer": "When you leave an employer, you can leave your benefit in the fund, or transfer it tax-free to a preservation fund, your new employer's fund or a retirement annuity. Under the two-pot system, your retirement component must stay invested until you retire, while your savings component can be withdrawn once a tax year (minimum R2,000, taxed as income). Savings built up before 1 September 2024 can still be cashed out when you resign, but that attracts significant tax and forfeits future growth."
     },
     {
       "question": "How much should I save for retirement in South Africa?",
@@ -110,21 +110,21 @@
     },
     {
       "question": "What is a preservation fund?",
-      "answer": "A preservation fund is a retirement savings vehicle that accepts transfers from pension funds, provident funds, or other preservation funds when you leave an employer. It preserves the tax benefits of your retirement savings while allowing one withdrawal before retirement age (55). Funds continue to grow tax-free within the preservation fund."
+      "answer": "A preservation fund is a retirement savings vehicle that accepts transfers from pension funds, provident funds, or other preservation funds when you leave an employer. It preserves the tax benefits of your retirement savings, and funds continue to grow tax-free. Savings built up before 1 September 2024 allow one full or partial withdrawal before retirement age (55). Under the two-pot system, the savings component can be drawn on once a tax year and the retirement component stays invested until you retire."
     }
   ],
   "tax-planning": [
     {
       "question": "What tax deductions are available to individuals in South Africa?",
-      "answer": "South African individuals can claim deductions for retirement fund contributions (up to 27.5% of taxable income, capped at R350,000), medical aid contributions and qualifying medical expenses, donations to approved public benefit organisations (up to 10% of taxable income), and home office expenses if you work from home."
+      "answer": "South African individuals can deduct retirement fund contributions (27.5% of the greater of remuneration or taxable income, capped at R430,000 per year) and donations to approved public benefit organisations (up to 10% of taxable income). Medical scheme contributions and qualifying medical expenses earn tax credits rather than deductions, and home office expenses are deductible only under strict conditions."
     },
     {
       "question": "How is capital gains tax calculated in South Africa?",
-      "answer": "Capital gains tax (CGT) is calculated by including a portion of your net capital gain in your taxable income. For individuals, 40% of the net gain is included; for companies, 80%. The first R40,000 of capital gains per year is excluded for individuals. The effective maximum CGT rate for individuals is 18% (45% marginal rate × 40% inclusion)."
+      "answer": "Capital gains tax (CGT) is calculated by including a portion of your net capital gain in your taxable income. For individuals, 40% of the net gain is included; for companies, 80%. The first R50,000 of capital gains per year is excluded for individuals, and the first R3 million of the gain on a primary residence. The effective maximum CGT rate for individuals is 18% (45% marginal rate × 40% inclusion)."
     },
     {
       "question": "What is estate duty and how can I reduce it?",
-      "answer": "Estate duty is a tax of 20% on the first R30 million of a deceased estate (above a R3.5 million exemption) and 25% on amounts exceeding R30 million. Strategies to reduce estate duty include making use of the spousal exemption, establishing trusts, making donations during your lifetime, and structuring insurance policies correctly."
+      "answer": "Estate duty is charged at 20% on the first R30 million of the dutiable estate and 25% above that, after a R3.5 million abatement. Whatever a first-dying spouse leaves unused of the abatement passes to the surviving spouse's estate, and bequests to a surviving spouse are exempt. Strategies to reduce estate duty include making use of the spousal exemption, donating up to R150,000 a year free of donations tax, establishing trusts, and structuring insurance policies correctly."
     },
     {
       "question": "How can a business reduce its tax liability in South Africa?",
@@ -160,19 +160,19 @@
   "employee-benefits": [
     {
       "question": "What employee benefits are most valued by South African employees?",
-      "answer": "Research consistently shows that medical aid, retirement funding, and group life cover are the most valued benefits. Additional benefits like disability cover, funeral cover, education assistance, and wellness programmes are increasingly important for attracting and retaining talent in the competitive South African labour market."
+      "answer": "Medical aid, retirement funding, and group life cover are generally the most valued benefits. Additional benefits like disability cover, funeral cover, education assistance, and wellness programmes are increasingly important for attracting and retaining talent in the competitive South African labour market."
     },
     {
       "question": "Is it mandatory to provide a pension fund for employees in South Africa?",
-      "answer": "While not universally mandatory, certain industries and bargaining councils require employer-provided retirement funding. From a practical standpoint, offering a retirement fund is essential for employee retention. The proposed mandatory retirement fund reforms (when enacted) will require all employers to provide retirement benefits."
+      "answer": "No. There is no general legal requirement for employers to provide a retirement fund, although some industries and bargaining councils make membership of a fund compulsory. Government has proposed automatic enrolment as part of its retirement reforms, but this is not yet law. In practice, offering a retirement fund is one of the most effective ways to attract and retain employees."
     },
     {
       "question": "What is the difference between a pension fund and a provident fund?",
-      "answer": "Historically, pension funds required a minimum two-thirds to purchase an annuity at retirement, while provident funds allowed the full amount as a lump sum. Since March 2021, provident fund contributions are subject to the same annuitisation rules as pension funds for new contributions, largely eliminating the distinction for new members."
+      "answer": "Historically, pension funds required a minimum two-thirds to purchase an annuity at retirement, while provident funds allowed the full amount as a lump sum. Since March 2021, provident fund contributions are subject to the same annuitisation rules as pension funds for new contributions, largely eliminating the distinction for new members. Provident fund savings built up before that date can still be taken in cash, and contributions from 1 September 2024 fall under the two-pot system in both types of fund."
     },
     {
       "question": "How does group risk cover work?",
-      "answer": "Group risk cover provides life, disability, and funeral benefits for all qualifying employees under a single policy. Premiums are typically lower than individual policies due to group underwriting (no individual medical assessments). Cover is usually expressed as a multiple of annual salary and is paid for by the employer, the employee, or a combination of both."
+      "answer": "Group risk cover provides life, disability, and funeral benefits for all qualifying employees under a single policy. Premiums are typically lower than individual policies because the group is underwritten as a whole: employees need no individual medical assessment up to the scheme's free cover limit. Cover is usually expressed as a multiple of annual salary and is paid for by the employer, the employee, or a combination of both."
     },
     {
       "question": "Can Navigate Wealth help restructure our employee benefits?",
