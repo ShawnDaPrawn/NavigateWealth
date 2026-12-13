@@ -57,7 +57,7 @@ const partnerLogos = [
   { id: 'momentum', name: 'Momentum', logo: momentumLogo, est: '1966' },
   { id: 'liberty', name: 'Liberty', logo: libertyLogo, est: '1957' },
   { id: 'discovery', name: 'Discovery', logo: discoveryLogo, est: '1992' },
-  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '1974' },
+  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '2002' },
 ];
 
 // ── Tab icons ─────────────────────────────────────────────────────────────────

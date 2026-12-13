@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { discoveryLogo, momentumLogo } from '../shared/assets/provider-logos';
 import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+import { SERVICE_FIGURES as F } from './servicePageFigures';
 
 // Photographs: one generated series for the eight service pages, served as the
 // optimised variants in public/img/optimized (sources in src/assets/service-pages).
@@ -78,14 +79,14 @@ const individualProducts: Record<string, CoverContent> = {
         description: 'GP visits, chronic medication, preventative care',
       },
       { title: 'Specialist Access', description: 'Direct access to specialist networks' },
-      { title: 'Emergency Cover', description: 'Emergency medical cover worldwide' },
+      { title: 'Travel Cover', description: 'Emergency cover abroad on selected plans' },
     ],
     benefits: [
       'Unlimited private hospital cover',
       'High day-to-day benefit limits',
       'Access to specialist networks',
       'Preventative care benefits',
-      'Emergency medical cover worldwide',
+      'Emergency cover abroad on selected plans',
     ],
     image: comprehensiveImage,
     imageKey: 'service-medical-comprehensive',
@@ -125,14 +126,17 @@ const individualProducts: Record<string, CoverContent> = {
       { title: 'Savings Account', description: 'Personal medical savings for day-to-day costs' },
       { title: 'Hospital Cover', description: 'Comprehensive hospital and emergency benefits' },
       { title: 'Rollover Savings', description: 'Unused savings carry over to next year' },
-      { title: 'Tax Benefits', description: 'Tax-deductible contributions' },
+      {
+        title: 'Tax Credit',
+        description: `${F.medicalCreditMainMember} a month off your tax as main member`,
+      },
     ],
     benefits: [
       'Personal medical savings account',
       'Hospital and emergency cover',
       'Rollover of unused savings',
-      'Above threshold benefits',
-      'Tax-deductible contributions',
+      'Above-threshold benefits on selected plans',
+      'Monthly medical scheme fees tax credit',
     ],
     image: savingsPlanImage,
     imageKey: 'service-medical-savings',
@@ -157,20 +161,20 @@ const businessProducts: Record<string, CoverContent> = {
   'group-schemes': {
     title: 'Group Medical Schemes',
     description:
-      'Cost-effective medical aid solutions for employee groups with comprehensive benefits.',
+      'Medical aid arranged for your employee group, with simpler joining and payroll administration.',
     benefitsDescription:
-      'Group medical schemes provide cost-effective healthcare benefits for your employees while offering significant savings through group discounts. These schemes improve employee satisfaction and retention while providing comprehensive medical coverage that supports workforce health and productivity.',
+      'Group medical aid makes quality healthcare part of your employee benefits. By law a medical scheme charges every member on the same plan the same contribution, set only by income band and family size, so an employer group does not get a lower rate. What a group arrangement does offer is easier joining, as schemes commonly relax waiting periods for employer groups, a choice of plans for different budgets, payroll deduction and one point of contact for administration.',
     features: [
       {
-        title: 'Group Discounts',
-        description: 'Reduced premiums through employer-negotiated group rates',
+        title: 'Easier Joining',
+        description: 'Waiting periods often relaxed for employer groups',
       },
       { title: 'Admin Support', description: 'Simplified payroll deductions and onboarding' },
       { title: 'Flexible Tiers', description: 'Multiple plan options to suit every employee' },
       { title: 'Wellness Integration', description: 'Built-in wellness programmes and screenings' },
     ],
     benefits: [
-      'Group discount rates available',
+      'Waiting periods often relaxed for groups',
       'Comprehensive employee benefits',
       'Simplified administration',
       'Flexible contribution structures',
@@ -204,19 +208,19 @@ const businessProducts: Record<string, CoverContent> = {
     title: 'Executive Health Plans',
     description: 'Premium healthcare coverage designed for key personnel and executives.',
     benefitsDescription:
-      'Executive health plans provide premium medical coverage for key personnel, ensuring your leadership team has access to the best healthcare services. These comprehensive plans include enhanced benefits, priority appointments, and exclusive healthcare services that support executive health and business continuity.',
+      "Executive health plans provide premium medical coverage for key personnel. These are the schemes' top-tier plans, with the highest benefit limits, cover for treatment abroad on selected options and comprehensive health assessments that support executive health and business continuity.",
     features: [
-      { title: 'Priority Access', description: 'Fast-tracked specialist appointments' },
+      { title: 'Top-Tier Cover', description: 'Highest specialist and hospital benefit levels' },
       { title: 'Global Cover', description: 'International medical and travel benefits' },
       { title: 'Executive Assessments', description: 'Comprehensive annual health evaluations' },
-      { title: 'Concierge Service', description: 'Dedicated healthcare coordination team' },
+      { title: 'Dedicated Service', description: 'One point of contact for your executives' },
     ],
     benefits: [
       'Premium medical aid benefits',
-      'Priority healthcare access',
+      'Highest specialist and hospital benefit levels',
       'Executive health assessments',
       'International travel cover',
-      'Concierge healthcare services',
+      'One point of contact for your executives',
     ],
     image: executiveHealthImage,
     imageKey: 'service-medical-executive',
@@ -341,7 +345,7 @@ export function MedicalAidPage() {
           {
             name: 'Group Medical Schemes',
             description:
-              'Cost-effective medical aid for employee groups with group discount rates.',
+              'Medical aid arranged for employee groups, with simpler joining and payroll administration.',
           },
           {
             name: 'Corporate Wellness Programs',

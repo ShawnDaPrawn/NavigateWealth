@@ -37,6 +37,7 @@ import {
   sygniaLogo,
 } from '../shared/assets/provider-logos';
 import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
+import { SERVICE_FIGURES as F } from './servicePageFigures';
 
 // Photographs: one generated series for the eight service pages, served as the
 // optimised variants in public/img/optimized (sources in src/assets/service-pages).
@@ -60,10 +61,10 @@ const partnerLogos = [
   { id: 'allan-gray', name: 'Allan Gray', logo: allanGrayLogo, est: '1973' },
   { id: 'sygnia', name: 'Sygnia', logo: sygniaLogo, est: '2003' },
   { id: 'hollard', name: 'Hollard', logo: hollardLogo, est: '1980' },
-  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '1974' },
+  { id: 'stanlib', name: 'Stanlib', logo: stanlibLogo, est: '2002' },
   { id: 'inn8', name: 'INN8', logo: inn8Logo, est: '2018' },
-  { id: 'just', name: 'JUST', logo: justLogo, est: '2012' },
-  { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2005' },
+  { id: 'just', name: 'JUST', logo: justLogo, est: '2014' },
+  { id: 'capital-legacy', name: 'Capital Legacy', logo: capitalLegacyLogo, est: '2012' },
 ];
 
 const INDIVIDUAL_TAB_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -92,14 +93,14 @@ const individualProducts: Record<string, CoverContent> = {
     features: [
       { title: 'Salary Multiple', description: 'Multiple of annual salary as death benefit' },
       { title: 'Group Rates', description: 'Competitive premiums through group discounting' },
-      { title: 'No Underwriting', description: 'No individual medical assessments required' },
-      { title: 'Immediate Cover', description: 'Coverage starts from day one of employment' },
+      { title: 'Free Cover Limit', description: 'No medical underwriting up to the scheme limit' },
+      { title: 'Immediate Cover', description: 'Cover from the day you join the scheme' },
     ],
     benefits: [
       'Multiple of annual salary coverage',
       'Competitive group rates',
-      'No individual underwriting required',
-      'Immediate coverage upon employment',
+      'No medical underwriting up to the free cover limit',
+      'Cover from the day you join the scheme',
       'Spouse and child cover options',
     ],
     image: lifeCoverImage,
@@ -109,18 +110,18 @@ const individualProducts: Record<string, CoverContent> = {
     title: 'Group Medical Aid',
     description: 'Comprehensive healthcare coverage for you and your family through group schemes.',
     benefitsDescription:
-      'Group medical aid provides comprehensive healthcare coverage through your employer at preferential group rates. These schemes typically offer better benefits and lower costs than individual medical aid, ensuring you and your family have access to quality healthcare.',
+      'Group medical aid gives you healthcare cover arranged through your employer. Contributions are the same as for any other member on the same plan, because the law does not allow a scheme to charge a group less, but joining through an employer is usually simpler: schemes commonly relax waiting periods for employer groups, contributions come off payroll, and many employers pay part of the cost.',
     features: [
-      { title: 'Group Discounts', description: 'Reduced premiums through employer negotiation' },
+      { title: 'Employer Subsidy', description: 'Many employers pay part of the contribution' },
       { title: 'Comprehensive Benefits', description: 'Hospital, day-to-day, and chronic cover' },
-      { title: 'Family Options', description: 'Add dependants at group rates' },
-      { title: 'No Waiting Periods', description: 'Immediate cover for employees' },
+      { title: 'Family Options', description: 'Add your spouse and children to your plan' },
+      { title: 'Easier Joining', description: 'Waiting periods often relaxed for groups' },
     ],
     benefits: [
-      'Group discount rates',
+      'Payroll deduction of contributions',
       'Comprehensive medical benefits',
       'Family coverage options',
-      'No waiting periods',
+      'Waiting periods often relaxed for groups',
       'Employer contribution support',
     ],
     image: medicalAidImage,
@@ -134,7 +135,10 @@ const individualProducts: Record<string, CoverContent> = {
       'Group retirement benefits provide a foundation for your retirement savings through employer-sponsored pension or provident funds. These tax-efficient vehicles combine your contributions with employer contributions, creating a valuable long-term benefit for your financial future.',
     features: [
       { title: 'Employer Match', description: 'Employer contributes alongside your savings' },
-      { title: 'Tax Efficiency', description: 'Tax-deductible contributions' },
+      {
+        title: 'Tax Efficiency',
+        description: `Deduct ${F.retirementDeductionRate} of income, up to ${F.retirementDeductionCap}`,
+      },
       { title: 'Professional Management', description: 'Expert fund management' },
       { title: 'Portability', description: 'Transfer benefits when changing jobs' },
     ],
