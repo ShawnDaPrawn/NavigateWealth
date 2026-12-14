@@ -521,3 +521,29 @@
   gap: 12px;
   margin-top: 18px;
 }
+
+/* ── Email me my report ── */
+.nw-site .nwcl-report {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.nw-site .nwcl-report .nwcl-next-text {
+  margin: 0;
+}
+.nw-site .nwcl-report-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.nw-site .nwcl-report .nw-btn {
+  align-self: flex-start;
+}
+@media (max-width: 640px) {
+  .nw-site .nwcl-report-fields {
+    grid-template-columns: 1fr;
+  }
+  .nw-site .nwcl-report .nw-btn {
+    align-self: stretch;
+  }
+}

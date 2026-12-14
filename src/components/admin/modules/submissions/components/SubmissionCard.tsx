@@ -44,6 +44,7 @@ const TYPE_TONE: Record<SubmissionType, string> = {
   contact: '',
   client_signup: 'info',
   change_request: 'bad',
+  calculator: 'info',
 };
 
 function formatShortDate(dateStr: string): string {
@@ -150,6 +151,10 @@ function extractPreview(submission: Submission): CardPreview {
       const status = String(p.applicationStatus);
       highlights.push(status.charAt(0).toUpperCase() + status.slice(1));
     }
+  }
+
+  if (submission.type === 'calculator') {
+    if (p.calculator) highlights.push(String(p.calculator));
   }
 
   if (submission.type === 'change_request') {

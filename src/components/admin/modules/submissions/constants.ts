@@ -92,6 +92,11 @@ export const SUBMISSION_TYPE_CONFIG: Record<
     shortLabel: 'Change',
     iconName: 'ClipboardList',
   },
+  calculator: {
+    label: 'Calculator report',
+    shortLabel: 'Calculator',
+    iconName: 'Calculator',
+  },
 };
 
 // ── Source Channel Config ─────────────────────────────────────────────────────

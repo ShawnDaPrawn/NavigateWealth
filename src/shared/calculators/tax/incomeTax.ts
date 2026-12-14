@@ -9,10 +9,10 @@ import {
   retirementDeductionLimit,
   taxBeforeRebates,
   taxThreshold,
-} from '../../tax/incomeTax';
-import { TAX_YEAR } from '../../tax/taxYear';
-import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types';
-import { isNumber, percentText, rands } from '../maths';
+} from '../../tax/incomeTax.ts';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
+import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types.ts';
+import { isNumber, percentText, rands } from '../maths.ts';
 
 export interface IncomeTaxValues {
   [key: string]: number;

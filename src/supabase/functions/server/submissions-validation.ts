@@ -21,6 +21,7 @@ const SUBMISSION_TYPES = [
   'contact',
   'client_signup',
   'change_request',
+  'calculator',
 ] as const;
 const SUBMISSION_STATUSES = ['new', 'pending', 'completed', 'archived'] as const;
 const SOURCE_CHANNELS = ['website_form', 'admin', 'client_portal'] as const;

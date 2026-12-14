@@ -10,7 +10,7 @@
  * to ensure consistent formatting. See Guidelines §5.3, §8.3.
  */
 
-import { formatCurrency as formatSharedCurrency } from '../shared/formatting/format';
+import { formatCurrency as formatSharedCurrency } from '../shared/formatting/format.ts';
 
 /**
  * Format a number as currency for display (read-only contexts)
