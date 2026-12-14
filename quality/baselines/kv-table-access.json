@@ -9,6 +9,5 @@
   "kv-cleanup-service.ts select <dynamic>": 1,
   "reporting-service-audits.ts select security": 2,
   "reporting-service-audits.ts select user_profile": 2,
-  "reporting-service-pipeline.ts select application": 1,
   "reporting-service-pipeline.ts select fna": 1
 }
