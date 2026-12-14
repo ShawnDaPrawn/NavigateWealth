@@ -33,6 +33,7 @@ import { createCalculatorsApp, CALCULATORS_VERSION } from '../app';
 import { FIRM_INBOX, type ReportRouteOptions } from '../report-route';
 import { retirementPlannerCalculator } from '../../../../shared/calculators/retirement/retirementPlanner';
 import type { EmailParams } from '../../server/email-core.ts';
+import { PUBLIC_CALCULATOR_DEFINITIONS } from '../../../../shared/calculators/publicDefinitions';
 
 function harness(overrides: Partial<ReportRouteOptions> = {}) {
   const counted: string[] = [];
@@ -88,7 +89,7 @@ describe('the calculators function', () => {
     ['no agreement to be contacted', { ...REQUEST, consent: false }, 400],
     ['a name that holds a link', { ...REQUEST, name: 'Visit https://spam.example' }, 400],
     ['an email address that is not one', { ...REQUEST, email: 'thandi' }, 400],
-    ['a calculator that is not public', { ...REQUEST, calculatorId: 'two-pot' }, 404],
+    ['a calculator that is not public', { ...REQUEST, calculatorId: 'living-annuity' }, 404],
     ['an input the calculator does not have', { ...REQUEST, values: { note: 'Buy now' } }, 400],
     [
       'an amount past any household',
@@ -151,6 +152,22 @@ describe('the calculators function', () => {
     expect(firm.html).toContain('id=sub_123');
     expect(firm.text).toContain('It has been emailed to them.');
   });
+
+  it.each([...PUBLIC_CALCULATOR_DEFINITIONS.values()].map((c) => [c.id, c] as const))(
+    'works out and emails the %s report from its worked example',
+    async (id, calculator) => {
+      const { post, saved, sent } = harness();
+      const response = await post({ ...REQUEST, calculatorId: id, values: calculator.defaults });
+      expect(response.status).toBe(200);
+      const answer = calculator.compute(calculator.defaults);
+      expect(saved[0]).toMatchObject({ payload: { calculatorId: id, answer: answer.headline } });
+      expect(sent.map((email) => email.kind)).toEqual([
+        'calculator_report',
+        'calculator_report_alert',
+      ]);
+      expect(sent[0].subject).toBe(`Your ${calculator.title} report — Navigate Wealth`);
+    },
+  );
 
   it('writes every word of the email from the calculator, escaped', async () => {
     const { post, sent } = harness();

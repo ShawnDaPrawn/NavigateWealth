@@ -14,13 +14,14 @@
  * (§23.4).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { calculatorSEOKey, getSEOData } from '../../components/seo/seo-config';
 import { NotFoundPage } from '../../components/pages/NotFoundPage';
 import {
   PUBLIC_CALCULATORS,
   PUBLIC_CALCULATORS_PATH,
+  relatedPublicCalculators,
   findPublicCalculator,
   type PublicCalculator,
 } from '../../shared/calculators/publicCatalogue';
@@ -82,7 +83,7 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
     setInputs(openingInputs(definition));
     setGeneration((current) => current + 1);
   };
-  const others = PUBLIC_CALCULATORS.filter((other) => other.id !== calculator.id);
+  const others = relatedPublicCalculators(calculator.id);
 
   return (
     <div className="nw-site nw-base nwcl">
@@ -186,6 +187,11 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
               More calculators
             </h2>
             <CalculatorCards calculators={others} />
+            <p className="nwcl-more-all">
+              <Link className="nwcl-text-link" to={PUBLIC_CALCULATORS_PATH}>
+                See all {PUBLIC_CALCULATORS.length} calculators
+              </Link>
+            </p>
           </div>
         </section>
       )}

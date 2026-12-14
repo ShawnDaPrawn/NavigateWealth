@@ -2,9 +2,9 @@
  * A withdrawal from the savings pot of a retirement fund: the tax on it now,
  * and what the money would have been worth at retirement.
  */
-import { marginalRate, normalTax } from '../../tax/incomeTax';
-import { TAX_YEAR } from '../../tax/taxYear';
-import type { CalculatorDefinition } from '../types';
+import { marginalRate, normalTax } from '../../tax/incomeTax.ts';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
+import type { CalculatorDefinition } from '../types.ts';
 import {
   futureValue,
   inflationProblem,
@@ -14,7 +14,7 @@ import {
   presentValue,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface TwoPotValues {
   [key: string]: number;

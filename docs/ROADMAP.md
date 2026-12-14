@@ -884,7 +884,7 @@ One slice per pull request, in this order:
     waited for, and the screen names what is still to enter. `defaults` stays
     on each definition as the worked example the tests run.
 16. **Public calculators** — a lead resource on the logged-out website, built
-    in four slices, each merged before the next:
+    in five slices, each merged before the next:
     1. _Done._ `/calculators` and `/calculators/:id` for the retirement
        planner, bond repayment and income tax. They are listed in
        `src/shared/calculators/public-calculators.json`, which the build's
@@ -914,10 +914,17 @@ One slice per pull request, in this order:
        `calculator` submission in Submissions and emails it to the visitor,
        with an alert to the firm. The form uses the callback form's consent
        sentence unchanged.
-    4. The rest of the starter set (two-pot, bond affordability, life cover,
-       emergency fund, savings goal, tax-free savings, education funding,
-       cost of delay, estate duty), "Take this further" between public
-       calculators, and links from the service pages.
+    4. _Done._ The rest of the starter set: two-pot, cost of delay, bond
+       affordability, emergency fund, tax-free savings, savings goal,
+       education funding, life cover and estate duty, each with its own next
+       step and share picture. The index and the Resources tab group the
+       twelve by planning area, and a calculator's page suggests three more
+       (its own area first) and links to them all. The shared definitions
+       no longer say "the client" anywhere a visitor reads;
+       `publicCatalogue.test.ts` checks it.
+    5. "Take this further" between public calculators (the definitions'
+       `handOffs`, carrying the visitor's figures to the next calculator in
+       the page), and links from the service pages to their calculators.
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

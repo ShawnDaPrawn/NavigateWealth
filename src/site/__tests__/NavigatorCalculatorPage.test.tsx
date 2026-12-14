@@ -16,6 +16,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import {
   startsEmpty,
   type CalculatorDefinition,
+  type CalculatorField,
   type CalculatorValues,
 } from '../../shared/calculators/types';
 
@@ -23,7 +24,7 @@ vi.mock('../design', () => ({ SITE_DESIGN: 'navigator', resolveSiteDesign: () =>
 
 const { NavigatorCalculatorPage } = await import('../pages/NavigatorCalculatorPage');
 const { NavigatorCalculatorsPage } = await import('../pages/NavigatorCalculatorsPage');
-const { PUBLIC_CALCULATORS, publicCalculatorPath } =
+const { PUBLIC_CALCULATORS, publicCalculatorPath, relatedPublicCalculators } =
   await import('../../shared/calculators/publicCatalogue');
 const { formatCalculatorNumber } = await import('../../shared/calculators/format');
 
@@ -55,11 +56,27 @@ function renderAt(path: string) {
   );
 }
 
+/**
+ * A field's input. Two groups can ask the same question ("Age when the fees
+ * start", for school and for university), so a grouped field is looked for
+ * inside its group's fieldset, the way a screen reader announces it.
+ */
+function inputFor(field: CalculatorField): HTMLInputElement | null {
+  const fieldset = field.group
+    ? screen
+        .queryAllByRole('group')
+        .find((group) => group.querySelector('legend')?.textContent === field.group)
+    : undefined;
+  return (fieldset ? within(fieldset) : screen).queryByLabelText(
+    field.label,
+  ) as HTMLInputElement | null;
+}
+
 /** Types the calculator's worked example into the inputs that open empty. */
 function enterExample(calculator: CalculatorDefinition<CalculatorValues>): void {
   for (const field of calculator.fields) {
     if (!startsEmpty(field)) continue;
-    const input = screen.queryByLabelText(field.label);
+    const input = inputFor(field);
     if (!input) continue;
     fireEvent.change(input, { target: { value: String(calculator.defaults[field.key]) } });
   }
@@ -111,7 +128,7 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       ).toBeTruthy();
       expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
       for (const field of definition.fields.filter(startsEmpty)) {
-        const input = screen.queryByLabelText(field.label) as HTMLInputElement | null;
+        const input = inputFor(field);
         if (input) expect(input.value).toBe('');
       }
     });
@@ -125,7 +142,7 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       expect(
         screen.getAllByText(formatCalculatorNumber(first.value, first.format)).length,
       ).toBeGreaterThan(0);
-      expect(screen.getByText(first.label)).toBeTruthy();
+      expect(screen.getAllByText(first.label).length).toBeGreaterThan(0);
       expect(location.pathname).toBe(publicCalculatorPath(calculator.id));
       expect(location.search).toBe('');
       expect(location.hash).toBe('');
@@ -137,20 +154,22 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
       expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
       for (const field of definition.fields.filter(startsEmpty)) {
-        const input = screen.queryByLabelText(field.label) as HTMLInputElement | null;
+        const input = inputFor(field);
         if (input) expect(input.value).toBe('');
       }
     });
 
-    it('links to the other public calculators', () => {
+    it('suggests a few more calculators, and links to them all', () => {
       renderAt(publicCalculatorPath(calculator.id));
       const more = screen.getByRole('heading', { name: 'More calculators' }).closest('section')!;
       const hrefs = within(more)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'));
-      expect(hrefs).toEqual(
-        PUBLIC_CALCULATORS.filter((other) => other.id !== calculator.id).map((other) => other.path),
-      );
+      expect(hrefs).toEqual([
+        ...relatedPublicCalculators(calculator.id).map((other) => other.path),
+        '/calculators',
+      ]);
+      expect(hrefs).not.toContain(calculator.path);
     });
   },
 );
@@ -284,7 +303,7 @@ describe('Email me my report', () => {
       unanswered: [],
     });
     for (const field of first.definition.fields) {
-      if (startsEmpty(field) && screen.queryByLabelText(field.label)) {
+      if (startsEmpty(field) && inputFor(field)) {
         expect(body.values[field.key]).toBe(first.definition.defaults[field.key]);
       }
     }

@@ -2,8 +2,8 @@
  * An emergency fund: the target, what is still short, and how long the
  * monthly saving takes to close the gap.
  */
-import type { CalculatorDefinition } from '../types';
-import { durationText, isNumber, percentProblem, percentText, rands, rate } from '../maths';
+import type { CalculatorDefinition } from '../types.ts';
+import { durationText, isNumber, percentProblem, percentText, rands, rate } from '../maths.ts';
 
 export interface EmergencyFundValues {
   [key: string]: number;

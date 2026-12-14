@@ -1,12 +1,36 @@
 /**
  * CalculatorCards — a card per public calculator: its kicker, the question it
- * answers and what it gives, linking to its page.
+ * answers and what it gives, linking to its page. With `grouped`, the cards
+ * sit under a heading per planning area.
  */
 import { Link } from 'react-router';
-import type { PublicCalculator } from '../../shared/calculators/publicCatalogue';
+import {
+  groupPublicCalculators,
+  type PublicCalculator,
+} from '../../shared/calculators/publicCatalogue';
 import '../styles/calculators.css';
 
-export function CalculatorCards({ calculators }: { calculators: ReadonlyArray<PublicCalculator> }) {
+export function CalculatorCards({
+  calculators,
+  grouped = false,
+}: {
+  calculators: ReadonlyArray<PublicCalculator>;
+  grouped?: boolean;
+}) {
+  if (!grouped) return <CardList calculators={calculators} />;
+  return (
+    <div className="nwcl-groups">
+      {groupPublicCalculators(calculators).map((group) => (
+        <section key={group.area} className="nwcl-group" aria-label={group.label}>
+          <h3 className="nwcl-group-title">{group.label}</h3>
+          <CardList calculators={group.calculators} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function CardList({ calculators }: { calculators: ReadonlyArray<PublicCalculator> }) {
   return (
     <ul className="nwcl-cards">
       {calculators.map((calculator) => (

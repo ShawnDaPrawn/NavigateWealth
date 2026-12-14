@@ -2,7 +2,7 @@
  * Saving for a child's school and university fees: what the fees will be at
  * education inflation, and the monthly saving that meets every one of them.
  */
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
 import {
   durationText,
   escalationProblem,
@@ -12,7 +12,7 @@ import {
   percentText,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface EducationFundingValues {
   [key: string]: number;

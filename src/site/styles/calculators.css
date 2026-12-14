@@ -122,6 +122,24 @@
   padding: 0;
   list-style: none;
 }
+.nw-site .nwcl-groups {
+  display: grid;
+  gap: 40px;
+  margin: 32px 0 0;
+}
+.nw-site .nwcl-group-title {
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nw-line);
+  font-family: var(--nw-font-serif);
+  font-weight: 500;
+  font-size: var(--nw-fs-h4);
+  line-height: 1.2;
+  color: var(--nw-ink);
+}
+.nw-site .nwcl-group .nwcl-cards {
+  margin-top: 20px;
+}
 .nw-site .nwcl-cards > li {
   display: flex;
 }
@@ -170,6 +188,19 @@
 }
 .nw-site .nwcl-card-go svg {
   transition: transform var(--nw-dur-2) var(--nw-ease);
+}
+.nw-site .nwcl-more-all {
+  margin: 24px 0 0;
+}
+.nw-site .nwcl-text-link {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--nw-violet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nw-site .nwcl-text-link:hover {
+  color: var(--nw-violet-hover);
 }
 .nw-site .nwcl-card:hover .nwcl-card-go svg {
   transform: translateX(3px);

@@ -1,7 +1,7 @@
 /**
  * Transfer duty on a property bought from a seller who is not a VAT vendor.
  */
-import { TAX_YEAR } from './taxYear';
+import { TAX_YEAR } from './taxYear.ts';
 
 export function transferDutyOn(value: number): number {
   if (!(value > 0)) return 0;

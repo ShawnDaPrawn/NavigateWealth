@@ -51,6 +51,37 @@ describe('calculatorNextStep', () => {
     expect(calculatorNextStep('retirement', ahead)!.title).toBe('On track, on these figures');
   });
 
+  it.each(PUBLIC_CALCULATORS.map((c) => [c.id, c] as const))(
+    '%s has a next step of its own, not the general one',
+    (id, calculator) => {
+      const { definition } = calculator;
+      const step = calculatorNextStep(id, definition.compute(definition.defaults))!;
+      expect(step.title).not.toBe('Talk it through with an adviser');
+    },
+  );
+
+  it('reads a cover shortfall differently from cover in place', () => {
+    const life = findCalculator('life-cover')!;
+    const short = life.compute({ ...life.defaults, existingCover: 0 });
+    const covered = life.compute({ ...life.defaults, existingCover: 1_000_000_000 });
+    expect(calculatorNextStep('life-cover', short)).toMatchObject({
+      title: 'There is a gap in the cover',
+      primary: { to: '/get-quote/risk-management', kind: 'quote' },
+    });
+    expect(calculatorNextStep('life-cover', covered)!.title).toBe('Covered, on these figures');
+  });
+
+  it('reads estate duty to pay differently from none', () => {
+    const estate = findCalculator('estate-duty')!;
+    const duty = estate.compute({ ...estate.defaults, assets: 100_000_000 });
+    const none = estate.compute({ ...estate.defaults, assets: 0 });
+    expect(calculatorNextStep('estate-duty', duty)).toMatchObject({
+      title: 'There is duty to pay, on these figures',
+      primary: { to: '/get-quote/estate-planning', kind: 'quote' },
+    });
+    expect(calculatorNextStep('estate-duty', none)!.title).toBe('No duty, on these figures');
+  });
+
   it('points income tax at a tax planning quote first', () => {
     const tax = findCalculator('income-tax')!;
     const step = calculatorNextStep('income-tax', tax.compute(tax.defaults))!;
