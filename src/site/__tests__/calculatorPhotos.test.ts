@@ -4,12 +4,16 @@
  * The sources live in `src/assets/calculator-cards/<id>.jpg` and are served
  * as `calc-<id>` (`scripts/brand/optimize-images.mjs`). A calculator is put on
  * the website by adding it to public-calculators.json; this fails until it
- * also has a photograph, its variants are built, and no source is left over.
+ * also has a photograph and its variants are built. The series already holds
+ * the starter set's next calculators (ROADMAP §9c item 16.4), so each is
+ * ready when it is published; a source for a calculator the admin does not
+ * have fails.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { findCalculator } from '../../shared/calculators/catalogue';
 import { PUBLIC_CALCULATORS } from '../../shared/calculators/publicCatalogue';
 import { getOptimizedWidths } from '../../utils/optimizedImages';
 import { jpegSize } from '../../components/pages/__tests__/jpegSize';
@@ -42,10 +46,11 @@ describe('calculator photographs', () => {
     },
   );
 
-  it('keeps no source for a calculator the site does not publish', () => {
-    const published = new Set(PUBLIC_CALCULATORS.map((calculator) => `${calculator.id}.jpg`));
-    const sources = readdirSync(SOURCE_DIR).filter((name) => name.endsWith('.jpg'));
-    expect(sources.filter((name) => !published.has(name))).toEqual([]);
+  it('keeps a source only for a calculator the admin has, ready for when it is published', () => {
+    const sources = readdirSync(SOURCE_DIR)
+      .filter((name) => name.endsWith('.jpg'))
+      .map((name) => name.slice(0, -'.jpg'.length));
+    expect(sources.filter((id) => !findCalculator(id))).toEqual([]);
   });
 
   it('gives each calculator a different photograph', () => {

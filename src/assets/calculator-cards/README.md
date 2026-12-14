@@ -2,7 +2,9 @@
 
 One photograph per public calculator (`/calculators` and `/calculators/:id`).
 Each is shown on the calculator's card and, from 960 px wide, beside the
-heading of its page. They are one series with the service cards
+heading of its page. The series also holds the starter set's next
+calculators (ROADMAP §9c item 16.4), so each has its photograph the day it is
+published. They are one series with the service cards
 (`../service-cards/`), generated for Navigate Wealth to the same art direction
 and landscape frame. They were added in December 2026.
 
@@ -37,8 +39,17 @@ Publishing a calculator needs its photograph in the same change.
 
 ## The subjects
 
-| Calculator     | The moment                                                                 |
-| -------------- | -------------------------------------------------------------------------- |
-| retirement     | A couple in their sixties walking a vineyard lane in the Winelands         |
-| bond-repayment | A young couple with morning coffee on the steps of their Pretoria house    |
-| income-tax     | A woman at an oak table in a Johannesburg flat, reading a page turned away |
+| Calculator         | The moment                                                                     |
+| ------------------ | ------------------------------------------------------------------------------ |
+| retirement         | A couple in their sixties walking a vineyard lane in the Winelands             |
+| bond-repayment     | A young couple with morning coffee on the steps of their Pretoria house        |
+| income-tax         | A woman at an oak table in a Johannesburg flat, reading a page turned away     |
+| two-pot            | A man in his forties at a Cape Town office window, a navy folder at his side   |
+| bond-affordability | A couple in the doorway of an empty, sunlit living room in a house for sale    |
+| life-cover         | A father carrying his daughter on his shoulders across a Highveld park         |
+| emergency-fund     | A woman beside her car on a quiet road as a mechanic fits the spare wheel      |
+| savings-goal       | A young woman packing a navy duffel for a trip she saved for                   |
+| tfsa               | A grandmother and granddaughter planting a young olive tree                    |
+| education-funding  | A mother walking her teenage son to his school gate                            |
+| cost-of-delay      | A young man on a Cape Town pavement glancing at his watch, coffee in hand      |
+| estate-duty        | A man in his seventies and his daughter at a farmhouse desk with family papers |
