@@ -594,6 +594,8 @@ export const manualApi = {
       '/operating-manual/published?' + new URLSearchParams({ q, offset: String(offset) }),
       noStore,
     ),
+  start: (id: string, stamps: { createdAt: string; updatedAt: string }) =>
+    api.post<Task>(taskSkill(id) + '/start', stamps, noStore),
   runs: (id: string) => api.get<TaskRunView>(taskSkill(id) + '/runs', noStore),
   changeRun: (id: string, change: TaskRunChange) =>
     api.post<TaskRunView>(taskSkill(id) + '/runs', change, noStore),

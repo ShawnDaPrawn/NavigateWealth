@@ -1,0 +1,258 @@
+import { StrictMode, type ReactNode } from 'react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { TaskManagementModule } from '../TaskManagementModule';
+
+const { api, permissions } = vi.hoisted(() => ({
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
+  permissions: { edit: true },
+}));
+vi.mock('@/utils/api', () => ({ api }));
+vi.mock('@/utils/api/client', () => ({ api }));
+vi.mock('../../personnel', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => permissions.edit }),
+}));
+vi.mock('@/components/auth/AuthContext', () => ({
+  useAuth: () => ({ user: { firstName: 'Staff' } }),
+}));
+vi.mock('../../communication', () => ({ communicationApi: {} }));
+vi.mock('@hello-pangea/dnd', () => {
+  const item = ({ children }: { children: (provided: object, state: object) => ReactNode }) =>
+    children({}, {});
+  return {
+    Draggable: item,
+    Droppable: item,
+    DragDropContext: ({ children }: { children: ReactNode }) => children,
+  };
+});
+
+const initial = {
+  id: 't',
+  title: 'Prepare report',
+  priority: 'medium',
+  status: 'new',
+  created_at: '2026-12-01',
+  updated_at: '2026-12-05',
+  tags: [],
+  is_template: false,
+};
+const active = { ...initial, status: 'in_progress', updated_at: '2026-12-14' };
+const endpoint = '/operating-manual/tasks/t';
+const steps = [
+  { id: '1', text: 'Confirm scope', completed: true },
+  { id: '2', text: 'Review draft', completed: false },
+  { id: '3', text: 'Check wording', completed: false },
+];
+let task = initial;
+let details = { checklist: steps, comments: [], attachments: [] };
+let assigned = false;
+beforeEach(() => {
+  vi.resetAllMocks();
+  permissions.edit = true;
+  task = initial;
+  assigned = false;
+  details = { checklist: steps, comments: [], attachments: [] };
+  api.get.mockImplementation(async (path: string) => {
+    if (path === '/tasks/all') return [task];
+    if (path === '/tasks/stats') return { [task.status]: 1 };
+    if (path === endpoint)
+      return {
+        open: true,
+        canManage: true,
+        link: assigned
+          ? { id: 'l', version: 1, skill: { title: 'Reports', steps: ['Make a draft'] } }
+          : null,
+      };
+    if (path === endpoint + '/runs')
+      return {
+        vasco: true,
+        agents: [],
+        run: {
+          id: 'job',
+          state: 'working',
+          linkId: 'l',
+          agentName: 'Vasco',
+          brief: 'Prepare an internal summary',
+          valid: true,
+          events: [],
+        },
+      };
+    return details;
+  });
+  api.post.mockImplementation(
+    async (path: string, body: typeof details & { comment: { text: string } }) => {
+      if (path === endpoint + '/start') {
+        if (!assigned) task = active;
+        return task;
+      }
+      if (path === '/task-checklists/t') return { success: true, checklist: body.checklist };
+      if (path === '/task-comments/t')
+        return {
+          comment: { id: 'c', taskId: 't', text: body.comment.text, createdAt: initial.updated_at },
+        };
+      throw new Error('Unexpected request');
+    },
+  );
+});
+function renderPage(deep = false) {
+  return renderWithQueryClient(
+    <StrictMode>
+      <MemoryRouter initialEntries={[deep ? '/admin?module=tasks&task=t' : '/admin?module=tasks']}>
+        <TaskManagementModule />
+      </MemoryRouter>
+    </StrictMode>,
+  );
+}
+async function click(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
+describe('Start and resume work', () => {
+  it('opens the working task, advances the first unfinished step and resumes without another start', async () => {
+    renderPage();
+    await click('Start');
+    await screen.findByText('Task · In progress');
+    expect(api.post).toHaveBeenCalledWith(
+      endpoint + '/start',
+      { createdAt: initial.created_at, updatedAt: initial.updated_at },
+      expect.objectContaining({ retryTransientFailures: false }),
+    );
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('1 of 3 complete')).toBeTruthy();
+    const next = await screen.findByRole('checkbox', { name: 'Next step: Review draft' });
+    expect(
+      next.compareDocumentPosition(screen.getByLabelText(/Title/)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(next);
+    await screen.findByRole('checkbox', { name: 'Next step: Check wording' });
+    expect(api.post).toHaveBeenCalledWith('/task-checklists/t', {
+      checklist: [steps[0], { ...steps[1], completed: true }, steps[2]],
+    });
+    await click('Back to board');
+    await click('Resume');
+    await screen.findByText('Next step');
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+  it('keeps the form and activity drafts, waits for retry and offers an empty checklist and skill', async () => {
+    details.checklist = [];
+    api.post.mockRejectedValueOnce(new Error('Please refresh.'));
+    renderPage(true);
+    const title = await screen.findByLabelText(/Title/);
+    fireEvent.change(title, { target: { value: 'New local title' } });
+    fireEvent.change(screen.getByLabelText('Task comment'), {
+      target: { value: 'Checked the dates' },
+    });
+    expect(api.post).not.toHaveBeenCalled();
+    await click('Start');
+    await screen.findByText('Could not start task.');
+    expect(screen.getByText('Task · To do')).toBeTruthy();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    await click('Retry start');
+    await screen.findByText('Task · In progress');
+    expect(await screen.findByText('Add your first step')).toBeTruthy();
+    expect(screen.getByText('Choose skill')).toBeTruthy();
+    expect(screen.getByDisplayValue('New local title')).toBeTruthy();
+    await click('Log update');
+    expect(document.activeElement).toBe(screen.getByDisplayValue('Checked the dates'));
+    await click('Save update');
+    await waitFor(() => expect(screen.queryByDisplayValue('Checked the dates')).toBeNull());
+    expect(screen.getByText('Checked the dates')).toBeTruthy();
+    expect(api.post).toHaveBeenCalledWith('/task-comments/t', {
+      comment: expect.objectContaining({ text: 'Checked the dates' }),
+    });
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+  it('does not retry a pending start on a remount or overwrite another page', async () => {
+    const pending = Promise.withResolvers<unknown>();
+    api.post.mockReturnValueOnce(pending.promise);
+    renderPage();
+    await click('Start');
+    await screen.findByText('Starting task');
+    await click('Back to board');
+    await click('Start');
+    await screen.findByText('Starting task');
+    expect(
+      (screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await act(async () => {
+      task = active;
+      pending.resolve(active);
+      await pending.promise;
+    });
+    await screen.findByText('Task · In progress');
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+  it('keeps the conflict and draft when another edit changes the task timestamp', async () => {
+    api.post.mockImplementationOnce(async () => {
+      task = { ...task, title: 'Updated by colleague', updated_at: '2026-12-12' };
+      throw new Error('The task changed.');
+    });
+    renderPage(true);
+    fireEvent.change(await screen.findByLabelText(/Title/), { target: { value: 'My draft' } });
+    await click('Start');
+    await screen.findByRole('heading', { name: 'Updated by colleague' });
+    expect(screen.getByText('Could not start task.')).toBeTruthy();
+    expect(screen.getByDisplayValue('My draft')).toBeTruthy();
+    await click('Retry start');
+    await screen.findByText('Task · In progress');
+    expect(api.post).toHaveBeenLastCalledWith(
+      endpoint + '/start',
+      { createdAt: initial.created_at, updatedAt: '2026-12-12' },
+      expect.anything(),
+    );
+  });
+  it.each(['new', 'in_progress', 'completed', 'archived'])(
+    'keeps an unchanged %s task untouched when opened by URL',
+    async (status) => {
+      task = { ...initial, status };
+      assigned = status === 'new';
+      renderPage(true);
+      const title = (await screen.findByLabelText(/Title/)) as HTMLInputElement;
+      if (assigned) await screen.findByText('Agent activity');
+      const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      fireEvent.submit(title.form!);
+      fireEvent.change(title, { target: { value: 'Edited title' } });
+      expect(save.disabled).toBe(false);
+      fireEvent.change(title, { target: { value: initial.title } });
+      expect(save.disabled).toBe(true);
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(api.post).not.toHaveBeenCalled();
+    },
+  );
+  it('directs the user to an existing agent without changing the task or creating another run', async () => {
+    assigned = true;
+    renderPage();
+    await click('Start');
+    await screen.findByText('An agent is already assigned.');
+    expect(screen.getByText('Task · To do')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+    const title = screen.getByLabelText(/Title/) as HTMLInputElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(title.form!);
+    fireEvent.change(title, { target: { value: 'A different title' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(title, { target: { value: initial.title } });
+    expect(save.disabled).toBe(true);
+    const heading = await screen.findByText('Agent activity');
+    await click('Review agent activity');
+    expect(document.activeElement).toBe(heading);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+  it.each(['view', 'template'])('hides Start from the board and page for %s', async (mode) => {
+    permissions.edit = mode !== 'view';
+    task = { ...initial, is_template: mode === 'template' };
+    renderPage();
+    const card = await screen.findByText(initial.title);
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    fireEvent.click(card);
+    await screen.findByText('Task · To do');
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});

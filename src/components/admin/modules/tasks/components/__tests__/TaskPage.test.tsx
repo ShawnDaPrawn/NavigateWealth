@@ -521,6 +521,8 @@ describe('task skills', () => {
     apiPost.mockResolvedValue({ ...choices, run });
     const { queryClient } = runs(null);
     await chooseAgent();
+    for (const field of ['Assign to', 'Agent brief'])
+      expect(screen.getByLabelText(field).classList.contains('ds-input')).toBe(false);
     const auto = (await screen.findByLabelText(
       /Complete this task automatically/,
     )) as HTMLInputElement;

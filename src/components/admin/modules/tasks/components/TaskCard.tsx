@@ -36,6 +36,7 @@ interface TaskCardProps {
   onViewDetails: (task: Task) => void;
   /** Whether current user can edit tasks. Defaults to true for backwards compat. */
   canEdit?: boolean;
+  onStart: (task: Task) => void;
   /** Whether current user can delete tasks. Defaults to true for backwards compat. */
   canDelete?: boolean;
 }
@@ -51,6 +52,7 @@ interface TaskCardProps {
 export function TaskCard({
   task,
   index,
+  onStart,
   onEdit,
   onViewDetails,
   canEdit = true,
@@ -121,27 +123,29 @@ export function TaskCard({
       ? `Due ${format(new Date(task.due_date), 'd MMM')}${overdueDays > 0 ? ` · ${overdueDays}d overdue` : ''}`
       : 'No due date';
 
-  // The one action the board shows on each card (TD-Board): Start a new task,
-  // Complete one in progress, Reopen a finished one. The rest sit under ⋯.
-  const primary =
-    task.status === 'new'
-      ? { label: 'Start', to: 'in_progress' as TaskStatus }
-      : task.status === 'in_progress'
-        ? { label: 'Complete', to: 'completed' as TaskStatus }
-        : isDone
-          ? { label: 'Reopen', to: 'in_progress' as TaskStatus }
-          : null;
+  const primary = !canEdit
+    ? null
+    : isDone
+      ? 'Reopen'
+      : task.is_template
+        ? null
+        : task.status === 'new'
+          ? 'Start'
+          : task.status === 'in_progress'
+            ? 'Resume'
+            : null;
 
   return (
     <div className="contents">
-      <Draggable draggableId={task.id} index={index}>
+      <Draggable draggableId={task.id} index={index} isDragDisabled={!canEdit}>
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}
             {...provided.draggableProps}
             {...provided.dragHandleProps}
             className={cn(
-              'ds-kcard group cursor-grab active:cursor-grabbing',
+              'ds-kcard group',
+              canEdit && 'cursor-grab active:cursor-grabbing',
               snapshot.isDragging && 'sel z-50',
             )}
             onClick={(e) => {
@@ -188,7 +192,7 @@ export function TaskCard({
                 >
                   View
                 </DropdownMenuItem>
-                {task.status === 'new' && (
+                {canEdit && (task.status === 'new' || task.status === 'in_progress') && (
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
@@ -240,12 +244,16 @@ export function TaskCard({
               {primary && (
                 <DsButton
                   size="sm"
+                  type="button"
+                  disabled={updateTask.isPending}
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleStatusChange(primary.to);
+                    if (primary === 'Start') onStart(task);
+                    else if (primary === 'Resume') onViewDetails(task);
+                    else handleStatusChange('in_progress');
                   }}
                 >
-                  {primary.label}
+                  {primary}
                 </DsButton>
               )}
             </div>

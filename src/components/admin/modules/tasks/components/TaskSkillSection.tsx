@@ -113,12 +113,16 @@ function SkillPicker({
 export function TaskSkillSection({
   task,
   busy,
+  working,
+  onRelease,
   editable,
   checklistReady,
   canCreateChecklist,
 }: {
   task: Task;
   busy: boolean;
+  working: boolean;
+  onRelease?: () => void;
   editable: boolean;
   checklistReady: boolean;
   canCreateChecklist: boolean;
@@ -144,7 +148,12 @@ export function TaskSkillSection({
         version: skill?.version ?? null,
         createChecklist,
       },
-      { onSuccess: () => setChoosing(false) },
+      {
+        onSuccess: () => {
+          setChoosing(false);
+          if (!skill) onRelease?.();
+        },
+      },
     );
   }
   async function remove() {
@@ -174,7 +183,14 @@ export function TaskSkillSection({
               {link.skill?.title ?? 'Linked skill'} · v{link.version}
             </strong>
             {link.skill ? (
-              <ManualInstructions skill={link.skill} />
+              working ? (
+                <details>
+                  <summary className="cursor-pointer font-medium">View procedure</summary>
+                  <ManualInstructions skill={link.skill} />
+                </details>
+              ) : (
+                <ManualInstructions skill={link.skill} />
+              )
             ) : (
               <Notice kind="attention" title="This version is no longer published.">
                 Stop and check the current procedure before continuing.
@@ -190,6 +206,7 @@ export function TaskSkillSection({
               task={task}
               linkId={link.id}
               manage={editable && view.data.canManage}
+              onRelease={onRelease}
               open={allowed && !!link.skill}
               checklistReady={checklistReady}
             />

@@ -8,6 +8,7 @@ import type { TaskComment } from '../types';
 interface TaskActivitySectionProps {
   comments: TaskComment[];
   disabled: boolean;
+  working?: boolean;
   saving: boolean;
   retry?: () => void;
   isLoadingComments: boolean;
@@ -20,6 +21,7 @@ interface TaskActivitySectionProps {
 export function TaskActivitySection({
   comments,
   disabled,
+  working,
   saving,
   retry,
   isLoadingComments,
@@ -34,10 +36,10 @@ export function TaskActivitySection({
         <div className="text-gray-500">
           <Activity className="w-5 h-5" />
         </div>
-        <h3 className="font-medium text-gray-900">Activity</h3>
+        <h3 className="font-medium text-gray-900">{working ? 'Updates' : 'Activity'}</h3>
       </div>
 
-      <div className="pl-9 space-y-6">
+      <div className="sm:pl-9 space-y-6">
         {retry && (
           <Button type="button" variant="outline" onClick={retry}>
             Retry comments
@@ -48,9 +50,11 @@ export function TaskActivitySection({
           <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 shrink-0">
             <User className="w-4 h-4" />
           </div>
-          <div className="flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-2">
             <Textarea
-              placeholder="Write a comment..."
+              id="task-update"
+              aria-label={working ? 'Task update' : 'Task comment'}
+              placeholder={working ? 'What changed or needs attention?' : 'Write a comment...'}
               disabled={disabled}
               maxLength={5000}
               className="min-h-[80px] text-sm resize-y"
@@ -67,7 +71,7 @@ export function TaskActivitySection({
                   className="bg-purple-600 hover:bg-purple-700 text-white"
                 >
                   {saving ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                  Save Comment
+                  {working ? 'Save update' : 'Save Comment'}
                 </Button>
               </div>
             )}
@@ -80,7 +84,7 @@ export function TaskActivitySection({
             {[0, 1].map((i) => (
               <div key={i} className="flex gap-3">
                 <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                <div className="flex-1 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2">
                   <Skeleton className="h-3 w-40" />
                   <Skeleton className="h-3 w-full" />
                 </div>
@@ -94,8 +98,8 @@ export function TaskActivitySection({
               <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 uppercase border border-purple-200">
                 {(comment.authorName || comment.userName || 'A').charAt(0)}
               </div>
-              <div className="space-y-1 flex-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 space-y-1 flex-1 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-gray-900">
                     {comment.authorName || comment.userName || 'Admin'}
                   </span>

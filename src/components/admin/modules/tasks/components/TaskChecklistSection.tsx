@@ -11,6 +11,7 @@ import type { TaskChecklistItem } from '../types';
 interface TaskChecklistSectionProps {
   checklistItems: TaskChecklistItem[];
   disabled: boolean;
+  working?: boolean;
   retry?: () => void;
   newChecklistItem: string;
   setNewChecklistItem: React.Dispatch<React.SetStateAction<string>>;
@@ -25,6 +26,7 @@ interface TaskChecklistSectionProps {
 export function TaskChecklistSection({
   checklistItems,
   disabled,
+  working,
   retry,
   newChecklistItem,
   setNewChecklistItem,
@@ -41,11 +43,13 @@ export function TaskChecklistSection({
           <div className="text-gray-500">
             <CheckSquare className="w-5 h-5" />
           </div>
-          <h3 className="font-medium text-gray-900">Checklist</h3>
+          <h3 className="font-medium text-gray-900">
+            {working && !disabled && !checklistItems.length ? 'Add your first step' : 'Checklist'}
+          </h3>
         </div>
       </div>
 
-      <div className="pl-9 space-y-4">
+      <div className="sm:pl-9 space-y-4">
         {/* Progress Bar */}
         {checklistItems.length > 0 && (
           <div className="flex items-center gap-3 text-sm text-gray-600 mb-2">
@@ -111,7 +115,7 @@ export function TaskChecklistSection({
                         />
                         <Label
                           htmlFor={`checklist-${item.id}`}
-                          className={`flex-1 text-sm cursor-pointer ${item.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}
+                          className={`min-w-0 flex-1 text-sm cursor-pointer [overflow-wrap:anywhere] ${item.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}
                         >
                           {item.text}
                         </Label>
@@ -135,7 +139,7 @@ export function TaskChecklistSection({
         </DragDropContext>
 
         {/* Add Item Input */}
-        <div className="pl-8">
+        <div className="sm:pl-8">
           <div className="flex gap-2">
             <Input
               disabled={disabled}
@@ -144,7 +148,8 @@ export function TaskChecklistSection({
               onChange={(e) => setNewChecklistItem(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddChecklistItem())}
               placeholder="Add an item..."
-              className="flex-1 h-9 text-sm"
+              aria-label="Add a checklist step"
+              className="min-w-0 flex-1 h-9 text-sm"
             />
             <Button
               type="button"
