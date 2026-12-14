@@ -6,6 +6,10 @@ import app from '../tasks-routes.ts';
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+vi.stubGlobal('Deno', { env: { get: () => 'test' } });
+vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+  (await import('./helpers/task-reader.ts')).taskClient(),
+);
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
