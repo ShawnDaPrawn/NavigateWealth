@@ -574,7 +574,11 @@ stated prerequisite has already caused a production outage once.
   (`src/shared/calculators/report.ts`) from the figures in the page, with
   the general information line and no name, through the browser's print
   window ("Save as PDF"); nothing is sent to build it, and it is reported as
-  `calculator_pdf_opened`, which names the calculator only. They exist only in the
+  `calculator_pdf_opened`, which names the calculator only.
+  Each public calculator has its own generated photograph
+  (`src/assets/calculator-cards/`, one series with the service cards), on its
+  card and beside its heading from 960 px; `calculatorPhotos.test.ts` fails
+  if a calculator is published without one. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
   They are a tab on Resources (`?section=calculators`), not an item in the

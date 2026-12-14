@@ -32,6 +32,32 @@
   padding-top: clamp(36px, 5.5vw, 72px);
   padding-bottom: clamp(40px, 6vw, 80px);
 }
+/* A calculator's photograph sits beside the words from 960px; below that the
+   hero is words only and the picture is never requested (NwImage hiddenBelow). */
+.nw-site .nwcl-hero-photo {
+  display: none;
+}
+@media (min-width: 960px) {
+  .nw-site .nwcl-hero-inner--photo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: clamp(40px, 5vw, 72px);
+    align-items: center;
+  }
+  .nw-site .nwcl-hero-photo {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--nw-r-md);
+    aspect-ratio: 4 / 3;
+    box-shadow: var(--nw-shadow-2);
+  }
+  .nw-site .nwcl-hero-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
 .nw-site .nwcl-crumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -130,7 +156,8 @@
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  padding: 26px;
+  padding: 0 26px 26px;
+  overflow: hidden;
   border: 1px solid var(--nw-line);
   border-radius: var(--nw-r-md);
   background: var(--nw-white);
@@ -143,6 +170,28 @@
 .nw-site .nwcl-card:hover {
   border-color: var(--nw-line-heavy);
   box-shadow: var(--nw-shadow-2);
+}
+.nw-site .nwcl-card-photo {
+  display: block;
+  margin: 0 -26px 6px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--nw-paper-3);
+}
+.nw-site .nwcl-card-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--nw-dur-3, 0.4s) var(--nw-ease);
+}
+.nw-site .nwcl-card:hover .nwcl-card-photo img {
+  transform: scale(1.03);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-site .nwcl-card-photo img {
+    transition: none;
+  }
 }
 .nw-site .nwcl-card-kicker {
   color: var(--nw-violet);
