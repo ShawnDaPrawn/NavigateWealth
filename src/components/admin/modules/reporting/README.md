@@ -57,6 +57,17 @@ compare the two totals without accounting for those differences.
   use exact totals, at most 1,000 nonstandard dates and 32 non-default labels
   up to 128 characters each. An incomplete result fails the report.
 
+## Communication history
+
+Dashboard activity counts each `communication_history:` record once, regardless
+of recipient count, channel or delivery status. Individual recipient logs and
+campaign records live in different key intervals. The
+[history counter](../../../../supabase/functions/server/repositories/reporting-communications-repository.ts)
+requests only the exact count. It never loads subjects, content or recipients.
+An unavailable count fails the report. A successful empty count returns zero.
+[Sending and deleting messages](../../../../supabase/functions/server/communication-messaging.ts)
+and browsing message history remain separate operations.
+
 ## Verification
 
 Run `npm test -- reporting-`.
