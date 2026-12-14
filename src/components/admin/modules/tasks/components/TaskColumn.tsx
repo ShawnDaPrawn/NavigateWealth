@@ -20,6 +20,9 @@ import { TaskCard } from './TaskCard';
 interface TaskColumnProps {
   status: TaskStatus;
   tasks: Task[];
+  owners: ReadonlyMap<string, { name: string }>;
+  canCreate: boolean;
+  canDrag: boolean;
   onEditTask: (task: Task) => void;
   onViewTask: (task: Task) => void;
   /** Whether current user can edit tasks */
@@ -75,6 +78,9 @@ const STATUS_CONFIG = {
 export function TaskColumn({
   status,
   tasks,
+  owners,
+  canCreate,
+  canDrag,
   onEditTask,
   onViewTask,
   onStart,
@@ -100,12 +106,17 @@ export function TaskColumn({
             }`}
           >
             {tasks.length === 0 ? (
-              <p className="ds-meta px-1 py-6 text-center">No tasks here. Drag one in.</p>
+              <p className="ds-meta px-1 py-6 text-center">
+                No tasks here.{canDrag && ' Drag one in.'}
+              </p>
             ) : (
               tasks.map((task, index) => (
                 <TaskCard
                   key={task.id}
                   task={task}
+                  ownerName={task.assignee_id ? owners.get(task.assignee_id)?.name : undefined}
+                  canCreate={canCreate}
+                  canDrag={canDrag}
                   index={index}
                   onEdit={onEditTask}
                   onStart={onStart}

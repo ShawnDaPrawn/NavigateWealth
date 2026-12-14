@@ -3,6 +3,23 @@
 Keep the board, archive and task page on the same task ID. An issue that
 recurs can reopen an archived task. Deleting one has different consequences.
 
+## People and workload
+
+Choose one owner, up to 20 collaborators and one reviewer from Personnel.
+Each person has one role per task. Only active staff with To-Do access appear.
+A change in Personnel never silently removes someone from an existing task.
+Unassigned includes older tasks identified only by initials. Duplicating a
+task starts with no assignments. The server records who assigned each role and
+rejects a stale edit. Reopen a task after a conflict to see the saved version.
+
+My tasks includes any of the three roles. Delegated by me shows work whose
+current owner was assigned by you to someone else. Workload counts open
+tasks by owner. These are views of the shared staff board. They do not grant
+or restrict access. The To-Do module permissions control access.
+
+The open board checks for changes every minute while visible. Task alerts
+run inside To-Do. They do not send emails or change the central digest.
+
 ## Comments
 
 Only an admin can use the [comment routes](../../../../supabase/functions/server/task-comments-routes.ts).

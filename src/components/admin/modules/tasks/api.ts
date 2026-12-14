@@ -21,6 +21,7 @@ import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
 import type {
   Task,
+  TaskPerson,
   TaskChecklistItem,
   TaskComment,
   CreateTaskInput,
@@ -69,6 +70,10 @@ function handleError(error: unknown, context: string): never {
 // ============================================================================
 
 export const TasksAPI = {
+  getPeople(): Promise<{ selfId: string; people: TaskPerson[] }> {
+    return api.get(ENDPOINTS.PEOPLE);
+  },
+
   /**
    * Fetch all tasks
    */

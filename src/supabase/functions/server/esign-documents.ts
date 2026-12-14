@@ -18,17 +18,19 @@
  *     deterministic regardless of input order.
  */
 
-import { PDFDocument, degrees, type PDFPage } from 'npm:pdf-lib@1.17.1';
-import * as kv from './kv_store.tsx';
-import { EsignKeys } from './esign-keys.ts';
-import { downloadDocument, uploadDocument, calculateHash } from './esign-storage.ts';
-import { applyManifest, type PageManifest } from './esign-pdf-transform.ts';
-import { getEnvelopeDetails } from './esign-services.ts';
-import { createModuleLogger } from './stderr-logger.ts';
+import { PDFDocument, type PDFPage } from 'npm:pdf-lib@1.17.1';
+import { documents as records } from './repositories/esign-documents-repository.ts';
+import { downloadDocument, uploadPreparedPdf, calculateHash } from './esign-storage.ts';
+import { applyManifest } from './esign-pdf-transform.ts';
+import type { FieldRecord } from './esign-route-helpers.ts';
+import { getEnvelopeDetails, logAuditEvent } from './esign-services.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import type { EsignEnvelope, EsignEnvelopeDocumentRef, EsignField } from './esign-types.ts';
-
-const log = createModuleLogger('esign-documents');
+import type {
+  EsignEnvelope,
+  EsignEnvelopeDocumentRef,
+  EsignEnvelopeDetails,
+  EsignField,
+} from './esign-types.ts';
 
 /**
  * Resolve the canonical, ordered document list for an envelope. Falls
@@ -38,20 +40,14 @@ const log = createModuleLogger('esign-documents');
 export async function getEnvelopeDocuments(
   envelope: EsignEnvelope,
 ): Promise<EsignEnvelopeDocumentRef[]> {
-  const stored = (await kv.get(EsignKeys.envelopeDocuments(envelope.id))) as
-    EsignEnvelopeDocumentRef[] | null;
+  const stored = await records.orderedList(envelope.id);
   if (Array.isArray(stored) && stored.length > 0) {
     return [...stored].sort((a, b) => a.order - b.order);
   }
   // Synthesise a single-document list from the legacy primary record so
   // multi-document code paths can treat every envelope uniformly.
   if (envelope.document_id) {
-    const doc = (await kv.get(EsignKeys.PREFIX_DOCUMENT + envelope.document_id)) as {
-      id: string;
-      original_filename: string;
-      page_count: number;
-      storage_path: string;
-    } | null;
+    const doc = await records.document(envelope.document_id);
     if (doc) {
       return [
         {
@@ -80,15 +76,7 @@ export async function setEnvelopeDocuments(
   const sorted = [...documents]
     .sort((a, b) => a.order - b.order)
     .map((d, idx) => ({ ...d, order: idx }));
-  await kv.set(EsignKeys.envelopeDocuments(envelopeId), sorted);
-  const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
-  if (envelope && sorted.length > 0 && envelope.document_id !== sorted[0].document_id) {
-    await kv.set(EsignKeys.envelope(envelopeId), {
-      ...envelope,
-      document_id: sorted[0].document_id,
-      updated_at: new Date().toISOString(),
-    });
-  }
+  await records.saveOrder(envelopeId, sorted);
 }
 
 /**
@@ -102,7 +90,7 @@ export async function appendEnvelopeDocument(
   ref: Omit<EsignEnvelopeDocumentRef, 'order' | 'added_at'>,
   addedByUserId?: string,
 ): Promise<EsignEnvelopeDocumentRef[]> {
-  const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+  const envelope = await records.envelope(envelopeId);
   if (!envelope) throw new Error(`Envelope ${envelopeId} not found`);
   const current = await getEnvelopeDocuments(envelope);
   const next: EsignEnvelopeDocumentRef[] = [
@@ -129,7 +117,7 @@ export async function removeEnvelopeDocument(
   envelopeId: string,
   documentId: string,
 ): Promise<EsignEnvelopeDocumentRef[]> {
-  const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+  const envelope = await records.envelope(envelopeId);
   if (!envelope) throw new Error(`Envelope ${envelopeId} not found`);
   const current = await getEnvelopeDocuments(envelope);
   if (current.length <= 1) {
@@ -145,15 +133,15 @@ export async function removeEnvelopeDocument(
   const isOnRemovedDoc = (f: EsignField) => (f.document_id ?? envelope.document_id) === documentId;
   const removed = fields.filter(isOnRemovedDoc);
   if (removed.length > 0) {
-    await kv.set(
-      EsignKeys.envelopeFields(envelopeId),
+    await records.removeFields(
+      envelopeId,
       fields.filter((f) => !isOnRemovedDoc(f)).map((f) => f.id),
+      removed,
     );
-    for (const f of removed) await kv.del(EsignKeys.field(f.id));
   }
   // Best-effort manifest cleanup (ok if it didn't exist).
   try {
-    await kv.del(EsignKeys.envelopeDocumentManifest(envelopeId, documentId));
+    await records.removeDocumentManifest(envelopeId, documentId);
   } catch {
     /* noop */
   }
@@ -169,7 +157,7 @@ export async function reorderEnvelopeDocuments(
   envelopeId: string,
   orderedDocumentIds: string[],
 ): Promise<EsignEnvelopeDocumentRef[]> {
-  const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+  const envelope = await records.envelope(envelopeId);
   if (!envelope) throw new Error(`Envelope ${envelopeId} not found`);
   const current = await getEnvelopeDocuments(envelope);
   const byId = new Map(current.map((d) => [d.document_id, d]));
@@ -230,19 +218,8 @@ export async function concatenateEnvelopeDocuments(
     }
     let bufferToUse = sourceBuffer;
     // Apply per-document manifest (rotate/reorder/delete) if present.
-    const manifest = (await kv.get(
-      EsignKeys.envelopeDocumentManifest(envelopeId, doc.document_id),
-    )) as PageManifest | null;
-    if (manifest) {
-      try {
-        const result = await applyManifest(sourceBuffer, manifest);
-        bufferToUse = result.pdfBuffer;
-      } catch (err) {
-        log.warn(
-          `Manifest application failed for doc ${doc.document_id} (using original): ${getErrMsg(err)}`,
-        );
-      }
-    }
+    const manifest = await records.documentManifest(envelopeId, doc.document_id);
+    if (manifest) bufferToUse = (await applyManifest(sourceBuffer, manifest)).pdfBuffer;
     let src: PDFDocument;
     try {
       src = await PDFDocument.load(bufferToUse, { ignoreEncryption: true });
@@ -256,10 +233,8 @@ export async function concatenateEnvelopeDocuments(
     const copied = await merged.copyPages(src, pageIndices);
     const docMap: Record<number, number> = {};
     copied.forEach((page: PDFPage, idx: number) => {
-      // Strip any source-document rotation; a manifest-applied source
-      // already baked rotation in, and pdf-lib preserves rotation
-      // metadata on copy which would compound for the second time.
-      page.setRotation(degrees(0));
+      // copyPages preserves /Rotate. applyManifest updates that metadata,
+      // so zeroing it here would turn the page away from its fields.
       merged.addPage(page);
       const sourcePageNumber = idx + 1;
       combinedPageCursor += 1;
@@ -278,74 +253,78 @@ export async function concatenateEnvelopeDocuments(
   };
 }
 
-/**
- * Materialise the concatenated PDF, write it to storage at a fixed
- * `materialised/{envelopeId}/signing.pdf` path, and update the legacy
- * primary document record so existing readers see the new combined
- * file. Returns the page-mapping for field remapping.
- */
-export async function materialiseEnvelope(
-  envelopeId: string,
-): Promise<ConcatenationResult & { storagePath: string }> {
-  const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
-  if (!envelope) throw new Error(`Envelope ${envelopeId} not found`);
-  const documents = await getEnvelopeDocuments(envelope);
-  const result = await concatenateEnvelopeDocuments(envelopeId, documents);
-  const storagePath = `materialised/${envelopeId}/signing.pdf`;
-  await uploadDocument(
-    envelope.firm_id ?? 'standalone',
-    envelope.document_id,
-    result.pdfBuffer,
-    storagePath,
-    'application/pdf',
-  );
-  // Mirror the merged result onto the primary document record so the
-  // certificate renderer, signer fetch path and worker continue to work.
-  const primary = (await kv.get(EsignKeys.PREFIX_DOCUMENT + envelope.document_id)) as {
-    storage_path: string;
-    original_storage_path?: string;
-    page_count: number;
-    hash?: string;
-  } | null;
-  if (primary) {
-    await kv.set(EsignKeys.PREFIX_DOCUMENT + envelope.document_id, {
-      ...primary,
-      original_storage_path: primary.original_storage_path ?? primary.storage_path,
-      storage_path: storagePath,
-      page_count: result.totalPageCount,
-      hash: await calculateHash(result.pdfBuffer),
-      materialised_at: new Date().toISOString(),
-    });
-  }
-  return { ...result, storagePath };
+/** The prepared bytes and metadata must agree before any signer can be invited. */
+async function saveSigningCopy(envelope: EsignEnvelope, pdf: Uint8Array, count: number) {
+  const path = await uploadPreparedPdf('signing', envelope.id, pdf);
+  await records.recordMaterialisation(envelope.document_id, path, count, await calculateHash(pdf));
 }
 
-/**
- * Remap a list of fields onto the materialised PDF using a
- * concatenation page-map. Fields whose document/page no longer exist
- * (e.g. their page was dropped via manifest) are returned in the
- * `dropped` array so callers can audit them.
- */
-export function remapFieldsForConcatenation(
-  fields: EsignField[],
-  pageMap: ConcatenationResult['pageMap'],
-  primaryDocumentId: string,
-): { remapped: EsignField[]; dropped: EsignField[] } {
-  const remapped: EsignField[] = [];
-  const dropped: EsignField[] = [];
-  for (const f of fields) {
-    const docId = f.document_id ?? primaryDocumentId;
-    const docMap = pageMap[docId];
-    if (!docMap) {
-      dropped.push(f);
-      continue;
-    }
-    const newPage = docMap[f.page];
-    if (newPage == null) {
-      dropped.push(f);
-      continue;
-    }
-    remapped.push({ ...f, page: newPage });
+/** Remap the wizard's field placements to exactly the pages in the signing PDF. */
+export async function prepareSigningDocuments(
+  envelope: EsignEnvelopeDetails,
+  documents: EsignEnvelopeDocumentRef[],
+  fields: FieldRecord[],
+) {
+  const envelopeId = envelope.id;
+
+  if (documents.length > 1) {
+    const result = await concatenateEnvelopeDocuments(envelopeId, documents);
+    const mapped = fields.flatMap((field) => {
+      const id = typeof field.document_id === 'string' ? field.document_id : envelope.document_id;
+      const page = result.pageMap[id]?.[Number(field.page)];
+      return page == null ? [] : [{ ...field, page }];
+    });
+    await saveSigningCopy(envelope, result.pdfBuffer, result.totalPageCount);
+    await logAuditEvent({
+      envelopeId,
+      actorType: 'system',
+      action: 'envelope_materialised',
+      metadata: {
+        documentCount: documents.length,
+        totalPageCount: result.totalPageCount,
+        droppedFields: fields.length - mapped.length,
+        perDocumentPageCounts: result.perDocumentPageCounts,
+      },
+    });
+    return mapped;
   }
-  return { remapped, dropped };
+
+  const manifest = await records.manifest(envelopeId);
+  const doc = envelope.document;
+  if (!manifest) {
+    // A previous send may have prepared a copy before failing at the signer step.
+    // If the sender has since cleared those edits, use the original again.
+    if (doc?.original_storage_path) {
+      const source = await downloadDocument(doc.original_storage_path);
+      if (!source) throw new Error('Source document unavailable');
+      await records.restoreSource(
+        doc,
+        (await PDFDocument.load(source)).getPageCount(),
+        await calculateHash(source),
+      );
+    }
+    return fields;
+  }
+  if (!doc?.storage_path) throw new Error('Missing source document');
+  // A retry always starts with the original, so rotation and reordering apply once.
+  const source = await downloadDocument(doc.original_storage_path ?? doc.storage_path);
+  if (!source) throw new Error('Source document unavailable');
+  const result = await applyManifest(source, manifest);
+  const mapped = fields.flatMap((field): FieldRecord[] => {
+    if (!field.page) return [field];
+    const page = result.pageMap[Number(field.page)];
+    return page == null ? [] : [{ ...field, page }];
+  });
+  await saveSigningCopy(envelope, result.pdfBuffer, result.pageCount);
+  await logAuditEvent({
+    envelopeId,
+    actorType: 'system',
+    action: 'page_manifest_materialised',
+    metadata: {
+      originalPageCount: doc.original_page_count ?? doc.page_count,
+      materialisedPageCount: result.pageCount,
+      droppedFields: fields.length - mapped.length,
+    },
+  });
+  return mapped;
 }

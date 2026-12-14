@@ -125,7 +125,14 @@ export function useUpdateTask() {
 
       toast.success('Task updated successfully');
     },
-    onError: (error) => {
+    onError: (error, task) => {
+      if (task.expected_updated_at) {
+        queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: taskKeys.people() });
+        queryClient.invalidateQueries({ queryKey: taskKeys.detail(task.id) });
+        toast.error('Changes were not saved. Reopen the task to check the latest details.');
+        return;
+      }
       console.error('Failed to update task:', error);
       toast.error('Failed to update task');
     },

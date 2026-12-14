@@ -130,6 +130,31 @@ export async function uploadDocument(
 }
 
 /**
+ * Store generated copies in their own namespace. uploadDocument always writes
+ * the original firm/id.pdf and only uses its filename to derive an extension.
+ * A retry may replace a draft's prepared copy, never the original.
+ */
+export async function uploadPreparedPdf(
+  kind: 'preview' | 'signing',
+  id: string,
+  pdf: Uint8Array,
+): Promise<string> {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('Invalid prepared PDF id');
+  const path =
+    kind === 'preview'
+      ? `previews/${id}/${crypto.randomUUID()}.pdf`
+      : `materialised/${id}/signing.pdf`;
+  const { error } = await getSupabase()
+    .storage.from(BUCKETS.DOCUMENTS)
+    .upload(path, pdf, {
+      contentType: 'application/pdf',
+      upsert: kind === 'signing',
+    });
+  if (error) throw new Error('Failed to store prepared PDF');
+  return path;
+}
+
+/**
  * Upload a signature image to storage
  */
 export async function uploadSignature(

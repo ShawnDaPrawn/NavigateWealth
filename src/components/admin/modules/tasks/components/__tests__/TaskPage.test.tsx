@@ -224,7 +224,7 @@ describe('task detail changes', () => {
     expect(screen.getByText('Erin Admin')).toBeTruthy();
     expect(commentInput().value).toBe('');
     const queries = queryClient.getQueryCache().getAll();
-    expect(queries).toHaveLength(3);
+    expect(queries).toHaveLength(4);
     for (const query of queries) expect(query.meta?.persist).toBe(false);
   });
 
@@ -354,7 +354,7 @@ describe('task detail changes', () => {
     click('Create task');
     await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
     expect(apiPost.mock.calls[0][0]).toBe('/task-checklists/' + created.mock.calls[0][0].id);
-    expect(apiGet).not.toHaveBeenCalled();
+    expect(apiGet.mock.calls).toEqual([['/tasks/people']]);
   });
 });
 
