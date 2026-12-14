@@ -9,7 +9,7 @@ import { CLIENT_PROFILE_NAMESPACE } from './integration-book-repository.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
 import { exact } from './reporting-counts.ts';
 
-type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE;
+type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE | 'application:';
 type ExportRow = Record<string, unknown> & { key: string };
 const personalInfo = ':personal_info';
 
