@@ -21,6 +21,7 @@ here rather than in the repo root.
 | `eslint-warning-baseline`       | ESLint warnings                                  | `.github/workflows/quality-check.yml`                                        | must not rise     |
 | `kv-direct-access-baseline`     | direct KV calls bypassing the repository         | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | must not rise     |
 | `kv-store-importers-baseline`   | server modules that import the raw KV store      | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | must not rise     |
+| `kv-table-access.json`          | direct table calls by file, operation and family | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | exact counts      |
 | `npm-audit-baseline`            | high + critical advisories                       | `.github/workflows/quality-check.yml`                                        | must not rise     |
 | `raw-fetch-baseline`            | raw `fetch()` calls                              | `src/utils/api/__tests__/raw-fetch-ratchet.test.ts`                          | must not rise     |
 | `source-lines.json`             | counted lines per oversized TypeScript file      | `eslint.config.mjs` and `src/__tests__/source-lines.test.ts`                 | must not rise     |
@@ -29,6 +30,25 @@ here rather than in the repo root.
 
 `contract-coverage-baseline` is the one inversion: `parseContract` call sites
 are coverage, not debt, so the failure case is the count _dropping_.
+
+## Direct table access
+
+Run the focused check to see the source lines and the counts for each owner.
+
+```sh
+KV_ACCESS_REPORT=1 npx vitest run src/supabase/functions/server/__tests__/kv-access.test.ts
+```
+
+The JSON inventory counts literal calls to the KV table outside repositories.
+Line numbers are diagnostic. Moving a line within a file is harmless, but a new
+query in a different file or family cannot use up another query's allowance.
+Remove or reduce the matching entry when moving a query into a repository.
+`<dynamic>` means the key prefix comes from a parameter. Computed table names
+and indirect access require review even if the file never imports the store.
+
+Both wrapper totals still include `locked/` and `esign-recovery-bin.ts`.
+The table inventory reports these owners separately. Tests, declarations,
+the raw store and repository implementations are outside both measurements.
 
 ## Changing a number
 

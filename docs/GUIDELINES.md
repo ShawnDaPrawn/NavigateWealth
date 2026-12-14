@@ -1376,6 +1376,10 @@ neighbours are.
   resolves import bindings, including renamed imports, and ignores comments.
   `kv-store-importers-baseline` separately counts modules that import the store.
   Both measurements cover the production server tree outside repositories.
+- `kv-table-access.json` tracks direct queries against the table by file,
+  operation and key family. The [inventory command](../quality/baselines/README.md#direct-table-access)
+  reports source lines and separates the recovery and standalone code. Keep
+  table names statically identifiable and move the query into a repository.
 - Keep the store inside the repository. Passing it to a service, re-exporting
   it or loading it dynamically in a route hides who owns the keys and fails CI.
 - Lower each affected baseline in the same pull request as the move. If
