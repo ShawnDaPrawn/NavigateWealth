@@ -28,7 +28,9 @@ import {
   readResourcesSearchQuery,
   writeResourcesSearchQuery,
 } from '../../components/pages/resourcesSearch';
+import { PUBLIC_CALCULATORS } from '../../shared/calculators/publicCatalogue';
 import { ResourcesAskVasco } from '../sections/ResourcesAskVasco';
+import { ResourcesCalculators } from '../sections/ResourcesCalculators';
 import { ResourcesHero } from '../sections/ResourcesHero';
 import { ResourcesInsights } from '../sections/ResourcesInsights';
 import { ResourcesMarketNews } from '../sections/ResourcesMarketNews';
@@ -58,6 +60,7 @@ const TAB_LABELS: Record<ResourceSection, string> = {
   'market-watch': 'Market Watch',
   'market-updates': 'Market News',
   newsletters: 'Newsletters',
+  calculators: 'Calculators',
 };
 
 export function NavigatorResourcesPage() {
@@ -178,6 +181,7 @@ export function NavigatorResourcesPage() {
     { key: 'market-watch', label: TAB_LABELS['market-watch'] },
     { key: 'market-updates', label: TAB_LABELS['market-updates'] },
     { key: 'newsletters', label: TAB_LABELS.newsletters, count: newsletters.length },
+    { key: 'calculators', label: TAB_LABELS.calculators, count: PUBLIC_CALCULATORS.length },
   ];
 
   return (
@@ -243,6 +247,7 @@ export function NavigatorResourcesPage() {
             signup={signup}
           />
         ) : null}
+        {activeTab === 'calculators' ? <ResourcesCalculators /> : null}
       </div>
 
       <ResourcesAskVasco />

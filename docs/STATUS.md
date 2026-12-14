@@ -555,6 +555,8 @@ stated prerequisite has already caused a production outage once.
   calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
+  They are a tab on Resources (`?section=calculators`), not an item in the
+  header menu, which the owner asked to keep as it is.
   ROADMAP §9c item 16 has the slices still to come.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is

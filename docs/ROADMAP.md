@@ -894,8 +894,9 @@ One slice per pull request, in this order:
        give the same answer. They open empty, carry the line Ask Vasco
        already publishes ("General information only — not personal financial
        advice."), and keep figures in the page: nothing is stored, sent or
-       put in the address. Linked from the header, the footer and the HTML
-       sitemap.
+       put in the address. Reached from a Calculators tab on Resources
+       (`?section=calculators`), the footer and the HTML sitemap; the header
+       menu does not list them, and a calculator page marks Resources.
     2. _Done._ A next step under each answer
        (`src/site/sections/calculatorNextStep.ts`): a line that follows the
        answer (a retirement shortfall reads differently from a plan on
