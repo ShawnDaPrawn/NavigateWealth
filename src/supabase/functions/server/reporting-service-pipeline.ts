@@ -9,7 +9,10 @@
  */
 
 import * as kv from './kv_store.tsx';
-import { readApplicationStatuses } from './repositories/reporting-applications-repository.ts';
+import {
+  readApplicationStatuses,
+  applicationExportRows,
+} from './repositories/reporting-applications-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   DateRange,
@@ -93,28 +96,12 @@ export async function getFNAReport(dateRange?: DateRange): Promise<FNAReport> {
 
 /**
  * Export applications pipeline data as flat rows for spreadsheet download.
- * Queries all application: KV entries with their keys and flattens to tabular format.
+ * Keep all key suffixes and filter submitted dates only after resolving legacy spellings.
  */
 export async function getApplicationsPipelineExport(
   dateRange?: DateRange,
 ): Promise<ApplicationsPipelineRow[]> {
   log.info('Generating Applications Pipeline spreadsheet export', { dateRange });
-
-  const supabase = getReportingSupabaseClient();
-
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', 'application:%');
-
-  if (error) {
-    log.error('Failed to query applications for pipeline export', { error: error.message });
-    throw new Error(`Failed to fetch applications: ${error.message}`);
-  }
-
-  if (!data || data.length === 0) {
-    return [];
-  }
 
   const now = new Date();
   const startFilter = dateRange?.startDate ? new Date(dateRange.startDate) : null;
@@ -122,10 +109,8 @@ export async function getApplicationsPipelineExport(
 
   const rows: ApplicationsPipelineRow[] = [];
 
-  for (const row of data) {
-    const keyParts = row.key.split(':');
-    const applicationId = keyParts.length >= 2 ? keyParts.slice(1).join(':') : 'Unknown';
-    const a = row.value || {};
+  for await (const a of applicationExportRows()) {
+    const applicationId = a.key.slice('application:'.length);
 
     // Extract personal info if embedded
     const personal = (a.personalInformation || a.personal || {}) as Record<string, unknown>;
@@ -137,23 +122,19 @@ export async function getApplicationsPipelineExport(
 
     const submittedDate = (a.created_at || a.createdAt || a.submittedAt || '') as string;
 
-    // Apply date range filter if provided
-    if (submittedDate && (startFilter || endFilter)) {
-      const submitted = new Date(submittedDate);
+    // Undated applications still appear in a dated spreadsheet. Keep the
+    // inclusive end-of-day cutoff distinct from the pipeline summary.
+    const submitted = submittedDate ? new Date(submittedDate) : null;
+    if (submitted) {
       if (startFilter && submitted < startFilter) continue;
       if (endFilter && submitted > endFilter) continue;
     }
 
     const updatedDate = (a.updated_at || a.updatedAt || '') as string;
 
-    // Calculate days since submission
-    let daysSinceSubmission = 0;
-    if (submittedDate) {
-      const submitted = new Date(submittedDate);
-      daysSinceSubmission = Math.floor(
-        (now.getTime() - submitted.getTime()) / (1000 * 60 * 60 * 24),
-      );
-    }
+    const daysSinceSubmission = submitted
+      ? Math.floor((now.getTime() - submitted.getTime()) / (1000 * 60 * 60 * 24))
+      : 0;
 
     const status = (a.status || 'unknown') as string;
     const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
@@ -170,7 +151,7 @@ export async function getApplicationsPipelineExport(
       Status: statusLabel,
       'Services Requested': servicesRequested,
       Urgency: (meta.urgency || a.urgency || '') as string,
-      'Submitted Date': submittedDate ? new Date(submittedDate).toLocaleDateString('en-ZA') : '',
+      'Submitted Date': submitted ? submitted.toLocaleDateString('en-ZA') : '',
       'Last Updated': updatedDate ? new Date(updatedDate).toLocaleDateString('en-ZA') : '',
       'Days Since Submission': daysSinceSubmission,
     });

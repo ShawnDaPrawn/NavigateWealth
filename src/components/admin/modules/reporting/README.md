@@ -70,7 +70,15 @@ compare the two totals without accounting for those differences.
   ago, inclusive. The preceding window starts 60 days ago and ends just before
   that cutoff. Future dates still qualify for the recent count.
 - The pipeline summary uses inclusive start and end instants. A date-only end
-  means midnight UTC. The separate spreadsheet export has its own date rules.
+  means midnight UTC.
+- The [spreadsheet](../../../../supabase/functions/server/__tests__/reporting-pipeline-export.contract.test.ts)
+  pages the same key interval as the summary. Its ID is everything after
+  `application:`, including step suffixes. Resolve the first nonempty
+  `created_at`, `createdAt` or `submittedAt` before filtering. Start is
+  inclusive. A date-only end includes 23:59:59 in the server time zone
+  (UTC on the Edge runtime). Missing submission dates stay in the file with
+  a blank date and zero days. A page with no matching dates does not end
+  the scan. Any read failure stops the whole export. Retry from the start.
   Without a filter, keep undated records. Group blank statuses under unknown.
 - The [shared counts](../../../../supabase/functions/server/repositories/reporting-counts.ts)
   use exact totals, at most 1,000 nonstandard dates and 32 non-default labels
