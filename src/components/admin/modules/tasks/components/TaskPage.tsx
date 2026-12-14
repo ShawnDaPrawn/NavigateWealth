@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react';
+import { useIsMutating } from '@tanstack/react-query';
+import { tasksKeys } from '../../../../../utils/queryKeys';
+import { TaskSkillSection } from './TaskSkillSection';
 import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency } from '../types';
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { STATUS_DISPLAY_LABELS, PRIORITY_LABELS } from '../constants';
@@ -83,7 +86,8 @@ function TaskEditor({
   const editable = !task || canEdit;
   const checklist = useTaskChecklist(targetId, !!task, editable);
   const activity = useTaskComments(targetId, !!task, editable);
-  const savingDetails = checklist.saving || activity.saving;
+  const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
+  const savingDetails = checklist.saving || activity.saving || linking;
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -586,7 +590,17 @@ function TaskEditor({
           </div>
         </div>
 
-        <TaskChecklistSection {...checklist} />
+        {task && (
+          <TaskSkillSection
+            task={task}
+            editable={
+              editable && !task.is_template && (status === 'new' || status === 'in_progress')
+            }
+            canCreateChecklist={!checklist.disabled && !checklist.checklistItems.length}
+          />
+        )}
+
+        <TaskChecklistSection {...checklist} disabled={checklist.disabled || linking} />
 
         <TaskAttachmentsSection
           readOnly={!editable}

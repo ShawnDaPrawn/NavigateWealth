@@ -150,3 +150,96 @@ describe('Operating manual', () => {
     expect(insert).not.toHaveBeenCalled();
   });
 });
+
+describe('Saved task procedures', () => {
+  const taskId = crypto.randomUUID();
+  const change = {
+    createdAt: '2026-12-01T12:00:00Z',
+    skillId: published.id,
+    version: 1,
+    expectedId: null,
+    createChecklist: true,
+  };
+  const call = (role: string, input?: unknown, suffix = '/tasks/' + taskId) =>
+    createManualApp().request('/operating-manual' + suffix, {
+      method: input ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer test', 'x-test-role': role, 'x-test-user': 'staff-id' },
+      body: JSON.stringify(input),
+    });
+  it('uses only published choices even for a publisher with drafts', async () => {
+    const response = await call('super_admin', undefined, '/published?q=lookup');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(rpc).toHaveBeenCalledWith(
+      'operating_manual_search',
+      expect.objectContaining({ p_audience: 'staff', p_query: 'lookup' }),
+    );
+    expect((await response.json()).items[0].agentIds).toEqual([]);
+  });
+  it('rejects client access, forged authors, conflicting choices and malformed task ids before storage', async () => {
+    expect((await call('client')).status).toBe(403);
+    expect((await call('client', change)).status).toBe(403);
+    expect((await call('admin', change, '/tasks/bogus')).status).toBe(400);
+    for (const extra of [
+      { actor: 'forged' },
+      { version: 0 },
+      { expectedId: crypto.randomUUID() },
+      { skillId: null },
+    ])
+      expect((await call('admin', { ...change, ...extra })).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('links as the authenticated editor and returns the server view', async () => {
+    const link = {
+      id: crypto.randomUUID(),
+      skillId: published.id,
+      version: 1,
+      checklistCreated: true,
+    };
+    rpc.mockResolvedValueOnce({ data: 'ok' }).mockResolvedValueOnce({ data: { link, open: true } });
+    expect(await (await call('admin', change)).json()).toEqual({
+      link,
+      open: true,
+      canManage: false,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(1, 'set_task_skill', {
+      p_task: taskId,
+      p_created: change.createdAt,
+      p_skill: published.id,
+      p_version: 1,
+      p_checklist: true,
+      p_expected: null,
+      p_actor: 'staff-id',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, 'get_task_skill', { p_task: taskId });
+    rpc
+      .mockResolvedValueOnce({ data: 'ok' })
+      .mockResolvedValueOnce({ data: { link: null, open: true } });
+    const unlink = {
+      ...change,
+      skillId: null,
+      version: null,
+      expectedId: link.id,
+      createChecklist: false,
+    };
+    expect(await (await call('super_admin', unlink)).json()).toMatchObject({
+      link: null,
+      canManage: true,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(
+      3,
+      'set_task_skill',
+      expect.objectContaining({ p_expected: link.id }),
+    );
+  });
+  it('reports missing tasks and explains conflicts without retrying the write', async () => {
+    rpc.mockResolvedValueOnce({ data: null });
+    expect((await call('admin')).status).toBe(404);
+    for (const status of ['occupied', 'withdrawn', 'changed', 'missing']) {
+      rpc.mockResolvedValueOnce({ data: status });
+      const response = await call('admin', change);
+      expect(response.status).toBe(status === 'missing' ? 404 : 409);
+      if (status === 'occupied') expect(await response.text()).toMatch(/already has a checklist/);
+    }
+    expect(rpc).toHaveBeenCalledTimes(5);
+  });
+});
