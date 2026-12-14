@@ -19,43 +19,45 @@ import {
   Monitor,
   PieChart,
 } from 'lucide-react';
-import { TRUST_FACTS } from '@/config/companyFacts';
+import { COMPANY, TRUST_FACTS } from '@/config/companyFacts';
 
 export const services = [
   {
     title: 'Employee Benefits',
     description:
-      'Comprehensive group health plans, retirement schemes, and employee benefit packages.',
+      'Group retirement funds, group risk cover and medical aid for your staff, designed for your business and reviewed as it grows.',
     icon: Users,
     link: '/employee-benefits',
-    features: ['Group health insurance', 'Retirement benefits', 'Wellness programs'],
+    features: ['Group retirement funds', 'Group risk cover', 'Group medical aid'],
     accent: 'from-blue-500 to-indigo-600',
     accentLight: 'bg-blue-50 text-blue-600',
   },
   {
     title: 'Risk Management',
-    description: 'Comprehensive business insurance and risk protection strategies.',
+    description:
+      'Cover that keeps the business going when an owner or key person dies or is disabled.',
     icon: Shield,
     link: '/risk-management',
-    features: ['Business insurance', 'Key person cover', 'Professional indemnity'],
+    features: ['Buy & sell cover', 'Key person cover', 'Contingent liability cover'],
     accent: 'from-rose-500 to-pink-600',
     accentLight: 'bg-rose-50 text-rose-600',
   },
   {
     title: 'Investment Solutions',
-    description: 'Corporate treasury management and investment portfolio optimization.',
+    description:
+      'Investment of surplus business cash, from money market funds to longer-term portfolios.',
     icon: PieChart,
     link: '/investment-management',
-    features: ['Corporate treasury', 'Investment portfolios', 'Asset allocation'],
+    features: ['Surplus cash', 'Investment portfolios', 'Asset allocation'],
     accent: 'from-violet-500 to-purple-600',
     accentLight: 'bg-violet-50 text-violet-600',
   },
   {
     title: 'Tax Planning',
-    description: 'Corporate tax optimization, compliance, and strategic tax planning.',
+    description: `Business tax planning, with tax returns and SARS compliance through our partner, ${COMPANY.taxPartner}.`,
     icon: Calculator,
     link: '/tax-planning',
-    features: ['Corporate tax strategy', 'SARS compliance', 'Tax optimization'],
+    features: ['Business tax planning', 'Tax returns', 'SARS compliance'],
     accent: 'from-amber-500 to-orange-600',
     accentLight: 'bg-amber-50 text-amber-600',
   },
@@ -76,17 +78,17 @@ export const digitalFeatures = [
   {
     icon: Smartphone,
     title: 'Mobile Access',
-    description: 'Manage your business finances from any device, anywhere',
+    description: 'Use the client portal on your phone, tablet or computer',
   },
   {
     icon: Monitor,
-    title: 'Dashboard',
-    description: 'Real-time insights into your corporate portfolio and benefits',
+    title: 'Client Portal',
+    description: 'Policies, statements and documents in one place',
   },
   {
     icon: FileText,
-    title: 'Reporting',
-    description: 'Detailed analytics and compliance reporting on demand',
+    title: 'Regular Reviews',
+    description: 'Scheduled reviews of your cover, benefits and investments',
   },
   {
     icon: HeadphonesIcon,
