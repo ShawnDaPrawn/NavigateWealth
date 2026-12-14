@@ -11,6 +11,7 @@ import { DynamicFormRendererProps } from '../types';
 import { renderBlock } from './renderBlock';
 import { BlockMeasurer, FormPdfLayout, type FormMeasurement } from '../templates/FormPdfLayout';
 import { paginateBlocks } from '../templates/formDocument';
+import { formBlockClass } from '../templates/formSheet';
 
 /**
  * Helper function to resolve nested object paths
@@ -46,8 +47,7 @@ export const resolveNestedKey = (obj: Record<string, unknown>, path: string): un
 };
 
 /** One block as it sits on the page. Section headers carry the 6mm space above them. */
-const blockClassName = (block: FormBlock) =>
-  block.type === 'section_header' ? 'nw-form-block section' : 'nw-form-block';
+const blockClassName = (block: FormBlock) => formBlockClass(block.type);
 
 const renderPageContent = (blocks: FormBlock[], data: Record<string, unknown>) => {
   return (

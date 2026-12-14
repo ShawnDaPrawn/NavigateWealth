@@ -115,20 +115,35 @@ as a page of its own (`?calculator=<id>`).
 
 ## Printed forms
 
-A built form prints on the Navigate Wealth letterhead
-(`templates/FormPdfLayout.tsx`): the True North logo
-(`BRAND_LOGO` in `src/shared/brand/brandLogo.ts`) and document title on page
-one, a small running head on later pages, the regulatory footer and page number
-on every page. Margins and break rules live in `templates/formDocument.ts` and
-are shared by the builder canvas, the preview and the print window.
+A built form prints like a standard South African compliance form: packed, so
+a KYC form fits one A4 page, and boxed, so a question and its answer are never
+in the same cell.
 
-Pages break at the form's "page break" blocks and, automatically, wherever the
-next block would run into the footer. `BlockMeasurer` lays the blocks out once
-off screen to learn their heights; `paginateBlocks` (pure, unit tested) then
-moves a block that does not fit to the next page whole and keeps a section
-heading with the block after it. The builder canvas does not draw the
-automatic breaks: the preview does. Letters (`templates/LetterheadPdfLayout`)
-carry the same logo but still break only at "page break" blocks.
+- **Masthead** (`FormLetterhead` in `templates/FormPdfLayout.tsx`): the True
+  North logo at full size (`BRAND_LOGO` in `src/shared/brand/brandLogo.ts`),
+  the firm's legal name, FSP and registration numbers from
+  `src/config/companyFacts.ts`, and a navy title band with the issue date.
+  Later pages carry a small running head; every page carries the regulatory
+  footer (`FORM_FOOTER_TEXT`) and its page number.
+- **The grid** (`templates/formSheet.ts`, `components/formSheetParts.tsx`): a
+  section opens with a navy bar; each question sits in a shaded label cell and
+  its answer in the white cell beside it, one to four pairs to a row. Blocks
+  drawn as grids (`GRID_BLOCK_TYPES`) that follow one another join into one
+  table. Every rule hangs off `.nw-form-page`, so nothing reaches another
+  document, and `BASE_PDF_CSS` is not changed.
+- **One drawing everywhere**: the preview, the print window, the PDF export and
+  the builder canvas all draw a block with `renderBlock`. On the canvas
+  (`{ design: true }`) an answer that will be pre-filled shows the key it
+  comes from as a violet chip; the printed form never does.
+
+Margins and break rules live in `templates/formDocument.ts`. Pages break at the
+form's "page break" blocks and, automatically, wherever the next block would
+run into the footer. `BlockMeasurer` lays the blocks out once off screen to
+learn their heights; `paginateBlocks` (pure, unit tested) then moves a block
+that does not fit to the next page whole and keeps a section heading with the
+block after it. The builder canvas does not draw the automatic breaks: the
+preview does. Letters (`templates/LetterheadPdfLayout`) carry the same logo
+but keep their own look and still break only at "page break" blocks.
 
 ## Architecture
 

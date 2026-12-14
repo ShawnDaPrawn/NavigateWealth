@@ -40,3 +40,30 @@ describe('FormCanvas', () => {
     expect(container).toBeTruthy();
   });
 });
+
+describe('FormCanvas page', () => {
+  it('draws a form as it will print: masthead, section bar, and label and answer cells', () => {
+    const blocks = [
+      { id: 'h', type: 'section_header', data: { number: '1.', title: 'Personal details' } },
+      {
+        id: 'g',
+        type: 'field_grid',
+        data: { columns: 2, fields: [{ label: 'Full Name', key: 'fullName', required: true }] },
+      },
+    ];
+    const { container } = render(
+      <FormCanvas
+        blocks={blocks as never}
+        selectedBlockId={null}
+        onSelectBlock={noop}
+        docTitle="Client consent"
+        issueDate="14 Dec 2026"
+      />,
+    );
+    expect(container.querySelector('.nwf-titleband h1')?.textContent).toBe('Client consent');
+    expect(container.querySelector('.nwf-bar h2')?.textContent).toBe('Personal details');
+    expect(container.querySelector('th')?.textContent).toBe('Full Name *');
+    expect(container.querySelector('td .nwf-chip')?.textContent).toBe('fullName');
+    expect(container.querySelector('.footer-text')?.textContent).toContain('FSP 54606');
+  });
+});

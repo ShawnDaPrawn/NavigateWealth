@@ -1,0 +1,223 @@
+/**
+ * The printed form's blocks: a question in a label cell, its answer in a
+ * separate answer cell beside it, several pairs to a row.
+ */
+import { describe, expect, it } from 'vitest';
+import { render } from '@testing-library/react';
+import { renderBlock } from '../renderBlock';
+import { resolveNestedKey } from '../DynamicFormRenderer';
+import { STARTER_TEMPLATES } from '../../builder/constants';
+import type { FormBlock } from '../../builder/types';
+import { formBlockClass } from '../../templates/formSheet';
+
+const draw = (block: unknown, data: Record<string, unknown> = {}, design = false) =>
+  render(<div>{renderBlock(block as FormBlock, data, resolveNestedKey, { design })}</div>);
+
+const rowsOf = (container: HTMLElement) => Array.from(container.querySelectorAll('tbody tr'));
+const cellText = (row: Element, tag: 'th' | 'td') =>
+  Array.from(row.querySelectorAll(tag)).map((cell) => cell.textContent);
+
+const consentDetails = {
+  id: 'g',
+  type: 'field_grid',
+  data: {
+    columns: 2,
+    fields: [
+      { label: 'Title', key: 'title' },
+      { label: 'Full Name', key: 'fullName', required: true },
+      { label: 'ID / Passport Number', key: 'idNumber', required: true },
+      { label: 'Date of Birth', key: 'dateOfBirth' },
+      { label: 'Email Address', key: 'email', required: true },
+    ],
+  },
+};
+
+describe('a details grid', () => {
+  it('puts each question in a label cell and its answer in the cell beside it', () => {
+    const { container } = draw(consentDetails, { fullName: 'Thabo Mokoena', title: 'Mr' });
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(3);
+    expect(cellText(rows[0], 'th')).toEqual(['Title', 'Full Name *']);
+    expect(cellText(rows[0], 'td')).toEqual(['Mr', 'Thabo Mokoena']);
+    expect(cellText(rows[1], 'th')).toEqual(['ID / Passport Number *', 'Date of Birth']);
+  });
+
+  it('lets the last question of a short row take the rest of it', () => {
+    const { container } = draw(consentDetails);
+    const last = rowsOf(container)[2];
+    expect(cellText(last, 'th')).toEqual(['Email Address *']);
+    expect(last.querySelector('td')?.getAttribute('colspan')).toBe('3');
+  });
+
+  it('fits as many questions to a row as it has columns', () => {
+    const { container } = draw({
+      ...consentDetails,
+      data: { ...consentDetails.data, columns: 3 },
+    });
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelectorAll('th')).toHaveLength(3);
+    expect(container.querySelectorAll('col')).toHaveLength(6);
+  });
+
+  it('shows on the builder page where a pre-filled answer comes from, and nothing in print', () => {
+    const builder = draw(consentDetails, {}, true);
+    expect(builder.container.querySelector('.nwf-chip')?.textContent).toBe('title');
+    const printed = draw(consentDetails);
+    expect(printed.container.querySelector('.nwf-chip')).toBeNull();
+  });
+});
+
+describe('the other blocks', () => {
+  it('opens a section with a numbered bar', () => {
+    const { container } = draw({
+      id: 'h',
+      type: 'section_header',
+      data: { number: '1.', title: 'CLIENT PERSONAL DETAILS' },
+    });
+    expect(container.querySelector('.nwf-bar-num')?.textContent).toBe('1');
+    expect(container.querySelector('.nwf-bar h2')?.textContent).toBe('CLIENT PERSONAL DETAILS');
+  });
+
+  it('puts Yes and No beside each service, two services to a row', () => {
+    const { container } = draw({
+      id: 'c',
+      type: 'checkbox_table',
+      data: { columns: ['Yes', 'No'], rows: ['Risk Planning', 'Tax Planning', 'Estate Planning'] },
+    });
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(2);
+    expect(cellText(rows[0], 'th')).toEqual(['Risk Planning', 'Tax Planning']);
+    expect(rows[0].querySelectorAll('td .nwf-tick')).toHaveLength(4);
+  });
+
+  it('gives each signatory a row with a tall signature cell and the date beside it', () => {
+    const { container } = draw({
+      id: 's',
+      type: 'signature',
+      data: {
+        showDate: true,
+        signatories: [
+          { label: 'Client Signature', key: 'client' },
+          { label: 'Financial Adviser', key: 'adviser' },
+        ],
+      },
+    });
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(2);
+    expect(cellText(rows[1], 'th')).toEqual(['Financial Adviser', 'Date']);
+    expect(rows[0].querySelector('td')?.className).toBe('nwf-tall');
+  });
+
+  it('asks a compliance question with Yes and No, and a row for the details', () => {
+    const { container } = draw({
+      id: 'q',
+      type: 'compliance_question',
+      data: {
+        question: 'Is the client a Politically Exposed Person (PEP)?',
+        showDetails: true,
+        detailsLabel: 'If yes, provide details',
+      },
+    });
+    const rows = rowsOf(container);
+    expect(cellText(rows[0], 'th')).toEqual(['Is the client a Politically Exposed Person (PEP)?']);
+    expect(cellText(rows[1], 'th')).toEqual(['If yes, provide details']);
+  });
+
+  it('prints nothing for fine print or a note that has no words', () => {
+    expect(draw({ id: 'f', type: 'fine_print', data: { content: '' } }).container.textContent).toBe(
+      '',
+    );
+    expect(
+      draw({ id: 'n', type: 'instructional_callout', data: { text: '' } }).container.textContent,
+    ).toBe('');
+  });
+});
+
+describe('lists, clauses and grouped signatures', () => {
+  const policies = {
+    id: 'r',
+    type: 'repeater',
+    data: {
+      title: 'Current Insurance Policies',
+      variableName: 'policies',
+      columns: [
+        { header: 'Insurer', key: 'insurer' },
+        { header: 'Cover', key: 'cover' },
+      ],
+      emptyMessage: 'No existing policies listed',
+    },
+  };
+
+  it('lists one row per item under shaded headings', () => {
+    const { container } = draw(policies, {
+      policies: [
+        { insurer: 'Old Mutual', cover: 'R 1 500 000' },
+        { insurer: 'Discovery', cover: 'R 800 000' },
+      ],
+    });
+    expect(container.querySelector('.nwf-bar h2')?.textContent).toBe('Current Insurance Policies');
+    expect(cellText(container.querySelector('thead tr')!, 'th')).toEqual(['Insurer', 'Cover']);
+    expect(rowsOf(container).map((row) => cellText(row, 'td'))).toEqual([
+      ['Old Mutual', 'R 1 500 000'],
+      ['Discovery', 'R 800 000'],
+    ]);
+  });
+
+  it('leaves blank rows to write in when there is nothing listed yet', () => {
+    const { container } = draw(policies);
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(3);
+    expect(container.querySelector('tbody')?.textContent).toBe('');
+  });
+
+  it('prints a clause without a placeholder number when it has none', () => {
+    const { container } = draw(
+      {
+        id: 'k',
+        type: 'smart_clause',
+        data: { title: 'Fees', content: '<p>The fee is {{fee}}.</p>', variables: [] },
+      },
+      { fee: '1%' },
+    );
+    expect(container.querySelector('.nwf-clause-num')?.textContent).toBe('');
+    expect(container.querySelector('.nwf-clause-title')?.textContent).toBe('Fees');
+    expect(container.querySelector('.nwf-text')?.textContent).toBe('The fee is 1%.');
+  });
+
+  it('gives each signatory kept together a row with the date beside it', () => {
+    const { container } = draw({
+      id: 'n',
+      type: 'non_breaking_signature',
+      data: { signatories: [{ label: 'Client', key: 'client' }] },
+    });
+    expect(cellText(rowsOf(container)[0], 'th')).toEqual(['Client', 'Date']);
+  });
+});
+
+describe('blocks on the page', () => {
+  it('marks grids so that two in a row join into one table', () => {
+    expect(formBlockClass('section_header')).toBe('nw-form-block section');
+    expect(formBlockClass('field_grid')).toBe('nw-form-block is-grid');
+    expect(formBlockClass('signature')).toBe('nw-form-block is-grid');
+    expect(formBlockClass('text')).toBe('nw-form-block');
+  });
+});
+
+describe('the starter templates', () => {
+  it('never put a question and its answer in the same cell', () => {
+    for (const template of STARTER_TEMPLATES) {
+      for (const block of template.blocks) {
+        if (block.type !== 'field_grid') continue;
+        const { container, unmount } = draw(block, {}, true);
+        for (const answer of Array.from(container.querySelectorAll('td'))) {
+          expect(answer.querySelector('th')).toBeNull();
+        }
+        expect(container.querySelectorAll('th').length).toBe(
+          (block.data as { fields: unknown[] }).fields.length,
+        );
+        unmount();
+      }
+    }
+  });
+});

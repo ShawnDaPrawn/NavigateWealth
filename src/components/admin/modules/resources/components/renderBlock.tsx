@@ -1,17 +1,13 @@
 /**
- * Form Block Renderer (PDF Output)
+ * Form Block Renderer (the printed form, and the builder's page)
  *
- * IMPORTANT: This file renders blocks for PDF/print output with data binding.
- * It MUST stay aligned with the registry block renderers in /builder/blocks/*.tsx
- * and the type definitions in /builder/types.ts.
+ * Draws each block of a built form on the form's grid (`formSheetParts.tsx`,
+ * styled by `templates/formSheet.ts`), with the client's answers filled in.
+ * The builder's page draws its blocks through here too, with `design` set, so
+ * what is built is what is printed.
  *
- * The registry blocks render WYSIWYG previews (no data binding).
- * This file renders the same visual output BUT resolves data bindings.
- *
- * When adding or modifying a block type:
- * 1. Update types.ts with the canonical property names
- * 2. Update the registry block's render function
- * 3. Update this file to match, adding data binding where needed
+ * When adding or modifying a block type, update types.ts with the canonical
+ * property names, then the renderer here.
  */
 
 import React from 'react';
@@ -46,6 +42,7 @@ import {
   NonBreakingSignatureData,
 } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
+import type { RenderOptions } from './formSheetParts';
 import {
   renderSectionHeader,
   renderText,
@@ -89,6 +86,7 @@ export const renderBlock = (
   block: FormBlock,
   data: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
+  options?: RenderOptions,
 ): React.ReactNode => {
   switch (block.type) {
     case 'section_header':
@@ -98,13 +96,13 @@ export const renderBlock = (
       return renderText(block.data as TextData);
 
     case 'field_grid':
-      return renderFieldGrid(block.data as FieldGridData, data, resolveNestedKey);
+      return renderFieldGrid(block.data as FieldGridData, data, resolveNestedKey, options);
 
     case 'signature':
       return renderSignature(block.data as SignatureData);
 
     case 'table':
-      return renderTable(block.data as TableData, data, resolveNestedKey);
+      return renderTable(block.data as TableData, data, resolveNestedKey, options);
 
     case 'checkbox_table':
       return renderCheckboxTable(block.data as CheckboxTableData);
@@ -140,7 +138,7 @@ export const renderBlock = (
       return renderInstructionalCallout(block.data as InstructionalCalloutData);
 
     case 'comb_input':
-      return renderCombInput(block.data as CombInputData, data, resolveNestedKey);
+      return renderCombInput(block.data as CombInputData, data, resolveNestedKey, options);
 
     case 'bank_details':
       return renderBankDetails(block.data as BankDetailsData, data, resolveNestedKey);
@@ -168,7 +166,7 @@ export const renderBlock = (
       return renderSmartClause(block.data as SmartClauseData, data, resolveNestedKey);
 
     case 'container':
-      return renderContainer(block.data as ContainerData, data, resolveNestedKey);
+      return renderContainer(block.data as ContainerData, data, resolveNestedKey, options);
 
     case 'non_breaking_signature':
       return renderNonBreakingSignature(block.data as NonBreakingSignatureData);
@@ -194,6 +192,7 @@ function renderContainer(
   data: ContainerData,
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
+  options?: RenderOptions,
 ) {
   // Evaluate condition using operator
   if (data.conditionVariable && formData) {
@@ -226,7 +225,9 @@ function renderContainer(
     return (
       <div className="w-full">
         {data.blocks.map((nestedBlock) => (
-          <div key={nestedBlock.id}>{renderBlock(nestedBlock, formData, resolveNestedKey)}</div>
+          <div key={nestedBlock.id}>
+            {renderBlock(nestedBlock, formData, resolveNestedKey, options)}
+          </div>
         ))}
       </div>
     );

@@ -81,7 +81,7 @@ describe('form document styles', () => {
 });
 
 describe('FormPdfLayout', () => {
-  it('puts the letterhead and logo on page one, a running head after, and numbers every page', () => {
+  it('puts the masthead and logo on page one, a running head after, and numbers every page', () => {
     const { container } = render(
       <FormPdfLayout
         docTitle="Client consent"
@@ -91,26 +91,31 @@ describe('FormPdfLayout', () => {
     );
     const pages = container.querySelectorAll('.pdf-page.nw-form-page');
     expect(pages).toHaveLength(2);
-    expect(pages[0].querySelector('.top-masthead')?.textContent).toContain('CLIENT CONSENT');
-    expect(pages[0].querySelector('.doc-title')?.textContent).toBe('Client consent');
+    expect(pages[0].querySelector('.nwf-firm')?.textContent).toContain('FSP 54606');
+    expect(pages[0].querySelector('.nwf-titleband h1')?.textContent).toBe('Client consent');
     expect(pages[0].textContent).toContain('29/11/2026');
     expect(pages[0].textContent).toContain('Page 1 of 2');
     expect(pages[0].querySelector('.nw-running-head')).toBeNull();
-    expect(pages[1].querySelector('.top-masthead')).toBeNull();
+    expect(pages[1].querySelector('.nwf-masthead')).toBeNull();
     expect(pages[1].querySelector('.nw-running-title')?.textContent).toBe('Client consent');
     expect(pages[1].textContent).toContain('Page 2 of 2');
     const logos = screen.getAllByAltText('Navigate Wealth') as HTMLImageElement[];
     expect(logos).toHaveLength(2);
     expect(logos[0].getAttribute('data-logo')).toBe(DOCUMENT_LOGO_SRC);
-    expect(logos[0].style.height).toBe(`${FORM_PAGE_MM.logo}mm`);
+    expect(logos[0].style.height).toBe(`${FORM_PAGE_MM.masthead}mm`);
     expect(logos[1].style.height).toBe(`${FORM_PAGE_MM.runningLogo}mm`);
     expect(container.querySelector('style')?.textContent).toContain('--a4-w');
+    expect(pages[0].querySelector('.footer-text')?.textContent).toBe(
+      'Wealthfront (Pty) Ltd, trading as Navigate Wealth, is an Authorised Financial Services Provider – FSP 54606. Registration Number: 2024/071953/07. Located at First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park, Pretoria, 0157. For inquiries, please contact us at Tel: (012) 667 2505.',
+    );
   });
 
   it('dates the form today when no date is given', () => {
     const { container } = render(<FormPdfLayout pages={[<p key="1">Only</p>]} />);
-    expect(container.querySelector('.meta-v')?.textContent).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
-    expect(container.querySelector('.doc-title')?.textContent).toBe('Document');
+    expect(container.querySelector('.nwf-meta strong')?.textContent).toMatch(
+      /^\d{2} [A-Z][a-z]{2} \d{4}$/,
+    );
+    expect(container.querySelector('.nwf-titleband h1')?.textContent).toBe('Document');
   });
 });
 
@@ -209,13 +214,13 @@ describe('DynamicFormRenderer', () => {
     expect(pages[0].textContent).toContain('First paragraph');
     expect(pages[1].textContent).toContain('Second paragraph');
     expect(pages[1].textContent).toContain('Third paragraph');
-    expect(pages[0].querySelector('.doc-title')?.textContent).toBe('Consent');
+    expect(pages[0].querySelector('.nwf-titleband h1')?.textContent).toBe('Consent');
     expect(pages[0].querySelectorAll('.nw-form-block')).toHaveLength(2);
     expect(pages[0].querySelector('.nw-form-block.section')).toBeTruthy();
   });
 
   it('adds a page when the blocks are taller than the page, keeping a heading with its block', async () => {
-    // A page body is (297 - 10 - 26 - 2) * 4 = 1036px; later pages lose 50px to the running head.
+    // A page body is (297 - 10 - 21 - 2) * 4 = 1056px; later pages lose 50px to the running head.
     fakeLayout({
       mm: 400,
       letterhead: 200,

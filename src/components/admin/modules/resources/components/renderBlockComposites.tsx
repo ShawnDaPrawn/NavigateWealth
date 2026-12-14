@@ -1,78 +1,79 @@
 /**
- * Repeaters, smart clauses, and the non-breaking signature block.
- * One slice of the PDF form-block renderers behind renderBlock.tsx —
- * see that file's header for the registry-alignment contract.
+ * Lists, numbered clauses and signatures kept together, drawn in the printed
+ * form's grid (styles in `templates/formSheet.ts`). One slice of the form
+ * block renderers behind renderBlock.tsx.
  */
-import React from 'react';
 import DOMPurify from 'dompurify';
 import { RepeaterData, SmartClauseData, NonBreakingSignatureData } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
+import { SheetGrid, type SheetCell } from './formSheetParts';
 
+/** Rows left blank under a list's headings when there is nothing to list yet. */
+const BLANK_ROWS = 3;
+
+/**
+ * A list with a row per item (policies, assets, dependants): headings shaded,
+ * a row for each item, and blank rows to write in when there are none.
+ */
 export function renderRepeater(
   data: RepeaterData,
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
 ) {
-  // Attempt to resolve actual array data from formData
+  const columns = data.columns ?? [];
+  if (columns.length === 0) return null;
   const arrayData = data.variableName ? resolveNestedKey(formData, data.variableName) : null;
-  const hasData = Array.isArray(arrayData) && arrayData.length > 0;
+  const items: Record<string, unknown>[] = Array.isArray(arrayData) ? arrayData : [];
+  const blank = items.length === 0 ? BLANK_ROWS : 0;
 
   return (
-    <div className="w-full my-2">
-      {data.title && <div className="font-bold text-sm mb-2 uppercase">{data.title}</div>}
-      <div className="border border-gray-300 w-full">
-        {/* Header Row */}
-        <div className="flex bg-gray-100 border-b border-gray-300 font-bold text-xs">
-          {data.columns.map((col, i) => (
-            <div
-              key={i}
-              className="p-2 border-r last:border-r-0 border-gray-300"
-              style={{ width: col.width || 'auto', flex: col.width ? 'none' : 1 }}
-            >
-              {col.header}
-            </div>
-          ))}
+    <div>
+      {data.title && (
+        <div className="nwf-bar is-quiet">
+          <h2>{data.title}</h2>
         </div>
-        {/* Data Rows — use real data if available, otherwise show sample rows */}
-        {hasData ? (
-          arrayData.map((item: Record<string, unknown>, rowIdx: number) => (
-            <div key={rowIdx} className="flex border-b last:border-b-0 border-gray-300 text-xs">
-              {data.columns.map((col, i) => (
-                <div
-                  key={i}
-                  className="p-2 border-r last:border-r-0 border-gray-300"
-                  style={{ width: col.width || 'auto', flex: col.width ? 'none' : 1 }}
-                >
-                  {(item[col.key] ?? '') as React.ReactNode}
-                </div>
+      )}
+      <table className="nwf-grid">
+        <colgroup>
+          {columns.map((col, i) => (
+            <col key={i} style={col.width ? { width: col.width } : undefined} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {columns.map((col, i) => (
+              <th key={i} scope="col">
+                {col.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, r) => (
+            <tr key={r}>
+              {columns.map((col, i) => (
+                <td key={i}>{cellText(item?.[col.key])}</td>
               ))}
-            </div>
-          ))
-        ) : (
-          <div className="contents">
-            <div className="flex border-b border-gray-300 text-xs text-gray-400 italic">
-              {data.columns.map((col, i) => (
-                <div
-                  key={i}
-                  className="p-2 border-r last:border-r-0 border-gray-300"
-                  style={{ width: col.width || 'auto', flex: col.width ? 'none' : 1 }}
-                >
-                  {data.emptyMessage && i === 0 ? data.emptyMessage : ''}
-                </div>
+            </tr>
+          ))}
+          {Array.from({ length: blank }, (_, r) => (
+            <tr key={`blank-${r}`}>
+              {columns.map((_col, i) => (
+                <td key={i} />
               ))}
-            </div>
-          </div>
-        )}
-      </div>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-/**
- * Matches: SmartClauseBlock.tsx
- * FIX: Renders clauseNumber, title, and content with {variable} highlighting
- * Added: data-binding resolution for variables in content
- */
+function cellText(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
+/** A numbered clause, its title and its text, with `{{key}}` and `{key}` filled in. */
 export function renderSmartClause(
   data: SmartClauseData,
   formData: Record<string, unknown>,
@@ -106,18 +107,12 @@ export function renderSmartClause(
   );
 
   return (
-    <div className="flex gap-3 py-1">
-      <div className="w-7 shrink-0 font-bold text-[10px] text-gray-900 pt-0.5 text-right">
-        {data.clauseNumber || '#.'}
-      </div>
-      <div className="flex-1">
-        {data.title && (
-          <div className="font-bold text-gray-900 mb-0.5 uppercase text-[10px] tracking-wide">
-            {data.title}
-          </div>
-        )}
+    <div className="nwf-clause">
+      <span className="nwf-clause-num">{data.clauseNumber || ''}</span>
+      <div>
+        {data.title && <div className="nwf-clause-title">{data.title}</div>}
         <div
-          className="text-[9.5px] text-gray-800 leading-relaxed text-justify"
+          className="nwf-text"
           dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(resolvedContent) }}
         />
       </div>
@@ -126,33 +121,22 @@ export function renderSmartClause(
 }
 
 /**
- * Matches: ContainerBlock.tsx
- * FIX: Uses data.conditionVariable and data.conditionValue (not data.backgroundColor/data.title)
- * Added: conditional rendering based on formData and nested block rendering
+ * Signatures that are kept together on one page: a row per signatory, the
+ * signature beside the label and the date beside that.
  */
-
 export function renderNonBreakingSignature(data: NonBreakingSignatureData) {
-  const style = {
-    pageBreakInside: 'avoid',
-    breakInside: 'avoid',
-  } as React.CSSProperties;
-
+  const signatories = data.signatories ?? [];
+  if (signatories.length === 0) return null;
   return (
-    <div className="w-full my-4 p-4 border border-gray-200 bg-gray-50 rounded" style={style}>
-      <div className="text-[10px] uppercase text-gray-400 font-bold mb-4 tracking-wider flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-green-500"></span>
-        Non-Breaking Group
-      </div>
-
-      <div className="grid grid-cols-2 gap-8">
-        {data.signatories.map((sig, i) => (
-          <div key={i} className="mb-4">
-            <div className="h-12 border-b border-black mb-1"></div>
-            <div className="font-bold text-sm">{sig.label}</div>
-            <div className="text-xs text-gray-500 font-mono">Date: _______________</div>
-          </div>
-        ))}
-      </div>
+    <div style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+      <SheetGrid
+        rows={signatories.map((signatory): SheetCell[] => [
+          { kind: 'label', content: signatory.label },
+          { kind: 'answer', className: 'nwf-tall' },
+          { kind: 'label', content: 'Date' },
+          { kind: 'answer' },
+        ])}
+      />
     </div>
   );
 }
