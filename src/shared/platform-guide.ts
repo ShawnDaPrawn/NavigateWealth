@@ -26,7 +26,7 @@ export const PLATFORM_MODULES: PlatformModule[] = [
   {
     id: 'tasks',
     name: 'To-Do',
-    purpose: 'Tasks for the team: create, assign, complete and follow up work.',
+    purpose: 'Create, assign and follow up tasks. Open Skills to read the operating manual.',
   },
   {
     id: 'applications',

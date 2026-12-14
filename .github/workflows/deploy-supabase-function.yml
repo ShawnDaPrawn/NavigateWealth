@@ -38,6 +38,7 @@ on:
       # The fund model and its checks, shared by the browser and the `funds`
       # function, which stores the library.
       - 'src/shared/funds/**'
+      - 'src/shared/operating-manual.ts'
       # The public calculators and their formatting, which the `calculators`
       # function works a visitor's report out again from before emailing it.
       - 'src/shared/calculators/**'
@@ -318,10 +319,46 @@ jobs:
           fi
           node ./scripts/ops/post-deploy-smoke.mjs --function funds
 
+      - name: Deploy operating-manual
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/operating-manual/index.ts ]; then
+            echo "This revision has no operating-manual function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy operating-manual --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The operating-manual function did not deploy after $max attempts. Earlier functions are deployed and checked."
+          exit "$status"
+
+      # Health must be 200 and the gated routes 401. A red result here means
+      # the manual is broken or open; the other functions are not affected.
+      - name: Check the deployed operating-manual function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/operating-manual/index.ts ]; then
+            echo "This revision has no operating-manual function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function operating-manual
+
       # "Email me my report" on the public calculators. Small and separate
-      # for the same reason as `wills`, and deployed after `funds`: a problem
-      # here leaves every other function deployed and checked. A rollback to
-      # a revision from before this function existed skips both steps.
+      # for the same reason as `wills`, and deployed after `operating-manual`:
+      # a problem here leaves every other function deployed and checked. A
+      # rollback to a revision from before this function existed skips both
+      # steps.
       - name: Deploy calculators
         if: success()
         env:

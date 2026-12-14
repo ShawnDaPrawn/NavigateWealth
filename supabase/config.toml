@@ -38,6 +38,11 @@ verify_jwt = false
 # installed in `src/supabase/functions/funds/app.ts` before any route.
 verify_jwt = false
 
+[functions.operating-manual]
+# Only /operating-manual/health is public. The function applies the shared
+# admin guard to every skill route and the super admin guard to writes.
+verify_jwt = false
+
 [functions.calculators]
 # "Email me my report" on the public calculators
 # (src/supabase/functions/calculators). The gateway's JWT check is off: the

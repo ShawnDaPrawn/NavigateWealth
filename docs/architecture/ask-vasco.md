@@ -31,8 +31,14 @@ builds each turn's instructions from four parts:
 Access is defined by the tools a place is given (`vasco-tools.ts`), not by the
 prompt. The website has `search_knowledge` only; the portal adds
 `get_my_record`; the team adds `find_clients`, `get_client_record`,
-`get_book_stats`, `find_opportunities`, `list_tasks`, `list_calendar`, `get_practice_overview` and
-`get_platform_guide`. Adding a module to the team Vasco means adding a tool.
+`get_book_stats`, `find_opportunities`, `list_tasks`, `list_calendar`, `get_practice_overview`,
+`get_platform_guide` and `search_operating_manual`.
+
+Only team Vasco searches [published procedures](../runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
+The tool reads the current release shared with Vasco directly from Postgres on
+each call. It returns complete procedures with their versions or a request to
+narrow the search. It never loads Password Manager records. The client surface
+retains its own tools even when opened by a staff member.
 
 `vasco-client-record.ts` shapes what a record tool returns. Identity numbers,
 tax numbers and bank account details are removed before anything reaches the

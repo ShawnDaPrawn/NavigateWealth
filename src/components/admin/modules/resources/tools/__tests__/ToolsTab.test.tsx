@@ -1,11 +1,12 @@
 /**
- * Resources › Tools — three tool cards; each tool opens as a page of its own
+ * Resources › Tools — tool cards; each tool opens as a page of its own
  * (not a dialog) with "‹ Back to Tools", and the open tool is in the address.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 
+vi.mock('../vcard/VCardBuilder', () => ({ default: () => <div>Contact editor</div> }));
 vi.mock('../FormTemplateTool', () => ({
   FormTemplateTool: () => <div>Mapping studio body</div>,
 }));
@@ -30,12 +31,19 @@ function renderTab(initial = '/') {
 }
 
 describe('ToolsTab', () => {
-  it('lists the three tools as cards', () => {
+  it('lists the tools as cards', () => {
     renderTab();
     expect(screen.getByRole('heading', { name: 'Form Mapping Studio' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Zip & Encrypt' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'PDF Decryptor' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the vCard builder within Resources without putting details in the URL', async () => {
+    renderTab('/admin?module=resources');
+    fireEvent.click(screen.getByRole('button', { name: 'Open vCard builder' }));
+    expect(await screen.findByText('Contact editor')).toBeTruthy();
+    expect(screen.getByTestId('location').textContent).toBe('?module=resources&tool=vcard');
   });
 
   it('opens a tool as a page with a back link, kept in the address', async () => {

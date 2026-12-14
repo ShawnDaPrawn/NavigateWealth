@@ -320,6 +320,36 @@ export const FUNDS_PROBES = [
   },
 ];
 
+/** @type {Probe[]} */
+const MANUAL_PROBES = [
+  {
+    name: 'operating manual liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'operating-manual' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'skills unauthenticated',
+    surface: 'gated',
+    path: '/skills',
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'skills anon-key-as-bearer',
+    surface: 'gated',
+    path: '/skills',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
 /**
  * "Email me my report" on the public calculators, deployed and checked after
  * `funds` (`node scripts/ops/post-deploy-smoke.mjs --function calculators`).
@@ -361,6 +391,12 @@ export const CALCULATORS_PROBES = [
 export const FUNCTIONS = {
   'make-server-91ed8379': { probes: PROBES, baseUrl: undefined },
   wills: { probes: WILLS_PROBES, baseUrl: process.env.NW_WILLS_FUNCTION_URL ?? WILLS_BASE },
+  'operating-manual': {
+    probes: MANUAL_PROBES,
+    baseUrl:
+      process.env.NW_OPERATING_MANUAL_FUNCTION_URL ??
+      `https://${PROJECT_REF}.supabase.co/functions/v1/operating-manual`,
+  },
   notifications: {
     probes: NOTIFICATIONS_PROBES,
     baseUrl: process.env.NW_NOTIFICATIONS_FUNCTION_URL ?? NOTIFICATIONS_BASE,

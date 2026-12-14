@@ -23,6 +23,7 @@ import {
 } from '../../layout/page';
 import { ClearFiltersButton, FilterChip, FilterStatCard } from '../../layout/page/FilterControls';
 import { useTasks, useTaskStats, useTaskBoard } from './hooks';
+import { SkillsLibrary } from './components/SkillsLibrary';
 import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
 import { ArchivedTasksView } from './components/ArchivedTasksView';
@@ -31,7 +32,7 @@ import { STATUS_DISPLAY_LABELS } from './constants';
 import type { TaskStatus } from './types';
 import { useCurrentUserPermissions } from '../personnel';
 
-const TASK_TABS = ['board', 'archived'] as const;
+const TASK_TABS = ['board', 'skills', 'archived'] as const;
 /** The board's status filter: a stat card or the Status chip sets it. */
 const TASK_STATUS_FILTERS = ['all', 'open', 'new', 'in_progress', 'completed'] as const;
 type TaskStatusFilter = (typeof TASK_STATUS_FILTERS)[number];
@@ -70,9 +71,9 @@ export function TaskManagementModule() {
     handleCloseModal,
   } = useTaskBoard(tasks);
 
-  // Board and Archived are tabs, and the status filter is kept with them
+  // The tabs and the status filter share the address
   // (?tab=archived, ?status=open).
-  const [tab, setTab] = useUrlState('tab', 'board', TASK_TABS);
+  const [tab, setTab] = useUrlState('tab', 'board', TASK_TABS, { clears: ['skill'] });
   const [statusFilter, setStatusFilter] = useUrlState<TaskStatusFilter>(
     'status',
     'all',
@@ -107,7 +108,7 @@ export function TaskManagementModule() {
   });
 
   // Top-bar breadcrumb: Work / To-Do / Board (/ Task), or / New task.
-  const tabLabel = tab === 'archived' ? 'Archived' : 'Board';
+  const tabLabel = { archived: 'Archived', board: 'Board', skills: 'Skills' }[tab];
   useBreadcrumbTrail(
     isModalOpen
       ? selectedTask
@@ -150,8 +151,13 @@ export function TaskManagementModule() {
     <DsPage>
       <PageHeader
         title="To-Do"
-        description="Track progress, manage workloads and collaborate with your team."
+        description={
+          tab === 'skills'
+            ? 'Skills library and operating manual'
+            : 'Track progress, manage workloads and collaborate with your team.'
+        }
         actions={
+          tab !== 'skills' &&
           canCreate && (
             <DsButton variant="primary" onClick={handleCreateTask}>
               <Plus aria-hidden="true" />
@@ -170,6 +176,7 @@ export function TaskManagementModule() {
           <NavTabsTrigger value="board" count={error || isLoading ? undefined : boardCount}>
             Board
           </NavTabsTrigger>
+          <NavTabsTrigger value="skills">Skills</NavTabsTrigger>
           <NavTabsTrigger
             value="archived"
             count={error || isLoading ? undefined : (stats?.archived ?? archivedTasks.length)}
@@ -178,7 +185,11 @@ export function TaskManagementModule() {
           </NavTabsTrigger>
         </NavTabsList>
 
-        {isLoading ? (
+        {tab === 'skills' ? (
+          <TabsContent value="skills" className="mt-0 min-w-0">
+            <SkillsLibrary />
+          </TabsContent>
+        ) : isLoading ? (
           <TaskBoardBodySkeleton />
         ) : error ? (
           <ErrorState

@@ -62,6 +62,8 @@ vi.mock('../ai-model-config.ts', () => ({
   resolvePreferredModel: vi.fn(async () => 'gpt-6.2-sol'),
 }));
 vi.mock('../vasco-rag-service.ts', () => ({ retrieveContext: vi.fn(async () => []) }));
+const manual = vi.hoisted(() => ({ searchManual: vi.fn() }));
+vi.mock('../repositories/operating-manual.ts', () => manual);
 vi.mock('../client-portal-service.ts', () => ({ getPortfolioSummary: vi.fn(async () => ({})) }));
 vi.mock('../client-management-service.ts', () => ({
   ClientsService: class {
@@ -126,6 +128,32 @@ beforeEach(() => {
 });
 
 describe('POST /chat', () => {
+  it('looks up the current team procedure without exposing internal fields or accepting an agent scope', async () => {
+    const procedure = {
+      title: 'Prepare a switch',
+      version: 3,
+      category: 'Investments',
+      whenToUse: 'On a switch request',
+      requirements: 'Written instruction',
+      steps: ['Check the instruction', 'Prepare the overview'],
+      stopWhen: 'Instructions conflict',
+      completion: 'Overview ready for review',
+    };
+    manual.searchManual.mockResolvedValueOnce([
+      { ...procedure, id: 'private', agentIds: ['internal'] },
+    ]);
+    api.queue(
+      toolRound([
+        { name: 'search_operating_manual', args: { query: ' switch ', agentId: 'internal' } },
+      ]),
+      textRound('Prepare a switch, version 3, step 1. Check the instruction.'),
+    );
+    expect((await post('/chat', { message: 'How do we prepare a switch?' })).status).toBe(200);
+    expect(manual.searchManual).toHaveBeenCalledWith('switch', 'vasco');
+    const result = api.bodies()[1].input.find((item) => item.type === 'function_call_output');
+    expect(JSON.parse(String(result?.output))).toEqual({ procedures: [procedure] });
+  });
+
   it('answers a business question by looking it up, and saves the exchange', async () => {
     api.queue(
       toolRound([

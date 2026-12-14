@@ -1,5 +1,5 @@
 /**
- * Resources › Tools: three tool cards; each tool opens as a page of its own
+ * Resources › Tools: tool cards; each tool opens as a page of its own
  * with "‹ Back to Tools". The open tool is in the address (?tool=zip).
  */
 import React, { Suspense } from 'react';
@@ -18,7 +18,9 @@ const PdfDecryptTool = React.lazy(() =>
   import('./PdfDecryptTool').then((m) => ({ default: m.PdfDecryptTool })),
 );
 
-const TOOL_IDS = ['none', 'mapping', 'zip', 'decrypt'] as const;
+const VCardBuilder = React.lazy(() => import('./vcard/VCardBuilder'));
+
+const TOOL_IDS = ['none', 'mapping', 'zip', 'decrypt', 'vcard'] as const;
 type ToolId = (typeof TOOL_IDS)[number];
 
 const TOOLS: Array<{
@@ -28,6 +30,13 @@ const TOOLS: Array<{
   card: string;
   description: string;
 }> = [
+  {
+    id: 'vcard',
+    initials: 'VC',
+    title: 'vCard builder',
+    card: 'Share a staff member’s or the firm’s contact details by QR code or contact file.',
+    description: 'Show a QR code in person or send a contact file to save directly to a phone.',
+  },
   {
     id: 'mapping',
     initials: 'FM',
@@ -80,6 +89,7 @@ export function ToolsTab({ formTemplatesClientId }: ToolsTabProps) {
             </div>
           }
         >
+          {tool.id === 'vcard' && <VCardBuilder />}
           {tool.id === 'mapping' && <FormTemplateTool selectedClientId={formTemplatesClientId} />}
           {tool.id === 'zip' && <ZipEncryptTool />}
           {tool.id === 'decrypt' && <PdfDecryptTool />}
@@ -89,7 +99,7 @@ export function ToolsTab({ formTemplatesClientId }: ToolsTabProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
       {TOOLS.map((entry) => (
         <div
           key={entry.id}
