@@ -194,44 +194,69 @@ function renderContainer(
   resolveNestedKey: ResolveFunction,
   options?: RenderOptions,
 ) {
-  // Evaluate condition using operator
-  if (data.conditionVariable && formData) {
-    const actualValue = resolveNestedKey(formData, data.conditionVariable);
-    const operator = data.conditionOperator || 'equals';
+  const children = data.blocks ?? [];
+  const drawChildren = () =>
+    children.map((nestedBlock) => (
+      <div key={nestedBlock.id}>
+        {renderBlock(nestedBlock, formData, resolveNestedKey, options)}
+      </div>
+    ));
 
-    let conditionMet = true;
-    switch (operator) {
-      case 'equals':
-        conditionMet = String(actualValue) === String(data.conditionValue || '');
-        break;
-      case 'not_equals':
-        conditionMet = String(actualValue) !== String(data.conditionValue || '');
-        break;
-      case 'exists':
-        conditionMet = actualValue !== undefined && actualValue !== null && actualValue !== '';
-        break;
-      case 'not_exists':
-        conditionMet = actualValue === undefined || actualValue === null || actualValue === '';
-        break;
-    }
-
-    if (!conditionMet) {
-      return null; // Condition not met — don't render
-    }
-  }
-
-  // Render nested blocks only (no visual wrapper in PDF output)
-  if (data.blocks && data.blocks.length > 0) {
+  // The builder's page shows the whole section and when it applies, whatever
+  // the answers: its author has to see what they are designing.
+  if (options?.design) {
     return (
-      <div className="w-full">
-        {data.blocks.map((nestedBlock) => (
-          <div key={nestedBlock.id}>
-            {renderBlock(nestedBlock, formData, resolveNestedKey, options)}
-          </div>
-        ))}
+      <div className="nwf-conditional">
+        <div className="nwf-condition">{conditionText(data)}</div>
+        {drawChildren()}
       </div>
     );
   }
 
+  if (data.conditionVariable && formData && !conditionMet(data, formData, resolveNestedKey)) {
+    return null;
+  }
+
+  // Render nested blocks only (no visual wrapper in PDF output)
+  if (children.length > 0) {
+    return <div className="w-full">{drawChildren()}</div>;
+  }
+
   return null; // Empty container — nothing to render in PDF
+}
+
+function conditionMet(
+  data: ContainerData,
+  formData: Record<string, unknown>,
+  resolveNestedKey: ResolveFunction,
+): boolean {
+  const actualValue = resolveNestedKey(formData, data.conditionVariable ?? '');
+  switch (data.conditionOperator || 'equals') {
+    case 'equals':
+      return String(actualValue) === String(data.conditionValue || '');
+    case 'not_equals':
+      return String(actualValue) !== String(data.conditionValue || '');
+    case 'exists':
+      return actualValue !== undefined && actualValue !== null && actualValue !== '';
+    case 'not_exists':
+      return actualValue === undefined || actualValue === null || actualValue === '';
+    default:
+      return true;
+  }
+}
+
+const OPERATOR_TEXT: Record<string, string> = {
+  equals: 'is',
+  not_equals: 'is not',
+  exists: 'is answered',
+  not_exists: 'is not answered',
+};
+
+/** "Shown when hasChildren is “true”", in words, for the builder's page. */
+function conditionText(data: ContainerData): string {
+  if (!data.conditionVariable) return 'Always shown';
+  const operator = data.conditionOperator || 'equals';
+  const value =
+    operator === 'equals' || operator === 'not_equals' ? ` “${data.conditionValue ?? ''}”` : '';
+  return `Shown when ${data.conditionVariable} ${OPERATOR_TEXT[operator] ?? operator}${value}`;
 }

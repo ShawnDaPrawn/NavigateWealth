@@ -143,7 +143,11 @@ learn their heights; `paginateBlocks` (pure, unit tested) then moves a block
 that does not fit to the next page whole and keeps a section heading with the
 block after it. The builder canvas does not draw the automatic breaks: the
 preview does. Letters (`templates/LetterheadPdfLayout`) carry the same logo
-but keep their own look and still break only at "page break" blocks.
+but keep their own look and still break only at "page break" blocks. A
+letter's body is drawn by the same block renderers, so `LETTER_CSS` carries
+the sheet's block styles too (`LETTER_SHEET_CSS`), with text and headings in
+the letter's own type. On the builder's page a conditional section always
+shows its contents, under a line that says when it is shown.
 
 ## Architecture
 

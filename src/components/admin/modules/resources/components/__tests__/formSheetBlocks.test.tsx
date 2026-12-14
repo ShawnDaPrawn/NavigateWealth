@@ -9,6 +9,8 @@ import { resolveNestedKey } from '../DynamicFormRenderer';
 import { STARTER_TEMPLATES } from '../../builder/constants';
 import type { FormBlock } from '../../builder/types';
 import { formBlockClass } from '../../templates/formSheet';
+import { FORM_PAGE_CSS } from '../../templates/FormPdfLayout';
+import { LETTER_CSS } from '../../templates/LetterheadPdfLayout';
 
 const draw = (block: unknown, data: Record<string, unknown> = {}, design = false) =>
   render(<div>{renderBlock(block as FormBlock, data, resolveNestedKey, { design })}</div>);
@@ -201,6 +203,64 @@ describe('blocks on the page', () => {
     expect(formBlockClass('field_grid')).toBe('nw-form-block is-grid');
     expect(formBlockClass('signature')).toBe('nw-form-block is-grid');
     expect(formBlockClass('text')).toBe('nw-form-block');
+  });
+});
+
+describe('a conditional section', () => {
+  const dependants = {
+    id: 'c',
+    type: 'container',
+    data: {
+      conditionVariable: 'hasChildren',
+      conditionValue: 'true',
+      conditionOperator: 'equals',
+      blocks: [
+        {
+          id: 'd',
+          type: 'field_grid',
+          data: { columns: 2, fields: [{ label: 'Child', key: 'child' }] },
+        },
+      ],
+    },
+  };
+
+  it('shows its contents on the builder page, and when it applies', () => {
+    const { container } = draw(dependants, {}, true);
+    expect(container.querySelector('.nwf-condition')?.textContent).toBe(
+      'Shown when hasChildren is “true”',
+    );
+    expect(cellText(rowsOf(container)[0], 'th')).toEqual(['Child']);
+  });
+
+  it('prints only when the answers meet its condition', () => {
+    expect(draw(dependants, { hasChildren: 'false' }).container.textContent).toBe('');
+    const { container } = draw(dependants, { hasChildren: 'true' });
+    expect(cellText(rowsOf(container)[0], 'th')).toEqual(['Child']);
+    expect(container.querySelector('.nwf-condition')).toBeNull();
+  });
+});
+
+describe('the sheet styles', () => {
+  it('style every class a block draws, on a form page and on a letter page', () => {
+    const classes = new Set<string>();
+    for (const template of STARTER_TEMPLATES) {
+      for (const block of template.blocks) {
+        for (const design of [false, true]) {
+          const { container, unmount } = draw(block, {}, design);
+          container
+            .querySelectorAll('[class]')
+            .forEach((element) =>
+              element.classList.forEach((name) => name.startsWith('nwf-') && classes.add(name)),
+            );
+          unmount();
+        }
+      }
+    }
+    expect(classes.size).toBeGreaterThan(10);
+    for (const name of classes) {
+      expect(FORM_PAGE_CSS, name).toMatch(new RegExp(`\\.nw-form-page [^{]*\\.${name}\\b`));
+      expect(LETTER_CSS, name).toMatch(new RegExp(`\\.letter-page [^{]*\\.${name}\\b`));
+    }
   });
 });
 
