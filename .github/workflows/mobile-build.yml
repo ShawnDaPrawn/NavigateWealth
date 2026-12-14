@@ -23,7 +23,7 @@
 # --------------------------------------
 # `main` requires `quality-check` and `e2e-smoke`. This workflow only reports.
 # The website must never be unable to ship because Apple changed Xcode. It
-# runs when the native projects, the shell's config or the dependencies change,
+# runs for changes to the native projects, dependencies or module resolution,
 # and on demand (Actions tab, "Run workflow").
 name: Mobile Build
 
@@ -34,6 +34,8 @@ on:
       - 'android/**'
       - 'ios/**'
       - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - 'src/__tests__/module-resolution.test.ts'
       - 'package-lock.json'
       - '.github/workflows/mobile-build.yml'
   push:
@@ -42,6 +44,8 @@ on:
       - 'android/**'
       - 'ios/**'
       - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - 'src/__tests__/module-resolution.test.ts'
       - 'package-lock.json'
       - '.github/workflows/mobile-build.yml'
 
