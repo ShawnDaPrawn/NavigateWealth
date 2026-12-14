@@ -20,7 +20,7 @@ vi.mock('@/components/shared/ClientPicker', () => ({ ClientPicker: () => null })
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { enterExample } from './enterExample';
 import { buildCalculatorReportHtml } from '../framework/report';
-import { formatCalculatorNumber } from '../framework/format';
+import { formatCalculatorNumber } from '@/shared/calculators/format';
 
 interface LoanValues {
   [key: string]: number | string | boolean;
