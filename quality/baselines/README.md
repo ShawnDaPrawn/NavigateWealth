@@ -50,6 +50,38 @@ Both wrapper totals still include `locked/` and `esign-recovery-bin.ts`.
 The table inventory reports these owners separately. Tests, declarations,
 the raw store and repository implementations are outside both measurements.
 
+## Compare a change with its base
+
+```sh
+QUALITY_INVENTORY=1 npm test -- src/__tests__/engineering-inventory.test.ts
+```
+
+Read `tmp/quality-inventory.json` locally. The full Vitest job uploads
+`quality-inventory.json` in `quality-reports-vitest`, including on a failed
+comparison. The report gives the two commit IDs, totals for each side, the
+current inventory, renames, itemised changes and regressions. Locally, `head`
+identifies the checkout. The measurements include staged, unstaged and
+non-ignored untracked source files.
+
+The local comparison starts at HEAD. Set `QUALITY_BASE` to a commit SHA to
+compare against its merge base with HEAD. Actions uses the first parent of
+the tested merge or main commit and fails if that parent is missing. Both
+trees use the same detectors. A Git rename at 50% similarity retains the
+original file's allowance. Stage moves together so Git can match them.
+A copy receives no allowance.
+
+Each in-scope file must avoid new raw imports and increases in direct calls,
+prefix reads or table operations by key family. Lower the aggregate limits
+too. These checks compare actual source, so editing a limit cannot conceal an
+increase. The line check compares both the exception and the measured lines
+over 600 using ESLint's rule, ignoring blank lines and comment-only lines.
+
+Review changes to the route register and test files even when totals stay
+flat. The register covers the granular detector's review list. The test
+denominator counts matching `.test` and `.spec` TypeScript files under `src`.
+The backend subset is under `src/supabase/functions`. Use the separate Vitest
+results for executed cases, skipped cases and coverage.
+
 ## Changing a number
 
 **Lowering it** (you fixed some debt) needs no ceremony — the gate prints the

@@ -8,29 +8,12 @@ const file = 'quality/baselines/source-lines.json';
 type Limits = Record<string, number>;
 const limits: Limits = JSON.parse(readFileSync(file, 'utf8'));
 
-function increases(previous: Limits, current: Limits): string[] {
-  return Object.keys(current).filter((name) => current[name] > (previous[name] ?? 600));
-}
-
-const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-
 describe('source line limits', () => {
-  it('allows a split, a lower ceiling or no change, never new or larger exceptions', () => {
-    const before = { a: 731, b: 812, c: 902 };
-    expect(increases(before, { a: 730, b: 812 })).toEqual([]);
-    expect(increases(before, { a: 732, d: 601 })).toEqual(['a', 'd']);
-  });
-
-  it('keeps the exceptions tied to tracked files and compares them with the base', () => {
-    const tracked = new Set(git('ls-files', 'src').split('\n'));
+  it('keeps exceptions tied to tracked files', () => {
+    const tracked = new Set(
+      execFileSync('git', ['ls-files', '-z', '--', 'src'], { encoding: 'utf8' }).split('\0'),
+    );
     expect(Object.keys(limits).filter((name) => !tracked.has(name))).toEqual([]);
-
-    // In a PR, Actions checks out the test merge and both parents. Locally
-    // compare the working copy to HEAD, including changes already staged.
-    const base = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'HEAD^1' : 'HEAD';
-    if (!git('ls-tree', '--name-only', base, '--', file)) return; // initial baseline
-    const previous: Limits = JSON.parse(git('show', base + ':' + file));
-    expect(increases(previous, limits), 'Split the file instead of raising its limit').toEqual([]);
   });
 
   it('uses the real ESLint configuration for new files, tests and existing exceptions', async () => {
