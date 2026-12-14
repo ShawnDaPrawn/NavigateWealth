@@ -10,6 +10,10 @@ import { getServiceConfig } from '../pages/quote/constants';
 import type { QuoteServiceId } from '../pages/quote/types';
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import faqData from './faqs.json';
+// The public calculators' search copy, read by the prerender too. Read here
+// as JSON, not through the calculator catalogue, so every page that sets SEO
+// tags does not load every calculator.
+import publicCalculators from '../../shared/calculators/public-calculators.json';
 
 const BASE_URL = SITE_ORIGIN;
 
@@ -262,6 +266,28 @@ export function getQuoteServiceContactSEO(serviceId: QuoteServiceId): SEOPageDat
  * Retrieve SEO metadata for a given page identifier.
  * Falls back to the home page data when the key is not found.
  */
+/** The key of a public calculator's page in `seoPages`. */
+export function calculatorSEOKey(id: string): string {
+  return `calculator-${id}`;
+}
+
+seoPages.calculators = {
+  title: publicCalculators.index.title,
+  description: publicCalculators.index.description,
+  keywords: publicCalculators.index.keywords,
+  canonicalUrl: `${BASE_URL}${publicCalculators.index.path}`,
+  ogType: 'website',
+};
+for (const calculator of publicCalculators.calculators) {
+  seoPages[calculatorSEOKey(calculator.id)] = {
+    title: calculator.title,
+    description: calculator.description,
+    keywords: calculator.keywords,
+    canonicalUrl: `${BASE_URL}${publicCalculators.index.path}/${calculator.id}`,
+    ogType: 'website',
+  };
+}
+
 export function getSEOData(page: string): SEOPageData {
   return seoPages[page] || seoPages.home;
 }

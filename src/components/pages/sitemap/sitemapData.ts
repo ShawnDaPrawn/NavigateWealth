@@ -224,6 +224,13 @@ export const sitemapSections: SitemapSection[] = [
         description: 'Every published Navigate Wealth newsletter, by year and month.',
         status: 'public',
       },
+      {
+        title: 'Financial Calculators',
+        path: '/calculators',
+        description: 'Free calculators for retirement, home loan repayments and income tax.',
+        lastModified: '2026-12-13',
+        status: 'public',
+      },
     ],
   },
   {

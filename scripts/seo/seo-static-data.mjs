@@ -22,6 +22,46 @@ const articleCanonicalOverrides = JSON.parse(
  */
 const faqData = JSON.parse(fs.readFileSync(path.resolve('src/components/seo/faqs.json'), 'utf8'));
 
+/**
+ * The public calculators (/calculators and one page each), shared with the app
+ * (src/shared/calculators/publicCatalogue.ts and seo-config.ts read the same
+ * file), so the prerendered head and the hydrated one agree.
+ */
+const publicCalculatorData = JSON.parse(
+  fs.readFileSync(path.resolve('src/shared/calculators/public-calculators.json'), 'utf8'),
+);
+
+/** A prerendered route for the calculators index or one public calculator. */
+function calculatorRoute(entry, routePath, ogImage) {
+  return {
+    path: routePath,
+    lastmod: entry.lastmod,
+    title: entry.title,
+    description: entry.description,
+    keywords: entry.keywords,
+    ogType: 'website',
+    schema: 'webpage',
+    shareTitle: entry.shareTitle,
+    shareDescription: entry.shareDescription,
+    ogImage,
+  };
+}
+
+const publicCalculatorRoutes = [
+  calculatorRoute(
+    publicCalculatorData.index,
+    publicCalculatorData.index.path,
+    publicCalculatorData.index.ogImage,
+  ),
+  ...publicCalculatorData.calculators.map((calculator) =>
+    calculatorRoute(
+      calculator,
+      `${publicCalculatorData.index.path}/${calculator.id}`,
+      `/brand-assets/share/calculator-${calculator.id}.png`,
+    ),
+  ),
+];
+
 /** FAQ entries for a route, or an empty array when the page has none. */
 export function faqsForRoute(route) {
   if (route.schema === 'home') return faqData.common || [];
@@ -511,6 +551,7 @@ export const publicSeoRoutes = [
       'Our privacy notice, terms, POPIA and PAIA manuals, FAIS disclosures and other regulatory documents, in one place.',
     ogImage: '/brand-assets/share/legal.png',
   },
+  ...publicCalculatorRoutes,
 ];
 
 export function normalizeSiteUrl(value) {
@@ -1061,6 +1102,25 @@ ${services
             </section>`;
   }
 
+  // The calculators link to one another, so a crawler that lands on one finds them all.
+  if (publicCalculatorRoutes.some((calculatorRoute) => calculatorRoute.path === route.path)) {
+    const others = publicCalculatorRoutes.filter((other) => other.path !== route.path);
+    return `<nav aria-label="Financial calculators">
+              <h2>Financial Calculators</h2>
+              <ul>
+${others
+  .map(
+    (other) =>
+      `                <li><a href="${escapeHtml(absoluteUrl(siteUrl, other.path))}">${escapeHtml(
+        routePageName(other),
+      )}</a> — ${escapeHtml(other.description)}</li>`,
+  )
+  .join('\n')}
+                <li><a href="${escapeHtml(absoluteUrl(siteUrl, '/schedule-consultation'))}">Schedule a Consultation</a></li>
+              </ul>
+            </nav>`;
+  }
+
   const links = [
     ['/', 'Home'],
     ['/services', 'Our Services'],
@@ -1278,7 +1338,13 @@ const LLMS_SECTIONS = [
     includes: (route) =>
       ['/', '/about', '/team', '/why-us', '/careers', '/press', '/legal'].includes(route.path),
   },
-  { heading: 'Resources', includes: (route) => ['/resources', '/ask-vasco'].includes(route.path) },
+  {
+    heading: 'Resources',
+    includes: (route) =>
+      ['/resources', '/ask-vasco'].includes(route.path) ||
+      route.path === publicCalculatorData.index.path ||
+      route.path.startsWith(`${publicCalculatorData.index.path}/`),
+  },
 ];
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
