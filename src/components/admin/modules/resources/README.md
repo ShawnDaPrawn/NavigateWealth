@@ -3,7 +3,7 @@
 ## Purpose
 
 The Resources screen (`ResourcesModule`) holds the tools staff use: document
-tools, calculators, the key manager and the corporate identity.
+tools, the vCard builder, calculators, the key manager and the corporate identity.
 
 This folder also owns the code for two workspaces that are **shown in the
 Compliance module**, where staff now find them (moved 2026-11):
@@ -28,6 +28,18 @@ parameters kept: see `movedLinks.ts`.
 
 Permissions for forms are still the `resources` capabilities (create, edit,
 delete): the server checks those on the forms endpoints.
+
+## vCard builder
+
+Resources → Tools → vCard builder (`/admin?module=resources&tool=vcard`) runs
+in the browser. Staff and business edits are separate and last until the tool
+closes. Only the signed-in person's name and a work address at the firm's
+domain can prefill a staff card. Office details come from `COMPANY`.
+
+The QR and downloaded image encode the same UTF-8 vCard 3.0 as the contact
+file. No public profile, directory lookup or remote QR service is involved.
+Saved copies do not update. Generate a fresh copy after a change. If a code
+would be too dense, the file and text remain available without dropping fields.
 
 ## Calculators
 
