@@ -8,7 +8,12 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import * as kv from './kv_store.tsx';
+import {
+  personalProfilePage,
+  readAccountTypeCounts,
+  readGrowthCounts,
+  readRetentionCounts,
+} from './repositories/reporting-profiles-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   ReportPeriod,
@@ -28,32 +33,24 @@ const log = createModuleLogger('reporting-service');
 export async function getPersonalClientsReport(): Promise<Record<string, unknown>[]> {
   log.info('Generating Personal Clients report');
 
-  // Get all profiles
-  const profiles = await kv.getByPrefix('user_profile:');
+  const { items, nextCursor } = await personalProfilePage();
+  if (nextCursor) throw new Error('Personal client list requires pagination');
+  return items.map((profile: KvReportClient) => {
+    const info = (profile.personalInformation || {}) as Record<string, unknown>;
 
-  if (!profiles || profiles.length === 0) {
-    return [];
-  }
-
-  // Filter for personal clients and map to report format
-  return profiles
-    .filter((profile: KvReportClient) => !profile.accountType || profile.accountType === 'personal')
-    .map((profile: KvReportClient) => {
-      const info = (profile.personalInformation || {}) as Record<string, unknown>;
-
-      return {
-        'Client ID': profile.userId || 'Unknown',
-        Title: info.title || '',
-        'First Name': info.firstName || '',
-        'Middle Name': info.middleName || '',
-        Surname: info.lastName || '',
-        'ID Number': info.idNumber || '',
-        'Date of Birth': info.dateOfBirth || '',
-        Gender: info.gender || '',
-        Nationality: info.nationality || '',
-        'Marital Status': info.maritalStatus || '',
-      };
-    });
+    return {
+      'Client ID': profile.userId || 'Unknown',
+      Title: info.title || '',
+      'First Name': info.firstName || '',
+      'Middle Name': info.middleName || '',
+      Surname: info.lastName || '',
+      'ID Number': info.idNumber || '',
+      'Date of Birth': info.dateOfBirth || '',
+      Gender: info.gender || '',
+      Nationality: info.nationality || '',
+      'Marital Status': info.maritalStatus || '',
+    };
+  });
 }
 
 /**
@@ -213,32 +210,24 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
 export async function getClientGrowthReport(period: ReportPeriod): Promise<ClientGrowthReport> {
   log.info('Generating client growth report', { period });
 
-  const clients = await kv.getByPrefix('user_profile:');
-
-  if (!clients || clients.length === 0) {
-    return { data: [], total: 0 };
-  }
-
-  // Group by period
+  const { total, buckets } = await readGrowthCounts(period);
   const grouped: Record<string, number> = {};
-
-  clients.forEach((client: KvReportClient) => {
-    const date = new Date(client.createdAt || client.created_at || '');
+  buckets.forEach(({ date, count }) => {
     let key: string;
 
     if (period === 'day') {
       key = date.toISOString().split('T')[0];
     } else if (period === 'week') {
       const weekStart = new Date(date);
-      weekStart.setDate(date.getDate() - date.getDay());
+      weekStart.setUTCDate(date.getUTCDate() - date.getUTCDay());
       key = weekStart.toISOString().split('T')[0];
     } else if (period === 'month') {
-      key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
     } else {
-      key = String(date.getFullYear());
+      key = String(date.getUTCFullYear());
     }
 
-    grouped[key] = (grouped[key] || 0) + 1;
+    grouped[key] = (grouped[key] || 0) + count;
   });
 
   const data = Object.entries(grouped)
@@ -250,7 +239,7 @@ export async function getClientGrowthReport(period: ReportPeriod): Promise<Clien
 
   return {
     data,
-    total: clients.length,
+    total,
   };
 }
 
@@ -260,14 +249,9 @@ export async function getClientGrowthReport(period: ReportPeriod): Promise<Clien
 export async function getClientRetentionReport(): Promise<ClientRetentionReport> {
   log.info('Generating client retention report');
 
-  const clients = await kv.getByPrefix('user_profile:');
-
-  // TODO: Calculate actual retention metrics
-  // For now, return basic stats
-
   return {
-    totalClients: clients?.length || 0,
-    activeClients: clients?.filter((c: KvReportClient) => !c.inactive).length || 0,
+    ...(await readRetentionCounts()),
+    // As before, a point-in-time count cannot establish retention over time.
     retentionRate: 0,
   };
 }
@@ -278,30 +262,14 @@ export async function getClientRetentionReport(): Promise<ClientRetentionReport>
 export async function getClientDemographicsReport(): Promise<ClientDemographicsReport> {
   log.info('Generating client demographics report');
 
-  const clients = await kv.getByPrefix('user_profile:');
-
-  if (!clients || clients.length === 0) {
-    return { total: 0, byAccountType: [] };
-  }
-
-  // Group by account type
-  const byAccountType: Record<string, number> = {};
-
-  clients.forEach((client: KvReportClient) => {
-    const type = client.accountType || 'personal';
-    byAccountType[type] = (byAccountType[type] || 0) + 1;
-  });
-
+  const groups = await readAccountTypeCounts();
+  const total = Array.from(groups.values()).reduce((sum, count) => sum + count, 0);
   return {
-    total: clients.length,
-    byAccountType: Object.entries(byAccountType).map(([type, count]) => ({
+    total,
+    byAccountType: Array.from(groups, ([type, count]) => ({
       type,
       count,
-      percentage: (count / clients.length) * 100,
+      percentage: (count / total) * 100,
     })),
   };
 }
-
-// ========================================================================
-// ACTIVITY REPORTS
-// ========================================================================

@@ -46,6 +46,14 @@ vi.mock('../kv_store.tsx', () => ({
   }),
 }));
 
+// Profile queries have their own route and repository coverage.
+vi.mock('../repositories/reporting-profiles-repository.ts', () => ({
+  readDashboardProfiles: async () => ({
+    total: [...store.keys()].filter((k) => k.startsWith('user_profile:')).length,
+    recent: 0,
+  }),
+}));
+
 vi.mock('../stderr-logger.ts', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() },
   createModuleLogger: () => ({

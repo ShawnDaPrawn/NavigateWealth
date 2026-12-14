@@ -10,6 +10,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { readDashboardProfiles } from './repositories/reporting-profiles-repository.ts';
 import { listAllTasks } from './repositories/tasks-repository.ts';
 import type {
   DashboardReport,
@@ -18,7 +19,6 @@ import type {
   RevenueReport,
   AUMReport,
   KvReportTask,
-  KvReportClient,
   KvReportApplication,
   KvReportFna,
 } from './reporting-types.ts';
@@ -31,7 +31,14 @@ const log = createModuleLogger('reporting-service');
 export async function getDashboardReport(): Promise<DashboardReport> {
   log.info('Generating dashboard report');
 
-  // Five independent reads, issued together rather than one after another.
+  // Use the same instant for both rolling windows, even across a slow read.
+  const today = new Date();
+  const thirtyDaysAgo = new Date(today);
+  thirtyDaysAgo.setDate(today.getDate() - 30);
+  const sixtyDaysAgo = new Date(today);
+  sixtyDaysAgo.setDate(today.getDate() - 60);
+
+  // Issue the five independent sources together.
   // Nothing here depends on anything else here, and the function runs in
   // whichever region is nearest the CALLER while Postgres sits in us-east-2 —
   // so awaiting these in series cost four extra round trips, ~90 ms each for a
@@ -48,7 +55,7 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   // legacy camelCase `dueDate` fallback, so this dashboard cannot become a
   // fourth opinion on any of the three.
   const [clients, applications, fnas, communications, tasks] = await Promise.all([
-    kv.getByPrefix('user_profile:'),
+    readDashboardProfiles(thirtyDaysAgo),
     kv.getByPrefix('application:'),
     kv.getByPrefix('fna:'),
     kv.getByPrefix('communication_history:'),
@@ -56,18 +63,15 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   ]);
 
   // Calculate metrics
-  const totalClients = clients?.length || 0;
+  const { total: totalClients, recent: recentClients } = clients;
   const totalApplications = applications?.length || 0;
   const totalFNAs = fnas?.length || 0;
   const totalCommunications = communications?.length || 0;
 
   // Calculate Task Metrics
-  const today = new Date();
   const todayStr = today.toISOString().split('T')[0];
 
-  const lastMonthDate = new Date();
-  lastMonthDate.setDate(lastMonthDate.getDate() - 30);
-  const lastMonthStr = lastMonthDate.toISOString().split('T')[0];
+  const lastMonthStr = thirtyDaysAgo.toISOString().split('T')[0];
 
   const tasksDueToday = tasks.filter((t: KvReportTask) => {
     // Check if due_date matches today and task is not completed/archived
@@ -91,18 +95,6 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   const completedTasks = tasks.filter((t: KvReportTask) => t.status === 'completed').length;
 
   // Calculate growth (last 30 days)
-  const now = new Date();
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(now.getDate() - 30);
-
-  const sixtyDaysAgo = new Date();
-  sixtyDaysAgo.setDate(now.getDate() - 60);
-
-  const recentClients =
-    clients?.filter(
-      (c: KvReportClient) => new Date(c.createdAt || c.created_at || '') >= thirtyDaysAgo,
-    ).length || 0;
-
   const previousClientsCount = totalClients - recentClients;
   const clientGrowth =
     previousClientsCount > 0
