@@ -9,20 +9,10 @@
  * a hardcoded value, ensuring all document pages are displayed.
  */
 
-import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Card } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
-import {
-  ZoomIn,
-  ZoomOut,
-  Maximize,
-  Minimize,
-  FileText,
-  Loader2,
-  AlertCircle,
-  Move,
-  X,
-} from 'lucide-react';
+import { FileText, Loader2, AlertCircle, Move, X } from 'lucide-react';
 import type { EsignField, FieldType, SignerFormData } from '../types';
 import { SIGNER_COLORS } from '../constants';
 import {
@@ -32,36 +22,10 @@ import {
   type ResizeHandle,
 } from './placementMath';
 import { findRecipientIndex, findRecipient } from '../recipientIdentity';
+import { PdfZoomToolbar } from './PdfZoomToolbar';
 import { usePdfZoom } from './usePdfZoom';
-
-// ── pdf.js bootstrap (npm import — avoids CSP issues with CDN script injection) ──
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { logger } from '../../../../../utils/logger';
-
-// pdf.js worker and font assets, served from THIS origin.
-//
-// These pointed at https://cdn.jsdelivr.net, in three components — and one of
-// them is src/components/esign-signer/SigningWorkflow.tsx, the flow a CLIENT
-// uses to read and sign a document. So the critical path of the e-sign product
-// ran through a third-party CDN: a jsdelivr outage stopped signing, and a
-// jsdelivr compromise would have run attacker code in the page holding the
-// document and the signature.
-//
-// It also made the Content-Security-Policy unenforceable. `worker-src 'self'
-// blob:` forbids a cross-origin worker, so promoting the report-only policy
-// would have broken signing — and the earlier CSP probe missed it, having
-// driven 8 public marketing routes with the signer flow not among them.
-//
-// `?url` makes Vite emit the worker as a hashed same-origin asset. The fonts
-// cannot go through Vite: pdf.js wants a DIRECTORY prefix it appends filenames
-// to at runtime, so scripts/build/copy-pdfjs-assets.mjs stages the folder into
-// public/pdfjs/ at build time, version-locked to the installed pdfjs-dist.
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
-// Required so pdf.js can resolve built-in PDF fonts (ZapfDingbats, Symbol) that
-// are not available as system fonts in the browser.
-const STANDARD_FONT_DATA_URL = '/pdfjs/standard_fonts/';
+import { usePdfDocument, type PageInfo } from './usePdfDocument';
+import { PdfPageCanvas } from './PdfPageCanvas';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -145,18 +109,30 @@ const RESIZE_HANDLES: Array<{ handle: ResizeHandle; cursor: string; style: React
     { handle: 'w', cursor: 'ew-resize', style: { left: 0, top: '50%' } },
   ];
 
-// Fallback A4 size in PDF points — used if a page's mediaBox is unavailable
+const EMPTY_PAGES: PageInfo[] = [];
 
-/** Per-page dimension info resolved from the actual PDF */
-interface PageInfo {
-  pageNumber: number;
-  width: number; // in PDF points
-  height: number; // in PDF points
+// On a switch discard the previous canvases, selection gestures and zoom
+// together, before the browser can paint the new document's fields.
+export function PDFViewer(props: PDFViewerProps) {
+  const { documentUrl } = props;
+  if (!documentUrl) {
+    return (
+      <Card className="p-8">
+        <div className="text-center space-y-3">
+          <FileText className="h-16 w-16 text-gray-300 mx-auto" />
+          <div>
+            <h3 className="font-semibold text-lg">No document uploaded</h3>
+            <p className="text-sm text-muted-foreground">Upload a PDF document to begin</p>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  return <DocumentViewer {...props} key={documentUrl} documentUrl={documentUrl} />;
 }
 
-// ── Component ────────────────────────────────────────────────────────────
-
-export function PDFViewer({
+function DocumentViewer({
   documentUrl,
   fields = [],
   signers = [],
@@ -178,26 +154,13 @@ export function PDFViewer({
   onPageCount,
   onPageSizes,
   onInteractionEnd,
-}: PDFViewerProps) {
-  const [pages, setPages] = useState<PageInfo[]>([]);
-  const [loading, setLoading] = useState(true);
+}: PDFViewerProps & { documentUrl: string }) {
+  const { loaded, error, retry, fail } = usePdfDocument(documentUrl, onPageCount, onPageSizes);
+  const pages = loaded?.pages ?? EMPTY_PAGES;
+  const loading = !loaded && !error;
   const pageWidths = useMemo(() => pages.map((p) => p.width), [pages]);
-  const {
-    zoom,
-    fitMode,
-    setFitMode,
-    scrollRef,
-    pageWrapRefs,
-    handleZoomIn,
-    handleZoomOut,
-    handleFitToWidth,
-  } = usePdfZoom(pageWidths, loading);
-  const [error, setError] = useState<string | null>(null);
-
-  // Refs for canvas rendering
-  const pdfDocRef = useRef<import('pdfjs-dist').PDFDocumentProxy | null>(null);
-  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
-  const renderTasksRef = useRef<Map<number, { cancel: () => void }>>(new Map());
+  const controls = usePdfZoom(pageWidths, loading);
+  const { zoom, scrollRef, pageWrapRefs } = controls;
 
   // State for dragging / resizing fields
   const [draggingField, setDraggingField] = useState<string | null>(null);
@@ -269,153 +232,6 @@ export function PDFViewer({
   const renderedFields = visibleSignerIds
     ? fields.filter((f) => f.signer_id && visibleSignerIds.has(f.signer_id))
     : fields;
-
-  // ── Load PDF document via pdf.js ───────────────────────────────────
-
-  useEffect(() => {
-    if (!documentUrl) {
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      setPages([]);
-
-      try {
-        const loadingTask = pdfjsLib.getDocument({
-          url: documentUrl,
-          withCredentials: false,
-          standardFontDataUrl: STANDARD_FONT_DATA_URL,
-        });
-        const pdf = await loadingTask.promise;
-
-        if (cancelled) {
-          pdf.destroy();
-          return;
-        }
-
-        pdfDocRef.current = pdf;
-
-        // Collect page dimensions
-        const pageInfos: PageInfo[] = [];
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const vp = page.getViewport({ scale: 1 });
-          pageInfos.push({ pageNumber: i, width: vp.width, height: vp.height });
-        }
-
-        if (!cancelled) {
-          setPages(pageInfos);
-          setLoading(false);
-          // Each new document opens fitted to the canvas width.
-          setFitMode('width');
-          // P2.5 2.3 — surface the page count to the parent so it can offer
-          // "Apply to all pages" without re-parsing the PDF.
-          onPageCount?.(pdf.numPages);
-          onPageSizes?.(pageInfos);
-          logger.info('PDF loaded', {
-            numPages: pdf.numPages,
-            urlPrefix: documentUrl.slice(0, 80),
-          });
-        }
-      } catch (err: unknown) {
-        console.error('Failed to load PDF:', err);
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load PDF document.');
-          setLoading(false);
-        }
-      }
-    };
-
-    load();
-
-    const renderTasks = renderTasksRef.current;
-    return () => {
-      cancelled = true;
-      // Cancel any in-flight render tasks
-      renderTasks.forEach((task) => {
-        try {
-          task.cancel();
-        } catch {
-          /* noop */
-        }
-      });
-      renderTasks.clear();
-      // Destroy the PDF document
-      if (pdfDocRef.current) {
-        pdfDocRef.current.destroy();
-        pdfDocRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documentUrl]);
-
-  // ── Render pages to canvases ──────────────────────────────────────
-  //
-  // The canvas keeps the page's NATIVE CSS size; the page container scales it
-  // with a CSS transform. Only the bitmap resolution follows the zoom, so text
-  // stays crisp. This effect used to set the canvas's CSS size to the ZOOMED
-  // size as well — scaled again by the container, the PDF shrank to zoom²: at
-  // 25% it was a small rectangle in the top-left of a 25% page, and the fields
-  // no longer lined up with it at any zoom except 100%.
-  //
-  // Rendering waits a moment so a ctrl+scroll zoom does not re-render every
-  // page on every wheel tick; meanwhile the old bitmap is shown scaled.
-
-  useEffect(() => {
-    if (!pdfDocRef.current || pages.length === 0) return;
-
-    const pdf = pdfDocRef.current;
-    const scale = zoom / 100;
-
-    const timer = window.setTimeout(() => {
-      // Cancel previous render tasks
-      renderTasksRef.current.forEach((task) => {
-        try {
-          task.cancel();
-        } catch {
-          /* noop */
-        }
-      });
-      renderTasksRef.current.clear();
-
-      pages.forEach(async (info) => {
-        const canvas = canvasRefs.current.get(info.pageNumber);
-        if (!canvas) return;
-
-        try {
-          const page = await pdf.getPage(info.pageNumber);
-          const viewport = page.getViewport({ scale });
-
-          // Bitmap at the zoomed size (times DPR) for crisp rendering; CSS
-          // size stays native — see the note above.
-          const dpr = window.devicePixelRatio || 1;
-          canvas.width = Math.floor(viewport.width * dpr);
-          canvas.height = Math.floor(viewport.height * dpr);
-          canvas.style.width = `${info.width}px`;
-          canvas.style.height = `${info.height}px`;
-
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          const renderTask = page.render({ canvas, canvasContext: ctx, viewport });
-          renderTasksRef.current.set(info.pageNumber, renderTask);
-          await renderTask.promise;
-        } catch (err: unknown) {
-          if ((err as { name?: string })?.name !== 'RenderingCancelledException') {
-            console.error(`Failed to render page ${info.pageNumber}:`, err);
-          }
-        }
-      });
-    }, 120);
-
-    return () => window.clearTimeout(timer);
-  }, [pages, zoom]);
 
   // ── Drag-and-drop field placement ─────────────────────────────────
 
@@ -938,35 +754,6 @@ export function PDFViewer({
     ],
   );
 
-  // ── Callback ref for canvas elements ──────────────────────────────
-
-  const setCanvasRef = useCallback(
-    (pageNumber: number) => (el: HTMLCanvasElement | null) => {
-      if (el) {
-        canvasRefs.current.set(pageNumber, el);
-      } else {
-        canvasRefs.current.delete(pageNumber);
-      }
-    },
-    [],
-  );
-
-  // ── Empty / error states ──────────────────────────────────────────
-
-  if (!documentUrl) {
-    return (
-      <Card className="p-8">
-        <div className="text-center space-y-3">
-          <FileText className="h-16 w-16 text-gray-300 mx-auto" />
-          <div>
-            <h3 className="font-semibold text-lg">No document uploaded</h3>
-            <p className="text-sm text-muted-foreground">Upload a PDF document to begin</p>
-          </div>
-        </div>
-      </Card>
-    );
-  }
-
   if (error) {
     return (
       <Card className="p-8">
@@ -974,9 +761,9 @@ export function PDFViewer({
           <AlertCircle className="h-16 w-16 text-red-500 mx-auto" />
           <div>
             <h3 className="font-semibold text-lg text-red-900">Failed to load document</h3>
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-red-600">Check your connection or reopen the document.</p>
           </div>
-          <Button variant="outline" onClick={() => setError(null)}>
+          <Button variant="outline" onClick={retry}>
             Try Again
           </Button>
         </div>
@@ -1118,11 +905,9 @@ export function PDFViewer({
                     </div>
 
                     {/* Canvas — rendered by pdf.js */}
-                    <canvas
-                      ref={setCanvasRef(pageNumber)}
-                      className="absolute inset-0"
-                      style={{ width: `${pageW}px`, height: `${pageH}px` }}
-                    />
+                    {loaded && (
+                      <PdfPageCanvas pdf={loaded.pdf} info={info} scale={scale} onFailure={fail} />
+                    )}
 
                     {/* Transparent interaction overlay (sits above canvas) */}
                     <div className="absolute inset-0 z-[1]" />
@@ -1189,66 +974,12 @@ export function PDFViewer({
         </div>
       </div>
 
-      {/* Floating toolbar */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 transition-transform duration-200 translate-y-2 group-hover/viewer:translate-y-0">
-        <div className="bg-gray-900/90 backdrop-blur text-white px-4 py-2 rounded-full shadow-2xl flex items-center gap-4 border border-white/10 flex-wrap">
-          {/* Zoom controls */}
-          <div className="flex items-center gap-2 border-r border-white/20 pr-4 flex-wrap">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 rounded-full hover:bg-white/20 text-white"
-              onClick={handleZoomOut}
-              aria-label="Zoom out"
-            >
-              <ZoomOut className="h-3 w-3" />
-            </Button>
-            <span className="text-xs font-medium min-w-[4ch] text-center tabular-nums">
-              {zoom}%
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 rounded-full hover:bg-white/20 text-white"
-              onClick={handleZoomIn}
-              aria-label="Zoom in"
-            >
-              <ZoomIn className="h-3 w-3" />
-            </Button>
-          </div>
-
-          {/* Page info + fit controls */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {pages.length > 0 && (
-              <span className="text-xs text-white/60 mr-1">
-                {pages.length} pg{pages.length !== 1 ? 's' : ''}
-              </span>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={`h-6 px-2 text-xs hover:bg-white/20 text-white ${
-                fitMode === 'width' ? 'bg-white/20' : ''
-              }`}
-              onClick={handleFitToWidth}
-              aria-pressed={fitMode === 'width'}
-            >
-              Fit width
-            </Button>
-            {onToggleFullScreen && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 rounded-full hover:bg-white/20 text-white ml-2"
-                onClick={onToggleFullScreen}
-                aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
-              >
-                {isFullScreen ? <Minimize className="h-3 w-3" /> : <Maximize className="h-3 w-3" />}
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
+      <PdfZoomToolbar
+        controls={controls}
+        pageCount={pages.length}
+        isFullScreen={isFullScreen}
+        onToggleFullScreen={onToggleFullScreen}
+      />
     </div>
   );
 }

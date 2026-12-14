@@ -35,7 +35,7 @@
   "src/components/admin/modules/esign/components/EnvelopeDetailsDialog.tsx": 741,
   "src/components/admin/modules/esign/components/EnvelopeInspector.tsx": 747,
   "src/components/admin/modules/esign/components/FieldPropertiesPanel.tsx": 815,
-  "src/components/admin/modules/esign/components/PDFViewer.tsx": 965,
+  "src/components/admin/modules/esign/components/PDFViewer.tsx": 775,
   "src/components/admin/modules/esign/components/PacketsDialog.tsx": 616,
   "src/components/admin/modules/esign/components/PrepareFormStudio.tsx": 922,
   "src/components/admin/modules/esign/components/RecipientsManager.tsx": 607,
