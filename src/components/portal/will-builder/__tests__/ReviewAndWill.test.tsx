@@ -1,6 +1,6 @@
 /**
- * The end of the will builder in the client portal: the drafted and issued
- * will.
+ * The end of the will builder in the client portal: the review, sending the
+ * answers to be drafted, and the drafted and issued will.
  *
  * Run: npx vitest run src/components/portal/will-builder/__tests__/ReviewAndWill.test.tsx
  */
@@ -120,6 +120,177 @@ afterEach(() => {
   vi.clearAllMocks();
   // Answers queued for one test are not left for the next.
   for (const call of Object.values(server)) call.mockReset();
+});
+
+describe('reaching the review', () => {
+  it('is where Continue leads from the last question, once it is answered', async () => {
+    const working = workingFromAnswers(simpleWill());
+    working.circumstances.hasForeignWill = null;
+    await open(`${WILL}?step=circumstances`, working);
+
+    press('Continue');
+    expect(stepHeading()).toBe('Your circumstances and wishes');
+    expect(screen.getByText('One question on this step is still open.')).toBeTruthy();
+
+    fireEvent.click(
+      within(
+        screen.getByRole('group', { name: 'Do you have a will in another country?' }),
+      ).getByLabelText('No'),
+    );
+    press('Continue');
+    expect(stepHeading()).toBe('Review and draft your will');
+  });
+
+  it('reads the answers back, step by step', async () => {
+    await open(`${WILL}?step=review`);
+    expect(screen.getByText('Thandi Mokoena')).toBeTruthy();
+    expect(screen.getByText('Everything to Lerato Mokoena')).toBeTruthy();
+    expect(screen.getByText('No particular gifts')).toBeTruthy();
+    expect(screen.getByText('Wealthfront (Pty) Ltd, trading as Navigate Wealth')).toBeTruthy();
+
+    press('Change: The rest of your estate');
+    expect(stepHeading()).toBe('The rest of your estate');
+  });
+
+  it('names the steps with a question open, and offers no draft', async () => {
+    const working = workingFromAnswers(simpleWill());
+    working.testator.address = '';
+    working.residue.ifHeirPredeceases = '';
+    await open(`${WILL}?step=review`, working);
+
+    const open_ = within(screen.getByRole('region', { name: 'Still to answer' }));
+    expect(open_.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'About you',
+      'The rest of your estate',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Draft my will' })).toBeNull();
+
+    fireEvent.click(open_.getByRole('button', { name: 'About you' }));
+    expect(stepHeading()).toBe('About you');
+  });
+
+  it('offers no draft while the rules refuse an answer, and says so', async () => {
+    const working = workingFromAnswers(simpleWill());
+    // An identity number whose check digit is wrong.
+    working.testator.idNumber = '8001015009080';
+    await open(`${WILL}?step=review`, working);
+
+    expect(screen.getByText('Your identity number is not valid')).toBeTruthy();
+    expect(screen.getByText(/One answer above is marked “To fix”/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Draft my will' })).toBeNull();
+  });
+
+  it('says an adviser reads the will first when the answers call for it', async () => {
+    const working = workingFromAnswers(simpleWill());
+    working.circumstances.hasForeignAssets = true;
+    await open(`${WILL}?step=review`, working);
+    expect(screen.getByText(/an adviser reads your will before it is\s+given to you/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Draft my will' })).toBeTruthy();
+  });
+
+  it('finds a will drafted in an earlier sitting', async () => {
+    server.list.mockResolvedValue({
+      wills: [
+        {
+          id: 'will-9',
+          status: 'issued',
+          complexity: 'simple',
+          issue: { code: ISSUE.code, issuedAt: ISSUE.issuedAt, pages: 6 },
+          createdAt: '2026-12-01T08:00:00Z',
+          draftedAt: '2026-12-01T08:01:00Z',
+        },
+      ],
+    });
+    server.get.mockResolvedValue(will({ id: 'will-9', status: 'issued', issue: ISSUE }));
+    await open(`${WILL}?step=review`);
+
+    expect(
+      await screen.findByText(
+        'Your will of 1 December 2026 was issued, with the code NW-7K2M-9QXT-4HPD.',
+      ),
+    ).toBeTruthy();
+    press('Open it');
+    expect(where()).toBe('?will=will-9');
+    expect(await screen.findByRole('heading', { name: 'Your will is ready to sign' })).toBeTruthy();
+  });
+});
+
+describe('sending the answers to be drafted', () => {
+  it('keeps the answers, sends the finished ones, and opens the will', async () => {
+    server.draft.mockResolvedValue(will({ status: 'drafting', will: undefined, draftedAt: null }));
+    server.get.mockResolvedValue(will({ status: 'drafting', will: undefined, draftedAt: null }));
+    await open(`${WILL}?step=review`);
+
+    press('Draft my will');
+    expect(await screen.findByRole('heading', { name: 'Your will is being drafted' })).toBeTruthy();
+    expect(where()).toBe('?will=will-1');
+
+    const [answers] = server.draft.mock.calls[0];
+    expect(answers.testator.fullName).toBe('Thandi Mokoena');
+    expect(answers.residue.heirs).toEqual([{ personId: 'sister', sharePercent: 100 }]);
+    // The finished answers, not the working copy: an unanswered choice has no place in them.
+    expect(answers).not.toHaveProperty('hasBequests');
+  });
+
+  it('sends nothing to be drafted while the latest answers are not saved', async () => {
+    server.saveAnswers.mockRejectedValue(new WillsApiError('offline', 0, 'NETWORK'));
+    await open(`${WILL}?step=you`);
+    fireEvent.change(screen.getByLabelText('Your full name'), { target: { value: 'Thandi M' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Review/ })[0]);
+    expect(stepHeading()).toBe('Review and draft your will');
+
+    press('Draft my will');
+    expect(await screen.findByText(/Your latest answers could not be saved/)).toBeTruthy();
+    expect(server.draft).not.toHaveBeenCalled();
+    expect(stepHeading()).toBe('Review and draft your will');
+    expect(screen.getByRole('button', { name: 'Draft my will' })).toBeTruthy();
+  });
+
+  it('opens the draft that is already running instead of starting another', async () => {
+    server.draft.mockRejectedValue(
+      new WillsApiError('A will is already being drafted', 409, 'WILL_DRAFT_IN_PROGRESS', {
+        willId: 'will-7',
+      }),
+    );
+    server.get.mockResolvedValue(will({ id: 'will-7', status: 'drafting', will: undefined }));
+    await open(`${WILL}?step=review`);
+
+    press('Draft my will');
+    await screen.findByRole('heading', { name: 'Your will is being drafted' });
+    expect(where()).toBe('?will=will-7');
+  });
+
+  it('says so when the day’s drafts are used up, and stays on the review', async () => {
+    server.draft.mockRejectedValue(
+      new WillsApiError(
+        'You have asked for as many drafts as one day allows. Please try again later.',
+        429,
+        'TOO_MANY_DRAFTS',
+      ),
+    );
+    await open(`${WILL}?step=review`);
+
+    press('Draft my will');
+    expect(
+      await screen.findByText(
+        'You have asked for as many drafts as one day allows. Please try again later.',
+      ),
+    ).toBeTruthy();
+    expect(stepHeading()).toBe('Review and draft your will');
+    expect(
+      (screen.getByRole('button', { name: 'Draft my will' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('does not show the person a fault’s own words', async () => {
+    server.draft.mockRejectedValue(
+      new WillsApiError('relation "wills" is locked', 500, 'REQUEST_FAILED'),
+    );
+    await open(`${WILL}?step=review`);
+    press('Draft my will');
+    expect(await screen.findByText(/could not be sent for drafting/)).toBeTruthy();
+    expect(screen.queryByText(/relation/)).toBeNull();
+  });
 });
 
 describe('a will that was sent to be drafted', () => {
@@ -307,8 +478,7 @@ describe('a will that was sent to be drafted', () => {
       expect(screen.queryByText(/AI_TOO_SLOW/)).toBeNull();
 
       press(button);
-      // The review has no screen yet, so the answers open at the start.
-      expect(stepHeading()).toBe('About you');
+      expect(stepHeading()).toBe('Review and draft your will');
       expect(where()).toBe('?step=review');
     },
   );
@@ -319,7 +489,7 @@ describe('a will that was sent to be drafted', () => {
     expect(await screen.findByRole('heading', { name: 'This will was not found' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     press('Back to your answers');
-    expect(stepHeading()).toBe('About you');
+    expect(stepHeading()).toBe('Review and draft your will');
   });
 
   it('offers to try again when a will could not be fetched', async () => {

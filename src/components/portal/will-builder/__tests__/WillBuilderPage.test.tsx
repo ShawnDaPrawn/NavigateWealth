@@ -150,9 +150,8 @@ describe('opening the will builder', () => {
       workingFromAnswers(simpleWill()),
       '/dashboard/estate-planning/will?step=guardians',
     );
-    // Every question is answered and the review has no screen yet, so it
-    // opens at the start.
-    expect(stepHeading()).toBe('About you');
+    // Every question is answered, so it opens on the review.
+    expect(stepHeading()).toBe('Review and draft your will');
   });
 });
 
@@ -203,6 +202,7 @@ describe('moving between steps', () => {
       'GiftsAnswered',
       'The restAnswered',
       'CircumstancesAnswered',
+      '7ReviewNot finished',
     ]);
     fireEvent.click(steps.getByRole('button', { name: /Executor/ }));
     expect(stepHeading()).toBe('Your executor');
@@ -210,7 +210,7 @@ describe('moving between steps', () => {
 
   it('opens the same list behind "All steps" for a phone', async () => {
     await openWith(workingFromAnswers(simpleWill()), '/dashboard/estate-planning/will?step=you');
-    expect(screen.getByText('Step 1 of 6')).toBeTruthy();
+    expect(screen.getByText('Step 1 of 7')).toBeTruthy();
     press('All steps');
     const sheet = within(screen.getByRole('dialog', { name: 'All steps' }));
     fireEvent.click(sheet.getByRole('button', { name: /Family/ }));
