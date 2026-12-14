@@ -4,6 +4,10 @@
  */
 
 export interface EsignDocument {
+  // Captured once when a prepared signing copy replaces the original reference.
+  original_storage_path?: string;
+  original_page_count?: number;
+  materialised_at?: string;
   id: string;
   firm_id: string;
   storage_path: string;
