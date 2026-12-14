@@ -9,14 +9,18 @@ import { CLIENT_PROFILE_NAMESPACE } from './integration-book-repository.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
 import { exact } from './reporting-counts.ts';
 
-type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE | 'application:';
+type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE | 'application:' | 'security:';
 type ExportRow = Record<string, unknown> & { key: string };
 const personalInfo = ':personal_info';
 
 export async function* exportRows(prefix: ExportPrefix, columns: readonly string[]) {
   const client = getReportingSupabaseClient();
   // The repository supplies fixed JSON fields. Keep booleans and numbers as JSON.
-  const projection = ['key', ...columns.map((name) => name + ':value->' + name)].join(',');
+  // For a nested projection expose just its leaf, e.g. popiaConsent.
+  const projection = [
+    'key',
+    ...columns.map((path) => path.split('->').at(-1) + ':value->' + path),
+  ].join(',');
   let after: string | undefined;
   let remainingRows: number | undefined;
   const seen = new Set<string>();
