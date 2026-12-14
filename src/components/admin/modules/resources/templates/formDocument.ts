@@ -23,19 +23,21 @@ export function documentLogoUrl(): string {
 /** A4 margins of a built form, in millimetres. */
 export const FORM_PAGE_MM = {
   /** Left and right. */
-  side: 15,
+  side: 12,
   top: 10,
   /** From the bottom edge of the paper to the bottom of the footer. */
   bottom: 6,
-  footer: 18,
+  footer: 13,
   /** Bottom edge of the paper to the end of the content: bottom + footer + a 2mm gap. */
-  contentBottom: 26,
+  contentBottom: 21,
   /**
-   * Logo height on the first page and in the running head of later pages. The
-   * horizontal logo is about 8.2 times as wide as it is high: 57mm and 34mm.
+   * Logo height on a letter's first page, and in the running head of later
+   * pages. The horizontal logo is about 8.2 times as wide as it is high.
    */
   logo: 7,
   runningLogo: 4.2,
+  /** Logo height in a form's masthead: about 82mm wide. */
+  masthead: 10,
 } as const;
 
 /**
@@ -55,7 +57,7 @@ export const FORM_DOC_CSS = `
 
     .nw-form-page .nw-doc-logo {
       display: block;
-      height: ${FORM_PAGE_MM.logo}mm;
+      height: ${FORM_PAGE_MM.masthead}mm;
       width: auto;
       max-width: none;
     }
