@@ -47,6 +47,14 @@ storage fixtures. Run them with the browser suite when changing access rules.
 npx vitest run src/supabase/functions/server/__tests__/client-profile-isolation.test.ts
 ```
 
+[PDF placement](isolated/placement.pw.ts) runs the real field studio and PDF
+worker in a second HTML entry built only for this suite. It generates the
+form locally with a rotated second page. The fixture replaces the enclosing
+wizard's save callback with session storage, including a failed save. The
+test passes the resulting coordinates to the server's drawing conversion.
+It never sends an envelope. Preparation uses a wide workspace on both
+device profiles. The read-only retry case uses the actual phone viewport.
+
 ## Tests using a running app
 
 The separate `*.spec.ts` tests use [the standard configuration](../playwright.config.ts).
