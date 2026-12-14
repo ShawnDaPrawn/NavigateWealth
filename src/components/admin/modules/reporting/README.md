@@ -74,6 +74,15 @@ individual consent values are selected from application metadata. A check
 passes only for a boolean true. Keep the four checks and their order
 aligned with the saved spreadsheet headings.
 
+The [lifecycle report](../../../../supabase/functions/server/__tests__/reporting-lifecycle-export.contract.test.ts)
+includes the union of profile and security IDs. It does not fetch consent
+fields. Each profile consumes its matching security flags. After the final
+profile page, any unmatched flags identify security-only accounts. In the
+other direction, report a missing security entry only after the security
+scan succeeds. Both reads must succeed before returning any rows. Keep the
+existing severity order and the distinction between a missing record and
+a present record with no flags set.
+
 ## Application counts
 
 The [application repository](../../../../supabase/functions/server/repositories/reporting-applications-repository.ts)

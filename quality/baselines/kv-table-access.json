@@ -7,7 +7,5 @@
   "client-cleanup-service.ts select user_profile": 1,
   "integrations-policy-routes.ts select <dynamic>": 1,
   "kv-cleanup-service.ts select <dynamic>": 1,
-  "reporting-service-audits.ts select security": 1,
-  "reporting-service-audits.ts select user_profile": 1,
   "reporting-service-pipeline.ts select fna": 1
 }
