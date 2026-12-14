@@ -20,9 +20,9 @@ import type {
 
 import {
   complianceProfiles,
+  lifecycleRecords,
   readAuditSecurity,
 } from './repositories/reporting-audits-repository.ts';
-import { getReportingSupabaseClient } from './reporting-service-helpers.ts';
 
 const log = createModuleLogger('reporting-service');
 
@@ -113,52 +113,8 @@ export async function getComplianceAuditExport(): Promise<ComplianceAuditRow[]> 
 export async function getClientLifecycleAuditExport(): Promise<ClientLifecycleAuditRow[]> {
   log.info('Generating Client Lifecycle Audit spreadsheet export');
 
-  const supabase = getReportingSupabaseClient();
-
-  // Fetch profiles and security entries in parallel
-  const [profileResult, securityResult] = await Promise.all([
-    supabase
-      .from('kv_store_91ed8379')
-      .select('key, value')
-      .like('key', 'user_profile:%:personal_info'),
-    supabase.from('kv_store_91ed8379').select('key, value').like('key', 'security:%'),
-  ]);
-
-  if (profileResult.error) {
-    log.error('Failed to query profiles for lifecycle audit', {
-      error: profileResult.error.message,
-    });
-    throw new Error(`Failed to fetch profiles: ${profileResult.error.message}`);
-  }
-
-  // Build maps: userId → record
-  const profileMap = new Map<string, Record<string, unknown>>();
-  if (profileResult.data) {
-    for (const row of profileResult.data) {
-      // Key: user_profile:{userId}:personal_info
-      const parts = row.key.split(':');
-      const userId = parts.length >= 3 ? parts.slice(1, -1).join(':') : row.key;
-      profileMap.set(userId, row.value || {});
-    }
-  }
-
-  const securityMap = new Map<string, Record<string, unknown>>();
-  if (securityResult.data) {
-    for (const row of securityResult.data) {
-      const userId = row.key.replace('security:', '');
-      securityMap.set(userId, row.value || {});
-    }
-  }
-
-  // Collect all unique user IDs from both maps
-  const allUserIds = new Set([...profileMap.keys(), ...securityMap.keys()]);
-
   const rows: ClientLifecycleAuditRow[] = [];
-
-  for (const userId of allUserIds) {
-    const profile = profileMap.get(userId);
-    const security = securityMap.get(userId);
-
+  for await (const { userId, profile, security } of lifecycleRecords()) {
     const firstName = profile ? ((profile.firstName || '') as string) : '';
     const lastName = profile ? ((profile.lastName || '') as string) : '';
     const clientName = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
@@ -166,8 +122,8 @@ export async function getClientLifecycleAuditExport(): Promise<ClientLifecycleAu
     const createdAt = profile ? ((profile.createdAt || profile.created_at || '') as string) : '';
 
     const profileStatus = profile ? ((profile.accountStatus || 'active') as string) : 'N/A';
-    const secDeleted = security ? security.deleted === true : false;
-    const secSuspended = security ? security.suspended === true : false;
+    const secDeleted = security?.deleted ?? false;
+    const secSuspended = security?.suspended ?? false;
 
     // Derive the "correct" status from security flags (authoritative source)
     let derivedStatus: string;

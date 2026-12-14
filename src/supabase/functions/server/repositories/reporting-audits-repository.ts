@@ -28,13 +28,28 @@ const consentFields = [
   '_applicationMeta->communicationConsent',
 ];
 
-export async function* complianceProfiles() {
-  for await (const profile of exportRows(CLIENT_PROFILE_NAMESPACE, [
-    ...profileFields,
-    ...consentFields,
-  ])) {
+async function* auditProfiles(columns: readonly string[]) {
+  for await (const profile of exportRows(CLIENT_PROFILE_NAMESPACE, columns)) {
     const userId = profile.key.slice(CLIENT_PROFILE_NAMESPACE.length, -':personal_info'.length);
     if (!userId) throw new Error('Missing audit profile identity');
     yield { userId, profile };
+  }
+}
+
+export function complianceProfiles() {
+  return auditProfiles([...profileFields, ...consentFields]);
+}
+
+// Preserve the union of IDs without a second map of personal information.
+// Only an exhaustive, successful profile scan can establish an orphan.
+export async function* lifecycleRecords() {
+  const remaining = await readAuditSecurity();
+  for await (const { userId, profile } of auditProfiles(profileFields)) {
+    const security = remaining.get(userId);
+    remaining.delete(userId);
+    yield { userId, profile, security };
+  }
+  for (const [userId, security] of remaining) {
+    yield { userId, profile: undefined, security };
   }
 }
