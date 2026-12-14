@@ -42,6 +42,7 @@ import { ReviewStep } from './steps/ReviewStep';
 import type { StepProps } from './steps/types';
 import { YouStep } from './steps/YouStep';
 import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
+import { VisitorAnswersNotice } from './VisitorAnswersNotice';
 import { WillIssueList } from './WillIssueList';
 import { WillResult } from './WillResult';
 import { WillStepList } from './WillStepList';
@@ -94,7 +95,8 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 export function WillBuilderPage() {
   const { user } = useAuth();
   const questionnaire = useWillQuestionnaire(user?.id);
-  const { phase, working, reading, update, saveNow, saveState, fromProfile } = questionnaire;
+  const { phase, working, reading, update, saveNow, saveState, fromProfile, visitorAnswers } =
+    questionnaire;
 
   const [params, setParams] = useSearchParams();
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -211,6 +213,12 @@ export function WillBuilderPage() {
         </aside>
 
         <main className="min-w-0">
+          {visitorAnswers === 'set_aside' ? (
+            <VisitorAnswersNotice
+              onUse={questionnaire.takeVisitorAnswers}
+              onDrop={questionnaire.dropVisitorAnswers}
+            />
+          ) : null}
           <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
             <p className="text-sm font-medium text-gray-700">
               Step {index + 1} of {steps.length}
@@ -249,10 +257,13 @@ export function WillBuilderPage() {
             </h2>
             <p className="mt-1 text-sm text-gray-600">{STEP_LABELS[current].intro}</p>
 
-            {fromProfile && (current === 'you' || current === 'family') ? (
+            {(fromProfile || visitorAnswers === 'brought') &&
+            (current === 'you' || current === 'family') ? (
               <p className="mt-4 rounded-xl border border-purple-200 bg-purple-50/60 px-3.5 py-3 text-sm text-gray-800">
-                We filled in what your profile says. Check each answer and change anything that is
-                not right.
+                {visitorAnswers === 'brought'
+                  ? 'We brought over the answers you gave before you signed in.'
+                  : 'We filled in what your profile says.'}{' '}
+                Check each answer and change anything that is not right.
               </p>
             ) : null}
 
