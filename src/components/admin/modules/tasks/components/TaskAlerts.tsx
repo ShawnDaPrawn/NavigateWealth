@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { taskDay, useTaskToday } from '../hooks/useTaskToday';
 import { Bell, X } from 'lucide-react';
 import { DsButton } from '../../../layout/page';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../ui/popover';
@@ -12,7 +13,6 @@ interface Props {
 }
 
 const timeZone = 'Africa/Johannesburg';
-const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone });
 const dayLabel = new Intl.DateTimeFormat('en-ZA', { timeZone, day: 'numeric', month: 'short' });
 
 export function TaskAlerts(props: Props) {
@@ -30,14 +30,13 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
     }
   });
 
-  const now = Date.now();
-  const today = calendar.format(now);
-  const upcoming = calendar.format(now + 7 * 86400000);
+  const today = useTaskToday();
+  const upcoming = taskDay(Date.parse(today) + 7 * 86400000);
   const alerts = tasksForScope(tasks, 'mine', selfId)
     .filter((t) => !t.is_template && (t.status === 'new' || t.status === 'in_progress'))
     .map((task) => {
       const time = Date.parse(task.due_date ?? '');
-      const due = Number.isFinite(time) ? calendar.format(time) : '';
+      const due = Number.isFinite(time) ? taskDay(time) : '';
       // A deadline can move into a new stage without an edit to the task.
       const stage = !due || due > upcoming ? 0 : due < today ? 1 : due === today ? 2 : 3;
       const deadline =

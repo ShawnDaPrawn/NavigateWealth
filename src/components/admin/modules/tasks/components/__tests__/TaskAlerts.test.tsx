@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TaskAlerts } from '../TaskAlerts';
 import type { Task } from '../../types';
 
@@ -51,7 +51,7 @@ it('remembers reads per user and resurfaces updates and new deadline stages', ()
   rerender(view());
   expect(screen.getByText('Alerts (0)')).toBeTruthy();
   vi.setSystemTime(new Date('2026-12-14T22:00Z'));
-  rerender(view());
+  fireEvent(document, new Event('visibilitychange'));
   fireEvent.click(screen.getByText('Alerts (1)'));
   fireEvent.click(screen.getByLabelText('Dismiss ' + task.title));
   expect(screen.getByText('No unread task alerts')).toBeTruthy();
@@ -59,4 +59,18 @@ it('remembers reads per user and resurfaces updates and new deadline stages', ()
   expect(screen.getByText(/Updated/)).toBeTruthy();
   fireEvent.click(screen.getByText('Mark all read'));
   expect(screen.getByText('Alerts (0)')).toBeTruthy();
+});
+
+it('resurfaces a read task across successive Johannesburg midnights on an idle board', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-14T21:59:59Z'));
+  render(<TaskAlerts tasks={[task]} selfId="me" onOpen={vi.fn()} />);
+  fireEvent.click(screen.getByText('Alerts (1)'));
+  fireEvent.click(screen.getByText('Mark all read'));
+  expect(screen.getByText('Alerts (0)')).toBeTruthy();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getByText(/Due today/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Mark all read'));
+  act(() => vi.advanceTimersByTime(86400000));
+  expect(screen.getByText(/Overdue/)).toBeTruthy();
 });
