@@ -15,6 +15,8 @@ export const RESOURCE_SECTIONS = [
   'market-watch',
   'market-updates',
   'newsletters',
+  // Not on the live (legacy) page: the public calculators, /calculators.
+  'calculators',
 ] as const;
 export type ResourceSection = (typeof RESOURCE_SECTIONS)[number];
 

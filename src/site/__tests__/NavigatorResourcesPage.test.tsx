@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
+import { PUBLIC_CALCULATORS, publicCalculatorPath } from '@/shared/calculators/publicCatalogue';
 
 vi.mock('../design', () => ({ SITE_DESIGN: 'navigator', resolveSiteDesign: () => 'navigator' }));
 vi.mock('../../utils/supabase/info', async (importOriginal) => ({
@@ -217,10 +218,23 @@ describe('Navigator Resources page', () => {
     ['market-watch', 'Market Watch', 'Live markets, at a glance'],
     ['market-updates', 'Market News', 'Headlines from the wire'],
     ['newsletters', 'Newsletters', 'The Wealth Compass archive'],
+    ['calculators', 'Calculators', 'Work out the numbers'],
   ])('opens the %s tab from ?section=', async (section, tab, heading) => {
     renderPage(`/resources?section=${section}`);
     expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeDefined();
     expect(selectedTab()).toBe(tab);
+  });
+
+  it('lists every public calculator on the Calculators tab', async () => {
+    renderPage('/resources?section=calculators');
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Work out the numbers' });
+    const section = heading.closest('section')!;
+    const hrefs = within(section)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(
+      PUBLIC_CALCULATORS.map((calculator) => publicCalculatorPath(calculator.id)),
+    );
   });
 
   it('opens Insights when ?section= is missing or unknown', async () => {

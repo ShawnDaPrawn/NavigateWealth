@@ -144,6 +144,16 @@ describe('NavigatorHeader', () => {
     expect(resources.getAttribute('aria-current')).toBeNull();
   });
 
+  it('keeps the calculators out of the menu, and marks Resources on a calculator', () => {
+    renderHeader('/calculators/retirement');
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    const resources = within(nav).getByRole('link', { name: 'Resources' });
+    expect(resources.getAttribute('data-active')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.getAllByRole('link', { name: 'Resources' }).length).toBeGreaterThan(1);
+    expect(screen.queryAllByRole('link', { name: /Calculators/ })).toHaveLength(0);
+  });
+
   it('marks Contact, without calling it the current page, while booking a consultation', () => {
     renderHeader('/schedule-consultation');
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });

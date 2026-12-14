@@ -18,3 +18,35 @@ export function trackConsultationFlowStarted(params?: Record<string, unknown>) {
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({ event: 'consultation_flow_started', ...payload });
 }
+
+/** The public calculators' funnel, in the order a visitor moves through it. */
+export type CalculatorEvent =
+  /** A calculator's page was opened. */
+  | 'calculator_view'
+  /** The first figure was entered. */
+  | 'calculator_started'
+  /** The first answer was shown. */
+  | 'calculator_answered'
+  /** A next step was followed from the answer. */
+  | 'calculator_next_step';
+
+/**
+ * What a calculator event may carry: which calculator, and for a next step
+ * which kind. Never a figure: a visitor's income, savings or age is personal
+ * information and stays out of analytics (GUIDELINES §23.4). The payload is
+ * built from these fields by name, so anything else passed is dropped.
+ */
+export interface CalculatorEventParams {
+  calculator_id: string;
+  next_step?: 'consultation' | 'quote';
+}
+
+export function trackCalculatorEvent(event: CalculatorEvent, params: CalculatorEventParams) {
+  const payload: Record<string, string> = { calculator_id: params.calculator_id };
+  if (params.next_step) payload.next_step = params.next_step;
+  if (typeof window.gtag === 'function') {
+    window.gtag('event', event, payload);
+  }
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event, ...payload });
+}

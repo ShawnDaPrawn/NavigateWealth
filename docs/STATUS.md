@@ -550,9 +550,13 @@ stated prerequisite has already caused a production outage once.
   prerender, the share pictures (their cards are drawn from the same file),
   the sitemap and llms.txt all read it. A page draws the admin's own
   definition, opens empty and keeps the visitor's figures in the page; it puts
-  none in the address and sends none anywhere. They exist only in the
+  none in the address and sends none anywhere. Its analytics events
+  (`calculator_view`, `_started`, `_answered`, `_next_step`) name the
+  calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
+  They are a tab on Resources (`?section=calculators`), not an item in the
+  header menu, which the owner asked to keep as it is.
   ROADMAP §9c item 16 has the slices still to come.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is
