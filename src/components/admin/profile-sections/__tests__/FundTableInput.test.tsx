@@ -1,0 +1,160 @@
+/**
+ * The policy form's Funds input: funds picked from the fund library (or
+ * named when the library lacks them), each with a value and a share of new
+ * contributions, and the rows cleaned on save.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { fireEvent, render, screen, within } from '@/test/utils';
+import type { Fund } from '@/shared/funds/fund';
+import type { FundHoldings } from '@/shared/funds/holdings';
+
+const funds: Fund[] = [
+  {
+    id: 'bal',
+    name: 'Allan Gray Balanced Fund',
+    manager: 'Allan Gray',
+    asisaCategory: 'SA Multi-Asset High Equity',
+    mix: { equity: 60, bonds: 20, property: 5, cash: 10, other: 5 },
+    offshore: 30,
+    annualCost: 1.5,
+    factSheetDate: '2026-09-30',
+    archived: false,
+    updatedAt: '2026-12-13T00:00:00Z',
+  },
+];
+vi.mock('../useFundLookup', () => ({
+  useFundLookup: () => ({
+    active: funds,
+    byId: new Map(funds.map((f) => [f.id, f])),
+    isLoading: false,
+    failed: false,
+  }),
+}));
+
+import { FundTableInput } from '../FundTableInput';
+
+beforeAll(() => {
+  // jsdom has no scrollIntoView; the command list calls it on the active item.
+  Element.prototype.scrollIntoView = vi.fn();
+});
+import { cleanFundValues, hasPolicyValue } from '../policyFormModel';
+
+function Harness({
+  initial,
+  onChange,
+}: {
+  initial?: unknown;
+  onChange: (v: FundHoldings) => void;
+}) {
+  const [value, setValue] = useState<unknown>(initial);
+  return (
+    <FundTableInput
+      id="funds"
+      label="Funds"
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+describe('FundTableInput', () => {
+  it('picks a fund from the library and records its value and contribution share', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByText('Allan Gray Balanced Fund'));
+    fireEvent.change(screen.getByLabelText('Fund 1 value'), { target: { value: '618450' } });
+    fireEvent.change(screen.getByLabelText('Fund 1 share of new contributions'), {
+      target: { value: '60' },
+    });
+    fireEvent.change(screen.getByLabelText('Values at'), { target: { value: '2026-11-30' } });
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      asAt: '2026-11-30',
+      holdings: [
+        { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 618450, contribution: 60 },
+      ],
+    });
+    expect(screen.getByText(/Total R618,450/)).toBeTruthy();
+    expect(screen.getByText(/New contributions 60%, not 100%/)).toBeTruthy();
+  });
+
+  it('names a fund that is not in the library, and removes a row', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.change(screen.getByPlaceholderText('Search the fund library'), {
+      target: { value: 'Private Share Portfolio' },
+    });
+    fireEvent.click(screen.getByText(/Use .Private Share Portfolio./));
+    expect(screen.getByText('Not in the fund library')).toBeTruthy();
+    expect(onChange).toHaveBeenLastCalledWith({
+      asAt: null,
+      holdings: [
+        { fundId: null, name: 'Private Share Portfolio', value: null, contribution: null },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove fund 1' }));
+    expect(onChange).toHaveBeenLastCalledWith({ asAt: null, holdings: [] });
+  });
+
+  it('opens with the funds already saved', () => {
+    render(
+      <Harness
+        initial={{
+          asAt: '2026-10-31',
+          holdings: [
+            { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 1000, contribution: 100 },
+          ],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(within(screen.getByRole('combobox')).getByText('Allan Gray Balanced Fund')).toBeTruthy();
+    expect((screen.getByLabelText('Values at') as HTMLInputElement).value).toBe('2026-10-31');
+    expect(screen.getByText(/New contributions 100%/).textContent).not.toMatch(/not 100%/);
+  });
+});
+
+describe('saving funds', () => {
+  const structure = [
+    { id: 'funds', type: 'fund_table' },
+    { id: 'notes', type: 'long_text' },
+  ];
+
+  it('drops blank rows, and an emptied list saves as nothing', () => {
+    expect(
+      cleanFundValues(
+        {
+          funds: {
+            asAt: '2026-11-30',
+            holdings: [
+              { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 5, contribution: null },
+              { fundId: null, name: '', value: null, contribution: null },
+            ],
+          },
+        },
+        structure,
+      ),
+    ).toEqual({
+      funds: {
+        asAt: '2026-11-30',
+        holdings: [
+          { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 5, contribution: null },
+        ],
+      },
+    });
+    expect(cleanFundValues({ funds: { asAt: null, holdings: [] } }, structure)).toEqual({
+      funds: '',
+    });
+    expect(cleanFundValues({ notes: 'x' }, structure)).toEqual({ notes: 'x' });
+    expect(hasPolicyValue({ asAt: null, holdings: [] })).toBe(false);
+  });
+});

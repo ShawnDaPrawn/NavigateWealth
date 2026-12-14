@@ -10,6 +10,12 @@ import {
   parseBeneficiaries,
   type BeneficiaryRow,
 } from '@/shared/beneficiaries';
+import {
+  FUND_TABLE_TYPE,
+  isFundHoldings,
+  parseFundHoldings,
+  type FundHoldings,
+} from '@/shared/funds/holdings';
 
 // Map subtab IDs to Product Category IDs
 export const SUBTAB_TO_CATEGORY: Record<string, string> = {
@@ -40,7 +46,7 @@ export interface ProductField {
 }
 
 /** What one input of the policy form can hold. */
-export type PolicyFieldValue = string | number | boolean | BeneficiaryRow[];
+export type PolicyFieldValue = string | number | boolean | BeneficiaryRow[] | FundHoldings;
 
 export function findFieldByKeyIds(
   structure: ProductField[],
@@ -91,6 +97,7 @@ export function hasPolicyValue(value: unknown): boolean {
   if (typeof value === 'string') return value.trim().length > 0;
   if (typeof value === 'number') return Number.isFinite(value);
   if (isBeneficiaryList(value)) return parseBeneficiaries(value).rows.length > 0;
+  if (isFundHoldings(value)) return parseFundHoldings(value).holdings.length > 0;
   if (Array.isArray(value)) return value.length > 0;
   return true;
 }
@@ -109,6 +116,23 @@ export function cleanBeneficiaryValues(
     if (field.type !== BENEFICIARY_TABLE_TYPE || !(field.id in cleaned)) continue;
     const { rows, text } = parseBeneficiaries(cleaned[field.id]);
     cleaned[field.id] = rows.length > 0 ? rows : text;
+  }
+  return cleaned;
+}
+
+/**
+ * Fund rows as they are saved: blank rows dropped, and nothing at all when no
+ * fund is left, so an emptied list does not count as a value.
+ */
+export function cleanFundValues(
+  data: Record<string, unknown>,
+  structure: ReadonlyArray<{ id: string; type?: string }>,
+): Record<string, unknown> {
+  const cleaned = { ...data };
+  for (const field of structure) {
+    if (field.type !== FUND_TABLE_TYPE || !(field.id in cleaned)) continue;
+    const parsed = parseFundHoldings(cleaned[field.id]);
+    cleaned[field.id] = parsed.holdings.length > 0 ? parsed : '';
   }
   return cleaned;
 }
@@ -159,8 +183,11 @@ export function preparePolicyDataForSave(
   storedData?: unknown,
 ): Record<string, unknown> {
   const fallback = (storedData as Record<string, unknown> | undefined) || {};
-  return cleanBeneficiaryValues(
-    normalizePolicyDataForStructure(formData, structure, fallback),
+  return cleanFundValues(
+    cleanBeneficiaryValues(
+      normalizePolicyDataForStructure(formData, structure, fallback),
+      structure,
+    ),
     structure,
   );
 }

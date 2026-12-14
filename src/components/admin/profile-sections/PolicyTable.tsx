@@ -29,23 +29,7 @@
  */
 import React, { useState } from 'react';
 import { Button } from '../../ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../../ui/dropdown-menu';
-import {
-  MoreHorizontal,
-  Archive,
-  Trash2,
-  Target,
-  RotateCcw,
-  RefreshCw,
-  FileText,
-  Sparkles,
-} from 'lucide-react';
+import { Target, FileText, Sparkles } from 'lucide-react';
 import { DsPill } from '../layout/page';
 import { PolicyDocumentViewer, type ViewerDocumentMeta } from './PolicyDocumentViewer';
 import { normalizePolicyDataForStructure } from './policyFormModel';
@@ -55,6 +39,7 @@ import {
   hasFieldValue,
   isBeneficiaryField,
   isBenefitTypeField,
+  isFundField,
   isGenericCoverField,
   isHeadlineField,
   isIncomeBenefit,
@@ -67,7 +52,9 @@ import {
 import { goalHint, twoLineLabel } from './policyScheduleText';
 import { ProviderMark, PurposeTag } from './PolicyMarks';
 import { isBusinessPurpose, isPurposeField, purposeLabel } from './policyPurpose';
+import { PolicyActionsMenu } from './PolicyActionsMenu';
 import { PolicyBeneficiaries } from './PolicyBeneficiaries';
+import { PolicyFunds } from './PolicyFunds';
 import { beneficiaryHeading, isProductTypeField } from './beneficiaryHeading';
 
 /** A policy record returned from the integrations API */
@@ -207,6 +194,7 @@ export function PolicyTable({
   const inceptionField = structure.find(isInceptionField);
   const headlineField = structure.find(isHeadlineField);
   const beneficiaryFields = structure.filter(isBeneficiaryField);
+  const fundFields = structure.filter(isFundField);
   const noteFields = structure.filter(isNoteField);
   const purposeField = structure.find((field) => isPurposeField(field));
   const productTypeField = structure.find(isProductTypeField);
@@ -218,6 +206,7 @@ export function PolicyTable({
       field !== inceptionField &&
       field !== purposeField &&
       !beneficiaryFields.includes(field) &&
+      !fundFields.includes(field) &&
       !noteFields.includes(field),
   );
   const amountFields = restFields.filter(
@@ -445,51 +434,15 @@ export function PolicyTable({
                       Edit
                     </Button>
                   )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="More policy actions">
-                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {!policy.archived &&
-                        onRefreshFromProvider &&
-                        (!canRefreshPolicy || canRefreshPolicy(policy)) && (
-                          <DropdownMenuItem
-                            onClick={() => {
-                              if (refreshingPolicyId !== policy.id) onRefreshFromProvider(policy);
-                            }}
-                            disabled={refreshingPolicyId === policy.id}
-                          >
-                            <RefreshCw
-                              className={`mr-2 h-4 w-4 ${refreshingPolicyId === policy.id ? 'animate-spin' : ''}`}
-                              aria-hidden="true"
-                            />
-                            Refresh from provider
-                          </DropdownMenuItem>
-                        )}
-                      {!policy.archived && (
-                        <DropdownMenuItem onClick={() => onArchive(policy)}>
-                          <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Archive
-                        </DropdownMenuItem>
-                      )}
-                      {policy.archived && onReinstate && (
-                        <DropdownMenuItem onClick={() => onReinstate(policy)}>
-                          <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Reinstate
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-red-700 focus:text-red-700"
-                        onClick={() => onDelete(policy)}
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Delete permanently
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <PolicyActionsMenu
+                    policy={policy}
+                    onArchive={onArchive}
+                    onReinstate={onReinstate}
+                    onDelete={onDelete}
+                    onRefreshFromProvider={onRefreshFromProvider}
+                    canRefreshPolicy={canRefreshPolicy}
+                    refreshingPolicyId={refreshingPolicyId}
+                  />
                 </div>
               </div>
 
@@ -727,6 +680,13 @@ export function PolicyTable({
                 )}
               </div>
             )}
+            {fundFields.map((field) => (
+              <PolicyFunds
+                key={field.id}
+                value={valueOf(policy, field)}
+                archived={policy.archived}
+              />
+            ))}
           </article>
         );
       })}

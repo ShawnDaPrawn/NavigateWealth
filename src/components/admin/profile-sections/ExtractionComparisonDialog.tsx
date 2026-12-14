@@ -28,7 +28,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../../utils/api';
-import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
+import { structuredFieldText } from '@/shared/policyFieldText';
 
 /** Compact snapshot format stored in history entries */
 interface FieldMappingSnapshot {
@@ -84,7 +84,8 @@ interface ExtractionComparisonDialogProps {
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return '\u2014';
-  if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || '\u2014';
+  const listText = structuredFieldText(value);
+  if (listText !== null) return listText || '\u2014';
   if (typeof value === 'number') {
     return `R${value.toLocaleString('en-ZA')}`;
   }
