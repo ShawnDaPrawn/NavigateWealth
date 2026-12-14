@@ -4,8 +4,11 @@
  *
  * Nothing is drafted while a question is open or the rules refuse an answer;
  * the step then says where to go instead.
+ *
+ * A visitor who has not signed in has nothing drafted here: `visitorFinish`
+ * takes the place of the drafting, and no wills are looked for.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertCircle, FileText, Loader2, Pencil, UserCheck } from 'lucide-react';
 
 import {
@@ -32,6 +35,8 @@ interface ReviewStepProps {
   onOpenWill: (willId: string) => void;
   /** Keeps the answers before they are sent to be drafted. */
   saveNow: () => Promise<boolean>;
+  /** For a visitor: what ends the step, in place of drafting. */
+  visitorFinish?: ReactNode;
 }
 
 const STATUS_WORDS: Record<WillSummary['status'], string> = {
@@ -55,7 +60,9 @@ export function ReviewStep({
   onGo,
   onOpenWill,
   saveNow,
+  visitorFinish,
 }: ReviewStepProps) {
+  const visitor = visitorFinish !== undefined;
   const [latest, setLatest] = useState<WillSummary | null>(null);
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -63,6 +70,7 @@ export function ReviewStep({
   // The person's newest will, if they have one: a draft made in an earlier
   // sitting is found again here.
   useEffect(() => {
+    if (visitor) return;
     let cancelled = false;
     willsApi
       .list()
@@ -73,7 +81,7 @@ export function ReviewStep({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [visitor]);
 
   const questionSteps = steps.filter(isQuestionStep);
   const open = questionSteps.filter((step) => gapsOn(reading, step).length > 0);
@@ -137,7 +145,9 @@ export function ReviewStep({
             Still to answer
           </h3>
           <p className="text-sm text-gray-600">
-            Your will can be drafted once every question is answered.
+            {visitor
+              ? 'You can answer them now, or after you sign in.'
+              : 'Your will can be drafted once every question is answered.'}
           </p>
           <ul className="space-y-2">
             {open.map((step) => (
@@ -196,7 +206,9 @@ export function ReviewStep({
         </ul>
       </section>
 
-      {open.length === 0 ? (
+      {visitor ? visitorFinish : null}
+
+      {!visitor && open.length === 0 ? (
         <section aria-labelledby="will-draft-heading" className="space-y-3">
           <h3 id="will-draft-heading" className="text-base font-semibold text-gray-900">
             Draft your will

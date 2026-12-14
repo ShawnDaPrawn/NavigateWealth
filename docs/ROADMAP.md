@@ -1196,8 +1196,17 @@ One slice per pull request, in this order:
       and the device's are set aside: the person can use them instead, after
       being told the saved ones cannot be brought back, or forget them.
       Starting again forgets both. Not yet opened with a real sign-in.
-    - **The visitor's questionnaire:** the same steps on a public page,
-      ending in "create an account" or "log in" to have it drafted.
+    - **The visitor's questionnaire — done.** The same steps at
+      `/get-quote/estate-planning/will`, open while the setting is on, with
+      every answer kept on the device at once and the name from the quote
+      page filled in. The review ends in "Create an account" or "Log in"
+      (which returns to the review) and drafts nothing; the answers can be
+      forgotten there after a second ask. Logging in with answers on the
+      device, and no page asked for, returns to the review too. Someone
+      signed in who can open the portal is sent to its questionnaire;
+      someone who cannot yet, such as a new account, answers and drafts on
+      that page against their account. A new account's confirmation email
+      opened on another device leaves the answers behind on the first.
     - **The quote page:** "Draft My Will" captures the lead and opens the
       visitor's questionnaire while the setting is on.
 14. **Updates and review:** reopening a will with what changed on the profile,
