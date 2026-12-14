@@ -13,14 +13,12 @@ import { QUOTE_SERVICES as QUOTE_SERVICE_CONFIGS } from '../../components/pages/
 const ROUTES = new Set(
   [...readFileSync('src/app/AppRoutes.tsx', 'utf8').matchAll(/path="([^"]+)"/g)].map((m) => m[1]),
 );
-const QUOTE_SERVICES = QUOTE_SERVICE_CONFIGS.map((service) => service.id);
+const QUOTE_SERVICES = new Set<string>(QUOTE_SERVICE_CONFIGS.map((service) => service.id));
 
 function served(path: string): boolean {
   if (ROUTES.has(path)) return true;
   const service = path.match(/^\/get-quote\/([a-z-]+)$/)?.[1];
-  return (
-    service !== undefined && ROUTES.has('/get-quote/:service') && QUOTE_SERVICES.includes(service)
-  );
+  return service !== undefined && ROUTES.has('/get-quote/:service') && QUOTE_SERVICES.has(service);
 }
 
 describe('calculatorNextStep', () => {
