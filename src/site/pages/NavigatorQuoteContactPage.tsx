@@ -8,7 +8,9 @@
  * the service from the address, with the same "Service Not Found" for one
  * that does not exist; the details kept in the same session store while they
  * are typed; ?will=true opening estate planning on drafting a will, which
- * hands over to the same will-drafting flow; and the same lead sent to
+ * hands over to the same will-drafting flow (or, while the will builder is
+ * switched on, captures the lead and opens the will questionnaire at
+ * /get-quote/estate-planning/will); and the same lead sent to
  * POST /quote-request/submit, after which the visitor continues to
  * /get-quote/:service with the same router state.
  *
@@ -19,11 +21,16 @@
  * The eyebrow reads as the board draws it: "Step 2 of 3 — Your details ·
  * about a minute left" (the live page stops at "Your details").
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { getQuoteServiceContactSEO } from '../../components/seo/seo-config';
 import { WillDraftingFlow } from '../../components/features/wills/WillDraftingFlow';
+import {
+  WILL_LEAD_PRODUCT,
+  willBuilderOpenToVisitors,
+} from '../../components/features/wills/willBuilderForVisitors';
+import { VISITOR_WILL_PATH } from '../../utils/wills/visitorWill';
 import {
   QUOTE_SERVICES,
   getServiceConfig,
@@ -112,12 +119,20 @@ export function NavigatorQuoteContactPage() {
   });
   const [website, setWebsite] = useState('');
   const [showWillDrafting, setShowWillDrafting] = useState(false);
+  /** Whether "Draft My Will" opens the questionnaire, asked once. */
+  const willBuilderOpen = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     if (searchParams.get('will') === 'true' && selectedService === 'estate-planning') {
       setEstateChoice('will');
     }
   }, [searchParams, selectedService]);
+
+  useEffect(() => {
+    if (selectedService === 'estate-planning' && !willBuilderOpen.current) {
+      willBuilderOpen.current = willBuilderOpenToVisitors();
+    }
+  }, [selectedService]);
 
   // The details survive a reload, and the move to another service.
   useEffect(() => {
@@ -129,7 +144,29 @@ export function NavigatorQuoteContactPage() {
   const onContinue = useCallback(async (): Promise<string | null> => {
     if (!selectedService || !config) return null;
     if (draftingWill) {
-      setShowWillDrafting(true);
+      const open = await (willBuilderOpen.current ?? willBuilderOpenToVisitors());
+      if (!open) {
+        setShowWillDrafting(true);
+        return null;
+      }
+      // The lead is captured first, so a visitor who stops part way is still
+      // known. The details stay in the session for the questionnaire's name.
+      try {
+        const { ok, result } = await submitQuoteRequest(
+          values,
+          selectedService,
+          WILL_LEAD_PRODUCT,
+          website,
+        );
+        if (!ok) {
+          console.error('Quote gateway submission error:', result);
+          return result.error || 'Something went wrong. Please try again.';
+        }
+      } catch (error) {
+        console.error('Quote gateway network error:', error);
+        return 'Unable to submit your request. Please check your connection and try again.';
+      }
+      navigate(VISITOR_WILL_PATH);
       return null;
     }
     try {
