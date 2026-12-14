@@ -494,6 +494,46 @@ describe('answers given on this device before signing in', () => {
     expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
   });
 
+  it('forgets them here only after a save that carried them, not one sent before', async () => {
+    savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
+    keepOnDevice('Visitor Answer');
+    const { result } = await open();
+    let finishFirst: (value: unknown) => void = () => undefined;
+    saveAnswers.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
+
+    // A change to the kept answers is being saved...
+    act(() => result.current.update(rename('Thandi M')));
+    let first: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      first = result.current.saveNow();
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saving'));
+
+    // ...when the person takes the answers from the device instead.
+    act(() => result.current.takeVisitorAnswers());
+    await act(async () => {
+      finishFirst(KEPT);
+      await first;
+    });
+    // That save carried the kept answers, so the device's are still here.
+    expect(saveAnswers.mock.calls[0][0].testator.fullName).toBe('Thandi M');
+    expect(loadVisitorWill()?.testator.fullName).toBe('Visitor Answer');
+
+    // The save of the device's answers fails: they are still here after it.
+    saveAnswers.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+      await result.current.saveNow();
+    });
+    expect(loadVisitorWill()?.testator.fullName).toBe('Visitor Answer');
+
+    // Once a save of them goes through, they are forgotten here.
+    await act(async () => {
+      await result.current.saveNow();
+    });
+    expect(saveAnswers.mock.calls.at(-1)?.[0].testator.fullName).toBe('Visitor Answer');
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+  });
+
   it('forgets the ones set aside when asked, keeping the kept answers', async () => {
     savedAnswers.mockResolvedValue({ answers: workingFromAnswers(simpleWill()), ...KEPT });
     keepOnDevice('Visitor Answer');

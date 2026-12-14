@@ -168,13 +168,16 @@ export function useWillQuestionnaire(userId: string | undefined): WillQuestionna
 
     unsaved.current = false;
     setSaveState('saving');
+    // Whether this save carries the answers from the device. They may be
+    // taken while an earlier save is out, and that one does not carry them.
+    const carriesDevice = fromDevice.current;
     return track(
       willsApi
         .saveAnswers(latest.current, { keepalive })
         .then(() => {
           if (!unsaved.current) setSaveState('saved');
           // On the account now, so no longer kept on the device.
-          if (fromDevice.current) {
+          if (carriesDevice && fromDevice.current) {
             fromDevice.current = false;
             forgetVisitorWill();
           }
