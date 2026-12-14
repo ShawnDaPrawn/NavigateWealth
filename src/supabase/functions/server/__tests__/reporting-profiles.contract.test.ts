@@ -1,82 +1,21 @@
 /** Profile counts, read failures and authorisation through the real reporting routes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { get, read, respondFor, result, service } from './helpers/reporting-contract.ts';
+import { personalProfilePage } from '../repositories/reporting-profiles-repository.ts';
 
-const { read } = vi.hoisted(() => {
-  vi.stubGlobal('Deno', {
-    env: { get: (name: string) => (name === 'SUPER_ADMIN_EMAILS' ? '' : 'test') },
-  });
-  return { read: vi.fn() };
-});
-vi.mock('../kv_store.tsx', async () =>
-  (await import('./helpers/contract-harness.ts')).makeKvMock(),
-);
-vi.mock('../stderr-logger.ts', async () =>
-  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
-);
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
-  createClient: () => ({
-    auth: {
-      getUser: async (role: string) => ({
-        data: {
-          user: {
-            id: role,
-            email: role + '@example.com',
-            app_metadata: { role },
-            user_metadata: {},
-          },
-        },
-        error: null,
-      }),
-    },
-    from: () => ({
-      select: () => ({ data: [], error: null }),
-      insert: async () => ({ error: null }),
-    }),
+vi.mock('../repositories/reporting-applications-repository.ts', () => ({
+  readDashboardApplications: async () => ({
+    total: 0,
+    recent: 0,
+    previous: 0,
+    pending: 0,
+    approved: 0,
   }),
 }));
-vi.mock('../email-service.ts', () => ({
-  sendEmail: vi.fn(async () => ({ success: true })),
-  createEmailTemplate: () => '<html></html>',
-  getFooterSettings: vi.fn(async () => ({})),
-}));
 
-// Let the SDK build real PostgREST requests. Only the HTTP transport is synthetic.
-vi.mock('../reporting-service-helpers.ts', async () => {
-  const { createClient } =
-    await vi.importActual<typeof import('@supabase/supabase-js')>('@supabase/supabase-js');
-  const client = createClient('https://reports.invalid', 'test', {
-    global: { fetch: read },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return { getReportingSupabaseClient: () => client };
-});
-import { personalProfilePage } from '../repositories/reporting-profiles-repository.ts';
-import app from '../reporting-routes.ts';
-import { ReportingService } from '../reporting-service.ts';
-
-const service = new ReportingService();
-const get = (path: string, role = 'admin') =>
-  app.request(path, { headers: { Authorization: 'Bearer ' + role } });
-
+const answer = respondFor('user_profile:');
 const cutoff = '2026-11-13T10:00:00.000Z';
 const prior = '2026-11-13T09:59:59.999Z';
-// A response may contain one projected row and still describe thousands of matches.
-function result(count: number, rows: unknown[] = []) {
-  return Response.json(rows, {
-    headers: { 'Content-Range': (rows.length ? '0-' + (rows.length - 1) : '*') + '/' + count },
-  });
-}
-type Reply = (q: URLSearchParams, method: string) => Response;
-function answer(reply: Reply) {
-  read.mockImplementation(async (input: string, opts: RequestInit) => {
-    const url = new URL(input);
-    const q = url.searchParams;
-    expect(url.pathname).toBe('/rest/v1/kv_store_91ed8379');
-    expect(q.getAll('key').slice(0, 2)).toEqual(['gte.user_profile:', 'lt.user_profile:\uffff']);
-    expect(new Headers(opts.headers).get('Prefer')).toContain('count=exact');
-    return reply(q, opts.method!);
-  });
-}
 function dashboard(total: number, recent: number, legacy: unknown[] = []) {
   answer((q, method) => {
     if (method === 'HEAD') {
@@ -207,7 +146,7 @@ describe('Reporting profile contract', () => {
         const filter = q.get('or');
         if (!filter) return result(1001);
         for (const field of ['createdAt', 'created_at']) {
-          expect(filter).toContain(`value->>${field}.gte.${cutoff}${exclusion ? ',' : ')'}`);
+          expect(filter).toContain(`value->>${field}.gte.${cutoff},`);
           if (exclusion) expect(filter).toContain(`value->>${field}.neq.${exclusion}`);
         }
         return result(1000);
