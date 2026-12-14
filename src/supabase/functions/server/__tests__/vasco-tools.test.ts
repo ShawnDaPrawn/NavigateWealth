@@ -16,6 +16,8 @@ vi.mock('../stderr-logger.ts', async () =>
 
 const rag = vi.hoisted(() => ({ retrieveContext: vi.fn(async () => [] as unknown[]) }));
 vi.mock('../vasco-rag-service.ts', () => rag);
+const manual = vi.hoisted(() => ({ searchManual: vi.fn() }));
+vi.mock('../repositories/operating-manual.ts', () => manual);
 
 const record = vi.hoisted(() => ({
   loadClientRecord: vi.fn(async (clientId: string, sections: string[]) => ({ clientId, sections })),
@@ -88,6 +90,7 @@ import {
   clientRecordTool,
   findClientsTool,
   knowledgeTool,
+  operatingManualTool,
   opportunitiesTool,
   ownRecordTool,
   platformGuideTool,
@@ -112,6 +115,7 @@ beforeEach(() => {
 describe('every tool', () => {
   const all = [
     knowledgeTool('vasco-public'),
+    operatingManualTool(),
     ownRecordTool('c1', 'you'),
     findClientsTool(),
     clientRecordTool(),
@@ -189,6 +193,42 @@ describe('search_knowledge', () => {
       note: 'No search words were given.',
     });
     expect(rag.retrieveContext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('search_operating_manual', () => {
+  it('avoids empty or overlong searches and reports missing procedures', async () => {
+    manual.searchManual.mockResolvedValue([]);
+    const tool = operatingManualTool();
+    for (const query of [undefined, 3, ' ', 'a'.repeat(121)]) {
+      expect(await tool.run({ query })).toMatchObject({ procedures: [] });
+    }
+    expect(manual.searchManual).not.toHaveBeenCalled();
+    expect(await tool.run({ query: 'test' })).toMatchObject({
+      procedures: [],
+      note: expect.stringContaining('No approved procedure'),
+    });
+  });
+
+  it('returns a complete exact match when related procedures are too large together', async () => {
+    const match = { title: 'New account', version: 2, steps: ['Review'], stopWhen: 'No approval' };
+    manual.searchManual.mockResolvedValueOnce([
+      match,
+      { title: 'New account for a minor', version: 1, steps: ['x'.repeat(48_000)] },
+    ]);
+    expect(await operatingManualTool().run({ query: 'new account' })).toMatchObject({
+      procedures: [match],
+    });
+  });
+
+  it('never sends a cut-off procedure that could omit the stop conditions', async () => {
+    manual.searchManual.mockResolvedValueOnce([
+      { title: 'A long guide', version: 2, steps: ['x'.repeat(48_000)], stopWhen: 'No approval' },
+    ]);
+    expect(await operatingManualTool().run({ query: 'guide' })).toMatchObject({
+      procedures: [],
+      matches: [{ title: 'A long guide', version: 2 }],
+    });
   });
 });
 

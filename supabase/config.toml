@@ -37,3 +37,8 @@ verify_jwt = false
 # the main function's own sign-in checks, and writes behind its admin check,
 # installed in `src/supabase/functions/funds/app.ts` before any route.
 verify_jwt = false
+
+[functions.operating-manual]
+# Only /operating-manual/health is public. The function applies the shared
+# admin guard to every skill route and the super admin guard to writes.
+verify_jwt = false

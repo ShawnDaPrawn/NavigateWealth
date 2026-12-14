@@ -8,6 +8,12 @@
  * @module tasks/api
  */
 
+import type {
+  ManualInput,
+  ManualRecord,
+  ManualPage,
+  ManualOptions,
+} from '../../../../shared/operating-manual';
 import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
 import type {
@@ -574,4 +580,19 @@ export const TaskFilterAPI = {
 
     return tasks.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   },
+};
+
+const manual = '/operating-manual/skills';
+const noStore = { cache: 'no-store', retryTransientFailures: false } as const;
+export const manualApi = {
+  list: (q: string, offset: number) =>
+    api.get<ManualPage>(manual + '?' + new URLSearchParams({ q, offset: String(offset) }), noStore),
+  read: (id: string) => api.get<ManualRecord>(manual + '/' + encodeURIComponent(id), noStore),
+  options: () => api.get<ManualOptions>(manual + '/options', noStore),
+  save: (change: {
+    id: string | null;
+    version: number;
+    state: ManualRecord['state'];
+    skill: ManualInput;
+  }) => api.post<ManualRecord>(manual, change, noStore),
 };
