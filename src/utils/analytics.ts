@@ -30,7 +30,9 @@ export type CalculatorEvent =
   /** A next step was followed from the answer. */
   | 'calculator_next_step'
   /** "Email me my report" was sent. Says nothing about whom to. */
-  | 'calculator_report_sent';
+  | 'calculator_report_sent'
+  /** Download PDF opened the printed report of the answer. */
+  | 'calculator_pdf_opened';
 
 /**
  * What a calculator event may carry: which calculator, and for a next step

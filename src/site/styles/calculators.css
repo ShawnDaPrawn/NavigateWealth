@@ -447,6 +447,23 @@
   line-height: 1.45;
   color: var(--nw-muted);
 }
+/* Download PDF, at the foot of the answer's panel. */
+.nw-site .nwcl-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 18px 0 0;
+}
+.nw-site .nwcl-download-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--nw-muted);
+}
+.nw-site .nwcl-download-note:empty {
+  display: none;
+}
 .nw-site .nwcl-table-scroll {
   max-height: 440px;
   margin-top: 16px;

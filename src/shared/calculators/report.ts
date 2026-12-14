@@ -10,25 +10,19 @@
  * page margins carry the page number and, after the first page, the report's
  * name; a short table is kept whole on one page.
  */
-import interFontUrl from '../../../../../../site/fonts/inter-latin-wght-normal.woff2?url';
-import newsreaderFontUrl from '../../../../../../site/fonts/newsreader-latin-standard-normal.woff2?url';
-import { COMPANY } from '../../../../../../config/companyFacts';
+import interFontUrl from '../../site/fonts/inter-latin-wght-normal.woff2?url';
+import newsreaderFontUrl from '../../site/fonts/newsreader-latin-standard-normal.woff2?url';
+import { COMPANY } from '../../config/companyFacts';
+import { BRAND_LOGO } from '../brand/brandLogo';
 import {
   groupFields,
   visibleFields,
   type CalculatorDefinition,
   type CalculatorResult,
   type CalculatorValues,
-} from '../../../../../../shared/calculators/types';
-import {
-  escapeHtmlText,
-  navigateWealthPdfDocumentTitle,
-} from '../../../../../../utils/pdfPrintTitle';
-import { documentLogoUrl } from '../../templates/formDocument';
-import {
-  formatCalculatorInput,
-  formatCalculatorNumber,
-} from '../../../../../../shared/calculators/format';
+} from './types';
+import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../utils/pdfPrintTitle';
+import { formatCalculatorInput, formatCalculatorNumber } from './format';
 
 export interface CalculatorReportInput {
   calculator: CalculatorDefinition<CalculatorValues>;
@@ -39,6 +33,23 @@ export interface CalculatorReportInput {
   /** "10 Dec 2026". */
   preparedOn: string;
   logoUrl?: string;
+  /**
+   * A line printed under the date. The public calculators pass the general
+   * information line their pages already carry; the admin's report has none.
+   */
+  notice?: string;
+}
+
+/**
+ * The logo's address in full: the print window is a blank document, so a
+ * path on its own would depend on the browser passing our address on to it.
+ * The same rule as the admin's printed forms (`templates/formDocument.ts`).
+ */
+function reportLogoUrl(): string {
+  const src = BRAND_LOGO.svg.light;
+  if (typeof window === 'undefined' || !window.location?.origin) return src;
+  if (!/^https?:/.test(window.location.origin)) return src;
+  return window.location.origin + src;
 }
 
 const e = escapeHtmlText;
@@ -95,6 +106,7 @@ h1 { font-family: 'NWR Newsreader', Georgia, 'Times New Roman', serif; font-weig
   line-height: 1.15; letter-spacing: -0.015em; color: var(--ink); margin: 8mm 0 1.5mm; }
 .meta { font-size: 8.4pt; color: var(--muted); margin: 0 0 6mm; }
 .meta b { color: var(--ink); font-weight: 600; }
+.notice { font-size: 8.4pt; color: var(--muted); margin: -4mm 0 6mm; }
 .answer { background: var(--paper); border: 0.3mm solid var(--line); border-radius: 2mm;
   padding: 4.5mm 5mm; font-size: 10.5pt; line-height: 1.5; color: var(--ink); margin: 0 0 5mm; }
 .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 0 0 6mm; }
@@ -204,12 +216,12 @@ export function buildCalculatorReportHtml(input: CalculatorReportInput): string 
 <body>
 <table class="sheet"><tbody><tr><td>
 <div class="head">
-  <img src="${e(input.logoUrl ?? documentLogoUrl())}" alt="${e(COMPANY.tradingName)}" />
+  <img src="${e(input.logoUrl ?? reportLogoUrl())}" alt="${e(COMPANY.tradingName)}" />
   <div class="firm"><b>${e(COMPANY.legalName)}</b> t/a ${e(COMPANY.tradingName)}<br />FSP ${e(COMPANY.fspNumber)} · ${e(COMPANY.email)}</div>
 </div>
 <h1>${e(calculator.title)}</h1>
 <p class="meta">${name ? `Prepared for <b>${e(name)}</b> · ` : ''}${e(preparedOn)}</p>
-<div class="answer">${e(result.headline)}</div>
+${input.notice ? `<p class="notice">${e(input.notice)}</p>\n` : ''}<div class="answer">${e(result.headline)}</div>
 <div class="figures" style="grid-template-columns: repeat(${result.figures.length === 4 ? 4 : 3}, 1fr)">${figures}</div>
 ${inputsBlock}
 ${tables}
