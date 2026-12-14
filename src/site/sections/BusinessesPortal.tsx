@@ -1,5 +1,5 @@
 /**
- * "Technology & partnership": a drawn sketch of the business portal (purely
+ * "Technology & partnership": a drawn sketch of the client portal (purely
  * decorative, so hidden from assistive technology) beside the copy and the
  * four platform features.
  */
@@ -41,10 +41,10 @@ function PortalSketch() {
       <div className="nw-grid-bg nwfb-mock-grid" />
       <div className="nwfb-mock-screen">
         <div className="nwfb-mock-side">
-          <div className="nw-mono nwfb-mock-brand">BUSINESS PORTAL</div>
+          <div className="nw-mono nwfb-mock-brand">CLIENT PORTAL</div>
           <div className="nwfb-mock-nav nwfb-mock-nav--on">Dashboard</div>
           <div className="nwfb-mock-nav">Policies</div>
-          <div className="nwfb-mock-nav">Reports</div>
+          <div className="nwfb-mock-nav">Documents</div>
           <div className="nwfb-mock-nav">Messages</div>
         </div>
         <div className="nwfb-mock-main">

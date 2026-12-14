@@ -82,8 +82,8 @@ function LegacyForBusinessesPage() {
               </h1>
               <p className="text-gray-400 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
                 We partner with businesses of all sizes to deliver comprehensive financial solutions
-                that drive stability and growth — from employee benefits and cash management to risk
-                protection and tax optimization.
+                that drive stability and growth — from employee benefits and surplus cash investment
+                to business risk cover and tax planning.
               </p>
             </div>
 
@@ -145,9 +145,8 @@ function LegacyForBusinessesPage() {
               <p className="text-base sm:text-lg text-gray-600 leading-relaxed">
                 Every business has unique financial challenges and opportunities. Whether you're a
                 startup looking to establish financial foundations, a growing company needing
-                employee benefits, or an established enterprise seeking to optimize corporate
-                treasury — we provide the expertise and solutions to support your journey at every
-                stage.
+                employee benefits, or an established enterprise with surplus cash to invest — we
+                provide the expertise and solutions to support your journey at every stage.
               </p>
             </div>
 
@@ -291,9 +290,9 @@ function LegacyForBusinessesPage() {
                 Modern Technology, Expert Partnership
               </h2>
               <p className="text-base sm:text-lg text-gray-600 leading-relaxed">
-                Navigate Wealth combines cutting-edge financial technology with deep business
-                expertise. Through our dedicated business portal, you can manage policies, access
-                reports, and communicate with your adviser.
+                Navigate Wealth combines modern technology with business expertise. Through our
+                secure client portal, you can view policies, access documents, and communicate with
+                your adviser.
               </p>
               <p className="text-gray-500 leading-relaxed">
                 We provide strategic guidance and proactive support so you can focus on what matters

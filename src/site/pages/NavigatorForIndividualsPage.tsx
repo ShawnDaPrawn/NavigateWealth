@@ -87,10 +87,10 @@ export function NavigatorForIndividualsPage() {
         index="01"
         kicker="Every season"
         title="Your Financial Partner in Every Season"
-        lead="Life comes with milestones — first job, first home, marriage, children, and eventually retirement. At each stage, your financial needs evolve. We partner with you for the long term, helping you adapt your plan as your life changes. Our independence means we're not tied to one provider, so you get the best product fit for your personal goals."
+        lead="Life comes with milestones — first job, first home, marriage, children, and eventually retirement. At each stage, your financial needs evolve. We partner with you for the long term, helping you adapt your plan as your life changes. Our independence means we're not tied to one provider, so we can compare products across the providers we work with and recommend what fits your goals."
         milestones={lifeMilestones}
         photo={PHOTO}
-        caption={{ label: TRUST_FACTS[1].label, text: 'The best product fit for you' }}
+        caption={{ label: TRUST_FACTS[1].label, text: 'Products compared across providers' }}
       />
 
       <IndividualsServices
@@ -112,7 +112,7 @@ export function NavigatorForIndividualsPage() {
         index="03"
         kicker="Digital & human"
         title="Digital Convenience, Human Touch"
-        lead="Navigate Wealth combines a state-of-the-art digital platform with the reassurance of real-world advice. Through your online client portal you can view policies, access documents, and communicate with us anytime, anywhere."
+        lead="Navigate Wealth combines a secure online client portal with the reassurance of real-world advice. Through the portal you can view policies, access documents, and communicate with us anytime, anywhere."
         body="Behind the tech, we're real people who take the time to understand you and guide you — because great financial advice is both smart and personal."
         features={digitalFeatures}
       />
