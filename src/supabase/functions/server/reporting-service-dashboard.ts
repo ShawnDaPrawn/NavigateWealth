@@ -10,6 +10,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { readDashboardApplications } from './repositories/reporting-applications-repository.ts';
 import { readDashboardProfiles } from './repositories/reporting-profiles-repository.ts';
 import { listAllTasks } from './repositories/tasks-repository.ts';
 import type {
@@ -19,7 +20,6 @@ import type {
   RevenueReport,
   AUMReport,
   KvReportTask,
-  KvReportApplication,
   KvReportFna,
 } from './reporting-types.ts';
 
@@ -56,7 +56,7 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   // fourth opinion on any of the three.
   const [clients, applications, fnas, communications, tasks] = await Promise.all([
     readDashboardProfiles(thirtyDaysAgo),
-    kv.getByPrefix('application:'),
+    readDashboardApplications(thirtyDaysAgo, sixtyDaysAgo),
     kv.getByPrefix('fna:'),
     kv.getByPrefix('communication_history:'),
     listAllTasks('reporting dashboard task metrics'),
@@ -64,7 +64,11 @@ export async function getDashboardReport(): Promise<DashboardReport> {
 
   // Calculate metrics
   const { total: totalClients, recent: recentClients } = clients;
-  const totalApplications = applications?.length || 0;
+  const {
+    total: totalApplications,
+    recent: recentApplications,
+    previous: previousPeriodApplications,
+  } = applications;
   const totalFNAs = fnas?.length || 0;
   const totalCommunications = communications?.length || 0;
 
@@ -103,18 +107,6 @@ export async function getDashboardReport(): Promise<DashboardReport> {
         ? 100
         : 0;
 
-  const recentApplications =
-    applications?.filter(
-      (a: KvReportApplication) => new Date(a.created_at || a.createdAt || '') >= thirtyDaysAgo,
-    ).length || 0;
-
-  // Calculate New Applications Growth (volume comparison vs previous 30 days)
-  const previousPeriodApplications =
-    applications?.filter((a: KvReportApplication) => {
-      const date = new Date(a.created_at || a.createdAt || '');
-      return date >= sixtyDaysAgo && date < thirtyDaysAgo;
-    }).length || 0;
-
   const recentApplicationsGrowth =
     previousPeriodApplications > 0
       ? ((recentApplications - previousPeriodApplications) / previousPeriodApplications) * 100
@@ -141,9 +133,8 @@ export async function getDashboardReport(): Promise<DashboardReport> {
       recent: recentApplications,
       growth: applicationGrowth,
       recentGrowth: recentApplicationsGrowth,
-      pending: applications?.filter((a: KvReportApplication) => a.status === 'pending').length || 0,
-      approved:
-        applications?.filter((a: KvReportApplication) => a.status === 'approved').length || 0,
+      pending: applications.pending,
+      approved: applications.approved,
     },
     fnas: {
       total: totalFNAs,
