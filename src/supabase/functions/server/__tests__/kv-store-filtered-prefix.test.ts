@@ -22,7 +22,7 @@ let resolveWith: { data: unknown; error: unknown } = { data: [], error: null };
 
 function builder() {
   const chain: Record<string, unknown> = {};
-  for (const method of ['select', 'gte', 'lt', 'eq', 'order']) {
+  for (const method of ['select', 'delete', 'gte', 'lt', 'eq', 'order']) {
     chain[method] = (...args: unknown[]) => {
       recorded.push({ method, args });
       return chain;
@@ -42,7 +42,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { getByPrefixWhereFieldEquals } from '../kv_store.tsx';
+import { delIfFieldEquals, getByPrefixWhereFieldEquals } from '../kv_store.tsx';
 
 const callsTo = (method: string) => recorded.filter((c) => c.method === method).map((c) => c.args);
 
@@ -110,5 +110,23 @@ describe('getByPrefixWhereFieldEquals', () => {
     );
     // Rejected before any query was built.
     expect(callsTo('from')).toEqual([]);
+  });
+});
+
+describe('delIfFieldEquals', () => {
+  it('deletes in a single query restricted to this key and claim owner', async () => {
+    await delIfFieldEquals('claim:one', 'owner', 'abc');
+    expect(callsTo('from')).toEqual([['kv_store_91ed8379']]);
+    expect(callsTo('delete')).toEqual([[]]);
+    expect(callsTo('eq')).toEqual([
+      ['key', 'claim:one'],
+      ['value->>owner', 'abc'],
+    ]);
+  });
+  it('validates field names before building the query and propagates write errors', async () => {
+    await expect(delIfFieldEquals('claim:one', 'bad.field', 'abc')).rejects.toThrow('unsafe field');
+    expect(recorded).toHaveLength(0);
+    resolveWith = { data: null, error: { message: 'write failed' } };
+    await expect(delIfFieldEquals('claim:one', 'owner', 'abc')).rejects.toThrow('write failed');
   });
 });

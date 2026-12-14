@@ -132,6 +132,7 @@ import {
   uploadAttachment,
   uploadCertificate,
   uploadDocument,
+  uploadPreparedPdf,
   uploadSignature,
   uploadSignedDocument,
   validateDocument,
@@ -648,5 +649,34 @@ describe('validateDocument', () => {
 
   it('is case-insensitive about the extension', () => {
     expect(validateDocument(pdfBuffer(), 'MANDATE.PDF')).toEqual({ valid: true });
+  });
+});
+
+describe('preparing a copy for preview or invitation', () => {
+  it('opens the exact stored PDF and never overwrites the source', async () => {
+    const { path: source } = await uploadDocument(
+      'firm-1',
+      'doc-1',
+      pdfBuffer('original'),
+      'form.pdf',
+    );
+    const preview = await uploadPreparedPdf('preview', 'env-1', pdfBuffer('preview'));
+    expect(preview).toMatch(/^previews\/env-1\/[a-z0-9-]+\.pdf$/);
+    expect(Array.from((await downloadDocument(preview))!)).toEqual(
+      Array.from(pdfBuffer('preview')),
+    );
+    const prepared = await uploadPreparedPdf('signing', 'doc-1', pdfBuffer('first'));
+    expect(prepared).toBe('materialised/doc-1/signing.pdf');
+    await uploadPreparedPdf('signing', 'doc-1', pdfBuffer('retry'));
+    expect(Array.from((await downloadDocument(prepared))!)).toEqual(Array.from(pdfBuffer('retry')));
+    expect(Array.from((await downloadDocument(source))!)).toEqual(
+      Array.from(pdfBuffer('original')),
+    );
+  });
+  it('stops on a storage error', async () => {
+    store.uploadError = { message: 'writes refused' };
+    await expect(uploadPreparedPdf('signing', 'doc-1', pdfBuffer())).rejects.toThrow(
+      'Failed to store',
+    );
   });
 });
