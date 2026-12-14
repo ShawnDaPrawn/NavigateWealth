@@ -77,10 +77,14 @@ const TARGETS = [
  * - `service-cards/` → `card-<name>`: the eight service cards on the home page
  *   and the rows on /services, drawn 4:3 with the subject centred so the 3:2
  *   rows crop them cleanly. serviceCardImages.test.ts checks them the same way.
+ * - `calculator-cards/` → `calc-<id>`: one per public calculator, on its card
+ *   at /calculators and in its page's hero, drawn 4:3 like the service cards.
+ *   calculatorPhotos.test.ts checks every public calculator has its own.
  */
 const PHOTO_SERIES = [
   { dir: 'service-pages', prefix: 'service-' },
   { dir: 'service-cards', prefix: 'card-' },
+  { dir: 'calculator-cards', prefix: 'calc-' },
 ];
 
 async function photoSeriesTargets() {

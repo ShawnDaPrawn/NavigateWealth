@@ -401,3 +401,30 @@ describe('the visitor’s own report', () => {
     expect(events.some((entry) => entry.event === 'calculator_pdf_opened')).toBe(false);
   });
 });
+
+describe('the calculators’ photographs', () => {
+  it('shows each calculator’s own photograph on its card', () => {
+    renderAt('/calculators');
+    const list = screen.getByRole('heading', { name: 'Choose a calculator' }).closest('section')!;
+    for (const calculator of PUBLIC_CALCULATORS) {
+      const card = within(list)
+        .getAllByRole('link')
+        .find((link) => link.getAttribute('href') === calculator.path)!;
+      const img = card.querySelector('img')!;
+      expect(img.getAttribute('alt')).toBe('');
+      expect(img.getAttribute('src')).toContain(`calc-${calculator.id}-`);
+    }
+  });
+
+  it.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator] as const))(
+    '%s shows its photograph beside the heading, and phones never load it',
+    (_id, calculator) => {
+      renderAt(publicCalculatorPath(calculator.id));
+      const hero = screen.getByRole('region', { name: 'Introduction' });
+      const img = hero.querySelector('img')!;
+      expect(img.getAttribute('src')).toContain(`calc-${calculator.id}-`);
+      const blank = hero.querySelector('source[media]')!;
+      expect(blank.getAttribute('media')).toBe('(max-width: 959px)');
+    },
+  );
+});

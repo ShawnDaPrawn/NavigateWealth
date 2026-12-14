@@ -36,6 +36,7 @@ import { CalculatorReportForm } from '../sections/CalculatorReportForm';
 import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
+import { calculatorPhoto } from '../sections/calculatorPhotos';
 import { CalculatorHero, GENERAL_INFORMATION_LINE } from '../sections/CalculatorHero';
 import '../styles/navigator.css';
 import '../styles/sections.css';
@@ -129,6 +130,7 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
         title={card.title}
         accent={card.accent}
         lead={definition.summary}
+        photo={calculatorPhoto(calculator.id)}
       />
 
       <section className="nwcl-section nwcl-section--paper" aria-label={definition.title}>
