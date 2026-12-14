@@ -11,9 +11,8 @@
  * Endpoint:
  *   POST /tasks-digest/send-overdue
  *
- * Auth: Requires the SUPER_ADMIN_PASSWORD header (server-to-server only).
- *       The Supabase cron sends this via the Authorization header so that
- *       no public user can trigger the email.
+ * Accepts the existing cron or verified admin credentials.
+ * The daily delivery receipt follows the Johannesburg calendar.
  *
  * KV key pattern: task:{uuid}
  *
@@ -24,11 +23,14 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { isAuthorizedCronRequest } from './cron-auth.ts';
 import { asyncHandler } from './error.middleware.ts';
-import * as kv from './kv_store.tsx';
+import { digestCandidates } from './repositories/tasks-repository.ts';
+import { digestState, reserveDigest, recordDigest } from './repositories/task-digest-repository.ts';
+import { normaliseTask } from './task-normalisation.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 import { resolveTrustedRole } from './constants.ts';
 import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
-import type { RawKvTask, KvTask } from './tasks-types.ts';
+import type { KvTask } from './tasks-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
 import { noteRequestActor } from './request-context.ts';
@@ -42,58 +44,23 @@ const ADMIN_EMAIL = 'info@navigatewealth.co';
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Normalise a raw KV task (same logic as tasks-routes.ts). */
-function normaliseTask(raw: RawKvTask): KvTask {
-  if (!raw || typeof raw !== 'object') return raw as unknown as KvTask;
-  return {
-    ...raw,
-    due_date: raw.due_date ?? raw.dueDate ?? null,
-    is_template:
-      raw.is_template ?? ((raw as Record<string, unknown>).isTemplate as boolean) ?? false,
-    assignee_initials:
-      raw.assignee_initials ??
-      ((raw as Record<string, unknown>).assigneeInitials as string) ??
-      null,
-    assignee_id: raw.assignee_id ?? ((raw as Record<string, unknown>).assigneeId as string) ?? null,
-    created_by:
-      ((raw as Record<string, unknown>).created_by as string) ??
-      ((raw as Record<string, unknown>).createdBy as string) ??
-      '',
-    created_at:
-      ((raw as Record<string, unknown>).created_at as string) ??
-      ((raw as Record<string, unknown>).createdAt as string) ??
-      new Date().toISOString(),
-    updated_at:
-      ((raw as Record<string, unknown>).updated_at as string) ??
-      ((raw as Record<string, unknown>).updatedAt as string) ??
-      new Date().toISOString(),
-    completed_at:
-      ((raw as Record<string, unknown>).completed_at as string) ??
-      ((raw as Record<string, unknown>).completedAt as string) ??
-      null,
-    sort_order: raw.sort_order ?? raw.sortOrder ?? 0,
-    reminder_frequency:
-      ((raw as Record<string, unknown>).reminder_frequency as string) ??
-      ((raw as Record<string, unknown>).reminderFrequency as string) ??
-      null,
-    last_reminder_sent:
-      ((raw as Record<string, unknown>).last_reminder_sent as string) ??
-      ((raw as Record<string, unknown>).lastReminderSent as string) ??
-      null,
-    tags: ((raw as Record<string, unknown>).tags as string[]) ?? [],
-    category: ((raw as Record<string, unknown>).category as string) ?? null,
-    priority: (raw.priority as KvTask['priority']) ?? 'medium',
-    status: (raw.status as KvTask['status']) ?? 'new',
-    description: ((raw as Record<string, unknown>).description as string) ?? null,
-    title: raw.title ?? '',
-    id: raw.id ?? '',
-  } as KvTask;
+const timeZone = 'Africa/Johannesburg';
+const dateKey = new Intl.DateTimeFormat('en-CA', {
+  timeZone,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function dayNumber(date: Date) {
+  return Date.parse(dateKey.format(date)) / 86400000;
 }
 
 /** Format a date string to en-ZA locale (dd MMM yyyy). */
 function formatDate(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString('en-ZA', {
+      timeZone,
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -101,15 +68,6 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-/** How many days overdue. */
-function daysOverdue(dueDateIso: string): number {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const due = new Date(dueDateIso);
-  due.setHours(0, 0, 0, 0);
-  return Math.floor((now.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 /** Priority → sort weight (higher = more urgent). */
@@ -220,15 +178,15 @@ app.get(
   '/status',
   requireCronOrAdminAuth,
   asyncHandler(async (c) => {
-    const todayKey = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-    const kvKey = `tasks_digest:last_sent`;
-    const lastSent = (await kv.get(kvKey)) as { date: string; overdueCount: number } | null;
-
+    const todayKey = dateKey.format(new Date());
+    const { lastSent, deliveryUnconfirmed, claim } = await digestState(todayKey);
     return c.json({
       lastSentDate: lastSent?.date || null,
       lastOverdueCount: lastSent?.overdueCount || 0,
       alreadySentToday: lastSent?.date === todayKey,
       todayKey,
+      deliveryUnconfirmed,
+      pendingAttemptId: deliveryUnconfirmed ? claim?.attemptId : null,
     });
   }),
 );
@@ -244,9 +202,12 @@ app.post(
     log.info('=== Overdue Tasks Digest: Starting ===');
 
     // ── Deduplication: only send once per calendar day ──────────────────
-    const todayKey = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-    const dedupKvKey = `tasks_digest:last_sent`;
-    const lastSent = (await kv.get(dedupKvKey)) as { date: string } | null;
+    const now = new Date();
+    const todayKey = dateKey.format(now);
+    const state = await digestState(todayKey);
+    const held = { success: false, sent: false, reason: 'delivery_unconfirmed', date: todayKey };
+    if (state.deliveryUnconfirmed) return c.json(held, 409);
+    const { lastSent } = state;
 
     // Allow force-send via query param (?force=true) for manual retriggers
     const forceParam = c.req.query('force');
@@ -259,37 +220,30 @@ app.post(
       return c.json({ success: true, sent: false, reason: 'already_sent_today', date: todayKey });
     }
 
-    // 1. Fetch all tasks from KV
-    const allRaw = await kv.getByPrefix('task:');
-    if (!Array.isArray(allRaw) || allRaw.length === 0) {
-      log.info('No tasks found in KV store — skipping digest');
-      return c.json({ success: true, sent: false, reason: 'no_tasks' });
+    // Finish reading before claiming a delivery. A failed page can be safely retried.
+    const today = dayNumber(now);
+    const overdueTasks: KvTask[] = [];
+    let hasRows = false;
+    for await (const raw of digestCandidates()) {
+      hasRows = true;
+      if (!raw.id || !raw.title || raw.status === 'completed' || raw.status === 'archived')
+        continue;
+      const due = raw.due_date ?? raw.dueDate;
+      if (!due) continue;
+      const date = new Date(due);
+      if (Number.isFinite(date.getTime()) && dayNumber(date) < today) {
+        overdueTasks.push(normaliseTask(raw));
+      }
     }
-
-    // 2. Filter for overdue tasks
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
-    const overdueTasks = allRaw
-      .filter((raw: RawKvTask) => {
-        if (!raw || typeof raw !== 'object' || !raw.id || !raw.title) return false;
-        const status = (raw.status as string) || 'new';
-        if (status === 'completed' || status === 'archived') return false;
-        const dd = raw.due_date ?? raw.dueDate;
-        if (!dd) return false;
-        const dueDate = new Date(dd as string);
-        dueDate.setHours(0, 0, 0, 0);
-        return dueDate.getTime() < now.getTime();
-      })
-      .map(normaliseTask)
-      .sort((a: KvTask, b: KvTask) => {
-        // Sort by priority (critical first), then by how overdue
-        const pw = (PRIORITY_WEIGHT[b.priority] || 0) - (PRIORITY_WEIGHT[a.priority] || 0);
-        if (pw !== 0) return pw;
-        const dA = a.due_date ? new Date(a.due_date).getTime() : 0;
-        const dB = b.due_date ? new Date(b.due_date).getTime() : 0;
-        return dA - dB; // Oldest overdue first
-      });
+    if (!hasRows) return c.json({ success: true, sent: false, reason: 'no_tasks' });
+    overdueTasks.sort((a: KvTask, b: KvTask) => {
+      // Sort by priority (critical first), then by how overdue
+      const pw = (PRIORITY_WEIGHT[b.priority] || 0) - (PRIORITY_WEIGHT[a.priority] || 0);
+      if (pw !== 0) return pw;
+      const dA = a.due_date ? new Date(a.due_date).getTime() : 0;
+      const dB = b.due_date ? new Date(b.due_date).getTime() : 0;
+      return dA - dB; // Oldest overdue first
+    });
 
     if (overdueTasks.length === 0) {
       log.info('No overdue tasks — skipping digest email');
@@ -301,7 +255,7 @@ app.post(
     // 3. Build task table rows
     const taskRows = overdueTasks
       .map((task: KvTask) => {
-        const days = task.due_date ? daysOverdue(task.due_date) : 0;
+        const days = task.due_date ? today - dayNumber(new Date(task.due_date)) : 0;
         const dueStr = task.due_date ? formatDate(task.due_date) : '—';
         const priorityColour = PRIORITY_COLOURS[task.priority] || PRIORITY_COLOURS.medium;
         const daysLabel = days === 1 ? '1 day overdue' : `${days} days overdue`;
@@ -311,9 +265,9 @@ app.post(
           <tr>
             <td style="padding: 12px 14px; border-bottom: 1px solid #f3f4f6; vertical-align: top;">
               <div style="font-weight: 600; color: #111827; font-size: 14px; margin-bottom: 3px;">
-                ${task.title}
+                ${escapeHtml(String(task.title))}
               </div>
-              ${task.category ? `<span style="font-size: 11px; color: #6b7280;">${task.category}</span>` : ''}
+              ${task.category ? `<span style="font-size: 11px; color: #6b7280;">${escapeHtml(String(task.category))}</span>` : ''}
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; text-align: center; vertical-align: top;">
               <span style="
@@ -325,7 +279,7 @@ app.post(
                 background-color: ${priorityColour.bg};
                 color: ${priorityColour.text};
                 text-transform: capitalize;
-              ">${task.priority}</span>
+              ">${escapeHtml(String(task.priority))}</span>
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; text-align: center; vertical-align: top; white-space: nowrap;">
               <div style="font-size: 13px; color: #374151;">${dueStr}</div>
@@ -341,8 +295,9 @@ app.post(
     const byMedium = overdueTasks.filter((t: KvTask) => t.priority === 'medium').length;
     const byLow = overdueTasks.filter((t: KvTask) => t.priority === 'low').length;
 
-    const todayFormatted = new Date().toLocaleDateString('en-ZA', {
+    const todayFormatted = now.toLocaleDateString('en-ZA', {
       weekday: 'long',
+      timeZone,
       day: '2-digit',
       month: 'long',
       year: 'numeric',
@@ -424,7 +379,7 @@ app.post(
     // 8. Plain-text fallback
     const taskLines = overdueTasks
       .map((t: KvTask, i: number) => {
-        const days = t.due_date ? daysOverdue(t.due_date) : 0;
+        const days = t.due_date ? today - dayNumber(new Date(t.due_date)) : 0;
         const dueStr = t.due_date ? formatDate(t.due_date) : 'No date';
         return `  ${i + 1}. [${t.priority.toUpperCase()}] ${t.title} — due ${dueStr} (${days}d overdue)`;
       })
@@ -445,25 +400,35 @@ Please review: https://www.navigatewealth.co/admin?module=tasks
 This is an automated daily digest from Navigate Wealth.
     `.trim();
 
-    // 9. Send
-    const sent = await sendEmail({
-      kind: 'tasks_digest',
-      to: ADMIN_EMAIL,
-      subject: `Overdue Tasks (${overdueTasks.length}) — ${todayFormatted}`,
-      html,
-      text,
-    });
-
-    log.info(`Digest email ${sent ? 'sent' : 'FAILED'} to ${ADMIN_EMAIL}`);
-
-    // 10. Record the send in KV for deduplication
-    if (sent) {
-      await kv.set(dedupKvKey, { date: todayKey, overdueCount: overdueTasks.length });
+    // An explicit repeat can replace a confirmed send, never an unresolved one.
+    if (dateKey.format(new Date()) !== todayKey) {
+      return c.json({ success: false, sent: false, reason: 'day_changed' }, 409);
+    }
+    const claim = await reserveDigest(state, overdueTasks.length);
+    if (!claim) return c.json({ success: false, sent: false, reason: 'concurrent_run' }, 409);
+    try {
+      const sent = await sendEmail({
+        kind: 'tasks_digest',
+        batchId: 'tasks_digest:' + claim.attemptId,
+        timeoutMs: 30000,
+        to: ADMIN_EMAIL,
+        subject: `Overdue Tasks (${overdueTasks.length}) — ${todayFormatted}`,
+        html,
+        text,
+      });
+      if (!sent) throw new Error('Provider did not confirm delivery');
+      await recordDigest(claim, lastSent);
+    } catch {
+      log.error('Digest requires delivery reconciliation', {
+        attemptId: claim.attemptId,
+        date: todayKey,
+      });
+      return c.json({ success: false, reason: 'delivery_unconfirmed', date: todayKey }, 503);
     }
 
     return c.json({
       success: true,
-      sent,
+      sent: true,
       overdue_count: overdueTasks.length,
       breakdown: { critical: byCritical, high: byHigh, medium: byMedium, low: byLow },
     });

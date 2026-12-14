@@ -20,6 +20,42 @@ or restrict access. The To-Do module permissions control access.
 The open board checks for changes every minute while visible. Task alerts
 run inside To-Do. They do not send emails or change the central digest.
 
+## Overdue digest
+
+The [digest route](../../../../supabase/functions/server/tasks-digest-routes.ts)
+uses the existing scheduled or administrator access check. One central email
+includes every titled task with an ID and a due date before today in Johannesburg,
+including unassigned and waiting tasks. Completed and archived work is omitted.
+A legacy `dueDate` is used when `due_date` is absent.
+
+The [reader](../../../../supabase/functions/server/repositories/task-pages.ts)
+takes a count and last key in one request. It reads seven fields plus the key
+in ascending pages of at most 200, stopping at that last key. A shorter database
+page does not end the read early. An error, repeated key or count mismatch
+stops the send. Inserts above the boundary or behind the cursor wait for the
+next run. Concurrent edits or replacements that preserve the count can still
+appear across pages. The final email grows with the number of overdue tasks.
+
+The [delivery record](../../../../supabase/functions/server/repositories/task-digest-repository.ts)
+reserves one attempt after the email is ready. A failed page or rendering error
+can be retried before that point. Only a confirmed provider response updates
+`tasks_digest:last_sent`. An explicit repeat can replace a confirmed send.
+A pending attempt blocks automatic and forced retries for the same business day.
+
+If a run returns `delivery_unconfirmed`, check the authenticated
+`GET /tasks-digest/status` response. Match `pendingAttemptId` to the email
+history batch `tasks_digest:<attempt ID>` and check provider acceptance.
+A missing receipt cannot prove that a message failed. Avoid another send
+until the outcome is known. A new Johannesburg day can run independently.
+Before reverting, reconcile any pending send because the previous route
+only checked the last successful receipt.
+
+Run the contract tests with a simulated transport and mail provider.
+
+```sh
+npm test -- src/supabase/functions/server/__tests__/tasks-digest.contract.test.ts
+```
+
 ## Comments
 
 Only an admin can use the [comment routes](../../../../supabase/functions/server/task-comments-routes.ts).
