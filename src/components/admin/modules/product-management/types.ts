@@ -81,6 +81,7 @@ export const FIELD_TYPES = [
   { value: 'dropdown', label: 'Dropdown' },
   { value: 'long_text', label: 'Long Text' },
   { value: 'beneficiary_table', label: 'Beneficiaries' },
+  { value: 'fund_table', label: 'Funds' },
 ] as const;
 
 export interface ProductField {

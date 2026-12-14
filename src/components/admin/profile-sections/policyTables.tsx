@@ -12,6 +12,8 @@ import { formatPolicyDate } from './policyDate';
 import { isBusinessPurpose, isPurposeField } from './policyPurpose';
 import { normalizePolicyDataForStructure } from './policyFormModel';
 import { BENEFICIARY_TABLE_TYPE, formatBeneficiaryText } from '@/shared/beneficiaries';
+import { FUND_TABLE_TYPE, formatFundHoldingsText } from '@/shared/funds/holdings';
+import { structuredFieldText } from '@/shared/policyFieldText';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -20,6 +22,9 @@ export const formatFieldValue = (
   value: unknown,
 ): React.ReactNode => {
   if (!value && value !== 0) return '-';
+  const listText = structuredFieldText(value);
+  if (listText !== null) return listText || '-';
+  if (field.type === FUND_TABLE_TYPE) return formatFundHoldingsText(value) || '-';
   if (field.type === BENEFICIARY_TABLE_TYPE || Array.isArray(value)) {
     return formatBeneficiaryText(value) || '-';
   }

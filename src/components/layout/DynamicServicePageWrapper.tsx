@@ -23,7 +23,7 @@ import { api } from '../../utils/api';
 import { formatCurrency } from '../../utils/currencyFormatter';
 import { BrandPageLoader } from '../ui/brand-loader';
 import { DEFAULT_SCHEMAS } from '../admin/modules/product-management';
-import { formatBeneficiaryText, isBeneficiaryList } from '@/shared/beneficiaries';
+import { structuredFieldText } from '@/shared/policyFieldText';
 
 /** Sub-category table definition for multi-table products */
 export interface SubCategoryConfig {
@@ -160,7 +160,8 @@ export function DynamicServicePageWrapper({
 
   const formatValue = (type: string, value: unknown) => {
     if (value === null || value === undefined || value === '') return '-';
-    if (isBeneficiaryList(value)) return formatBeneficiaryText(value) || '-';
+    const listText = structuredFieldText(value);
+    if (listText !== null) return listText || '-';
     switch (type) {
       case 'currency':
         return formatCurrency(Number(value));

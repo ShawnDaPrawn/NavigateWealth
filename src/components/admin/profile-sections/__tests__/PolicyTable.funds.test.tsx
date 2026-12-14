@@ -1,0 +1,176 @@
+/**
+ * Funds on a policy schedule (owner-approved design, 2026-12-13): one row per
+ * fund with its share, value, new contributions and cost, and the asset mix
+ * looked through the funds from the fund library.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@/test/utils';
+import type { Fund } from '@/shared/funds/fund';
+
+const library = new Map<string, Fund>();
+const lookup = { isLoading: false, failed: false };
+vi.mock('../useFundLookup', () => ({
+  useFundLookup: () => ({
+    active: [...library.values()],
+    byId: library,
+    isLoading: lookup.isLoading,
+    failed: lookup.failed,
+  }),
+}));
+
+import { PolicyTable, type PolicyRecord, type SchemaField } from '../PolicyTable';
+import { formatFieldValue } from '../policyTables';
+
+function fund(
+  id: string,
+  name: string,
+  category: string,
+  mix: [number, number, number, number, number],
+  offshore: number,
+  cost: number,
+): Fund {
+  return {
+    id,
+    name,
+    manager: null,
+    asisaCategory: category,
+    mix: { equity: mix[0], bonds: mix[1], property: mix[2], cash: mix[3], other: mix[4] },
+    offshore,
+    annualCost: cost,
+    factSheetDate: '2026-09-30',
+    archived: false,
+    updatedAt: '2026-12-13T00:00:00Z',
+  };
+}
+
+library.set(
+  'bal',
+  fund(
+    'bal',
+    'Allan Gray Balanced Fund',
+    'SA Multi-Asset High Equity',
+    [60, 20, 5, 10, 5],
+    30,
+    1.5,
+  ),
+);
+library.set(
+  'eq',
+  fund('eq', 'Allan Gray Equity Fund', 'SA Equity General', [100, 0, 0, 0, 0], 0, 1.0),
+);
+
+const structure: SchemaField[] = [
+  { id: 'num', name: 'Policy Number', type: 'text' },
+  { id: 'value', name: 'Current Value', type: 'currency' },
+  { id: 'funds', name: 'Funds', type: 'fund_table' },
+  { id: 'notes', name: 'Notes', type: 'long_text' },
+];
+
+function renderSchedule(policies: PolicyRecord[]) {
+  return render(
+    <PolicyTable
+      title=""
+      policies={policies}
+      structure={structure}
+      onEdit={vi.fn()}
+      onArchive={vi.fn()}
+      onDelete={vi.fn()}
+      formatFieldValue={formatFieldValue}
+    />,
+  );
+}
+
+const policy = (funds: unknown): PolicyRecord => ({
+  id: 'ut',
+  categoryId: 'investments_voluntary',
+  providerName: 'Allan Gray',
+  data: { num: 'AGUT1', value: 1_000_000, funds },
+});
+
+describe('funds on the schedule', () => {
+  it('lists each fund with its share, value, contributions and cost, and the totals', () => {
+    renderSchedule([
+      policy({
+        asAt: '2026-11-30',
+        holdings: [
+          { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 750000, contribution: 60 },
+          { fundId: 'eq', name: 'Allan Gray Equity Fund', value: 250000, contribution: 40 },
+        ],
+      }),
+    ]);
+    const band = screen.getByRole('region', { name: 'Funds' });
+    expect(within(band).getByText('Values at 30 Nov 2026')).toBeTruthy();
+    const rows = within(band)
+      .getAllByRole('row')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      'FundShare of policyValueNew contributionsAnnual cost',
+      'Allan Gray Balanced FundSA Multi-Asset High Equity75%R750,00060%1.50%',
+      'Allan Gray Equity FundSA Equity General25%R250,00040%1.00%',
+      '2 funds100%R1,000,000100%1.38%',
+    ]);
+    // The mix, looked through the funds, weighted by value.
+    expect(within(band).getByText('Asset mix, looking through the funds')).toBeTruthy();
+    expect(within(band).getByRole('img', { name: 'Equity 70.0%' })).toBeTruthy();
+    expect(within(band).getByRole('img', { name: 'Offshore 22.5%' })).toBeTruthy();
+    expect(within(band).queryByText(/Covers/)).toBeNull();
+  });
+
+  it('is not a line of the details, and shows nothing when the policy holds no funds', () => {
+    renderSchedule([policy('')]);
+    expect(screen.queryByRole('region', { name: 'Funds' })).toBeNull();
+    expect(screen.queryByText('Funds')).toBeNull();
+  });
+
+  it('lists a fund the library does not hold, and says how much the mix covers', () => {
+    renderSchedule([
+      policy({
+        asAt: null,
+        holdings: [
+          { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: 500000, contribution: null },
+          { fundId: null, name: 'Private Share Portfolio', value: 500000, contribution: null },
+        ],
+      }),
+    ]);
+    const band = screen.getByRole('region', { name: 'Funds' });
+    expect(within(band).getByText('Not in the fund library')).toBeTruthy();
+    expect(within(band).getByText(/Covers 50% of the value/)).toBeTruthy();
+    expect(within(band).getByRole('img', { name: 'Equity 60.0%' })).toBeTruthy();
+  });
+
+  it('says the library could not be read, rather than that the funds are not in it', () => {
+    lookup.failed = true;
+    try {
+      renderSchedule([
+        policy({
+          asAt: null,
+          holdings: [
+            { fundId: 'gone', name: 'Allan Gray Balanced Fund', value: 500000, contribution: null },
+          ],
+        }),
+      ]);
+      const band = screen.getByRole('region', { name: 'Funds' });
+      expect(within(band).getByText('Allan Gray Balanced Fund')).toBeTruthy();
+      expect(within(band).queryByText('Not in the fund library')).toBeNull();
+      expect(
+        within(band).getByText(
+          'The fund library could not be loaded, so the asset mix and costs are not shown.',
+        ),
+      ).toBeTruthy();
+    } finally {
+      lookup.failed = false;
+    }
+  });
+
+  it('asks for values before it can show a mix', () => {
+    renderSchedule([
+      policy({
+        asAt: null,
+        holdings: [
+          { fundId: 'bal', name: 'Allan Gray Balanced Fund', value: null, contribution: 100 },
+        ],
+      }),
+    ]);
+    expect(screen.getByText('Add each fund’s value to see the asset mix.')).toBeTruthy();
+  });
+});

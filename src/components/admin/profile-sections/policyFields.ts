@@ -7,6 +7,7 @@
 import type { PolicyRecord, SchemaField } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
 import { BENEFICIARY_TABLE_TYPE, hasBeneficiaries } from '@/shared/beneficiaries';
+import { FUND_TABLE_TYPE, hasFundHoldings } from '@/shared/funds/holdings';
 
 export const fieldLabel = (field: SchemaField) => field.label || field.name || field.id;
 export const keyOf = (field: SchemaField) => String(field.keyId ?? '');
@@ -18,6 +19,7 @@ export const keyOf = (field: SchemaField) => String(field.keyId ?? '');
 export function hasFieldValue(field: SchemaField, value: unknown): boolean {
   if (value === null || value === undefined || value === '' || value === false) return false;
   if (field.type === BENEFICIARY_TABLE_TYPE) return hasBeneficiaries(value);
+  if (field.type === FUND_TABLE_TYPE) return hasFundHoldings(value);
   if (Array.isArray(value)) return value.length > 0;
   if (field.type === 'currency') {
     const amount = Number(value);
@@ -35,6 +37,8 @@ export const isInceptionField = (field: SchemaField) =>
   field.type === 'date_inception' ||
   /incept/i.test(keyOf(field)) ||
   /incept|commencement/i.test(fieldLabel(field));
+
+export const isFundField = (field: SchemaField) => field.type === FUND_TABLE_TYPE;
 
 export const isBeneficiaryField = (field: SchemaField) =>
   field.type === BENEFICIARY_TABLE_TYPE || /beneficiar/i.test(fieldLabel(field));
