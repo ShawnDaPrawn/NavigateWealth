@@ -72,3 +72,16 @@ as a fallback on older records. Keep detail actions on non-submit buttons
 so a comment or attachment change cannot submit the whole task form.
 The [page tests](components/__tests__/TaskPage.test.tsx) exercise these
 boundaries, including a task switch during a slow read and a pending save.
+
+## Start and resume
+
+Start opens the work area from the board or a saved task. The To-Do edit
+permission is checked on the server. The start operation locks the current
+task and checks its creation and update timestamps before moving it into
+progress. It leaves live delegations alone because agent access is tied
+to the saved task timestamp. Resume opens existing work without writing.
+Neither action performs a procedure or delegates it to an agent.
+
+After a release, run `scripts/ops/check-start-task-work.sql` in one transaction.
+It exercises stale cards, repeated starts, agent work and closed tasks with
+disposable rows and rolls back.

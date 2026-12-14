@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import type { TaskRun, TaskRunChange } from '../../../../../shared/task-runs';
+import { Textarea } from '../../../../ui/textarea';
 import { Skeleton } from '../../../../ui/skeleton';
 import { DsButton, DsMeta, Notice, useConfirm } from '../../../layout/page';
 import { useTaskRun } from '../hooks/useOperatingManual';
@@ -35,10 +36,11 @@ interface Props {
   linkId: string;
   manage: boolean;
   open: boolean;
+  onRelease?: () => void;
   checklistReady: boolean;
 }
 
-export function TaskRunPanel({ task, linkId, manage, open, checklistReady }: Props) {
+export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistReady }: Props) {
   const { view, change } = useTaskRun(task.id, linkId);
   const { confirm, confirmDialog } = useConfirm();
   const [selected, select] = useState('');
@@ -115,7 +117,7 @@ export function TaskRunPanel({ task, linkId, manage, open, checklistReady }: Pro
         destructive: !approve,
       })
     )
-      change.mutate({ action, runId: run.id, revision: run.revision });
+      change.mutate({ action, runId: run.id, revision: run.revision }, { onSuccess: onRelease });
   }
   return (
     <fieldset
@@ -123,7 +125,9 @@ export function TaskRunPanel({ task, linkId, manage, open, checklistReady }: Pro
       className="grid min-w-0 gap-3 border-t border-nw-line pt-3"
     >
       {confirmDialog}
-      <h4 className="font-semibold">Agent activity</h4>
+      <h4 id="task-agent" tabIndex={-1} className="font-semibold">
+        Agent activity
+      </h4>
       {change.error && (
         <Notice kind="error" title="Could not update the run.">
           {change.error.message}
@@ -154,7 +158,7 @@ export function TaskRunPanel({ task, linkId, manage, open, checklistReady }: Pro
             <label>
               Assign to
               <select
-                className="ds-input w-full min-w-0"
+                className="w-full min-w-0 rounded border bg-white p-2"
                 value={selected}
                 onChange={(e) => {
                   select(e.target.value);
@@ -172,8 +176,8 @@ export function TaskRunPanel({ task, linkId, manage, open, checklistReady }: Pro
             </label>
             <label>
               Agent brief
-              <textarea
-                className="ds-input w-full min-h-20"
+              <Textarea
+                className="min-h-20 resize-y"
                 maxLength={1200}
                 value={brief}
                 onChange={(e) => setBrief(e.target.value)}

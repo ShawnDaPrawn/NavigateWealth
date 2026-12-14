@@ -34,17 +34,20 @@ export const write = z
   .strict()
   .refine((v) => (v.id === null) === (v.version === 0), 'Invalid revision');
 
+const timestamp = z.string().min(1).max(80);
+export const startWork = z.strictObject({ createdAt: timestamp, updatedAt: timestamp });
+
 // Changing an existing assignment requires an explicit unlink of that exact link.
 export const changeTaskSkill = z.union([
   z.strictObject({
-    createdAt: z.string().min(1).max(80),
+    createdAt: timestamp,
     expectedId: z.null(),
     skillId: z.uuid(),
     version: z.number().int().positive().max(2147483647),
     createChecklist: z.boolean(),
   }),
   z.strictObject({
-    createdAt: z.string().min(1).max(80),
+    createdAt: timestamp,
     expectedId: z.uuid(),
     skillId: z.null(),
     version: z.null(),

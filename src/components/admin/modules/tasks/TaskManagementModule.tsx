@@ -23,6 +23,7 @@ import {
 } from '../../layout/page';
 import { ClearFiltersButton, FilterChip, FilterStatCard } from '../../layout/page/FilterControls';
 import { useTasks, useTaskStats, useTaskBoard } from './hooks';
+import { useStartTask } from './hooks/useStartTask';
 import { SkillsLibrary } from './components/SkillsLibrary';
 import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
@@ -52,6 +53,7 @@ export function TaskManagementModule() {
   const { data: tasks = [], isLoading, error, refetch } = useTasks();
   const { data: stats } = useTaskStats();
   const { canDo } = useCurrentUserPermissions();
+  const start = useStartTask();
 
   const canCreate = canDo('tasks', 'create');
   const canEditTask = canDo('tasks', 'edit');
@@ -68,8 +70,13 @@ export function TaskManagementModule() {
     handleCreateTask,
     handleEditTask,
     handleViewTask,
-    handleCloseModal,
+    handleCloseModal: close,
   } = useTaskBoard(tasks);
+
+  const handleCloseModal = () => {
+    if (!start.isPending) start.reset();
+    close();
+  };
 
   // The tabs and the status filter share the address
   // (?tab=archived, ?status=open).
@@ -129,6 +136,7 @@ export function TaskManagementModule() {
         key={selectedTask?.id || NEW_TASK}
         onClose={handleCloseModal}
         task={selectedTask}
+        boardStart={start}
         mode={modalMode}
         backLabel={
           !selectedTask ? 'To-Do' : selectedTask.status === 'archived' ? 'archived tasks' : 'board'
@@ -304,7 +312,11 @@ export function TaskManagementModule() {
                 )}
 
               <div>
-                <DragDropContext onDragEnd={handleDragEnd}>
+                <DragDropContext
+                  onDragEnd={(result) => {
+                    if (canEditTask) void handleDragEnd(result);
+                  }}
+                >
                   <div
                     className="ds-board"
                     style={
@@ -321,6 +333,11 @@ export function TaskManagementModule() {
                         status={status}
                         tasks={tasksByStatus[status]}
                         onEditTask={handleEditTask}
+                        onStart={(task) => {
+                          if (!canEditTask) return;
+                          start.begin(task);
+                          handleViewTask(task);
+                        }}
                         onViewTask={handleViewTask}
                         canEdit={canEditTask}
                         canDelete={canDeleteTask}

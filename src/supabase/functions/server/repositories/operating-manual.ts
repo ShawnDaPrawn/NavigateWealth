@@ -1,4 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { normaliseTask } from '../task-normalisation.ts';
+import type { KvTask } from '../tasks-types.ts';
 import type {
   ManualEntry,
   ManualInput,
@@ -73,6 +75,20 @@ export async function appendRevision(
   if (error?.code === '23505') return null;
   if (error || !data) throw new Error('Could not save the operating manual');
   return data.created_at as string;
+}
+
+export async function startTaskWork(
+  taskId: string,
+  createdAt: string,
+  updatedAt: string,
+): Promise<KvTask | null> {
+  const { data, error } = await db().rpc('start_task_work', {
+    p_task: taskId,
+    p_created: createdAt,
+    p_updated: updatedAt,
+  });
+  if (error) throw new Error('Could not start work on this task');
+  return data ? normaliseTask(data) : null;
 }
 
 export async function getTaskSkill(
