@@ -42,6 +42,8 @@ import type { Attachment } from './taskFormModalModel';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
 import { TaskWork } from './TaskWork';
+import { isWaiting } from '../types';
+import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
 import { TaskAssignments, type Roles } from './TaskAssignments';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 
@@ -114,7 +116,9 @@ function TaskEditor({
   const checklist = useTaskChecklist(targetId, !!task, editable);
   const activity = useTaskComments(targetId, !!task, editable);
   const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
-  const savingDetails = checklist.saving || activity.saving || linking || work.pending;
+  const [follow, setFollow] = useState<FollowUpDraft>();
+  const busy = checklist.saving || activity.saving || linking || work.pending;
+  const savingDetails = busy || !!follow;
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -122,7 +126,7 @@ function TaskEditor({
 
   // The editor is keyed by task ID. A status refresh must preserve unsaved
   // work and must not turn a colleague's changes into local edits.
-  const [initial] = useState<Partial<Omit<CreateTaskInput, 'status'>>>(() => ({
+  const latest: Partial<Omit<CreateTaskInput, 'status'>> = {
     title: task?.title ?? '',
     description: task?.description ?? '',
     priority: task?.priority ?? 'medium',
@@ -131,7 +135,8 @@ function TaskEditor({
     due_date: task?.due_date ?? null,
     tags: task?.tags ?? [],
     category: task?.category,
-  }));
+  };
+  const [initial] = useState(latest);
   const [formData, setFormData] = useState(initial);
   const [tagsInput, setTagsInput] = useState(initial.tags?.join(', ') ?? '');
   const [edit, setEdit] = useState<AssignmentEdit>();
@@ -139,7 +144,10 @@ function TaskEditor({
   const roles = edit?.value ?? saved;
   const rolePatch = roleChanges(saved, roles);
   const reassigning = Object.keys(rolePatch).length > 0;
-  const conflict = reassigning && !!edit && Object.keys(roleChanges(edit.base, saved)).length > 0;
+  const changingReviewer = roles.reviewer_id !== saved.reviewer_id;
+  const conflict =
+    (task?.status === 'awaiting_approval' && changingReviewer) ||
+    (reassigning && !!edit && Object.keys(roleChanges(edit.base, saved)).length > 0);
   const tags = tagsInput
     .split(',')
     .map((tag) => tag.trim())
@@ -154,6 +162,12 @@ function TaskEditor({
     ...rolePatch,
   };
   const unchanged = !!task && Object.keys(patch).length === 0;
+  const approvalIssue =
+    JSON.stringify(initial) !== JSON.stringify(latest)
+      ? 'Reopen the task to review the latest details before approval.'
+      : !unchanged
+        ? 'Save your task edits and reopen the task before approval.'
+        : null;
 
   useEffect(() => {
     if (task?.id) void fetchAttachments(task.id);
@@ -337,7 +351,7 @@ function TaskEditor({
 
   // Starting work is guarded separately to preserve active delegations.
   const handleStatusChange = (newStatus: TaskStatus) => {
-    if (!task || !editable || savingDetails) return;
+    if (!task || !editable || savingDetails || isWaiting(task.status)) return;
     if (task.status === 'new') return work.begin(task);
     updateTask.mutate({
       id: task.id,
@@ -359,7 +373,9 @@ function TaskEditor({
           : status === 'completed'
             ? { label: 'Reopen', to: 'in_progress', icon: RotateCw }
             : null;
-  const showMenu = !!task && (canEdit || canCreate || canDelete);
+  const archive = canEdit && status !== 'archived' && !isWaiting(status);
+  const remove = canDelete && status !== 'awaiting_approval';
+  const showMenu = !!task && (archive || canCreate || remove);
   const workSections = (
     <TaskWork
       key="work"
@@ -418,10 +434,10 @@ function TaskEditor({
                 {canCreate && (
                   <DropdownMenuItem onSelect={handleDuplicate}>Duplicate</DropdownMenuItem>
                 )}
-                {canEdit && status !== 'archived' && (
+                {archive && (
                   <DropdownMenuItem onSelect={() => void handleArchive()}>Archive</DropdownMenuItem>
                 )}
-                {canDelete && (
+                {remove && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -453,6 +469,20 @@ function TaskEditor({
         </div>
       </div>
 
+      {task &&
+        (follow ||
+          isWaiting(status) ||
+          (canEdit && !task.is_template && (status === 'new' || status === 'in_progress'))) && (
+          <TaskFollowUp
+            task={task}
+            editable={editable}
+            busy={busy || isSaving}
+            approvalIssue={approvalIssue}
+            draft={follow}
+            edit={setFollow}
+            save={(input) => updateTask.mutate(input, { onSuccess: () => setFollow(undefined) })}
+          />
+        )}
       <form
         onSubmit={(e) => void handleSubmit(e)}
         noValidate

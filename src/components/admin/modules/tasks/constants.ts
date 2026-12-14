@@ -58,8 +58,16 @@ export const PRIORITY_VALUES: Record<TaskPriority, number> = {
 // STATUS MAPPINGS
 // ============================================================================
 
+const waitingLabels = {
+  waiting_client: 'Waiting on client',
+  waiting_provider: 'Waiting on provider',
+  blocked: 'Blocked',
+  awaiting_approval: 'Awaiting approval',
+};
+
 /** Status label mappings */
 export const STATUS_LABELS: Record<TaskStatus, string> = {
+  ...waitingLabels,
   new: 'New',
   in_progress: 'In Progress',
   completed: 'Completed',
@@ -68,6 +76,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
 
 /** Status names as people read them on the board and the task page. */
 export const STATUS_DISPLAY_LABELS: Record<TaskStatus, string> = {
+  ...waitingLabels,
   new: 'To do',
   in_progress: 'In progress',
   completed: 'Completed',
@@ -76,6 +85,10 @@ export const STATUS_DISPLAY_LABELS: Record<TaskStatus, string> = {
 
 /** Status color mappings */
 export const STATUS_COLORS: Record<TaskStatus, string> = {
+  waiting_client: 'bg-sky-100 text-sky-700 border-sky-200',
+  waiting_provider: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+  blocked: 'bg-red-100 text-red-700 border-red-200',
+  awaiting_approval: 'bg-violet-100 text-violet-700 border-violet-200',
   new: 'bg-blue-100 text-blue-700 border-blue-200',
   in_progress: 'bg-amber-100 text-amber-700 border-amber-200',
   completed: 'bg-green-100 text-green-700 border-green-200',
@@ -84,6 +97,10 @@ export const STATUS_COLORS: Record<TaskStatus, string> = {
 
 /** Status icon colors */
 export const STATUS_ICON_COLORS: Record<TaskStatus, string> = {
+  waiting_client: 'text-sky-600',
+  waiting_provider: 'text-indigo-600',
+  blocked: 'text-red-600',
+  awaiting_approval: 'text-violet-600',
   new: 'text-blue-600',
   in_progress: 'text-amber-600',
   completed: 'text-green-600',
@@ -92,6 +109,10 @@ export const STATUS_ICON_COLORS: Record<TaskStatus, string> = {
 
 /** Status background colors (for columns) */
 export const STATUS_COLUMN_COLORS: Record<TaskStatus, string> = {
+  waiting_client: 'bg-sky-50/50 border-sky-100',
+  waiting_provider: 'bg-indigo-50/50 border-indigo-100',
+  blocked: 'bg-red-50/50 border-red-100',
+  awaiting_approval: 'bg-violet-50/50 border-violet-100',
   new: 'bg-blue-50/50 border-blue-100',
   in_progress: 'bg-amber-50/50 border-amber-100',
   completed: 'bg-green-50/50 border-green-100',

@@ -33,22 +33,17 @@ import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
 import { ArchivedTasksView } from './components/ArchivedTasksView';
 import { TaskBoardBodySkeleton } from './components/TasksSkeleton';
-import { STATUS_DISPLAY_LABELS } from './constants';
-import type { TaskStatus } from './types';
+import { BOARD_COLUMNS, STATUS_DISPLAY_LABELS } from './constants';
+import { WAITING_STATUSES } from './types';
+import { useTaskToday } from './hooks/useTaskToday';
+import { WaitingTasks } from './components/WaitingTasks';
 import { useCurrentUserPermissions } from '../personnel';
 
 const TASK_TABS = ['board', 'skills', 'archived'] as const;
 /** The board's status filter: a stat card or the Status chip sets it. */
-const TASK_STATUS_FILTERS = ['all', 'open', 'new', 'in_progress', 'completed'] as const;
+const BOARD_STATES = [...BOARD_COLUMNS, ...WAITING_STATUSES];
+const TASK_STATUS_FILTERS = ['all', 'open', ...BOARD_STATES, 'follow_up'] as const;
 type TaskStatusFilter = (typeof TASK_STATUS_FILTERS)[number];
-
-const COLUMNS_FOR_FILTER: Record<TaskStatusFilter, TaskStatus[]> = {
-  all: ['new', 'in_progress', 'completed'],
-  open: ['new', 'in_progress'],
-  new: ['new'],
-  in_progress: ['in_progress'],
-  completed: ['completed'],
-};
 
 /** The address names a new task with this id. */
 const NEW_TASK = 'new';
@@ -101,7 +96,13 @@ export function TaskManagementModule() {
     'all',
     TASK_STATUS_FILTERS,
   );
-  const visibleColumns = COLUMNS_FOR_FILTER[statusFilter];
+  const today = useTaskToday();
+  const visibleColumns = BOARD_COLUMNS.filter(
+    (status) =>
+      statusFilter === 'all' ||
+      statusFilter === status ||
+      (statusFilter === 'open' && status !== 'completed'),
+  );
   const archivedTasks = useMemo(() => tasks.filter((t) => t.status === 'archived'), [tasks]);
 
   // The open task (or the new-task page) lives in the address. The
@@ -168,7 +169,17 @@ export function TaskManagementModule() {
     in_progress: tasksByStatus.in_progress.length,
     completed: tasksByStatus.completed.length,
   };
-  const openCount = stats.new + stats.in_progress;
+  const waiting = WAITING_STATUSES.flatMap((status) => tasksByStatus[status]).sort((a, b) =>
+    (a.follow_up_date || '9999').localeCompare(b.follow_up_date || '9999'),
+  );
+  const due = waiting.filter((task) => task.follow_up_date && task.follow_up_date <= today);
+  const visibleWaiting =
+    statusFilter === 'all' || statusFilter === 'open'
+      ? waiting
+      : statusFilter === 'follow_up'
+        ? due
+        : waiting.filter((task) => task.status === statusFilter);
+  const openCount = stats.new + stats.in_progress + waiting.length;
   const toggleStatus = (next: TaskStatusFilter) => {
     setStatusFilter(statusFilter === next ? 'all' : next);
     if (tab !== 'board') setTab('board');
@@ -274,7 +285,7 @@ export function TaskManagementModule() {
                 <FilterStatCard
                   label="Open"
                   value={openCount}
-                  meta="To do + in progress"
+                  meta={`${waiting.length} waiting or in review`}
                   active={statusFilter === 'open'}
                   onClick={() => toggleStatus('open')}
                 />
@@ -312,35 +323,44 @@ export function TaskManagementModule() {
                   className="ds-input sm:min-w-[320px]"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <FilterChip
+                  <FilterChip<TaskStatusFilter>
                     label="Status"
                     value={statusFilter}
                     allValue="all"
                     onChange={setStatusFilter}
                     options={[
                       { value: 'open', label: 'Open', count: openCount },
-                      {
-                        value: 'new',
-                        label: STATUS_DISPLAY_LABELS.new,
-                        count: stats.new,
-                      },
-                      {
-                        value: 'in_progress',
-                        label: STATUS_DISPLAY_LABELS.in_progress,
-                        count: stats.in_progress,
-                      },
-                      {
-                        value: 'completed',
-                        label: STATUS_DISPLAY_LABELS.completed,
-                        count: stats.completed,
-                      },
+                      ...BOARD_STATES.map((value) => ({
+                        value,
+                        label: STATUS_DISPLAY_LABELS[value],
+                        count: tasksByStatus[value].length,
+                      })),
+                      { value: 'follow_up', label: 'Follow-ups due', count: due.length },
                     ]}
                   />
+                  <button
+                    type="button"
+                    className={statusFilter === 'follow_up' ? 'ds-chip on' : 'ds-chip'}
+                    aria-pressed={statusFilter === 'follow_up'}
+                    onClick={() => toggleStatus('follow_up')}
+                  >
+                    Follow-ups due ({due.length})
+                  </button>
                   {filtersActive && <ClearFiltersButton onClick={clearFilters} />}
                 </div>
               </div>
 
+              {visibleWaiting.length > 0 && (
+                <WaitingTasks
+                  tasks={visibleWaiting}
+                  today={today}
+                  owners={owners}
+                  onOpen={handleViewTask}
+                />
+              )}
+
               {filtersActive &&
+                !visibleWaiting.length &&
                 visibleColumns.every((status) => (tasksByStatus[status] ?? []).length === 0) && (
                   <div
                     role="status"
@@ -351,7 +371,7 @@ export function TaskManagementModule() {
                   </div>
                 )}
 
-              <div>
+              {visibleColumns.length > 0 && (
                 <DragDropContext
                   onDragEnd={(result) => {
                     if (canEditTask) void handleDragEnd(result);
@@ -388,7 +408,7 @@ export function TaskManagementModule() {
                     ))}
                   </div>
                 </DragDropContext>
-              </div>
+              )}
             </TabsContent>
           </>
         )}

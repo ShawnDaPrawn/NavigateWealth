@@ -205,3 +205,108 @@ describe('To-Do ownership', () => {
     expect(kvStore.get(key)).toEqual(concurrent);
   });
 });
+
+describe('Task follow-ups', () => {
+  const follow_up_date = '2099-06-01';
+  const expected_updated_at = seed.updated_at;
+  const review = { status: 'awaiting_approval', follow_up_date, expected_updated_at };
+  const pending = { ...seed, status: review.status, follow_up_date, reviewer_id: 'editor' };
+  const complete = { status: 'completed', expected_updated_at };
+  beforeEach(() => {
+    kvStore.set(key, seed);
+  });
+
+  it('requires a current task, real calendar date and blocked reason', async () => {
+    const wait = { status: 'blocked', expected_updated_at, follow_up_date };
+    for (const invalid of [
+      { ...wait, waiting_reason: '  ' },
+      { ...wait, waiting_reason: 'x'.repeat(501) },
+      { ...wait, status: 'waiting_client', follow_up_date: '2099-02-29' },
+      { ...wait, status: 'waiting_client', follow_up_date: '2000-01-01' },
+      { ...wait, status: 'waiting_provider', follow_up_date: null },
+      { follow_up_date },
+    ])
+      expect((await patch(invalid)).status).toBe(400);
+    expect((await patch({ status: 'waiting_client', follow_up_date })).status).toBe(409);
+    expect((await patch({ ...wait, expected_updated_at: 'stale' })).status).toBe(409);
+    expect(kvStore.get(key)).toEqual(seed);
+  });
+
+  it('can reschedule or resume a waiting task and clears its reason and date', async () => {
+    const paused = await (
+      await patch({
+        status: 'blocked',
+        expected_updated_at,
+        follow_up_date,
+        waiting_reason: '  Missing info  ',
+      })
+    ).json();
+    expect(paused.waiting_reason).toBe('Missing info');
+    const next = await (
+      await patch({
+        status: 'waiting_provider',
+        expected_updated_at: paused.updated_at,
+        follow_up_date,
+      })
+    ).json();
+    expect(next.waiting_reason).toBeNull();
+    expect((await patch({ ...complete, expected_updated_at: next.updated_at })).status).toBe(400);
+    const resumed = await patch({ status: 'in_progress', expected_updated_at: next.updated_at });
+    expect(await resumed.json()).toMatchObject({
+      status: 'in_progress',
+      follow_up_date: null,
+      waiting_reason: null,
+    });
+  });
+
+  it('requests approval only from a different eligible saved reviewer and never on an ordinary edit', async () => {
+    expect((await patch(review)).status).toBe(400);
+    expect((await patch({ ...review, reviewer_id: 'peer' })).status).toBe(400);
+    kvStore.set(key, { ...seed, reviewer_id: 'editor' });
+    expect((await patch(review)).status).toBe(400);
+    kvStore.set(key, { ...seed, reviewer_id: 'peer' });
+    directory.mockResolvedValueOnce({ people: [{ id: 'peer', canReview: false }] });
+    expect((await patch(review)).status).toBe(403);
+    expect((await patch(review)).status).toBe(200);
+    directory.mockClear();
+    expect((await patch({ title: 'Updated' })).status).toBe(200);
+    expect(directory).not.toHaveBeenCalled();
+    expect((await patch(complete)).status).toBe(409);
+  });
+
+  it('locks the reviewer and restricts approval to a separate, authenticated decision', async () => {
+    kvStore.set(key, { ...pending, reviewer_id: 'peer' });
+    expect((await patch(complete)).status).toBe(403);
+    expect((await patch({ reviewer_id: 'editor', expected_updated_at })).status).toBe(400);
+    kvStore.set(key, pending);
+    expect((await patch({ ...complete, title: 'Edited' })).status).toBe(400);
+    directory.mockResolvedValueOnce({ people: [] });
+    expect((await patch(complete)).status).toBe(403);
+    const approved = await (await patch(complete)).json();
+    expect(approved).toMatchObject({
+      status: 'completed',
+      approved_at: approved.updated_at,
+      completed_at: approved.updated_at,
+      approved_by: 'editor',
+      follow_up_date: null,
+    });
+    expect(await (await patch({ title: 'Revised' })).json()).toMatchObject({
+      approved_by: null,
+      approved_at: null,
+    });
+  });
+
+  it('protects pending approvals on alternate paths and allows withdrawal even if a reviewer leaves', async () => {
+    kvStore.set(key, pending);
+    expect((await call('POST', '/', { ...create, ...review })).status).toBe(400);
+    for (const action of ['move', 'archive', 'unarchive']) {
+      expect((await call('POST', path + '/' + action, complete)).status).toBe(409);
+    }
+    expect((await call('DELETE', path)).status).toBe(409);
+    const copy = await (await call('POST', path + '/duplicate')).json();
+    expect(copy).toMatchObject({ status: 'new', follow_up_date: null, reviewer_id: null });
+    expect(kvStore.get(key)).toEqual(pending);
+    directory.mockResolvedValue({ people: [] });
+    expect((await patch({ status: 'in_progress', expected_updated_at })).status).toBe(200);
+  });
+});

@@ -102,3 +102,22 @@ Neither action performs a procedure or delegates it to an agent.
 After a release, run `scripts/ops/check-start-task-work.sql` in one transaction.
 It exercises stale cards, repeated starts, agent work and closed tasks with
 disposable rows and rolls back.
+
+## Waiting and review
+
+Use Set follow-up on a saved open task. Keep the original deadline and
+choose a follow-up day in Johannesburg. A blocked task also needs a reason.
+Follow-ups due includes today and earlier. Ask Vasco can list due follow-ups
+for the team or for staff in any of the three roles. Waiting does not send
+a message to the client or provider.
+
+Save a different reviewer with To-Do edit access before requesting approval.
+Only that reviewer can approve and complete the requested review. An editor
+can withdraw a request to resume work, including if the reviewer has left.
+This is an internal task decision. It cannot authorise a client transaction.
+An assignment alone does not require every task to go through review.
+
+Waiting pauses Start and prevents agent pickup or completion. Resuming does
+not renew an old agent's permission. Check the run before delegating again.
+The rollback check in `scripts/ops/check-start-task-work.sql` covers all
+four waiting states with an existing agent run.

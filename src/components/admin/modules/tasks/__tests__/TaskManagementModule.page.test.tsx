@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
 import type { Task } from '../types';
 
-const tasks = [
+const baseTasks = [
   {
     id: 't-new',
     title: 'Send quote',
@@ -45,6 +45,7 @@ const tasks = [
     updated_at: '2026-09-15T00:00:00Z',
   },
 ] as unknown as Task[];
+let tasks = baseTasks;
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
@@ -120,6 +121,8 @@ import { TaskManagementModule } from '../TaskManagementModule';
 
 afterEach(() => {
   cleanup();
+  tasks = baseTasks;
+  vi.useRealTimers();
   toastError.mockClear();
   perms.create = true;
   load.error = null;
@@ -189,6 +192,88 @@ describe('To-Do page', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Open/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('surfaces follow-ups in date order, including overnight changes, and opens from the due filter', async () => {
+    vi.setSystemTime(new Date('2026-12-14T21:59:00Z'));
+    tasks = [
+      ...baseTasks,
+      {
+        ...baseTasks[0],
+        id: 'client',
+        title: 'Client documents',
+        status: 'waiting_client',
+        follow_up_date: '2026-12-15',
+      },
+      {
+        ...baseTasks[0],
+        id: 'provider',
+        title: 'Provider reply',
+        status: 'waiting_provider',
+        follow_up_date: '2026-12-14',
+      },
+      {
+        ...baseTasks[0],
+        id: 'block',
+        title: 'Find documents',
+        status: 'blocked',
+        waiting_reason: 'Missing record',
+        follow_up_date: '2026-12-13',
+      },
+      {
+        ...baseTasks[1],
+        id: 'review',
+        title: 'Draft advice',
+        status: 'awaiting_approval',
+        reviewer_id: 'a',
+        follow_up_date: '2026-12-19',
+      },
+    ];
+    renderAt('/admin?module=tasks&status=open&scope=mine');
+    const panel = within(screen.getByRole('region', { name: 'Waiting and review' }));
+    const rows = panel.getAllByRole('button');
+    expect(rows[0].textContent).toContain('Overdue · 13 Dec 2026');
+    expect(rows[1].textContent).toContain('Today · 14 Dec 2026');
+    expect(rows[2].textContent).toContain('Client documents');
+    expect(rows[3].textContent).toContain('Review by Alex');
+    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('5');
+    fireEvent.click(screen.getByRole('button', { name: 'Follow-ups due (2)' }));
+    expect(screen.getByTestId('search').textContent).toContain('status=follow_up');
+    expect(screen.queryByRole('region', { name: 'column new' })).toBeNull();
+    expect(screen.queryByText('Client documents')).toBeNull();
+    vi.setSystemTime(new Date('2026-12-14T22:01:00Z'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(panel.getByText('Client documents')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search tasks'), {
+      target: { value: 'missing record' },
+    });
+    expect(panel.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(panel.getByRole('button'));
+    await screen.findByRole('heading', { name: 'Find documents' });
+  });
+
+  it('filters by a waiting status and counts the work against its owner', async () => {
+    tasks = [
+      ...baseTasks,
+      {
+        ...baseTasks[0],
+        id: 'wait',
+        title: 'Get statement',
+        status: 'waiting_provider',
+        follow_up_date: '2026-12-15',
+      },
+    ];
+    renderAt('/admin?module=tasks&status=waiting_provider');
+    expect(screen.getByText('Get statement')).toBeDefined();
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(screen.queryByText('No tasks match your filters.')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Workload by owner' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Alex 2 open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+    expect(screen.getByText('Send quote')).toBeDefined();
   });
 
   it('keeps a direct link outside the current view open and preserves the view on Back', async () => {

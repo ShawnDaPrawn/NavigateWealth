@@ -114,9 +114,14 @@ describe('GET /stats', () => {
     seedTask('c', { status: 'completed' });
     seedTask('d', { status: 'archived' });
     seedTask('e', { status: 'archived' });
+    seedTask('f', { status: 'blocked' });
 
     expect(await json(await call('/stats'))).toEqual({
-      total: 3,
+      total: 4,
+      waiting_client: 0,
+      waiting_provider: 0,
+      blocked: 1,
+      awaiting_approval: 0,
       new: 1,
       in_progress: 1,
       completed: 1,
@@ -127,6 +132,10 @@ describe('GET /stats', () => {
   it('returns zeroes on an empty store rather than erroring', async () => {
     expect(await json(await call('/stats'))).toEqual({
       total: 0,
+      waiting_client: 0,
+      waiting_provider: 0,
+      blocked: 0,
+      awaiting_approval: 0,
       new: 0,
       in_progress: 0,
       completed: 0,

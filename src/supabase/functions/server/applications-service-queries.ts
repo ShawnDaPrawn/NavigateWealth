@@ -4,6 +4,7 @@
  * facade in applications-service.ts binds these as its static methods.
  */
 import * as kv from './kv_store.tsx';
+import { isWaiting } from './tasks-types.ts';
 import type {
   ApplicationStats,
   ApplicationListResponse,
@@ -271,7 +272,7 @@ export async function getStats(period: DashboardPeriod = 'month'): Promise<Appli
     if (Array.isArray(kvTasks)) {
       taskStats.new_tasks = kvTasks.filter((t) => t && t.status === 'new').length;
       taskStats.pending_tasks = kvTasks.filter(
-        (t) => t && (t.status === 'new' || t.status === 'in_progress'),
+        (t) => t && (t.status === 'new' || t.status === 'in_progress' || isWaiting(t.status)),
       ).length;
     }
   } else {

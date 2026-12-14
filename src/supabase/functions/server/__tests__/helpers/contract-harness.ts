@@ -66,6 +66,12 @@ export function makeKvMock() {
       const current = kvStore.get(key) as Record<string, unknown> | undefined;
       if (current?.[field] === equals) kvStore.delete(key);
     }),
+    mdelUnlessFieldEquals: vi.fn(async (keys: string[], field: string, value: string) =>
+      keys.filter((key) => {
+        const current = kvStore.get(key) as Record<string, unknown> | undefined;
+        return current?.[field] != null && current[field] !== value && kvStore.delete(key);
+      }),
+    ),
     del: vi.fn(async (key: string) => {
       kvStore.delete(key);
     }),

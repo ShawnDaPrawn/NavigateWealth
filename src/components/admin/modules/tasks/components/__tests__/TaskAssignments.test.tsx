@@ -124,3 +124,89 @@ describe('Task assignments', () => {
     expect(await save()).toEqual({ description: 'New draft' });
   });
 });
+
+describe('Task follow-ups', () => {
+  const stamp = { expected_updated_at: task.updated_at };
+  const date = '2099-01-04';
+  const waiting = {
+    ...task,
+    status: 'awaiting_approval',
+    reviewer_id: 'ben',
+    follow_up_date: date,
+  } as Task;
+  const locked = (name: string) => screen.getByRole('button', { name }).matches(':disabled');
+  it('requires a date and blocker, preserves the title draft and sends only follow-up fields', async () => {
+    render(page());
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Unsaved title' } });
+    click('Set follow-up');
+    choose('Waiting for', 'blocked');
+    choose('Reason', 'Waiting on documentation');
+    choose('Follow-up date', '2000-01-01');
+    expect(locked('Save follow-up')).toBe(true);
+    choose('Follow-up date', date);
+    choose('Reason', ' ');
+    expect(locked('Save follow-up')).toBe(true);
+    choose('Reason', ' Missing details ');
+    click('Save follow-up');
+    await screen.findByText('Set follow-up');
+    expect(api.patch).toHaveBeenCalledWith('/tasks/task', {
+      ...stamp,
+      status: 'blocked',
+      follow_up_date: date,
+      waiting_reason: 'Missing details',
+    });
+    expect(screen.getByDisplayValue('Unsaved title')).toBeTruthy();
+  });
+  it('requires the saved reviewer to be eligible and someone else', async () => {
+    const { rerender } = render(page({ ...task, reviewer_id: 'ava' }));
+    await screen.findByText('Set follow-up');
+    click('Set follow-up');
+    choose('Waiting for', 'awaiting_approval');
+    choose('Follow-up date', date);
+    expect(locked('Request approval')).toBe(true);
+    rerender(page({ ...task, reviewer_id: 'ben' }));
+    await waitFor(() => expect(locked('Request approval')).toBe(false));
+    choose('Description', 'Unsaved change');
+    expect(locked('Request approval')).toBe(true);
+    choose('Description', '');
+    choose('Reviewer', 'kim');
+    expect(locked('Request approval')).toBe(true);
+    click('Reset people');
+    click('Request approval');
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/tasks/task', {
+        ...stamp,
+        status: 'awaiting_approval',
+        follow_up_date: date,
+        waiting_reason: null,
+      }),
+    );
+  });
+  it('never approves local drafts or an unseen update to the task', async () => {
+    const review = { ...waiting, reviewer_id: 'ava' };
+    const { rerender } = render(page(review));
+    const approve = await screen.findByRole('button', { name: 'Approve and complete' });
+    choose('Description', 'Unsaved edit');
+    fireEvent.click(approve);
+    expect(approve.matches(':disabled')).toBe(true);
+    choose('Description', '');
+    rerender(page({ ...review, description: 'Remote edit', updated_at: '2026-02-10' }));
+    fireEvent.click(approve);
+    expect(approve.matches(':disabled')).toBe(true);
+    expect(screen.getByText(/Reopen the task to review/)).toBeTruthy();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['ben', 'Withdraw request', 'in_progress'],
+    ['ava', 'Approve and complete', 'completed'],
+  ])('reserves approval for the saved reviewer %s', async (reviewer_id, action, status) => {
+    render(page({ ...waiting, reviewer_id }));
+    await screen.findByText(/Follow up 04 Jan 2099 ·/);
+    expect(screen.getByLabelText('Reviewer').matches(':disabled')).toBe(true);
+    if (reviewer_id !== 'ava') expect(screen.queryByText('Approve and complete')).toBeNull();
+    click(action);
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/tasks/task', { ...stamp, status }),
+    );
+  });
+});

@@ -10,6 +10,7 @@ declare
   job uuid;
   lid uuid;
   t jsonb;
+  waiting text;
 begin
   if has_function_privilege('authenticated','public.start_task_work(uuid,text,text)','execute')
     or has_function_privilege('anon','public.start_task_work(uuid,text,text)','execute')
@@ -27,6 +28,16 @@ begin
   if job is null or t->>'status' is distinct from 'new' or t->>'updated_at' is distinct from 'b'
     or public.task_agent_view(tid,true)#>>'{run,valid}' is distinct from 'true'
     then raise exception 'invalidated delegation'; end if;
+  -- A waiting task cannot be started, picked up or completed by a worker,
+  -- even if the worker still knows its old revision.
+  foreach waiting in array array['waiting_client','waiting_provider','blocked','awaiting_approval'] loop
+    update public.kv_store_91ed8379 set value=value||jsonb_build_object('status',waiting) where key=k;
+    if public.start_task_work(tid,'a','b') is not null
+      or exists (select 1 from public.task_agent_options(lid))
+      or public.advance_task_agent(null,null,null,job,1,'claim','Test',false) is not null
+      then raise exception 'active during %', waiting; end if;
+  end loop;
+  update public.kv_store_91ed8379 set value=value||'{"status":"new"}' where key=k;
   perform public.advance_task_agent(tid,actor,null,job,1,'cancel','Test',false);
   t:=public.start_task_work(tid,'a','b');
   if t->>'status' is distinct from 'in_progress' or t->>'assignee_initials' is distinct from 'AB'

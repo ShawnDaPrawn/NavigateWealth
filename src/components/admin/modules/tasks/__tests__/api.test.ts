@@ -204,10 +204,16 @@ describe('TaskStatsAPI.getStats', () => {
 
 describe('TaskStatsAPI.getStatsByStatus', () => {
   it('returns status counts derived from all tasks', async () => {
-    mockApiGet.mockResolvedValue([MOCK_TASK, { ...MOCK_TASK, id: 't2', status: 'in_progress' }]);
+    mockApiGet.mockResolvedValue([
+      MOCK_TASK,
+      { ...MOCK_TASK, id: 't2', status: 'in_progress' },
+      { ...MOCK_TASK, id: 't3', status: 'waiting_provider' },
+    ]);
     const result = await TaskStatsAPI.getStatsByStatus();
     expect(result.new).toBe(1);
     expect(result.in_progress).toBe(1);
+    expect(result.waiting_provider).toBe(1);
+    expect(result.blocked).toBe(0);
   });
 });
 

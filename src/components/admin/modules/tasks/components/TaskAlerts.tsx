@@ -3,8 +3,9 @@ import { taskDay, useTaskToday } from '../hooks/useTaskToday';
 import { Bell, X } from 'lucide-react';
 import { DsButton } from '../../../layout/page';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../ui/popover';
+import { STATUS_DISPLAY_LABELS } from '../constants';
 import { tasksForScope } from '../taskOwnership';
-import type { Task } from '../types';
+import { isWaiting, type Task } from '../types';
 
 interface Props {
   tasks: Task[];
@@ -14,6 +15,22 @@ interface Props {
 
 const timeZone = 'Africa/Johannesburg';
 const dayLabel = new Intl.DateTimeFormat('en-ZA', { timeZone, day: 'numeric', month: 'short' });
+
+// Keep the original deadline's stage numbers so existing read markers still work.
+function reminder(
+  value: string | null | undefined,
+  today: string,
+  upcoming: string,
+  followUp = false,
+) {
+  const time = Date.parse(value ?? '');
+  const day = Number.isFinite(time) ? taskDay(time) : '';
+  if (!day || day > upcoming) return { day, stage: 0, label: '' };
+  if (day < today) return { day, stage: 1, label: followUp ? 'Follow-up overdue' : 'Overdue' };
+  if (day === today)
+    return { day, stage: 2, label: followUp ? 'Follow-up due today' : 'Due today' };
+  return { day, stage: 3, label: (followUp ? 'Follow up ' : 'Due ') + dayLabel.format(time) };
+}
 
 export function TaskAlerts(props: Props) {
   return props.selfId ? <PersonalAlerts key={props.selfId} {...props} /> : null;
@@ -33,30 +50,42 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
   const today = useTaskToday();
   const upcoming = taskDay(Date.parse(today) + 7 * 86400000);
   const alerts = tasksForScope(tasks, 'mine', selfId)
-    .filter((t) => !t.is_template && (t.status === 'new' || t.status === 'in_progress'))
+    .filter((t) => !t.is_template && t.status !== 'completed' && t.status !== 'archived')
     .map((task) => {
-      const time = Date.parse(task.due_date ?? '');
-      const due = Number.isFinite(time) ? taskDay(time) : '';
-      // A deadline can move into a new stage without an edit to the task.
-      const stage = !due || due > upcoming ? 0 : due < today ? 1 : due === today ? 2 : 3;
-      const deadline =
-        stage === 3 ? 'Due ' + dayLabel.format(time) : ['', 'Overdue', 'Due today'][stage];
+      const waiting = isWaiting(task.status);
+      const approval = task.status === 'awaiting_approval' && task.reviewer_id === selfId;
+      const deadline = reminder(task.due_date, today, upcoming);
+      const followUp = reminder(waiting ? task.follow_up_date : null, today, upcoming, true);
       const role =
         task.assignee_id === selfId
           ? 'Assigned to you'
           : task.reviewer_id === selfId
-            ? 'Review requested'
+            ? 'Reviewer'
             : 'Collaborating';
-      const revision = task.updated_at + '/' + stage;
+      // Each date rolls over independently, even without a server update.
+      const revision =
+        task.updated_at + '/' + deadline.stage + (waiting ? '/' + followUp.stage : '');
       const previous = seen.get(task.id);
       const updated = typeof previous === 'string' && !previous.startsWith(task.updated_at + '/');
-      return { task, revision, deadline, due, role, updated };
+      const summary = [
+        followUp.label,
+        waiting && deadline.label
+          ? 'Task ' + deadline.label[0].toLowerCase() + deadline.label.slice(1)
+          : deadline.label,
+        waiting && !approval && STATUS_DISPLAY_LABELS[task.status],
+        updated && 'Updated',
+        approval ? 'Your approval needed' : role,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const urgent = approval || task.status === 'blocked';
+      const due =
+        [deadline.day, followUp.day, urgent ? today : ''].filter(Boolean).sort()[0] || '9999';
+      return { task, revision, summary, due, reason: waiting && task.waiting_reason };
     })
     .filter(({ task, revision }) => seen.get(task.id) !== revision)
     .sort(
-      (a, b) =>
-        (a.due || '9999').localeCompare(b.due || '9999') ||
-        b.task.updated_at.localeCompare(a.task.updated_at),
+      (a, b) => a.due.localeCompare(b.due) || b.task.updated_at.localeCompare(a.task.updated_at),
     );
 
   function dismiss(items: typeof alerts) {
@@ -108,12 +137,9 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
                 onOpen(alert.task);
               }}
             >
-              <span className="block text-xs">
-                {[alert.deadline, alert.updated && 'Updated', alert.role]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
+              <span className="block text-xs">{alert.summary}</span>
               {alert.task.title}
+              {alert.reason && <span className="line-clamp-2 text-xs">{alert.reason}</span>}
             </button>
             <DsButton
               size="sm"

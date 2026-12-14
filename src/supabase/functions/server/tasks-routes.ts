@@ -20,11 +20,12 @@ import { requireAdmin } from './auth-mw.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, unassigned } from './task-assignments.ts';
+import { noApproval, noWait, transition } from './task-transitions.ts';
 import * as kv from './kv_store.tsx';
 import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
-import type { KvTask, RawKvTask } from './tasks-types.ts';
+import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
 import { normaliseTask } from './task-normalisation.ts';
 import {
   CreateTaskSchema,
@@ -122,6 +123,17 @@ app.get(
 // GET /tasks/stats — Task statistics
 // ============================================================================
 
+const emptyStats = {
+  total: 0,
+  new: 0,
+  in_progress: 0,
+  completed: 0,
+  archived: 0,
+  waiting_client: 0,
+  waiting_provider: 0,
+  blocked: 0,
+  awaiting_approval: 0,
+};
 app.get(
   '/stats',
   can('view'),
@@ -132,13 +144,7 @@ app.get(
         ? allRaw.filter((t: RawKvTask) => t && typeof t === 'object' && t.id)
         : [];
 
-      const stats = {
-        total: 0,
-        new: 0,
-        in_progress: 0,
-        completed: 0,
-        archived: 0,
-      };
+      const stats = { ...emptyStats };
 
       for (const task of tasks) {
         if (task.status !== 'archived') stats.total++;
@@ -146,12 +152,14 @@ app.get(
         if (task.status === 'in_progress') stats.in_progress++;
         if (task.status === 'completed') stats.completed++;
         if (task.status === 'archived') stats.archived++;
+        const status: unknown = task.status;
+        if (isWaiting(status)) stats[status]++;
       }
 
       return c.json(stats);
     } catch (error) {
       log.error('Failed to compute task stats', error);
-      return c.json({ total: 0, new: 0, in_progress: 0, completed: 0, archived: 0 });
+      return c.json(emptyStats);
     }
   }),
 );
@@ -405,8 +413,10 @@ app.patch(
       const { assignee_id, collaborator_ids, reviewer_id, expected_updated_at, ...changes } =
         parsed.data;
       if (expected_updated_at && !existing.updated_at && !existing.updatedAt) {
-        return c.json({ error: 'Save this legacy task before assigning people.' }, 409);
+        return c.json({ error: 'Save this legacy task before scheduling or assigning it.' }, 409);
       }
+      const result = await transition(current, parsed.data, c.get('userId'), now);
+      if ('error' in result) return c.json({ error: result.error }, result.status);
       const assignment = await assignmentChange(
         { assignee_id, collaborator_ids, reviewer_id, expected_updated_at },
         c.get('userId'),
@@ -417,9 +427,11 @@ app.patch(
       // Clearing an owner must not revive a legacy camelCase value.
       delete current.assigneeId;
       delete current.assigneeInitials;
+      delete current.completedAt;
       const updated = {
         ...current,
         ...changes,
+        ...result.fields,
         ...assignment.fields,
         id, // prevent ID override
         updated_at: now,
@@ -448,7 +460,15 @@ app.delete(
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      await tasks.remove(id);
+      // Do not delete a newly requested approval between a status read and a write.
+      const removed = await tasks.removeManyUnless([id], {
+        field: 'status',
+        equals: 'awaiting_approval',
+      });
+      if (!removed.length) {
+        if (!(await tasks.get(id))) return c.json({ success: true });
+        return c.json({ error: 'Withdraw approval before deleting this task.' }, 409);
+      }
       // Also clean up related data
       try {
         await taskChecklists.removeForTask(id);
@@ -485,6 +505,7 @@ app.post(
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const body = await c.req.json().catch(() => null);
       if (body === null || typeof body !== 'object') {
@@ -501,6 +522,7 @@ app.post(
 
       const updates = {
         ...normaliseTask(existing as RawKvTask),
+        ...((status === 'new' || status === 'in_progress') && noApproval),
         status,
         sort_order,
         updated_at: now,
@@ -583,6 +605,8 @@ app.post(
       }
 
       const norm = normaliseTask(original as RawKvTask);
+      if (isWaiting(norm.status)) norm.status = 'new';
+      delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();
 
@@ -612,6 +636,8 @@ app.post(
       const duplicate = {
         ...norm,
         ...unassigned,
+        ...noWait,
+        ...noApproval,
         created_by: c.get('userId'),
         id: newId,
         title: `${norm.title} (Copy)`,
@@ -647,6 +673,7 @@ app.post(
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),
@@ -681,8 +708,11 @@ app.post(
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const body = await c.req.json().catch(() => ({}));
+      if (isWaiting(body?.status))
+        return c.json({ error: 'Set the follow-up after restoring the task.' }, 400);
       const parsed = UnarchiveTaskSchema.safeParse(body);
       const newStatus = parsed.success ? parsed.data.status : 'new';
 
@@ -708,6 +738,7 @@ app.post(
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),
+        ...(newStatus !== 'completed' && noApproval),
         status: newStatus,
         sort_order: nextSort,
         updated_at: nextStamp(existing),

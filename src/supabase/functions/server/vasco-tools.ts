@@ -411,8 +411,17 @@ export interface VascoStaffMember {
   role: string;
 }
 
-const TASK_STATUSES = ['open', 'new', 'in_progress', 'completed'] as const;
-const TASK_DUE = ['overdue', 'today', 'next_7_days', 'any'] as const;
+const TASK_STATUSES = [
+  'open',
+  'new',
+  'in_progress',
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+  'awaiting_approval',
+  'completed',
+] as const;
+const TASK_DUE = ['follow_up_due', 'overdue', 'today', 'next_7_days', 'any'] as const;
 
 interface TaskRow {
   id?: string;
@@ -422,6 +431,9 @@ interface TaskRow {
   priority?: unknown;
   due_date?: string | null;
   assignee_id?: unknown;
+  collaborator_ids?: unknown;
+  reviewer_id?: unknown;
+  follow_up_date?: string | null;
   assigneeId?: unknown;
   assignee_initials?: unknown;
   assigneeInitials?: unknown;
@@ -451,13 +463,16 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
     parameters: objectSchema({
       assignee: nullableEnum(
         ['me', 'anyone'],
-        '"me" for tasks assigned to the person asking, "anyone" for the whole team. Null means me.',
+        '"me" for tasks owned, reviewed or collaborated on by the person asking, "anyone" for the whole team. Null means me.',
       ),
       status: nullableEnum(
         TASK_STATUSES,
-        '"open" means not completed (new or in progress). Null means open.',
+        '"open" includes waiting, blocked and approval requests. Null means open.',
       ),
-      due: nullableEnum(TASK_DUE, 'Narrow by due date. Null means any.'),
+      due: nullableEnum(
+        TASK_DUE,
+        'Use follow_up_due for follow-ups today or earlier, other filters for original deadlines. Null means any.',
+      ),
     }),
     status: 'Reading the to-do list',
     label: 'To-do list',
@@ -478,7 +493,17 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
         if (task.is_template || task.isTemplate) return false;
         if (task.status === 'archived') return false;
         if (status === 'open' ? task.status === 'completed' : task.status !== status) return false;
-        if (assignee === 'me' && (task.assignee_id ?? task.assigneeId) !== staff.id) return false;
+        if (
+          assignee === 'me' &&
+          (task.assignee_id ?? task.assigneeId) !== staff.id &&
+          task.reviewer_id !== staff.id &&
+          !(Array.isArray(task.collaborator_ids) && task.collaborator_ids.includes(staff.id))
+        )
+          return false;
+        if (due === 'follow_up_due')
+          return (
+            !!task.follow_up_date && task.follow_up_date <= today && task.status !== 'completed'
+          );
         const day = dayOf(task.due_date);
         if (due === 'overdue') return !!day && day < today && task.status !== 'completed';
         if (due === 'today') return day === today;
@@ -487,6 +512,13 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
       });
 
       matched.sort((a, b) => {
+        if (
+          due === 'follow_up_due' &&
+          a.follow_up_date &&
+          b.follow_up_date &&
+          a.follow_up_date !== b.follow_up_date
+        )
+          return a.follow_up_date.localeCompare(b.follow_up_date);
         const dayA = dayOf(a.due_date) ?? '9999-12-31';
         const dayB = dayOf(b.due_date) ?? '9999-12-31';
         if (dayA !== dayB) return dayA.localeCompare(dayB);
@@ -504,6 +536,9 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
             status: task.status,
             priority: task.priority ?? undefined,
             due: day ?? undefined,
+            followUp: task.follow_up_date ?? undefined,
+            ...(task.reviewer_id === staff.id &&
+              task.status === 'awaiting_approval' && { needsYourApproval: true }),
             ...(day && day < today && task.status !== 'completed' ? { overdue: true } : {}),
             assignee: task.assignee_initials ?? task.assigneeInitials ?? undefined,
             category: task.category ?? undefined,

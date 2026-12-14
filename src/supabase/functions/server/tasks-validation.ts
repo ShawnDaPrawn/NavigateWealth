@@ -8,12 +8,14 @@
  */
 
 import { z } from 'npm:zod@4.6.5';
+import { waitingStatuses } from './tasks-types.ts';
 
 // ============================================================================
 // ENUMS
 // ============================================================================
 
-export const TaskStatusSchema = z.enum(['new', 'in_progress', 'completed', 'archived']);
+const directStatus = z.enum(['new', 'in_progress', 'completed', 'archived']);
+export const TaskStatusSchema = z.enum([...directStatus.options, ...waitingStatuses]);
 
 export const TaskPrioritySchema = z.enum(['low', 'medium', 'high', 'critical']);
 
@@ -38,7 +40,7 @@ export const CreateTaskSchema = z.object({
   id: z.string().uuid().optional(),
   title: z.string().min(1, 'Title is required').max(500, 'Title is too long'),
   description: z.string().max(5000).nullable().optional(),
-  status: TaskStatusSchema.default('new'),
+  status: directStatus.default('new'),
   priority: TaskPrioritySchema.default('medium'),
   due_date: z.string().nullable().optional(),
   ...assignment,
@@ -57,6 +59,8 @@ export const UpdateTaskSchema = z
     title: z.string().min(1, 'Title is required').max(500).optional(),
     description: z.string().max(5000).nullable().optional(),
     status: TaskStatusSchema.optional(),
+    follow_up_date: z.iso.date().nullable().optional(),
+    waiting_reason: z.string().trim().max(500).nullable().optional(),
     priority: TaskPrioritySchema.optional(),
     due_date: z.string().nullable().optional(),
     ...assignment,
@@ -71,13 +75,14 @@ export const UpdateTaskSchema = z
   .refine((data) => Object.keys(data).some((field) => field !== 'expected_updated_at'), {
     message: 'At least one field must be provided for update',
   });
+export type TaskUpdate = z.infer<typeof UpdateTaskSchema>;
 
 // ============================================================================
 // MOVE
 // ============================================================================
 
 export const MoveTaskSchema = z.object({
-  status: TaskStatusSchema,
+  status: directStatus,
   sort_order: z.number().int().nonnegative().default(0),
 });
 
@@ -99,7 +104,7 @@ export const ReorderTasksSchema = z
 // ============================================================================
 
 export const UnarchiveTaskSchema = z.object({
-  status: TaskStatusSchema.exclude(['archived']).default('new'),
+  status: directStatus.exclude(['archived']).default('new'),
 });
 
 // ============================================================================
