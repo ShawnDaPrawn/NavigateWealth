@@ -1,4 +1,4 @@
-import type { CalculatorDefinition, CalculatorFigure } from '../types';
+import type { CalculatorDefinition, CalculatorFigure } from '../types.ts';
 import {
   durationText,
   isNumber,
@@ -7,7 +7,7 @@ import {
   rands,
   rate,
   runOffLoan,
-} from '../maths';
+} from '../maths.ts';
 
 export interface BondRepaymentValues {
   [key: string]: number;

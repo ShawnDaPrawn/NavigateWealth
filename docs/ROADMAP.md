@@ -907,8 +907,13 @@ One slice per pull request, in this order:
        the calculator's id and which kind of next step was followed
        (`trackCalculatorEvent` in `src/utils/analytics.ts` builds the
        payload from those fields alone).
-    3. "Email me my report", arriving as a `calculator` submission. Its form
-       reuses the callback form's published consent sentence.
+    3. _Done._ "Email me my report" under the answer
+       (`src/site/sections/CalculatorReportForm.tsx`), sent to the
+       `calculators` Edge Function (`src/supabase/functions/calculators`).
+       It works the report out again from the inputs, keeps it as a
+       `calculator` submission in Submissions and emails it to the visitor,
+       with an alert to the firm. The form uses the callback form's consent
+       sentence unchanged.
     4. The rest of the starter set (two-pot, bond affordability, life cover,
        emergency fund, savings goal, tax-free savings, education funding,
        cost of delay, estate duty), "Take this further" between public
@@ -1231,8 +1236,11 @@ One slice per pull request, in this order:
       reasons with their law, the will's text, the draft to download, and
       "Issue to the client" after a confirmation, which releases it. The tab
       counts what waits. Not yet opened with a real sign-in.
-    - **The adviser is told** when a will is held, so the list is not the
-      only way to find out.
+    - **The adviser is told — done.** When a draft ends held, the client's
+      adviser is emailed a link to the will's page (`will_held_alert`), or
+      the practice mailbox when nobody is assigned or the adviser is not an
+      admin. It says whose will it is and how many things held it, not what
+      they are. Not yet seen sent from production.
     - **The signed copy:** the client uploads the will once signed and
       witnessed, kept privately beside the issued one.
     - **Updates:** reopening a will with what changed on the profile.

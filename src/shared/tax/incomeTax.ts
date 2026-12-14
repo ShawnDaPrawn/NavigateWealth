@@ -4,7 +4,7 @@
  * The Tax Planning FNA and the tax calculators both call these, so the tax on
  * an income is one calculation wherever it is shown.
  */
-import { TAX_YEAR, type TaxBracket } from './taxYear';
+import { TAX_YEAR, type TaxBracket } from './taxYear.ts';
 
 function bracketFor(taxableIncome: number): TaxBracket {
   const brackets = TAX_YEAR.incomeTax.brackets;

@@ -39,6 +39,12 @@ on:
       # function, which stores the library.
       - 'src/shared/funds/**'
       - 'src/shared/operating-manual.ts'
+      # The public calculators and their formatting, which the `calculators`
+      # function works a visitor's report out again from before emailing it.
+      - 'src/shared/calculators/**'
+      - 'src/shared/tax/**'
+      - 'src/shared/formatting/**'
+      - 'src/utils/currencyFormatter.ts'
       - 'supabase/functions/**'
       - 'supabase/config.toml'
       - '.github/workflows/deploy-supabase-function.yml'
@@ -347,6 +353,46 @@ jobs:
             exit 0
           fi
           node ./scripts/ops/post-deploy-smoke.mjs --function operating-manual
+
+      # "Email me my report" on the public calculators. Small and separate
+      # for the same reason as `wills`, and deployed after `operating-manual`:
+      # a problem here leaves every other function deployed and checked. A
+      # rollback to a revision from before this function existed skips both
+      # steps.
+      - name: Deploy calculators
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/calculators/index.ts ]; then
+            echo "This revision has no calculators function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy calculators --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The calculators function did not deploy after $max attempts. The other functions are deployed and checked; only Email me my report is behind."
+          exit "$status"
+
+      # Health must be 200, and a request that is not a report 400, without
+      # anything being stored or sent.
+      - name: Check the deployed calculators function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/calculators/index.ts ]; then
+            echo "This revision has no calculators function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function calculators
 
       - name: Post-deploy form prefill API smoke
         if: success()

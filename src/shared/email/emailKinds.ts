@@ -88,9 +88,14 @@ export const EMAIL_KINDS = {
   consultation_alert: { label: 'Consultation request alert', audience: 'staff' },
   quote_ack: { label: 'Quote request acknowledgement', audience: 'public' },
   quote_alert: { label: 'Quote request alert', audience: 'staff' },
+  calculator_report: { label: 'Calculator report', audience: 'public' },
+  calculator_report_alert: { label: 'Calculator report alert', audience: 'staff' },
 
   // ── Ask Vasco ─────────────────────────────────────────────────────────────
   adviser_request_alert: { label: 'Ask Vasco: client asks their adviser', audience: 'staff' },
+
+  // ── Will builder ──────────────────────────────────────────────────────────
+  will_held_alert: { label: 'Will builder: will waiting for an adviser', audience: 'staff' },
 
   // ── Staff digests ─────────────────────────────────────────────────────────
   calendar_digest: { label: 'Daily calendar digest', audience: 'staff' },

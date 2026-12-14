@@ -16,7 +16,7 @@ import {
   type CalculatorResult,
   type CalculatorValue,
   type CalculatorValues,
-} from './types';
+} from './types.ts';
 
 export interface CalculatorScreen {
   /** The facts about the person the inputs call for, in order. */

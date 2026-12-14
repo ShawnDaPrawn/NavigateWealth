@@ -210,3 +210,105 @@ describe('the next step and the funnel', () => {
     },
   );
 });
+
+describe('Email me my report', () => {
+  const [first] = PUBLIC_CALCULATORS;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  function answer(response: { status: number; body: unknown }) {
+    fetchMock = vi.fn(async () => new Response(JSON.stringify(response.body), response));
+    vi.stubGlobal('fetch', fetchMock);
+  }
+
+  beforeEach(() => {
+    delete (window as { dataLayer?: unknown }).dataLayer;
+    answer({ status: 200, body: { success: true, emailed: true } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function fillAndSend(name: string, email: string) {
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
+    fireEvent.click(screen.getByRole('button', { name: 'Email Me My Report' }));
+  }
+
+  it('is offered with the answer, not before, and sends nothing until asked', () => {
+    renderAt(publicCalculatorPath(first.id));
+    expect(screen.queryByRole('button', { name: 'Email Me My Report' })).toBeNull();
+    enterExample(first.definition);
+    expect(screen.getByRole('button', { name: 'Email Me My Report' })).toBeDefined();
+    expect(
+      screen.getByText(/By submitting, you agree to be contacted by Navigate Wealth/),
+    ).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('says what is missing beside the field, and sends nothing', () => {
+    renderAt(publicCalculatorPath(first.id));
+    enterExample(first.definition);
+    fillAndSend('', 'not-an-email');
+    expect(screen.getByText('Enter your name')).toBeDefined();
+    expect(screen.getByText('Enter a valid email address')).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears a field's message once the field is corrected", () => {
+    renderAt(publicCalculatorPath(first.id));
+    enterExample(first.definition);
+    fillAndSend('', '');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Thandi' } });
+    expect(screen.queryByText('Enter your name')).toBeNull();
+    expect(screen.getByText('Enter your email address')).toBeDefined();
+  });
+
+  it('sends the inputs, never the answer, and reports it without a detail', async () => {
+    renderAt(publicCalculatorPath(first.id));
+    enterExample(first.definition);
+    fillAndSend('Thandi Mokoena', 'thandi@example.co.za');
+
+    expect(await screen.findByText('Your report is on its way')).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/functions\/v1\/calculators\/report$/);
+    const body = JSON.parse(String(init.body));
+    expect(Object.keys(body).sort()).toEqual(
+      ['calculatorId', 'consent', 'email', 'name', 'unanswered', 'values', 'website'].sort(),
+    );
+    expect(body).toMatchObject({
+      calculatorId: first.id,
+      name: 'Thandi Mokoena',
+      email: 'thandi@example.co.za',
+      consent: true,
+      unanswered: [],
+    });
+    for (const field of first.definition.fields) {
+      if (startsEmpty(field) && screen.queryByLabelText(field.label)) {
+        expect(body.values[field.key]).toBe(first.definition.defaults[field.key]);
+      }
+    }
+
+    const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+    const sent = events.filter((entry) => entry.event === 'calculator_report_sent');
+    expect(sent).toEqual([{ event: 'calculator_report_sent', calculator_id: first.id }]);
+    expect(JSON.stringify(events)).not.toContain('thandi');
+  });
+
+  it('shows the reason in the form when the report is refused', async () => {
+    answer({ status: 429, body: { success: false, error: 'Too many reports asked for.' } });
+    renderAt(publicCalculatorPath(first.id));
+    enterExample(first.definition);
+    fillAndSend('Thandi', 'thandi@example.co.za');
+    expect((await screen.findByRole('alert')).textContent).toContain('Too many reports asked for.');
+    expect(screen.getByRole('button', { name: 'Email Me My Report' })).toBeDefined();
+  });
+
+  it('says an adviser will send it when the email did not go', async () => {
+    answer({ status: 200, body: { success: true, emailed: false } });
+    renderAt(publicCalculatorPath(first.id));
+    enterExample(first.definition);
+    fillAndSend('Thandi', 'thandi@example.co.za');
+    expect(await screen.findByText('We have your request')).toBeDefined();
+  });
+});

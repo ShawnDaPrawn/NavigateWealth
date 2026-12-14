@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import data from '../public-calculators.json';
-import { CALCULATORS } from '../catalogue';
+import { CALCULATORS, findCalculator } from '../catalogue';
+import { PUBLIC_CALCULATOR_DEFINITIONS } from '../publicDefinitions';
 import { openingInputs } from '../types';
 import { readScreen } from '../screen';
 import {
@@ -31,6 +32,13 @@ describe('public calculators', () => {
       expect(CALCULATORS.some((calculator) => calculator.id === id)).toBe(true);
     }
     expect(PUBLIC_CALCULATORS.map((calculator) => calculator.id)).toEqual(ids);
+  });
+
+  it('gives the server the same definitions, by the same ids', () => {
+    expect([...PUBLIC_CALCULATOR_DEFINITIONS.keys()]).toEqual(data.calculators.map((c) => c.id));
+    for (const [id, definition] of PUBLIC_CALCULATOR_DEFINITIONS) {
+      expect(definition).toBe(findCalculator(id));
+    }
   });
 
   it('is told apart from the calculators that stay in the admin', () => {

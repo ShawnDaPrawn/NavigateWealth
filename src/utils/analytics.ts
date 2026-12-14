@@ -28,7 +28,9 @@ export type CalculatorEvent =
   /** The first answer was shown. */
   | 'calculator_answered'
   /** A next step was followed from the answer. */
-  | 'calculator_next_step';
+  | 'calculator_next_step'
+  /** "Email me my report" was sent. Says nothing about whom to. */
+  | 'calculator_report_sent';
 
 /**
  * What a calculator event may carry: which calculator, and for a next step

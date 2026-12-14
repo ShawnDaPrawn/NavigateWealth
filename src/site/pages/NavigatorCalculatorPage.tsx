@@ -8,8 +8,10 @@
  * workspace uses, and the calculator itself is the admin's definition, so the
  * two give the same answer for the same figures.
  *
- * Figures stay in this page's memory. They are not put in the address, stored
- * or sent anywhere (§23.4).
+ * Figures stay in this page's memory. They are not put in the address or
+ * stored, and leave the page only when the visitor asks for their report by
+ * email (CalculatorReportForm), and then only to the `calculators` function
+ * (§23.4).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
@@ -27,6 +29,7 @@ import { openingInputs, type CalculatorValue } from '../../shared/calculators/ty
 import { trackCalculatorEvent } from '../../utils/analytics';
 import { CalculatorAnswer } from '../sections/CalculatorAnswer';
 import { CalculatorNextStepPanel } from '../sections/CalculatorNextStepPanel';
+import { CalculatorReportForm } from '../sections/CalculatorReportForm';
 import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
@@ -147,15 +150,28 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
               screen={screen}
               nextStep={
                 nextStep && (
-                  <CalculatorNextStepPanel
-                    step={nextStep}
-                    onFollow={(link) =>
-                      trackCalculatorEvent('calculator_next_step', {
-                        calculator_id: calculator.id,
-                        next_step: link.kind,
-                      })
-                    }
-                  />
+                  <>
+                    <CalculatorNextStepPanel
+                      step={nextStep}
+                      onFollow={(link) =>
+                        trackCalculatorEvent('calculator_next_step', {
+                          calculator_id: calculator.id,
+                          next_step: link.kind,
+                        })
+                      }
+                    />
+                    {/* Keyed, so "Start again" offers a fresh report too. */}
+                    <CalculatorReportForm
+                      key={generation}
+                      calculatorId={calculator.id}
+                      inputs={inputs}
+                      onSent={() =>
+                        trackCalculatorEvent('calculator_report_sent', {
+                          calculator_id: calculator.id,
+                        })
+                      }
+                    />
+                  </>
                 )
               }
             />
