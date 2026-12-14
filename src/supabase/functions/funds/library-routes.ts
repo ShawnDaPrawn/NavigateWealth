@@ -5,6 +5,12 @@
  *        Funds by name, matched against name, manager and category. Any
  *        signed-in user: a policy's funds are read wherever the policy is.
  *        At most LIBRARY_LIST_LIMIT, with `truncated` when there are more.
+ *   GET  /funds/library?ids=<id>,<id>
+ *        These funds, archived or not, for policies that hold a fund beyond
+ *        the first page. At most LIBRARY_IDS_LIMIT ids, each a UUID.
+ *   GET  /funds/library/usage
+ *        How many active policies hold each fund, by id: the library's
+ *        "Policies" column. Admins only, as it reads every client's policies.
  *   POST /funds/library
  *        Add a fund. Admins only.
  *   PUT  /funds/library/:id
@@ -21,6 +27,7 @@ import { parseFundInput } from '../../../shared/funds/fund.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 
 export const LIBRARY_LIST_LIMIT = 300;
+export const LIBRARY_IDS_LIMIT = 100;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,12 +62,27 @@ export function registerLibraryRoutes(
   deps: LibraryRouteDeps,
 ): void {
   app.get('/funds/library', async (c) => {
+    const idsParam = c.req.query('ids');
+    if (idsParam !== undefined) {
+      const ids = [...new Set(idsParam.split(',').filter(Boolean))];
+      if (ids.length > LIBRARY_IDS_LIMIT || !ids.every((id) => UUID.test(id))) {
+        return c.json(
+          { error: `Give up to ${LIBRARY_IDS_LIMIT} fund ids`, code: 'VALIDATION_FAILED' },
+          400,
+        );
+      }
+      return c.json({ funds: await deps.store().byIds(ids), truncated: false });
+    }
     const result = await deps.store().list({
       q: c.req.query('q') ?? undefined,
       limit: LIBRARY_LIST_LIMIT,
       includeArchived: c.req.query('archived') === '1',
     });
     return c.json(result);
+  });
+
+  app.get('/funds/library/usage', adminGuard, async (c) => {
+    return c.json({ counts: await deps.store().policyCounts() });
   });
 
   app.post('/funds/library', adminGuard, async (c) => {

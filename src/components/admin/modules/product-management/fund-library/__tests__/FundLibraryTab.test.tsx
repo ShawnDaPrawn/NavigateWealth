@@ -1,6 +1,6 @@
 /**
  * The fund library screen: the list as the library holds it, search, the
- * "out of date" marker, and adding and editing a fund through the form.
+ * "out of date" marker, how many policies hold each fund, and adding and editing a fund through the form.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
@@ -9,6 +9,7 @@ import type { Fund } from '@/shared/funds/fund';
 const list = vi.fn();
 const create = vi.fn();
 const update = vi.fn();
+const usage = vi.fn();
 
 vi.mock('@/utils/funds/fundsApi', async () => {
   const actual =
@@ -19,6 +20,7 @@ vi.mock('@/utils/funds/fundsApi', async () => {
       list: (...args: unknown[]) => list(...args),
       create: (...args: unknown[]) => create(...args),
       update: (...args: unknown[]) => update(...args),
+      usage: () => usage(),
     },
   };
 });
@@ -30,7 +32,7 @@ vi.mock('../../../../layout/page', async () => {
 
 import { FundsApiError } from '@/utils/funds/fundsApi';
 import { FundLibraryTab } from '../FundLibraryTab';
-import { factSheetLabel, pct } from '../fundFormat';
+import { costPct, factSheetLabel, pct } from '../fundFormat';
 
 function fund(overrides: Partial<Fund>): Fund {
   return {
@@ -64,6 +66,7 @@ beforeEach(() => {
   list.mockReset().mockResolvedValue({ funds: LIBRARY, truncated: false });
   create.mockReset();
   update.mockReset();
+  usage.mockReset().mockResolvedValue({ counts: { f1: 14 } });
 });
 
 describe('FundLibraryTab', () => {
@@ -76,6 +79,23 @@ describe('FundLibraryTab', () => {
     expect(screen.getByText('Jun 2025, out of date')).toBeTruthy();
     expect(screen.getAllByText('1.42%').length).toBeGreaterThan(0);
     expect(list).toHaveBeenCalledWith({ includeArchived: true });
+  });
+
+  it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {
+    renderWithQueryClient(<FundLibraryTab />);
+    const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
+    await waitFor(() => expect(within(balanced).getByText('14')).toBeTruthy());
+    const satrix = screen.getByText('Satrix Top 40').closest('tr')!;
+    expect(within(satrix).getByText('0')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Policies' })).toBeTruthy();
+  });
+
+  it('still lists the library when the policy counts cannot be read', async () => {
+    usage.mockRejectedValue(new FundsApiError('Admin access required', 403, 'FORBIDDEN_ADMIN'));
+    renderWithQueryClient(<FundLibraryTab />);
+    const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
+    await waitFor(() => expect(usage).toHaveBeenCalled());
+    expect(within(balanced).getByText('–')).toBeTruthy();
   });
 
   it('searches name, manager and category, and shows archived funds on request', async () => {
@@ -183,5 +203,13 @@ describe('formatting', () => {
     expect(pct(62.56)).toBe('62.6%');
     expect(pct(1.425, 3)).toBe('1.425%');
     expect(pct(null)).toBe('—');
+  });
+
+  it('writes an annual cost with two decimals, so the column lines up', () => {
+    expect(costPct(1.2)).toBe('1.20%');
+    expect(costPct(1.48)).toBe('1.48%');
+    expect(costPct(1.425)).toBe('1.425%');
+    expect(costPct(0)).toBe('0.00%');
+    expect(costPct(null)).toBe('—');
   });
 });

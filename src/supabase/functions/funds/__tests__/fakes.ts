@@ -13,6 +13,8 @@ interface FakeRow extends Fund {
 
 export function createFakeFundStore() {
   const rows: FakeRow[] = [];
+  /** What `policyCounts` answers; tests set it. */
+  const counts: Record<string, number> = {};
   let next = 1;
 
   const clash = (input: FundInput, exceptId?: string) =>
@@ -38,6 +40,11 @@ export function createFakeFundStore() {
           .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f),
         truncated: matches.length > limit,
       };
+    },
+    async byIds(ids) {
+      return rows
+        .filter((r) => ids.includes(r.id))
+        .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
     },
     async create(input, userId) {
       if (clash(input)) throw new DuplicateFundError();
@@ -68,7 +75,10 @@ export function createFakeFundStore() {
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
       return fund;
     },
+    async policyCounts() {
+      return { ...counts };
+    },
   };
 
-  return { store, rows };
+  return { store, rows, counts };
 }

@@ -304,6 +304,12 @@ export const productKeys = {
   schema: (categoryId: string) => [...productKeys.schemas(), categoryId] as const,
   /** The fund library, archived funds included (the `funds` function). */
   funds: () => [...productKeys.all, 'funds'] as const,
+  /** Funds a policy holds that the first page of the library lacks. */
+  fundsByIds: (ids: string) => [...productKeys.all, 'funds', 'ids', ids] as const,
+  /** A search of the library on the server, once it is too big to load whole. */
+  fundSearch: (q: string) => [...productKeys.all, 'funds', 'search', q] as const,
+  /** How many active policies hold each fund (admin only). */
+  fundUsage: () => [...productKeys.all, 'funds', 'usage'] as const,
 } as const;
 
 // ============================================================================

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Fund } from '../funds/fund';
 import {
+  combineHoldings,
   contributionTotal,
   formatFundHoldingsText,
   hasFundHoldings,
@@ -124,5 +125,43 @@ describe('one line of text', () => {
       'Maria, Spouse, 100%',
     );
     expect(structuredFieldText('plain')).toBe(null);
+  });
+});
+
+describe('combineHoldings', () => {
+  it('adds up the same fund across policies, by library id or by name, largest first', () => {
+    const combined = combineHoldings([
+      [HOLDINGS],
+      [
+        {
+          asAt: '2026-12-01',
+          holdings: [
+            { fundId: 'eq', name: 'Equity', value: 600_000, contribution: 100 },
+            { fundId: null, name: 'Private Portfolio', value: 50_000, contribution: null },
+          ],
+        },
+        // A second funds field on the same policy, naming the typed fund again.
+        { asAt: null, holdings: [{ fundId: null, name: 'private  portfolio', value: 25_000 }] },
+      ],
+      ['', null],
+    ]);
+    expect(combined.policies).toBe(2);
+    expect(combined.from).toBe('2026-11-30');
+    expect(combined.to).toBe('2026-12-01');
+    expect(combined.holdings).toEqual([
+      { fundId: 'eq', name: 'Equity', value: 850_000, contribution: null },
+      { fundId: 'bal', name: 'Balanced', value: 750_000, contribution: null },
+      { fundId: null, name: 'Private Portfolio', value: 75_000, contribution: null },
+    ]);
+    expect(holdingsTotal(combined.holdings)).toBe(1_675_000);
+  });
+
+  it('counts no policies when none holds funds', () => {
+    expect(combineHoldings([[''], [{ holdings: [] }]])).toEqual({
+      holdings: [],
+      policies: 0,
+      from: null,
+      to: null,
+    });
   });
 });
