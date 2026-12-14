@@ -1,30 +1,7 @@
-/**
- * Tasks repository
- * ================
- *
- * Added because the dashboard needed to read tasks and the direct-access
- * ratchet was right to object. `task:` was already reached for directly from
- * two modules — `tasks-routes.ts` and `tasks-digest-routes.ts` — and the cost
- * of that sprawl is visible in the tree: BOTH of them carry their own copy of
- * `normaliseTask`, and each has its own idea of which stored rows count as a
- * task. A third hand-rolled reader in the reporting service would have made
- * the dashboard's numbers a fourth opinion.
- *
- * So this file owns three things and nothing else:
- *
- *   - the `task:` namespace string
- *   - which stored rows count as tasks
- *   - the legacy camelCase fallback for `due_date`
- *
- * The task routes and the operating manual's Start action now share
- * `task-normalisation.ts`. The digest routes still use their own normaliser.
- * Some direct reads of `task:` remain in both route modules.
- */
-
+/** Typed access to the task board, projected digest rows and dashboard metrics. */
+import { TASK_NAMESPACE } from './task-pages.ts';
+export { TASK_NAMESPACE, digestCandidates } from './task-pages.ts';
 import { createKvRepository } from './kv-repository.ts';
-
-/** Namespace for every stored task. Note the trailing separator. */
-export const TASK_NAMESPACE = 'task:';
 
 /**
  * The subset of a task this layer promises. Deliberately narrow: callers that
@@ -54,7 +31,7 @@ export function isTask(row: unknown): row is StoredTask {
 /**
  * Normalise the one field that has two spellings in stored data.
  *
- * Both copies of `normaliseTask` fall back `due_date ?? dueDate`, because rows
+ * Task readers fall back `due_date ?? dueDate`, because rows
  * written before the snake_case convention are still in the store. A reader
  * that skips this does not see fewer fields — it sees fewer *due dates*, which
  * silently drops those tasks out of every date-based metric.
