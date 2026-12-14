@@ -1171,12 +1171,15 @@ One slice per pull request, in this order:
       shown. Not yet opened with a real sign-in or a will the model drafted:
       known to work when an admin drafts, issues and downloads a will from the
       page and its code checks out on `/verify`.
-    - **The switch:** the admin screen that shows the setting and changes it.
-      It comes last, so that it never switches on a builder a client cannot
-      finish (GUIDELINES §8.5 rule 8); until then an admin sees the portal
-      screens with the setting off, which is how they are checked. Known to
-      work when: an admin flips it, `GET /wills/status` follows, and the
-      change is in the audit trail.
+    - **The switch** — done. A card on AI Management's Overview tab, under
+      the Vasco switch, says whether the builder is open to clients and when
+      it was last changed, and switches it either way after a confirmation:
+      switching on reminds the admin of the attorney's read and the
+      administration question below, switching off says clients' answers and
+      wills are kept. The switch is locked while the setting loads, when it
+      cannot be read and while a change is saved. Not yet opened with a real
+      sign-in: known to work when an admin flips it, `GET /wills/status`
+      follows, and the change is in the audit trail.
 13. **The Get a Quote entry:** "Draft My Will — AI-Assisted" on the quote page
     (`WillDraftingFlow`, and the admin's "AI will drafting" invite that links
     to it) opens the same questionnaire and engine. Today it is a six-step

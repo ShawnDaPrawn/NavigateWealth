@@ -12,6 +12,8 @@ export {
   useTriggerReindex,
 } from './useAIManagement';
 
+export { useWillBuilderSetting, useSetWillBuilder } from './useWillBuilderSetting';
+
 export {
   useKBEntries,
   useKBStats,

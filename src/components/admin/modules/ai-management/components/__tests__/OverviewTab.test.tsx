@@ -40,6 +40,11 @@ vi.mock('../../hooks', () => ({
   }),
 }));
 
+// The will builder's switch has its own test.
+vi.mock('../WillBuilderSwitch', () => ({
+  WillBuilderSwitch: () => <section aria-label="Will builder switch" />,
+}));
+
 // recharts measures its container; jsdom has no layout. Stub the chart.
 vi.mock('recharts', () => {
   const Passthrough = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
@@ -185,6 +190,15 @@ describe('OverviewTab', () => {
     hooks.enabled = true;
     render(<OverviewTab onNavigate={vi.fn()} />);
     expect(screen.getByText('Vasco is live on the public website')).toBeDefined();
+  });
+
+  it('has the will builder switch under the Vasco switch', () => {
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    const willBuilder = screen.getByRole('region', { name: 'Will builder switch' });
+    const vasco = screen.getByRole('switch', { name: 'Vasco public website chat' });
+    expect(
+      vasco.compareDocumentPosition(willBuilder) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('turns feedback into a helpfulness percentage', () => {
