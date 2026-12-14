@@ -227,8 +227,9 @@ export const sitemapSections: SitemapSection[] = [
       {
         title: 'Financial Calculators',
         path: '/calculators',
-        description: 'Free calculators for retirement, home loan repayments and income tax.',
-        lastModified: '2026-12-13',
+        description:
+          'Free calculators for retirement, two-pot, home loans, tax, savings, life cover and estate duty.',
+        lastModified: '2026-12-14',
         status: 'public',
       },
     ],

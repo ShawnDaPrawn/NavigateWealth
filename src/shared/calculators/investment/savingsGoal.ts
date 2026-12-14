@@ -1,4 +1,4 @@
-import { figureValue, type CalculatorDefinition } from '../types';
+import { figureValue, type CalculatorDefinition } from '../types.ts';
 import {
   durationText,
   escalationProblem,
@@ -11,7 +11,7 @@ import {
   percentText,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface SavingsGoalValues {
   [key: string]: number;

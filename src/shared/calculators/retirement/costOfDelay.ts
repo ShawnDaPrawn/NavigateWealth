@@ -1,7 +1,7 @@
 /**
  * Starting to save now against starting some years later, to the same date.
  */
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
 import {
   escalationProblem,
   futureValueOfMonthlyPayments,
@@ -13,7 +13,7 @@ import {
   presentValue,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface CostOfDelayValues {
   [key: string]: number;
