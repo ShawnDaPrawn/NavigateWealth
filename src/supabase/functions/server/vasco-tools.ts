@@ -15,7 +15,7 @@
  *      change; it does not make changes.
  */
 
-import type { VascoTool } from './vasco-engine.ts';
+import { MAX_TOOL_OUTPUT_CHARS, type VascoTool } from './vasco-engine.ts';
 import { retrieveContext } from './vasco-rag-service.ts';
 import {
   CLIENT_RECORD_SECTIONS,
@@ -111,6 +111,56 @@ export function knowledgeTool(agentId: string): VascoTool {
           text: passage.text,
         })),
       };
+    },
+  };
+}
+
+/** Team only. The manual is read live so a withdrawn skill leaves search immediately. */
+export function operatingManualTool(): VascoTool {
+  return {
+    name: 'search_operating_manual',
+    description:
+      'Find approved practice procedures in To-Do › Skills. Start here for how staff perform a task. Search by short title, provider or activity keywords. Never include client information, passwords or codes.',
+    parameters: objectSchema({
+      query: { type: 'string', description: 'Up to 120 characters, e.g. Allan Gray switch.' },
+    }),
+    status: 'Checking the operating manual',
+    label: 'Operating manual',
+    run: async (args) => {
+      const query = stringArg(args, 'query');
+      if (!query || query.length > 120) {
+        return { procedures: [], note: 'Use 1 to 120 characters of search keywords.' };
+      }
+      const { searchManual } = await import('./repositories/operating-manual.ts');
+      const rows = await searchManual(query, 'vasco');
+      if (!rows.length) {
+        return { procedures: [], note: 'No approved procedure matched. Try different keywords.' };
+      }
+      const procedures = rows.map((row) => ({
+        title: row.title,
+        version: row.version,
+        category: row.category,
+        whenToUse: row.whenToUse,
+        requirements: row.requirements,
+        steps: row.steps,
+        stopWhen: row.stopWhen,
+        completion: row.completion,
+      }));
+      // The engine cuts long outputs. Keep steps together with all their safeguards.
+      if (JSON.stringify({ procedures }).length > MAX_TOOL_OUTPUT_CHARS) {
+        const exact = procedures.filter((p) => p.title.toLowerCase() === query.toLowerCase());
+        if (
+          exact.length === 1 &&
+          JSON.stringify({ procedures: exact }).length <= MAX_TOOL_OUTPUT_CHARS
+        )
+          return { procedures: exact };
+        return {
+          procedures: [],
+          matches: procedures.map(({ title, version }) => ({ title, version })),
+          note: 'Search for a single title. If still too long, direct staff to To-Do › Skills.',
+        };
+      }
+      return { procedures };
     },
   };
 }

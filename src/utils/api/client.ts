@@ -198,7 +198,11 @@ class APIClient {
   ): Promise<T> {
     // Ensure endpoint starts with a slash
     const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-    const url = `${this.baseURL}${normalizedEndpoint}`;
+    // The operating manual has a separate Edge Function but shares session refresh and errors.
+    const base = normalizedEndpoint.startsWith('/operating-manual/')
+      ? `${supabaseUrl}/functions/v1`
+      : this.baseURL;
+    const url = `${base}${normalizedEndpoint}`;
     const {
       retryTransientFailures = true,
       accessToken: suppliedToken,

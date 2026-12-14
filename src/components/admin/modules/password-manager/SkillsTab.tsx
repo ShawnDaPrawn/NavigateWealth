@@ -60,7 +60,12 @@ export function SkillsTab({
         className="bg-nw-violet-50"
       >
         Write it once for a service and every login of that service uses it. When one login works
-        differently, add a skill to that login only: the agent reads it after the shared ones.
+        differently, add a skill to that login only. To publish a procedure for staff, team Vasco or
+        selected agents, open{' '}
+        <a className="underline" href="/admin?module=tasks&amp;tab=skills">
+          To-Do → Skills
+        </a>
+        .
       </Notice>
 
       <div className="flex flex-wrap items-center gap-2">
