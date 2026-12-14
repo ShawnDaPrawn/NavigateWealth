@@ -1187,7 +1187,19 @@ One slice per pull request, in this order:
     A visitor answers without an account and signs up or logs in before the
     will is drafted, with the answers carried over; the lead is still
     captured if they stop. The current form stays until the admin setting is
-    on.
+    on. In three parts:
+    - **Answers carried over — done.** Answers a visitor gives are kept on
+      their device only, for seven days at most (`visitorWill.ts`). When
+      they sign in with nothing kept on their account, the questionnaire
+      opens on those answers, saves them to the account at once and forgets
+      them on the device. When the account already has answers, those stay
+      and the device's are set aside: the person can use them instead, after
+      being told the saved ones cannot be brought back, or forget them.
+      Starting again forgets both. Not yet opened with a real sign-in.
+    - **The visitor's questionnaire:** the same steps on a public page,
+      ending in "create an account" or "log in" to have it drafted.
+    - **The quote page:** "Draft My Will" captures the lead and opens the
+      visitor's questionnaire while the setting is on.
 14. **Updates and review:** reopening a will with what changed on the profile,
     uploading the signed copy, the adviser review queue.
 15. **Admin drafting on the same engine,** and the OpenAI will chat retired.

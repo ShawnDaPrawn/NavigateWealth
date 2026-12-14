@@ -35,6 +35,7 @@ vi.mock('../../../../utils/wills/willsApi', async (original) => ({
 }));
 
 import { WillsApiError } from '../../../../utils/wills/willsApi';
+import { VISITOR_WILL_KEY, saveVisitorWill } from '../../../../utils/wills/visitorWill';
 import { SAVE_AFTER_MS } from '../useWillQuestionnaire';
 import { WillBuilderPage } from '../WillBuilderPage';
 
@@ -394,5 +395,46 @@ describe('the executor', () => {
 
     fireEvent.click(screen.getByLabelText('Yes'));
     expect(screen.getByText('Who should be your co-executor?')).toBeTruthy();
+  });
+});
+
+describe('answers given on this device before signing in', () => {
+  afterEach(() => window.localStorage.clear());
+
+  const onDevice = (fullName: string) => {
+    const working = emptyWorking();
+    working.testator.fullName = fullName;
+    saveVisitorWill(working);
+  };
+
+  it('says they were brought over, where the profile notice would be', async () => {
+    onDevice('Visitor Answer');
+    open();
+    expect(await screen.findByText(/We brought over the answers you gave/)).toBeTruthy();
+    expect(screen.queryByText(/We filled in what your profile says/)).toBeNull();
+    expect((screen.getByLabelText(/full name/i) as HTMLInputElement).value).toBe('Visitor Answer');
+  });
+
+  it('asks before the device answers replace the saved ones', async () => {
+    onDevice('Visitor Answer');
+    await openWith(workingFromAnswers(simpleWill()));
+    expect(screen.getByText(/You also answered on this device/)).toBeTruthy();
+    press('Use the answers from this device');
+    expect(saveAnswers).not.toHaveBeenCalled();
+    press('Cancel');
+    press('Use the answers from this device');
+    press('Replace my saved answers');
+    await waitFor(() => expect(lastSaved()?.testator.fullName).toBe('Visitor Answer'));
+    expect(screen.queryByText(/You also answered on this device/)).toBeNull();
+    await waitFor(() => expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull());
+  });
+
+  it('keeps the saved answers and forgets the device ones when asked', async () => {
+    onDevice('Visitor Answer');
+    await openWith(workingFromAnswers(simpleWill()));
+    press('Keep my saved answers');
+    expect(screen.queryByText(/You also answered on this device/)).toBeNull();
+    expect(window.localStorage.getItem(VISITOR_WILL_KEY)).toBeNull();
+    expect(saveAnswers).not.toHaveBeenCalled();
   });
 });
