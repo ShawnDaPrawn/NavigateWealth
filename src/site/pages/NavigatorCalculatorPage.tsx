@@ -11,7 +11,7 @@
  * Figures stay in this page's memory. They are not put in the address, stored
  * or sent anywhere (§23.4).
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { calculatorSEOKey, getSEOData } from '../../components/seo/seo-config';
@@ -24,7 +24,10 @@ import {
 } from '../../shared/calculators/publicCatalogue';
 import { enterInput, readScreen } from '../../shared/calculators/screen';
 import { openingInputs, type CalculatorValue } from '../../shared/calculators/types';
+import { trackCalculatorEvent } from '../../utils/analytics';
 import { CalculatorAnswer } from '../sections/CalculatorAnswer';
+import { CalculatorNextStepPanel } from '../sections/CalculatorNextStep';
+import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
 import { CalculatorHero } from '../sections/CalculatorHero';
@@ -47,8 +50,31 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
   const [generation, setGeneration] = useState(0);
   const screen = useMemo(() => readScreen(definition, inputs), [definition, inputs]);
 
-  const set = (key: string, value: CalculatorValue | undefined) =>
+  const nextStep = calculatorNextStep(calculator.id, screen.result);
+
+  // The funnel: opened, first figure, first answer, next step followed. Each
+  // event names the calculator only; no figure is ever sent (§23.4).
+  const reported = useRef(new Set<string>());
+  const report = useCallback(
+    (event: 'calculator_started' | 'calculator_answered') => {
+      if (reported.current.has(event)) return;
+      reported.current.add(event);
+      trackCalculatorEvent(event, { calculator_id: calculator.id });
+    },
+    [calculator.id],
+  );
+  useEffect(() => {
+    trackCalculatorEvent('calculator_view', { calculator_id: calculator.id });
+  }, [calculator.id]);
+  const answered = screen.result !== null;
+  useEffect(() => {
+    if (answered) report('calculator_answered');
+  }, [answered, report]);
+
+  const set = (key: string, value: CalculatorValue | undefined) => {
+    report('calculator_started');
     setInputs((current) => enterInput(definition, current, key, value));
+  };
   const reset = () => {
     setInputs(openingInputs(definition));
     setGeneration((current) => current + 1);
@@ -117,7 +143,22 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
             )}
           </div>
           <div className="nwcl-result">
-            <CalculatorAnswer screen={screen} />
+            <CalculatorAnswer
+              screen={screen}
+              nextStep={
+                nextStep && (
+                  <CalculatorNextStepPanel
+                    step={nextStep}
+                    onFollow={(link) =>
+                      trackCalculatorEvent('calculator_next_step', {
+                        calculator_id: calculator.id,
+                        next_step: link.kind,
+                      })
+                    }
+                  />
+                )
+              }
+            />
           </div>
         </div>
       </section>

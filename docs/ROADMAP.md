@@ -894,10 +894,19 @@ One slice per pull request, in this order:
        give the same answer. They open empty, carry the line Ask Vasco
        already publishes ("General information only — not personal financial
        advice."), and keep figures in the page: nothing is stored, sent or
-       put in the address. Linked from the header, the footer and the HTML
-       sitemap.
-    2. A call to action matched to each answer, into the consultation and
-       `/get-quote` flows, and funnel events with no figures in them.
+       put in the address. Reached from a Calculators tab on Resources
+       (`?section=calculators`), the footer and the HTML sitemap; the header
+       menu does not list them, and a calculator page marks Resources.
+    2. _Done._ A next step under each answer
+       (`src/site/sections/calculatorNextStep.ts`): a line that follows the
+       answer (a retirement shortfall reads differently from a plan on
+       track) and links to the consultation and the matching `/get-quote`
+       form. The funnel is reported to GA4 as `calculator_view`,
+       `calculator_started`, `calculator_answered` and
+       `calculator_next_step`, each once per visit to a page, carrying only
+       the calculator's id and which kind of next step was followed
+       (`trackCalculatorEvent` in `src/utils/analytics.ts` builds the
+       payload from those fields alone).
     3. "Email me my report", arriving as a `calculator` submission. Its form
        reuses the callback form's published consent sentence.
     4. The rest of the starter set (two-pot, bond affordability, life cover,

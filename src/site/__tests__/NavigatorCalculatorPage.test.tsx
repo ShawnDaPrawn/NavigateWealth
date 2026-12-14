@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import {
@@ -163,4 +163,50 @@ describe('a calculator the site does not publish', () => {
     );
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
   });
+});
+
+describe('the next step and the funnel', () => {
+  beforeEach(() => {
+    delete (window as { dataLayer?: unknown }).dataLayer;
+  });
+
+  /** Every value the page reported to analytics, events and parameters alike. */
+  function reported(): Array<Record<string, unknown>> {
+    return (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+  }
+
+  it.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator] as const))(
+    '%s offers its next step with the answer, and reports the funnel without a figure',
+    (_id, calculator) => {
+      const { definition } = calculator;
+      renderAt(publicCalculatorPath(calculator.id));
+      expect(screen.queryByRole('link', { name: 'Schedule a Free Consultation' })).toBeNull();
+
+      enterExample(definition);
+      const consultation = screen.getByRole('link', { name: 'Schedule a Free Consultation' });
+      expect(consultation.getAttribute('href')).toBe('/schedule-consultation');
+      fireEvent.click(consultation);
+
+      expect(reported().map((entry) => entry.event)).toEqual([
+        'calculator_view',
+        'calculator_started',
+        'calculator_answered',
+        'calculator_next_step',
+      ]);
+      for (const entry of reported()) {
+        expect(entry.calculator_id).toBe(calculator.id);
+        expect(Object.keys(entry).sort()).toEqual(
+          entry.event === 'calculator_next_step'
+            ? ['calculator_id', 'event', 'next_step']
+            : ['calculator_id', 'event'],
+        );
+      }
+      // None of the figures typed reaches analytics, whatever key it might travel under.
+      const sent = JSON.stringify(reported());
+      for (const field of definition.fields) {
+        const value = definition.defaults[field.key];
+        if (typeof value === 'number' && value >= 100) expect(sent).not.toContain(String(value));
+      }
+    },
+  );
 });

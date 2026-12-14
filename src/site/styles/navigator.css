@@ -897,10 +897,7 @@
   color: var(--nw-muted);
 }
 
-/* The links tighten, then drop Home and the Log In icon, at widths measured
-   with the Calculators link in the row: without them Get Started ran off the
-   right edge between 1241 and 1440px. */
-@media (max-width: 1440px) {
+@media (max-width: 1320px) {
   .nw-site .nwh-links {
     gap: 22px;
   }
@@ -913,7 +910,7 @@
     grid-template-columns: 240px minmax(0, 1fr);
   }
 }
-@media (max-width: 1320px) {
+@media (max-width: 1240px) {
   .nw-site .nwh-links {
     gap: 18px;
   }
