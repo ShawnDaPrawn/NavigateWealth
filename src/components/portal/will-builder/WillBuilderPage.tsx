@@ -46,6 +46,7 @@ import type { StepProps } from './steps/types';
 import { YouStep } from './steps/YouStep';
 import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
 import { WillIssueList } from './WillIssueList';
+import { WillResult } from './WillResult';
 import { WillStepList } from './WillStepList';
 
 /** The question steps. The review, which asks nothing, has no screen yet. */
@@ -129,6 +130,9 @@ export function WillBuilderPage() {
     void saveNow();
   };
 
+  /** One of the person's wills, in place of the questionnaire. */
+  const willId = params.get('will');
+
   // A new step starts at its heading, for the eye and for a screen reader.
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -167,6 +171,17 @@ export function WillBuilderPage() {
             </Button>
           </Notice>
         )}
+      </div>
+    );
+  }
+
+  if (willId) {
+    return (
+      <div className="min-h-[60dvh] bg-[#f8f9fb]">
+        {header}
+        <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:py-8">
+          <WillResult willId={willId} onChangeAnswers={() => go('review')} />
+        </div>
       </div>
     );
   }
