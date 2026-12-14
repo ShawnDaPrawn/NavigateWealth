@@ -10,8 +10,10 @@
  * by the documents/manifest contract group landed ahead of this cut.
  */
 import { Hono } from 'npm:hono';
-import * as kv from './kv_store.tsx';
-import { EsignKeys } from './esign-keys.ts';
+import {
+  documents as records,
+  claimInvitation,
+} from './repositories/esign-documents-repository.ts';
 import { getAuthContext, AuthError, requireAdmin } from './auth-mw.ts';
 import type { EsignEnvelope, EsignField, EsignSigner } from './esign-types.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -30,7 +32,6 @@ import {
 import {
   createDocument,
   getEnvelopeDetails,
-  updateEnvelopeStatus,
   updateSignerStatus,
   getEnvelopeSigners,
   logAuditEvent,
@@ -40,6 +41,7 @@ import {
 } from './esign-services.ts';
 import {
   uploadDocument,
+  uploadPreparedPdf,
   downloadDocument,
   getDocumentUrl,
   validateDocument,
@@ -50,8 +52,7 @@ import { applyManifest, validateManifest } from './esign-pdf-transform.ts';
 import {
   appendEnvelopeDocument,
   getEnvelopeDocuments,
-  materialiseEnvelope,
-  remapFieldsForConcatenation,
+  prepareSigningDocuments,
   removeEnvelopeDocument,
   reorderEnvelopeDocuments,
 } from './esign-documents.ts';
@@ -76,11 +77,11 @@ documentsRoutes.get('/envelopes/:envelopeId/manifest', requireAdmin, async (c) =
     // The envelope is loaded for its OWNER. This read did not exist before —
     // the handler went straight to the manifest key — which is precisely why
     // there was nothing to authorize against.
-    const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
 
-    const manifest = await kv.get(EsignKeys.envelopeManifest(envelopeId));
+    const manifest = await records.manifest(envelopeId);
     return c.json({ manifest: manifest ?? null });
   } catch (err) {
     const scoped = firmScopeResponse(c, err);
@@ -99,7 +100,7 @@ documentsRoutes.put(
     try {
       const ctx = await getAuthContext(c);
       const envelopeId = c.req.param('envelopeId')!;
-      const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+      const envelope = await records.envelope(envelopeId);
       if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
       assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
       if (envelope.status !== 'draft') {
@@ -111,8 +112,8 @@ documentsRoutes.put(
 
       // Look up the source page count so we can validate without opening
       // the PDF (cheap pre-flight; full validation runs on materialise).
-      const document = await kv.get(EsignKeys.PREFIX_DOCUMENT + envelope.document_id);
-      const sourcePageCount: number = document?.page_count ?? 0;
+      const document = await records.document(envelope.document_id);
+      const sourcePageCount: number = document?.original_page_count ?? document?.page_count ?? 0;
       if (sourcePageCount <= 0) {
         return c.json({ error: 'Source document missing or has no pages' }, 409);
       }
@@ -120,7 +121,7 @@ documentsRoutes.put(
       const validationErr = validateManifest(manifest, sourcePageCount);
       if (validationErr) return c.json({ error: validationErr }, 400);
 
-      await kv.set(EsignKeys.envelopeManifest(envelopeId), manifest);
+      await records.saveManifest(envelopeId, manifest);
 
       const { ip, userAgent } = getRequestMetadata(c);
       await logAuditEvent({
@@ -152,11 +153,11 @@ documentsRoutes.delete('/envelopes/:envelopeId/manifest', requireAdmin, async (c
     // Same as the read above: the envelope is loaded so there is an owner to
     // check. Clearing another firm's page manifest was previously a matter of
     // knowing the id.
-    const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
 
-    await kv.del(EsignKeys.envelopeManifest(envelopeId));
+    await records.removeManifest(envelopeId);
     const { ip, userAgent } = getRequestMetadata(c);
     await logAuditEvent({
       envelopeId,
@@ -184,7 +185,7 @@ documentsRoutes.delete('/envelopes/:envelopeId/manifest', requireAdmin, async (c
  * source PDF and return a short-lived signed URL to the materialised
  * output. Used by the studio to preview reordered/rotated pages without
  * persisting the result. The preview file is uploaded to the storage
- * bucket under a `previews/` prefix with a 15-minute TTL.
+ * bucket under a `previews/` prefix and uses the normal signed URL expiry.
  *
  * Rate-limited under SENDER_MUTATE because rendering 1k-page PDFs is
  * server-CPU heavy.
@@ -197,38 +198,35 @@ documentsRoutes.post(
     try {
       const ctx = await getAuthContext(c);
       const envelopeId = c.req.param('envelopeId')!;
-      const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+      const envelope = await records.envelope(envelopeId);
       if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
       assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
 
-      const document = await kv.get(EsignKeys.PREFIX_DOCUMENT + envelope.document_id);
+      const document = await records.document(envelope.document_id);
       if (!document) return c.json({ error: 'Source document missing' }, 404);
 
       // Allow callers to override the saved manifest with one in the body —
       // this lets the studio preview unsaved edits.
       const body = await c.req.json().catch(() => ({}));
-      const manifest = body?.manifest ?? (await kv.get(EsignKeys.envelopeManifest(envelopeId)));
+      const manifest = body?.manifest ?? (await records.manifest(envelopeId));
       if (!manifest) return c.json({ error: 'No manifest to materialise' }, 400);
 
-      const validationErr = validateManifest(manifest, document.page_count);
+      const validationErr = validateManifest(
+        manifest,
+        document.original_page_count ?? document.page_count,
+      );
       if (validationErr) return c.json({ error: validationErr }, 400);
 
       // Pull the source PDF from storage.
-      const sourceBuffer = await downloadDocument(document.storage_path);
+      const sourceBuffer = await downloadDocument(
+        document.original_storage_path ?? document.storage_path,
+      );
       if (!sourceBuffer) return c.json({ error: 'Failed to download source PDF' }, 500);
 
       const result = await applyManifest(sourceBuffer, manifest);
-      const previewPath = `previews/${envelopeId}/${Date.now()}.pdf`;
-      const { error: uploadErr } = await uploadDocument(
-        envelope.firm_id,
-        envelopeId,
-        result.pdfBuffer,
-        previewPath,
-        'application/pdf',
-      );
-      if (uploadErr) return c.json({ error: uploadErr }, 500);
-
+      const previewPath = await uploadPreparedPdf('preview', envelopeId, result.pdfBuffer);
       const url = await getDocumentUrl(previewPath);
+      if (!url) return c.json({ error: 'Could not open the prepared preview' }, 500);
       await logAuditEvent({
         envelopeId,
         actorType: 'sender_user',
@@ -263,7 +261,7 @@ documentsRoutes.get('/envelopes/:envelopeId/documents', requireAdmin, async (c) 
   try {
     const ctx = await getAuthContext(c);
     const envelopeId = c.req.param('envelopeId')!;
-    const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
     const documents = await getEnvelopeDocuments(envelope);
@@ -299,7 +297,7 @@ documentsRoutes.post(
     try {
       const ctx = await getAuthContext(c);
       const envelopeId = c.req.param('envelopeId')!;
-      const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+      const envelope = await records.envelope(envelopeId);
       if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
       assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
       if (envelope.status !== 'draft') {
@@ -392,7 +390,7 @@ documentsRoutes.delete('/envelopes/:envelopeId/documents/:documentId', requireAd
     const ctx = await getAuthContext(c);
     const envelopeId = c.req.param('envelopeId')!;
     const documentId = c.req.param('documentId')!;
-    const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
     if (envelope.status !== 'draft') {
@@ -440,7 +438,7 @@ documentsRoutes.put('/envelopes/:envelopeId/documents/order', requireAdmin, asyn
   try {
     const ctx = await getAuthContext(c);
     const envelopeId = c.req.param('envelopeId')!;
-    const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
     if (envelope.status !== 'draft') {
@@ -479,6 +477,7 @@ documentsRoutes.post(
   requireIdempotency(),
   rateLimit('SENDER_MUTATE'),
   async (c) => {
+    let claim: Awaited<ReturnType<typeof claimInvitation>> = null;
     try {
       // Authenticate
       const ctx = await getAuthContext(c);
@@ -492,143 +491,44 @@ documentsRoutes.post(
         return c.json({ error: 'At least one signer required' }, 400);
       }
 
-      // Get envelope details
-      const envelope = await getEnvelopeDetails(envelopeId);
-
-      if (!envelope) {
-        return c.json({ error: 'Envelope not found' }, 404);
-      }
-      // The only mutation in this file that checked neither: whose envelope it
-      // is, and whether it has already gone out. Without them a sender could
-      // add signers to another firm's envelope (and be emailed their signing
-      // links), or to an envelope already in flight.
-      assertEnvelopeOwnership(user, envelopeId, envelope as { firm_id?: string | null });
-      if (envelope.status !== 'draft') {
+      // Check ownership before taking a claim. Re-read after claiming, since
+      // a previous sender could have finished between the read and the insert.
+      const current = await records.envelope(envelopeId);
+      if (!current) return c.json({ error: 'Envelope not found' }, 404);
+      assertEnvelopeOwnership(user, envelopeId, current);
+      if (current.status !== 'draft')
         return c.json({ error: 'Invites can only be sent while the envelope is a draft' }, 409);
-      }
+      claim = await claimInvitation(envelopeId);
+      if (!claim) return c.json({ error: 'Invitations are already being prepared' }, 409);
+      const envelope = await getEnvelopeDetails(envelopeId);
+      if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
+      assertEnvelopeOwnership(user, envelopeId, envelope);
+      if (envelope.status !== 'draft')
+        return c.json({ error: 'Invites can only be sent while the envelope is a draft' }, 409);
 
       // Determine signing mode: sequential (default) or parallel
       const effectiveMode = signingMode || envelope.signing_mode || 'sequential';
 
-      // ── P3.3 + P3.4 — Materialise envelope at send-time ──
-      // Two paths converge here:
-      //   • Multi-document envelopes (P3.4): concatenate every document
-      //     in order, applying any per-document page manifest along the
-      //     way. Field (document_id, page) tuples are remapped onto the
-      //     concatenated page index.
-      //   • Single-document envelopes: honour the legacy envelope-level
-      //     manifest exactly as before so existing drafts keep working.
-      //
-      // Both branches replace the document the signer sees with a
-      // materialised PDF; the originals stay on disk for the audit trail.
-      let materialisedFields: FieldRecord[] = Array.isArray(fields) ? fields : [];
-      const fullEnvelopeRecord = (await kv.get(
-        EsignKeys.envelope(envelopeId),
-      )) as EsignEnvelope | null;
-      const envelopeDocs = fullEnvelopeRecord ? await getEnvelopeDocuments(fullEnvelopeRecord) : [];
-      if (envelopeDocs.length > 1) {
-        try {
-          const result = await materialiseEnvelope(envelopeId);
-          const { remapped, dropped } = remapFieldsForConcatenation(
-            materialisedFields as unknown as EsignField[],
-            result.pageMap,
-            envelope.document_id,
-          );
-          materialisedFields = remapped as unknown as FieldRecord[];
-          await logAuditEvent({
-            envelopeId,
-            actorType: 'system',
-            action: 'envelope_materialised',
-            metadata: {
-              documentCount: envelopeDocs.length,
-              totalPageCount: result.totalPageCount,
-              droppedFields: dropped.length,
-              perDocumentPageCounts: result.perDocumentPageCounts,
-            },
-          });
-        } catch (matErr) {
-          // This used to send the PRIMARY document alone, with fields still
-          // numbered for the combined one, and report success. Nothing has
-          // been created or sent yet (signers are added after this), so fail
-          // the send cleanly instead.
-          log.error(`Multi-doc materialisation failed for ${envelopeId}: ${getErrMsg(matErr)}`);
-          return c.json(
-            {
-              error:
-                'The documents could not be combined for sending. Nothing was sent; please try again, or remove and re-add the document that fails.',
-            },
-            500,
-          );
-        }
-      } else {
-        try {
-          const manifest = await kv.get(EsignKeys.envelopeManifest(envelopeId));
-          if (manifest && envelope?.document?.storage_path) {
-            // Always from the ORIGINAL file: a send that failed after this
-            // step left storage_path on the already-edited copy, and a retry
-            // re-applied the page edits to it (pages reordered twice).
-            const sourcePath =
-              (envelope.document as { original_storage_path?: string }).original_storage_path ??
-              envelope.document.storage_path;
-            const sourceBuffer = await downloadDocument(sourcePath);
-            if (sourceBuffer) {
-              const result = await applyManifest(sourceBuffer, manifest);
-              // Upload the materialised PDF under a deterministic path so we
-              // can look it up at certificate-generation time.
-              const materialisedPath = `materialised/${envelope.document_id}/signing.pdf`;
-              await uploadDocument(
-                envelope.firm_id ?? 'standalone',
-                envelope.document_id,
-                result.pdfBuffer,
-                materialisedPath,
-                'application/pdf',
-              );
-              // Update document record: storage_path now points at the
-              // materialised file; original_storage_path keeps the original
-              // pointer for audit. page_count reflects the new doc.
-              const document = await kv.get(EsignKeys.PREFIX_DOCUMENT + envelope.document_id);
-              if (document) {
-                await kv.set(EsignKeys.PREFIX_DOCUMENT + envelope.document_id, {
-                  ...document,
-                  original_storage_path: document.original_storage_path ?? document.storage_path,
-                  storage_path: materialisedPath,
-                  page_count: result.pageCount,
-                  hash: await calculateHash(result.pdfBuffer),
-                  materialised_at: new Date().toISOString(),
-                });
-              }
-              // Remap supplied fields to the new page numbering. Drop fields
-              // whose source page was deleted — they have no destination.
-              if (materialisedFields.length > 0) {
-                materialisedFields = materialisedFields
-                  .map((f) => {
-                    const oldPage = (f as { page?: number }).page;
-                    if (!oldPage) return f;
-                    const newPage = result.pageMap[oldPage];
-                    if (newPage == null) return null;
-                    return { ...f, page: newPage };
-                  })
-                  .filter((f): f is FieldRecord => f !== null);
-              }
-              await logAuditEvent({
-                envelopeId,
-                actorType: 'system',
-                action: 'page_manifest_materialised',
-                metadata: {
-                  originalPageCount: envelope.document.page_count,
-                  materialisedPageCount: result.pageCount,
-                  droppedFields:
-                    (Array.isArray(fields) ? fields.length : 0) - materialisedFields.length,
-                },
-              });
-            }
-          }
-        } catch (matErr) {
-          // Manifest application failure must not block sending — fall back
-          // to the original document. The sender's intent (re-ordered pages)
-          // is lost but the envelope is still sendable.
-          log.warn(`Manifest materialisation failed (sending original): ${getErrMsg(matErr)}`);
-        }
+      // Finish all page edits before creating recipients or sending an invitation.
+      const documents = await getEnvelopeDocuments(envelope);
+      let materialisedFields: FieldRecord[];
+      try {
+        materialisedFields = await prepareSigningDocuments(
+          envelope,
+          documents,
+          Array.isArray(fields) ? fields : [],
+        );
+      } catch (matErr) {
+        log.warn(`Could not prepare signing documents: ${getErrMsg(matErr)}`);
+        return c.json(
+          {
+            error:
+              documents.length > 1
+                ? 'The documents could not be combined for sending. Nothing was sent. Check the documents and try again.'
+                : 'The page edits could not be applied. Nothing was sent. Check the document and try again.',
+          },
+          500,
+        );
       }
 
       // A send that failed after creating its signers left the envelope a
@@ -676,15 +576,8 @@ documentsRoutes.post(
         // and ensure we have clean fields with correct signer IDs. The draft's
         // field RECORDS go too: only the list used to be removed, so every
         // send left its draft field records behind, referenced by nothing.
-        const draftFieldIds = ((envelope.fields ?? []) as Array<{ id?: string }>)
-          .map((f) => f.id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0);
-        await kv.mdel([
-          EsignKeys.envelopeFields(envelopeId),
-          ...draftFieldIds.map((id) => EsignKeys.field(id)),
-        ]);
+        await records.clearDraftFields(envelopeId, envelope.fields ?? []);
 
-        // Map signer indices to actual signer IDs
         const fieldsWithSignerIds = materialisedFields.map((field: FieldRecord) => ({
           ...field,
           signerId: signerIds[field.signerIndex as number] || signerIds[0],
@@ -734,7 +627,7 @@ documentsRoutes.post(
                 (f.metadata as { prefill?: { resolvedAt?: string } } | undefined)?.prefill
                   ?.resolvedAt
               ) {
-                await kv.set(EsignKeys.field(f.id), f);
+                await records.saveField(f);
               }
             }
             await logAuditEvent({
@@ -758,7 +651,7 @@ documentsRoutes.post(
         (envelope.consent_version as string | undefined) ?? (await getActiveConsent()).id;
 
       // Update envelope status and persist signing mode + consent pin
-      await updateEnvelopeStatus(envelopeId, 'sent', {
+      const sent = await claim.markSent({
         sent_at: new Date().toISOString(),
         signing_mode: effectiveMode,
         consent_version: pinnedConsent,
@@ -766,6 +659,15 @@ documentsRoutes.post(
         // fixed at upload time and the sender's choice ignored, so a draft
         // older than its window went out already expired.
         expires_at: expiryAtSend(expiryDays, envelope as EsignEnvelope).toISOString(),
+      });
+
+      if (!sent)
+        return c.json({ error: 'The draft changed before invitations could be sent' }, 409);
+      await logAuditEvent({
+        envelopeId,
+        actorType: 'system',
+        action: 'status_changed',
+        metadata: { from: 'draft', to: 'sent' },
       });
 
       // Determine which signers to invite based on signing mode:
@@ -890,6 +792,11 @@ documentsRoutes.post(
       if (scoped) return scoped;
       log.error('❌ Send invites error:', error);
       return authErrorResponse(error, 'Failed to send invites');
+    } finally {
+      // A cleanup error after delivery must not turn success into a retry.
+      await claim
+        ?.release()
+        .catch(() => log.warn('Invitation claim will expire after cleanup failed'));
     }
   },
 );

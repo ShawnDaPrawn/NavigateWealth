@@ -4,6 +4,7 @@
  */
 
 export const EsignKeys = {
+  invitationClaim: (id: string) => `esign:invitation-claim:${id}`,
   // Envelope related keys
   envelope: (id: string) => `esign:envelope:${id}`,
   envelopeFields: (id: string) => `esign:envelope:${id}:fields`,

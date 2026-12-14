@@ -73,6 +73,22 @@ export const setIfAbsent = async (key: string, value: any): Promise<boolean> => 
   throw new Error(error.message);
 };
 
+/** Release a claim only if this worker still owns it. Never delete a successor's claim. */
+export const delIfFieldEquals = async (
+  key: string,
+  field: string,
+  equals: string,
+): Promise<void> => {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field))
+    throw new Error('delIfFieldEquals: unsafe field name');
+  const { error } = await client()
+    .from('kv_store_91ed8379')
+    .delete()
+    .eq('key', key)
+    .eq(`value->>${field}`, equals);
+  if (error) throw new Error(error.message);
+};
+
 // Get retrieves a key-value pair from the database.
 export const get = async (key: string): Promise<any> => {
   const supabase = client();
