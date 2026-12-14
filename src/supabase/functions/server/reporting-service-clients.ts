@@ -10,6 +10,7 @@
 
 import {
   personalProfilePage,
+  personalClientExportRows,
   readAccountTypeCounts,
   readGrowthCounts,
   readRetentionCounts,
@@ -22,8 +23,6 @@ import type {
   ClientRetentionReport,
   ClientDemographicsReport,
 } from './reporting-types.ts';
-
-import { getReportingSupabaseClient } from './reporting-service-helpers.ts';
 
 const log = createModuleLogger('reporting-service');
 
@@ -53,62 +52,37 @@ export async function getPersonalClientsReport(): Promise<Record<string, unknown
   });
 }
 
-/**
- * Export all personal client profiles as flat rows for spreadsheet download.
- * Queries KV directly (with keys) so we can extract the userId from the key pattern
- * `user_profile:{userId}:personal_info`.
- *
- * Returns one flat object per client with every profile field as a column.
- */
+// Spreadsheet identity comes from the key, including any colons in the user ID.
+// Leave the legacy personal-account report and its different population alone.
 export async function getPersonalClientsExport(): Promise<Record<string, unknown>[]> {
   log.info('Generating Personal Clients spreadsheet export');
-
-  const supabase = getReportingSupabaseClient();
-
-  // Query all personal_info profile entries with their keys
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', 'user_profile:%:personal_info');
-
-  if (error) {
-    log.error('Failed to query client profiles for export', { error: error.message });
-    throw new Error(`Failed to fetch client profiles: ${error.message}`);
-  }
-
-  if (!data || data.length === 0) {
-    return [];
-  }
-
-  return data.map((row: { key: string; value: Record<string, unknown> }) => {
-    // Extract userId from key: user_profile:{userId}:personal_info
-    const keyParts = row.key.split(':');
-    const userId = keyParts.length >= 3 ? keyParts.slice(1, -1).join(':') : 'Unknown';
-    const p = row.value || {};
+  const rows: Record<string, unknown>[] = [];
+  for await (const p of personalClientExportRows()) {
+    const userId = p.key.split(':').slice(1, -1).join(':');
 
     // Application meta sub-object
     const meta = (p._applicationMeta || {}) as Record<string, unknown>;
 
     // Flatten employers array into first employer
     const employer = (
-      Array.isArray(p.employers) && p.employers.length > 0 ? p.employers[0] : {}
+      Array.isArray(p.employers) && p.employers.length > 0 ? (p.employers[0] ?? {}) : {}
     ) as Record<string, unknown>;
 
     // Flatten family members into spouse
     const spouse = (
       Array.isArray(p.familyMembers) && p.familyMembers.length > 0
-        ? p.familyMembers.find((f: Record<string, unknown>) => f.relationship === 'Spouse') || {}
+        ? p.familyMembers.find((f: Record<string, unknown>) => f?.relationship === 'Spouse') || {}
         : {}
     ) as Record<string, unknown>;
 
     // Flatten identity documents into first doc
     const idDoc = (
       Array.isArray(p.identityDocuments) && p.identityDocuments.length > 0
-        ? p.identityDocuments[0]
+        ? (p.identityDocuments[0] ?? {})
         : {}
     ) as Record<string, unknown>;
 
-    return {
+    rows.push({
       'User ID': userId,
       Title: p.title || '',
       'First Name': p.firstName || '',
@@ -196,8 +170,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'FAIS Acknowledged': meta.faisAcknowledged ? 'Yes' : 'No',
       'Electronic Comms Consent': meta.electronicCommunicationConsent ? 'Yes' : 'No',
       'Marketing Consent': meta.communicationConsent ? 'Yes' : 'No',
-    };
-  });
+    });
+  }
+  return rows;
 }
 
 // ========================================================================
