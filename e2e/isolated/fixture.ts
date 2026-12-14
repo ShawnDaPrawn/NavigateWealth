@@ -40,7 +40,13 @@ async function reply(route: Route, service: LocalService, files: Map<string, str
     request.headers()['content-type']?.includes('application/json') && request.postData()
       ? request.postDataJSON()
       : undefined;
-  const response = service.handle({ url, origin, method, body });
+  const response = service.handle({
+    url,
+    origin,
+    method,
+    body,
+    authorization: request.headers().authorization,
+  });
   if (response.status === 404 && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     service.blockedWrites.push(method);
   }
