@@ -2,7 +2,7 @@
  * Saving for a child's school and university fees: what the fees will be at
  * education inflation, and the monthly saving that meets every one of them.
  */
-import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
+import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types.ts';
 import {
   durationText,
   escalationProblem,
@@ -186,6 +186,22 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
       label: 'Yearly increase in the saving',
       kind: 'percent',
       assumption: true,
+    },
+  ],
+  handOffs: [
+    {
+      to: 'tfsa',
+      label: 'See this saving in a tax-free savings account',
+      carry: (v, result) => {
+        const monthly = figureValue(result, 'Saving a month to start');
+        return monthly && monthly > 0
+          ? {
+              monthlyContribution: Math.round(monthly),
+              annualReturn: v.annualReturn,
+              annualFees: v.annualFees,
+            }
+          : null;
+      },
     },
   ],
   defaults: {

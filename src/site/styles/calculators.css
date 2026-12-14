@@ -644,3 +644,44 @@
     align-self: stretch;
   }
 }
+
+/* "Take this further": the next public calculators, with the figures. */
+.nw-site .nwcl-further-list {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.nw-site .nwcl-further-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--nw-line);
+  border-radius: 10px;
+  color: var(--nw-ink);
+  text-decoration: none;
+  transition: border-color var(--nw-dur-2) var(--nw-ease);
+}
+.nw-site .nwcl-further-link:hover,
+.nw-site .nwcl-further-link:focus-visible {
+  border-color: var(--nw-violet);
+}
+.nw-site .nwcl-further-label {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nw-site .nwcl-further-to {
+  font-size: 13px;
+  color: var(--nw-muted);
+}
+.nw-site .nwcl-brought {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--nw-violet);
+  background: var(--nw-paper);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--nw-ink);
+}

@@ -586,7 +586,11 @@ stated prerequisite has already caused a production outage once.
   (December 2026); the definitions are the admin's, so a public one must not
   speak of "the client" to a visitor, which `publicCatalogue.test.ts`
   checks, and `publicDefinitions.ts` must list the same ids for the
-  function. ROADMAP §9c item 16 has the slice still to come.
+  function. "Take this further" carries a visitor's figures to the next
+  calculator in memory only (`src/site/sections/calculatorHandOff.ts`): not
+  in the address, storage or history, so a reload or a shared link opens
+  empty. The service pages link to their calculators from
+  `serviceCalculators.ts`; Medical Aid has none.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is
   whatever `scripts/seo/seo-static-data.mjs` (`createStaticSeoHead`) wrote at

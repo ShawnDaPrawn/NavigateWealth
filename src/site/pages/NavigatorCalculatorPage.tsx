@@ -12,7 +12,9 @@
  * stored, and leave the page only when the visitor asks for their report by
  * email (CalculatorReportForm), and then only to the `calculators` function
  * (§23.4). Download PDF builds the printed report here, from the figures on
- * screen, and hands it to the browser's print window: nothing is sent.
+ * screen, and hands it to the browser's print window: nothing is sent. "Take
+ * this further" hands some of them to the next public calculator in memory
+ * (calculatorHandOff.ts), still without the address or storage.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -31,8 +33,10 @@ import { enterInput, readScreen } from '../../shared/calculators/screen';
 import { openingInputs, type CalculatorValue } from '../../shared/calculators/types';
 import { trackCalculatorEvent } from '../../utils/analytics';
 import { CalculatorAnswer } from '../sections/CalculatorAnswer';
+import { arrivalFor, handOver, publicHandOffs, settleArrival } from '../sections/calculatorHandOff';
 import { CalculatorNextStepPanel } from '../sections/CalculatorNextStepPanel';
 import { CalculatorReportForm } from '../sections/CalculatorReportForm';
+import { CalculatorTakeFurther } from '../sections/CalculatorTakeFurther';
 import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
@@ -53,11 +57,20 @@ export function NavigatorCalculatorPage() {
 function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
   const { definition, card } = calculator;
   const seoData = getSEOData(calculatorSEOKey(calculator.id));
-  const [inputs, setInputs] = useState(() => openingInputs(definition));
+  // Figures handed over by "Take this further", if the visitor came that way.
+  const [arrival] = useState(() => arrivalFor(calculator.id));
+  useEffect(() => settleArrival(calculator.id), [calculator.id]);
+  const [inputs, setInputs] = useState(() => openingInputs(definition, arrival?.values));
   const [generation, setGeneration] = useState(0);
+  const broughtLabels = arrival
+    ? definition.fields
+        .filter((field) => arrival.values[field.key] !== undefined && !field.assumption)
+        .map((field) => field.label)
+    : [];
   const screen = useMemo(() => readScreen(definition, inputs), [definition, inputs]);
 
   const nextStep = calculatorNextStep(calculator.id, screen.result);
+  const further = publicHandOffs(calculator, inputs.values, screen.result);
 
   // The funnel: opened, first figure, first answer, next step followed. Each
   // event names the calculator only; no figure is ever sent (§23.4).
@@ -143,6 +156,12 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
                   Start again
                 </button>
               </div>
+              {arrival && generation === 0 && broughtLabels.length > 0 && (
+                <p className="nwcl-brought" role="status">
+                  Brought from the {arrival.from.card.kicker.toLowerCase()}:{' '}
+                  {listLabels(broughtLabels)}. Check them, and fill in the rest.
+                </p>
+              )}
               <CalculatorFields
                 fields={screen.facts}
                 values={inputs.values}
@@ -196,6 +215,16 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
                         })
                       }
                     />
+                    <CalculatorTakeFurther
+                      handOffs={further}
+                      onFollow={(handOff) => {
+                        handOver(calculator.id, handOff);
+                        trackCalculatorEvent('calculator_next_step', {
+                          calculator_id: calculator.id,
+                          next_step: 'calculator',
+                        });
+                      }}
+                    />
                     {/* Keyed, so "Start again" offers a fresh report too. */}
                     <CalculatorReportForm
                       key={generation}
@@ -232,6 +261,12 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
       )}
     </div>
   );
+}
+
+/** "A, B and C". */
+function listLabels(labels: string[]): string {
+  if (labels.length < 2) return labels.join('');
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }
 
 export default NavigatorCalculatorPage;

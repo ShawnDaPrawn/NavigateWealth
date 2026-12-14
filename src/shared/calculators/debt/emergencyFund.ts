@@ -2,7 +2,7 @@
  * An emergency fund: the target, what is still short, and how long the
  * monthly saving takes to close the gap.
  */
-import type { CalculatorDefinition } from '../types.ts';
+import { figureValue, type CalculatorDefinition } from '../types.ts';
 import { durationText, isNumber, percentProblem, percentText, rands, rate } from '../maths.ts';
 
 export interface EmergencyFundValues {
@@ -64,6 +64,16 @@ export const emergencyFundCalculator: CalculatorDefinition<EmergencyFundValues> 
       label: 'Interest on the savings',
       kind: 'percent',
       assumption: true,
+    },
+  ],
+  handOffs: [
+    {
+      to: 'savings-goal',
+      label: 'Plan the saving that reaches this target by a set date',
+      carry: (v, result) => {
+        const target = figureValue(result, 'Target');
+        return target && target > v.saved ? { goalToday: target, alreadySaved: v.saved } : null;
+      },
     },
   ],
   defaults: {

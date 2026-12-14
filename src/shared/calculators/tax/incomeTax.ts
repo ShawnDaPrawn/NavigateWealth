@@ -107,6 +107,18 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
   ],
   handOffs: [
     {
+      to: 'retirement',
+      label: 'Check whether this retirement saving is on track',
+      carry: (v) =>
+        v.monthlySalary > 0 && v.age < 100
+          ? {
+              currentAge: v.age,
+              grossMonthlyIncome: v.monthlySalary,
+              monthlyContribution: v.monthlyRetirementContribution,
+            }
+          : null,
+    },
+    {
       to: 'ra-tax-benefit',
       label: 'See what a retirement annuity contribution saves',
       carry: (v) => ({

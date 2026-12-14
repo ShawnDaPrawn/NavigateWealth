@@ -19,10 +19,12 @@ import type {
 import { buildServiceStructuredData } from '../../components/templates/serviceStructuredData';
 import { NwImage } from '../components/NwImage';
 import { ApproachSteps } from '../sections/ApproachSteps';
+import { CalculatorCardList } from '../sections/CalculatorCardList';
 import { CallbackForm } from '../sections/CallbackForm';
 import { FaqRail } from '../sections/FaqRail';
 import { PartnerTiles } from '../sections/PartnerTiles';
 import { ProductShowcase, type ShowcaseProduct } from '../sections/ProductShowcase';
+import { serviceCalculators } from '../sections/serviceCalculators';
 import { ServiceIcon } from '../sections/serviceIcons';
 import { pad2 } from '../sections/format';
 import { serviceBoard, type ServiceBoard } from './serviceBoards';
@@ -171,6 +173,7 @@ export function NavigatorServicePage({ config, seoData, children }: ServicePageT
   const showApproach = Boolean(approach) && layout !== 'risk';
   const showPartners = partners.logos.length > 0;
   const showFaq = Boolean(faqs && faqs.length > 0);
+  const calculators = serviceCalculators(config.seoKey);
 
   // Numbered kickers: "01 — For Individuals". The risk board numbers nothing,
   // and the jump boards leave the partner band out of the count.
@@ -261,6 +264,21 @@ export function NavigatorServicePage({ config, seoData, children }: ServicePageT
             i === 0 && board.partnerNote ? { ...p, description: board.partnerNote } : p,
           )}
         />
+      ) : null}
+
+      {calculators.length > 0 ? (
+        <section className="nwcl-section nws-calculators" aria-labelledby="nws-calculators-title">
+          <div className="nw-wrap">
+            <h2 id="nws-calculators-title" className="nwcl-section-title">
+              Work out the numbers
+            </h2>
+            <p className="nwcl-section-lead">
+              Free calculators, with no sign-up. The figures are worked out in your browser as you
+              type.
+            </p>
+            <CalculatorCardList calculators={calculators} />
+          </div>
+        </section>
       ) : null}
 
       {faqs && showFaq ? (

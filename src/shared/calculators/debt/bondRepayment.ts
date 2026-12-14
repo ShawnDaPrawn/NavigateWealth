@@ -44,6 +44,11 @@ export const bondRepaymentCalculator: CalculatorDefinition<BondRepaymentValues> 
   ],
   handOffs: [
     {
+      to: 'life-cover',
+      label: 'Work out the life cover that would clear this bond',
+      carry: (v) => (v.loanAmount > 0 ? { debts: v.loanAmount } : null),
+    },
+    {
       to: 'bond-or-invest',
       label: 'Compare paying extra with investing it',
       carry: (v) => ({

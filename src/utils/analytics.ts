@@ -27,7 +27,7 @@ export type CalculatorEvent =
   | 'calculator_started'
   /** The first answer was shown. */
   | 'calculator_answered'
-  /** A next step was followed from the answer. */
+  /** A next step was followed from the answer: a consultation, a quote or "Take this further". */
   | 'calculator_next_step'
   /** "Email me my report" was sent. Says nothing about whom to. */
   | 'calculator_report_sent'
@@ -42,7 +42,8 @@ export type CalculatorEvent =
  */
 export interface CalculatorEventParams {
   calculator_id: string;
-  next_step?: 'consultation' | 'quote';
+  /** Which kind of next step: a consultation, a quote, or the next calculator. */
+  next_step?: 'consultation' | 'quote' | 'calculator';
 }
 
 export function trackCalculatorEvent(event: CalculatorEvent, params: CalculatorEventParams) {

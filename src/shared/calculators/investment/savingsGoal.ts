@@ -58,6 +58,22 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
   ],
   handOffs: [
     {
+      to: 'tfsa',
+      label: 'See this saving in a tax-free savings account',
+      carry: (v, result) => {
+        const monthly = figureValue(result, 'Monthly saving needed');
+        return monthly && monthly > 0
+          ? {
+              monthlyContribution: Math.round(monthly),
+              years: v.years,
+              annualReturn: v.annualReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
+    },
+    {
       to: 'savings-growth',
       label: 'Project this saving year by year',
       carry: (v, result) => {

@@ -925,9 +925,14 @@ One slice per pull request, in this order:
        (its own area first) and links to them all. The shared definitions
        no longer say "the client" anywhere a visitor reads;
        `publicCatalogue.test.ts` checks it.
-    5. "Take this further" between public calculators (the definitions'
-       `handOffs`, carrying the visitor's figures to the next calculator in
-       the page), and links from the service pages to their calculators.
+    5. _Done._ "Take this further" under an answer
+       (`src/site/sections/CalculatorTakeFurther.tsx`) follows the
+       definition's `handOffs` to another public calculator and carries the
+       visitor's figures there in memory (`calculatorHandOff.ts`), not in the
+       address or storage; the next page says which figures came with them.
+       Nine more hand-offs join the definitions, so the admin offers them too.
+       Seven service pages show their calculators under "Work out the
+       numbers" (`src/site/sections/serviceCalculators.ts`).
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.

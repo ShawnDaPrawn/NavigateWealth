@@ -63,6 +63,24 @@ export const twoPotCalculator: CalculatorDefinition<TwoPotValues> = {
     { key: 'annualFees', label: 'Fees a year', kind: 'percent', assumption: true },
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
   ],
+  handOffs: [
+    {
+      to: 'retirement',
+      label: 'Check whether retirement is on track',
+      carry: (v) => {
+        const retirementAge = v.age + v.yearsToRetirement;
+        return v.yearsToRetirement >= 1 && retirementAge <= 100
+          ? {
+              currentAge: v.age,
+              retirementAge,
+              preRetirementReturn: v.annualReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
+    },
+  ],
   defaults: {
     withdrawal: 30000,
     taxableIncome: 480000,
