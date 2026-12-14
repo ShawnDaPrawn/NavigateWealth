@@ -57,6 +57,23 @@ The [personal export tests](../../../../supabase/functions/server/__tests__/repo
 check the saved column order, empty and multi-page responses, smaller page
 caps, access denial and late failures.
 
+## Audit exports
+
+The [audit repository](../../../../supabase/functions/server/repositories/reporting-audits-repository.ts)
+pages `security:` records independently of profile pages. It reads the
+two status flags, then joins profiles on the complete ID from the key.
+A read error is different from a missing entry. Abort the export on an
+error and retry from the first page. Never infer an active account from
+a query failure.
+
+The [compliance report](../../../../supabase/functions/server/__tests__/reporting-compliance-export.contract.test.ts)
+includes every personal-info profile once. Security-only records do not
+create rows. Closed takes precedence over suspended. A genuinely missing
+security record leaves the profile's status in control. Only the four
+individual consent values are selected from application metadata. A check
+passes only for a boolean true. Keep the four checks and their order
+aligned with the saved spreadsheet headings.
+
 ## Application counts
 
 The [application repository](../../../../supabase/functions/server/repositories/reporting-applications-repository.ts)
