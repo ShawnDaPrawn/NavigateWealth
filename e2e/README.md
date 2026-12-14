@@ -31,6 +31,22 @@ request client and server-side fetches do not use the browser router. Unknown
 writes fail the test. These checks cover browser behaviour and isolation.
 Server access rules need their own tests against the actual handlers.
 
+[Session exercises](isolated/sessions.pw.ts) use the login form, the
+verification dialog and the application's own session installation code.
+The local identity provider generates disposable inputs for each test. It
+records the sequence of events using labels only. The tests assert that an
+incorrect code never releases the profile, a client cannot open the staff
+area, signing out survives navigation and a refused refresh returns to login.
+They cover entry to each dashboard, not the contents of unrelated widgets.
+
+The [profile access tests](../src/supabase/functions/server/__tests__/client-profile-isolation.test.ts)
+exercise the actual server router and access policy with local identity and
+storage fixtures. Run them with the browser suite when changing access rules.
+
+```bash
+npx vitest run src/supabase/functions/server/__tests__/client-profile-isolation.test.ts
+```
+
 ## Tests using a running app
 
 The separate `*.spec.ts` tests use [the standard configuration](../playwright.config.ts).
