@@ -102,6 +102,16 @@ export function memoryStore(now: () => number = () => Date.now()): MemoryStore {
         .slice(0, limit)
         .map((row) => ({ ...row }));
     },
+    async listHeld(limit) {
+      return [...rows.values()]
+        .filter((row) => row.status === 'held_for_review')
+        .sort(
+          (a, b) =>
+            (a.draftedAt ?? '').localeCompare(b.draftedAt ?? '') || a.id.localeCompare(b.id),
+        )
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    },
     async draftingFor(userId) {
       for (const row of rows.values()) {
         if (row.userId === userId && row.status === 'drafting') return { ...row };

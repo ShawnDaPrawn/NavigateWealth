@@ -213,7 +213,7 @@ export interface KBIndexOutcome {
 // MODULE TAB STATE
 // ============================================================================
 
-export type AIManagementTab = 'overview' | 'knowledge' | 'prompts' | 'feedback' | 'leads';
+export type AIManagementTab = 'overview' | 'knowledge' | 'prompts' | 'feedback' | 'leads' | 'wills';
 
 // ============================================================================
 // PROMPT STUDIO (Phase 3)

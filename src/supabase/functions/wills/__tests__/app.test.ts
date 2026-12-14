@@ -32,6 +32,7 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
 vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import { createWillsApp, WILLS_BODY_LIMIT_BYTES, WILLS_VERSION } from '../app';
+import { memoryStore } from './memory-store';
 
 /** Stands in for the sign-in check: the caller is a signed-in admin. */
 const allow: MiddlewareHandler = async (c, next) => {
@@ -110,6 +111,17 @@ describe('who may call it', () => {
 
     expect(response.status).toBe(403);
     expect(today).not.toHaveBeenCalled();
+  });
+
+  it('puts the guard in front of the adviser’s list, and lists for an admin', async () => {
+    expect((await createWillsApp().request('/wills/review')).status).toBe(401);
+
+    const response = await createWillsApp({ guard: allow, store: memoryStore() }).request(
+      '/wills/review',
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ wills: [] });
   });
 
   it('answers 404 outside its own prefix', async () => {

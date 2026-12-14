@@ -36,6 +36,7 @@ import { createAskClaude, type AskFor } from './claude.ts';
 import { clientGate } from './client-gate.ts';
 import { registerDraftsRoutes, type DraftAllowance } from './drafts-route.ts';
 import { registerIssueRoutes } from './issue-route.ts';
+import { registerReviewRoute } from './review-route.ts';
 import { registerWillPdfRoutes } from './will-pdf-route.ts';
 import { southAfricanDate } from './sa-date.ts';
 import { createSupabaseSavedAnswers, type SavedAnswersStore } from './saved-answers.ts';
@@ -46,7 +47,7 @@ import { registerVerifyRoute, type VerifyAllowance } from './verify-route.ts';
 import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.10.0';
+export const WILLS_VERSION = '1.11.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -140,6 +141,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
     now: options.now,
   });
   registerWillPdfRoutes(app, { store, now: options.now });
+  registerReviewRoute(app, { store });
   registerIssueRoutes(app, {
     store,
     files: options.files ?? createSupabaseWillFiles(),

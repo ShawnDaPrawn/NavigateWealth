@@ -320,6 +320,12 @@ export const TAB_CONFIG = [
     icon: 'PhoneForwarded',
     description: 'Visitors who asked to speak to an adviser',
   },
+  {
+    id: 'wills' as const,
+    label: 'Wills',
+    icon: 'ScrollText',
+    description: 'Wills the rules held for an adviser to read before the client receives them',
+  },
 ] as const;
 
 // ============================================================================
@@ -530,3 +536,6 @@ export const LIBRARY_UPLOAD_MAX_FILES = 25;
 
 /** The address parameter naming the knowledge entry being edited ('new' when creating). */
 export const KB_ENTRY_PARAM = 'entry';
+
+/** The address parameter naming the held will open as a page. */
+export const HELD_WILL_PARAM = 'will';
