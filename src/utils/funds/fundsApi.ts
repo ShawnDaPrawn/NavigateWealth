@@ -1,0 +1,72 @@
+/**
+ * The browser's half of the `funds` Edge Function
+ * (src/supabase/functions/funds/library-routes.ts).
+ *
+ * The function is not the main one, so `api` (which is bound to
+ * `make-server-91ed8379`) cannot call it; this borrows `api`'s session token
+ * and calls the function directly. Reading needs a signed-in session;
+ * adding or changing a fund needs an admin.
+ */
+import { api } from '../api/client';
+import { supabaseUrl } from '../supabase/info';
+import type { Fund, FundInput, FundInputErrors } from '../../shared/funds/fund';
+
+export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
+
+export class FundsApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    /** For VALIDATION_FAILED: what is wrong, by field. */
+    readonly fields?: FundInputErrors,
+  ) {
+    super(message);
+    this.name = 'FundsApiError';
+  }
+}
+
+async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+  const token = await api.getAccessToken();
+  if (!token) throw new FundsApiError('Sign in required', 401, 'AUTH_REQUIRED');
+  const response = await fetch(`${FUNDS_BASE_URL}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = (await response.json().catch(() => null)) as
+    (T & { error?: string; code?: string; fields?: FundInputErrors }) | null;
+  if (!response.ok) {
+    throw new FundsApiError(
+      json?.error ?? `Request failed (${response.status})`,
+      response.status,
+      json?.code ?? 'REQUEST_FAILED',
+      json?.fields,
+    );
+  }
+  return json as T;
+}
+
+export interface FundList {
+  funds: Fund[];
+  /** More funds matched than were returned. */
+  truncated: boolean;
+}
+
+export const fundsApi = {
+  list: (options: { q?: string; includeArchived?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (options.q) params.set('q', options.q);
+    if (options.includeArchived) params.set('archived', '1');
+    const query = params.toString();
+    return call<FundList>('GET', `/library${query ? `?${query}` : ''}`);
+  },
+  /** Admin only. */
+  create: (input: FundInput) => call<{ fund: Fund }>('POST', '/library', input),
+  /** Admin only. `archived` takes the fund out of the list, or brings it back. */
+  update: (id: string, input: FundInput, archived = false) =>
+    call<{ fund: Fund }>('PUT', `/library/${encodeURIComponent(id)}`, { ...input, archived }),
+};

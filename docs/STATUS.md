@@ -127,7 +127,10 @@ stated prerequisite has already caused a production outage once.
   `post-deploy-smoke.mjs --function wills`. It imports the main function's
   sign-in checks rather than copying them, and
   `src/__tests__/wills-function-graph.test.ts` keeps the two import graphs
-  apart. `npm run typecheck:deno` checks both.
+  apart. `npm run typecheck:deno` checks both. `notifications` (push) and
+  `funds` (the fund library, `docs/architecture/fund-library.md`) are built
+  the same way, each with its own graph test and smoke probes, and deployed
+  after `wills` in that order.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,

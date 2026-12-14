@@ -15,7 +15,25 @@ const DocumentMappingTab = React.lazy(() =>
   import('./components/DocumentMappingTab').then((m) => ({ default: m.DocumentMappingTab })),
 );
 
-const PRODUCT_TABS = ['providers', 'products', 'keys', 'integrations', 'document-ai'] as const;
+// The fund library is read rarely next to the other tabs, so it loads on open.
+const FundLibraryTab = React.lazy(() =>
+  import('./fund-library/FundLibraryTab').then((m) => ({ default: m.FundLibraryTab })),
+);
+
+const PRODUCT_TABS = [
+  'providers',
+  'products',
+  'funds',
+  'keys',
+  'integrations',
+  'document-ai',
+] as const;
+
+const tabFallback = (
+  <div className="flex items-center justify-center py-16">
+    <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
+  </div>
+);
 
 export function ProductManagementModule() {
   const { can, isLoading } = useCurrentUserPermissions();
@@ -62,6 +80,7 @@ export function ProductManagementModule() {
         <NavTabsList aria-label="Product Management" hidden={integrationOpen}>
           <NavTabsTrigger value="providers">Providers</NavTabsTrigger>
           <NavTabsTrigger value="products">Product structure</NavTabsTrigger>
+          <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
           <NavTabsTrigger value="keys">Key manager</NavTabsTrigger>
           <NavTabsTrigger value="integrations">Integrations</NavTabsTrigger>
           <NavTabsTrigger value="document-ai">Document AI</NavTabsTrigger>
@@ -75,6 +94,12 @@ export function ProductManagementModule() {
           <ProductManagementTab />
         </TabsContent>
 
+        <TabsContent value="funds" className="m-0 focus-visible:outline-none">
+          <Suspense fallback={tabFallback}>
+            <FundLibraryTab />
+          </Suspense>
+        </TabsContent>
+
         <TabsContent value="keys" className="m-0 focus-visible:outline-none">
           <UniversalKeyManager />
         </TabsContent>
@@ -84,13 +109,7 @@ export function ProductManagementModule() {
         </TabsContent>
 
         <TabsContent value="document-ai" className="m-0 focus-visible:outline-none">
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-              </div>
-            }
-          >
+          <Suspense fallback={tabFallback}>
             <DocumentMappingTab />
           </Suspense>
         </TabsContent>
