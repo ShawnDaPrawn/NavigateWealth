@@ -50,12 +50,32 @@ on iOS. It does not load the website. A release of the app therefore carries
 the web build it was made from, and a fix to a screen reaches phones through a
 new app version, not through a Vercel deploy.
 
-The `Mobile Build` workflow makes both builds on GitHub's machines whenever the
-native projects, the shell configuration or the dependencies change, and on
-demand. The Android job keeps a debug APK that installs on a phone. The iOS job
-compiles for the simulator only: a build for a real iPhone has to be signed
-with an Apple Developer account. The workflow reports and never blocks a merge,
-so the website can always ship.
+The `Mobile Build` workflow runs on GitHub when the native projects, shell
+configuration, lockfile, Vite configuration, module resolution test or workflow
+change. It also runs on demand. The Android job keeps a debug APK that installs
+on a phone. The iOS job compiles for the simulator only. Installing on an
+iPhone requires signing with an Apple Developer account. Both jobs are
+advisory so the website can still ship if a native build fails.
+
+### Repeating an Android build
+
+The Android job checks the wrapper JAR, then builds with an empty Gradle home.
+The wrapper checks the downloaded distribution against `distributionSha256Sum`.
+The job cleans the outputs and rebuilds offline with Gradle's build cache
+disabled. It uploads the second APK only if both builds produced a file. This
+checks whether one dependency download is sufficient for a clean rebuild.
+Debug signing and ZIP timestamps can differ between runs.
+
+When upgrading Gradle, check both files against the
+[Gradle release checksums](https://gradle.org/release-checksums/). Update the
+wrapper JAR checksum in `mobile-build.yml` and the **all** ZIP checksum in
+`android/gradle/wrapper/gradle-wrapper.properties` together.
+
+On 14 December 2026 the first build of `834cf6e` failed during Kotlin classpath
+resolution. The [same revision built on retry](https://github.com/ShawnDaPrawn/NavigateWealth/actions/runs/49248875426/job/151526613500).
+The cold and offline classpaths also matched locally. The cause remains
+unconfirmed. If this recurs, compare the failed dependency and repository with
+the last successful run and retry the same revision before changing versions.
 
 ## What the web app does differently inside the shell
 
