@@ -20,10 +20,13 @@ function fieldName(field: CalculatorField): string {
 export function CalculatorAnswer({
   screen,
   nextStep,
+  actions,
 }: {
   screen: CalculatorScreen;
   /** Shown straight under the answer: what to do about it. */
   nextStep?: ReactNode;
+  /** Shown at the foot of the answer's panel, once there is an answer. */
+  actions?: ReactNode;
 }) {
   const { result, noFigures, waiting, problem } = screen;
 
@@ -70,6 +73,7 @@ export function CalculatorAnswer({
             </div>
           ))}
         </dl>
+        {actions}
       </div>
 
       {nextStep}

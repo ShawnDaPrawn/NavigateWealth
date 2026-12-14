@@ -19,7 +19,7 @@ import {
   useConfirm,
 } from '../../../../layout/page';
 import { calculatorScenariosApi, type CalculatorScenario } from '../../api';
-import { reportDate } from './report';
+import { reportDate } from '../../../../../../shared/calculators/report';
 import { FEWEST_TO_COMPARE } from './ScenarioComparison';
 
 interface CalculatorScenariosProps {
