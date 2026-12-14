@@ -175,6 +175,7 @@
     "test:watch": "vitest",
     "test:coverage:server": "vitest run --coverage --config quality/vitest.config.server.ts",
     "test:e2e": "playwright test",
+    "test:e2e:isolated": "playwright test --config playwright.isolated.config.ts",
     "test:e2e:smoke": "playwright test e2e/public-render-smoke.spec.ts",
     "test:e2e:headed": "playwright test --headed",
     "fna-intake:backfill": "node ./scripts/uat/fna-intake-backfill.mjs",
