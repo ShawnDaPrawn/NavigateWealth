@@ -48,20 +48,26 @@ vi.mock('../kv_store.tsx', () => ({
 
 // Profile queries have their own route and repository coverage.
 vi.mock('../repositories/reporting-profiles-repository.ts', () => ({
-  readDashboardProfiles: async () => ({
+  readDashboardProfiles: vi.fn(async () => ({
     total: [...store.keys()].filter((k) => k.startsWith('user_profile:')).length,
     recent: 0,
-  }),
+  })),
 }));
 
 vi.mock('../repositories/reporting-applications-repository.ts', () => ({
-  readDashboardApplications: async () => ({
+  readDashboardApplications: vi.fn(async () => ({
     total: [...store.keys()].filter((k) => k.startsWith('application:')).length,
     pending: 0,
     approved: 0,
     recent: 0,
     previous: 0,
-  }),
+  })),
+}));
+
+vi.mock('../repositories/reporting-communications-repository.ts', () => ({
+  countCommunicationHistory: vi.fn(
+    async () => [...store.keys()].filter((k) => k.startsWith('communication_history:')).length,
+  ),
 }));
 
 vi.mock('../stderr-logger.ts', () => ({
@@ -186,27 +192,35 @@ describe('dashboard reads every source it reports on', () => {
     expect(report.activity.communications).toBe(1);
   });
 
-  it('issues its reads concurrently rather than one after another', async () => {
-    // The five sources are independent, and the function runs in whichever
-    // region is nearest the caller while Postgres sits in one region — so
-    // serial awaits cost four extra round trips. Asserted by overlap: if the
-    // reads were sequential, the maximum concurrent depth would be 1.
+  it('starts every source while the first read is still pending', async () => {
     const kv = await import('../kv_store.tsx');
-    let inFlight = 0;
-    let peak = 0;
-    const original = kv.getByPrefix as unknown as (p: string) => Promise<unknown[]>;
-    vi.mocked(kv.getByPrefix).mockImplementation(async (p: string) => {
-      inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await new Promise((r) => setTimeout(r, 5));
-      const out = [...store.entries()].filter(([k]) => k.startsWith(p)).map(([, v]) => v);
-      inFlight -= 1;
-      return out;
+    const { readDashboardProfiles } =
+      await import('../repositories/reporting-profiles-repository.ts');
+    const { readDashboardApplications } =
+      await import('../repositories/reporting-applications-repository.ts');
+    const { countCommunicationHistory } =
+      await import('../repositories/reporting-communications-repository.ts');
+
+    vi.clearAllMocks();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
     });
-
-    await getDashboardReport();
-    expect(peak).toBeGreaterThan(1);
-
-    vi.mocked(kv.getByPrefix).mockImplementation(original);
+    vi.mocked(readDashboardProfiles).mockImplementationOnce(async () => {
+      await pending;
+      return { total: 0, recent: 0 };
+    });
+    const report = getDashboardReport();
+    try {
+      expect(readDashboardProfiles).toHaveBeenCalledTimes(1);
+      expect(readDashboardApplications).toHaveBeenCalledTimes(1);
+      expect(countCommunicationHistory).toHaveBeenCalledTimes(1);
+      expect(kv.getByPrefix).toHaveBeenCalledWith('fna:');
+      expect(kv.getByPrefix).toHaveBeenCalledWith('task:');
+      expect(kv.getByPrefix).not.toHaveBeenCalledWith('communication_history:');
+    } finally {
+      release();
+      await report;
+    }
   });
 });

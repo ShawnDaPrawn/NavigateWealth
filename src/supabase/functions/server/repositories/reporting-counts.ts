@@ -4,7 +4,7 @@
  */
 import { getReportingSupabaseClient } from '../reporting-service-helpers.ts';
 
-type Prefix = 'user_profile:' | 'application:';
+type Prefix = 'user_profile:' | 'application:' | 'communication_history:';
 type GroupField = 'value->>accountType' | 'value->>status';
 export type CountedGroup = { key: string; type: string; count: number };
 

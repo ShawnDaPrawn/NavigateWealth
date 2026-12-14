@@ -11,6 +11,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { readDashboardApplications } from './repositories/reporting-applications-repository.ts';
+import { countCommunicationHistory } from './repositories/reporting-communications-repository.ts';
 import { readDashboardProfiles } from './repositories/reporting-profiles-repository.ts';
 import { listAllTasks } from './repositories/tasks-repository.ts';
 import type {
@@ -54,11 +55,11 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   // namespace, which rows count as tasks (matching GET /tasks/stats) and the
   // legacy camelCase `dueDate` fallback, so this dashboard cannot become a
   // fourth opinion on any of the three.
-  const [clients, applications, fnas, communications, tasks] = await Promise.all([
+  const [clients, applications, fnas, totalCommunications, tasks] = await Promise.all([
     readDashboardProfiles(thirtyDaysAgo),
     readDashboardApplications(thirtyDaysAgo, sixtyDaysAgo),
     kv.getByPrefix('fna:'),
-    kv.getByPrefix('communication_history:'),
+    countCommunicationHistory(),
     listAllTasks('reporting dashboard task metrics'),
   ]);
 
@@ -70,7 +71,6 @@ export async function getDashboardReport(): Promise<DashboardReport> {
     previous: previousPeriodApplications,
   } = applications;
   const totalFNAs = fnas?.length || 0;
-  const totalCommunications = communications?.length || 0;
 
   // Calculate Task Metrics
   const todayStr = today.toISOString().split('T')[0];
