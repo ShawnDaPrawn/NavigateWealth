@@ -5,6 +5,7 @@ import { Skeleton } from '../../../../ui/skeleton';
 import { DsButton, DsMeta, DsSection, Notice, useConfirm } from '../../../layout/page';
 import { usePublishedSkills, useTaskSkill } from '../hooks/useOperatingManual';
 import type { Task } from '../types';
+import { TaskRunPanel } from './TaskRunPanel';
 import { ManualInstructions } from './ManualInstructions';
 
 function Retry({ onRetry }: { onRetry: () => void }) {
@@ -111,11 +112,15 @@ function SkillPicker({
 
 export function TaskSkillSection({
   task,
+  busy,
   editable,
+  checklistReady,
   canCreateChecklist,
 }: {
   task: Task;
+  busy: boolean;
   editable: boolean;
+  checklistReady: boolean;
   canCreateChecklist: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
@@ -124,7 +129,11 @@ export function TaskSkillSection({
   if (view.isError) return <Retry onRetry={() => void view.refetch()} />;
   if (!view.data) return <Skeleton className="h-16" aria-label="Loading task skill" />;
   const { link, open } = view.data;
-  const allowed = editable && open;
+  const allowed =
+    editable &&
+    open &&
+    !task.is_template &&
+    (task.status === 'new' || task.status === 'in_progress');
   function save(skill: ManualEntry | null, createChecklist = false) {
     if (!allowed || change.isPending) return;
     change.mutate(
@@ -142,7 +151,8 @@ export function TaskSkillSection({
     if (
       await confirm({
         title: 'Remove skill link?',
-        description: 'The task and its checklist will stay in place.',
+        description:
+          'Removing this link stops any associated run and hides its updates. The task and checklist stay in place.',
         confirmLabel: 'Remove',
         destructive: true,
       })
@@ -152,7 +162,7 @@ export function TaskSkillSection({
   return (
     <DsSection title="Operating manual" className="min-w-0 text-sm [overflow-wrap:anywhere]">
       {confirmDialog}
-      <fieldset disabled={change.isPending} className="grid min-w-0 gap-3">
+      <fieldset disabled={busy || change.isPending} className="grid min-w-0 gap-3">
         {change.error && (
           <Notice kind="error" title="Could not change the skill link.">
             {change.error.message}
@@ -175,6 +185,14 @@ export function TaskSkillSection({
                 Remove link
               </DsButton>
             )}
+            <TaskRunPanel
+              key={link.id}
+              task={task}
+              linkId={link.id}
+              manage={editable && view.data.canManage}
+              open={allowed && !!link.skill}
+              checklistReady={checklistReady}
+            />
           </>
         ) : allowed ? (
           <>

@@ -51,6 +51,7 @@ vi.mock('../kv_store.tsx', async () =>
 );
 
 import { kvStore } from './helpers/contract-harness.ts';
+import { get } from '../kv_store.tsx';
 import app from '../tasks-routes.ts';
 
 const AUTH = { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' };
@@ -305,7 +306,31 @@ describe('GET /:id', () => {
   });
 });
 
+describe('concurrent task completion', () => {
+  it.each([
+    ['PATCH', '/t1', { title: 'After' }, 409],
+    ['POST', '/reorder', [{ id: 't1', sort_order: 4 }], 200],
+  ] as const)('preserves completion during %s %s', async (method, path, data, status) => {
+    const before = seedTask('t1', { status: 'in_progress' });
+    const completed = { ...before, status: 'completed', completed_at: '2026-12-01' };
+    vi.mocked(get).mockImplementationOnce(async () => {
+      kvStore.set('task:t1', completed);
+      return before;
+    });
+    const res = await call(path, { method, body: JSON.stringify(data) });
+    expect(res.status).toBe(status);
+    expect(stored('t1')).toEqual(completed);
+  });
+});
+
 describe('PATCH /:id', () => {
+  it('normalises legacy rows that have no status or timestamp on edit', async () => {
+    kvStore.set('task:t1', { id: 't1', title: 'Before' });
+    const res = await call('/t1', { method: 'PATCH', body: JSON.stringify({ title: 'After' }) });
+    expect(res.status).toBe(200);
+    expect(stored('t1')).toMatchObject({ title: 'After', status: 'new' });
+  });
+
   it('applies the update and moves updated_at', async () => {
     seedTask('t1', { title: 'Before' });
 

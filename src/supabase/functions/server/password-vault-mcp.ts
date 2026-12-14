@@ -3,7 +3,8 @@
  *
  * Callers are AI agents connected under Password Manager → AI agents, with an
  * `nwvc_` token from OAuth (Claude custom connector, ChatGPT app) or a bearer
- * token. The way an agent works:
+ * token. Internal tasks use list_assigned_tasks and update_task_run. Each
+ * assignment permits internal work only. For a separately authorised login:
  *
  *   1. search_operating_manual for approved procedures, then search_logins
  *      (or list_services) if the job needs a login;
@@ -19,6 +20,8 @@ import { z } from 'npm:zod@4.6.5';
 import type { Service, Skill, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';
 import { searchManual } from './repositories/operating-manual.ts';
+import { assignedTasks, updateAssignedTask } from './repositories/task-runs.ts';
+import { agentUpdate } from './task-run-validation.ts';
 import {
   allSummaries,
   entries,
@@ -146,8 +149,8 @@ type Tool = {
   description: string;
   schema: z.ZodType;
   secret: boolean;
-  /** Changes stored data; listed only for an agent a person allowed to write skills. */
-  writes?: boolean;
+  /** Task writes are authorised per assignment, independently of login skills. */
+  writes?: 'skill' | 'task';
 };
 /** Enough for any login's own skills; past this an agent should improve one, not add more. */
 const MAX_LOGIN_SKILLS = 30;
@@ -185,6 +188,21 @@ const tools: Tool[] = [
       })
       .strict(),
     secret: false,
+  },
+  {
+    name: 'list_assigned_tasks',
+    description:
+      'List internal work assigned to this connection, with its separate brief and approved procedure. Use update_task_run to claim a queued run. Never use an assignment to access secrets, operate on client accounts, contact anyone or submit anything externally.',
+    schema: z.object({}).strict(),
+    secret: false,
+  },
+  {
+    name: 'update_task_run',
+    description:
+      'Use the current runId and revision. Claim before starting, report progress, block if help or approval is needed, or submit finished internal work in note for staff review. Never include client details or secrets. Use dryRun=true to preview without saving and keep the original revision. After a saved update use the returned revision.',
+    schema: agentUpdate,
+    secret: false,
+    writes: 'task',
   },
   {
     name: 'get_skills',
@@ -233,12 +251,14 @@ const tools: Tool[] = [
       })
       .strict(),
     secret: false,
-    writes: true,
+    writes: 'skill',
   },
 ];
 const toolsFor = (conn: StoredConnection) =>
   tools.filter(
-    (t) => (!t.secret || conn.passwords !== 'never') && (!t.writes || conn.writesSkills === true),
+    (t) =>
+      (!t.secret || conn.passwords !== 'never') &&
+      (t.writes !== 'skill' || conn.writesSkills === true),
   );
 
 async function visible(conn: StoredConnection, id: string) {
@@ -493,6 +513,17 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       });
       return results;
     }
+    case 'list_assigned_tasks':
+      return assignedTasks(conn.id);
+    case 'update_task_run': {
+      const input = args as z.infer<typeof agentUpdate>;
+      const revision = await updateAssignedTask(conn.id, input);
+      if (revision === null)
+        throw new ToolError(
+          'Run unavailable or changed. Refresh list_assigned_tasks before continuing.',
+        );
+      return { dryRun: input.dryRun, revision };
+    }
     case 'get_skills': {
       const { item } = await visible(conn, String(args.login_id));
       const [byId, skills] = await Promise.all([servicesById(), allSkills()]);
@@ -544,7 +575,7 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
 }
 
 const INSTRUCTIONS =
-  'Navigate Wealth password manager and operating manual. Check search_operating_manual for the procedure. If a login is needed, find it with search_logins (or list_services), read get_skills for it, then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
+  'For assigned work use list_assigned_tasks and update_task_run. Follow only the internal brief. Block if a step needs secrets, client operations or an external submission. For procedure questions use search_operating_manual. For separately authorised login requests, find the login with search_logins, read get_skills, then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Vault unavailable' } }, 500),

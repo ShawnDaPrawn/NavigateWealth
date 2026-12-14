@@ -137,7 +137,10 @@ stated prerequisite has already caused a production outage once.
   publication through `operating_manual_search`. Each assistant requires an
   explicit grant on the publication. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
-  `npm run typecheck:deno` checks all five functions.
+  Super admins can [delegate internal work](runbooks/password-manager.md#delegate-internal-work)
+  from a linked task. Vasco can draft in the background. A named external connection
+  can collect its assigned brief through MCP and return a result for review.
+  `npm run typecheck:deno` checks all six functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,

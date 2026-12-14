@@ -116,7 +116,8 @@ export function useUpdateTask() {
 
   return useMutation({
     mutationFn: TasksAPI.updateTask,
-    onSuccess: () => {
+    onSuccess: (_, task) => {
+      queryClient.invalidateQueries({ queryKey: tasksKeys.skill(task.id) });
       queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
       queryClient.invalidateQueries({ queryKey: taskKeys.stats() });
       queryClient.invalidateQueries({ queryKey: pendingCountsKeys.all });

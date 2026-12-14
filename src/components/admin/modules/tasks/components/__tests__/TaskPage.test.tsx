@@ -482,4 +482,141 @@ describe('task skills', () => {
     expect(apiGet).toHaveBeenCalledWith('/operating-manual/published?q=&offset=20');
     expect(checkbox().disabled).toBe(true);
   });
+
+  const url = endpoint + '/runs';
+  const brief = 'Draft internal review questions.';
+  const run = {
+    id: 'job-a',
+    linkId: link.id,
+    revision: 3,
+    valid: true,
+    agentName: 'Vasco',
+    agentId: null,
+    state: 'review',
+    brief,
+    autoComplete: false,
+    events: [
+      {
+        at: '2026-01-01T12:00:00Z',
+        actor: 'Vasco',
+        action: 'submitted',
+        note: 'Review the dates.',
+      },
+    ],
+  };
+  const choices = { agents: [{ id: 'external', name: 'Claude' }], vasco: true };
+  function runs(current: typeof run | null, canManage = true, checklist: typeof steps = []) {
+    apiGet.mockImplementation((path: string) => {
+      if (path === url) return { ...choices, run: current };
+      if (path === endpoint) return { ...view, link, canManage };
+      return { ...details, checklist };
+    });
+    return render(example('a'));
+  }
+  const chooseAgent = async (value = 'vasco') => {
+    fireEvent.change(await screen.findByLabelText('Assign to'), { target: { value } });
+    fireEvent.change(screen.getByLabelText('Agent brief'), { target: { value: brief } });
+  };
+  it('requires explicit consent for automatic completion and a cleared checklist', async () => {
+    apiPost.mockResolvedValue({ ...choices, run });
+    const { queryClient } = runs(null);
+    await chooseAgent();
+    const auto = (await screen.findByLabelText(
+      /Complete this task automatically/,
+    )) as HTMLInputElement;
+    expect(auto.checked).toBe(false);
+    fireEvent.click(auto);
+    click('Assign agent');
+    expect(apiPost).not.toHaveBeenCalled();
+    click('Assign');
+    expect(await screen.findByText('Review the dates.')).toBeTruthy();
+    expect(apiPost).toHaveBeenCalledWith(
+      url,
+      {
+        action: 'start',
+        agentId: null,
+        updatedAt: fixture.updated_at,
+        linkId: 'link',
+        brief,
+        autoComplete: true,
+      },
+      expect.anything(),
+    );
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .every((q) => q.meta?.persist === false),
+    ).toBe(true);
+    expect(updated).not.toHaveBeenCalled();
+  });
+  it('requires review with open checklist items and delegates externally without automatic completion', async () => {
+    runs(null, true, steps);
+    await chooseAgent();
+    await screen.findByText(/Vasco requires staff review/);
+    expect(screen.queryByLabelText(/Complete this task automatically/)).toBeNull();
+    await chooseAgent('external');
+    expect(screen.getByText(/list_assigned_tasks/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Complete this task automatically/)).toBeNull();
+    apiPost.mockRejectedValue(new Error('The task changed.'));
+    click('Assign agent');
+    click('Assign');
+    await screen.findByText('The task changed.');
+    expect(apiPost).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ agentId: 'external', autoComplete: false }),
+      expect.anything(),
+    );
+  });
+  it('allows viewers to see progress without any run actions', async () => {
+    runs(run, false);
+    await screen.findByText('Review the dates.');
+    expect(screen.queryByText('Cancel run')).toBeNull();
+    expect(screen.queryByText('Approve and complete')).toBeNull();
+  });
+  it.each([true, false])(
+    'uses the observed revision and only approves valid work (valid %s)',
+    async (valid) => {
+      const action = valid ? 'approve' : 'cancel';
+      apiPost.mockResolvedValue({
+        ...choices,
+        run: { ...run, state: valid ? 'completed' : 'cancelled' },
+      });
+      runs({ ...run, valid });
+      await screen.findByText('Review the dates.');
+      if (!valid) {
+        expect(screen.queryByText('Approve and complete')).toBeNull();
+        expect(screen.getByText('This run is out of date.')).toBeTruthy();
+      }
+      click(valid ? 'Approve and complete' : 'Cancel run');
+      expect(apiPost).not.toHaveBeenCalled();
+      click(valid ? 'Complete task' : 'Cancel run');
+      await waitFor(() =>
+        expect(apiPost).toHaveBeenCalledWith(
+          url,
+          { action, runId: 'job-a', revision: 3 },
+          expect.anything(),
+        ),
+      );
+      if (!valid) await screen.findByText('Assign agent');
+      expect(updated).not.toHaveBeenCalled();
+    },
+  );
+  it('keeps a draft across completion without writing the old status back', async () => {
+    const { rerender } = render(example('a'));
+    await ready();
+    fireEvent.change(screen.getByLabelText(/Description/), { target: { value: 'Edited locally' } });
+    rerender(
+      <TaskPage
+        onClose={noop}
+        mode="view"
+        task={{ ...fixture, id: 'a', status: 'completed', updated_at: '2026-01-02' }}
+      />,
+    );
+    expect(screen.getByText('Reopen')).toBeTruthy();
+    click('Save changes');
+    await waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
+    expect(updated.mock.calls[0][0]).toMatchObject({ description: 'Edited locally' });
+    expect(updated.mock.calls[0][0]).not.toHaveProperty('status');
+  });
 });
