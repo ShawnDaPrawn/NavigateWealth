@@ -126,6 +126,7 @@ export const clientKeys = {
 // ============================================================================
 
 export const tasksKeys = {
+  manual: () => [...tasksKeys.all, 'manual'] as const,
   all: ['tasks'] as const,
   lists: () => [...tasksKeys.all, 'list'] as const,
   list: (filters?: Record<string, unknown>) => [...tasksKeys.lists(), filters] as const,

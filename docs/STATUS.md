@@ -130,7 +130,13 @@ stated prerequisite has already caused a production outage once.
   apart. `npm run typecheck:deno` checks both. `notifications` (push) and
   `funds` (the fund library, `docs/architecture/fund-library.md`) are built
   the same way, each with its own graph test and smoke probes, and deployed
-  after `wills` in that order.
+  after `wills` in that order. The `operating-manual` function follows them.
+  It serves To-Do → Skills. Only super admins can edit or publish. Admin
+  readers, team Vasco and the Password Manager MCP read the current
+  publication through `operating_manual_search`. Each assistant requires an
+  explicit grant on the publication. See the
+  [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
+  `npm run typecheck:deno` checks all five functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,

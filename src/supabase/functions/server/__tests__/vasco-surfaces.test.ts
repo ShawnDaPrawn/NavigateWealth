@@ -112,6 +112,7 @@ describe('what each surface can read', () => {
       'list_calendar',
       'get_practice_overview',
       'get_platform_guide',
+      'search_operating_manual',
       'search_knowledge',
     ]);
     expect(names(teamTools(STAFF))).toEqual(names(request.tools));
@@ -176,6 +177,7 @@ describe('instructions', () => {
       "A member of the Navigate Wealth team opened this conversation from the client's profile",
     );
     expect(request.tools![0].status).toBe("Reading the client's record");
+    expect(names(request.tools)).not.toContain('search_operating_manual');
   });
 
   it('tells the portal Vasco about the adviser button only when the client is the one reading', async () => {
@@ -416,6 +418,7 @@ describe('the description AI Management shows', () => {
     expect(surfaces[1].reads).toContain("This client's own record");
     expect(surfaces[2].reads).toContain('Book insights (assets, cover and demographics)');
     expect(surfaces[2].reads).toContain('Opportunities (who is worth a call, and why)');
-    expect(surfaces[2].reads).toHaveLength(9);
+    expect(surfaces[2].reads).toContain('Operating manual');
+    expect(surfaces[2].reads).toHaveLength(10);
   });
 });

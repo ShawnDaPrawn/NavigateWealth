@@ -406,6 +406,21 @@ describe('deploy workflow wires the smoke as blocking', () => {
     expect(workflow).toContain("- 'src/shared/wills/**'");
   });
 
+  it('deploys the operating manual and checks public health and protected reads and writes', () => {
+    expect(workflow).toContain("- 'src/shared/operating-manual.ts'");
+    expect(workflow).toMatch(
+      /functions deploy operating-manual[\s\S]*post-deploy-smoke\.mjs --function operating-manual/,
+    );
+    const probes = callSmoke(
+      "smoke.FUNCTIONS[smoke.functionFromArgs(['--function', 'operating-manual'])].probes",
+    ) as Probe[];
+    expect(probes.map((p) => [p.path, p.method ?? 'GET', p.auth, p.expectedStatus])).toEqual([
+      ['/health', 'GET', 'none', 200],
+      ['/skills', 'GET', 'none', 401],
+      ['/skills', 'POST', 'anon', 401],
+    ]);
+  });
+
   it('rolls back by dispatching a revision SHA, not --ref <sha>', () => {
     expect(workflow).toContain('github.event.inputs.revision || github.sha');
     expect(workflow).toContain('-f revision=<last-green-sha>');

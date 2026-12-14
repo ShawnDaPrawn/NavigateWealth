@@ -16,6 +16,19 @@ For Navigate Wealth logins, agents also receive the **platform map** (`src/share
 
 On any login, **Preview** shows exactly the text an agent receives (`src/shared/vault-skills.ts`, used by both the screen and the MCP server).
 
+## Publish a procedure for staff and selected agents
+
+Open [To-Do → Skills](https://www.navigatewealth.co/admin?module=tasks&tab=skills). A super admin can write a new procedure or save a draft while the last published version remains available. Give it a searchable name, a category, when to use it, any prerequisites, one step per line, when to stop, and how to verify completion. Use examples without personal data, passwords or one-time codes.
+
+1. Leave the service blank for a general procedure, or select the relevant Password Manager service. Select individual connections to give them read access. Changing the service clears those selections.
+2. Select **Share with team Vasco** for internal questions. The website and client portal have no manual search tool. An unshared publication is still visible to staff who can access To-Do.
+3. Review the procedure and select **Approve and publish**. Saving a draft alone also leaves the previous sharing rules in effect. Publish a new version to change them. To withdraw the publication immediately from new searches, choose **Edit skill → Suspend**, or **Suspend** in an open draft. Earlier responses are not recalled.
+4. Check that the title and version match across To-Do, team Vasco and the selected connection. Refresh the connector's tools if the manual search is missing. Test with an unassigned connection as well. A suspended skill must disappear from new searches in all three places for readers.
+
+For example, a draft about preparing an Allan Gray switch for review should say what authority must be on file, which details to compare with the instruction, when to stop and who reviews the overview. Verify provider-specific steps before publishing. Reading a procedure never grants access to a login or authorises a transaction.
+
+The MCP tool `search_operating_manual` takes short search keywords and an optional `service_id`. It returns up to four assigned publications in the connection’s current scope. Read the applicable procedure first, then use `get_skills` for login-specific guidance. If they disagree, pause and ask the procedure owner. The existing `save_skill` permission only applies to login skills. It does not grant publication rights.
+
 ## Connecting an agent
 
 1. **AI agents → Connect agent.** Give it a name (one per person per tool, e.g. “Claude — Shawn”), choose the services it can work in (every service, or the ones you pick), and whether it may receive passwords: **Never** (find logins and read skills only), **Ask me each time**, or **Allowed**. A login set to “Ask me first” still asks.

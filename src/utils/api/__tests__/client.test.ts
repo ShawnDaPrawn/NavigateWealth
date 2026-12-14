@@ -36,6 +36,18 @@ describe('APIClient retry behavior', () => {
     vi.unstubAllGlobals();
   });
 
+  it('routes manual requests to their own function with the same staff session', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await api.get('/operating-manual/skills?q=switch');
+    await api.get('/tasks/stats');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://test.supabase.co/functions/v1/operating-manual/skills?q=switch',
+      'https://test.supabase.co/functions/v1/make-server-91ed8379/tasks/stats',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer test-access-token');
+  });
+
   it('does not retry non-idempotent requests when retries are disabled', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);

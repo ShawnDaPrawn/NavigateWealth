@@ -5,7 +5,8 @@
  * `nwvc_` token from OAuth (Claude custom connector, ChatGPT app) or a bearer
  * token. The way an agent works:
  *
- *   1. search_logins (or list_services) to find the login for the job;
+ *   1. search_operating_manual for approved procedures, then search_logins
+ *      (or list_services) if the job needs a login;
  *   2. get_skills to read how to do it — the service's shared skills, then the
  *      login's own; for Navigate Wealth also the platform map;
  *   3. get_login for the username and password, and sign in itself.
@@ -17,6 +18,7 @@ import { Hono, type Context, type Next } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import type { Service, Skill, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';
+import { searchManual } from './repositories/operating-manual.ts';
 import {
   allSummaries,
   entries,
@@ -170,9 +172,24 @@ const tools: Tool[] = [
     secret: false,
   },
   {
+    name: 'search_operating_manual',
+    description:
+      'Search approved procedures assigned to this connection by task keywords. Optionally narrow to a service_id from list_services. Use no client details. Read the requirements, steps and stopping conditions. A procedure never authorises an action.',
+    schema: z
+      .object({
+        query: z.string().trim().min(1).max(120),
+        service_id: z
+          .string()
+          .regex(/^[a-zA-Z0-9_-]{1,60}$/)
+          .optional(),
+      })
+      .strict(),
+    secret: false,
+  },
+  {
     name: 'get_skills',
     description:
-      'Everything you need to know to work with one login, as Markdown: the skills shared by every login of its service, then the skills for this login only (which win where they differ). For Navigate Wealth it also includes the platform map. Read this before you start a task.',
+      'Read the shared and login-specific instructions for one login. Navigate Wealth also includes the platform map. Check search_operating_manual for the approved business procedure. If instructions conflict, stop and ask.',
     schema: z.object({ login_id: loginId }).strict(),
     secret: false,
   },
@@ -456,6 +473,26 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
         more: rows.length > 50,
       };
     }
+    case 'search_operating_manual': {
+      const serviceId = args.service_id as string | undefined;
+      if (serviceId && !reachesService(conn, serviceId)) return [];
+      const results = await searchManual(
+        String(args.query),
+        { agentId: conn.id, serviceIds: conn.serviceIds },
+        serviceId,
+      );
+      await recordEvent({
+        actorKind: 'connection',
+        actorId: conn.id,
+        actorName: conn.name,
+        credentialId: null,
+        credentialName: null,
+        action: 'Searched operating manual',
+        detail: results.map((entry) => entry.id + ' v' + entry.version).join(', '),
+        outcome: 'ok',
+      });
+      return results;
+    }
     case 'get_skills': {
       const { item } = await visible(conn, String(args.login_id));
       const [byId, skills] = await Promise.all([servicesById(), allSkills()]);
@@ -507,7 +544,7 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
 }
 
 const INSTRUCTIONS =
-  'Navigate Wealth password manager: the firm’s saved logins and the skills that explain how to do work in each system. To do a task: find the right login with search_logins (or list_services), read get_skills for it and follow those instructions, then use get_login to sign in yourself. Never repeat a password in chat. When a skill or the person’s request is unclear, ask before acting.';
+  'Navigate Wealth password manager and operating manual. Check search_operating_manual for the procedure. If a login is needed, find it with search_logins (or list_services), read get_skills for it, then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Vault unavailable' } }, 500),
