@@ -331,3 +331,73 @@ describe('Email me my report', () => {
     expect(await screen.findByText('We have your request')).toBeDefined();
   });
 });
+
+describe('the visitor’s own report', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as { dataLayer?: unknown }).dataLayer;
+  });
+
+  /** A print window that records what the page wrote into it. */
+  function printWindow() {
+    const written: string[] = [];
+    const fake = {
+      document: {
+        open: vi.fn(),
+        write: (html: string) => written.push(html),
+        close: vi.fn(),
+        fonts: { ready: Promise.resolve() },
+      },
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    return { fake, written };
+  }
+
+  it.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator] as const))(
+    '%s offers the answer as a PDF, built in the page from the figures on screen',
+    (_id, calculator) => {
+      const { definition } = calculator;
+      const { fake, written } = printWindow();
+      const open = vi.spyOn(window, 'open').mockReturnValue(fake as unknown as Window);
+      renderAt(publicCalculatorPath(calculator.id));
+      expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull();
+
+      enterExample(definition);
+      fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+      expect(open).toHaveBeenCalledTimes(1);
+      const html = written.join('');
+      const expected = definition.compute(definition.defaults);
+      expect(html).toContain(`<h1>${definition.title}</h1>`);
+      expect(html).toContain(
+        '<p class="notice">General information only — not personal financial advice.</p>',
+      );
+      expect(html).not.toContain('Prepared for');
+      const first = expected.figures[0];
+      expect(html).toContain(formatCalculatorNumber(first.value, first.format));
+      expect(
+        screen.getByText('Choose "Save as PDF" in the print window to keep a copy.'),
+      ).toBeTruthy();
+
+      const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+      const report = events.filter((entry) => entry.event === 'calculator_pdf_opened');
+      expect(report).toEqual([{ event: 'calculator_pdf_opened', calculator_id: calculator.id }]);
+    },
+  );
+
+  it('says so when the browser blocks the report window', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const calculator = PUBLIC_CALCULATORS[0];
+    renderAt(publicCalculatorPath(calculator.id));
+    enterExample(calculator.definition);
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(
+      screen.getByText(
+        'Your browser blocked the report window. Allow pop-ups for this site and try again.',
+      ),
+    ).toBeTruthy();
+    const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+    expect(events.some((entry) => entry.event === 'calculator_pdf_opened')).toBe(false);
+  });
+});

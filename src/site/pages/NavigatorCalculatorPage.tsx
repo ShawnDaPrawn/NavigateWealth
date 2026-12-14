@@ -11,7 +11,8 @@
  * Figures stay in this page's memory. They are not put in the address or
  * stored, and leave the page only when the visitor asks for their report by
  * email (CalculatorReportForm), and then only to the `calculators` function
- * (§23.4).
+ * (§23.4). Download PDF builds the printed report here, from the figures on
+ * screen, and hands it to the browser's print window: nothing is sent.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -25,6 +26,7 @@ import {
   findPublicCalculator,
   type PublicCalculator,
 } from '../../shared/calculators/publicCatalogue';
+import { printCalculatorReport, reportDate } from '../../shared/calculators/report';
 import { enterInput, readScreen } from '../../shared/calculators/screen';
 import { openingInputs, type CalculatorValue } from '../../shared/calculators/types';
 import { trackCalculatorEvent } from '../../utils/analytics';
@@ -34,7 +36,7 @@ import { CalculatorReportForm } from '../sections/CalculatorReportForm';
 import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
-import { CalculatorHero } from '../sections/CalculatorHero';
+import { CalculatorHero, GENERAL_INFORMATION_LINE } from '../sections/CalculatorHero';
 import '../styles/navigator.css';
 import '../styles/sections.css';
 import '../styles/calculators.css';
@@ -82,6 +84,23 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
   const reset = () => {
     setInputs(openingInputs(definition));
     setGeneration((current) => current + 1);
+  };
+
+  // The report is built in this page from the figures on screen and handed
+  // to the browser's print window: nothing is sent or stored.
+  const [reportWindow, setReportWindow] = useState<'opened' | 'blocked' | null>(null);
+  const download = () => {
+    if (!screen.result) return;
+    const opened = printCalculatorReport({
+      calculator: definition,
+      values: inputs.values,
+      result: screen.result,
+      subjectName: '',
+      preparedOn: reportDate(new Date()),
+      notice: GENERAL_INFORMATION_LINE,
+    });
+    setReportWindow(opened ? 'opened' : 'blocked');
+    if (opened) trackCalculatorEvent('calculator_pdf_opened', { calculator_id: calculator.id });
   };
   const others = relatedPublicCalculators(calculator.id);
 
@@ -149,6 +168,20 @@ function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
           <div className="nwcl-result">
             <CalculatorAnswer
               screen={screen}
+              actions={
+                <div className="nwcl-download">
+                  <button type="button" className="nw-outline nw-btn--sm" onClick={download}>
+                    Download PDF
+                  </button>
+                  <p className="nwcl-download-note" aria-live="polite">
+                    {reportWindow === 'blocked'
+                      ? 'Your browser blocked the report window. Allow pop-ups for this site and try again.'
+                      : reportWindow === 'opened'
+                        ? 'Choose "Save as PDF" in the print window to keep a copy.'
+                        : ''}
+                  </p>
+                </div>
+              }
               nextStep={
                 nextStep && (
                   <>

@@ -61,7 +61,7 @@ import {
   type CalculatorSubject,
 } from './subject';
 import { formatCalculatorNumber } from '../../../../../../shared/calculators/format';
-import { printCalculatorReport, reportDate } from './report';
+import { printCalculatorReport, reportDate } from '../../../../../../shared/calculators/report';
 import { usePrefill } from './usePrefill';
 
 interface CalculatorWorkspaceProps {

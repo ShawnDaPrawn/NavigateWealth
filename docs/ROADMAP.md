@@ -914,6 +914,9 @@ One slice per pull request, in this order:
        `calculator` submission in Submissions and emails it to the visitor,
        with an alert to the firm. The form uses the callback form's consent
        sentence unchanged.
+       Download PDF under each answer prints the admin's own report
+       (`src/shared/calculators/report.ts`), built in the page with the
+       general information line, through the browser's "Save as PDF".
     4. _Done._ The rest of the starter set: two-pot, cost of delay, bond
        affordability, emergency fund, tax-free savings, savings goal,
        education funding, life cover and estate duty, each with its own next
