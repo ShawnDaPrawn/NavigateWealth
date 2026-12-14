@@ -19,64 +19,65 @@ import {
   HeadphonesIcon,
   Monitor,
 } from 'lucide-react';
+import { COMPANY } from '@/config/companyFacts';
 
 export const services = [
   {
     title: 'Medical Aid & Gap Cover',
     description:
-      "Access South Africa's leading medical schemes and products with comprehensive gap cover protection.",
+      'Compare medical schemes and plan options across providers, and add gap cover for the specialist shortfalls your scheme does not pay.',
     icon: Heart,
     link: '/medical-aid',
-    features: ['Medical scheme comparison', 'Gap cover options', 'Specialist networks'],
+    features: ['Medical scheme comparison', 'Gap cover options', 'Network plan options'],
     accent: 'from-rose-500 to-pink-600',
     accentLight: 'bg-rose-50 text-rose-600',
   },
   {
     title: 'Life, Disability & Severe Illness Cover',
     description:
-      'Protecting your income and your loved ones with comprehensive risk management solutions.',
+      'Life, disability, severe illness and income protection cover that protects your income and the people who depend on you.',
     icon: Shield,
     link: '/risk-management',
-    features: ['Income protection', 'Family security', 'Critical illness cover'],
+    features: ['Income protection', 'Life cover', 'Severe illness cover'],
     accent: 'from-blue-500 to-indigo-600',
     accentLight: 'bg-blue-50 text-blue-600',
   },
   {
     title: 'Retirement Planning',
     description:
-      'Build a future you can count on with proven investment platforms and retirement strategies.',
+      'Plan the income you will need when you stop working, and save for it in the tax-efficient way the law allows.',
     icon: Trophy,
     link: '/retirement-planning',
-    features: ['Investment platforms', 'Retirement annuities', 'Pension funds'],
+    features: ['Retirement annuities', 'Preservation funds', 'Living annuities'],
     accent: 'from-amber-500 to-orange-600',
     accentLight: 'bg-amber-50 text-amber-600',
   },
   {
     title: 'Investments (Local & Offshore)',
     description:
-      'Diversify your wealth and hedge against rand depreciation with local and international investments.',
+      'Grow your wealth with local and offshore investments, and spread your currency risk beyond the rand.',
     icon: TrendingUp,
     link: '/investment-management',
-    features: ['Local investments', 'Offshore diversification', 'Currency hedging'],
+    features: ['Local investments', 'Tax-free savings', 'Offshore diversification'],
     accent: 'from-emerald-500 to-teal-600',
     accentLight: 'bg-emerald-50 text-emerald-600',
   },
   {
     title: 'Estate Planning',
-    description: 'Wills, trusts, and tax-efficient transfer of your legacy to the next generation.',
+    description:
+      'Wills, trusts and estate duty planning, so your estate passes to your heirs as you intend.',
     icon: FileText,
     link: '/estate-planning',
-    features: ['Will drafting', 'Trust structures', 'Tax efficiency'],
+    features: ['Will drafting', 'Trust structures', 'Estate duty planning'],
     accent: 'from-violet-500 to-purple-600',
     accentLight: 'bg-violet-50 text-violet-600',
   },
   {
     title: 'Tax Planning',
-    description:
-      'Optimize your tax strategy and minimize liability through expert planning and compliance.',
+    description: `Use the deductions, exemptions and tax-free savings the law allows, with tax returns and SARS compliance through our partner, ${COMPANY.taxPartner}.`,
     icon: DollarSign,
     link: '/tax-planning',
-    features: ['Tax optimization', 'SARS compliance', 'Strategic planning'],
+    features: ['Personal tax planning', 'Tax returns', 'SARS compliance'],
     accent: 'from-cyan-500 to-blue-600',
     accentLight: 'bg-cyan-50 text-cyan-600',
   },
@@ -94,7 +95,7 @@ export const digitalFeatures = [
   {
     icon: Smartphone,
     title: 'Mobile Access',
-    description: 'Manage your finances on the go from any device',
+    description: 'Use your client portal on your phone, tablet or computer',
   },
   {
     icon: Monitor,
@@ -104,7 +105,7 @@ export const digitalFeatures = [
   {
     icon: FileText,
     title: 'Document Access',
-    description: 'Download and sign documents instantly — no paperwork',
+    description: 'Download documents and sign them electronically',
   },
   {
     icon: HeadphonesIcon,
