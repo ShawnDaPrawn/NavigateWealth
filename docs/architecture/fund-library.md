@@ -20,15 +20,15 @@ Admins keep the library in **Product management → Fund library**.
 | Part           | Where                                                                        |
 | -------------- | ---------------------------------------------------------------------------- |
 | Table          | `public.funds`, migration `20261213210118_fund_library.sql`                  |
+| Policy counts  | `fund_policy_counts()`, migration `20261213235035_fund_policy_counts.sql`    |
 | Shared model   | `src/shared/funds/fund.ts`: types, `parseFundInput`, `isFactSheetStale`      |
 | Edge Function  | `funds`: `src/supabase/functions/funds`, entry in `supabase/functions/funds` |
 | Browser client | `src/utils/funds/fundsApi.ts`                                                |
 | Screen         | `src/components/admin/modules/product-management/fund-library/`              |
 
 The work comes in slices of the policy redesign. Slice 4a built the library.
-Slice 4b-1 puts funds on a policy (below). Slice 4b-2 is still to come: the
-group block "Where this money is invested" and the library's "Policies"
-column.
+Slice 4b-1 puts funds on a policy, and slice 4b-2 adds them up across a group
+of policies and counts the policies that hold each fund (both below).
 
 ## Funds on a policy
 
@@ -67,6 +67,21 @@ The band's asset mix and cost come from the library as it stands today, not
 as it stood when the policy was saved, so refreshing a fact sheet updates
 every schedule that holds the fund.
 
+## Across policies
+
+- **"Where this money is invested"** sits under a group's summary once two
+  or more of its active policies hold funds
+  (`profile-sections/PolicyGroupFunds.tsx`). `combineHoldings` adds up the
+  same fund across the policies, matched by library id, or by name for a fund
+  typed in. The block shows each fund's share of the money, the weighted
+  annual cost and the asset mix of all of it. Archived policies are left out.
+- **The library's "Policies" column** counts the active policies that hold
+  each fund. `fund_policy_counts()` reads every client's policies in the KV
+  table and counts each policy once per fund. Funds typed in without a
+  library id are not counted. The function runs for the service role only.
+  The screen reads it from `GET /funds/library/usage`, separately from the
+  list, so the library still lists if the count fails.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -92,6 +107,8 @@ The table is service-role only: RLS is on, there are no policies, and
 | ---------------------------------- | ------------------------------------------------------------- |
 | `GET /funds/health`                | Anyone (the deploy's liveness probe)                          |
 | `GET /funds/library?q=&archived=1` | Any signed-in user (`requireAuth`, with account-state checks) |
+| `GET /funds/library?ids=`          | Any signed-in user: up to 100 funds by id, archived included  |
+| `GET /funds/library/usage`         | Admins: policies holding each fund, read across all clients   |
 | `POST /funds/library`              | Admins (`requireAdmin`)                                       |
 | `PUT /funds/library/:id`           | Admins; `archived: true` archives, `false` brings back        |
 
@@ -100,7 +117,10 @@ wherever the policy is shown.
 
 The list returns at most 300 funds by name. It sets `truncated` when the
 library holds more. The screen reads the whole list once and searches it in
-the browser.
+the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
+the list lacks by id (`useFundLookup`), and the policy form's picker searches
+on the server, so a fund beyond the first page is never shown as "Not in the
+fund library".
 
 ## Rules
 
@@ -119,9 +139,6 @@ the browser.
 
 ## Still to come
 
-- **Slice 4b-2:** "Where this money is invested" across a group of policies.
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
-- The design's "Policies" column, showing how many policies hold each fund,
-  arrives with slice 4b-2.

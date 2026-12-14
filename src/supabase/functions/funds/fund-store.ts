@@ -32,9 +32,17 @@ export interface FundListQuery {
 export interface FundStore {
   /** Funds by name; one more than `limit` is asked for, to tell the caller there are more. */
   list(query: FundListQuery): Promise<{ funds: Fund[]; truncated: boolean }>;
+  /** These funds, archived or not, whatever page of the list they fall on. */
+  byIds(ids: string[]): Promise<Fund[]>;
   create(input: FundInput, userId: string): Promise<Fund>;
   /** Null when no fund has this id. */
   update(id: string, input: FundInput, archived: boolean, userId: string): Promise<Fund | null>;
+  /**
+   * How many active policies hold each fund, by fund id
+   * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
+   * are left out.
+   */
+  policyCounts(): Promise<Record<string, number>>;
 }
 
 export interface FundRow {
@@ -131,6 +139,17 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       return { funds: rows.slice(0, limit).map(fundFromRow), truncated: rows.length > limit };
     },
 
+    async byIds(ids) {
+      if (ids.length === 0) return [];
+      const { data, error } = await supabase()
+        .from('funds')
+        .select(COLUMNS)
+        .in('id', ids)
+        .order('name', { ascending: true });
+      if (error) throw new Error(`funds read failed: ${error.message}`);
+      return ((data ?? []) as FundRow[]).map(fundFromRow);
+    },
+
     async create(input, userId) {
       const { data, error } = await supabase()
         .from('funds')
@@ -167,6 +186,16 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
       if (error) throw new Error(`funds write failed: ${error.message}`);
       return data ? fundFromRow(data as FundRow) : null;
+    },
+
+    async policyCounts() {
+      const { data, error } = await supabase().rpc('fund_policy_counts');
+      if (error) throw new Error(`fund policy counts failed: ${error.message}`);
+      const counts: Record<string, number> = {};
+      for (const row of (data ?? []) as { fund_id: string; policies: number | string }[]) {
+        counts[row.fund_id] = Number(row.policies);
+      }
+      return counts;
     },
   };
 }

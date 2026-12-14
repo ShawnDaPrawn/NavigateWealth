@@ -64,6 +64,11 @@ export const fundsApi = {
     const query = params.toString();
     return call<FundList>('GET', `/library${query ? `?${query}` : ''}`);
   },
+  /** These funds by id, archived included, wherever they fall in the list. */
+  byIds: (ids: string[]) =>
+    call<FundList>('GET', `/library?ids=${ids.map(encodeURIComponent).join(',')}`),
+  /** Admin only: how many active policies hold each fund, by fund id. */
+  usage: () => call<{ counts: Record<string, number> }>('GET', '/library/usage'),
   /** Admin only. */
   create: (input: FundInput) => call<{ fund: Fund }>('POST', '/library', input),
   /** Admin only. `archived` takes the fund out of the list, or brings it back. */

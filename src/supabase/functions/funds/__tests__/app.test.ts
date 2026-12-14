@@ -24,7 +24,13 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
 vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import { createFundsApp, FUNDS_VERSION } from '../app';
-import { fundFromRow, rowFromInput, searchTerm, type FundRow } from '../fund-store';
+import {
+  createSupabaseFundStore,
+  fundFromRow,
+  rowFromInput,
+  searchTerm,
+  type FundRow,
+} from '../fund-store';
 import { LIBRARY_LIST_LIMIT } from '../library-routes';
 import { createFakeFundStore } from './fakes';
 
@@ -138,6 +144,41 @@ describe('reading the library', () => {
   });
 });
 
+describe('reading funds by id', () => {
+  it('returns the funds asked for, archived ones included', async () => {
+    const { app } = build();
+    const added = await (await send(app, 'POST', '/library', BALANCED)).json();
+    const other = await (
+      await send(app, 'POST', '/library', { ...BALANCED, name: 'Satrix Top 40' })
+    ).json();
+    await send(app, 'PUT', `/library/${other.fund.id}`, {
+      ...BALANCED,
+      name: 'Satrix Top 40',
+      archived: true,
+    });
+    const response = await app.request(
+      `/funds/library?ids=${added.fund.id},${other.fund.id},00000000-0000-4000-8000-000000000099`,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.funds.map((f: { name: string }) => f.name).sort()).toEqual([
+      'Allan Gray Balanced',
+      'Satrix Top 40',
+    ]);
+    expect(body.truncated).toBe(false);
+  });
+
+  it('refuses ids that are not fund ids, and too many of them', async () => {
+    const { app } = build();
+    expect((await app.request('/funds/library?ids=not-an-id')).status).toBe(400);
+    const many = Array.from(
+      { length: 101 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    ).join(',');
+    expect((await app.request(`/funds/library?ids=${many}`)).status).toBe(400);
+  });
+});
+
 describe('changing the library', () => {
   it('adds a fund, as the admin who added it', async () => {
     const { app, rows } = build();
@@ -201,6 +242,37 @@ describe('changing the library', () => {
     ).toBe(403);
     expect(rows).toHaveLength(0);
     expect((await app.request('/funds/library')).status).toBe(200);
+  });
+});
+
+describe('how many policies hold each fund', () => {
+  it('answers the counts by fund id to an admin', async () => {
+    const { app, counts } = build();
+    counts['fund-a'] = 14;
+    counts['fund-b'] = 3;
+    const response = await app.request('/funds/library/usage');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ counts: { 'fund-a': 14, 'fund-b': 3 } });
+  });
+
+  it('refuses the counts to anyone but an admin, as they read every client', async () => {
+    const { app, counts } = build({ admin: false });
+    counts['fund-a'] = 14;
+    const response = await app.request('/funds/library/usage');
+    expect(response.status).toBe(403);
+  });
+
+  it('reads the counts from fund_policy_counts(), which returns bigints as strings', async () => {
+    const rpc = vi.fn(async () => ({
+      data: [
+        { fund_id: 'fund-a', policies: '14' },
+        { fund_id: 'fund-b', policies: 3 },
+      ],
+      error: null,
+    }));
+    const store = createSupabaseFundStore({ rpc } as never);
+    expect(await store.policyCounts()).toEqual({ 'fund-a': 14, 'fund-b': 3 });
+    expect(rpc).toHaveBeenCalledWith('fund_policy_counts');
   });
 });
 
