@@ -8,12 +8,13 @@ import {
   getTaskSkill,
   readManual,
   setTaskSkill,
+  startTaskWork,
 } from '../server/repositories/operating-manual.ts';
 import { body, query, validateBody, validateQuery } from '../server/validate.ts';
 import { runChange } from '../server/task-run-validation.ts';
 import { changeRun, viewRuns } from './runs.ts';
 import { options, validateSharing } from './service.ts';
-import { changeTaskSkill, list, write } from './validation.ts';
+import { changeTaskSkill, list, startWork, write } from './validation.ts';
 
 const prefix = '/operating-manual';
 const skills = prefix + '/skills';
@@ -50,6 +51,15 @@ export function createManualApp() {
     return c.json(await readManual(false, q, offset));
   });
   const taskPath = prefix + '/tasks/:taskId';
+  app.post(taskPath + '/start', validateBody(startWork), async (c) => {
+    const id = z.uuid().safeParse(c.req.param('taskId'));
+    if (!id.success) return c.json({ error: 'Invalid task' }, 400);
+    const { createdAt, updatedAt } = body(c, startWork);
+    const task = await startTaskWork(id.data, createdAt, updatedAt);
+    return task
+      ? c.json(task)
+      : c.json({ error: 'This task changed or closed. Refresh the board before continuing.' }, 409);
+  });
   app.get(taskPath + '/runs', (c) => viewRuns(c, manager(c)));
   app.post(taskPath + '/runs', requireSuperAdmin, validateBody(runChange), changeRun);
   const view = async (c: Context, taskId: string) => {

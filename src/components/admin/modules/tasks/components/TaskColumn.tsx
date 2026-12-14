@@ -24,6 +24,7 @@ interface TaskColumnProps {
   onViewTask: (task: Task) => void;
   /** Whether current user can edit tasks */
   canEdit?: boolean;
+  onStart: (task: Task) => void;
   /** Whether current user can delete tasks */
   canDelete?: boolean;
 }
@@ -76,6 +77,7 @@ export function TaskColumn({
   tasks,
   onEditTask,
   onViewTask,
+  onStart,
   canEdit,
   canDelete,
 }: TaskColumnProps) {
@@ -106,6 +108,7 @@ export function TaskColumn({
                   task={task}
                   index={index}
                   onEdit={onEditTask}
+                  onStart={onStart}
                   onViewDetails={onViewTask}
                   canEdit={canEdit}
                   canDelete={canDelete}
