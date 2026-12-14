@@ -15,6 +15,7 @@ import {
   computeDropPosition,
   defaultDimensionsFor,
   DEFAULT_FIELD_DIMENSIONS,
+  resizeRect,
 } from '../placementMath';
 
 // A4 page rendered 1:1 (rect size == page points) — the common case.
@@ -132,5 +133,44 @@ describe('defaultDimensionsFor', () => {
 
   it('falls back for unknown types instead of throwing', () => {
     expect(defaultDimensionsFor('mystery')).toEqual({ width: 150, height: 40 });
+  });
+});
+
+// A 480 by 640 point page after clockwise rotation, with the scroll origin
+// above and to the left of the viewport. Sizes remain in PDF points.
+describe.each([0.75, 1, 1.5])('placement on a rotated page at scale %s', (scale) => {
+  const rect = { left: -91, top: -45, width: 640 * scale, height: 480 * scale };
+  const drop = (x: number, y: number) =>
+    computeDropPosition({
+      rect,
+      clientX: rect.left + x * scale,
+      clientY: rect.top + y * scale,
+      pageWidthPts: 640,
+      pageHeightPts: 480,
+      fieldWidthPts: 200,
+      fieldHeightPts: 60,
+      snapToGrid: false,
+      gridSize: 8,
+    });
+
+  it('centres the signature at its printed target', () => {
+    const { x, y } = drop(320, 120);
+    expect(x * 6.4).toBeCloseTo(220);
+    expect(y * 4.8).toBeCloseTo(90);
+  });
+
+  it('keeps the far corner on the page after dropping and resizing', () => {
+    const { x, y } = drop(639, 479);
+    expect(x * 6.4).toBeCloseTo(440);
+    expect(y * 4.8).toBeCloseTo(420);
+    const resized = resizeRect(
+      { left: x * 6.4, top: y * 4.8, width: 200, height: 60 },
+      'se',
+      36,
+      48,
+      { width: 640, height: 480 },
+    );
+    expect(resized.left + resized.width).toBeCloseTo(640);
+    expect(resized.top + resized.height).toBeCloseTo(480);
   });
 });

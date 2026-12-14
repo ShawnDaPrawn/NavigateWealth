@@ -582,8 +582,11 @@ stated prerequisite has already caused a production outage once.
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
   They are a tab on Resources (`?section=calculators`), not an item in the
-  header menu, which the owner asked to keep as it is.
-  ROADMAP §9c item 16 has the slices still to come.
+  header menu, which the owner asked to keep as it is. Twelve are public
+  (December 2026); the definitions are the admin's, so a public one must not
+  speak of "the client" to a visitor, which `publicCatalogue.test.ts`
+  checks, and `publicDefinitions.ts` must list the same ids for the
+  function. ROADMAP §9c item 16 has the slice still to come.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is
   whatever `scripts/seo/seo-static-data.mjs` (`createStaticSeoHead`) wrote at

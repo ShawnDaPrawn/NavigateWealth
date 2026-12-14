@@ -1,18 +1,18 @@
 {
   "index": {
     "path": "/calculators",
-    "lastmod": "2026-12-13",
+    "lastmod": "2026-12-14",
     "title": "Financial Calculators South Africa | Navigate Wealth",
-    "description": "Free South African financial calculators for retirement, home loan repayments and income tax. Work out the numbers in your browser, with no sign-up.",
-    "keywords": "financial calculators South Africa, retirement calculator, bond repayment calculator, income tax calculator, take-home pay calculator, Navigate Wealth",
+    "description": "Free South African calculators for retirement, two-pot, home loans, tax, savings, life cover and estate duty. Worked out in your browser, with no sign-up.",
+    "keywords": "financial calculators South Africa, retirement calculator, two-pot calculator, bond repayment calculator, bond affordability calculator, income tax calculator, tax-free savings calculator, life cover calculator, estate duty calculator, Navigate Wealth",
     "shareTitle": "Financial Calculators | Navigate Wealth",
-    "shareDescription": "Work out the numbers behind the big decisions: retirement, your home loan and your tax. Free, with no sign-up.",
+    "shareDescription": "Work out the numbers behind the big decisions: retirement, your home, your tax, your savings and your family's cover. Free, with no sign-up.",
     "ogImage": "/brand-assets/share/calculators.png",
     "card": {
       "kicker": "Free calculators",
       "title": "Financial",
       "accent": "Calculators",
-      "lead": "Work out the numbers behind the big decisions: retirement, your home loan and your tax."
+      "lead": "Work out the numbers behind the big decisions: retirement, your home, your tax, your savings and your family's cover."
     }
   },
   "calculators": [
@@ -32,6 +32,36 @@
       }
     },
     {
+      "id": "two-pot",
+      "lastmod": "2026-12-14",
+      "title": "Two-Pot Withdrawal Calculator | Navigate Wealth",
+      "description": "Work out the tax on a two-pot savings withdrawal, the cash you keep, and what the withdrawal costs you at retirement. Free, for South Africans.",
+      "keywords": "two-pot calculator, two-pot withdrawal tax, savings pot withdrawal, two-pot retirement system, retirement fund withdrawal tax South Africa",
+      "shareTitle": "Two-Pot Withdrawal Calculator | Navigate Wealth",
+      "shareDescription": "What do I keep if I withdraw from my savings pot? See the tax, the cash in hand and what it costs at retirement.",
+      "card": {
+        "kicker": "Two-pot calculator",
+        "title": "What does a",
+        "accent": "withdrawal cost?",
+        "lead": "See the tax on a savings-pot withdrawal, the cash you keep and what it costs you at retirement."
+      }
+    },
+    {
+      "id": "cost-of-delay",
+      "lastmod": "2026-12-14",
+      "title": "Cost of Delay Calculator | Navigate Wealth",
+      "description": "See what putting off saving costs: compare starting now with starting later, and the monthly saving it takes to catch up. Free.",
+      "keywords": "cost of delay calculator, cost of waiting to invest, compound growth calculator, start saving early, investment calculator South Africa",
+      "shareTitle": "Cost of Delay Calculator | Navigate Wealth",
+      "shareDescription": "What does waiting cost me? Compare starting to save now with starting later, and what it takes to catch up.",
+      "card": {
+        "kicker": "Cost of delay calculator",
+        "title": "What does waiting",
+        "accent": "cost me?",
+        "lead": "Compare starting to save now with starting later, and what it takes to catch up."
+      }
+    },
+    {
       "id": "bond-repayment",
       "lastmod": "2026-12-13",
       "title": "Bond Repayment Calculator | Navigate Wealth",
@@ -47,6 +77,36 @@
       }
     },
     {
+      "id": "bond-affordability",
+      "lastmod": "2026-12-14",
+      "title": "Bond Affordability Calculator | Navigate Wealth",
+      "description": "Work out the home loan your income supports, the monthly instalment, and the transfer duty and costs to budget for on the day. Free.",
+      "keywords": "bond affordability calculator, how much home loan can I afford, home loan affordability South Africa, transfer duty calculator, bond calculator",
+      "shareTitle": "Bond Affordability Calculator | Navigate Wealth",
+      "shareDescription": "How much can I borrow for a home? Work out the loan your income supports and the cash you need on the day.",
+      "card": {
+        "kicker": "Bond affordability calculator",
+        "title": "How much",
+        "accent": "can I borrow?",
+        "lead": "Work out the home loan your income supports, and the cash you need on the day."
+      }
+    },
+    {
+      "id": "emergency-fund",
+      "lastmod": "2026-12-14",
+      "title": "Emergency Fund Calculator | Navigate Wealth",
+      "description": "Set an emergency fund target from your essential monthly expenses, see how much is still short and how long it takes to save. Free.",
+      "keywords": "emergency fund calculator, how much emergency savings, emergency savings South Africa, rainy day fund, savings target calculator",
+      "shareTitle": "Emergency Fund Calculator | Navigate Wealth",
+      "shareDescription": "How long until my safety net is built? Set a target from essential expenses and see how long it takes to save.",
+      "card": {
+        "kicker": "Emergency fund calculator",
+        "title": "Build your",
+        "accent": "emergency fund",
+        "lead": "Set a target from your essential expenses, and see how long it takes to save it."
+      }
+    },
+    {
       "id": "income-tax",
       "lastmod": "2026-12-13",
       "title": "Income Tax Calculator South Africa | Navigate Wealth",
@@ -59,6 +119,81 @@
         "title": "What do I",
         "accent": "take home?",
         "lead": "Work out your income tax and take-home pay for the tax year, from salary, bonus and contributions."
+      }
+    },
+    {
+      "id": "tfsa",
+      "lastmod": "2026-12-14",
+      "title": "Tax-Free Savings Calculator | Navigate Wealth",
+      "description": "Project a tax-free savings account, see the tax-free growth and track the annual and lifetime contribution limits. Free, for South Africans.",
+      "keywords": "tax-free savings calculator, TFSA calculator South Africa, tax-free savings account limit, TFSA annual limit, tax-free investment",
+      "shareTitle": "Tax-Free Savings Calculator | Navigate Wealth",
+      "shareDescription": "How far can tax-free savings go? Project the account and track the annual and lifetime limits.",
+      "card": {
+        "kicker": "Tax-free savings calculator",
+        "title": "How far can",
+        "accent": "tax-free savings go?",
+        "lead": "Project a tax-free savings account and track the annual and lifetime limits."
+      }
+    },
+    {
+      "id": "savings-goal",
+      "lastmod": "2026-12-14",
+      "title": "Savings Goal Calculator | Navigate Wealth",
+      "description": "Work out how much to save each month to reach a goal by a set date, allowing for inflation, returns and fees. Free.",
+      "keywords": "savings goal calculator, how much to save each month, savings calculator South Africa, saving for a goal, monthly savings calculator",
+      "shareTitle": "Savings Goal Calculator | Navigate Wealth",
+      "shareDescription": "How much a month to reach my goal? Work out the saving that gets there by a set date, after inflation and fees.",
+      "card": {
+        "kicker": "Savings goal calculator",
+        "title": "How much a month",
+        "accent": "to reach my goal?",
+        "lead": "Work out the monthly saving that reaches a goal by a set date, after inflation and fees."
+      }
+    },
+    {
+      "id": "education-funding",
+      "lastmod": "2026-12-14",
+      "title": "Education Savings Calculator | Navigate Wealth",
+      "description": "Work out what to save each month for school and university fees, with fees rising faster than inflation. Free, for South African parents.",
+      "keywords": "education savings calculator, school fees calculator, saving for university South Africa, education funding, saving for a child's education",
+      "shareTitle": "Education Savings Calculator | Navigate Wealth",
+      "shareDescription": "What do I need to save for school and university? Work out the monthly saving that pays the fees as they fall due.",
+      "card": {
+        "kicker": "Education funding calculator",
+        "title": "Saving for",
+        "accent": "school and university",
+        "lead": "Work out the monthly saving that pays the fees as they fall due."
+      }
+    },
+    {
+      "id": "life-cover",
+      "lastmod": "2026-12-14",
+      "title": "Life Cover Calculator South Africa | Navigate Wealth",
+      "description": "How much life cover would your family need? Add up debts, income to replace, education and estate costs, less the cover you have. Free.",
+      "keywords": "life cover calculator, how much life insurance do I need, life insurance calculator South Africa, life cover shortfall",
+      "shareTitle": "Life Cover Calculator | Navigate Wealth",
+      "shareDescription": "How much cover would my family need? Add up the debts, income, education and estate costs, less the cover in place.",
+      "card": {
+        "kicker": "Life cover calculator",
+        "title": "How much cover",
+        "accent": "would my family need?",
+        "lead": "Add up the debts, income, education and estate costs your family would face, less the cover in place."
+      }
+    },
+    {
+      "id": "estate-duty",
+      "lastmod": "2026-12-14",
+      "title": "Estate Duty Calculator South Africa | Navigate Wealth",
+      "description": "Estimate the estate duty on an estate after the abatement and the spousal deduction, the costs of winding it up, and what is left for heirs. Free.",
+      "keywords": "estate duty calculator, estate duty South Africa, estate tax calculator, abatement, inheritance tax South Africa",
+      "shareTitle": "Estate Duty Calculator | Navigate Wealth",
+      "shareDescription": "What will my estate pay? Estimate estate duty after the abatement and the spousal deduction, and what is left for heirs.",
+      "card": {
+        "kicker": "Estate duty calculator",
+        "title": "What will my",
+        "accent": "estate pay?",
+        "lead": "Estimate estate duty after the abatement and the spousal deduction, and what is left for heirs."
       }
     }
   ]

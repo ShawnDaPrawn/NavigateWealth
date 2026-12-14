@@ -8,8 +8,8 @@ import {
   RISK_ASSUMPTION_DEFAULTS,
   calculateLifeCover,
   normaliseRiskInput,
-} from '../../fna-calculations/riskPlanning';
-import type { CalculatorDefinition } from '../types';
+} from '../../fna-calculations/riskPlanning.ts';
+import type { CalculatorDefinition } from '../types.ts';
 import {
   durationText,
   escalationProblem,
@@ -17,7 +17,7 @@ import {
   percentProblem,
   percentText,
   rands,
-} from '../maths';
+} from '../maths.ts';
 
 export interface LifeCoverValues {
   [key: string]: number;
@@ -86,7 +86,7 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
       group: FAMILY,
       help: 'For all the children together, over the same years.',
     },
-    { key: 'assets', label: 'What the client owns', kind: 'currency', group: CAPITAL },
+    { key: 'assets', label: 'Assets owned', kind: 'currency', group: CAPITAL },
     { key: 'debts', label: 'Debts to clear', kind: 'currency', group: CAPITAL },
     {
       key: 'liquidAssets',
@@ -207,9 +207,9 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
     const annualNeed = Math.round(income.annualIncomeNeed ?? 0);
 
     const notes = [
-      'The same capital needs method as the Risk Planning analysis: the present value of what the family needs, less what it already has.',
+      'The capital needs method used in our risk planning: the present value of what the family needs, less what it already has.',
       income.basis === 'household-expenditure'
-        ? `The income to replace is household spending less the spouse's income, ${rands(annualNeed)} a year, and never more than the client's own take-home income.`
+        ? `The income to replace is household spending less the spouse's income, ${rands(annualNeed)} a year, and never more than the take-home income of the person covered.`
         : income.basis === 'income-replacement-ratio'
           ? `With no household spending given, the income to replace is ${percentText(v.incomeReplacementRatio)} of take-home income: ${rands(annualNeed)} a year.`
           : 'With no one depending on the income, cover is needed only for debts, the funeral and estate costs.',
@@ -218,7 +218,7 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
             `The capital is assumed to earn ${percentText(v.investmentReturn)} a year and to be drawn down over the ${durationText(years * 12)}, with the income rising ${percentText(v.incomeEscalation)} a year. A lower return needs more capital.`,
           ]
         : []),
-      `Estate costs are the executor's tariff of 3.5% plus VAT, on what the client owns less debts, and ${rands(LIFE_COVER.FUNERAL_FINAL_EXPENSES)} is allowed for the funeral and final expenses.`,
+      `Estate costs are the executor's tariff of 3.5% plus VAT, on assets owned less debts, and ${rands(LIFE_COVER.FUNERAL_FINAL_EXPENSES)} is allowed for the funeral and final expenses.`,
       'Retirement fund death benefits are paid out by the fund trustees and are not counted here.',
     ];
 
