@@ -149,6 +149,7 @@ export const BOARD_COLUMNS: TaskStatus[] = ['new', 'in_progress', 'completed'];
 export const ENDPOINTS = {
   TASKS: '/tasks',
   ALL: '/tasks/all',
+  PEOPLE: '/tasks/people',
   STATS: '/tasks/stats',
   DUE_TODAY: '/tasks/due-today',
   BY_DATE: '/tasks/by-date',

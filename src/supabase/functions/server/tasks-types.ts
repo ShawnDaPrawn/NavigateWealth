@@ -13,6 +13,16 @@
 export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived';
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low';
 
+export interface TaskAssignmentEvent {
+  at: string;
+  by: string;
+  by_name: string;
+  from: string | null;
+  to: string | null;
+  collaborator_ids: string[];
+  reviewer_id: string | null;
+}
+
 export interface KvTask {
   id: string;
   title: string;
@@ -23,6 +33,10 @@ export interface KvTask {
   is_template?: boolean;
   assignee_initials?: string | null;
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
+  assigned_by?: string | null;
+  assignment_history?: TaskAssignmentEvent[];
   created_by?: string;
   created_at: string;
   updated_at: string;

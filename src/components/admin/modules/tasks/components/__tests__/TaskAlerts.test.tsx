@@ -1,0 +1,62 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { TaskAlerts } from '../TaskAlerts';
+import type { Task } from '../../types';
+
+const task = {
+  id: 'a',
+  title: 'Client file',
+  assignee_id: 'me',
+  status: 'new',
+  updated_at: '2026-12-14T15:00:00Z',
+  due_date: '2026-12-15',
+} as Task;
+
+afterEach(() => {
+  localStorage.clear();
+  vi.useRealTimers();
+});
+
+it('shows open personal roles with South African deadlines in priority order', () => {
+  vi.setSystemTime(new Date('2026-12-14T22:10Z'));
+  const other = { ...task, assignee_id: 'other' };
+  const tasks: Task[] = [
+    task,
+    other,
+    { ...task, status: 'completed' },
+    { ...task, is_template: true },
+    { ...other, reviewer_id: 'me', id: 'r', due_date: '2026-12-14' },
+    { ...other, collaborator_ids: ['me'], id: 'c', due_date: '2026-12-22' },
+  ];
+  render(<TaskAlerts tasks={tasks} selfId="me" onOpen={vi.fn()} />);
+  fireEvent.click(screen.getByText('Alerts (3)'));
+  expect(screen.getByRole('dialog').textContent).toMatch(
+    /Overdue · Review requested.*Due today · Assigned to you.*Due 22 Dec · Collaborating/,
+  );
+});
+
+it('remembers reads per user and resurfaces updates and new deadline stages', () => {
+  vi.setSystemTime(new Date('2026-12-14T21:59Z'));
+  const onOpen = vi.fn();
+  const view = (selfId = 'me', t = task) => (
+    <TaskAlerts tasks={[{ ...t, reviewer_id: 'other' }]} selfId={selfId} onOpen={onOpen} />
+  );
+  const { rerender } = render(view());
+  fireEvent.click(screen.getByText('Alerts (1)'));
+  fireEvent.click(screen.getByText(task.title));
+  expect(onOpen.mock.calls[0][0].id).toBe(task.id);
+  expect(JSON.stringify(localStorage)).not.toContain(task.title);
+  rerender(view('other'));
+  expect(screen.getByText('Alerts (1)')).toBeTruthy();
+  rerender(view());
+  expect(screen.getByText('Alerts (0)')).toBeTruthy();
+  vi.setSystemTime(new Date('2026-12-14T22:00Z'));
+  rerender(view());
+  fireEvent.click(screen.getByText('Alerts (1)'));
+  fireEvent.click(screen.getByLabelText('Dismiss ' + task.title));
+  expect(screen.getByText('No unread task alerts')).toBeTruthy();
+  rerender(view('me', { ...task, updated_at: '2026-12-14T22:01Z' }));
+  expect(screen.getByText(/Updated/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Mark all read'));
+  expect(screen.getByText('Alerts (0)')).toBeTruthy();
+});

@@ -20,7 +20,6 @@ import {
 } from '../../../../ui/select';
 import {
   Loader2,
-  User,
   AlignLeft,
   Bell,
   MoreHorizontal,
@@ -43,7 +42,30 @@ import type { Attachment } from './taskFormModalModel';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
 import { TaskWork } from './TaskWork';
+import { TaskAssignments, type Roles } from './TaskAssignments';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
+
+function assignments(task?: Task | null): Roles {
+  return {
+    // Undefined preserves an initials-only record. Null explicitly clears it.
+    assignee_id: task?.assignee_id ?? (task?.assignee_initials ? undefined : null),
+    collaborator_ids: task?.collaborator_ids ?? [],
+    reviewer_id: task?.reviewer_id ?? null,
+  };
+}
+
+type AssignmentEdit = { base: Roles; value: Roles };
+
+function roleChanges(base: Roles, value: Roles) {
+  const sameTeam =
+    base.collaborator_ids.length === value.collaborator_ids.length &&
+    base.collaborator_ids.every((id) => value.collaborator_ids.includes(id));
+  return {
+    ...(value.assignee_id !== base.assignee_id && { assignee_id: value.assignee_id }),
+    ...(value.reviewer_id !== base.reviewer_id && { reviewer_id: value.reviewer_id }),
+    ...(!sameTeam && { collaborator_ids: value.collaborator_ids }),
+  };
+}
 
 interface TaskPageProps {
   /** Leaves the page (back to the board or the archive). */
@@ -54,6 +76,7 @@ interface TaskPageProps {
   /** Where "Back to …" goes, e.g. "board" or "archived tasks". */
   backLabel?: string;
   canEdit?: boolean;
+  canCreate?: boolean;
   canDelete?: boolean;
 }
 
@@ -73,6 +96,7 @@ function TaskEditor({
   mode,
   backLabel = 'board',
   canEdit = true,
+  canCreate = canEdit,
   canDelete = true,
 }: TaskPageProps) {
   const work = useTaskWork(record, boardStart);
@@ -105,16 +129,31 @@ function TaskEditor({
     reminder_frequency: task?.reminder_frequency || null,
     is_template: task?.is_template ?? false,
     due_date: task?.due_date ?? null,
-    assignee_initials: task?.assignee_initials ?? '',
     tags: task?.tags ?? [],
     category: task?.category,
   }));
   const [formData, setFormData] = useState(initial);
   const [tagsInput, setTagsInput] = useState(initial.tags?.join(', ') ?? '');
-  const unchanged =
-    !!task &&
-    tagsInput === initial.tags?.join(', ') &&
-    JSON.stringify(formData) === JSON.stringify(initial);
+  const [edit, setEdit] = useState<AssignmentEdit>();
+  const saved = assignments(task);
+  const roles = edit?.value ?? saved;
+  const rolePatch = roleChanges(saved, roles);
+  const reassigning = Object.keys(rolePatch).length > 0;
+  const conflict = reassigning && !!edit && Object.keys(roleChanges(edit.base, saved)).length > 0;
+  const tags = tagsInput
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  const patch = {
+    ...Object.fromEntries(
+      Object.entries(formData).filter(
+        ([key, value]) => value !== initial[key as keyof typeof initial],
+      ),
+    ),
+    ...(tagsInput !== initial.tags?.join(', ') && { tags }),
+    ...rolePatch,
+  };
+  const unchanged = !!task && Object.keys(patch).length === 0;
 
   useEffect(() => {
     if (task?.id) void fetchAttachments(task.id);
@@ -212,7 +251,7 @@ function TaskEditor({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!editable || savingDetails || unchanged) return;
+    if (!editable || savingDetails || unchanged || conflict || isSaving) return;
 
     if (!formData.title?.trim()) {
       setTitleError('Give the task a title');
@@ -228,38 +267,28 @@ function TaskEditor({
     setTitleError(null);
 
     // Check/create reminder template if frequency is set
-    if (formData.reminder_frequency) {
+    if (
+      formData.reminder_frequency &&
+      (!task || formData.reminder_frequency !== initial.reminder_frequency)
+    ) {
       ensureReminderTemplateExists();
     }
 
-    // Parse tags from comma-separated input
-    const tags = tagsInput
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length > 0);
-
-    const taskData = {
-      ...formData,
-      tags,
-    };
-
     try {
       if (task) {
-        // Existing task — always update, regardless of whether mode is 'edit' or 'view'
-        // WORKAROUND: Previously checked `mode === 'edit' && task` but when the user
-        // opened a task in 'view' mode, made changes, and submitted, the condition
-        // failed and fell through to createTask, producing a duplicate card.
-        // Proper fix: check task existence (not mode) to decide create vs update.
+        // Send only intentional edits. Initials, history and actor come from the server.
         await updateTask.mutateAsync({
           id: task.id,
-          ...taskData,
+          ...patch,
+          ...(reassigning && { expected_updated_at: task.updated_at }),
         });
       } else {
-        // No existing task — create a new one
         await createTask.mutateAsync({
           id: targetId,
           status: 'new',
-          ...taskData,
+          ...formData,
+          tags,
+          ...rolePatch,
         } as CreateTaskInput);
       }
     } catch {
@@ -330,7 +359,7 @@ function TaskEditor({
           : status === 'completed'
             ? { label: 'Reopen', to: 'in_progress', icon: RotateCw }
             : null;
-  const showMenu = !!task && (canEdit || canDelete);
+  const showMenu = !!task && (canEdit || canCreate || canDelete);
   const workSections = (
     <TaskWork
       key="work"
@@ -386,7 +415,7 @@ function TaskEditor({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {canEdit && (
+                {canCreate && (
                   <DropdownMenuItem onSelect={handleDuplicate}>Duplicate</DropdownMenuItem>
                 )}
                 {canEdit && status !== 'archived' && (
@@ -408,7 +437,7 @@ function TaskEditor({
           )}
           <Button
             onClick={() => void handleSubmit()}
-            disabled={!editable || isSaving || savingDetails || unchanged}
+            disabled={!editable || isSaving || savingDetails || unchanged || conflict}
           >
             {isSaving ? (
               <>
@@ -461,36 +490,20 @@ function TaskEditor({
           )}
         </div>
 
+        <TaskAssignments
+          task={task}
+          value={roles}
+          disabled={!editable || isSaving}
+          conflict={conflict}
+          changed={!!edit}
+          change={(value) => {
+            const base = edit?.base ?? saved;
+            setEdit(
+              value && Object.keys(roleChanges(base, value)).length ? { base, value } : undefined,
+            );
+          }}
+        />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="task-assignee">Assignee</Label>
-            <div className="flex items-center gap-2">
-              {formData.assignee_initials ? (
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-purple-200 bg-purple-100 text-xs font-bold text-purple-700"
-                  aria-hidden="true"
-                >
-                  {formData.assignee_initials}
-                </div>
-              ) : (
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-gray-400"
-                  aria-hidden="true"
-                >
-                  <User className="h-4 w-4" />
-                </div>
-              )}
-              <Input
-                disabled={!editable}
-                id="task-assignee"
-                value={formData.assignee_initials || ''}
-                onChange={(e) => setFormData({ ...formData, assignee_initials: e.target.value })}
-                placeholder="Initials"
-                maxLength={3}
-              />
-            </div>
-          </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="task-priority">Priority</Label>
             <Select
@@ -546,9 +559,7 @@ function TaskEditor({
                 <SelectItem value="weekly">Weekly</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-nw-text-3">
-              Sends an email to the assignee at the selected interval.
-            </p>
+            <p className="text-xs text-nw-text-3">Reminder interval for the task owner.</p>
           </div>
         </div>
 

@@ -9,6 +9,10 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+}));
+
 vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: Context, next: Next) => {
     const token = c.req.header('Authorization');

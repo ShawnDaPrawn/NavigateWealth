@@ -32,6 +32,10 @@ const ROLE_BY_TOKEN: Record<string, string> = {
   'user-token': 'client',
 };
 
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+}));
+
 vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: any, next: any) => {
     const header = c.req.header('Authorization');
@@ -312,7 +316,13 @@ describe('concurrent task completion', () => {
     ['POST', '/reorder', [{ id: 't1', sort_order: 4 }], 200],
   ] as const)('preserves completion during %s %s', async (method, path, data, status) => {
     const before = seedTask('t1', { status: 'in_progress' });
-    const completed = { ...before, status: 'completed', completed_at: '2026-12-01' };
+    // The completion transaction advances updated_at along with completed_at.
+    const completed = {
+      ...before,
+      status: 'completed',
+      completed_at: '2026-12-01',
+      updated_at: '2026-12-01',
+    };
     vi.mocked(get).mockImplementationOnce(async () => {
       kvStore.set('task:t1', completed);
       return before;
