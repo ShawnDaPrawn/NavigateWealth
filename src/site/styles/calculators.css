@@ -502,3 +502,22 @@
 .nw-site .nwcl-notes li {
   line-height: 1.55;
 }
+
+/* ── Next step ── */
+.nw-site .nwcl-next {
+  border-color: var(--nw-violet);
+  background: var(--nw-violet-tint);
+}
+.nw-site .nwcl-next-text {
+  margin: 10px 0 0;
+  max-width: 620px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--nw-text);
+}
+.nw-site .nwcl-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}

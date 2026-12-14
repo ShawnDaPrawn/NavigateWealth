@@ -6,6 +6,7 @@
  * It draws whatever `readScreen` says, the same state the admin workspace
  * draws, so the two never disagree about when an answer is ready.
  */
+import type { ReactNode } from 'react';
 import type { CalculatorScreen } from '../../shared/calculators/screen';
 import type { CalculatorField, CalculatorTable } from '../../shared/calculators/types';
 import { formatCalculatorNumber } from '../../shared/calculators/format';
@@ -16,7 +17,14 @@ function fieldName(field: CalculatorField): string {
   return field.group ? `${field.label} (${field.group})` : field.label;
 }
 
-export function CalculatorAnswer({ screen }: { screen: CalculatorScreen }) {
+export function CalculatorAnswer({
+  screen,
+  nextStep,
+}: {
+  screen: CalculatorScreen;
+  /** Shown straight under the answer: what to do about it. */
+  nextStep?: ReactNode;
+}) {
   const { result, noFigures, waiting, problem } = screen;
 
   if (!result) {
@@ -63,6 +71,8 @@ export function CalculatorAnswer({ screen }: { screen: CalculatorScreen }) {
           ))}
         </dl>
       </div>
+
+      {nextStep}
 
       {result.tables.map((table) => (
         <ResultTable key={table.title} table={table} />
