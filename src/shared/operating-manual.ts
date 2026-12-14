@@ -35,3 +35,27 @@ export interface ManualOptions {
   services: { id: string; name: string }[];
   agents: { id: string; name: string; serviceIds: string[] | null }[];
 }
+
+/** Pin the version the editor saw. Withdrawn and superseded releases have no readable body. */
+export interface TaskSkill {
+  id: string;
+  skillId: string;
+  version: number;
+  checklistCreated: boolean;
+  linkedAt: string;
+  skill: ManualEntry | null;
+}
+
+export interface TaskSkillView {
+  link: TaskSkill | null;
+  canManage: boolean;
+  open: boolean;
+}
+
+export interface TaskSkillChange {
+  createdAt: string;
+  expectedId: string | null;
+  skillId: string | null;
+  version: number | null;
+  createChecklist: boolean;
+}

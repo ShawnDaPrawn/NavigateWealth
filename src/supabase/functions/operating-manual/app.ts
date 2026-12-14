@@ -1,11 +1,17 @@
 import type { Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { requireAdmin, requireSuperAdmin } from '../server/auth-mw.ts';
+import { PermissionsService } from '../server/personnel-permissions-service.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
-import { appendRevision, readManual } from '../server/repositories/operating-manual.ts';
+import {
+  appendRevision,
+  getTaskSkill,
+  readManual,
+  setTaskSkill,
+} from '../server/repositories/operating-manual.ts';
 import { body, query, validateBody, validateQuery } from '../server/validate.ts';
 import { options, validateSharing } from './service.ts';
-import { list, write } from './validation.ts';
+import { changeTaskSkill, list, write } from './validation.ts';
 
 const prefix = '/operating-manual';
 const skills = prefix + '/skills';
@@ -25,7 +31,44 @@ export function createManualApp() {
   app.use(prefix + '/*', requireAdmin);
   app.use(prefix + '/*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store');
+    // Mirror the To-Do module's capability checks even for direct requests.
+    // Publishing and vault lookups additionally require the super admin gate below.
+    const capability = c.req.method === 'POST' ? 'edit' : 'view';
+    if (
+      !manager(c) &&
+      !(await PermissionsService.hasCapability(c.get('userId'), 'tasks', capability))
+    ) {
+      return c.json({ error: 'You do not have this To-Do permission.' }, 403);
+    }
     await next();
+  });
+  // The task picker always uses the staff view, even when the editor has a newer draft.
+  app.get(prefix + '/published', validateQuery(list), async (c) => {
+    const { q, offset } = query(c, list);
+    return c.json(await readManual(false, q, offset));
+  });
+  const taskPath = prefix + '/tasks/:taskId';
+  const view = async (c: Context, taskId: string) => {
+    const current = await getTaskSkill(taskId, manager(c));
+    return current ? c.json(current) : c.json({ error: 'Task not found' }, 404);
+  };
+  app.get(taskPath, async (c) => {
+    const id = z.uuid().safeParse(c.req.param('taskId'));
+    return id.success ? view(c, id.data) : c.json({ error: 'Invalid task' }, 400);
+  });
+  app.post(taskPath, validateBody(changeTaskSkill), async (c) => {
+    const id = z.uuid().safeParse(c.req.param('taskId'));
+    if (!id.success) return c.json({ error: 'Invalid task' }, 400);
+    const result = await setTaskSkill(id.data, body(c, changeTaskSkill), c.get('userId'));
+    if (result === 'ok') return view(c, id.data);
+    if (result === 'missing') return c.json({ error: 'Task not found' }, 404);
+    const error =
+      result === 'occupied'
+        ? 'This task already has a checklist. Link the skill without creating one.'
+        : result === 'withdrawn'
+          ? 'This version is no longer published. Choose a current skill.'
+          : 'The task or its skill changed. Reopen the task before continuing.';
+    return c.json({ error }, 409);
   });
   app.get(skills, validateQuery(list), async (c) => {
     const { q, offset } = query(c, list);

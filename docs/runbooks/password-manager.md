@@ -29,6 +29,14 @@ For example, a draft about preparing an Allan Gray switch for review should say 
 
 The MCP tool `search_operating_manual` takes short search keywords and an optional `service_id`. It returns up to four assigned publications in the connection’s current scope. Read the applicable procedure first, then use `get_skills` for login-specific guidance. If they disagree, pause and ask the procedure owner. The existing `save_skill` permission only applies to login skills. It does not grant publication rights.
 
+## Use a published skill on a task
+
+Open a saved task on the To-Do board. Choose a published skill and review the steps before linking it. The assigned person keeps ownership. While linking, you can also create a checklist from the procedure. This adds one unchecked item per step, in order. If anyone has already started a checklist the whole operation stops. You can link the skill alone.
+
+An unpublished edit leaves the task on the approved version. If it is replaced or suspended, pause work, review the new procedure and remove the old link before selecting another. Existing checklist items remain as a record of the work. Review them against the new version before continuing. Duplicating a task does not copy the link. Completed, archived and template tasks cannot be linked.
+
+After a deployment, verify on a test task that a link survives reload, a draft does not affect it and a suspension hides the procedure. The rollback test in `scripts/ops/check-task-skills.sql` exercises the version and access checks with synthetic records.
+
 ## Connecting an agent
 
 1. **AI agents → Connect agent.** Give it a name (one per person per tool, e.g. “Claude — Shawn”), choose the services it can work in (every service, or the ones you pick), and whether it may receive passwords: **Never** (find logins and read skills only), **Ask me each time**, or **Allowed**. A login set to “Ask me first” still asks.

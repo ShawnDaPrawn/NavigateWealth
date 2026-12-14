@@ -224,7 +224,7 @@ describe('task detail changes', () => {
     expect(screen.getByText('Erin Admin')).toBeTruthy();
     expect(commentInput().value).toBe('');
     const queries = queryClient.getQueryCache().getAll();
-    expect(queries).toHaveLength(2);
+    expect(queries).toHaveLength(3);
     for (const query of queries) expect(query.meta?.persist).toBe(false);
   });
 
@@ -392,5 +392,94 @@ describe('late task writes', () => {
     await screen.findByText('Delete attachment?');
     expect(updated).not.toHaveBeenCalled();
     expect(noop).not.toHaveBeenCalled();
+  });
+});
+
+describe('task skills', () => {
+  const endpoint = '/operating-manual/tasks/a';
+  const skill = {
+    id: 'guide',
+    version: 3,
+    title: 'Review',
+    steps: ['Step one'],
+    requirements: 'Check first',
+    stopWhen: 'Unclear',
+    completion: 'Filed',
+  };
+  const link = { id: 'link', skillId: skill.id, version: 3, skill };
+  const view = { link: null, open: true, canManage: false };
+  const details = { comments: [], checklist: [], attachments: [] };
+  const checkbox = () =>
+    screen.getByLabelText('Create checklist from these steps') as HTMLInputElement;
+
+  it('links the selected version, refreshes the checklist and leaves the task form open', async () => {
+    apiGet.mockImplementation((path: string) => {
+      if (path.startsWith('/operating-manual/published')) return { items: [skill], more: false };
+      if (path === endpoint) return apiPost.mock.calls.length ? { ...view, link } : view;
+      return apiPost.mock.calls.length ? { ...details, checklist: steps } : details;
+    });
+    apiPost.mockResolvedValue({ ...view, link });
+    render(example('a'));
+    fireEvent.click(await screen.findByText('Choose skill'));
+    expect(checkbox().checked).toBe(false);
+    await waitFor(() => expect(checkbox().disabled).toBe(false));
+    fireEvent.click(checkbox());
+    fireEvent.click(await screen.findByText('Link skill'));
+    expect(await screen.findByText('Step one')).toBeTruthy();
+    expect(await screen.findByRole('checkbox', { name: 'First' })).toBeTruthy();
+    for (const text of ['Check first', 'Unclear', 'Filed'])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(apiPost).toHaveBeenCalledWith(
+      endpoint,
+      {
+        createdAt: fixture.created_at,
+        expectedId: null,
+        skillId: 'guide',
+        version: 3,
+        createChecklist: true,
+      },
+      expect.anything(),
+    );
+    expect(updated).not.toHaveBeenCalled();
+    expect(noop).not.toHaveBeenCalled();
+  });
+
+  it('hides withdrawn instructions and confirms removal against the link that was opened', async () => {
+    apiGet.mockImplementation((path: string) =>
+      path === endpoint ? { ...view, link: { ...link, skill: null } } : details,
+    );
+    apiPost.mockRejectedValue(new Error('Changed elsewhere'));
+    render(example('a'));
+    await screen.findByText('This version is no longer published.');
+    expect(screen.queryByText('Step one')).toBeNull();
+    click('Remove link');
+    expect(apiPost).not.toHaveBeenCalled();
+    click('Remove');
+    await screen.findByText('Changed elsewhere');
+    expect(apiPost).toHaveBeenCalledWith(
+      endpoint,
+      {
+        createdAt: fixture.created_at,
+        expectedId: 'link',
+        skillId: null,
+        version: null,
+        createChecklist: false,
+      },
+      expect.anything(),
+    );
+  });
+
+  it('pages published skills without replacing an existing checklist', async () => {
+    apiGet.mockImplementation((path: string) =>
+      path.startsWith('/operating-manual/published')
+        ? { items: [skill], more: true }
+        : { ...details, ...view, checklist: steps },
+    );
+    render(example('a'));
+    fireEvent.click(await screen.findByText('Choose skill'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2');
+    expect(apiGet).toHaveBeenCalledWith('/operating-manual/published?q=&offset=20');
+    expect(checkbox().disabled).toBe(true);
   });
 });

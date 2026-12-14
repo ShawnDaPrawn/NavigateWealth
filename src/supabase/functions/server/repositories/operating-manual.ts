@@ -3,6 +3,8 @@ import type {
   ManualEntry,
   ManualInput,
   ManualRecord,
+  TaskSkillView,
+  TaskSkillChange,
 } from '../../../../shared/operating-manual.ts';
 
 type Agent = { agentId: string; serviceIds: string[] | null };
@@ -71,4 +73,27 @@ export async function appendRevision(
   if (error?.code === '23505') return null;
   if (error || !data) throw new Error('Could not save the operating manual');
   return data.created_at as string;
+}
+
+export async function getTaskSkill(
+  taskId: string,
+  canManage: boolean,
+): Promise<TaskSkillView | null> {
+  const { data, error } = await db().rpc('get_task_skill', { p_task: taskId });
+  if (error) throw new Error('Could not load the task procedure');
+  return data ? { ...data, canManage } : null;
+}
+
+export async function setTaskSkill(taskId: string, change: TaskSkillChange, actor: string) {
+  const { data, error } = await db().rpc('set_task_skill', {
+    p_task: taskId,
+    p_created: change.createdAt,
+    p_skill: change.skillId,
+    p_version: change.version,
+    p_expected: change.expectedId,
+    p_checklist: change.createChecklist,
+    p_actor: actor,
+  });
+  if (error || !data) throw new Error('Could not save the task procedure');
+  return data as string;
 }

@@ -13,6 +13,8 @@ import type {
   ManualRecord,
   ManualPage,
   ManualOptions,
+  TaskSkillChange,
+  TaskSkillView,
 } from '../../../../shared/operating-manual';
 import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
@@ -584,7 +586,16 @@ export const TaskFilterAPI = {
 
 const manual = '/operating-manual/skills';
 const noStore = { cache: 'no-store', retryTransientFailures: false } as const;
+const taskSkill = (id: string) => '/operating-manual/tasks/' + encodeURIComponent(id);
 export const manualApi = {
+  published: (q: string, offset: number) =>
+    api.get<ManualPage>(
+      '/operating-manual/published?' + new URLSearchParams({ q, offset: String(offset) }),
+      noStore,
+    ),
+  task: (id: string) => api.get<TaskSkillView>(taskSkill(id), noStore),
+  change: (id: string, change: TaskSkillChange) =>
+    api.post<TaskSkillView>(taskSkill(id), change, noStore),
   list: (q: string, offset: number) =>
     api.get<ManualPage>(manual + '?' + new URLSearchParams({ q, offset: String(offset) }), noStore),
   read: (id: string) => api.get<ManualRecord>(manual + '/' + encodeURIComponent(id), noStore),
