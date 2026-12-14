@@ -264,6 +264,44 @@ describe('the notifications function probes', () => {
   });
 });
 
+describe('the funds function probes', () => {
+  const probes = callSmoke('smoke.FUNDS_PROBES') as Probe[];
+
+  it('asks whether it booted and whether its routes refuse a caller with no session', () => {
+    expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
+      ['/health'],
+    );
+    const gated = probes.filter((probe) => probe.surface === 'gated');
+    for (const probe of gated) expect(probe.expectedStatus, probe.name).toBe(401);
+    expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
+      'AUTH_INVALID',
+      'AUTH_REQUIRED',
+    ]);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/funds/app.ts'), 'utf8');
+    const routes = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/funds/library-routes.ts'),
+      'utf8',
+    );
+    const health = probes.find((probe) => probe.path === '/health');
+
+    expect(app).toContain('createFunctionShell(');
+    expect(app).toContain("FUNDS_PREFIX = '/funds'");
+    expect(app).toContain(`service: '${health!.json!.service}'`);
+    for (const probe of probes.filter((p) => p.surface === 'gated')) {
+      expect(routes, probe.name).toContain(`'/funds${probe.path}'`);
+    }
+    expect(callSmoke('smoke.FUNDS_BASE')).toMatch(/\/functions\/v1\/funds$/);
+  });
+
+  it('is chosen by --function funds', () => {
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'funds'])")).toBe('funds');
+    expect(callSmoke('smoke.FUNCTIONS.funds.probes.length')).toBe(probes.length);
+  });
+});
+
 describe('evaluateProbe', () => {
   it('accepts a matching 401 envelope', () => {
     expect(

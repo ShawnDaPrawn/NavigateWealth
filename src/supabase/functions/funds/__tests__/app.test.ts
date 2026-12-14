@@ -1,0 +1,246 @@
+/**
+ * The `funds` function's app: who it answers, who may change the library, and
+ * what each library route does.
+ *
+ * Run: npx vitest run src/supabase/functions/funds
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { MiddlewareHandler } from 'hono';
+
+beforeAll(() => {
+  vi.stubGlobal('Deno', { env: { get: () => undefined } });
+});
+
+vi.mock('../../server/stderr-logger.ts', () => {
+  const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() };
+  return { logger: quiet, createModuleLogger: () => quiet };
+});
+
+vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
+  scheduleRuntimeServerIssue: vi.fn(async () => undefined),
+  readErrorBody: vi.fn(async (response: Response) => response.text()),
+}));
+
+vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
+
+import { createFundsApp, FUNDS_VERSION } from '../app';
+import { fundFromRow, rowFromInput, searchTerm, type FundRow } from '../fund-store';
+import { LIBRARY_LIST_LIMIT } from '../library-routes';
+import { createFakeFundStore } from './fakes';
+
+const signedInAs =
+  (userId: string): MiddlewareHandler =>
+  async (c, next) => {
+    c.set('userId', userId);
+    c.set('user', { id: userId });
+    await next();
+  };
+
+const refuseNonAdmin: MiddlewareHandler = async (c) =>
+  c.json({ error: 'Admin access required', code: 'FORBIDDEN_ADMIN' }, 403);
+const allowAdmin: MiddlewareHandler = async (_c, next) => next();
+
+const BALANCED = {
+  name: 'Allan Gray Balanced',
+  manager: 'Allan Gray',
+  asisaCategory: 'SA Multi-Asset High Equity',
+  mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
+  offshore: 29,
+  annualCost: 1.42,
+  factSheetDate: '2026-09-30',
+};
+
+function build(options: { admin?: boolean } = {}) {
+  const fake = createFakeFundStore();
+  const app = createFundsApp({
+    guard: signedInAs('admin-1'),
+    adminGuard: options.admin === false ? refuseNonAdmin : allowAdmin,
+    store: () => fake.store,
+  });
+  return { app, ...fake };
+}
+
+function send(app: ReturnType<typeof build>['app'], method: string, path: string, body?: unknown) {
+  return app.request(`/funds${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+describe('the shell', () => {
+  it('answers the health probe without a session', async () => {
+    const app = createFundsApp({ guard: async (c) => c.json({ code: 'AUTH_REQUIRED' }, 401) });
+    const response = await app.request('/funds/health');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: 'healthy',
+      service: 'funds',
+      version: FUNDS_VERSION,
+    });
+  });
+
+  it('refuses the library to a caller the guard refuses', async () => {
+    const app = createFundsApp({ guard: async (c) => c.json({ code: 'AUTH_REQUIRED' }, 401) });
+    expect((await app.request('/funds/library')).status).toBe(401);
+    expect((await send(app, 'POST', '/library', BALANCED)).status).toBe(401);
+  });
+});
+
+describe('reading the library', () => {
+  it('lists funds by name and leaves archived funds out', async () => {
+    const { app } = build();
+    await send(app, 'POST', '/library', { ...BALANCED, name: 'Coronation Balanced Plus' });
+    await send(app, 'POST', '/library', BALANCED);
+    const third = await (
+      await send(app, 'POST', '/library', { ...BALANCED, name: 'Old Fund' })
+    ).json();
+    await send(app, 'PUT', `/library/${third.fund.id}`, {
+      ...BALANCED,
+      name: 'Old Fund',
+      archived: true,
+    });
+
+    const list = await (await app.request('/funds/library')).json();
+    expect(list.funds.map((f: { name: string }) => f.name)).toEqual([
+      'Allan Gray Balanced',
+      'Coronation Balanced Plus',
+    ]);
+    expect(list.truncated).toBe(false);
+
+    const all = await (await app.request('/funds/library?archived=1')).json();
+    expect(all.funds).toHaveLength(3);
+  });
+
+  it('searches name, manager and category', async () => {
+    const { app } = build();
+    await send(app, 'POST', '/library', BALANCED);
+    await send(app, 'POST', '/library', {
+      ...BALANCED,
+      name: 'Satrix Top 40',
+      manager: 'Satrix',
+      asisaCategory: 'SA Equity General',
+    });
+    const byManager = await (await app.request('/funds/library?q=satrix')).json();
+    expect(byManager.funds.map((f: { name: string }) => f.name)).toEqual(['Satrix Top 40']);
+    const byCategory = await (await app.request('/funds/library?q=high%20equity')).json();
+    expect(byCategory.funds.map((f: { name: string }) => f.name)).toEqual(['Allan Gray Balanced']);
+  });
+
+  it('says when there are more funds than it returns', async () => {
+    const { app, store } = build();
+    for (let i = 0; i <= LIBRARY_LIST_LIMIT; i += 1) {
+      await store.create({ ...BALANCED, name: `Fund ${String(i).padStart(4, '0')}` }, 'admin-1');
+    }
+    const list = await (await app.request('/funds/library')).json();
+    expect(list.funds).toHaveLength(LIBRARY_LIST_LIMIT);
+    expect(list.truncated).toBe(true);
+  });
+});
+
+describe('changing the library', () => {
+  it('adds a fund, as the admin who added it', async () => {
+    const { app, rows } = build();
+    const response = await send(app, 'POST', '/library', BALANCED);
+    expect(response.status).toBe(201);
+    const { fund } = await response.json();
+    expect(fund).toMatchObject({ name: 'Allan Gray Balanced', annualCost: 1.42, archived: false });
+    expect(rows[0].createdBy).toBe('admin-1');
+  });
+
+  it('refuses a fund whose asset classes do not add up to 100%', async () => {
+    const { app, rows } = build();
+    const response = await send(app, 'POST', '/library', {
+      ...BALANCED,
+      mix: { ...BALANCED.mix, equity: 80 },
+    });
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.code).toBe('VALIDATION_FAILED');
+    expect(body.fields.mix).toMatch(/118/);
+    expect(rows).toHaveLength(0);
+  });
+
+  it('refuses a second fund with the same name, however it is written', async () => {
+    const { app } = build();
+    await send(app, 'POST', '/library', BALANCED);
+    const response = await send(app, 'POST', '/library', {
+      ...BALANCED,
+      name: 'allan-gray  BALANCED',
+    });
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe('DUPLICATE_FUND');
+  });
+
+  it('changes a fund and archives it, which frees its name', async () => {
+    const { app } = build();
+    const { fund } = await (await send(app, 'POST', '/library', BALANCED)).json();
+
+    const changed = await send(app, 'PUT', `/library/${fund.id}`, { ...BALANCED, annualCost: 1.3 });
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).fund.annualCost).toBe(1.3);
+
+    const archived = await send(app, 'PUT', `/library/${fund.id}`, { ...BALANCED, archived: true });
+    expect((await archived.json()).fund.archived).toBe(true);
+    expect((await send(app, 'POST', '/library', BALANCED)).status).toBe(201);
+  });
+
+  it('answers 404 for a fund it does not have', async () => {
+    const { app } = build();
+    expect((await send(app, 'PUT', '/library/not-a-uuid', BALANCED)).status).toBe(404);
+    expect(
+      (await send(app, 'PUT', '/library/00000000-0000-4000-8000-000000000999', BALANCED)).status,
+    ).toBe(404);
+  });
+
+  it('lets only admins add or change a fund, while anyone signed in may read', async () => {
+    const { app, rows } = build({ admin: false });
+    expect((await send(app, 'POST', '/library', BALANCED)).status).toBe(403);
+    expect(
+      (await send(app, 'PUT', '/library/00000000-0000-4000-8000-000000000001', BALANCED)).status,
+    ).toBe(403);
+    expect(rows).toHaveLength(0);
+    expect((await app.request('/funds/library')).status).toBe(200);
+  });
+});
+
+describe('the store mapping', () => {
+  it('reads numerics that Postgres returns as strings', () => {
+    const row: FundRow = {
+      id: 'f1',
+      name: 'Allan Gray Balanced',
+      manager: null,
+      asisa_category: null,
+      equity: '62.000',
+      bonds: '18.000',
+      property: null,
+      cash: '20',
+      other: null,
+      offshore: '29.5',
+      annual_cost: '1.420',
+      fact_sheet_date: '2026-09-30',
+      archived_at: null,
+      updated_at: '2026-12-13T00:00:00Z',
+    };
+    expect(fundFromRow(row)).toMatchObject({
+      mix: { equity: 62, bonds: 18, property: null, cash: 20, other: null },
+      offshore: 29.5,
+      annualCost: 1.42,
+      archived: false,
+    });
+  });
+
+  it('writes the name key with the row', () => {
+    expect(rowFromInput(BALANCED)).toMatchObject({
+      name_key: 'allan gray balanced',
+      asisa_category: 'SA Multi-Asset High Equity',
+      equity: 62,
+      annual_cost: 1.42,
+    });
+  });
+
+  it('lets only letters, digits and spaces into a search', () => {
+    expect(searchTerm('a,b.c(d):e*%')).toBe('a b c d e');
+    expect(searchTerm(undefined)).toBe('');
+  });
+});

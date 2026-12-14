@@ -301,6 +301,8 @@ export const productKeys = {
   provider: (id: string) => [...productKeys.providers(), id] as const,
   schemas: () => [...productKeys.all, 'schemas'] as const,
   schema: (categoryId: string) => [...productKeys.schemas(), categoryId] as const,
+  /** The fund library, archived funds included (the `funds` function). */
+  funds: () => [...productKeys.all, 'funds'] as const,
 } as const;
 
 // ============================================================================
