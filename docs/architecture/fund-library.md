@@ -118,7 +118,7 @@ wherever the policy is shown.
 The list returns at most 300 funds by name. It sets `truncated` when the
 library holds more. The screen reads the whole list once and searches it in
 the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
-the list lacks by id (`useFundLookup`), and the policy form's picker searches
+the list lacks by id (`useFundLookup`, in batches of 100), and the policy form's picker searches
 on the server, so a fund beyond the first page is never shown as "Not in the
 fund library".
 
