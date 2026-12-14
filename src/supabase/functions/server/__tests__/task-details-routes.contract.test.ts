@@ -205,17 +205,18 @@ describe('task checklists', () => {
 
 describe('task deletion', () => {
   it('keeps related records if deleting the task fails', async () => {
-    vi.mocked(store.del).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(store.mdelUnlessFieldEquals).mockRejectedValueOnce(new Error('offline'));
     const res = await tasks.request('/a', { method: 'DELETE', headers: admin });
     expect(res.status).toBe(500);
-    expect(store.del).toHaveBeenCalledExactlyOnceWith('task:a');
+    expect(store.del).not.toHaveBeenCalled();
   });
 
   it.each(['task_checklist:a', 'task_comments:a'])(
     'deletes the task and attempts both cleanups even when %s fails',
     async (failedKey) => {
       const keys = ['task:a', 'task_checklist:a', 'task_comments:a'];
-      for (const key of keys) {
+      kvStore.set('task:a', { id: 'a', status: 'new' });
+      for (const key of keys.slice(1)) {
         kvStore.set(key, []);
         vi.mocked(store.del).mockImplementationOnce(async (name) => {
           if (name === failedKey) throw new Error('offline');
@@ -226,7 +227,7 @@ describe('task deletion', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ success: true });
       expect([...kvStore.keys()]).toEqual([failedKey]);
-      expect(store.del).toHaveBeenCalledTimes(3);
+      expect(store.del).toHaveBeenCalledTimes(2);
     },
   );
 });

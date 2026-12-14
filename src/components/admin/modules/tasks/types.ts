@@ -24,7 +24,18 @@
  * - completed: Task finished
  * - archived: Task archived (not deleted)
  */
-export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived';
+export const WAITING_STATUSES = [
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+  'awaiting_approval',
+] as const;
+export type WaitingStatus = (typeof WAITING_STATUSES)[number];
+export type TaskStatus = 'new' | 'in_progress' | WaitingStatus | 'completed' | 'archived';
+
+export function isWaiting(status: TaskStatus): status is WaitingStatus {
+  return WAITING_STATUSES.some((item) => item === status);
+}
 
 /**
  * Reminder frequency options
@@ -102,6 +113,7 @@ export interface TaskComment {
 }
 
 export interface TaskPerson {
+  canReview?: boolean;
   id: string;
   name: string;
   initials: string;
@@ -133,6 +145,10 @@ export interface Task {
 
   /** Current status in workflow */
   status: TaskStatus;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
 
   /** Priority level */
   priority: TaskPriority;
@@ -235,6 +251,8 @@ export interface CreateTaskInput {
  */
 export interface UpdateTaskInput {
   expected_updated_at?: string;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
   /** Task ID (required) */
   id: string;
 
@@ -384,6 +402,10 @@ export interface TaskSortOptions {
  * Task statistics for dashboard
  */
 export interface TaskStats {
+  waiting_client?: number;
+  waiting_provider?: number;
+  blocked?: number;
+  awaiting_approval?: number;
   /** Total active tasks (excludes archived) */
   total: number;
 
@@ -571,7 +593,8 @@ export interface ValidationRule {
  */
 export function isTaskStatus(value: unknown): value is TaskStatus {
   return (
-    typeof value === 'string' && ['new', 'in_progress', 'completed', 'archived'].includes(value)
+    typeof value === 'string' &&
+    ['new', 'in_progress', ...WAITING_STATUSES, 'completed', 'archived'].includes(value)
   );
 }
 

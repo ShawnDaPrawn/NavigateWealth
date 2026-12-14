@@ -10,7 +10,16 @@
 // Core Task Entity
 // ---------------------------------------------------------------------------
 
-export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived';
+export const waitingStatuses = [
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+  'awaiting_approval',
+] as const;
+export type WaitingStatus = (typeof waitingStatuses)[number];
+export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived' | WaitingStatus;
+export const isWaiting = (status: unknown): status is WaitingStatus =>
+  waitingStatuses.some((value) => status === value);
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low';
 
 export interface TaskAssignmentEvent {
@@ -30,6 +39,10 @@ export interface KvTask {
   status: TaskStatus;
   priority: TaskPriority;
   due_date?: string | null;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
   is_template?: boolean;
   assignee_initials?: string | null;
   assignee_id?: string | null;

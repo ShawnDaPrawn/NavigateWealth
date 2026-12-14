@@ -38,7 +38,7 @@ export function getOwnerWorkload(tasks: Task[], people: TaskPerson[] = []) {
   for (const { assignee_id: id, assignee_initials, status } of tasks) {
     if (!id || status === 'archived') continue;
     const owner = owners.get(id) ?? { name: assignee_initials || 'Unavailable owner', open: 0 };
-    if (status === 'new' || status === 'in_progress') owner.open++;
+    if (status !== 'completed') owner.open++;
     owners.set(id, owner);
   }
   return owners;

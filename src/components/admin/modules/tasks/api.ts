@@ -298,6 +298,17 @@ export const TasksAPI = {
 // TASK STATS API - STATISTICS & ANALYTICS
 // ============================================================================
 
+const emptyCounts: Record<TaskStatus, number> = {
+  new: 0,
+  in_progress: 0,
+  waiting_client: 0,
+  waiting_provider: 0,
+  blocked: 0,
+  awaiting_approval: 0,
+  completed: 0,
+  archived: 0,
+};
+
 export const TaskStatsAPI = {
   /**
    * Get basic task statistics
@@ -311,7 +322,7 @@ export const TaskStatsAPI = {
       return stats;
     } catch (_error) {
       logger.warn('[TaskStatsAPI] Failed to fetch stats, returning empty');
-      return { total: 0, new: 0, in_progress: 0, completed: 0, archived: 0 };
+      return { total: 0, ...emptyCounts };
     }
   },
 
@@ -323,12 +334,7 @@ export const TaskStatsAPI = {
 
     try {
       const tasks = await TasksAPI.getTasks();
-      const stats: Record<TaskStatus, number> = {
-        new: 0,
-        in_progress: 0,
-        completed: 0,
-        archived: 0,
-      };
+      const stats = { ...emptyCounts };
       tasks.forEach((task) => {
         if (stats[task.status] !== undefined) stats[task.status]++;
       });

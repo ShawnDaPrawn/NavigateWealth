@@ -423,6 +423,7 @@ describe('list_tasks', () => {
     task('archived', { assignee_id: 'staff-1', status: 'archived' });
     task('template', { assignee_id: 'staff-1', is_template: true });
     kvStore.set('task:debris', 'not a task');
+    return task;
   };
   const titles = (result: unknown) =>
     (result as { tasks: Array<{ title: string }> }).tasks.map((task) => task.title);
@@ -441,6 +442,17 @@ describe('list_tasks', () => {
     expect(result.tasks[0]).toMatchObject({ overdue: true, due: '2026-12-01', priority: 'high' });
     expect(result.tasks[1]).toMatchObject({ assignee: 'SF', due: '2026-12-05' });
     expect(result.tasks[1].overdue).toBeUndefined();
+  });
+
+  it('finds team follow-ups independently of original deadlines', async () => {
+    const task = seed();
+    const today = { follow_up_date: '2026-12-05' };
+    task('review', { ...today, status: 'awaiting_approval', reviewer_id: STAFF.id });
+    task('team', { ...today, status: 'waiting_client', collaborator_ids: [STAFF.id] });
+    task('later', { status: 'blocked', assignee_id: STAFF.id, follow_up_date: '2026-12-06' });
+    const tool = tasksTool(STAFF, NOW);
+    expect(titles(await tool.run({ due: 'follow_up_due' }))).toEqual(['Task review', 'Task team']);
+    expect(await tool.run({ status: 'blocked' })).toMatchObject({ matched: 1 });
   });
 
   it('widens to the whole team and narrows by status and due date', async () => {

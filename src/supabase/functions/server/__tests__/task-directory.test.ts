@@ -32,7 +32,7 @@ vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
     listAll: async () =>
       ['staff', 'pending', 'former', 'denied'].map((personnelId) => ({
         personnelId,
-        modules: { tasks: { access: personnelId !== 'denied' } },
+        modules: { tasks: { access: personnelId !== 'denied', capabilities: ['view'] } },
       })),
   },
 }));
@@ -41,8 +41,8 @@ it('limits the task picker to active staff with access and returns display field
   expect(await getTaskDirectory('staff')).toEqual({
     selfId: 'staff',
     people: [
-      { id: 'staff', name: 'Alex Jones', initials: 'AJ' },
-      { id: 'root', name: 'Test Admin', initials: 'TA' },
+      { id: 'staff', name: 'Alex Jones', initials: 'AJ', canReview: false },
+      { id: 'root', name: 'Test Admin', initials: 'TA', canReview: true },
     ],
   });
 });

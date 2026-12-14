@@ -56,6 +56,9 @@ export async function assignmentChange(
     return { status: 400, error: 'Choose active staff with To-Do access.' };
   }
 
+  if (review && review !== reviewer && staff.get(review)?.canReview === false) {
+    return { status: 400, error: 'Choose a reviewer with To-Do edit access.' };
+  }
   const roles = { collaborator_ids: collaborators, reviewer_id: review };
   const event = {
     at,

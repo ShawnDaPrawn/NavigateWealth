@@ -180,6 +180,7 @@ export function filterBySearch(tasks: Task[], query: string): Task[] {
   return tasks.filter(
     (task) =>
       task.title.toLowerCase().includes(queryLower) ||
+      task.waiting_reason?.toLowerCase().includes(queryLower) ||
       task.description?.toLowerCase().includes(queryLower) ||
       task.tags?.some((tag) => tag.toLowerCase().includes(queryLower)) ||
       task.category?.toLowerCase().includes(queryLower),
@@ -420,6 +421,10 @@ export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
   const grouped: Record<TaskStatus, Task[]> = {
     new: [],
     in_progress: [],
+    waiting_client: [],
+    waiting_provider: [],
+    blocked: [],
+    awaiting_approval: [],
     completed: [],
     archived: [],
   };

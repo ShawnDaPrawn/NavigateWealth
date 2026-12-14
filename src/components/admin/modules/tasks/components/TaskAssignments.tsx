@@ -37,7 +37,10 @@ export function TaskAssignments({ task, value, disabled, conflict, changed, chan
         <select
           className="w-full min-w-0 rounded border bg-white p-2 font-normal"
           value={selected === undefined ? 'legacy' : (selected ?? '')}
-          disabled={adding && team.length >= 20}
+          disabled={
+            (adding && team.length >= 20) ||
+            (label === 'Reviewer' && task?.status === 'awaiting_approval')
+          }
           onChange={(event) => set(event.target.value)}
         >
           <option value="">{adding ? 'Choose a person' : 'Unassigned'}</option>
@@ -58,7 +61,10 @@ export function TaskAssignments({ task, value, disabled, conflict, changed, chan
             <option
               key={person.id}
               value={person.id}
-              disabled={person.id !== selected && used.has(person.id)}
+              disabled={
+                (person.id !== selected && used.has(person.id)) ||
+                (label === 'Reviewer' && person.canReview === false)
+              }
             >
               {person.name}
             </option>
