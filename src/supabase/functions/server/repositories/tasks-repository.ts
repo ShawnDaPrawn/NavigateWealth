@@ -16,11 +16,9 @@
  *   - which stored rows count as tasks
  *   - the legacy camelCase fallback for `due_date`
  *
- * SCOPE, STATED PLAINLY: `tasks-routes.ts` and `tasks-digest-routes.ts` still
- * read `task:` directly and still hold their own `normaliseTask`. Moving them
- * is a real refactor of two large, thinly-covered modules and does not belong
- * in the change that introduced this file. The duplication is not fixed here —
- * it is now merely documented and given somewhere to converge on.
+ * The task routes and the operating manual's Start action now share
+ * `task-normalisation.ts`. The digest routes still use their own normaliser.
+ * Some direct reads of `task:` remain in both route modules.
  */
 
 import { createKvRepository } from './kv-repository.ts';
