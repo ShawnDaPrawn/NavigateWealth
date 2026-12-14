@@ -133,6 +133,11 @@ export interface WillStore {
   get(id: string): Promise<StoredWill | null>;
   /** A person's wills, newest first, and no more than `limit` of them. */
   listFor(userId: string, limit: number): Promise<StoredWill[]>;
+  /**
+   * Every person's wills that wait for an adviser, the one drafted longest
+   * ago first, and no more than `limit` of them.
+   */
+  listHeld(limit: number): Promise<StoredWill[]>;
   /** The will being drafted for a person, if one is. */
   draftingFor(userId: string): Promise<StoredWill | null>;
   /**
@@ -260,6 +265,16 @@ export function createSupabaseWillStore(): WillStore {
         .order('created_at', { ascending: false })
         .limit(limit);
       if (error) throw new Error(`Could not list the wills: ${error.message}`);
+      return (data ?? []).map((row) => fromRow(row as unknown as WillRow));
+    },
+
+    async listHeld(limit) {
+      const { data, error } = await table()
+        .select()
+        .eq('status', 'held_for_review')
+        .order('drafted_at', { ascending: true })
+        .limit(limit);
+      if (error) throw new Error(`Could not list the wills held for an adviser: ${error.message}`);
       return (data ?? []).map((row) => fromRow(row as unknown as WillRow));
     },
 

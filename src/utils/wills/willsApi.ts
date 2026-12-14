@@ -63,6 +63,20 @@ export interface WillSummary {
   draftedAt: string | null;
 }
 
+/** One will held for an adviser, as the adviser's list shows it. Admins only. */
+export interface HeldWill {
+  id: string;
+  /** Whose will it is. */
+  userId: string;
+  /** The name the will is in. */
+  name: string;
+  complexity: WillComplexity;
+  /** Why the rules held it: the answers' `review` issues. */
+  reasons: WillIssue[];
+  createdAt: string;
+  draftedAt: string | null;
+}
+
 export interface SavedWorking {
   /** What was kept, exactly as it was sent. Read it with `readWorking`. */
   answers: unknown;
@@ -241,7 +255,12 @@ export const willsApi = {
   /** Starts a draft. It answers at once; `get` says how the draft ended. */
   draft: (answers: WillAnswers) => call<WillView>('POST', '/drafts', { answers }),
   get: (id: string) => call<WillView>('GET', will(id)),
-  /** Makes a drafted will the document to sign. */
+  /** Every client's wills held for an adviser, the longest waiting first. Admins only. */
+  held: () => call<{ wills: HeldWill[] }>('GET', '/review'),
+  /**
+   * Makes a drafted will the document to sign. For a will held for an
+   * adviser, only an admin may: it is how the will is released to the client.
+   */
   issue: (id: string) => call<WillView>('POST', `${will(id)}/issue`, {}),
 
   /** The drafted will laid out to print, marked as a draft. */

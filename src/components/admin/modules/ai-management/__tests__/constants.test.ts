@@ -138,13 +138,14 @@ describe('TAB_CONFIG', () => {
     });
   });
 
-  it('has exactly the five task-oriented tabs, each with a plain-language description', () => {
+  it('has exactly the six task-oriented tabs, each with a plain-language description', () => {
     expect(TAB_CONFIG.map((t) => t.id)).toEqual([
       'overview',
       'knowledge',
       'prompts',
       'feedback',
       'leads',
+      'wills',
     ]);
     TAB_CONFIG.forEach((tab) => {
       expect(tab.description.length).toBeGreaterThan(10);

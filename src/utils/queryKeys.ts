@@ -74,6 +74,8 @@ export const aiManagementKeys = {
   handoffs: (status?: string) => [...aiManagementKeys.all, 'handoffs', status ?? 'all'] as const,
   ragIndex: () => [...aiManagementKeys.all, 'rag-index'] as const,
   willBuilder: () => [...aiManagementKeys.all, 'will-builder'] as const,
+  heldWills: () => [...aiManagementKeys.all, 'held-wills'] as const,
+  heldWill: (id: string) => [...aiManagementKeys.all, 'held-will', id] as const,
   // Knowledge Base (Phase 2)
   kbEntries: () => [...aiManagementKeys.all, 'kb-entries'] as const,
   kbEntry: (id: string) => [...aiManagementKeys.all, 'kb-entry', id] as const,

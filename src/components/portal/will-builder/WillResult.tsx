@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Download, FileText, Loader2, Pencil, ShieldCheck } from 'lucide-react';
 
-import { willsApi, WillsApiError, type WillView } from '../../../utils/wills/willsApi';
+import { willsApi, WillsApiError } from '../../../utils/wills/willsApi';
 import { saveFile } from '../../../utils/platform/saveFile';
 import { BrandSectionLoader } from '../../ui/brand-loader';
 import { Button } from '../../ui/button';
@@ -17,6 +17,7 @@ import { PortalSheetDialog } from '../PortalSheetDialog';
 import { dayInWords } from './summary';
 import { useWillRecord } from './useWillRecord';
 import { WillIssueList } from './WillIssueList';
+import { WillText } from './WillText';
 
 interface WillResultProps {
   willId: string;
@@ -32,34 +33,6 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       <h2 className="text-xl font-semibold tracking-tight text-gray-900">{title}</h2>
       <div className="mt-3 space-y-4 text-sm text-gray-700">{children}</div>
     </section>
-  );
-}
-
-/** The will's words, as they will be printed. */
-function WillText({ will }: { will: NonNullable<WillView['will']> }) {
-  return (
-    <article
-      aria-label="The text of your will"
-      className="rounded-2xl border border-gray-200 bg-white px-4 py-6 font-serif text-[15px] leading-relaxed text-gray-900 sm:px-10 sm:py-10"
-    >
-      <h3 className="text-center text-lg font-semibold uppercase tracking-wide">{will.title}</h3>
-      <p className="mt-4">{will.opening}</p>
-      {will.clauses.map((clause) => (
-        <section key={clause.number} className="mt-6">
-          <h4 className="font-sans text-sm font-semibold uppercase tracking-wide text-purple-900">
-            {clause.number}. {clause.heading}
-          </h4>
-          {clause.paragraphs.map((paragraph, index) => (
-            <p key={index} className="mt-2 flex gap-3">
-              <span className="shrink-0 tabular-nums text-gray-500">
-                {clause.number}.{index + 1}
-              </span>
-              <span className="min-w-0 break-words">{paragraph}</span>
-            </p>
-          ))}
-        </section>
-      ))}
-    </article>
   );
 }
 
@@ -221,7 +194,7 @@ export function WillResult({ willId, onChangeAnswers }: WillResultProps) {
               </p>
             ) : null}
           </Panel>
-          {view.will ? <WillText will={view.will} /> : null}
+          {view.will ? <WillText will={view.will} label="The text of your will" /> : null}
 
           <PortalSheetDialog
             open={confirming}

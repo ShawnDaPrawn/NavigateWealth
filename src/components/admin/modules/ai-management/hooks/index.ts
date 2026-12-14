@@ -13,6 +13,7 @@ export {
 } from './useAIManagement';
 
 export { useWillBuilderSetting, useSetWillBuilder } from './useWillBuilderSetting';
+export { useHeldWills, useHeldWill, useReleaseWill } from './useHeldWills';
 
 export {
   useKBEntries,
