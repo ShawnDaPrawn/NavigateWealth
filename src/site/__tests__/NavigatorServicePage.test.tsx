@@ -22,6 +22,7 @@ Element.prototype.scrollTo = () => {};
 const { MedicalAidPage } = await import('../../components/pages/MedicalAidPage');
 const { TaxPlanningPage } = await import('../../components/pages/TaxPlanningPage');
 const { RiskManagementPage } = await import('../../components/pages/RiskManagementPage');
+const { serviceCalculators } = await import('../sections/serviceCalculators');
 
 async function renderPage() {
   render(
@@ -168,6 +169,28 @@ describe('Navigator service page', () => {
           b.getAttribute('aria-haspopup') === 'dialog' && /Medical Savings/.test(b.textContent!),
       );
     await waitFor(() => expect(document.activeElement).toBe(savingsRow));
+  });
+});
+
+describe('Navigator service page calculators', () => {
+  it('links Tax Planning to its calculators', async () => {
+    render(
+      <MemoryRouter initialEntries={['/tax-planning']}>
+        <TaxPlanningPage />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1 });
+    const band = screen.getByRole('heading', { name: 'Work out the numbers' }).closest('section')!;
+    const links = within(band)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(links).toEqual(serviceCalculators('tax-planning').map((card) => card.path));
+    expect(links).toEqual(['/calculators/income-tax', '/calculators/tfsa', '/calculators/two-pot']);
+  });
+
+  it('shows none on Medical Aid', async () => {
+    await renderPage();
+    expect(screen.queryByRole('heading', { name: 'Work out the numbers' })).toBeNull();
   });
 });
 

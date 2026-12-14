@@ -92,6 +92,11 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
   ],
   handOffs: [
     {
+      to: 'life-cover',
+      label: 'Work out the life cover the family would need',
+      carry: (v) => (v.assets > 0 ? { assets: v.assets, debts: v.liabilities } : null),
+    },
+    {
       to: 'estate-liquidity',
       label: 'Check the estate has the cash to pay this',
       // Here the assets already hold life cover paid to the estate, and the

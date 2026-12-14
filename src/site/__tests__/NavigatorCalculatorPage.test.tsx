@@ -24,7 +24,7 @@ vi.mock('../design', () => ({ SITE_DESIGN: 'navigator', resolveSiteDesign: () =>
 
 const { NavigatorCalculatorPage } = await import('../pages/NavigatorCalculatorPage');
 const { NavigatorCalculatorsPage } = await import('../pages/NavigatorCalculatorsPage');
-const { PUBLIC_CALCULATORS, publicCalculatorPath, relatedPublicCalculators } =
+const { PUBLIC_CALCULATORS, findPublicCalculator, publicCalculatorPath, relatedPublicCalculators } =
   await import('../../shared/calculators/publicCatalogue');
 const { formatCalculatorNumber } = await import('../../shared/calculators/format');
 
@@ -427,4 +427,65 @@ describe('the calculators’ photographs', () => {
       expect(blank.getAttribute('media')).toBe('(max-width: 959px)');
     },
   );
+});
+
+describe('take this further', () => {
+  beforeEach(() => {
+    delete (window as { dataLayer?: unknown }).dataLayer;
+  });
+
+  it('opens the next calculator with the figures it needs, without them in the address', () => {
+    const from = findPublicCalculator('bond-affordability')!.definition;
+    renderAt('/calculators/bond-affordability');
+    enterExample(from);
+    const panel = screen.getByRole('heading', { name: 'Take this further' }).parentElement!;
+    const link = within(panel).getByRole('link', {
+      name: /See what this loan costs, and what paying extra saves/,
+    });
+    expect(link.getAttribute('href')).toBe('/calculators/bond-repayment');
+    fireEvent.click(link);
+
+    expect(location.pathname).toBe('/calculators/bond-repayment');
+    expect(location.search).toBe('');
+    expect(location.hash).toBe('');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Brought from the bond affordability calculator: Loan amount, Interest rate and Term. Check them, and fill in the rest.',
+    );
+    const carried = from.handOffs!.find((h) => h.to === 'bond-repayment')!;
+    const values = carried.carry(from.defaults, from.compute(from.defaults))!;
+    const to = findPublicCalculator('bond-repayment')!.definition;
+    const expected = to.compute({ ...to.defaults, ...values, extraMonthly: 0 });
+    expect(screen.getByText(expected.headline)).toBeTruthy();
+
+    const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+    expect(events.filter((entry) => entry.event === 'calculator_next_step')).toEqual([
+      {
+        event: 'calculator_next_step',
+        calculator_id: 'bond-affordability',
+        next_step: 'calculator',
+      },
+    ]);
+  });
+
+  it('brings nothing to a calculator opened any other way, or started again', () => {
+    const from = findPublicCalculator('bond-affordability')!.definition;
+    renderAt('/calculators/bond-affordability');
+    enterExample(from);
+    fireEvent.click(screen.getByRole('link', { name: /See what this loan costs/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.queryByText(/Brought from/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
+    cleanup();
+
+    renderAt('/calculators/bond-repayment');
+    expect(screen.queryByText(/Brought from/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
+  });
+
+  it('is not offered where the answer leads to no public calculator', () => {
+    // Cost of delay hands off nowhere.
+    renderAt('/calculators/cost-of-delay');
+    enterExample(findPublicCalculator('cost-of-delay')!.definition);
+    expect(screen.queryByRole('heading', { name: 'Take this further' })).toBeNull();
+  });
 });

@@ -136,6 +136,23 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
   ],
   handOffs: [
     {
+      to: 'cost-of-delay',
+      label: 'See what putting off this saving would cost',
+      carry: (v) => {
+        const years = Math.round(v.retirementAge) - Math.round(v.currentAge);
+        return v.monthlyContribution > 0 && years >= 2 && years <= 60
+          ? {
+              monthlyContribution: v.monthlyContribution,
+              years,
+              annualReturn: v.preRetirementReturn,
+              annualFees: v.annualFees,
+              contributionEscalation: v.salaryEscalation,
+              inflation: v.inflation,
+            }
+          : null;
+      },
+    },
+    {
       to: 'living-annuity',
       label: "Draw an income from the capital at retirement, in today's money",
       carry: (v, result) => {

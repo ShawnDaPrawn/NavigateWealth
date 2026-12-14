@@ -117,6 +117,13 @@ export const lifeCoverCalculator: CalculatorDefinition<LifeCoverValues> = {
       visible: usesRatio,
     },
   ],
+  handOffs: [
+    {
+      to: 'estate-duty',
+      label: 'Estimate the estate duty on what is owned',
+      carry: (v) => (v.assets > 0 ? { assets: v.assets, liabilities: v.debts } : null),
+    },
+  ],
   defaults: {
     netMonthlyIncome: 45000,
     householdExpenses: 40000,
