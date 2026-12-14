@@ -40,6 +40,7 @@ import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
 import { willsModel, type AskFor } from './claude.ts';
 import { DRAFT_ABANDONED, DRAFT_ABANDONED_AFTER_MS, runDraft } from './draft-job.ts';
 import type { AssessmentSummary } from './draftWill.ts';
+import type { TellAdviser } from './held-alert.ts';
 import {
   DraftInProgressError,
   maySee,
@@ -80,10 +81,12 @@ export interface DraftsRouteOptions {
   /** Counts a client's request for a draft. A test passes its own. */
   allowDraft?: (caller: string) => Promise<DraftAllowance>;
   now?: () => number;
+  /** Tells the client's adviser when a draft ends held. Without it, nobody is told. */
+  tellAdviser?: TellAdviser;
 }
 
 export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): void {
-  const { store, today, askFor, afterResponse, engineVersion } = options;
+  const { store, today, askFor, afterResponse, engineVersion, tellAdviser } = options;
   const now = options.now ?? (() => Date.now());
   const allowDraft =
     options.allowDraft ??
@@ -199,6 +202,7 @@ export function registerDraftsRoutes(app: Hono, options: DraftsRouteOptions): vo
             requestId,
             userId: who.id,
           }),
+        ...(tellAdviser ? { tellAdviser: () => tellAdviser(will) } : {}),
       }),
     );
 
