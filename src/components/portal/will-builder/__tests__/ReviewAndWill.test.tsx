@@ -232,6 +232,20 @@ describe('sending the answers to be drafted', () => {
     expect(answers).not.toHaveProperty('hasBequests');
   });
 
+  it('sends nothing to be drafted while the latest answers are not saved', async () => {
+    server.saveAnswers.mockRejectedValue(new WillsApiError('offline', 0, 'NETWORK'));
+    await open(`${WILL}?step=you`);
+    fireEvent.change(screen.getByLabelText('Your full name'), { target: { value: 'Thandi M' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Review/ })[0]);
+    expect(stepHeading()).toBe('Review and draft your will');
+
+    press('Draft my will');
+    expect(await screen.findByText(/Your latest answers could not be saved/)).toBeTruthy();
+    expect(server.draft).not.toHaveBeenCalled();
+    expect(stepHeading()).toBe('Review and draft your will');
+    expect(screen.getByRole('button', { name: 'Draft my will' })).toBeTruthy();
+  });
+
   it('opens the draft that is already running instead of starting another', async () => {
     server.draft.mockRejectedValue(
       new WillsApiError('A will is already being drafted', 409, 'WILL_DRAFT_IN_PROGRESS', {

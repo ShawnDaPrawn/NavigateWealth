@@ -45,6 +45,8 @@ const STATUS_WORDS: Record<WillSummary['status'], string> = {
 
 const COULD_NOT_START =
   'Your will could not be sent for drafting. Your answers are kept. Try again in a moment.';
+const COULD_NOT_SAVE =
+  'Your latest answers could not be saved, so your will was not sent for drafting. Check your connection and try again.';
 
 export function ReviewStep({
   working,
@@ -84,7 +86,13 @@ export function ReviewStep({
     setSending(true);
     setRefusal(null);
     try {
-      await saveNow();
+      // A draft is made only from answers that are kept: the builder opens
+      // from the kept answers, so "Change my answers" must find these.
+      if (!(await saveNow())) {
+        setRefusal(COULD_NOT_SAVE);
+        setSending(false);
+        return;
+      }
       const will = await willsApi.draft(answers);
       onOpenWill(will.id);
     } catch (error) {
