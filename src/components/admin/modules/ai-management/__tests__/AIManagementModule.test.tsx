@@ -17,8 +17,25 @@ vi.mock('../components/KnowledgeBase', () => ({ KnowledgeBase: () => <p>knowledg
 vi.mock('../components/PromptStudio', () => ({ PromptStudio: () => <p>prompts-content</p> }));
 vi.mock('../components/FeedbackReview', () => ({ FeedbackReview: () => <p>feedback-content</p> }));
 vi.mock('../components/HandoffQueue', () => ({ HandoffQueue: () => <p>leads-content</p> }));
+vi.mock('../components/HeldWills', () => ({
+  HeldWills: ({
+    openId,
+    onOpen,
+  }: {
+    openId: string | null;
+    onOpen: (id: string | null) => void;
+  }) => (
+    <div>
+      <p>{openId ? `held-will-${openId}` : 'wills-content'}</p>
+      <button type="button" onClick={() => onOpen(openId ? null : 'w1')}>
+        {openId ? 'close-will' : 'open-will'}
+      </button>
+    </div>
+  ),
+}));
 vi.mock('../hooks', () => ({
   useHandoffs: () => ({ data: [{ id: 'h1' }, { id: 'h2' }] }),
+  useHeldWills: () => ({ data: [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }] }),
 }));
 
 import { AIManagementModule } from '../AIManagementModule';
@@ -49,10 +66,10 @@ describe('AIManagementModule', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'AI Management' })).toBeDefined();
   });
 
-  it('opens on Overview and exposes exactly five tabs', () => {
+  it('opens on Overview and exposes exactly six tabs', () => {
     renderModule();
     expect(screen.getByText('overview-content')).toBeDefined();
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
     expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe(
       'true',
     );
@@ -61,6 +78,34 @@ describe('AIManagementModule', () => {
   it('shows how many leads are waiting on the Leads tab', () => {
     renderModule();
     expect(screen.getByRole('tab', { name: /^Leads/ }).textContent).toBe('Leads2');
+  });
+
+  it('shows how many wills wait for an adviser on the Wills tab', () => {
+    renderModule();
+    expect(screen.getByRole('tab', { name: /^Wills/ }).textContent).toBe('Wills3');
+  });
+
+  it('opens a held will as a page of its own, with its own address, and closes it', () => {
+    renderModule('/admin?module=ai-management&tab=wills');
+    expect(screen.getByText('wills-content')).toBeDefined();
+
+    fireEvent.click(screen.getByText('open-will'));
+
+    expect(screen.getByText('held-will-w1')).toBeDefined();
+    expect(screen.getByTestId('search').textContent).toContain('will=w1');
+    expect(screen.queryByRole('heading', { level: 1, name: 'AI Management' })).toBeNull();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+
+    fireEvent.click(screen.getByText('close-will'));
+
+    expect(screen.getByText('wills-content')).toBeDefined();
+    expect(screen.getByTestId('search').textContent).not.toContain('will=');
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+  });
+
+  it('opens the held will named in the address', () => {
+    renderModule('/admin?module=ai-management&tab=wills&will=w2');
+    expect(screen.getByText('held-will-w2')).toBeDefined();
   });
 
   it('switches content for every tab and writes the tab to the address', () => {
@@ -76,6 +121,9 @@ describe('AIManagementModule', () => {
     pickTab('Leads');
     expect(screen.getByText('leads-content')).toBeDefined();
     expect(screen.queryByText('overview-content')).toBeNull();
+    pickTab('Wills');
+    expect(screen.getByText('wills-content')).toBeDefined();
+    expect(screen.getByTestId('search').textContent).toContain('tab=wills');
     // The module parameter is kept.
     expect(screen.getByTestId('search').textContent).toContain('module=ai-management');
   });

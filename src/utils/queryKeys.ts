@@ -74,6 +74,8 @@ export const aiManagementKeys = {
   handoffs: (status?: string) => [...aiManagementKeys.all, 'handoffs', status ?? 'all'] as const,
   ragIndex: () => [...aiManagementKeys.all, 'rag-index'] as const,
   willBuilder: () => [...aiManagementKeys.all, 'will-builder'] as const,
+  heldWills: () => [...aiManagementKeys.all, 'held-wills'] as const,
+  heldWill: (id: string) => [...aiManagementKeys.all, 'held-will', id] as const,
   // Knowledge Base (Phase 2)
   kbEntries: () => [...aiManagementKeys.all, 'kb-entries'] as const,
   kbEntry: (id: string) => [...aiManagementKeys.all, 'kb-entry', id] as const,
@@ -304,6 +306,12 @@ export const productKeys = {
   schema: (categoryId: string) => [...productKeys.schemas(), categoryId] as const,
   /** The fund library, archived funds included (the `funds` function). */
   funds: () => [...productKeys.all, 'funds'] as const,
+  /** Funds a policy holds that the first page of the library lacks. */
+  fundsByIds: (ids: string) => [...productKeys.all, 'funds', 'ids', ids] as const,
+  /** A search of the library on the server, once it is too big to load whole. */
+  fundSearch: (q: string) => [...productKeys.all, 'funds', 'search', q] as const,
+  /** How many active policies hold each fund (admin only). */
+  fundUsage: () => [...productKeys.all, 'funds', 'usage'] as const,
 } as const;
 
 // ============================================================================

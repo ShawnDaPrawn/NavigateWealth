@@ -12,7 +12,6 @@
  * the library is listed but left out of the look-through, and the band says
  * how much of the value the mix stands for.
  */
-import { ASSET_CLASSES, ASSET_CLASS_LABEL } from '@/shared/funds/fund';
 import {
   contributionTotal,
   holdingShare,
@@ -21,33 +20,14 @@ import {
   parseFundHoldings,
 } from '@/shared/funds/holdings';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
+import { AssetMixList, FundBar } from './FundMix';
+import { annualCostPercent as cost, fundShare as share } from './fundNumbers';
 import { formatPolicyDate } from './policyDate';
 import { useFundLookup } from './useFundLookup';
 
-/** 50%, 40.3%: up to one decimal. */
-const share = (value: number) => `${Number(value.toFixed(1))}%`;
-/** 80.6%: always one decimal, so the mix lines up. */
-const mixPct = (value: number) => `${value.toFixed(1)}%`;
-const cost = (value: number) => `${value.toFixed(2)}%`;
-
-function Bar({ value, label }: { value: number; label: string }) {
-  return (
-    <span
-      className="block h-1.5 w-full overflow-hidden rounded-full bg-nw-line-soft"
-      role="img"
-      aria-label={label}
-    >
-      <span
-        className="block h-full rounded-full bg-nw-ink"
-        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
-      />
-    </span>
-  );
-}
-
 export function PolicyFunds({ value, archived }: { value: unknown; archived?: boolean }) {
-  const { byId, isLoading, failed } = useFundLookup();
   const { asAt, holdings } = parseFundHoldings(value);
+  const { byId, isLoading, failed } = useFundLookup(holdings.map((holding) => holding.fundId));
   if (holdings.length === 0) return null;
 
   const total = holdingsTotal(holdings);
@@ -110,7 +90,7 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
                         <span className="block text-right">–</span>
                       ) : (
                         <span className="flex items-center gap-3">
-                          <Bar value={part} label={`${share(part)} of the policy`} />
+                          <FundBar value={part} label={`${share(part)} of the policy`} />
                           <span className="w-12 shrink-0 text-right tabular-nums">
                             {share(part)}
                           </span>
@@ -156,35 +136,7 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
           Asset mix, looking through the funds
         </h5>
         {look && look.coverage > 0 ? (
-          <>
-            <dl className="text-sm">
-              {[
-                ...ASSET_CLASSES.map((key) => [ASSET_CLASS_LABEL[key], look.mix[key]] as const),
-                ['Offshore', look.offshore] as const,
-              ].map(([label, figure]) => (
-                <div
-                  key={label}
-                  className="grid grid-cols-[76px_minmax(0,1fr)_52px] items-center gap-3 border-b border-nw-line-soft py-2 last:border-b-0"
-                >
-                  <dt className="text-nw-text-2">{label}</dt>
-                  <dd className="contents">
-                    <Bar
-                      value={figure ?? 0}
-                      label={`${label} ${figure === null ? 'unknown' : mixPct(figure)}`}
-                    />
-                    <span className="text-right tabular-nums text-nw-ink">
-                      {figure === null ? '–' : mixPct(figure)}
-                    </span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="ds-meta mt-2">
-              From each fund&rsquo;s latest fact sheet in the fund library.
-              {look.coverage < 99.5 &&
-                ` Covers ${share(look.coverage)} of the value: funds without a mix in the library are left out.`}
-            </p>
-          </>
+          <AssetMixList look={look} />
         ) : (
           <p className="ds-meta pt-2">
             {isLoading

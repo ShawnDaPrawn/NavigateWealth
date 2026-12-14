@@ -29,7 +29,7 @@ import {
   type FundInput,
 } from '@/shared/funds/fund';
 import { FundFormDialog } from './FundFormDialog';
-import { factSheetLabel, pct } from './fundFormat';
+import { costPct, factSheetLabel, pct } from './fundFormat';
 import { useFundLibrary } from './useFundLibrary';
 
 function matches(fund: Fund, words: string[]): boolean {
@@ -40,7 +40,8 @@ function matches(fund: Fund, words: string[]): boolean {
 
 export function FundLibraryTab() {
   useBreadcrumbTrail([{ label: 'Fund library' }]);
-  const { funds, truncated, isLoading, error, refetch, save, isSaving } = useFundLibrary();
+  const { funds, truncated, policyCounts, isLoading, error, refetch, save, isSaving } =
+    useFundLibrary();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Fund | null>(null);
@@ -118,7 +119,7 @@ export function FundLibraryTab() {
           </div>
 
           <div className="overflow-x-auto">
-            <Table className="min-w-[860px]">
+            <Table className="min-w-[930px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Fund</TableHead>
@@ -130,6 +131,7 @@ export function FundLibraryTab() {
                   <TableHead className="w-[76px] text-right">Offshore</TableHead>
                   <TableHead className="w-[92px] text-right">Annual cost</TableHead>
                   <TableHead className="w-[150px]">Latest fact sheet</TableHead>
+                  <TableHead className="w-[72px] text-right">Policies</TableHead>
                   <TableHead className="w-[72px]">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -138,13 +140,13 @@ export function FundLibraryTab() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={11} className="h-24 text-center text-nw-text-3">
                       Loading the fund library…
                     </TableCell>
                   </TableRow>
                 ) : shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={11} className="h-24 text-center text-nw-text-3">
                       No funds match your search.
                     </TableCell>
                   </TableRow>
@@ -172,13 +174,16 @@ export function FundLibraryTab() {
                           {pct(fund.offshore)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {pct(fund.annualCost, 3)}
+                          {costPct(fund.annualCost)}
                         </TableCell>
                         <TableCell>
                           <span className={stale ? 'text-amber-800' : 'text-nw-text-2'}>
                             {factSheetLabel(fund.factSheetDate)}
                             {stale && fund.factSheetDate ? ', out of date' : ''}
                           </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {policyCounts ? (policyCounts[fund.id] ?? 0) : '–'}
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end">

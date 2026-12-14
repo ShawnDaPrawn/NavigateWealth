@@ -7,6 +7,7 @@
  * (`cleanFundValues`).
  */
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, Plus, X } from 'lucide-react';
 
 import { Button } from '../../ui/button';
@@ -32,6 +33,8 @@ import {
   type FundHoldings,
 } from '@/shared/funds/holdings';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
+import { fundsApi } from '@/utils/funds/fundsApi';
+import { productKeys } from '@/utils/queryKeys';
 import { useFundLookup } from './useFundLookup';
 
 const EMPTY_ROW: FundHolding = { fundId: null, name: '', value: null, contribution: null };
@@ -41,14 +44,27 @@ interface FundPickerProps {
   holding: FundHolding;
   funds: Fund[];
   loading: boolean;
+  /** The library is too big to load whole: search it on the server instead. */
+  searchServer: boolean;
   onPick: (fund: { fundId: string | null; name: string }) => void;
 }
 
-function FundPicker({ id, holding, funds, loading, onPick }: FundPickerProps) {
+function FundPicker({ id, holding, funds, loading, searchServer, onPick }: FundPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const typed = search.trim();
-  const exact = funds.some((fund) => fund.name.toLowerCase() === typed.toLowerCase());
+  const remote = useQuery({
+    queryKey: productKeys.fundSearch(typed.toLowerCase()),
+    queryFn: () => fundsApi.list({ q: typed }),
+    staleTime: 60 * 1000,
+    enabled: searchServer && typed.length >= 2,
+  });
+  const found =
+    searchServer && typed.length >= 2
+      ? (remote.data?.funds ?? []).filter((fund) => !fund.archived)
+      : funds;
+  const searching = loading || (searchServer && typed.length >= 2 && remote.isLoading);
+  const exact = found.some((fund) => fund.name.toLowerCase() === typed.toLowerCase());
 
   const pick = (fund: { fundId: string | null; name: string }) => {
     onPick(fund);
@@ -87,10 +103,10 @@ function FundPicker({ id, holding, funds, loading, onPick }: FundPickerProps) {
           />
           <CommandList>
             <CommandEmpty>
-              {loading ? 'Loading the fund library…' : 'No fund in the library matches.'}
+              {searching ? 'Loading the fund library…' : 'No fund in the library matches.'}
             </CommandEmpty>
             <CommandGroup className="max-h-[260px] overflow-auto">
-              {funds.map((fund) => (
+              {found.map((fund) => (
                 <CommandItem
                   key={fund.id}
                   value={`${fund.name} ${fund.manager ?? ''} ${fund.asisaCategory ?? ''}`}
@@ -148,7 +164,7 @@ export function FundTableInput({
     parsed.holdings.length > 0 ? parsed.holdings : [],
   );
   const [asAt, setAsAt] = useState<string>(parsed.asAt ?? '');
-  const { active, isLoading, failed } = useFundLookup();
+  const { active, truncated, isLoading, failed } = useFundLookup();
 
   const emit = (nextRows: FundHolding[], nextAsAt = asAt) => {
     setRows(nextRows);
@@ -209,6 +225,7 @@ export function FundTableInput({
                   holding={row}
                   funds={active}
                   loading={isLoading}
+                  searchServer={truncated}
                   onPick={(fund) => update(index, fund)}
                 />
               </div>

@@ -13,7 +13,7 @@
  * policy that holds the fund. Shared by the admin and the Edge Function, so
  * it imports only the fund model.
  */
-import { ASSET_CLASSES, type AssetMix, type Fund } from './fund.ts';
+import { ASSET_CLASSES, fundNameKey, type AssetMix, type Fund } from './fund.ts';
 
 export const FUND_TABLE_TYPE = 'fund_table';
 
@@ -170,6 +170,55 @@ export function lookThrough(
     offshore: average((fund) => fund.offshore).value,
     annualCost: average((fund) => fund.annualCost).value,
     coverage: (mixWeight / total) * 100,
+  };
+}
+
+export interface CombinedHoldings {
+  /** One row per fund, largest value first, with contributions left out. */
+  holdings: FundHolding[];
+  /** How many of the values given hold at least one fund. */
+  policies: number;
+  /** The earliest and latest dates the values are at; null when none gives one. */
+  from: string | null;
+  to: string | null;
+}
+
+/**
+ * The funds of several policies taken together, for a group of policies
+ * ("Where this money is invested"). The same fund held in two policies is one
+ * row with the values added: matched by its library id, or by its name when it
+ * is not in the library. Each value is a `fund_table` value; a policy with
+ * several such fields passes each of them.
+ */
+export function combineHoldings(values: unknown[][]): CombinedHoldings {
+  const rows = new Map<string, FundHolding>();
+  const dates: string[] = [];
+  let policies = 0;
+  for (const policyValues of values) {
+    let holds = false;
+    for (const value of policyValues) {
+      const { asAt, holdings } = parseFundHoldings(value);
+      if (holdings.length === 0) continue;
+      holds = true;
+      if (asAt) dates.push(asAt);
+      for (const holding of holdings) {
+        const key = holding.fundId ? `id:${holding.fundId}` : `name:${fundNameKey(holding.name)}`;
+        const row = rows.get(key);
+        if (!row) {
+          rows.set(key, { ...holding, contribution: null });
+        } else if (holding.value !== null) {
+          row.value = (row.value ?? 0) + holding.value;
+        }
+      }
+    }
+    if (holds) policies += 1;
+  }
+  dates.sort();
+  return {
+    holdings: [...rows.values()].sort((a, b) => (b.value ?? -1) - (a.value ?? -1)),
+    policies,
+    from: dates[0] ?? null,
+    to: dates[dates.length - 1] ?? null,
   };
 }
 

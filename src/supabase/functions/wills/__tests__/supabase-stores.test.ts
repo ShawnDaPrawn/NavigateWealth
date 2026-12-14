@@ -169,6 +169,21 @@ describe('a person’s wills in the database', () => {
     ]);
   });
 
+  it('lists the wills held for an adviser, every person’s, drafted longest ago first', async () => {
+    database.answer = { data: [{ ...ROW, status: 'held_for_review' }], error: null };
+
+    const wills = await store().listHeld(100);
+
+    expect(wills.map((will) => [will.id, will.status])).toEqual([[ROW.id, 'held_for_review']]);
+    expect(only().table).toBe('wills');
+    expect(only().steps).toEqual([
+      ['select'],
+      ['eq', 'status', 'held_for_review'],
+      ['order', 'drafted_at', { ascending: true }],
+      ['limit', 100],
+    ]);
+  });
+
   it('finds the will being drafted for a person, if one is', async () => {
     database.answer = { data: [ROW], error: null };
     expect((await store().draftingFor(USER))?.id).toBe(ROW.id);
@@ -188,6 +203,7 @@ describe('a person’s wills in the database', () => {
 
     await expect(store().listFor(USER, 20)).rejects.toThrow('timeout');
     await expect(store().draftingFor(USER)).rejects.toThrow('timeout');
+    await expect(store().listHeld(100)).rejects.toThrow('timeout');
   });
 
   it('says a draft is already running when the table refuses a second', async () => {

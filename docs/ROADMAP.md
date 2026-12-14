@@ -1228,8 +1228,19 @@ One slice per pull request, in this order:
       it is off, or cannot be read, it opens `WillDraftingFlow` as before.
       Both site designs do the same. The admin's "AI will drafting" invite
       links to the same page, so it follows.
-14. **Updates and review:** reopening a will with what changed on the profile,
-    uploading the signed copy, the adviser review queue.
+14. **Updates and review,** in parts:
+    - **The adviser's list — done.** AI Management has a Wills tab of the
+      wills the rules held for an adviser, every client's, the one waiting
+      longest first, with why each was held (`GET /wills/review`, admins
+      only). One opens as a page of its own (`?tab=wills&will=<id>`): the
+      reasons with their law, the will's text, the draft to download, and
+      "Issue to the client" after a confirmation, which releases it. The tab
+      counts what waits. Not yet opened with a real sign-in.
+    - **The adviser is told** when a will is held, so the list is not the
+      only way to find out.
+    - **The signed copy:** the client uploads the will once signed and
+      witnessed, kept privately beside the issued one.
+    - **Updates:** reopening a will with what changed on the profile.
 15. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and

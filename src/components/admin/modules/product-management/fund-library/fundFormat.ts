@@ -12,3 +12,9 @@ export function factSheetLabel(date: string | null): string {
 /** Up to `decimals` places, no trailing zeros: 62%, 62.5%, 1.42%. */
 export const pct = (value: number | null, decimals = 1) =>
   value === null ? '—' : `${Number(value.toFixed(decimals))}%`;
+
+/** An annual cost: two decimals, or three when the fact sheet gives three. 1.20%, 1.425%. */
+export const costPct = (value: number | null) =>
+  value === null
+    ? '—'
+    : `${value.toFixed(Number(value.toFixed(3)) === Number(value.toFixed(2)) ? 2 : 3)}%`;
