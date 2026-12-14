@@ -18,6 +18,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import * as kv from './kv_store.tsx';
+import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import type { KvTask, RawKvTask } from './tasks-types.ts';
@@ -42,6 +43,17 @@ app.use('*', requireAdmin);
 
 function taskKey(id: string): string {
   return `task:${id}`;
+}
+
+// A worker can complete the task between a form edit or reorder reading and
+// writing it. Compare the stored status before replacing the entire row.
+async function saveIfUnmoved(id: string, current: StoredTask, next: StoredTask): Promise<boolean> {
+  if (typeof current.status === 'string') return tasks.putIf(id, next, 'status', current.status);
+  if (typeof current.updated_at === 'string')
+    return tasks.putIf(id, next, 'updated_at', current.updated_at);
+  // Older rows with neither field are normalised on their first edit.
+  await tasks.put(id, next);
+  return true;
 }
 
 /** Normalise a task coming out of KV so field names match the frontend contract (snake_case). */
@@ -354,7 +366,7 @@ app.patch(
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const existing = await kv.get(taskKey(id));
+      const existing = await tasks.get(id);
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
@@ -383,7 +395,9 @@ app.patch(
         updated_at: now,
       };
 
-      await kv.set(taskKey(id), updated);
+      if (!(await saveIfUnmoved(id, existing, updated))) {
+        return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
+      }
       log.info(`Updated task ${id}`);
       return c.json(normaliseTask(updated as unknown as RawKvTask));
     } catch (error) {
@@ -497,9 +511,10 @@ app.post(
       const updates = parsed.data;
 
       for (const u of updates) {
-        const existing = await kv.get(taskKey(u.id));
+        const existing = await tasks.get(u.id);
         if (existing) {
-          await kv.set(taskKey(u.id), {
+          // Skip cards that left the column during the reorder, just like deleted cards.
+          await saveIfUnmoved(u.id, existing, {
             ...normaliseTask(existing as RawKvTask),
             sort_order: u.sort_order,
             updated_at: new Date().toISOString(),

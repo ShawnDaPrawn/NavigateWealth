@@ -132,6 +132,7 @@ export const tasksKeys = {
   list: (filters?: Record<string, unknown>) => [...tasksKeys.lists(), filters] as const,
   dueToday: () => ['tasksDueToday'] as const,
   skill: (id: string) => [...tasksKeys.detail(id), 'skill'] as const,
+  runs: (id: string, linkId: string) => [...tasksKeys.skill(id), 'runs', linkId] as const,
   publishedSkills: (q: string, offset: number) =>
     [...tasksKeys.manual(), 'published', q, offset] as const,
   comments: (id: string) => [...tasksKeys.detail(id), 'comments'] as const,

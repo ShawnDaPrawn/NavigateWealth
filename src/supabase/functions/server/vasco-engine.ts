@@ -186,11 +186,16 @@ function buildBody(
   return body;
 }
 
-async function post(body: Record<string, unknown>, apiKey: string): Promise<Response> {
+async function post(
+  body: Record<string, unknown>,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<Response> {
   return await fetch(RESPONSES_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify(body),
+    ...(signal && { signal }),
   });
 }
 
@@ -340,6 +345,7 @@ async function openFirstRound(
   request: VascoTurnRequest,
   input: InputItem[],
   apiKey: string,
+  structured?: { schema: Record<string, unknown>; signal: AbortSignal },
 ): Promise<{ response: Response; model: string }> {
   const preferred = await resolvePreferredModel(request.model.preferences, request.model.envVar);
   const candidates =
@@ -348,9 +354,23 @@ async function openFirstRound(
   let lastStatus = 0;
   for (const model of candidates) {
     try {
-      const response = await post(buildBody(request, model, input, true), apiKey);
+      const body = buildBody(request, model, input, true);
+      if (structured) {
+        body.stream = false;
+        delete body.include;
+        body.text = {
+          format: { type: 'json_schema', name: 'draft', strict: true, schema: structured.schema },
+        };
+      }
+      const response = await post(body, apiKey, structured?.signal);
       if (response.ok) return { response, model };
       lastStatus = response.status;
+      if (structured) {
+        // Never log the brief or retry a blocked response on a different model.
+        await response.body?.cancel();
+        if (lastStatus === 404) continue;
+        break;
+      }
       const detail = (await response.text()).slice(0, 400);
       log.warn('Vasco model request refused', {
         surface: request.surface,
@@ -359,6 +379,7 @@ async function openFirstRound(
         detail,
       });
     } catch (error) {
+      if (structured) break;
       log.warn('Vasco model request failed', {
         surface: request.surface,
         model,
@@ -371,6 +392,28 @@ async function openFirstRound(
     throw new VascoEngineError('Vasco is very busy right now. Please try again in a minute.', 429);
   }
   throw new VascoEngineError('Vasco is temporarily unavailable. Please try again shortly.', 503);
+}
+
+/** Single tool-free turn. Callers validate the full response before using any text. */
+export async function requestVascoDraft(
+  request: Pick<VascoTurnRequest, 'model' | 'instructions' | 'safetyIdentifier'>,
+  content: string,
+  schema: Record<string, unknown>,
+): Promise<unknown> {
+  const message = { role: 'user' as const, content };
+  const turn: VascoTurnRequest = {
+    surface: 'team',
+    model: request.model,
+    instructions: request.instructions,
+    safetyIdentifier: request.safetyIdentifier,
+    messages: [message],
+    maxOutputTokens: 1_600,
+  };
+  const { response } = await openFirstRound(turn, [message], getOpenAIKey(), {
+    schema,
+    signal: AbortSignal.timeout(30_000),
+  });
+  return await response.json();
 }
 
 /**

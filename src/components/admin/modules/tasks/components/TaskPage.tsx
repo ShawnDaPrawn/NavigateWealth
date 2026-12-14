@@ -93,10 +93,9 @@ function TaskEditor({
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false);
 
-  const [formData, setFormData] = useState<Partial<CreateTaskInput>>({
+  const [formData, setFormData] = useState<Partial<Omit<CreateTaskInput, 'status'>>>({
     title: '',
     description: '',
-    status: 'new',
     priority: 'medium',
     reminder_frequency: null,
     is_template: false,
@@ -113,7 +112,6 @@ function TaskEditor({
       setFormData({
         title: task.title,
         description: task.description || '',
-        status: task.status,
         priority: task.priority,
         reminder_frequency: task.reminder_frequency || null,
         is_template: task.is_template,
@@ -128,7 +126,6 @@ function TaskEditor({
       setFormData({
         title: '',
         description: '',
-        status: 'new',
         priority: 'medium',
         reminder_frequency: null,
         is_template: false,
@@ -281,6 +278,7 @@ function TaskEditor({
         // No existing task — create a new one
         await createTask.mutateAsync({
           id: targetId,
+          status: 'new',
           ...taskData,
         } as CreateTaskInput);
       }
@@ -331,7 +329,6 @@ function TaskEditor({
   // Start / Complete / Reopen — the same quick moves as the board cards.
   const handleStatusChange = (newStatus: TaskStatus) => {
     if (!task) return;
-    setFormData((current) => ({ ...current, status: newStatus }));
     updateTask.mutate({
       id: task.id,
       status: newStatus,
@@ -340,7 +337,8 @@ function TaskEditor({
   };
 
   const isSaving = createTask.isPending || updateTask.isPending;
-  const status = (formData.status as TaskStatus) || 'new';
+  // Status can change while a draft is open. Only explicit moves may write it.
+  const status = task?.status ?? 'new';
   const quickMove: { label: string; to: TaskStatus; icon: typeof ArrowRight } | null =
     !task || !canEdit
       ? null
@@ -593,8 +591,10 @@ function TaskEditor({
         {task && (
           <TaskSkillSection
             task={task}
-            editable={
-              editable && !task.is_template && (status === 'new' || status === 'in_progress')
+            busy={isSaving || linking}
+            editable={editable}
+            checklistReady={
+              !checklist.disabled && checklist.checklistItems.every((item) => item.completed)
             }
             canCreateChecklist={!checklist.disabled && !checklist.checklistItems.length}
           />

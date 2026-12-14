@@ -16,6 +16,7 @@ import type {
   TaskSkillChange,
   TaskSkillView,
 } from '../../../../shared/operating-manual';
+import type { TaskRunChange, TaskRunView } from '../../../../shared/task-runs';
 import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
 import type {
@@ -593,6 +594,9 @@ export const manualApi = {
       '/operating-manual/published?' + new URLSearchParams({ q, offset: String(offset) }),
       noStore,
     ),
+  runs: (id: string) => api.get<TaskRunView>(taskSkill(id) + '/runs', noStore),
+  changeRun: (id: string, change: TaskRunChange) =>
+    api.post<TaskRunView>(taskSkill(id) + '/runs', change, noStore),
   task: (id: string) => api.get<TaskSkillView>(taskSkill(id), noStore),
   change: (id: string, change: TaskSkillChange) =>
     api.post<TaskSkillView>(taskSkill(id), change, noStore),

@@ -1,3 +1,4 @@
+import { field } from '../server/task-run-validation.ts';
 import { z } from 'npm:zod@4.6.5';
 
 export const list = z
@@ -6,17 +7,6 @@ export const list = z
     offset: z.coerce.number().int().min(0).max(100000).default(0),
   })
   .strict();
-
-// The manual is plain text, shared with staff and potentially assistants. Reject common
-// accidental pastes in drafts too. Review by the publisher remains necessary.
-const sensitive =
-  /\b(?:password|passcode|otp|pin|username|secret|api[ _-]?key)\s*[:=]\s*\S|\b(?:nwvc_|sk-|sb_secret_|eyJ)[\w.-]{12,}|\b\d{10,16}\b|[^\s@]{1,64}@[^\s@.]+\.[^\s@]+|https?:\/\/[^/\s]+@/i;
-const field = (size: number) =>
-  z
-    .string()
-    .trim()
-    .max(size)
-    .refine((s) => !sensitive.test(s), 'Remove login details, codes and personal data.');
 
 export const write = z
   .object({
