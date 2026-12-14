@@ -29,6 +29,7 @@ import { AuthError } from '../../../utils/auth/errorHandler';
 import { useAuth } from '../../auth/AuthContext';
 import { getAuthenticatedRedirectPath } from '../../auth/RouteGuards';
 import { safeInternalPath } from '../../../utils/auth/safeRedirect';
+import { visitorWillReturn } from '../../../utils/wills/visitorWill';
 import { projectId } from '../../../utils/supabase/info';
 
 export function useLoginForm() {
@@ -70,8 +71,10 @@ export function useLoginForm() {
     // (isSubmitting) and NOT showing the 2FA modal.
     if (isAuthenticated && user && !isSubmitting && !show2FAModal) {
       // If a returnUrl was provided (e.g. from session-expiry redirect), use it.
-      // Otherwise, use the RouteGuards helper to determine the correct redirect path.
-      const redirectPath = returnUrl || getAuthenticatedRedirectPath(user);
+      // Otherwise someone who answered the will questionnaire on this device
+      // before signing in goes back to it, with the answers carried over;
+      // anyone else goes where the RouteGuards helper says.
+      const redirectPath = returnUrl || visitorWillReturn() || getAuthenticatedRedirectPath(user);
 
       // Perform a hard refresh to ensure the dashboard has the latest UI and data
       window.location.href = redirectPath;

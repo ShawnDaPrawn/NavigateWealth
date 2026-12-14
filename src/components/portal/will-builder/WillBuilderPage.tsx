@@ -13,8 +13,12 @@
  * Phone and desktop (GUIDELINES §8.7): the steps are a rail beside the form
  * on a desktop and a sheet behind "All steps" on a phone; Back and Continue
  * are held at the bottom of a phone's screen, clear of the home indicator.
+ *
+ * The screen itself (`WillQuestionnaireScreen`) is also the visitor's, on the
+ * Get a Quote page (`VisitorWillPage`): the same steps, kept on the visitor's
+ * device, with a last step that asks them to sign in instead of drafting.
  */
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowLeft, ArrowRight, ListChecks, Scroll } from 'lucide-react';
 
@@ -41,7 +45,11 @@ import { ResidueStep } from './steps/ResidueStep';
 import { ReviewStep } from './steps/ReviewStep';
 import type { StepProps } from './steps/types';
 import { YouStep } from './steps/YouStep';
-import { useWillQuestionnaire, type SaveState } from './useWillQuestionnaire';
+import {
+  useWillQuestionnaire,
+  type SaveState,
+  type WillQuestionnaire,
+} from './useWillQuestionnaire';
 import { VisitorAnswersNotice } from './VisitorAnswersNotice';
 import { WillIssueList } from './WillIssueList';
 import { WillResult } from './WillResult';
@@ -68,16 +76,31 @@ const SAVE_WORDS: Record<SaveState, string> = {
   failed: 'Your last answers are not saved yet',
 };
 
-function BackToEstatePlanning() {
+const DEVICE_SAVE_WORDS: Record<SaveState, string> = {
+  idle: '',
+  saving: '',
+  saved: 'Your answers are kept on this device',
+  failed: 'This browser would not keep your answers',
+};
+
+/** Where the header's back button goes. */
+export interface BackTo {
+  href: string;
+  label: string;
+}
+
+const TO_ESTATE_PLANNING: BackTo = { href: ESTATE_PLANNING_PATH, label: 'Estate planning' };
+
+function BackButton({ to }: { to: BackTo }) {
   return (
     <Button
       asChild
       variant="outline"
       className="h-[44px] border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:h-10"
     >
-      <Link to={ESTATE_PLANNING_PATH}>
+      <Link to={to.href}>
         <ArrowLeft aria-hidden="true" />
-        Estate planning
+        {to.label}
       </Link>
     </Button>
   );
@@ -95,6 +118,25 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 export function WillBuilderPage() {
   const { user } = useAuth();
   const questionnaire = useWillQuestionnaire(user?.id);
+  return <WillQuestionnaireScreen questionnaire={questionnaire} backTo={TO_ESTATE_PLANNING} />;
+}
+
+interface WillQuestionnaireScreenProps {
+  questionnaire: WillQuestionnaire;
+  backTo: BackTo;
+  /**
+   * For a visitor who has not signed in: what ends the review, in place of
+   * the button that has the will drafted. Answers are then said to be kept
+   * on the device, and no will can be opened.
+   */
+  visitorFinish?: ReactNode;
+}
+
+export function WillQuestionnaireScreen({
+  questionnaire,
+  backTo,
+  visitorFinish,
+}: WillQuestionnaireScreenProps) {
   const { phase, working, reading, update, saveNow, saveState, fromProfile, visitorAnswers } =
     questionnaire;
 
@@ -129,12 +171,20 @@ export function WillBuilderPage() {
     void saveNow();
   };
   /** One of the person's wills, in place of the questionnaire. */
-  const willId = params.get('will');
+  const willId = visitorFinish ? null : params.get('will');
+  const saveWords = visitorFinish ? DEVICE_SAVE_WORDS : SAVE_WORDS;
   const openWill = (id: string) => setParams({ will: id }, { replace: false });
 
   // A new step starts at its heading, for the eye and for a screen reader.
+  // The page opens at the top, with the step the person was on: moving to
+  // its heading then would tuck the page's own header under the site's.
+  const shownStep = useRef<StepId | null>(null);
   useEffect(() => {
     if (phase !== 'ready') return;
+    const first = shownStep.current === null;
+    if (shownStep.current === current) return;
+    shownStep.current = current;
+    if (first) return;
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: 'start' });
   }, [current, phase]);
@@ -145,7 +195,7 @@ export function WillBuilderPage() {
       icon={Scroll}
       title="Your will"
       subtitle="Answer the questions and your will is drafted from them, ready to print and sign."
-      actions={<BackToEstatePlanning />}
+      actions={<BackButton to={backTo} />}
     />
   );
 
@@ -159,7 +209,7 @@ export function WillBuilderPage() {
           <Notice title="The will builder is not available yet">
             <p>We will let you know when you can draft your will here.</p>
             <Button asChild className="h-[44px] sm:h-10">
-              <Link to={ESTATE_PLANNING_PATH}>Back to estate planning</Link>
+              <Link to={backTo.href}>Back to {backTo.label.toLowerCase()}</Link>
             </Button>
           </Notice>
         ) : (
@@ -251,7 +301,7 @@ export function WillBuilderPage() {
             <h2
               ref={heading}
               tabIndex={-1}
-              className="scroll-mt-28 text-xl font-semibold tracking-tight text-gray-900 focus:outline-none"
+              className="scroll-mt-28 text-xl font-semibold tracking-tight text-gray-900 focus:outline-none focus-visible:outline-none"
             >
               {STEP_LABELS[current].title}
             </h2>
@@ -278,6 +328,7 @@ export function WillBuilderPage() {
                   onGo={go}
                   onOpenWill={openWill}
                   saveNow={saveNow}
+                  visitorFinish={visitorFinish}
                 />
               )}
             </div>
@@ -300,7 +351,7 @@ export function WillBuilderPage() {
           <div className="sticky bottom-0 z-10 -mx-4 mt-4 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
             <div className="flex items-center justify-between gap-3">
               <p className="hidden text-sm text-gray-500 sm:block" role="status">
-                {SAVE_WORDS[saveState]}
+                {saveWords[saveState]}
               </p>
               <div className="flex w-full gap-2 sm:w-auto">
                 {previous ? (
@@ -327,7 +378,7 @@ export function WillBuilderPage() {
               </div>
             </div>
             <p className="mt-2 text-center text-xs text-gray-500 sm:hidden" role="status">
-              {SAVE_WORDS[saveState]}
+              {saveWords[saveState]}
             </p>
           </div>
         </main>

@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { getSupabaseClient } from '../../utils/supabase/client';
 import { logger } from '../../utils/logger';
+import { visitorWillReturn } from '../../utils/wills/visitorWill';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export default function AuthCallbackPage() {
@@ -53,7 +54,9 @@ export default function AuthCallbackPage() {
         /**
          * Determine where to send the user after a successful auth exchange.
          * Personnel invites go to /reset-password so the user can set their password.
-         * Regular signups go to /application.
+         * Regular signups go to /application, unless they answered the will
+         * questionnaire on this device before they had an account: then back to
+         * it, where the answers are taken over.
          */
         const getSuccessRedirect = (
           session: { user: { user_metadata?: Record<string, unknown> } } | null,
@@ -61,7 +64,7 @@ export default function AuthCallbackPage() {
           if (isInvite || session?.user?.user_metadata?.invited) {
             return '/reset-password';
           }
-          return '/application';
+          return visitorWillReturn() || '/application';
         };
 
         if (code) {
@@ -174,8 +177,9 @@ export default function AuthCallbackPage() {
               setMessage('Email verified successfully! Redirecting...');
 
               setTimeout(() => {
-                logger.info('AUTH CALLBACK - Redirecting to /verification-success');
-                window.location.href = '/verification-success';
+                const next = visitorWillReturn() || '/verification-success';
+                logger.info(`AUTH CALLBACK - Redirecting to ${next}`);
+                window.location.href = next;
               }, 1500);
             } else {
               // Email verified but no session - user needs to login
@@ -221,8 +225,9 @@ export default function AuthCallbackPage() {
           } = await supabase.auth.getSession();
           if (session) {
             logger.info('AUTH CALLBACK - Active session found!');
-            logger.info('AUTH CALLBACK - Redirecting to /verification-success');
-            window.location.href = '/verification-success';
+            const next = visitorWillReturn() || '/verification-success';
+            logger.info(`AUTH CALLBACK - Redirecting to ${next}`);
+            window.location.href = next;
           } else {
             // Email was verified but no session was created
             // This is normal for Supabase email verification flow
