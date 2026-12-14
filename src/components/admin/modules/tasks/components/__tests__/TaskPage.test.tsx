@@ -5,7 +5,7 @@
  * to prevent React Query context requirements and drag-drop DOM errors.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
+import { act, renderWithQueryClient as render, screen, waitFor, within } from '@/test/utils';
 
 const { mutationStub } = vi.hoisted(() => ({
   mutationStub: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -118,6 +118,8 @@ describe('TaskPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'New task' })).toBeTruthy();
     expect(screen.getByText('Goes into To do')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Save the task before posting an update.')).toBeTruthy();
+    expect(screen.queryByLabelText('Task update')).toBeNull();
     expect(screen.getByRole('button', { name: 'Create task' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back to board' })).toBeTruthy();
   });
@@ -167,7 +169,11 @@ describe('TaskPage', () => {
     render(<TaskPage onClose={noop} mode="view" task={fixture} />);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the attachments"));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the checklist"));
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't load the activity"));
+    expect(await screen.findByText('Could not load task history.')).toBeTruthy();
+    expect(updateInput().disabled).toBe(true);
+    apiGet.mockResolvedValue({ comments: [] });
+    click('Retry history');
+    await waitFor(() => expect(updateInput().disabled).toBe(false));
   });
 
   it('shows skeleton rows while the sections load', () => {
@@ -175,7 +181,7 @@ describe('TaskPage', () => {
     render(<TaskPage onClose={noop} mode="view" task={fixture} />);
     expect(screen.getByRole('status', { name: 'Loading attachments' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading checklist' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: 'Loading comments' })).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading task history' })).toBeTruthy();
   });
 });
 
@@ -192,53 +198,64 @@ const note = {
   id: 'n',
   taskId: 'a',
   text: 'A note',
-  authorName: 'Erin Admin',
+  kind: 'update',
+  authorName: 'Server author',
   createdAt: '2026-12-01',
 };
 const steps = [
   { id: '1', text: 'First', completed: false },
   { id: '2', text: 'Next', completed: true },
 ];
-const commentInput = () => screen.getByPlaceholderText(/Write a comment/) as HTMLTextAreaElement;
+const updateInput = () => screen.getByLabelText('Task update') as HTMLTextAreaElement;
 const stepInput = () => screen.getByPlaceholderText(/Add an item/) as HTMLInputElement;
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const ready = () =>
   waitFor(() => {
-    expect(screen.queryByRole('status', { name: 'Loading comments' })).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading task history' })).toBeNull();
     expect(screen.queryByRole('status', { name: 'Loading checklist' })).toBeNull();
   });
 
 describe('task detail changes', () => {
-  it('saves a named comment without submitting or closing the parent task', async () => {
+  it('posts only the text and creation stamp, then refreshes history without saving the task', async () => {
     apiPost.mockResolvedValue({ success: true, comment: note });
     const { queryClient } = render(example('a'));
     await ready();
-    fireEvent.change(commentInput(), { target: { value: '  A note  ' } });
-    click('Save Comment');
+    apiGet.mockResolvedValue({ comments: [note] });
+    fireEvent.change(updateInput(), { target: { value: '  A note  ' } });
+    click('Save update');
     await screen.findByText('A note');
     expect(updated).not.toHaveBeenCalled();
     expect(noop).not.toHaveBeenCalled();
-    expect(apiPost).toHaveBeenCalledWith('/task-comments/a', {
-      comment: { text: 'A note', authorName: 'Erin Admin' },
-    });
-    expect(screen.getByText('Erin Admin')).toBeTruthy();
-    expect(commentInput().value).toBe('');
+    expect(apiPost).toHaveBeenCalledWith(
+      '/task-comments/a',
+      { comment: { text: 'A note' }, expectedCreatedAt: fixture.created_at },
+      expect.objectContaining({ retryTransientFailures: false }),
+    );
+    expect(apiGet.mock.calls.filter(([path]) => path === '/task-comments/a')).toHaveLength(2);
+    expect(screen.getByText('Server author')).toBeTruthy();
+    expect(updateInput().value).toBe('');
     const queries = queryClient.getQueryCache().getAll();
-    expect(queries).toHaveLength(4);
+    expect(queries.some((query) => query.queryKey.includes('comments'))).toBe(true);
     for (const query of queries) expect(query.meta?.persist).toBe(false);
   });
 
-  it('reads older author labels and removes only the comment without leaving the task', async () => {
+  it('shows task changes with unverified legacy authors and no edit or delete actions', async () => {
     apiGet.mockResolvedValue({
-      success: true,
-      comments: [{ ...note, authorName: undefined, userName: 'Earlier author' }],
+      comments: [
+        { ...note, kind: 'approved', text: 'Approved by reviewer' },
+        { id: 'p', userName: 'Earlier author', text: 'Earlier note', createdAt: '2026-02-02' },
+        { ...note, id: 'q', kind: undefined, authorName: 'Old label', createdAt: '2026-01-02' },
+      ],
       checklist: [],
     });
     render(example('a'));
-    await screen.findByText('Earlier author');
-    click('Delete');
-    await waitFor(() => expect(screen.queryByText('A note')).toBeNull());
-    expect(apiDelete).toHaveBeenCalledWith('/task-comments/a/n');
+    const history = await screen.findByRole('list', { name: 'Task history' });
+    const rows = within(history).getAllByRole('listitem');
+    expect(rows[0].textContent).toContain('Approved by reviewer');
+    expect(rows[1].textContent).toContain('Earlier author');
+    expect(rows[2].textContent).toContain('Old label');
+    expect(within(history).getAllByText(/Author unverified/)).toHaveLength(2);
+    expect(within(history).queryByRole('button')).toBeNull();
     expect(updated).not.toHaveBeenCalled();
     expect(noop).not.toHaveBeenCalled();
     click('Back to board');
@@ -259,7 +276,7 @@ describe('task detail changes', () => {
     const { rerender } = render(example('a'));
     rerender(example('b'));
     await screen.findByText('Other note');
-    fireEvent.change(commentInput(), { target: { value: 'Unsent' } });
+    fireEvent.change(updateInput(), { target: { value: 'Unsent' } });
     await act(async () => {
       slow.resolve({ success: true, comments: [note], checklist: [steps[0]] });
       await slow.promise;
@@ -269,20 +286,20 @@ describe('task detail changes', () => {
     expect(screen.getByText('Other note')).toBeTruthy();
     rerender(example('c'));
     await ready();
-    expect(commentInput().value).toBe('');
+    expect(updateInput().value).toBe('');
   });
 
   it('keeps read-only task content visible while disabling edits', async () => {
     apiGet.mockResolvedValue({ success: true, comments: [note], checklist: steps });
     render(example('a', false));
     await screen.findByText('A note');
-    expect(commentInput().disabled).toBe(true);
+    expect(updateInput().disabled).toBe(true);
     expect(stepInput().disabled).toBe(true);
     expect(
       (screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: 'First' }));
-    click('Delete');
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(apiPost).not.toHaveBeenCalled();
     expect(apiDelete).not.toHaveBeenCalled();
   });
@@ -293,14 +310,12 @@ describe('task detail changes', () => {
       .mockResolvedValueOnce({ success: true, comment: note });
     render(example('a'));
     await ready();
-    fireEvent.change(commentInput(), { target: { value: 'A note' } });
-    click('Save Comment');
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Could not add the comment. Please try again.'),
-    );
-    expect(commentInput().value).toBe('A note');
-    click('Save Comment');
-    await waitFor(() => expect(commentInput().value).toBe(''));
+    fireEvent.change(updateInput(), { target: { value: 'A note' } });
+    click('Save update');
+    await screen.findByText('Could not save the update. Please try again.');
+    expect(updateInput().value).toBe('A note');
+    click('Save update');
+    await waitFor(() => expect(updateInput().value).toBe(''));
     expect(apiPost).toHaveBeenCalledTimes(2);
     expect(noop).not.toHaveBeenCalled();
   });
@@ -364,19 +379,19 @@ describe('late task writes', () => {
     apiPost.mockReturnValueOnce(pending.promise);
     const { rerender } = render(example('a'));
     await ready();
-    fireEvent.change(commentInput(), { target: { value: 'A note' } });
-    click('Save Comment');
-    click('Save Comment');
+    fireEvent.change(updateInput(), { target: { value: 'A note' } });
+    click('Save update');
+    click('Save update');
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
     rerender(example('b'));
     await ready();
-    fireEvent.change(commentInput(), { target: { value: 'New draft' } });
+    fireEvent.change(updateInput(), { target: { value: 'New draft' } });
     await act(async () => {
       pending.resolve({ success: true, comment: note });
       await pending.promise;
     });
     expect(screen.queryByText('A note')).toBeNull();
-    expect(commentInput().value).toBe('New draft');
+    expect(updateInput().value).toBe('New draft');
     expect(updated).not.toHaveBeenCalled();
   });
 

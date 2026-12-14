@@ -2,6 +2,8 @@ import { StrictMode, type ReactNode } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { tasksKeys } from '@/utils/queryKeys';
+import type { TaskComment } from '../types';
 import { TaskManagementModule } from '../TaskManagementModule';
 
 const { api, permissions } = vi.hoisted(() => ({
@@ -44,17 +46,20 @@ const steps = [
   { id: '2', text: 'Review draft', completed: false },
   { id: '3', text: 'Check wording', completed: false },
 ];
-let task = initial;
-let details = { checklist: steps, comments: [], attachments: [] };
+let task: typeof initial & { last_update_at?: string } = initial;
+let comments: TaskComment[];
+let details = { checklist: steps, attachments: [] };
 let assigned = false;
 beforeEach(() => {
   vi.resetAllMocks();
   permissions.edit = true;
   task = initial;
+  comments = [];
   assigned = false;
-  details = { checklist: steps, comments: [], attachments: [] };
+  details = { checklist: steps, attachments: [] };
   api.get.mockImplementation(async (path: string) => {
     if (path === '/tasks/people') return { selfId: 'staff', people: [] };
+    if (path === '/task-comments/t') return { comments };
     if (path === '/tasks/all') return [task];
     if (path === '/tasks/stats') return { [task.status]: 1 };
     if (path === endpoint)
@@ -88,10 +93,18 @@ beforeEach(() => {
         return task;
       }
       if (path === '/task-checklists/t') return { success: true, checklist: body.checklist };
-      if (path === '/task-comments/t')
-        return {
-          comment: { id: 'c', taskId: 't', text: body.comment.text, createdAt: initial.updated_at },
+      if (path === '/task-comments/t') {
+        const comment: TaskComment = {
+          id: 'c',
+          taskId: 't',
+          kind: 'update',
+          authorName: 'Staff',
+          text: body.comment.text,
+          createdAt: initial.updated_at,
         };
+        comments = [comment, ...comments];
+        return { comment };
+      }
       throw new Error('Unexpected request');
     },
   );
@@ -142,7 +155,7 @@ describe('Start and resume work', () => {
     renderPage(true);
     const title = await screen.findByLabelText(/Title/);
     fireEvent.change(title, { target: { value: 'New local title' } });
-    fireEvent.change(screen.getByLabelText('Task comment'), {
+    fireEvent.change(screen.getByLabelText('Task update'), {
       target: { value: 'Checked the dates' },
     });
     expect(api.post).not.toHaveBeenCalled();
@@ -160,11 +173,62 @@ describe('Start and resume work', () => {
     await click('Save update');
     await waitFor(() => expect(screen.queryByDisplayValue('Checked the dates')).toBeNull());
     expect(screen.getByText('Checked the dates')).toBeTruthy();
-    expect(api.post).toHaveBeenCalledWith('/task-comments/t', {
-      comment: expect.objectContaining({ text: 'Checked the dates' }),
-    });
+    expect(api.post).toHaveBeenCalledWith(
+      '/task-comments/t',
+      { comment: { text: 'Checked the dates' }, expectedCreatedAt: initial.created_at },
+      expect.objectContaining({ retryTransientFailures: false }),
+    );
     expect(api.patch).not.toHaveBeenCalled();
   });
+  it('refreshes history when the board polls and drops the draft if the task ID is reused', async () => {
+    const { queryClient } = renderPage(true);
+    const refresh = () => act(() => queryClient.invalidateQueries({ queryKey: tasksKeys.lists() }));
+    await screen.findByText('No updates yet.');
+    fireEvent.change(screen.getByLabelText('Task update'), { target: { value: 'Local draft' } });
+    const createdAt = '2026-12-16';
+    task = { ...task, last_update_at: createdAt };
+    comments = [
+      {
+        id: 'n',
+        taskId: task.id,
+        createdAt,
+        kind: 'update',
+        text: 'New update',
+        authorName: 'Colleague',
+      },
+    ];
+    await refresh();
+    await screen.findByText('New update');
+    expect(screen.getByDisplayValue('Local draft')).toBeTruthy();
+    task = { ...task, created_at: '2026-12-17' };
+    comments = [];
+    await refresh();
+    await screen.findByText('No updates yet.');
+    expect(screen.queryByText('New update')).toBeNull();
+    expect(screen.queryByDisplayValue('Local draft')).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+  it('accepts typing during a history refresh but waits to post the update', async () => {
+    const { queryClient } = renderPage(true);
+    await screen.findByText('No updates yet.');
+    const pending = Promise.withResolvers<unknown>();
+    api.get.mockReturnValueOnce(pending.promise);
+    const refreshing = queryClient.invalidateQueries({ queryKey: tasksKeys.comments('t') });
+    const field = screen.getByLabelText('Task update');
+    fireEvent.change(field, { target: { value: 'Still typing' } });
+    const button = screen.getByRole('button', { name: 'Save update' }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(true));
+    expect(field.matches(':disabled')).toBe(false);
+    fireEvent.click(button);
+    expect(api.post).not.toHaveBeenCalled();
+    await act(async () => {
+      pending.resolve({ comments });
+      await refreshing;
+    });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(screen.getByDisplayValue('Still typing')).toBeTruthy();
+  });
+
   it('does not retry a pending start on a remount or overwrite another page', async () => {
     const pending = Promise.withResolvers<unknown>();
     api.post.mockReturnValueOnce(pending.promise);

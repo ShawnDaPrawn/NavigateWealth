@@ -139,7 +139,7 @@ export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
           />
         </div>
       )}
-      <TaskActivitySection {...activity} working={working} />
+      <TaskActivitySection {...activity} />
     </>
   );
 }

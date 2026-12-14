@@ -56,22 +56,25 @@ Run the contract tests with a simulated transport and mail provider.
 npm test -- src/supabase/functions/server/__tests__/tasks-digest.contract.test.ts
 ```
 
-## Comments
+## Updates and history
 
-Only an admin can use the [comment routes](../../../../supabase/functions/server/task-comments-routes.ts).
-The server validates the text (1 to 5,000 characters) and supplies the ID,
-task ID and timestamp. Comment labels are display data and confer no permissions.
+Only staff with To-Do view access can read [task activity](../../../../supabase/functions/server/task-comments-routes.ts).
+Staff with edit access can post updates of 1 to 5,000 characters after saving the task.
+The server verifies the author. The database supplies the timestamp and appends each
+update separately, without changing the task version used by agent runs.
+A new update also resurfaces the task in personal alerts.
 
-The [comments repository](../../../../supabase/functions/server/repositories/task-comments-repository.ts)
-keeps one array at `task_comments:<taskId>`. A missing row means no comments.
-Append in insertion order, keep older records intact, and return a copy
-sorted newest first. Deleting a comment filters that task's array by comment ID.
-A repeated delete succeeds. A failed read or write returns an error. Never turn
-a failed read into an empty list and write it back.
+The database records creation, status, assignment, follow-up and detail changes from
+rollout onwards. A single save can change several fields. The history describes what
+changed without copying task contents or client identifiers into the event text.
+The staff editor is recorded for that version only. Automatic changes may have no
+named staff member. There is no edit or delete action for posted updates.
 
-These writes still read and replace an array. Simultaneous changes can
-overwrite one another. Moving storage behind a repository preserves this
-contract and gives a future concurrency change a single place to address it.
+Older comments stay in the original array at `task_comments:<taskId>`. They are
+read alongside the new entries and marked as unverified. New activity uses both
+the task ID and its creation time, so reusing an ID does not inherit that history.
+Run `scripts/ops/check-task-activity.sql` as one transaction to verify permissions,
+attribution and isolation. It rolls back all test rows.
 
 ## Checklists
 
@@ -99,9 +102,11 @@ cover creation and refresh.
 
 The [task route](../../../../supabase/functions/server/tasks-routes.ts)
 removes the task first. If this fails, both related records are left alone.
-After success it attempts checklist and comment cleanup independently.
+After success it attempts checklist and legacy comment cleanup independently.
 A cleanup failure produces a warning and can leave that related record
 behind. The deletion still returns success. Archiving retains both records.
+The append-only activity ledger survives deletion. Its entries are no longer
+available through the task page.
 
 The [route tests](../../../../supabase/functions/server/__tests__/task-details-routes.contract.test.ts)
 cover access, list order, task isolation and each failure path.
@@ -116,12 +121,11 @@ edit permission. The server still enforces admin access independently.
 [Comments](hooks/useTaskComments.ts) and [checklists](hooks/useTaskChecklist.ts)
 use separate per-task queries through the [task API](api.ts). Both opt out
 of browser persistence. Do not enable writes over a failed or incomplete
-load. Retry first. On a new task, use its generated ID for the details and
-the subsequent create request. A failed comment save keeps the draft. A
+load. Retry first. On a new task, use its generated ID for the checklist and
+the subsequent create request. A failed update keeps the draft. A
 failed checklist save restores the last confirmed order and completion.
 
-The comment route accepts the display label as `authorName`. Read `userName`
-as a fallback on older records. Keep detail actions on non-submit buttons
+Read `userName` as a fallback on older records. Keep detail actions on non-submit buttons
 so a comment or attachment change cannot submit the whole task form.
 The [page tests](components/__tests__/TaskPage.test.tsx) exercise these
 boundaries, including a task switch during a slow read and a pending save.

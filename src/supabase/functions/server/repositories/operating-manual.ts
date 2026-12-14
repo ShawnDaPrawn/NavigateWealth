@@ -81,8 +81,10 @@ export async function startTaskWork(
   taskId: string,
   createdAt: string,
   updatedAt: string,
+  actor: string,
 ): Promise<KvTask | null> {
-  const { data, error } = await db().rpc('start_task_work', {
+  const { data, error } = await db().rpc('start_task_work_as', {
+    p_actor: actor,
     p_task: taskId,
     p_created: createdAt,
     p_updated: updatedAt,

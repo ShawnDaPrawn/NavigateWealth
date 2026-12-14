@@ -100,8 +100,12 @@ export function useTaskBoard(tasks: Task[] = [], scope = 'all', selfId?: string)
 
     const updatedTask = tasks.find((task) => task.id === selectedTask.id);
     if (updatedTask) {
-      // Only update if the task data actually changed (compare updated_at)
-      if (updatedTask.updated_at !== selectedTask.updated_at) {
+      // Staff updates do not change the task's edit timestamp.
+      if (
+        updatedTask.created_at !== selectedTask.created_at ||
+        updatedTask.updated_at !== selectedTask.updated_at ||
+        updatedTask.last_update_at !== selectedTask.last_update_at
+      ) {
         setSelectedTask(updatedTask);
       }
     } else {

@@ -210,7 +210,8 @@ describe('Saved task procedures', () => {
         assignee_id: 'owner',
         tags: [],
       });
-      expect(rpc).toHaveBeenCalledExactlyOnceWith('start_task_work', {
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('start_task_work_as', {
+        p_actor: 'staff-id',
         p_task: taskId,
         p_created: stamps.createdAt,
         p_updated: stamps.updatedAt,

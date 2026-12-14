@@ -13,11 +13,12 @@
  * ****************************************************************************
  */
 
-import { Hono, type MiddlewareHandler } from 'npm:hono';
+import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
-import { PermissionsService } from './personnel-permissions-service.ts';
+import { requireTaskPermission as can } from './task-permission.ts';
+import { updateTimes } from './repositories/task-activity.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, unassigned } from './task-assignments.ts';
 import { noApproval, noWait, transition } from './task-transitions.ts';
@@ -46,19 +47,6 @@ app.use('*', requireAdmin);
 // HELPERS
 // ============================================================================
 
-const can =
-  (capability: 'view' | 'edit' | 'create' | 'delete'): MiddlewareHandler =>
-  async (c, next) => {
-    c.header('Cache-Control', 'private, no-store');
-    if (
-      !['super-admin', 'super_admin'].includes(c.get('userRole')) &&
-      !(await PermissionsService.hasCapability(c.get('userId'), 'tasks', capability))
-    ) {
-      return c.json({ error: 'You do not have this To-Do permission.' }, 403);
-    }
-    await next();
-  };
-
 function nextStamp(current: StoredTask) {
   const previous = Date.parse(String(current.updated_at ?? current.updatedAt)) || 0;
   return new Date(Math.max(Date.now(), previous + 1)).toISOString();
@@ -69,7 +57,11 @@ async function saveIfUnchanged(
   id: string,
   current: StoredTask,
   next: StoredTask,
+  actor: string,
 ): Promise<boolean> {
+  // Bind the verified editor to this version only. Never attribute a later
+  // automated change to a previous staff member.
+  next = { ...next, _nw_actor: { id: actor, at: next.updated_at } };
   if (typeof current.updated_at === 'string')
     return tasks.putIf(id, next, 'updated_at', current.updated_at);
   if (typeof current.updatedAt === 'string') {
@@ -110,6 +102,16 @@ app.get(
         .map(normaliseTask)
         .sort((a: KvTask, b: KvTask) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
+      // An update does not revoke an agent's saved task revision.
+      try {
+        const latest = await updateTimes(tasks.map((t: KvTask) => t.id));
+        for (const task of tasks) {
+          const marker = latest.get(task.id);
+          if (marker && marker.created === task.created_at) task.last_update_at = marker.at;
+        }
+      } catch {
+        log.warn('Task activity timestamps unavailable');
+      }
       log.info(`Returning ${tasks.length} tasks`);
       return c.json(tasks);
     } catch (error) {
@@ -437,7 +439,7 @@ app.patch(
         updated_at: now,
       };
 
-      if (!(await saveIfUnchanged(id, existing, updated))) {
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Updated task ${id}`);
@@ -534,7 +536,7 @@ app.post(
         updates.completed_at = null;
       }
 
-      if (!(await saveIfUnchanged(id, existing, updates))) {
+      if (!(await saveIfUnchanged(id, existing, updates, c.get('userId')))) {
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Moved task ${id} to ${status}`);
@@ -571,11 +573,16 @@ app.post(
         const existing = await tasks.get(u.id);
         if (existing) {
           // Skip cards that left the column during the reorder, just like deleted cards.
-          await saveIfUnchanged(u.id, existing, {
-            ...normaliseTask(existing as RawKvTask),
-            sort_order: u.sort_order,
-            updated_at: nextStamp(existing),
-          });
+          await saveIfUnchanged(
+            u.id,
+            existing,
+            {
+              ...normaliseTask(existing as RawKvTask),
+              sort_order: u.sort_order,
+              updated_at: nextStamp(existing),
+            },
+            c.get('userId'),
+          );
         }
       }
 
@@ -633,6 +640,7 @@ app.post(
       delete norm.assigneeId;
       delete norm.assigneeInitials;
       delete norm.createdBy;
+      delete norm._nw_actor;
       const duplicate = {
         ...norm,
         ...unassigned,
@@ -681,7 +689,7 @@ app.post(
         updated_at: nextStamp(existing),
       };
 
-      if (!(await saveIfUnchanged(id, existing, updated))) {
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Archived task ${id}`);
@@ -744,7 +752,7 @@ app.post(
         updated_at: nextStamp(existing),
       };
 
-      if (!(await saveIfUnchanged(id, existing, updated))) {
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Unarchived task ${id} to ${newStatus}`);

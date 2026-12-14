@@ -63,10 +63,12 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
             ? 'Reviewer'
             : 'Collaborating';
       // Each date rolls over independently, even without a server update.
-      const revision =
-        task.updated_at + '/' + deadline.stage + (waiting ? '/' + followUp.stage : '');
+      const stamp = task.last_update_at
+        ? task.updated_at + ':' + task.last_update_at
+        : task.updated_at;
+      const revision = stamp + '/' + deadline.stage + (waiting ? '/' + followUp.stage : '');
       const previous = seen.get(task.id);
-      const updated = typeof previous === 'string' && !previous.startsWith(task.updated_at + '/');
+      const updated = typeof previous === 'string' && !previous.startsWith(stamp + '/');
       const summary = [
         followUp.label,
         waiting && deadline.label

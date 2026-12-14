@@ -3,9 +3,9 @@ import type { KvTask, RawKvTask } from './tasks-types.ts';
 /** Normalise a task coming out of KV so field names match the frontend contract (snake_case). */
 export function normaliseTask(raw: RawKvTask): KvTask {
   if (!raw || typeof raw !== 'object') return raw as unknown as KvTask;
-  const r = raw as Record<string, unknown>;
+  const { _nw_actor: _actor, ...r } = raw as Record<string, unknown>;
   return {
-    ...(raw as unknown as KvTask),
+    ...(r as unknown as KvTask),
     // Ensure snake_case fields exist (handle legacy camelCase data)
     due_date: (r.due_date ?? r.dueDate ?? null) as string | null | undefined,
     is_template: (r.is_template ?? r.isTemplate ?? false) as boolean,

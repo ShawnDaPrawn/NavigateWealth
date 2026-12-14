@@ -59,6 +59,10 @@ it('remembers reads per user and resurfaces updates and new deadline stages', ()
   expect(screen.getByText(/Updated/)).toBeTruthy();
   fireEvent.click(screen.getByText('Mark all read'));
   expect(screen.getByText('Alerts (0)')).toBeTruthy();
+  rerender(
+    view('me', { ...task, updated_at: '2026-12-14T22:01Z', last_update_at: '2026-12-14T22:02Z' }),
+  );
+  expect(screen.getByText(/Updated/)).toBeTruthy();
 });
 
 it('resurfaces a read task across successive Johannesburg midnights on an idle board', () => {

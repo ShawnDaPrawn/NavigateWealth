@@ -83,9 +83,12 @@ export interface TaskChecklistItem {
 }
 
 /**
- * Task comment
+ * Staff update or task history event. Legacy comments have no kind.
  */
 export interface TaskComment {
+  kind?:
+    'update' | 'status' | 'created' | 'edited' | 'assigned' | 'client' | 'approved' | 'follow_up';
+
   /** Unique ID */
   id: string;
 
@@ -189,6 +192,9 @@ export interface Task {
 
   /** Last update timestamp (ISO 8601) */
   updated_at: string;
+
+  /** Latest staff update, independent of edits to the task. */
+  last_update_at?: string | null;
 
   /** Completion timestamp (ISO 8601, null if not completed) */
   completed_at: string | null;

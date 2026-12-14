@@ -55,7 +55,7 @@ export function createManualApp() {
     const id = z.uuid().safeParse(c.req.param('taskId'));
     if (!id.success) return c.json({ error: 'Invalid task' }, 400);
     const { createdAt, updatedAt } = body(c, startWork);
-    const task = await startTaskWork(id.data, createdAt, updatedAt);
+    const task = await startTaskWork(id.data, createdAt, updatedAt, c.get('userId'));
     return task
       ? c.json(task)
       : c.json({ error: 'This task changed or closed. Refresh the board before continuing.' }, 409);

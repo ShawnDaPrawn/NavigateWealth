@@ -3,6 +3,7 @@ import { z } from 'npm:zod@4.6.5';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { requireTaskPermission } from './task-permission.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 
@@ -27,6 +28,7 @@ app.use('*', requireAdmin);
 // Get checklist for a task
 app.get(
   '/:taskId',
+  requireTaskPermission('view'),
   asyncHandler(async (c) => {
     const taskId = c.req.param('taskId')!;
 
@@ -48,6 +50,7 @@ app.get(
 // Save checklist for a task
 app.post(
   '/:taskId',
+  requireTaskPermission('edit'),
   asyncHandler(async (c) => {
     const taskId = c.req.param('taskId')!;
 
