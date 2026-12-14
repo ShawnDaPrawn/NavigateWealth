@@ -36,7 +36,26 @@ one of these limits, review a database summary before raising it.
 
 The legacy personal list has a key cursor. Continue strictly after the last
 returned key. Its array-only adapter rejects an incomplete result. The
-spreadsheet export is independent and still needs its own pagination review.
+spreadsheet uses a different population. It includes each exact
+`user_profile:{id}:personal_info` key, even if the account type is missing or
+is a business. The ID comes from the key and can contain colons. Neither
+`userXprofile:` nor `:personalXinfo` is a valid substitute.
+
+## Spreadsheet reads
+
+The [export reader](../../../../supabase/functions/server/repositories/reporting-export-pages.ts)
+selects the fields specified in the repository. It fetches up to 1,000 records
+per database request in ascending key order. It compares each remaining
+count with the previous count less the rows just read. A short page can
+have a successor. A repeated key, missing count, inconsistent count or failed
+page must fail the export before a file is produced. Retry from the beginning.
+
+The personal spreadsheet still returns all flattened rows in one HTTP
+response. Memory for that response and the workbook grows with the result.
+Separate queries cannot guarantee one snapshot during concurrent edits.
+The [personal export tests](../../../../supabase/functions/server/__tests__/reporting-personal-export.contract.test.ts)
+check the saved column order, empty and multi-page responses, smaller page
+caps, access denial and late failures.
 
 ## Application counts
 
