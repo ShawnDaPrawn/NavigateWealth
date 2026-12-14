@@ -16,6 +16,7 @@ import { DropResult } from '@hello-pangea/dnd';
 import type { Task, TaskFilters, TaskStatus, TaskModalMode } from '../types';
 import { useMoveTask, useReorderTasks } from './useTaskMutations';
 import { applyFilters, groupByStatus } from '../utils';
+import { tasksForScope } from '../taskOwnership';
 
 // ============================================================================
 // HOOK
@@ -67,7 +68,7 @@ import { applyFilters, groupByStatus } from '../utils';
  * }
  * ```
  */
-export function useTaskBoard(tasks: Task[] = []) {
+export function useTaskBoard(tasks: Task[] = [], scope = 'all', selfId?: string) {
   // ============================================================================
   // STATE
   // ============================================================================
@@ -119,11 +120,12 @@ export function useTaskBoard(tasks: Task[] = []) {
    * Uses centralized filter utility
    */
   const filteredTasks = useMemo(() => {
-    return applyFilters(tasks, {
+    return applyFilters(tasksForScope(tasks, scope, selfId), {
       ...filters,
+      search: filters.search.trim(),
       showArchived,
     });
-  }, [tasks, filters, showArchived]);
+  }, [tasks, filters, showArchived, scope, selfId]);
 
   /**
    * Group filtered tasks by status
@@ -147,6 +149,9 @@ export function useTaskBoard(tasks: Task[] = []) {
   // DRAG & DROP HANDLERS
   // ============================================================================
 
+  // A partial column's indices are not the underlying team's sort order.
+  const canReorder = scope === 'all' && !filters.search.trim();
+
   /**
    * Handle drag end event
    * Supports both moving between columns and reordering within columns
@@ -155,7 +160,7 @@ export function useTaskBoard(tasks: Task[] = []) {
     const { source, destination, draggableId } = result;
 
     // Dropped outside a droppable area
-    if (!destination) return;
+    if (!destination || !canReorder) return;
 
     const sourceStatus = source.droppableId as TaskStatus;
     const destStatus = destination.droppableId as TaskStatus;
@@ -167,6 +172,9 @@ export function useTaskBoard(tasks: Task[] = []) {
 
     const sourceTasks = [...tasksByStatus[sourceStatus]];
     const destTasks = sourceStatus === destStatus ? sourceTasks : [...tasksByStatus[destStatus]];
+
+    // A background refresh may have changed the column during the drag.
+    if (sourceTasks[source.index]?.id !== draggableId) return;
 
     // Remove from source
     const [movedTask] = sourceTasks.splice(source.index, 1);
@@ -272,6 +280,8 @@ export function useTaskBoard(tasks: Task[] = []) {
     // Computed data
     tasksByStatus,
     visibleColumns,
+
+    canReorder,
 
     // Event handlers
     handleDragEnd,

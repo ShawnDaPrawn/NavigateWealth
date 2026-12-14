@@ -50,6 +50,10 @@ const ROLE_BY_TOKEN: Record<string, string> = {
   'user-token': 'client',
 };
 
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+}));
+
 vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: any, next: any) => {
     const header = c.req.header('Authorization');
@@ -71,6 +75,11 @@ const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
 vi.mock('../kv_store.tsx', () => ({
   get: vi.fn(async (k: string) => clone(store.get(k) ?? null)),
+  setIfAbsent: vi.fn(async (k: string, v: unknown) => {
+    if (store.has(k)) return false;
+    store.set(k, clone(v));
+    return true;
+  }),
   set: vi.fn(async (k: string, v: unknown) => {
     store.set(k, clone(v));
   }),

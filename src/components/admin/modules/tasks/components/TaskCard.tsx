@@ -31,6 +31,9 @@ import { cn } from '../../../../ui/utils';
 
 interface TaskCardProps {
   task: Task;
+  ownerName?: string;
+  canCreate: boolean;
+  canDrag: boolean;
   index: number;
   onEdit: (task: Task) => void;
   onViewDetails: (task: Task) => void;
@@ -51,6 +54,9 @@ interface TaskCardProps {
  */
 export function TaskCard({
   task,
+  ownerName,
+  canCreate,
+  canDrag,
   index,
   onStart,
   onEdit,
@@ -137,7 +143,7 @@ export function TaskCard({
 
   return (
     <div className="contents">
-      <Draggable draggableId={task.id} index={index} isDragDisabled={!canEdit}>
+      <Draggable draggableId={task.id} index={index} isDragDisabled={!canDrag}>
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}
@@ -145,7 +151,7 @@ export function TaskCard({
             {...provided.dragHandleProps}
             className={cn(
               'ds-kcard group',
-              canEdit && 'cursor-grab active:cursor-grabbing',
+              canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
               snapshot.isDragging && 'sel z-50',
             )}
             onClick={(e) => {
@@ -202,7 +208,7 @@ export function TaskCard({
                     Complete
                   </DropdownMenuItem>
                 )}
-                {canEdit && (
+                {canCreate && (
                   <DropdownMenuItem onClick={handleDuplicate}>Duplicate</DropdownMenuItem>
                 )}
                 {canEdit && (
@@ -231,6 +237,13 @@ export function TaskCard({
               <p className="ds-meta line-clamp-2 break-words">{descriptionPreview}</p>
             )}
 
+            <span className="ds-meta break-words">
+              {ownerName
+                ? `Owner · ${ownerName}`
+                : task.assignee_initials
+                  ? `Unassigned · ${task.assignee_initials}`
+                  : 'Unassigned'}
+            </span>
             <div className="row no-drag">
               <span
                 className={cn(
@@ -239,7 +252,6 @@ export function TaskCard({
                 )}
               >
                 {when}
-                {task.assignee_initials ? ` · ${task.assignee_initials}` : ''}
               </span>
               {primary && (
                 <DsButton

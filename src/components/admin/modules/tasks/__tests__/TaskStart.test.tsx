@@ -54,6 +54,7 @@ beforeEach(() => {
   assigned = false;
   details = { checklist: steps, comments: [], attachments: [] };
   api.get.mockImplementation(async (path: string) => {
+    if (path === '/tasks/people') return { selfId: 'staff', people: [] };
     if (path === '/tasks/all') return [task];
     if (path === '/tasks/stats') return { [task.status]: 1 };
     if (path === endpoint)

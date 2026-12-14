@@ -343,6 +343,29 @@ describe('filteredTasks (via applyFilters)', () => {
 // ============================================================================
 
 describe('handleDragEnd', () => {
+  it('shows participants once, excludes unassigned work and never reorders hidden rows', async () => {
+    const tasks = [
+      makeTask('other'),
+      { ...makeTask('one'), collaborator_ids: ['me'] },
+      { ...makeTask('two'), reviewer_id: 'me' },
+    ];
+    const { result } = renderHook(() => useTaskBoard(tasks, 'mine', 'me'));
+    expect(mockApplyFilters).toHaveBeenCalledWith(tasks.slice(1), expect.anything());
+    expect(result.current.canReorder).toBe(false);
+    await act(async () =>
+      result.current.handleDragEnd({
+        draggableId: 'one',
+        type: 'DEFAULT',
+        source: { droppableId: 'new', index: 0 },
+        destination: { droppableId: 'new', index: 1 },
+        reason: 'DROP',
+        mode: 'FLUID',
+        combine: null,
+      }),
+    );
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+  });
+
   it('does nothing when destination is null', async () => {
     const { result } = renderHook(() => useTaskBoard([]));
 

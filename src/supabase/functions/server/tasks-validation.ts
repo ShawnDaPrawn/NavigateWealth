@@ -26,6 +26,14 @@ export const ReminderFrequencySchema = z
 // CREATE
 // ============================================================================
 
+// The directory is authoritative. Initials, identity and history come from the server.
+const staffId = z.string().min(1).max(128);
+const assignment = {
+  assignee_id: staffId.nullable().optional(),
+  collaborator_ids: z.array(staffId).max(20).optional(),
+  reviewer_id: staffId.nullable().optional(),
+};
+
 export const CreateTaskSchema = z.object({
   id: z.string().uuid().optional(),
   title: z.string().min(1, 'Title is required').max(500, 'Title is too long'),
@@ -33,13 +41,11 @@ export const CreateTaskSchema = z.object({
   status: TaskStatusSchema.default('new'),
   priority: TaskPrioritySchema.default('medium'),
   due_date: z.string().nullable().optional(),
-  assignee_initials: z.string().max(5).nullable().optional(),
-  assignee_id: z.string().nullable().optional(),
+  ...assignment,
   tags: z.array(z.string().max(50)).max(20).default([]),
   category: z.string().max(100).nullable().optional(),
   is_template: z.boolean().default(false),
   reminder_frequency: ReminderFrequencySchema,
-  created_by: z.string().default(''),
 });
 
 // ============================================================================
@@ -53,8 +59,8 @@ export const UpdateTaskSchema = z
     status: TaskStatusSchema.optional(),
     priority: TaskPrioritySchema.optional(),
     due_date: z.string().nullable().optional(),
-    assignee_initials: z.string().max(5).nullable().optional(),
-    assignee_id: z.string().nullable().optional(),
+    ...assignment,
+    expected_updated_at: z.string().min(1).max(80).optional(),
     tags: z.array(z.string().max(50)).max(20).optional(),
     category: z.string().max(100).nullable().optional(),
     is_template: z.boolean().optional(),
@@ -62,7 +68,7 @@ export const UpdateTaskSchema = z
     completed_at: z.string().nullable().optional(),
     sort_order: z.number().int().nonnegative().optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((data) => Object.keys(data).some((field) => field !== 'expected_updated_at'), {
     message: 'At least one field must be provided for update',
   });
 

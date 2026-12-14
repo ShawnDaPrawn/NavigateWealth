@@ -6,11 +6,32 @@ import { makeTestQueryClient } from '@/test/utils';
 import type { Task } from '../types';
 
 const tasks = [
-  { id: 't-new', title: 'Send quote', status: 'new', priority: 'medium' },
-  { id: 't-prog', title: 'Chase transfer', status: 'in_progress', priority: 'high' },
-  { id: 't-done', title: 'File disclosure', status: 'completed', priority: 'low' },
+  {
+    id: 't-new',
+    title: 'Send quote',
+    assignee_id: 'a',
+    assigned_by: 'a',
+    status: 'new',
+    priority: 'medium',
+  },
+  {
+    id: 't-prog',
+    title: 'Chase transfer',
+    assignee_id: 'b',
+    assigned_by: 'a',
+    status: 'in_progress',
+    priority: 'high',
+  },
+  {
+    id: 't-done',
+    title: 'File disclosure',
+    assignee_initials: 'AX',
+    status: 'completed',
+    priority: 'low',
+  },
   {
     id: 't-arch-1',
+    assignee_id: 'a',
     title: 'Renew PI cover',
     status: 'archived',
     priority: 'medium',
@@ -50,8 +71,14 @@ vi.mock('../hooks', async (importOriginal) => {
       refetch: load.refetch,
       isFetching: false,
     }),
-    useTaskStats: () => ({
-      data: { total: 3, new: 1, in_progress: 1, completed: 1, archived: 2 },
+    useTaskPeople: () => ({
+      data: {
+        selfId: 'a',
+        people: [
+          { id: 'a', name: 'Alex', initials: 'AX' },
+          { id: 'b', name: 'Blair', initials: 'BL' },
+        ],
+      },
     }),
     useUpdateTask: mutation,
     useDeleteTask: mutation,
@@ -63,6 +90,7 @@ vi.mock('../hooks', async (importOriginal) => {
 vi.mock('@hello-pangea/dnd', () => ({
   DragDropContext: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('../components/TaskAlerts', () => ({ TaskAlerts: () => null }));
 vi.mock('../components/TaskColumn', () => ({
   TaskColumn: (props: { status: string; tasks: Task[]; onViewTask: (t: Task) => void }) => (
     <section aria-label={`column ${props.status}`}>
@@ -136,6 +164,41 @@ describe('To-Do page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('scopes status totals, workload and ownership without losing the board size', async () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'My tasks' }));
+    expect(screen.queryByText('Chase transfer')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('1');
+    expect(screen.getByRole('tab', { name: /Board/ }).textContent).toContain('3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delegated by me' }));
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(screen.getByText('Chase transfer')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Unassigned' }));
+    expect(screen.getByText('File disclosure')).toBeDefined();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Workload by owner' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Alex 1 open/ }));
+    expect(screen.getByTestId('search').textContent).toContain('scope=owner-a');
+    expect(screen.getByText('Send quote')).toBeDefined();
+    expect(screen.queryByText('Chase transfer')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Open/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('keeps a direct link outside the current view open and preserves the view on Back', async () => {
+    renderAt('/admin?module=tasks&scope=mine&task=t-prog');
+    await screen.findByRole('heading', { name: 'Chase transfer' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to board' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('search').textContent).toBe('?module=tasks&scope=mine'),
+    );
+    expect(screen.queryByText('Chase transfer')).toBeNull();
   });
 
   it('opens a task as a page with the task in the address, and Back returns', async () => {

@@ -6,6 +6,7 @@
  */
 
 import { useMemo } from 'react';
+import { useSearchParams } from 'react-router';
 import { DragDropContext } from '@hello-pangea/dnd';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,7 +23,10 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { ClearFiltersButton, FilterChip, FilterStatCard } from '../../layout/page/FilterControls';
-import { useTasks, useTaskStats, useTaskBoard } from './hooks';
+import { useTasks, useTaskBoard, useTaskPeople } from './hooks';
+import { getOwnerWorkload, TASK_VIEWS } from './taskOwnership';
+import { TaskViews } from './components/TaskViews';
+import { TaskAlerts } from './components/TaskAlerts';
 import { useStartTask } from './hooks/useStartTask';
 import { SkillsLibrary } from './components/SkillsLibrary';
 import { TaskColumn } from './components/TaskColumn';
@@ -51,7 +55,17 @@ const NEW_TASK = 'new';
 
 export function TaskManagementModule() {
   const { data: tasks = [], isLoading, error, refetch } = useTasks();
-  const { data: stats } = useTaskStats();
+  const directory = useTaskPeople();
+  const selfId = directory.data?.selfId;
+  const owners = useMemo(
+    () => getOwnerWorkload(tasks, directory.data?.people),
+    [tasks, directory.data],
+  );
+  const [scope, setScope] = useUrlState('scope', 'all', [
+    ...TASK_VIEWS.map((view) => view.value),
+    ...Array.from(owners.keys(), (id) => 'owner-' + id),
+  ]);
+  const [, setSearchParams] = useSearchParams();
   const { canDo } = useCurrentUserPermissions();
   const start = useStartTask();
 
@@ -66,12 +80,13 @@ export function TaskManagementModule() {
     selectedTask,
     modalMode,
     tasksByStatus,
+    canReorder,
     handleDragEnd,
     handleCreateTask,
     handleEditTask,
     handleViewTask,
     handleCloseModal: close,
-  } = useTaskBoard(tasks);
+  } = useTaskBoard(tasks, scope, selfId);
 
   const handleCloseModal = () => {
     if (!start.isPending) start.reset();
@@ -141,19 +156,38 @@ export function TaskManagementModule() {
         backLabel={
           !selectedTask ? 'To-Do' : selectedTask.status === 'archived' ? 'archived tasks' : 'board'
         }
+        canCreate={canCreate}
         canEdit={canEditTask}
         canDelete={canDeleteTask}
       />
     );
   }
 
-  const openCount = (stats?.new || 0) + (stats?.in_progress || 0);
+  const stats = {
+    new: tasksByStatus.new.length,
+    in_progress: tasksByStatus.in_progress.length,
+    completed: tasksByStatus.completed.length,
+  };
+  const openCount = stats.new + stats.in_progress;
   const toggleStatus = (next: TaskStatusFilter) => {
     setStatusFilter(statusFilter === next ? 'all' : next);
     if (tab !== 'board') setTab('board');
   };
-  const filtersActive = statusFilter !== 'all' || filters.search.trim() !== '';
-  const boardCount = (stats?.new || 0) + (stats?.in_progress || 0) + (stats?.completed || 0);
+  const filtersActive = statusFilter !== 'all' || scope !== 'all' || filters.search.trim() !== '';
+  const boardCount = tasks.length - archivedTasks.length;
+  const clearFilters = () => {
+    setFilters({ ...filters, search: '' });
+    // Clear both URL filters in a single navigation, preserving the active module.
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.delete('status');
+        params.delete('scope');
+        return params;
+      },
+      { replace: true },
+    );
+  };
 
   return (
     <DsPage>
@@ -165,12 +199,16 @@ export function TaskManagementModule() {
             : 'Track progress, manage workloads and collaborate with your team.'
         }
         actions={
-          tab !== 'skills' &&
-          canCreate && (
-            <DsButton variant="primary" onClick={handleCreateTask}>
-              <Plus aria-hidden="true" />
-              New task
-            </DsButton>
+          tab !== 'skills' && (
+            <>
+              {selfId && <TaskAlerts tasks={tasks} selfId={selfId} onOpen={handleViewTask} />}
+              {canCreate && (
+                <DsButton variant="primary" onClick={handleCreateTask}>
+                  <Plus aria-hidden="true" />
+                  New task
+                </DsButton>
+              )}
+            </>
           )
         }
       />
@@ -187,7 +225,7 @@ export function TaskManagementModule() {
           <NavTabsTrigger value="skills">Skills</NavTabsTrigger>
           <NavTabsTrigger
             value="archived"
-            count={error || isLoading ? undefined : (stats?.archived ?? archivedTasks.length)}
+            count={error || isLoading ? undefined : archivedTasks.length}
           >
             Archived
           </NavTabsTrigger>
@@ -218,6 +256,20 @@ export function TaskManagementModule() {
             </TabsContent>
 
             <TabsContent value="board" className="mt-0 space-y-5">
+              {directory.isLoading ? (
+                <span role="status" className="ds-meta">
+                  Loading staff
+                </span>
+              ) : directory.error ? (
+                <div role="alert" className="ds-toolbar">
+                  Staff directory unavailable
+                  <DsButton size="sm" onClick={() => void directory.refetch()}>
+                    Retry
+                  </DsButton>
+                </div>
+              ) : (
+                <TaskViews owners={owners} scope={scope} onChange={setScope} />
+              )}
               <div role="group" aria-label="Filter tasks by status" className="ds-stats">
                 <FilterStatCard
                   label="Open"
@@ -228,22 +280,22 @@ export function TaskManagementModule() {
                 />
                 <FilterStatCard
                   label="To do"
-                  value={stats?.new || 0}
+                  value={stats.new}
                   meta="Needs attention"
-                  tone={(stats?.new || 0) > 0 ? 'attention' : 'default'}
+                  tone={stats.new > 0 ? 'attention' : 'default'}
                   active={statusFilter === 'new'}
                   onClick={() => toggleStatus('new')}
                 />
                 <FilterStatCard
                   label="In progress"
-                  value={stats?.in_progress || 0}
+                  value={stats.in_progress}
                   meta="Currently active"
                   active={statusFilter === 'in_progress'}
                   onClick={() => toggleStatus('in_progress')}
                 />
                 <FilterStatCard
                   label="Completed"
-                  value={stats?.completed || 0}
+                  value={stats.completed}
                   meta="Finished tasks"
                   active={statusFilter === 'completed'}
                   onClick={() => toggleStatus('completed')}
@@ -259,7 +311,7 @@ export function TaskManagementModule() {
                   onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                   className="ds-input sm:min-w-[320px]"
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <FilterChip
                     label="Status"
                     value={statusFilter}
@@ -270,28 +322,21 @@ export function TaskManagementModule() {
                       {
                         value: 'new',
                         label: STATUS_DISPLAY_LABELS.new,
-                        count: stats?.new || 0,
+                        count: stats.new,
                       },
                       {
                         value: 'in_progress',
                         label: STATUS_DISPLAY_LABELS.in_progress,
-                        count: stats?.in_progress || 0,
+                        count: stats.in_progress,
                       },
                       {
                         value: 'completed',
                         label: STATUS_DISPLAY_LABELS.completed,
-                        count: stats?.completed || 0,
+                        count: stats.completed,
                       },
                     ]}
                   />
-                  {filtersActive && (
-                    <ClearFiltersButton
-                      onClick={() => {
-                        setStatusFilter('all');
-                        setFilters({ ...filters, search: '' });
-                      }}
-                    />
-                  )}
+                  {filtersActive && <ClearFiltersButton onClick={clearFilters} />}
                 </div>
               </div>
 
@@ -302,12 +347,7 @@ export function TaskManagementModule() {
                     className="flex flex-wrap items-center gap-3 rounded-xl border border-nw-line bg-white px-4 py-3 text-sm text-nw-text-2"
                   >
                     <span className="flex-1">No tasks match your filters.</span>
-                    <ClearFiltersButton
-                      onClick={() => {
-                        setStatusFilter('all');
-                        setFilters({ ...filters, search: '' });
-                      }}
-                    />
+                    <ClearFiltersButton onClick={clearFilters} />
                   </div>
                 )}
 
@@ -332,6 +372,9 @@ export function TaskManagementModule() {
                         key={status}
                         status={status}
                         tasks={tasksByStatus[status]}
+                        owners={owners}
+                        canCreate={canCreate}
+                        canDrag={canEditTask && canReorder}
                         onEditTask={handleEditTask}
                         onStart={(task) => {
                           if (!canEditTask) return;

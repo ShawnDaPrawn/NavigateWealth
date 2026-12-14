@@ -101,6 +101,22 @@ export interface TaskComment {
   userInitials?: string;
 }
 
+export interface TaskPerson {
+  id: string;
+  name: string;
+  initials: string;
+}
+
+export interface TaskAssignmentEvent {
+  at: string;
+  by: string;
+  by_name: string;
+  from: string | null;
+  to: string | null;
+  collaborator_ids: string[];
+  reviewer_id: string | null;
+}
+
 /**
  * Main Task interface
  * Represents a single task in the system
@@ -138,6 +154,10 @@ export interface Task {
 
   /** Assignee's user ID (foreign key to auth.users) */
   assignee_id: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
+  assigned_by?: string | null;
+  assignment_history?: TaskAssignmentEvent[];
 
   /** Array of tag strings for categorization */
   tags: string[];
@@ -199,6 +219,8 @@ export interface CreateTaskInput {
 
   /** Assignee user ID */
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
 
   /** Tags array */
   tags?: string[];
@@ -212,6 +234,7 @@ export interface CreateTaskInput {
  * All fields except id are optional (partial update)
  */
 export interface UpdateTaskInput {
+  expected_updated_at?: string;
   /** Task ID (required) */
   id: string;
 
@@ -244,6 +267,8 @@ export interface UpdateTaskInput {
 
   /** New assignee ID */
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
 
   /** New tags */
   tags?: string[];
