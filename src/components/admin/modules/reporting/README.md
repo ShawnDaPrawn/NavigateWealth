@@ -38,9 +38,28 @@ The legacy personal list has a key cursor. Continue strictly after the last
 returned key. Its array-only adapter rejects an incomplete result. The
 spreadsheet export is independent and still needs its own pagination review.
 
+## Application counts
+
+The [application repository](../../../../supabase/functions/server/repositories/reporting-applications-repository.ts)
+counts every key in the literal `application:` interval. This includes any step
+records. Onboarding applies its own root and client eligibility checks. Do not
+compare the two totals without accounting for those differences.
+
+- The dashboard includes undated records in the total. Only the exact statuses
+  `pending` and `approved` contribute to those counters.
+- Prefer `created_at` over `createdAt` here. The rolling window starts 30 days
+  ago, inclusive. The preceding window starts 60 days ago and ends just before
+  that cutoff. Future dates still qualify for the recent count.
+- The pipeline summary uses inclusive start and end instants. A date-only end
+  means midnight UTC. The separate spreadsheet export has its own date rules.
+  Without a filter, keep undated records. Group blank statuses under unknown.
+- The [shared counts](../../../../supabase/functions/server/repositories/reporting-counts.ts)
+  use exact totals, at most 1,000 nonstandard dates and 32 non-default labels
+  up to 128 characters each. An incomplete result fails the report.
+
 ## Verification
 
-Run `npm test -- reporting-profiles.contract reporting-dashboard-tasks`.
+Run `npm test -- reporting-`.
 Compare empty, one-row, 1,000-row and larger fixtures with known totals.
 Check the last key on one page and the first on the next. Include a separate
 facet, a neighbouring prefix, missing dates, an offset timestamp and both

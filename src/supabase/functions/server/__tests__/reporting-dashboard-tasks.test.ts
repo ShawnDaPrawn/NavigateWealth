@@ -54,6 +54,16 @@ vi.mock('../repositories/reporting-profiles-repository.ts', () => ({
   }),
 }));
 
+vi.mock('../repositories/reporting-applications-repository.ts', () => ({
+  readDashboardApplications: async () => ({
+    total: [...store.keys()].filter((k) => k.startsWith('application:')).length,
+    pending: 0,
+    approved: 0,
+    recent: 0,
+    previous: 0,
+  }),
+}));
+
 vi.mock('../stderr-logger.ts', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() },
   createModuleLogger: () => ({

@@ -9,10 +9,10 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { readApplicationStatuses } from './repositories/reporting-applications-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   DateRange,
-  KvReportApplication,
   KvReportFna,
   ApplicationsReport,
   FNAReport,
@@ -30,43 +30,24 @@ const log = createModuleLogger('reporting-service');
 export async function getApplicationsReport(dateRange?: DateRange): Promise<ApplicationsReport> {
   log.info('Generating applications report', { dateRange });
 
-  const applications = await kv.getByPrefix('application:');
-
-  if (!applications || applications.length === 0) {
+  const start = dateRange?.startDate ? new Date(dateRange.startDate) : undefined;
+  const end = dateRange?.endDate ? new Date(dateRange.endDate) : undefined;
+  // No record can satisfy a comparison against an invalid or reversed range.
+  if (
+    (start && Number.isNaN(start.getTime())) ||
+    (end && Number.isNaN(end.getTime())) ||
+    (start && end && end < start)
+  )
     return { total: 0, byStatus: [] };
-  }
 
-  // Filter by date range if provided
-  let filtered = applications;
-
-  if (dateRange?.startDate) {
-    filtered = filtered.filter(
-      (a: KvReportApplication) =>
-        new Date(a.created_at || a.createdAt || '') >= new Date(dateRange.startDate!),
-    );
-  }
-
-  if (dateRange?.endDate) {
-    filtered = filtered.filter(
-      (a: KvReportApplication) =>
-        new Date(a.created_at || a.createdAt || '') <= new Date(dateRange.endDate!),
-    );
-  }
-
-  // Group by status
-  const byStatus: Record<string, number> = {};
-
-  filtered.forEach((app: KvReportApplication) => {
-    const status = app.status || 'unknown';
-    byStatus[status] = (byStatus[status] || 0) + 1;
-  });
-
+  const groups = await readApplicationStatuses(start, end);
+  const total = [...groups.values()].reduce((sum, count) => sum + count, 0);
   return {
-    total: filtered.length,
-    byStatus: Object.entries(byStatus).map(([status, count]) => ({
+    total,
+    byStatus: Array.from(groups, ([status, count]) => ({
       status,
       count,
-      percentage: (count / filtered.length) * 100,
+      percentage: (count / total) * 100,
     })),
   };
 }
