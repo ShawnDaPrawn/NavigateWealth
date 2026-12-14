@@ -124,11 +124,6 @@ const NOT_FETCHED: Record<string, string> = {
   'api.example.com': 'placeholder in help text/examples',
   'provider.example': 'placeholder in help text/examples',
   'placeholder.invalid': 'deliberately unresolvable placeholder',
-
-  // Historical.
-  'cdn.jsdelivr.net':
-    'appears only inside the comment recording its removal — pdf.js is served ' +
-    'from our own origin now; verified absent from dist/',
 };
 
 function walkClientSources(dir: string): string[] {
