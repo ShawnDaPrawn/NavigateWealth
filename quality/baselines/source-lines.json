@@ -1,5 +1,5 @@
 {
-  "src/app/AppRoutes.tsx": 954,
+  "src/app/AppRoutes.tsx": 934,
   "src/components/admin/modules/advice-engine/components/roa-steps/RoAStepModuleDetails.tsx": 623,
   "src/components/admin/modules/advice-engine/components/roa-steps/RoAStepReview.tsx": 620,
   "src/components/admin/modules/advice-engine/roaModuleContractFallbacks.ts": 711,
@@ -78,7 +78,7 @@
   "src/components/admin/profile-sections/PolicyDocumentUpload.tsx": 642,
   "src/components/admin/profile-sections/PolicyFormDialog.tsx": 717,
   "src/components/admin/profile-sections/PolicyOverviewTab.tsx": 736,
-  "src/components/admin/profile-sections/PolicyTable.tsx": 678,
+  "src/components/admin/profile-sections/PolicyTable.tsx": 638,
   "src/components/client/fna-results/EstatePlanningResults.tsx": 687,
   "src/components/client/fna-results/MedicalResults.tsx": 634,
   "src/components/esign-signer/hooks/useSigningWorkflow.ts": 619,

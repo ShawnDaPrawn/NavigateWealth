@@ -113,6 +113,7 @@ export const DEFAULT_SCHEMAS: Record<string, { fields: DefaultSchemaField[] }> =
         type: 'beneficiary_table',
         required: false,
       },
+      { id: 'ret_pre_funds', name: 'Funds', type: 'fund_table', required: false },
       { id: 'ret_pre_7', name: 'Notes', type: 'long_text', required: false },
       {
         id: 'ret_pre_9',
@@ -157,6 +158,7 @@ export const DEFAULT_SCHEMAS: Record<string, { fields: DefaultSchemaField[] }> =
         type: 'beneficiary_table',
         required: false,
       },
+      { id: 'ret_post_funds', name: 'Funds', type: 'fund_table', required: false },
       { id: 'ret_post_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
@@ -266,6 +268,7 @@ export const DEFAULT_SCHEMAS: Record<string, { fields: DefaultSchemaField[] }> =
         required: false,
         keyId: 'invest_monthly_contribution',
       },
+      { id: 'inv_vol_funds', name: 'Funds', type: 'fund_table', required: false },
       { id: 'inv_vol_7', name: 'Notes', type: 'long_text', required: false },
       {
         id: 'inv_vol_8',
@@ -394,6 +397,7 @@ export const DEFAULT_SCHEMAS: Record<string, { fields: DefaultSchemaField[] }> =
         type: 'beneficiary_table',
         required: false,
       },
+      { id: 'eb_ret_funds', name: 'Funds', type: 'fund_table', required: false },
       { id: 'eb_ret_6', name: 'Notes', type: 'long_text', required: false },
     ],
   },

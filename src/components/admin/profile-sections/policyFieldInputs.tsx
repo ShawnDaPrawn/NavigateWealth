@@ -18,6 +18,7 @@ import { CurrencyInputField } from '../../ui/currency-input';
 import { NumberInputField } from '../../ui/number-input';
 import type { PolicyFieldValue, ProductField } from './policyFormModel';
 import { BeneficiaryTableInput } from './BeneficiaryTableInput';
+import { FundTableInput } from './FundTableInput';
 import { PolicyAssumptionsTool } from './PolicyAssumptionsTool';
 
 export function renderPolicyFieldInput({
@@ -241,6 +242,19 @@ export function renderPolicyFieldInput({
           value={formData[field.id]}
           error={errors[field.id]}
           onChange={(rows) => handleFieldChange(field.id, rows)}
+        />
+      );
+
+    case 'fund_table':
+      return (
+        <FundTableInput
+          key={field.id}
+          id={field.id}
+          label={field.name}
+          required={field.required}
+          value={formData[field.id]}
+          error={errors[field.id]}
+          onChange={(holdings) => handleFieldChange(field.id, holdings)}
         />
       );
 

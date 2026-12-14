@@ -18,6 +18,17 @@ import { readWorking, type WillWorking } from '../../shared/wills/questionnaire/
 
 export const VISITOR_WILL_KEY = 'nw.will.visitor.v1';
 
+/** The visitor's questionnaire, on the Get a Quote page. */
+export const VISITOR_WILL_PATH = '/get-quote/estate-planning/will';
+
+/**
+ * Where someone who has just signed in goes when no page asked for them:
+ * back to the questionnaire's review, if they answered it on this device.
+ */
+export function visitorWillReturn(now: number = Date.now()): string | null {
+  return loadVisitorWill(now) ? `${VISITOR_WILL_PATH}?step=review` : null;
+}
+
 /** How long a visitor's answers are kept on the device. */
 export const VISITOR_WILL_DAYS = 7;
 

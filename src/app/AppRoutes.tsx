@@ -92,6 +92,9 @@ const QuoteServiceContactPage = React.lazy(
 );
 
 const ProductQuotePage = React.lazy(() => import('../components/pages/ProductQuotePage'));
+const VisitorWillPage = React.lazy(
+  () => import('../components/portal/will-builder/VisitorWillPage'),
+);
 const AccountTypeSelectionPage = React.lazy(
   () => import('../components/pages/AccountTypeSelectionPage'),
 );
@@ -369,37 +372,14 @@ export function AppRoutes() {
         />
         <Route path="/robots.txt" element={<RobotsTxtPage />} />
 
-        {/* Get Quote — always public layout (contact route must be registered before :service) */}
-        <Route
-          path="/get-quote"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <GetQuotePage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
+        {/* Get Quote — always public layout (contact and will routes must be registered before :service) */}
+        <Route path="/get-quote" element={publicPage(<GetQuotePage />)} />
         <Route
           path="/get-quote/:service/contact"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <QuoteServiceContactPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
+          element={publicPage(<QuoteServiceContactPage />)}
         />
-        <Route
-          path="/get-quote/:service"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <ProductQuotePage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
+        <Route path="/get-quote/estate-planning/will" element={publicPage(<VisitorWillPage />)} />
+        <Route path="/get-quote/:service" element={publicPage(<ProductQuotePage />)} />
 
         {/* Auth routes */}
         <Route

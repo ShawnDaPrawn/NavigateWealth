@@ -83,6 +83,10 @@ export function SchemaLivePreview({ currentFields, selectedCategoryName }: Schem
         return rowIndex === 0
           ? 'Thandi Mokoena, spouse, 100%'
           : 'Sipho Dlamini, son, 50%; Lerato Dlamini, daughter, 50%';
+      case 'fund_table':
+        return rowIndex === 0
+          ? '2 funds: Allan Gray Balanced Fund, Coronation Balanced Plus'
+          : '1 fund: Satrix Top 40 Index';
       case 'long_text':
         return 'This is a sample note content that is too long to display in the column cell directly. It requires a modal view to be readable.';
       default:

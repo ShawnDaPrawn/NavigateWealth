@@ -147,6 +147,7 @@ export const EMPLOYEE_BENEFITS_SCHEMAS: Record<string, unknown> = {
         type: 'beneficiary_table',
         required: false,
       },
+      { id: 'eb_ret_funds', name: 'Funds', type: 'fund_table', required: false },
       { id: 'eb_ret_7', name: 'Notes', type: 'long_text', required: false },
     ],
   },
