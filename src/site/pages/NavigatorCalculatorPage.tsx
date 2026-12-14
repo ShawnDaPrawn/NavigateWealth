@@ -26,7 +26,7 @@ import { enterInput, readScreen } from '../../shared/calculators/screen';
 import { openingInputs, type CalculatorValue } from '../../shared/calculators/types';
 import { trackCalculatorEvent } from '../../utils/analytics';
 import { CalculatorAnswer } from '../sections/CalculatorAnswer';
-import { CalculatorNextStepPanel } from '../sections/CalculatorNextStep';
+import { CalculatorNextStepPanel } from '../sections/CalculatorNextStepPanel';
 import { calculatorNextStep } from '../sections/calculatorNextStep';
 import { CalculatorCards } from '../sections/CalculatorCards';
 import { CalculatorFields } from '../sections/CalculatorFields';
