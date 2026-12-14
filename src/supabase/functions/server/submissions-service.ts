@@ -31,7 +31,9 @@ export type SubmissionType =
   | 'consultation'
   | 'contact'
   | 'client_signup'
-  | 'change_request';
+  | 'change_request'
+  /** "Email me my report" on a public calculator (the `calculators` function). */
+  | 'calculator';
 export type SubmissionStatus = 'new' | 'pending' | 'completed' | 'archived';
 
 export interface Submission {

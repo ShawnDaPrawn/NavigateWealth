@@ -351,6 +351,40 @@ const MANUAL_PROBES = [
 ];
 
 /**
+ * "Email me my report" on the public calculators, deployed and checked after
+ * `funds` (`node scripts/ops/post-deploy-smoke.mjs --function calculators`).
+ */
+export const CALCULATORS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/calculators`;
+
+/**
+ * Did it boot, and is the report route there. The route answers without a
+ * session, so the probe sends a request that is not a report: it is refused
+ * before anything is counted, stored or emailed.
+ *
+ * @type {Probe[]}
+ */
+export const CALCULATORS_PROBES = [
+  {
+    name: 'calculators liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'calculators' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'calculators report refuses a request that is not one',
+    surface: 'public',
+    path: '/report',
+    method: 'POST',
+    body: {},
+    expectedStatus: 400,
+    json: { code: 'VALIDATION_FAILED' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
@@ -368,6 +402,10 @@ export const FUNCTIONS = {
     baseUrl: process.env.NW_NOTIFICATIONS_FUNCTION_URL ?? NOTIFICATIONS_BASE,
   },
   funds: { probes: FUNDS_PROBES, baseUrl: process.env.NW_FUNDS_FUNCTION_URL ?? FUNDS_BASE },
+  calculators: {
+    probes: CALCULATORS_PROBES,
+    baseUrl: process.env.NW_CALCULATORS_FUNCTION_URL ?? CALCULATORS_BASE,
+  },
 };
 
 /**

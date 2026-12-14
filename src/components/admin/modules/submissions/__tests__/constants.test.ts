@@ -40,7 +40,7 @@ describe('SUBMISSION_STATUS_CONFIG', () => {
 });
 
 describe('SUBMISSION_TYPE_CONFIG', () => {
-  it('covers quote, will_draft, tax_planning, consultation, contact, client_signup, change_request', () => {
+  it('covers quote, will_draft, tax_planning, consultation, contact, client_signup, change_request, calculator', () => {
     expect(SUBMISSION_TYPE_CONFIG.quote).toBeDefined();
     expect(SUBMISSION_TYPE_CONFIG.will_draft).toBeDefined();
     expect(SUBMISSION_TYPE_CONFIG.tax_planning).toBeDefined();
@@ -48,6 +48,7 @@ describe('SUBMISSION_TYPE_CONFIG', () => {
     expect(SUBMISSION_TYPE_CONFIG.contact).toBeDefined();
     expect(SUBMISSION_TYPE_CONFIG.client_signup).toBeDefined();
     expect(SUBMISSION_TYPE_CONFIG.change_request).toBeDefined();
+    expect(SUBMISSION_TYPE_CONFIG.calculator.label).toBe('Calculator report');
   });
 
   it('every type has label, shortLabel, and iconName', () => {

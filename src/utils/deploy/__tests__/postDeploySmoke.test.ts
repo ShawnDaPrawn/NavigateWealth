@@ -302,6 +302,35 @@ describe('the funds function probes', () => {
   });
 });
 
+describe('the calculators function probes', () => {
+  const probes = callSmoke('smoke.CALCULATORS_PROBES') as Probe[];
+
+  it('asks whether it booted, and refuses a report request with nothing in it', () => {
+    expect(probes.map((probe) => [probe.path, probe.expectedStatus])).toEqual([
+      ['/health', 200],
+      ['/report', 400],
+    ]);
+    expect(probes.every((probe) => probe.surface === 'public')).toBe(true);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/calculators/app.ts'),
+      'utf8',
+    );
+    const route = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/calculators/report-route.ts'),
+      'utf8',
+    );
+    expect(app).toContain("CALCULATORS_PREFIX = '/calculators'");
+    expect(app).toContain("service: 'calculators'");
+    expect(route).toContain("'/calculators/report'");
+    expect(route).toContain("'VALIDATION_FAILED'");
+    expect(callSmoke('smoke.CALCULATORS_BASE')).toMatch(/\/functions\/v1\/calculators$/);
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'calculators'])")).toBe('calculators');
+  });
+});
+
 describe('evaluateProbe', () => {
   it('accepts a matching 401 envelope', () => {
     expect(

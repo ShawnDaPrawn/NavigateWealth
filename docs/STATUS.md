@@ -128,7 +128,8 @@ stated prerequisite has already caused a production outage once.
   sign-in checks rather than copying them, and
   `src/__tests__/wills-function-graph.test.ts` keeps the two import graphs
   apart. `npm run typecheck:deno` checks both. `notifications` (push) and
-  `funds` (the fund library, `docs/architecture/fund-library.md`) are built
+  `funds` (the fund library, `docs/architecture/fund-library.md`) and
+  `calculators` ("Email me my report" on the public calculators) are built
   the same way, each with its own graph test and smoke probes, and deployed
   after `wills` in that order. The `operating-manual` function follows them.
   It serves To-Do → Skills. Only super admins can edit or publish. Admin
@@ -556,9 +557,16 @@ stated prerequisite has already caused a production outage once.
   prerender, the share pictures (their cards are drawn from the same file),
   the sitemap and llms.txt all read it. A page draws the admin's own
   definition, opens empty and keeps the visitor's figures in the page; it puts
-  none in the address and sends none anywhere. Its analytics events
-  (`calculator_view`, `_started`, `_answered`, `_next_step`) name the
-  calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
+  none in the address, and sends them only when the visitor asks for "Email
+  me my report". That goes to the `calculators` function, which takes only
+  the inputs, works the answer out again from the same definition, keeps it
+  as a `calculator` submission and emails it from the firm's address (kind
+  `calculator_report`, with a `calculator_report_alert` to the firm). Nothing
+  a caller types but their name reaches the email, and the route is public,
+  so it has the website forms' honeypot and blocklists plus a limit per
+  caller and per inbox. Its analytics events
+  (`calculator_view`, `_started`, `_answered`, `_next_step`, `_report_sent`)
+  name the calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
   They are a tab on Resources (`?section=calculators`), not an item in the

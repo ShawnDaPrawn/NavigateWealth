@@ -907,8 +907,13 @@ One slice per pull request, in this order:
        the calculator's id and which kind of next step was followed
        (`trackCalculatorEvent` in `src/utils/analytics.ts` builds the
        payload from those fields alone).
-    3. "Email me my report", arriving as a `calculator` submission. Its form
-       reuses the callback form's published consent sentence.
+    3. _Done._ "Email me my report" under the answer
+       (`src/site/sections/CalculatorReportForm.tsx`), sent to the
+       `calculators` Edge Function (`src/supabase/functions/calculators`).
+       It works the report out again from the inputs, keeps it as a
+       `calculator` submission in Submissions and emails it to the visitor,
+       with an alert to the firm. The form uses the callback form's consent
+       sentence unchanged.
     4. The rest of the starter set (two-pot, bond affordability, life cover,
        emergency fund, savings goal, tax-free savings, education funding,
        cost of delay, estate duty), "Take this further" between public
