@@ -33,6 +33,15 @@ import {
   type RequestContext,
 } from './request-context.ts';
 
+// The shell sets and reads the request id itself, so it declares it here
+// rather than relying on a guard (`auth-mw.ts`) being loaded: a function with
+// no sign-in, such as `calculators`, does not load one.
+declare module 'npm:hono' {
+  interface ContextVariableMap {
+    requestId: string;
+  }
+}
+
 /** An incoming `x-request-id` is echoed only when it looks like one of ours. */
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 

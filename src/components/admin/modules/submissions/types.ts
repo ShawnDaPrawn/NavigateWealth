@@ -18,7 +18,8 @@ export type SubmissionType =
   | 'consultation'
   | 'contact'
   | 'client_signup'
-  | 'change_request';
+  | 'change_request'
+  | 'calculator';
 export type SubmissionStatus = 'new' | 'pending' | 'completed' | 'archived';
 export type SubmissionSourceChannel = 'website_form' | 'admin' | 'client_portal';
 

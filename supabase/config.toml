@@ -37,3 +37,11 @@ verify_jwt = false
 # the main function's own sign-in checks, and writes behind its admin check,
 # installed in `src/supabase/functions/funds/app.ts` before any route.
 verify_jwt = false
+
+[functions.calculators]
+# "Email me my report" on the public calculators
+# (src/supabase/functions/calculators). The gateway's JWT check is off: the
+# calculators are on the logged-out website, so the report route answers
+# without a session and holds itself (honeypot, blocked addresses, limits per
+# caller and per inbox), in `src/supabase/functions/calculators/report-route.ts`.
+verify_jwt = false
