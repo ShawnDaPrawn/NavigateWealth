@@ -3,6 +3,11 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createManualApp } from '../app';
 import { searchManual } from '../../server/repositories/operating-manual';
 
+const permission = vi.hoisted(() => vi.fn());
+vi.mock('../../server/repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: permission },
+}));
+
 const { rpc, single, insert, getMany } = vi.hoisted(() => ({
   rpc: vi.fn(),
   single: vi.fn(),
@@ -76,6 +81,7 @@ function request(role: string, data?: unknown, suffix = '') {
 beforeEach(() => {
   vi.stubGlobal('Deno', { env: { get: () => undefined } });
   vi.clearAllMocks();
+  permission.mockResolvedValue({ modules: { tasks: { access: true, capabilities: ['edit'] } } });
   rpc.mockResolvedValue({ data: [published] });
   single.mockResolvedValue({ data: { created_at: 'now' } });
   insert.mockReturnValue({ select: () => ({ single }) });
@@ -187,6 +193,33 @@ describe('Saved task procedures', () => {
     ])
       expect((await call('admin', { ...change, ...extra })).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
+  });
+  it('checks stored To-Do access for direct requests and never lets a viewer write', async () => {
+    permission.mockResolvedValue(null);
+    expect((await call('admin')).status).toBe(403);
+    expect((await call('admin', undefined, '/published')).status).toBe(403);
+    expect((await request('admin')).status).toBe(403);
+    permission.mockResolvedValue({ modules: { tasks: { access: true, capabilities: ['view'] } } });
+    expect((await call('admin', change)).status).toBe(403);
+    expect((await call('admin', { ...change, createChecklist: false })).status).toBe(403);
+    const unlink = {
+      ...change,
+      expectedId: crypto.randomUUID(),
+      skillId: null,
+      version: null,
+      createChecklist: false,
+    };
+    expect((await call('admin', unlink)).status).toBe(403);
+    expect(permission).toHaveBeenLastCalledWith('staff-id');
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ data: { link: null, open: true } });
+    expect((await call('admin')).status).toBe(200);
+    permission.mockClear();
+    rpc
+      .mockResolvedValueOnce({ data: 'ok' })
+      .mockResolvedValueOnce({ data: { link: null, open: true } });
+    expect((await call('super_admin', unlink)).status).toBe(200);
+    expect(permission).not.toHaveBeenCalled();
   });
   it('links as the authenticated editor and returns the server view', async () => {
     const link = {

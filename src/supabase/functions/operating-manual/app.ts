@@ -1,6 +1,7 @@
 import type { Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { requireAdmin, requireSuperAdmin } from '../server/auth-mw.ts';
+import { PermissionsService } from '../server/personnel-permissions-service.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import {
   appendRevision,
@@ -30,6 +31,15 @@ export function createManualApp() {
   app.use(prefix + '/*', requireAdmin);
   app.use(prefix + '/*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store');
+    // Mirror the To-Do module's capability checks even for direct requests.
+    // Publishing and vault lookups additionally require the super admin gate below.
+    const capability = c.req.method === 'POST' ? 'edit' : 'view';
+    if (
+      !manager(c) &&
+      !(await PermissionsService.hasCapability(c.get('userId'), 'tasks', capability))
+    ) {
+      return c.json({ error: 'You do not have this To-Do permission.' }, 403);
+    }
     await next();
   });
   // The task picker always uses the staff view, even when the editor has a newer draft.
