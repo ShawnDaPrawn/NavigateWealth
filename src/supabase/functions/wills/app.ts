@@ -35,6 +35,7 @@ import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
 import { clientGate } from './client-gate.ts';
 import { registerDraftsRoutes, type DraftAllowance } from './drafts-route.ts';
+import { createTellAdviser, type TellAdviser } from './held-alert.ts';
 import { registerIssueRoutes } from './issue-route.ts';
 import { registerReviewRoute } from './review-route.ts';
 import { registerWillPdfRoutes } from './will-pdf-route.ts';
@@ -47,7 +48,7 @@ import { registerVerifyRoute, type VerifyAllowance } from './verify-route.ts';
 import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.11.0';
+export const WILLS_VERSION = '1.12.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -87,6 +88,8 @@ export interface WillsAppOptions {
   afterResponse?: (work: Promise<void>) => void;
   /** The time in milliseconds. A test moves it. */
   now?: () => number;
+  /** Tells the client's adviser a will is held. A test passes a stand-in. */
+  tellAdviser?: TellAdviser;
 }
 
 /**
@@ -139,6 +142,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
     engineVersion: WILLS_VERSION,
     allowDraft: options.allowDraft,
     now: options.now,
+    tellAdviser: options.tellAdviser ?? createTellAdviser(),
   });
   registerWillPdfRoutes(app, { store, now: options.now });
   registerReviewRoute(app, { store });

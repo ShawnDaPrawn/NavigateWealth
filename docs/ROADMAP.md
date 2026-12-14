@@ -1231,8 +1231,11 @@ One slice per pull request, in this order:
       reasons with their law, the will's text, the draft to download, and
       "Issue to the client" after a confirmation, which releases it. The tab
       counts what waits. Not yet opened with a real sign-in.
-    - **The adviser is told** when a will is held, so the list is not the
-      only way to find out.
+    - **The adviser is told — done.** When a draft ends held, the client's
+      adviser is emailed a link to the will's page (`will_held_alert`), or
+      the practice mailbox when nobody is assigned or the adviser is not an
+      admin. It says whose will it is and how many things held it, not what
+      they are. Not yet seen sent from production.
     - **The signed copy:** the client uploads the will once signed and
       witnessed, kept privately beside the issued one.
     - **Updates:** reopening a will with what changed on the profile.

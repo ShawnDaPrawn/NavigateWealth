@@ -49,6 +49,8 @@ import {
 } from '../claude';
 import { DRAFT_ABANDONED_AFTER_MS, DRAFT_TIME_LIMIT_MS } from '../draft-job';
 import { CLIENT_DRAFT_LIMIT, type DraftAllowance } from '../drafts-route';
+import type { TellAdviser } from '../held-alert';
+import type { StoredWill } from '../store';
 import {
   memoryFiles,
   memorySetting,
@@ -107,6 +109,8 @@ interface Setup {
   setting?: MemorySetting;
   /** Counts a client's request for a draft. Allows it, unless a test says otherwise. */
   allowDraft?: (caller: string) => Promise<DraftAllowance>;
+  /** Tells the adviser a will is held. Collects the will, unless a test says otherwise. */
+  tellAdviser?: TellAdviser;
 }
 
 function setUp({
@@ -115,6 +119,7 @@ function setUp({
   store,
   setting = memorySetting(true),
   allowDraft,
+  tellAdviser,
 }: Setup = {}) {
   const clock = { now: Date.now() };
   const wills = store ?? memoryStore(() => clock.now);
@@ -122,6 +127,7 @@ function setUp({
   const work: Promise<void>[] = [];
   const files = memoryFiles();
   const audit: Array<{ action: string; actorId: string }> = [];
+  const told: StoredWill[] = [];
   // The model answers only once the test says the draft may run, so a test can
   // look at a will while it is still being drafted.
   let start = () => {};
@@ -146,14 +152,19 @@ function setUp({
     record: (entry) => audit.push(entry),
     afterResponse: (promise) => void work.push(promise),
     now: () => clock.now,
+    tellAdviser:
+      tellAdviser ??
+      (async (will) => {
+        told.push(will);
+      }),
   });
   const as = (other: MiddlewareHandler) =>
-    setUp({ ask, guard: other, store: wills, setting, allowDraft }).app;
+    setUp({ ask, guard: other, store: wills, setting, allowDraft, tellAdviser }).app;
   const drafted = () => {
     start();
     return Promise.all(work);
   };
-  return { app, ask, store: wills, files, setting, audit, finishBy, clock, as, drafted };
+  return { app, ask, store: wills, files, setting, audit, finishBy, clock, as, drafted, told };
 }
 
 function post(app: ReturnType<typeof createWillsApp>, body: unknown) {
@@ -377,6 +388,74 @@ describe('a draft that runs after the response', () => {
 
     expect(store.rows.get(id)).toMatchObject({ status: 'held_for_review' });
     expect(store.rows.get(id)?.will).not.toBeNull();
+  });
+
+  it('tells the adviser once a held will is stored, and names whose it is', async () => {
+    const { app, store, drafted, told } = setUp();
+    const answers = simpleWill();
+    answers.circumstances.hasForeignAssets = true;
+
+    const { id } = await (await post(app, { answers })).json();
+    expect(told).toHaveLength(0);
+    await drafted();
+
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ id, userId: CLIENT });
+    expect(told[0].answers.testator.fullName).toBe(answers.testator.fullName);
+    expect(store.rows.get(id)?.status).toBe('held_for_review');
+
+    // An admin drafting for a client: it is still the client's adviser.
+    const admin = setUp({ guard: signedInAs(ADMIN, 'admin'), store });
+    const forClient = await post(admin.app, { answers, forUserId: OTHER_CLIENT });
+    expect(forClient.status).toBe(202);
+    await admin.drafted();
+    expect(admin.told).toHaveLength(1);
+    expect(admin.told[0]).toMatchObject({ userId: OTHER_CLIENT, createdBy: ADMIN });
+  });
+
+  it('tells nobody about a will that is ready, or that has no draft', async () => {
+    const fails: AskClaude = async () => {
+      throw new ClaudeRequestError('busy', 'busy');
+    };
+    const ready = setUp();
+    await post(ready.app, { answers: simpleWill() });
+    await ready.drafted();
+    expect(ready.told).toHaveLength(0);
+
+    const held = simpleWill();
+    held.circumstances.hasForeignAssets = true;
+    const failed = setUp({ ask: fails });
+    await post(failed.app, { answers: held });
+    await failed.drafted();
+    expect(failed.told).toHaveLength(0);
+  });
+
+  it('tells nobody about a held draft that ended after it was given up on', async () => {
+    const { app, store, clock, drafted, told } = setUp();
+    const answers = simpleWill();
+    answers.circumstances.hasForeignAssets = true;
+    const { id } = await (await post(app, { answers })).json();
+
+    clock.now += DRAFT_ABANDONED_AFTER_MS + 1_000;
+    await read(app, id);
+    await drafted();
+
+    expect(store.rows.get(id)?.status).toBe('failed');
+    expect(told).toHaveLength(0);
+  });
+
+  it('keeps the held will when telling the adviser fails', async () => {
+    const { app, store, drafted } = setUp({
+      tellAdviser: async () => {
+        throw new Error('the mail server is away');
+      },
+    });
+    const answers = simpleWill();
+    answers.circumstances.hasForeignAssets = true;
+    const { id } = await (await post(app, { answers })).json();
+
+    await expect(drafted()).resolves.toBeDefined();
+    expect(store.rows.get(id)?.status).toBe('held_for_review');
   });
 
   it('shows a held will to an admin, and not to its owner until an adviser has read it', async () => {

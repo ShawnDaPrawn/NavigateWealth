@@ -92,6 +92,9 @@ export const EMAIL_KINDS = {
   // ── Ask Vasco ─────────────────────────────────────────────────────────────
   adviser_request_alert: { label: 'Ask Vasco: client asks their adviser', audience: 'staff' },
 
+  // ── Will builder ──────────────────────────────────────────────────────────
+  will_held_alert: { label: 'Will builder: will waiting for an adviser', audience: 'staff' },
+
   // ── Staff digests ─────────────────────────────────────────────────────────
   calendar_digest: { label: 'Daily calendar digest', audience: 'staff' },
   birthday_digest: { label: 'Client birthdays digest', audience: 'staff' },

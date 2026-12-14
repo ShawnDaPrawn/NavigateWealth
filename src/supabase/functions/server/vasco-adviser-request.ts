@@ -34,19 +34,14 @@ import {
 } from '../../../shared/vasco-adviser-request.ts';
 import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { getClientName, loadAdvisorSessionMessages } from './ai-advisor-store.ts';
-import { ADMIN_EMAIL } from './constants.ts';
+import { EMAIL_RE, recipientFor, type Recipient } from './client-adviser-recipient.ts';
 import {
   createEmailTemplate,
   getFooterSettings,
   isEmailConfigured,
   sendEmail,
 } from './email-service.ts';
-import { resolveClientAdviserUserId } from './fna-intake-adviser-resolver.ts';
-import {
-  clientProfileId,
-  clientProfiles,
-  personnelProfiles,
-} from './repositories/client-adviser-repository.ts';
+import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import {
   adviserRequests,
@@ -75,8 +70,6 @@ const DAY_MS = 86_400_000;
 const SAST_OFFSET_MS = 2 * 3_600_000;
 
 const SHORTENED = '\n[…shortened: the full answer is in their record]';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type AdviserRequestOutcome =
   | { ok: true; request: AdviserRequestSummary; alreadySent: boolean }
@@ -143,36 +136,6 @@ export const clientRecordUrl = (clientId: string) =>
   `${SITE_ORIGIN}/admin?${new URLSearchParams({ module: 'clients', clientId }).toString()}`;
 export const taskUrl = (taskId: string) =>
   `${SITE_ORIGIN}/admin?${new URLSearchParams({ module: 'tasks', task: taskId }).toString()}`;
-
-interface Recipient {
-  /** Staff id the task is assigned to; null when it goes to the practice. */
-  id: string | null;
-  name: string;
-  email: string;
-  /** Whether this person can open the To-Do board (admins can; an adviser role cannot). */
-  seesTasks: boolean;
-}
-
-const PRACTICE: Recipient = { id: null, name: '', email: ADMIN_EMAIL, seesTasks: true };
-
-/** The client's adviser, when one is assigned, active and has an address. */
-async function recipientFor(clientId: string): Promise<Recipient> {
-  const adviserId = await resolveClientAdviserUserId(clientId);
-  if (!adviserId) return PRACTICE;
-  const profile = await personnelProfiles.get(adviserId);
-  const email = (profile?.email ?? '').trim().toLowerCase();
-  if (!profile || profile.status !== 'active' || !EMAIL_RE.test(email)) return PRACTICE;
-  const name = [profile.firstName, profile.lastName]
-    .map((part) => (part ?? '').trim())
-    .filter(Boolean)
-    .join(' ');
-  return {
-    id: profile.id || adviserId,
-    name,
-    email,
-    seesTasks: profile.role === 'admin' || profile.role === 'super_admin',
-  };
-}
 
 async function clientNameOf(clientId: string): Promise<string> {
   const name = getClientName(await clientProfiles.get(clientProfileId(clientId)));
@@ -265,13 +228,13 @@ async function emailRequest(input: {
   const closing = [
     !recipient.id
       ? "No adviser is assigned to this client, so this came to the practice mailbox and the task is unassigned. Vasco's answer is in the task, and the whole conversation is in the Ask Vasco tab of their record."
-      : recipient.seesTasks
+      : recipient.isAdmin
         ? "Vasco's answer is in the task raised for you, and the whole conversation is in the Ask Vasco tab of their record."
         : "Vasco's answer and the rest of the conversation are in the Ask Vasco tab of their record. A task has also been raised on the To-Do board.",
     'They have been told a person will come back to them.',
   ];
-  const buttonUrl = recipient.seesTasks ? taskUrl(input.taskId) : clientRecordUrl(input.clientId);
-  const buttonLabel = recipient.seesTasks ? 'Open the task' : 'Open their record';
+  const buttonUrl = recipient.isAdmin ? taskUrl(input.taskId) : clientRecordUrl(input.clientId);
+  const buttonLabel = recipient.isAdmin ? 'Open the task' : 'Open their record';
   const html = createEmailTemplate(
     paragraph(opening) +
       paragraph('They asked:') +

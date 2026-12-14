@@ -45,6 +45,12 @@ export interface DraftJob {
   askFor: AskFor;
   /** Sends a draft that threw to the issues dashboard. Its own failure is ignored. */
   report: (error: unknown) => Promise<void>;
+  /**
+   * Tells the client's adviser the will is held for them (`held-alert.ts`).
+   * Called once, only when the draft is stored as held. Its own failure is
+   * ignored: the will is on the adviser's list either way.
+   */
+  tellAdviser?: () => Promise<void>;
 }
 
 async function draft(job: DraftJob): Promise<DraftResult> {
@@ -82,8 +88,9 @@ export async function runDraft(job: DraftJob): Promise<void> {
       .catch(() => undefined);
   }
 
+  let written = false;
   try {
-    const written = await job.store.finish(job.willId, result);
+    written = await job.store.finish(job.willId, result);
     if (!written) {
       console.warn(
         `[WILLS] draft ${job.willId} ended as ${result.status} after it was given up on`,
@@ -95,5 +102,16 @@ export async function runDraft(job: DraftJob): Promise<void> {
       `[WILLS] draft ${job.willId} ended as ${result.status} but could not be stored:`,
       error instanceof Error ? error.message : error,
     );
+  }
+
+  // Only a held will that was stored is waiting for anyone. One given up on
+  // is marked failed, and one that could not be stored is not on the list.
+  if (written && result.status === 'held_for_review' && job.tellAdviser) {
+    await job.tellAdviser().catch((error: unknown) => {
+      console.error(
+        `[WILLS] draft ${job.willId} is held but the adviser could not be told:`,
+        error instanceof Error ? error.message : error,
+      );
+    });
   }
 }
