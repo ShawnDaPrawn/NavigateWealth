@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@/test/utils';
+import { fireEvent, renderWithQueryClient as render, screen, within } from '@/test/utils';
 import type { Fund } from '@/shared/funds/fund';
 import type { FundHoldings } from '@/shared/funds/holdings';
 
@@ -23,13 +23,20 @@ const funds: Fund[] = [
     updatedAt: '2026-12-13T00:00:00Z',
   },
 ];
+const lookup = { truncated: false };
 vi.mock('../useFundLookup', () => ({
   useFundLookup: () => ({
     active: funds,
     byId: new Map(funds.map((f) => [f.id, f])),
+    truncated: lookup.truncated,
     isLoading: false,
     failed: false,
   }),
+}));
+
+const list = vi.fn();
+vi.mock('@/utils/funds/fundsApi', () => ({
+  fundsApi: { list: (...args: unknown[]) => list(...args) },
 }));
 
 import { FundTableInput } from '../FundTableInput';
@@ -82,6 +89,31 @@ describe('FundTableInput', () => {
     });
     expect(screen.getByText(/Total R618,450/)).toBeTruthy();
     expect(screen.getByText(/New contributions 60%, not 100%/)).toBeTruthy();
+  });
+
+  it('searches the server when the library is too big to load whole', async () => {
+    lookup.truncated = true;
+    list.mockResolvedValue({
+      funds: [{ ...funds[0], id: 'zeta', name: 'Zeta Global Fund', asisaCategory: null }],
+      truncated: false,
+    });
+    try {
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+      fireEvent.click(screen.getByRole('combobox'));
+      fireEvent.change(screen.getByPlaceholderText('Search the fund library'), {
+        target: { value: 'zeta' },
+      });
+      fireEvent.click(await screen.findByText('Zeta Global Fund'));
+      expect(list).toHaveBeenCalledWith({ q: 'zeta' });
+      expect(onChange).toHaveBeenLastCalledWith({
+        asAt: null,
+        holdings: [{ fundId: 'zeta', name: 'Zeta Global Fund', value: null, contribution: null }],
+      });
+    } finally {
+      lookup.truncated = false;
+    }
   });
 
   it('names a fund that is not in the library, and removes a row', () => {

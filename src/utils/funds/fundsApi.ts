@@ -50,6 +50,9 @@ async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unkn
   return json as T;
 }
 
+/** The funds function's LIBRARY_IDS_LIMIT: ids it takes in one request. */
+const BY_IDS_BATCH = 100;
+
 export interface FundList {
   funds: Fund[];
   /** More funds matched than were returned. */
@@ -64,6 +67,22 @@ export const fundsApi = {
     const query = params.toString();
     return call<FundList>('GET', `/library${query ? `?${query}` : ''}`);
   },
+  /**
+   * These funds by id, archived included, wherever they fall in the list. The
+   * function takes at most BY_IDS_BATCH ids a request, so more go in batches.
+   */
+  byIds: async (ids: string[]): Promise<FundList> => {
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += BY_IDS_BATCH) batches.push(ids.slice(i, i + BY_IDS_BATCH));
+    const lists = await Promise.all(
+      batches.map((batch) =>
+        call<FundList>('GET', `/library?ids=${batch.map(encodeURIComponent).join(',')}`),
+      ),
+    );
+    return { funds: lists.flatMap((list) => list.funds), truncated: false };
+  },
+  /** Admin only: how many active policies hold each fund, by fund id. */
+  usage: () => call<{ counts: Record<string, number> }>('GET', '/library/usage'),
   /** Admin only. */
   create: (input: FundInput) => call<{ fund: Fund }>('POST', '/library', input),
   /** Admin only. `archived` takes the fund out of the list, or brings it back. */

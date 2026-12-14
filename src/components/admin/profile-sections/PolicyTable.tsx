@@ -55,6 +55,7 @@ import { isBusinessPurpose, isPurposeField, purposeLabel } from './policyPurpose
 import { PolicyActionsMenu } from './PolicyActionsMenu';
 import { PolicyBeneficiaries } from './PolicyBeneficiaries';
 import { PolicyFunds } from './PolicyFunds';
+import { PolicyGroupFunds } from './PolicyGroupFunds';
 import { beneficiaryHeading, isProductTypeField } from './beneficiaryHeading';
 
 /** A policy record returned from the integrations API */
@@ -364,6 +365,8 @@ export function PolicyTable({
           </table>
         </div>
       )}
+
+      <PolicyGroupFunds policies={activePolicies} fields={fundFields} valueOf={valueOf} />
 
       {policies.map((policy) => {
         const linkedGoal = linkedGoals?.[policy.id];
@@ -680,12 +683,8 @@ export function PolicyTable({
                 )}
               </div>
             )}
-            {fundFields.map((field) => (
-              <PolicyFunds
-                key={field.id}
-                value={valueOf(policy, field)}
-                archived={policy.archived}
-              />
+            {fundFields.map((f) => (
+              <PolicyFunds key={f.id} value={valueOf(policy, f)} archived={policy.archived} />
             ))}
           </article>
         );
