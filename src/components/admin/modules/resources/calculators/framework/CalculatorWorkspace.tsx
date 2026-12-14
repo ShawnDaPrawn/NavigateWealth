@@ -13,14 +13,16 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Download, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  enterInput,
+  fillInputs,
+  offeredHandOffs,
+  readScreen,
+} from '../../../../../../shared/calculators/screen';
+import {
   groupFields,
   openingInputs,
-  startsEmpty,
-  visibleFields,
-  waitsWhenEmpty,
   type CalculatorDefinition,
   type CalculatorField,
-  type CalculatorResult,
   type CalculatorTable,
   type CalculatorValue,
   type CalculatorValues,
@@ -58,7 +60,7 @@ import {
   type CalculatorCarry,
   type CalculatorSubject,
 } from './subject';
-import { formatCalculatorNumber } from './format';
+import { formatCalculatorNumber } from '../../../../../../shared/calculators/format';
 import { printCalculatorReport, reportDate } from './report';
 import { usePrefill } from './usePrefill';
 
@@ -107,38 +109,14 @@ export function CalculatorWorkspace({
   const [showBrought, setShowBrought] = useState(broughtKeys.length > 0);
   const [comparing, setComparing] = useState(false);
 
-  const shown = visibleFields(calculator.fields, values);
-  const facts = shown.filter((field) => !field.assumption);
-  const assumptions = shown.filter((field) => field.assumption);
-  // The inputs on screen the answer cannot do without, which nobody has given.
-  const waiting = shown.filter((field) => unanswered.includes(field.key));
-  // True while no figure about the person is on the screen at all.
-  const personal = shown.filter(startsEmpty);
-  const noFigures =
-    personal.length > 0 &&
-    personal.every((field) =>
-      waitsWhenEmpty(field) ? unanswered.includes(field.key) : values[field.key] === 0,
-    );
-  const ready = !noFigures && waiting.length === 0;
-
-  const problem = useMemo(
-    () => (ready ? calculator.problem(values) : null),
-    [calculator, values, ready],
-  );
-  const result = useMemo<CalculatorResult | null>(
-    () => (ready && !problem ? calculator.compute(values) : null),
-    [calculator, values, ready, problem],
+  const { facts, assumptions, waiting, noFigures, problem, result } = useMemo(
+    () => readScreen(calculator, inputs),
+    [calculator, inputs],
   );
 
   // The calculators this answer leads to, each with what it would open with.
   const handOffs = useMemo(
-    () =>
-      result && onHandOff
-        ? (calculator.handOffs ?? []).flatMap((handOff) => {
-            const carry = handOff.carry(values, result);
-            return carry ? [{ to: handOff.to, label: handOff.label, values: carry }] : [];
-          })
-        : [],
+    () => (onHandOff ? offeredHandOffs(calculator, values, result) : []),
     [calculator, values, result, onHandOff],
   );
 
@@ -165,14 +143,7 @@ export function CalculatorWorkspace({
   // `undefined` is an input that has been emptied.
   const set = (key: string, value: CalculatorValue | undefined) => {
     settled.current.add(key);
-    const field = calculator.fields.find((candidate) => candidate.key === key);
-    const waits = value === undefined && field !== undefined && waitsWhenEmpty(field);
-    setInputs((current) => ({
-      values: { ...current.values, [key]: value ?? 0 },
-      unanswered: waits
-        ? [...new Set([...current.unanswered, key])]
-        : current.unanswered.filter((other) => other !== key),
-    }));
+    setInputs((current) => enterInput(calculator, current, key, value));
   };
   const changeSubject = (next: CalculatorSubject) => {
     const sameClient =
@@ -201,10 +172,7 @@ export function CalculatorWorkspace({
       Object.entries(profile).filter(([key]) => !settled.current.has(key)),
     );
     const keys = Object.keys(taken);
-    setInputs((current) => ({
-      values: { ...current.values, ...taken } as CalculatorValues,
-      unanswered: current.unanswered.filter((key) => !keys.includes(key)),
-    }));
+    setInputs((current) => fillInputs(current, taken as Partial<CalculatorValues>));
     redraw(keys);
     return keys;
   });

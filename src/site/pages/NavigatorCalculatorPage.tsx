@@ -1,0 +1,139 @@
+/**
+ * NavigatorCalculatorPage — /calculators/:id, one public calculator, logged
+ * out.
+ *
+ * It opens empty: nobody's figures are on it until the visitor types theirs,
+ * and nothing is worked out until the figures the answer needs are in. The
+ * state comes from the same `readScreen` and `openingInputs` the admin
+ * workspace uses, and the calculator itself is the admin's definition, so the
+ * two give the same answer for the same figures.
+ *
+ * Figures stay in this page's memory. They are not put in the address, stored
+ * or sent anywhere (§23.4).
+ */
+import { useMemo, useState } from 'react';
+import { useParams } from 'react-router';
+import { SEO, createWebPageSchema } from '../../components/seo/SEO';
+import { calculatorSEOKey, getSEOData } from '../../components/seo/seo-config';
+import { NotFoundPage } from '../../components/pages/NotFoundPage';
+import {
+  PUBLIC_CALCULATORS,
+  PUBLIC_CALCULATORS_PATH,
+  findPublicCalculator,
+  type PublicCalculator,
+} from '../../shared/calculators/publicCatalogue';
+import { enterInput, readScreen } from '../../shared/calculators/screen';
+import { openingInputs, type CalculatorValue } from '../../shared/calculators/types';
+import { CalculatorAnswer } from '../sections/CalculatorAnswer';
+import { CalculatorCards } from '../sections/CalculatorCards';
+import { CalculatorFields } from '../sections/CalculatorFields';
+import { CalculatorHero } from '../sections/CalculatorHero';
+import '../styles/navigator.css';
+import '../styles/sections.css';
+import '../styles/calculators.css';
+
+export function NavigatorCalculatorPage() {
+  const { id } = useParams<{ id: string }>();
+  const calculator = findPublicCalculator(id);
+  if (!calculator) return <NotFoundPage />;
+  // Keyed, so moving to another calculator starts it empty.
+  return <CalculatorScreen key={calculator.id} calculator={calculator} />;
+}
+
+function CalculatorScreen({ calculator }: { calculator: PublicCalculator }) {
+  const { definition, card } = calculator;
+  const seoData = getSEOData(calculatorSEOKey(calculator.id));
+  const [inputs, setInputs] = useState(() => openingInputs(definition));
+  const [generation, setGeneration] = useState(0);
+  const screen = useMemo(() => readScreen(definition, inputs), [definition, inputs]);
+
+  const set = (key: string, value: CalculatorValue | undefined) =>
+    setInputs((current) => enterInput(definition, current, key, value));
+  const reset = () => {
+    setInputs(openingInputs(definition));
+    setGeneration((current) => current + 1);
+  };
+  const others = PUBLIC_CALCULATORS.filter((other) => other.id !== calculator.id);
+
+  return (
+    <div className="nw-site nw-base nwcl">
+      <SEO
+        title={seoData.title}
+        description={seoData.description}
+        keywords={seoData.keywords}
+        canonicalUrl={seoData.canonicalUrl}
+        ogType={seoData.ogType}
+        structuredData={createWebPageSchema(
+          seoData.title,
+          seoData.description,
+          seoData.canonicalUrl,
+        )}
+      />
+
+      <CalculatorHero
+        crumbs={[
+          { label: 'Home', to: '/' },
+          { label: 'Calculators', to: PUBLIC_CALCULATORS_PATH },
+          { label: definition.title },
+        ]}
+        kicker={card.kicker}
+        title={card.title}
+        accent={card.accent}
+        lead={definition.summary}
+      />
+
+      <section className="nwcl-section nwcl-section--paper" aria-label={definition.title}>
+        <div className="nw-wrap nwcl-work">
+          <div className="nwcl-inputs">
+            <div className="nwcl-panel">
+              <div className="nwcl-panel-head">
+                <h2 className="nwcl-panel-title">Your figures</h2>
+                <button type="button" className="nw-outline nw-btn--sm" onClick={reset}>
+                  Start again
+                </button>
+              </div>
+              <CalculatorFields
+                fields={screen.facts}
+                values={inputs.values}
+                unanswered={inputs.unanswered}
+                generation={generation}
+                onChange={set}
+              />
+            </div>
+            {screen.assumptions.length > 0 && (
+              <div className="nwcl-panel">
+                <h2 className="nwcl-panel-title">Assumptions</h2>
+                <p className="nwcl-panel-lead">
+                  Filled in with our standard assumptions. Change any that do not fit you.
+                </p>
+                <CalculatorFields
+                  fields={screen.assumptions}
+                  values={inputs.values}
+                  unanswered={inputs.unanswered}
+                  generation={generation}
+                  onChange={set}
+                />
+              </div>
+            )}
+          </div>
+          <div className="nwcl-result">
+            <CalculatorAnswer screen={screen} />
+          </div>
+        </div>
+      </section>
+
+      {others.length > 0 && (
+        <section className="nwcl-section" aria-labelledby="nwcl-more-title">
+          <div className="nw-wrap">
+            <h2 id="nwcl-more-title" className="nwcl-section-title">
+              More calculators
+            </h2>
+            <CalculatorCards calculators={others} />
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default NavigatorCalculatorPage;

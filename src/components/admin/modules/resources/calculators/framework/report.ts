@@ -25,7 +25,10 @@ import {
   navigateWealthPdfDocumentTitle,
 } from '../../../../../../utils/pdfPrintTitle';
 import { documentLogoUrl } from '../../templates/formDocument';
-import { formatCalculatorInput, formatCalculatorNumber } from './format';
+import {
+  formatCalculatorInput,
+  formatCalculatorNumber,
+} from '../../../../../../shared/calculators/format';
 
 export interface CalculatorReportInput {
   calculator: CalculatorDefinition<CalculatorValues>;

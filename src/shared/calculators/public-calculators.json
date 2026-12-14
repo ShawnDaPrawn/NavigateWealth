@@ -1,0 +1,65 @@
+{
+  "index": {
+    "path": "/calculators",
+    "lastmod": "2026-12-13",
+    "title": "Financial Calculators South Africa | Navigate Wealth",
+    "description": "Free South African financial calculators for retirement, home loan repayments and income tax. Work out the numbers in your browser, with no sign-up.",
+    "keywords": "financial calculators South Africa, retirement calculator, bond repayment calculator, income tax calculator, take-home pay calculator, Navigate Wealth",
+    "shareTitle": "Financial Calculators | Navigate Wealth",
+    "shareDescription": "Work out the numbers behind the big decisions: retirement, your home loan and your tax. Free, with no sign-up.",
+    "ogImage": "/brand-assets/share/calculators.png",
+    "card": {
+      "kicker": "Free calculators",
+      "title": "Financial",
+      "accent": "Calculators",
+      "lead": "Work out the numbers behind the big decisions: retirement, your home loan and your tax."
+    }
+  },
+  "calculators": [
+    {
+      "id": "retirement",
+      "lastmod": "2026-12-13",
+      "title": "Retirement Calculator South Africa | Navigate Wealth",
+      "description": "Are you on track to retire on the income you need? Project your retirement savings, see any shortfall and what closes it. Free, for South Africans.",
+      "keywords": "retirement calculator South Africa, retirement planner, retirement shortfall, how much do I need to retire, retirement savings calculator",
+      "shareTitle": "Retirement Calculator | Navigate Wealth",
+      "shareDescription": "Am I on track to retire on the income I need? Project your retirement savings, see the shortfall and what closes it.",
+      "card": {
+        "kicker": "Retirement calculator",
+        "title": "Am I on track",
+        "accent": "to retire?",
+        "lead": "Project your retirement savings, compare them with the income you need, and see what closes any gap."
+      }
+    },
+    {
+      "id": "bond-repayment",
+      "lastmod": "2026-12-13",
+      "title": "Bond Repayment Calculator | Navigate Wealth",
+      "description": "Work out your home loan's monthly instalment and total interest, and how much time and interest an extra monthly payment saves. Free.",
+      "keywords": "bond repayment calculator, home loan calculator South Africa, bond instalment, extra bond payment, home loan interest calculator",
+      "shareTitle": "Bond Repayment Calculator | Navigate Wealth",
+      "shareDescription": "What will the bond cost, and what do I save by paying extra? Work out the instalment, the interest and the time an extra payment saves.",
+      "card": {
+        "kicker": "Bond repayment calculator",
+        "title": "What will",
+        "accent": "the bond cost?",
+        "lead": "Work out the monthly instalment and total interest, and what paying extra each month saves."
+      }
+    },
+    {
+      "id": "income-tax",
+      "lastmod": "2026-12-13",
+      "title": "Income Tax Calculator South Africa | Navigate Wealth",
+      "description": "Work out your income tax and take-home pay for the tax year from your salary, bonus, retirement contributions and medical scheme. Free.",
+      "keywords": "income tax calculator South Africa, SARS tax calculator, take-home pay calculator, PAYE calculator, salary after tax",
+      "shareTitle": "Income Tax Calculator | Navigate Wealth",
+      "shareDescription": "How much tax will I pay, and what do I take home? Work out income tax and take-home pay for the tax year.",
+      "card": {
+        "kicker": "Income tax calculator",
+        "title": "What do I",
+        "accent": "take home?",
+        "lead": "Work out your income tax and take-home pay for the tax year, from salary, bonus and contributions."
+      }
+    }
+  ]
+}

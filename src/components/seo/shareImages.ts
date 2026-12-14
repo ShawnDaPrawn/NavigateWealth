@@ -12,6 +12,7 @@
  * static SEO (scripts/seo) still names it.
  */
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
+import publicCalculators from '../../shared/calculators/public-calculators.json';
 
 export const SHARE_IMAGE_DIR = '/brand-assets/share';
 
@@ -58,6 +59,14 @@ export const PAGE_SHARE_IMAGE_PATHS: Readonly<Record<string, string>> = {
   '/careers': `${SHARE_IMAGE_DIR}/careers.png`,
   '/press': `${SHARE_IMAGE_DIR}/press.png`,
   '/legal': `${SHARE_IMAGE_DIR}/legal.png`,
+  [publicCalculators.index.path]: publicCalculators.index.ogImage,
+  // One per public calculator, named after its id.
+  ...Object.fromEntries(
+    publicCalculators.calculators.map((calculator) => [
+      `${publicCalculators.index.path}/${calculator.id}`,
+      `${SHARE_IMAGE_DIR}/calculator-${calculator.id}.png`,
+    ]),
+  ),
 };
 
 /** Every newsletter issue shares this card. */

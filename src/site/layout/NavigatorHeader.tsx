@@ -268,6 +268,14 @@ export function NavigatorHeader({ isScrolled = false }: NavigatorHeaderProps) {
             </Link>
             <Link
               className="nwh-link"
+              to="/calculators"
+              aria-current={current('/calculators')}
+              data-active={pathname.startsWith('/calculators/') ? 'true' : undefined}
+            >
+              Calculators
+            </Link>
+            <Link
+              className="nwh-link"
               to="/resources"
               aria-current={current('/resources')}
               data-active={pathname.startsWith('/resources/') ? 'true' : undefined}
@@ -355,6 +363,9 @@ export function NavigatorHeader({ isScrolled = false }: NavigatorHeaderProps) {
               <Link className="nwh-mrow" to="/ask-vasco" aria-current={current('/ask-vasco')}>
                 <CompassIcon size={18} stroke={INK} />
                 Ask Vasco
+              </Link>
+              <Link className="nwh-mrow" to="/calculators" aria-current={current('/calculators')}>
+                Calculators
               </Link>
               <Link className="nwh-mrow" to="/resources" aria-current={current('/resources')}>
                 Resources

@@ -32,6 +32,7 @@ export const FOOTER_LINKS: Record<'company' | 'services' | 'resources' | 'legal'
   ],
   resources: [
     { label: 'Insights', path: '/resources' },
+    { label: 'Calculators', path: '/calculators' },
     { label: 'Sitemap', path: '/sitemap' },
     { label: 'Market Updates', path: '/resources?section=market-updates' },
     { label: 'Newsletters', path: '/resources?section=newsletters' },

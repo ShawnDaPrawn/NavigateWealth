@@ -179,9 +179,21 @@ const OGImageGeneratorPage = React.lazy(() => import('../components/pages/OGImag
 const LinktreePage = React.lazy(() => import('../components/pages/LinktreePage'));
 const LinkedInCallbackPage = React.lazy(() => import('../components/pages/LinkedInCallbackPage'));
 const AskVascoPage = React.lazy(() => import('../components/pages/AskVascoPage'));
+// The public calculators exist only in the Navigator design, so both designs serve them.
+const CalculatorsPage = React.lazy(() => import('../site/pages/NavigatorCalculatorsPage'));
+const CalculatorPage = React.lazy(() => import('../site/pages/NavigatorCalculatorPage'));
 const AdminDashboardPage = React.lazy(() =>
   import('../components/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
 );
+
+/** A public website page: open to anyone, in the public layout even when signed in. */
+function publicPage(page: React.ReactNode) {
+  return (
+    <FlexibleRoute>
+      <AppLayout forcePublicLayout>{page}</AppLayout>
+    </FlexibleRoute>
+  );
+}
 
 export function AppRoutes() {
   return (
@@ -310,6 +322,10 @@ export function AppRoutes() {
             </FlexibleRoute>
           }
         />
+
+        {/* Public calculators — logged out, public layout */}
+        <Route path="/calculators" element={publicPage(<CalculatorsPage />)} />
+        <Route path="/calculators/:id" element={publicPage(<CalculatorPage />)} />
 
         {/* OG Image Generator — bare route, no layout, not indexed */}
         <Route path="/og-preview" element={<OGImageGeneratorPage />} />
@@ -726,86 +742,14 @@ export function AppRoutes() {
         />
 
         {/* Service pages — always public layout */}
-        <Route
-          path="/risk-management"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <RiskManagementPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/retirement-planning"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <RetirementPlanningPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/investment-management"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <InvestmentManagementPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/employee-benefits"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <EmployeeBenefitsPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/tax-planning"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <TaxPlanningPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/financial-planning"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <FinancialPlanningPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/estate-planning"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <EstatePlanningPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/medical-aid"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <MedicalAidPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
+        <Route path="/risk-management" element={publicPage(<RiskManagementPage />)} />
+        <Route path="/retirement-planning" element={publicPage(<RetirementPlanningPage />)} />
+        <Route path="/investment-management" element={publicPage(<InvestmentManagementPage />)} />
+        <Route path="/employee-benefits" element={publicPage(<EmployeeBenefitsPage />)} />
+        <Route path="/tax-planning" element={publicPage(<TaxPlanningPage />)} />
+        <Route path="/financial-planning" element={publicPage(<FinancialPlanningPage />)} />
+        <Route path="/estate-planning" element={publicPage(<EstatePlanningPage />)} />
+        <Route path="/medical-aid" element={publicPage(<MedicalAidPage />)} />
 
         {/* Solutions pages — always public layout */}
         <Route
