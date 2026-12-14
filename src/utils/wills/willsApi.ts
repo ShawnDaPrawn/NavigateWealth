@@ -69,6 +69,14 @@ export interface SavedWorking {
   updatedAt: string | null;
 }
 
+/** Whether clients may use the builder, and when and by whom it was last changed. */
+export interface WillBuilderSetting {
+  enabled: boolean;
+  updatedAt: string | null;
+  /** The user id of the admin who last changed it. */
+  updatedBy: string | null;
+}
+
 export class WillsApiError extends Error {
   constructor(
     message: string,
@@ -210,6 +218,10 @@ const will = (id: string) => `/drafts/${encodeURIComponent(id)}`;
 export const willsApi = {
   /** Whether the builder is offered to clients. Needs no session. */
   status: () => call<{ enabled: boolean }>('GET', '/status', undefined, false),
+  /** The setting in full. Admins only. */
+  setting: () => call<WillBuilderSetting>('GET', '/setting'),
+  /** Switches the builder on or off for clients. Admins only; audited. */
+  saveSetting: (enabled: boolean) => call<WillBuilderSetting>('POST', '/setting', { enabled }),
 
   /** The questionnaire as the person left it, or `answers: null`. */
   savedAnswers: () => call<SavedWorking>('GET', '/answers'),
