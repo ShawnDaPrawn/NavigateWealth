@@ -20,6 +20,28 @@ or restrict access. The To-Do module permissions control access.
 The open board checks for changes every minute while visible. Task alerts
 run inside To-Do. They do not send emails or change the central digest.
 
+## Board reads
+
+After the staff access check, the [task routes](../../../../supabase/functions/server/tasks-routes.ts)
+use the same counted pages as the digest. The board still returns the full
+list of titled tasks, including archived records and assignment details.
+Statistics read only IDs and statuses. They include tasks with an ID even
+when the title is missing. The total excludes archived tasks.
+
+The dashboard's `/due-today` list shows up to ten open tasks by due date and
+priority, including future work. Calendar requests send the selected local
+day as both `start` and `end`. Completed tasks can appear there. Archived
+tasks cannot.
+
+A failed page returns an error. Retry the read before relying on the totals.
+Create, duplicate and restore check positions in the destination column only.
+A failed read or unsafe position stops the write. Two concurrent additions
+can share a position and retain key order on the board. A refresh picks up
+inserts above the last key or behind the cursor.
+
+Run `npm test -- tasks-board-pages.contract.test.ts` to check a board larger
+than the database response limit, access denials and interrupted reads.
+
 ## Overdue digest
 
 The [digest route](../../../../supabase/functions/server/tasks-digest-routes.ts)

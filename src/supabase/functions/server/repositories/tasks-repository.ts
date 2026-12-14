@@ -1,7 +1,8 @@
 /** Typed access to the task board, projected digest rows and dashboard metrics. */
-import { TASK_NAMESPACE } from './task-pages.ts';
-export { TASK_NAMESPACE, digestCandidates } from './task-pages.ts';
+import { isWaiting } from '../tasks-types.ts';
+import { TASK_NAMESPACE, taskRows } from './task-pages.ts';
 import { createKvRepository } from './kv-repository.ts';
+export { TASK_NAMESPACE, digestCandidates } from './task-pages.ts';
 
 /**
  * The subset of a task this layer promises. Deliberately narrow: callers that
@@ -44,14 +45,56 @@ export function withNormalisedDueDate(row: StoredTask): StoredTask {
 }
 
 /**
- * Every task in the store, filtered and normalised.
- *
- * `listAll` rather than `list` on purpose, and the reason is passed through to
- * the repository's log line: dashboard metrics are counts over the whole set,
- * so a page of 100 would not answer the question. There are 33 rows today.
- * When that stops being true, the fix is an aggregate, not a bigger page.
+ * Legacy reporting and Vasco consumers still depend on this read.
+ * The board uses the bounded cursor paths below.
  */
 export async function listAllTasks(reason: string): Promise<StoredTask[]> {
   const rows = await tasks.listAll(reason);
   return rows.filter(isTask).map(withNormalisedDueDate);
+}
+
+// The board returns original records, including assignment and audit fields.
+// Statistics and ordering deliberately project only the fields they need.
+export const boardRows = () => taskRows({ kind: 'board' });
+
+export async function taskCounts() {
+  const counts = {
+    total: 0,
+    new: 0,
+    in_progress: 0,
+    completed: 0,
+    archived: 0,
+    waiting_client: 0,
+    waiting_provider: 0,
+    blocked: 0,
+    awaiting_approval: 0,
+  };
+  for await (const row of taskRows({ kind: 'stats' })) {
+    if (!isTask(row)) continue;
+    const status = row.status;
+    if (status !== 'archived') counts.total++;
+    if (
+      status === 'new' ||
+      status === 'in_progress' ||
+      status === 'completed' ||
+      status === 'archived' ||
+      isWaiting(status)
+    ) {
+      counts[status]++;
+    }
+  }
+  return counts;
+}
+
+// A position is a sort hint, not a unique ID. Concurrent creates can still
+// select the same position. The board preserves key order on ties.
+export async function nextTaskOrder(status: string) {
+  let max = -1;
+  for await (const row of taskRows({ kind: 'order', status })) {
+    const order = Number(row.sort_order ?? row.sortOrder ?? 0);
+    if (!Number.isSafeInteger(order) || order >= Number.MAX_SAFE_INTEGER)
+      throw new Error('Invalid task position');
+    max = Math.max(max, order);
+  }
+  return max + 1;
 }
