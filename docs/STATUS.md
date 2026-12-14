@@ -568,8 +568,13 @@ stated prerequisite has already caused a production outage once.
   a caller types but their name reaches the email, and the route is public,
   so it has the website forms' honeypot and blocklists plus a limit per
   caller and per inbox. Its analytics events
-  (`calculator_view`, `_started`, `_answered`, `_next_step`, `_report_sent`)
-  name the calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
+  (`calculator_view`, `_started`, `_answered`, `_next_step`, `_report_sent`, `_pdf_opened`)
+  name the calculator and nothing else; `trackCalculatorEvent` drops any other field.
+  Under an answer, Download PDF prints the admin's own report layout
+  (`src/shared/calculators/report.ts`) from the figures in the page, with
+  the general information line and no name, through the browser's print
+  window ("Save as PDF"); nothing is sent to build it, and it is reported as
+  `calculator_pdf_opened`, which names the calculator only. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
   They are a tab on Resources (`?section=calculators`), not an item in the

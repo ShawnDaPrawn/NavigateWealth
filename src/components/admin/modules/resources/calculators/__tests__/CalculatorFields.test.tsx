@@ -19,7 +19,7 @@ vi.mock('@/components/shared/ClientPicker', () => ({ ClientPicker: () => null })
 
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { enterExample } from './enterExample';
-import { buildCalculatorReportHtml } from '../framework/report';
+import { buildCalculatorReportHtml } from '../../../../../../shared/calculators/report';
 import { formatCalculatorNumber } from '@/shared/calculators/format';
 
 interface LoanValues {
