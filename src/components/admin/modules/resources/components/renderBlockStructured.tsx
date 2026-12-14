@@ -14,13 +14,8 @@ import {
   ImageData,
 } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
-import {
-  SheetGrid,
-  TickOptions,
-  answerFor,
-  type RenderOptions,
-  type SheetCell,
-} from './formSheetParts';
+import { SheetGrid, TickOptions, type RenderOptions, type SheetCell } from './formSheetParts';
+import { answerFor } from './formSheetValues';
 
 const firstOf = (
   formData: Record<string, unknown>,

@@ -19,13 +19,10 @@ import {
   SheetGrid,
   TickBox,
   TickOptions,
-  answerFor,
-  clampPairs,
-  labelText,
-  sectionNumber,
   type RenderOptions,
   type SheetCell,
 } from './formSheetParts';
+import { answerFor, clampPairs, labelText, sectionNumber } from './formSheetValues';
 
 export function renderSectionHeader(data: SectionHeaderData) {
   const number = sectionNumber(data.number);

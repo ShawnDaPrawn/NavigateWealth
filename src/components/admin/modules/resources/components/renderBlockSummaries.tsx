@@ -16,7 +16,8 @@ import {
   InstructionalCalloutData,
 } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
-import { SheetGrid, TickOptions, answerFor, type SheetCell } from './formSheetParts';
+import { SheetGrid, TickOptions, type SheetCell } from './formSheetParts';
+import { answerFor } from './formSheetValues';
 
 export function renderClientSummary(
   data: ClientSummaryData,
