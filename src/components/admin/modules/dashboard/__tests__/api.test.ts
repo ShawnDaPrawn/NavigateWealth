@@ -178,11 +178,28 @@ describe('tasksApi.getDueToday', () => {
 });
 
 describe('tasksApi.getByDate', () => {
+  it('rejects invalid dates before requesting tasks', async () => {
+    mockApiGet.mockClear();
+    await expect(tasksApi.getByDate(new Date(NaN))).rejects.toThrow('Invalid task date');
+    expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unsuccessful response even if an older server returned HTTP 200', async () => {
+    mockApiGet.mockResolvedValue({ success: false, data: [] });
+    await expect(tasksApi.getDueToday()).rejects.toThrow();
+    await expect(tasksApi.getByDate(new Date())).rejects.toThrow();
+  });
+
+  it('propagates a failed date lookup for retry', async () => {
+    mockApiGet.mockRejectedValue(new Error('Offline'));
+    await expect(tasksApi.getByDate(new Date())).rejects.toThrow('Offline');
+  });
+
   it('returns tasks for a specific date', async () => {
     mockApiGet.mockResolvedValue({ success: true, data: [MOCK_TASK] });
-    const tasks = await tasksApi.getByDate(new Date('2025-01-15'));
+    const tasks = await tasksApi.getByDate(new Date(2025, 0, 15));
     expect(tasks.length).toBe(1);
-    expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('2025-01-15'));
+    expect(mockApiGet).toHaveBeenCalledWith('/tasks/by-date?start=2025-01-15&end=2025-01-15');
   });
 });
 

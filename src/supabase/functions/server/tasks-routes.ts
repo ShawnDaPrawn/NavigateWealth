@@ -22,8 +22,14 @@ import { updateTimes } from './repositories/task-activity.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, unassigned } from './task-assignments.ts';
 import { noApproval, noWait, transition } from './task-transitions.ts';
-import * as kv from './kv_store.tsx';
-import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
+import {
+  tasks,
+  insertTaskWithSteps,
+  boardRows,
+  taskCounts,
+  nextTaskOrder,
+  type StoredTask,
+} from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
@@ -91,16 +97,11 @@ app.get(
     log.info('Fetching all tasks from KV store');
 
     try {
-      const allRaw = await kv.getByPrefix('task:');
-
-      if (!Array.isArray(allRaw)) {
-        return c.json([]);
+      const tasks: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.id && row.title) tasks.push(normaliseTask(row));
       }
-
-      const tasks = allRaw
-        .filter((t: RawKvTask) => t && typeof t === 'object' && t.id && t.title)
-        .map(normaliseTask)
-        .sort((a: KvTask, b: KvTask) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+      tasks.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
       // An update does not revoke an agent's saved task revision.
       try {
@@ -125,43 +126,15 @@ app.get(
 // GET /tasks/stats — Task statistics
 // ============================================================================
 
-const emptyStats = {
-  total: 0,
-  new: 0,
-  in_progress: 0,
-  completed: 0,
-  archived: 0,
-  waiting_client: 0,
-  waiting_provider: 0,
-  blocked: 0,
-  awaiting_approval: 0,
-};
 app.get(
   '/stats',
   can('view'),
   asyncHandler(async (c) => {
     try {
-      const allRaw = await kv.getByPrefix('task:');
-      const tasks = Array.isArray(allRaw)
-        ? allRaw.filter((t: RawKvTask) => t && typeof t === 'object' && t.id)
-        : [];
-
-      const stats = { ...emptyStats };
-
-      for (const task of tasks) {
-        if (task.status !== 'archived') stats.total++;
-        if (task.status === 'new') stats.new++;
-        if (task.status === 'in_progress') stats.in_progress++;
-        if (task.status === 'completed') stats.completed++;
-        if (task.status === 'archived') stats.archived++;
-        const status: unknown = task.status;
-        if (isWaiting(status)) stats[status]++;
-      }
-
-      return c.json(stats);
+      return c.json(await taskCounts());
     } catch (error) {
       log.error('Failed to compute task stats', error);
-      return c.json(emptyStats);
+      return c.json({ error: 'Failed to compute task stats' }, 500);
     }
   }),
 );
@@ -170,6 +143,14 @@ app.get(
 // GET /tasks/due-today — Dashboard widget
 // ============================================================================
 
+const weight = { critical: 4, high: 3, medium: 2, low: 1 };
+function byDueDateAndPriority(a: KvTask, b: KvTask) {
+  const first = a.due_date ? Date.parse(a.due_date) : Number.MAX_SAFE_INTEGER;
+  const second = b.due_date ? Date.parse(b.due_date) : Number.MAX_SAFE_INTEGER;
+  if (first !== second) return first - second;
+  return (weight[b.priority] || 0) - (weight[a.priority] || 0);
+}
+
 app.get(
   '/due-today',
   can('view'),
@@ -177,32 +158,20 @@ app.get(
     log.info('Fetching pending tasks from KV store');
 
     try {
-      const allTasksRaw = await kv.getByPrefix('task:');
-
-      if (!Array.isArray(allTasksRaw)) {
-        return c.json({ success: true, data: [], count: 0 });
+      // Despite the historical route name, this widget shows the next ten
+      // open tasks, including future dates. Keep at most ten between pages.
+      const tasksDueToday: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.status === 'completed' || row.status === 'archived') continue;
+        tasksDueToday.push(normaliseTask(row));
+        tasksDueToday.sort(byDueDateAndPriority);
+        if (tasksDueToday.length > 10) tasksDueToday.pop();
       }
-
-      const tasksDueToday = allTasksRaw
-        .filter((task: RawKvTask) => {
-          if (!task || typeof task !== 'object') return false;
-          if (task.status === 'completed' || task.status === 'archived') return false;
-          return true;
-        })
-        .map(normaliseTask)
-        .sort((a: KvTask, b: KvTask) => {
-          const dA = a.due_date ? new Date(a.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-          const dB = b.due_date ? new Date(b.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-          if (dA !== dB) return dA - dB;
-          const po: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-          return (po[b.priority] || 0) - (po[a.priority] || 0);
-        })
-        .slice(0, 10);
 
       return c.json({ success: true, data: tasksDueToday, count: tasksDueToday.length });
     } catch (error) {
       log.error('Failed to fetch tasks due today', error);
-      return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 200);
+      return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 500);
     }
   }),
 );
@@ -234,31 +203,22 @@ app.get(
       startDate.setHours(0, 0, 0, 0);
       endDate.setHours(23, 59, 59, 999);
 
-      const allRaw = await kv.getByPrefix('task:');
-      if (!Array.isArray(allRaw)) {
-        return c.json({ success: true, data: [], count: 0 });
+      const tasksInRange: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.status === 'archived') continue;
+        const due = row.due_date || row.dueDate;
+        if (!due) continue;
+        const date = new Date(due);
+        if (date >= startDate && date <= endDate) tasksInRange.push(normaliseTask(row));
       }
-
-      const tasksInRange = allRaw
-        .filter((t: RawKvTask) => {
-          if (!t || typeof t !== 'object' || t.status === 'archived') return false;
-          const dd = t.due_date || t.dueDate;
-          if (!dd) return false;
-          const d = new Date(dd);
-          return !isNaN(d.getTime()) && d >= startDate && d <= endDate;
-        })
-        .map(normaliseTask)
-        .sort(
-          (a: KvTask, b: KvTask) =>
-            new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime(),
-        );
+      tasksInRange.sort((a, b) => Date.parse(a.due_date!) - Date.parse(b.due_date!));
 
       return c.json({ success: true, data: tasksInRange, count: tasksInRange.length });
     } catch (error) {
       log.error('Failed to fetch tasks by date', error);
       return c.json(
         { success: false, error: 'Failed to fetch tasks by date', data: [], count: 0 },
-        200,
+        500,
       );
     }
   }),
@@ -329,24 +289,7 @@ app.post(
       if ('error' in assignment) return c.json({ error: assignment.error }, assignment.status);
 
       // Compute next sort_order for the target status column
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === status)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(status);
 
       const task = {
         id,
@@ -368,8 +311,10 @@ app.post(
         sort_order: nextSort,
       };
 
-      if (!(await tasks.putIfAbsent(id, task)))
-        return c.json({ error: 'This task already exists.' }, 409);
+      const created = input.checklist?.length
+        ? await insertTaskWithSteps(task, input.checklist)
+        : await tasks.putIfAbsent(id, task);
+      if (!created) return c.json({ error: 'This task already exists.' }, 409);
       log.info(`Created task ${id}`);
       return c.json(task, 201);
     } catch (error) {
@@ -618,24 +563,7 @@ app.post(
       const newId = crypto.randomUUID();
 
       // Get next sort_order
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === norm.status)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(norm.status);
 
       delete norm.assigneeId;
       delete norm.assigneeInitials;
@@ -725,24 +653,7 @@ app.post(
       const newStatus = parsed.success ? parsed.data.status : 'new';
 
       // Get next sort_order
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === newStatus)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(newStatus);
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),

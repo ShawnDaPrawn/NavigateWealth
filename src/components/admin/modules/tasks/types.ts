@@ -212,6 +212,9 @@ export interface Task {
  * All fields except title are optional (server provides defaults)
  */
 export interface CreateTaskInput {
+  /** Draft steps are created in the same insert as the new task. */
+  checklist?: TaskChecklistItem[];
+
   /** Optional explicit ID (for pre-creation scenarios) */
   id?: string;
 

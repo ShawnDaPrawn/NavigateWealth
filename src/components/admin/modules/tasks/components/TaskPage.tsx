@@ -300,6 +300,7 @@ function TaskEditor({
       } else {
         await createTask.mutateAsync({
           id: targetId,
+          ...(checklist.checklistItems.length && { checklist: checklist.checklistItems }),
           status: 'new',
           ...formData,
           tags,

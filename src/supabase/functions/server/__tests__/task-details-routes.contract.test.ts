@@ -14,11 +14,21 @@ vi.mock('../auth-mw.ts', async () => ({
     'denied',
   ),
 }));
-const { permission, rpc } = vi.hoisted(() => ({ permission: vi.fn(), rpc: vi.fn() }));
+const { permission, rpc, insert } = vi.hoisted(() => ({
+  permission: vi.fn(),
+  rpc: vi.fn(),
+  insert: vi.fn(),
+}));
+vi.mock('../repositories/tasks-repository.ts', async (original) => ({
+  ...(await original<object>()),
+  nextTaskOrder: async () => 0,
+}));
 vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
   permissionRecords: { get: permission, listAll: async () => [await permission('staff')] },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({ rpc }) }));
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+  createClient: () => ({ rpc, from: () => ({ insert }) }),
+}));
 
 import * as store from '../kv_store.tsx';
 import comments from '../task-comments-routes.ts';
@@ -231,6 +241,26 @@ describe('task checklists', () => {
   const save = (checklist: unknown) => checklists.request('/a', post({ checklist }));
   const first = { id: 'one', text: 'Verify', completed: true, legacyField: 12 };
   const second = { id: 'two', text: 'Review', completed: false };
+
+  it('allows create-only staff to include steps atomically without editing existing tasks', async () => {
+    permission.mockResolvedValue(grant(['create']));
+    const id = crypto.randomUUID();
+    const create = (checklist: unknown) =>
+      tasks.request('/', post({ id, title: 'Review', checklist }));
+    expect((await create([{ id: 'x', text: '' }])).status).toBe(400);
+    expect(insert).not.toHaveBeenCalled();
+    insert.mockResolvedValueOnce({ error: null });
+    const response = await create([second]);
+    expect(response.status).toBe(201);
+    expect(insert).toHaveBeenCalledWith([
+      { key: 'task:' + id, value: await response.json() },
+      { key: 'task_checklist:' + id, value: [second] },
+    ]);
+    insert.mockResolvedValueOnce({ error: { code: '23505' } });
+    expect((await create([first])).status).toBe(409);
+    expect((await checklists.request('/' + id, post({ checklist: [first] }))).status).toBe(403);
+    expect(store.set).not.toHaveBeenCalled();
+  });
 
   it('keeps extra fields and order through a toggle, reorder, reload and clear', async () => {
     kvStore.set('task_checklist:b', [first]);

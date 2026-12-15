@@ -194,11 +194,9 @@ describe('TaskStatsAPI.getStats', () => {
     expect(result).toEqual(stats);
   });
 
-  it('returns empty stats on api failure', async () => {
+  it('propagates a failed statistics query instead of returning zero work', async () => {
     mockApiGet.mockRejectedValue(new Error('Network error'));
-    const result = await TaskStatsAPI.getStats();
-    expect(result.total).toBe(0);
-    expect(result.new).toBe(0);
+    await expect(TaskStatsAPI.getStats()).rejects.toBeInstanceOf(TaskApiError);
   });
 });
 

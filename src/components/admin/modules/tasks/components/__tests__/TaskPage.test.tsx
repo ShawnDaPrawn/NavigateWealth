@@ -359,8 +359,7 @@ describe('task detail changes', () => {
     expect(apiPost).not.toHaveBeenCalled();
   });
 
-  it('uses one ID for draft steps and the new task even with create-only access', async () => {
-    apiPost.mockImplementation(async (_url, body) => ({ success: true, ...body }));
+  it('submits draft steps only with the new task even with create-only access', async () => {
     render(<TaskPage mode="create" canEdit={false} onClose={noop} />);
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Draft task' } });
     fireEvent.change(stepInput(), { target: { value: 'First' } });
@@ -368,7 +367,11 @@ describe('task detail changes', () => {
     await waitFor(() => expect(stepInput().value).toBe(''));
     click('Create task');
     await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
-    expect(apiPost.mock.calls[0][0]).toBe('/task-checklists/' + created.mock.calls[0][0].id);
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(created.mock.calls[0][0]).toMatchObject({
+      id: expect.any(String),
+      checklist: [{ id: expect.any(String), text: 'First', completed: false }],
+    });
     expect(apiGet.mock.calls).toEqual([['/tasks/people']]);
   });
 });

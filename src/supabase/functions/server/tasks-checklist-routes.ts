@@ -1,5 +1,4 @@
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -7,17 +6,7 @@ import { requireTaskPermission } from './task-permission.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 
-const ChecklistItemSchema = z
-  .object({
-    id: z.string().min(1),
-    text: z.string().min(1).max(500),
-    completed: z.boolean().default(false),
-  })
-  .passthrough();
-
-const SaveChecklistSchema = z.object({
-  checklist: z.array(ChecklistItemSchema).max(100, 'Maximum 100 checklist items'),
-});
+import { SaveChecklistSchema } from './tasks-validation.ts';
 
 const app = new Hono();
 const log = createModuleLogger('tasks-checklist');

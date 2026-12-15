@@ -36,7 +36,20 @@ const assignment = {
   reviewer_id: staffId.nullable().optional(),
 };
 
+const ChecklistItemSchema = z
+  .object({
+    id: z.string().min(1),
+    text: z.string().min(1).max(500),
+    completed: z.boolean().default(false),
+  })
+  .passthrough();
+
+export const SaveChecklistSchema = z.object({
+  checklist: z.array(ChecklistItemSchema).max(100, 'Maximum 100 checklist items'),
+});
+
 export const CreateTaskSchema = z.object({
+  checklist: SaveChecklistSchema.shape.checklist.optional(),
   id: z.string().uuid().optional(),
   title: z.string().min(1, 'Title is required').max(500, 'Title is too long'),
   description: z.string().max(5000).nullable().optional(),

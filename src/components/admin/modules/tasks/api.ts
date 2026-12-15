@@ -324,9 +324,8 @@ export const TaskStatsAPI = {
       const stats = await api.get<TaskStats>(ENDPOINTS.STATS);
       logger.debug('[TaskStatsAPI] Stats:', { stats });
       return stats;
-    } catch (_error) {
-      logger.warn('[TaskStatsAPI] Failed to fetch stats, returning empty');
-      return { total: 0, ...emptyCounts };
+    } catch (error) {
+      handleError(error, 'getStats');
     }
   },
 
