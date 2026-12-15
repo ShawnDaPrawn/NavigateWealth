@@ -109,7 +109,7 @@ export function SchemaLivePreview({ currentFields, selectedCategoryName }: Schem
         <h3>Live preview</h3>
         <span className="ds-meta">As it appears on a client profile</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-nw-line bg-[#fbfaf7]">

@@ -1,28 +1,37 @@
 import { useState } from 'react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  SelectGroup,
-  SelectLabel,
-} from '../../../ui/select';
-import { PRODUCT_CATEGORIES, ProductCategoryId } from './types';
+import { useSearchParams } from 'react-router';
+import { ChevronLeft } from 'lucide-react';
+import type { ProductCategoryId } from './types';
 import { useProductSchema } from './hooks/useProductSchema';
+import { useProviders } from './hooks/useProviders';
 import { SchemaEditor } from './components/SchemaEditor';
 import { SchemaLivePreview } from './components/SchemaLivePreview';
+import { ProductStructureList } from './components/ProductStructureList';
+import { openStructureId, structureName } from './productStructures';
+import { ErrorState, PageHeader, useBreadcrumbTrail } from '../../layout/page';
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
 
-import { ErrorState, useBreadcrumbTrail } from '../../layout/page';
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function ProductManagementTab() {
-  const [selectedCategory, setSelectedCategory] = useState<ProductCategoryId | ''>('');
+/** One structure, full width, with "‹ Products" back to the list (design PM-Structure). */
+function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => void }) {
   const [saveSuccess, setSaveSuccess] = useState(false);
-
   const { currentFields, hasUnsavedChanges, saveSchema, updateFields, error, refetch } =
-    useProductSchema(selectedCategory);
+    useProductSchema(id);
+  const { providers } = useProviders();
+  const name = structureName(id);
+  const providerCount = providers.filter((p) => p.categoryIds.includes(id)).length;
+  useBreadcrumbTrail([{ label: 'Products', onClick: onBack }, { label: name }]);
 
-  const handleSaveWrapper = async () => {
+  // Back, a tab or a link elsewhere asks first when the structure has unsaved edits.
+  const guard = useUnsavedChangesGuard({
+    isDirty: hasUnsavedChanges,
+    onSave: saveSchema,
+    onDiscard: () => {},
+    message: `Save the ${name} structure before leaving?`,
+  });
+
+  const handleSave = async () => {
     const success = await saveSchema();
     if (success) {
       setSaveSuccess(true);
@@ -30,108 +39,63 @@ export function ProductManagementTab() {
     }
   };
 
-  const selectedCategoryName = PRODUCT_CATEGORIES.find((c) => c.id === selectedCategory)?.name;
-  useBreadcrumbTrail(
-    selectedCategoryName
-      ? [{ label: 'Product structure' }, { label: selectedCategoryName }]
-      : [{ label: 'Product structure' }],
-  );
-
   return (
-    <div className="space-y-5">
-      {/* PM-Structure: an inline "Category" picker above the editor */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span className="ds-lbl" id="pm-category-label">
-          Category
-        </span>
-        <div className="w-full sm:w-[280px]">
-          <Select
-            value={selectedCategory}
-            onValueChange={(val) => setSelectedCategory(val as ProductCategoryId)}
-          >
-            <SelectTrigger className="w-full bg-white" aria-labelledby="pm-category-label">
-              <SelectValue placeholder="Choose a category" />
-            </SelectTrigger>
-            <SelectContent>
-              {/* Standalone Categories */}
-              <SelectItem value="risk_planning">Risk planning</SelectItem>
-              <SelectItem value="medical_aid">Medical aid</SelectItem>
-
-              {/* Retirement Group */}
-              <SelectGroup>
-                <SelectLabel className="pl-2 font-semibold text-gray-900">
-                  Retirement planning
-                </SelectLabel>
-                <SelectItem value="retirement_pre" className="pl-6">
-                  Pre-retirement
-                </SelectItem>
-                <SelectItem value="retirement_post" className="pl-6">
-                  Post-retirement (living annuity)
-                </SelectItem>
-                <SelectItem value="retirement_post_fixed" className="pl-6">
-                  Post-retirement (fixed annuity)
-                </SelectItem>
-              </SelectGroup>
-
-              {/* Investments Group */}
-              <SelectGroup>
-                <SelectLabel className="pl-2 font-semibold text-gray-900">Investments</SelectLabel>
-                <SelectItem value="investments_voluntary" className="pl-6">
-                  Voluntary investments
-                </SelectItem>
-                <SelectItem value="investments_guaranteed" className="pl-6">
-                  Guaranteed investments
-                </SelectItem>
-              </SelectGroup>
-
-              {/* Other Standalone Categories */}
-              <SelectGroup>
-                <SelectLabel className="pl-2 font-semibold text-gray-900">
-                  Employee benefits
-                </SelectLabel>
-                <SelectItem value="employee_benefits_risk" className="pl-6">
-                  Risk
-                </SelectItem>
-                <SelectItem value="employee_benefits_retirement" className="pl-6">
-                  Retirement
-                </SelectItem>
-              </SelectGroup>
-
-              <SelectItem value="tax_planning">Tax planning</SelectItem>
-              <SelectItem value="estate_planning">Estate planning</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {selectedCategory && error && (
+    <div className="flex flex-col gap-4">
+      <UnsavedChangesDialog {...guard.dialogProps} />
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        Products
+      </button>
+      <PageHeader
+        title={name}
+        description={`${plural(currentFields.length, 'field', 'fields')}, offered by ${
+          providerCount ? plural(providerCount, 'provider', 'providers') : 'no providers yet'
+        }`}
+      />
+      {error ? (
         <ErrorState
-          title={`Unable to load the ${selectedCategoryName ?? 'product'} structure`}
+          title={`Unable to load the ${name} structure`}
           onRetry={() => void refetch()}
           details={error.message}
         />
-      )}
-
-      {selectedCategory && !error && (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-          {/* Schema Builder */}
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
           <SchemaEditor
             currentFields={currentFields}
             updateFields={updateFields}
-            selectedCategoryName={selectedCategoryName}
-            selectedCategoryId={selectedCategory}
-            onSave={handleSaveWrapper}
+            selectedCategoryName={name}
+            selectedCategoryId={id}
+            onSave={handleSave}
             saveSuccess={saveSuccess}
             hasUnsavedChanges={hasUnsavedChanges}
           />
-
-          {/* Live User Preview */}
-          <SchemaLivePreview
-            currentFields={currentFields}
-            selectedCategoryName={selectedCategoryName}
-          />
+          <SchemaLivePreview currentFields={currentFields} selectedCategoryName={name} />
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Products: the list of every product structure; a row opens that structure
+ * on a page of its own, in the address (`?tab=products&structure=…`).
+ */
+export function ProductManagementTab() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = openStructureId(searchParams);
+
+  const setOpen = (id: ProductCategoryId | null) =>
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      if (id) params.set('structure', id);
+      else params.delete('structure');
+      return params;
+    });
+
+  if (openId) return <StructurePage key={openId} id={openId} onBack={() => setOpen(null)} />;
+  return <ProductStructureList onOpen={setOpen} />;
 }

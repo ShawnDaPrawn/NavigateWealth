@@ -3,7 +3,7 @@
  * integration replacing the module header and tabs (it is a page of its own).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const can = vi.fn();
@@ -50,6 +50,27 @@ describe('ProductManagementModule', () => {
     renderAt('/?tab=funds');
     expect(screen.getByRole('tab', { name: 'Fund library' })).toBeTruthy();
     expect(await screen.findByText('fund library body')).toBeTruthy();
+  });
+
+  it('names the structures tab Products and keeps the key dictionary behind a link', () => {
+    renderAt('/?tab=products');
+    expect(screen.getByRole('tab', { name: 'Products' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Key/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Key dictionary' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Key dictionary' })).toBeTruthy();
+    expect(screen.getByText('keys')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Products' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Products' }));
+    expect(screen.getByRole('tab', { name: 'Products' })).toBeTruthy();
+    expect(screen.getByText('structure')).toBeTruthy();
+  });
+
+  it('gives an open product structure the whole page', () => {
+    renderAt('/?tab=products&structure=retirement_pre');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Product Management' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Products' })).toBeNull();
+    expect(screen.getByText('structure')).toBeTruthy();
   });
 
   it('gives an open integration the whole page (no module header or tabs)', () => {

@@ -91,10 +91,11 @@ function EmptyRow({ colSpan }: { colSpan: number }) {
   );
 }
 
-export function UniversalKeyManager() {
+/** `trailLabel` names it in the breadcrumb: Product Management calls it the key dictionary. */
+export function UniversalKeyManager({ trailLabel = 'Key manager' }: { trailLabel?: string } = {}) {
   // The key type is part of where you are, so it lives in the address (?keys=key-usage).
   const [keyView, setKeyView] = useUrlState<KeyView>('keys', 'client-keys', KEY_VIEWS);
-  useBreadcrumbTrail([{ label: 'Key manager' }, { label: KEY_VIEW_LABELS[keyView] }]);
+  useBreadcrumbTrail([{ label: trailLabel }, { label: KEY_VIEW_LABELS[keyView] }]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ProductKeyCategory | 'all'>('all');
   const [selectedDataType, setSelectedDataType] = useState<string>('all');
