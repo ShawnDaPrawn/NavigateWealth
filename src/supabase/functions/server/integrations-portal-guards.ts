@@ -64,7 +64,6 @@ const PORTAL_AUTOMATION_CATEGORY_LABELS: Record<string, string> = {
   retirement_post_fixed: 'Post-Retirement (Fixed Annuity)',
   investments_voluntary: 'Voluntary Investments',
   investments_guaranteed: 'Guaranteed Investments',
-  employee_benefits: 'Employee Benefits',
   employee_benefits_risk: 'Employee Benefits Risk',
   employee_benefits_retirement: 'Employee Benefits Retirement',
   tax_planning: 'Tax Planning',
@@ -84,6 +83,10 @@ export function getPortalAutomationCategoryError(categoryId: string): string | n
 
   if (categoryId === 'investments') {
     return 'Investments is a parent category. Portal automation can only run for Voluntary Investments or Guaranteed Investments.';
+  }
+
+  if (categoryId === 'employee_benefits') {
+    return 'Employee Benefits is a parent category. Portal automation can only run for Employee Benefits Risk or Employee Benefits Retirement.';
   }
 
   return 'Portal automation can only run for specific product subcategories. Select a supported category before starting a job.';

@@ -60,3 +60,24 @@ describe('normalizePolicyDataForStructure — retired Investments field ids', ()
     expect(normalized.inv_vol_9).toBe(5);
   });
 });
+
+describe('normalizePolicyDataForStructure — retired Employee Benefits field ids', () => {
+  const ebRiskFields = DEFAULT_SCHEMAS.employee_benefits_risk.fields as ProductField[];
+
+  // The general Employee Benefits structure is retired (owner, 2026-12-15): it
+  // mirrored Employee Benefits (Risk), so a policy captured under it opens
+  // there with its values.
+  it("carries the general structure's values onto the Employee Benefits (Risk) fields", () => {
+    const normalized = normalizePolicyDataForStructure(
+      { eb_1: 'EB-1', eb_2: 'Acme', eb_3: 'Group Life', eb_4: 500000, eb_5: 350, eb_6: 'Note' },
+      ebRiskFields,
+    );
+
+    expect(normalized.eb_risk_1).toBe('EB-1');
+    expect(normalized.eb_risk_2).toBe('Acme');
+    expect(normalized.eb_risk_3).toBe('Group Life');
+    expect(normalized.eb_risk_4).toBe(500000);
+    expect(normalized.eb_risk_5).toBe(350);
+    expect(normalized.eb_risk_6).toBe('Note');
+  });
+});

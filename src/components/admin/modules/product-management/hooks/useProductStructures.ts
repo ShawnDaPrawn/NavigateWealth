@@ -7,12 +7,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { productManagementApi } from '../api';
 import { DEFAULT_SCHEMAS } from '../defaults';
-import {
-  RETIRING_STRUCTURES,
-  STRUCTURE_GROUPS,
-  savedLabel,
-  structureToAdd,
-} from '../productStructures';
+import { STRUCTURE_GROUPS, savedLabel, structureToAdd } from '../productStructures';
 import type { ProductCategoryId } from '../types';
 import { productKeys } from './queryKeys';
 import { useProviders } from './useProviders';
@@ -26,8 +21,6 @@ export interface StructureRow {
   saved: string;
   /** "Funds to add", or ''. */
   toAdd: string;
-  /** Why the structure is going, for one being retired. */
-  retiring?: string;
 }
 
 export function useProductStructures() {
@@ -57,7 +50,6 @@ export function useProductStructures() {
           providerCount: providers.filter((p) => p.categoryIds.includes(id)).length,
           saved: savedLabel(stored[id]?.updatedAt),
           toAdd: structureToAdd(id, fields),
-          retiring: RETIRING_STRUCTURES[id],
         };
       }),
     }));

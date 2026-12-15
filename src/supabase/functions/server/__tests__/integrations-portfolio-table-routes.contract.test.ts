@@ -61,69 +61,10 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
 }));
 
 import app from '../integrations-portfolio-table-routes.ts';
+import { seed } from './helpers/portfolio-table-book.ts';
 
 const TOKEN_HEADER = 'x-nw-portfolio-token';
 const SCOPE = 'providerId=p1&categoryId=employee_benefits';
-
-const seed = () => {
-  kvStore.clear();
-  kvStore.set('provider:p1', {
-    id: 'p1',
-    name: 'Allan Gray',
-    category_ids: ['employee_benefits', 'retirement_pre'],
-  });
-  kvStore.set('provider:p2', { id: 'p2', name: 'Brightrock', categoryIds: ['risk_planning'] });
-  kvStore.set('user_profile:c1:personal_info', { firstName: 'Thandi', lastName: 'Nkosi' });
-  kvStore.set('user_profile:c2:personal_info', {
-    personalInformation: { firstName: 'John', surname: 'Smith' },
-  });
-  kvStore.set('policies:client:c1', [
-    {
-      id: 'pol1',
-      clientId: 'c1',
-      categoryId: 'employee_benefits',
-      providerId: 'p1',
-      providerName: 'Allan Gray',
-      data: { eb_1: 'EB-001', eb_2: 'Acme', eb_3: 'Group Life', eb_4: 100000, eb_5: 500 },
-      createdAt: '2025-12-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-      lockedFields: ['eb_5'],
-      document: {
-        storageKey: 'c1/pol1/print.pdf',
-        fileName: 'print.pdf',
-        fileSize: 1234,
-        mimeType: 'application/pdf',
-        provider: 'Allan Gray',
-        productType: 'Employee Benefits',
-        documentType: 'policy_schedule',
-        uploadDate: '2026-02-01T00:00:00.000Z',
-        uploadedBy: 'admin',
-      },
-    },
-    {
-      id: 'pol-risk',
-      clientId: 'c1',
-      categoryId: 'risk_planning',
-      providerId: 'p2',
-      providerName: 'Brightrock',
-      data: { rp_1: 'RP-1' },
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    },
-  ]);
-  kvStore.set('policies:client:c2', [
-    {
-      id: 'pol2',
-      clientId: 'c2',
-      categoryId: 'employee_benefits',
-      providerId: 'p1',
-      providerName: 'Allan Gray',
-      data: { eb_1: 'EB-002', eb_4: 50000 },
-      createdAt: '2026-03-01T00:00:00.000Z',
-      updatedAt: '2026-03-01T00:00:00.000Z',
-    },
-  ]);
-};
 
 const policiesOf = (clientId: string) =>
   kvStore.get(`policies:client:${clientId}`) as Array<{

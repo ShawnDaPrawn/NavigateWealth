@@ -59,8 +59,8 @@ export function findFieldByKeyIds(
   return undefined;
 }
 
-// Field ids of the retired parent "Retirement Planning" and "Investments"
-// schemas. Both are now only headings, but policies captured under them still
+// Field ids of the retired parent "Retirement Planning", "Investments" and
+// "Employee Benefits" schemas. All are now only headings, but policies captured under them still
 // carry these ids, so keep mapping them onto their keys to carry the values
 // across.
 const RETIRED_PARENT_FIELD_KEY_IDS: Array<[string, string]> = [
@@ -76,11 +76,20 @@ const RETIRED_PARENT_FIELD_KEY_IDS: Array<[string, string]> = [
   ['inv_9', 'invest_assumptions_escalation'],
 ];
 
-// Policy-number fields have no product key, so the keyId map above cannot
-// carry them. Pair each retired parent id with the child field that replaced it.
+// Fields with no product key (policy numbers, and every field of the general
+// Employee Benefits schema), which the keyId map above cannot carry. Pair each
+// retired parent id with the child field that replaced it.
 const RETIRED_PARENT_FIELD_ID_ALIASES: Array<[string, string]> = [
   ['ret_1', 'ret_pre_1'],
   ['inv_1', 'inv_vol_1'],
+  // The general Employee Benefits schema mirrored Employee Benefits (Risk)
+  // field for field, so its policies land there.
+  ['eb_1', 'eb_risk_1'],
+  ['eb_2', 'eb_risk_2'],
+  ['eb_3', 'eb_risk_3'],
+  ['eb_4', 'eb_risk_4'],
+  ['eb_5', 'eb_risk_5'],
+  ['eb_6', 'eb_risk_6'],
 ];
 
 export const DEFAULT_FIELD_KEY_IDS = new Map<string, string>(RETIRED_PARENT_FIELD_KEY_IDS);

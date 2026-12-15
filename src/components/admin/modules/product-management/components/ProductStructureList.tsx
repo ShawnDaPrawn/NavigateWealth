@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { DsPill, ErrorState, useBreadcrumbTrail } from '../../../layout/page';
 import type { ProductCategoryId } from '../types';
 import { useProductStructures, type StructureRow } from '../hooks/useProductStructures';
@@ -25,12 +25,6 @@ function NameCell({ row, onOpen }: { row: StructureRow; onOpen: (id: ProductCate
         {row.name}
       </button>
       {row.toAdd && <div className="ds-meta">{row.toAdd}</div>}
-      {row.retiring && (
-        <div className="mt-1 flex items-start gap-1.5 text-[12px] text-amber-800">
-          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {row.retiring}
-        </div>
-      )}
       {/* Phones: the counts sit under the name instead of in columns. */}
       <div className="ds-meta mt-1 sm:hidden">
         {countLabel(row.fieldCount, 'field', 'fields')} ·{' '}

@@ -26,11 +26,13 @@ export const PRODUCT_CATEGORIES = [
   { id: 'investments', name: 'Investments', isGroup: true, automationEligible: false, children: ['investments_voluntary', 'investments_guaranteed'] },
   { id: 'investments_voluntary', name: 'Voluntary Investments', automationEligible: true, parentId: 'investments' },
   { id: 'investments_guaranteed', name: 'Guaranteed Investments', automationEligible: true, parentId: 'investments' },
-  { id: 'employee_benefits', name: 'Employee Benefits' },
+  // A heading only, like Retirement Planning and Investments: the general
+  // structure it once had overlapped the two below and was retired (owner, 2026-12-15).
+  { id: 'employee_benefits', name: 'Employee Benefits', isGroup: true, automationEligible: false, children: ['employee_benefits_risk', 'employee_benefits_retirement'] },
   // Named in full: these render flat (provider checkboxes, badges, dropdowns),
   // where a bare "Retirement" read as a stray parent over Pre/Post-Retirement.
-  { id: 'employee_benefits_risk', name: 'Employee Benefits (Risk)' },
-  { id: 'employee_benefits_retirement', name: 'Employee Benefits (Retirement)' },
+  { id: 'employee_benefits_risk', name: 'Employee Benefits (Risk)', automationEligible: true, parentId: 'employee_benefits' },
+  { id: 'employee_benefits_retirement', name: 'Employee Benefits (Retirement)', automationEligible: true, parentId: 'employee_benefits' },
   { id: 'tax_planning', name: 'Tax Planning' },
   { id: 'estate_planning', name: 'Estate Planning' },
 ] as const;
@@ -43,7 +45,6 @@ export const PORTAL_AUTOMATION_CATEGORY_IDS: ProductCategoryId[] = [
   'retirement_post_fixed',
   'investments_voluntary',
   'investments_guaranteed',
-  'employee_benefits',
   'employee_benefits_risk',
   'employee_benefits_retirement',
   'tax_planning',
@@ -53,6 +54,7 @@ export const PORTAL_AUTOMATION_CATEGORY_IDS: ProductCategoryId[] = [
 export const PRODUCT_CATEGORY_GROUP_IDS: ProductCategoryId[] = [
   'retirement_planning',
   'investments',
+  'employee_benefits',
 ];
 
 export function getProductCategoryLabel(categoryId: string): string {

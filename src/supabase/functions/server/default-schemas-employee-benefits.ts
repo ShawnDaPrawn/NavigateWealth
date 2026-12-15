@@ -5,47 +5,6 @@
  */
 
 export const EMPLOYEE_BENEFITS_SCHEMAS: Record<string, unknown> = {
-  employee_benefits: {
-    fields: [
-      { id: 'eb_1', name: 'Policy Number', type: 'text', required: true },
-      {
-        id: 'eb_inception',
-        name: 'Date of Inception',
-        type: 'date',
-        required: false,
-        keyId: 'eb_date_of_inception',
-      },
-      { id: 'eb_2', name: 'Employer', type: 'text', required: true },
-      {
-        id: 'eb_3',
-        name: 'Benefit Type',
-        type: 'dropdown',
-        required: true,
-        options: [
-          'Group Life',
-          'Group Disability',
-          'Group Income Protection',
-          'Pension Fund',
-          'Provident Fund',
-        ],
-      },
-      {
-        id: 'eb_4',
-        name: 'Cover Amount',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_group_life_cover',
-      },
-      {
-        id: 'eb_5',
-        name: 'Monthly Contribution',
-        type: 'currency',
-        required: false,
-        keyId: 'eb_monthly_premium',
-      },
-      { id: 'eb_6', name: 'Notes', type: 'long_text', required: false },
-    ],
-  },
   employee_benefits_risk: {
     fields: [
       { id: 'eb_risk_1', name: 'Policy Number', type: 'text', required: true },
