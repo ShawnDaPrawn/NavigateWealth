@@ -5,10 +5,11 @@ import type { ProductCategoryId } from './types';
 import { useProductSchema } from './hooks/useProductSchema';
 import { useProviders } from './hooks/useProviders';
 import { SchemaEditor } from './components/SchemaEditor';
-import { SchemaLivePreview } from './components/SchemaLivePreview';
+import { newField } from './structureFields';
+import { StructurePreviewDialog } from './components/StructurePreviewDialog';
 import { ProductStructureList } from './components/ProductStructureList';
 import { openStructureId, structureName } from './productStructures';
-import { ErrorState, PageHeader, useBreadcrumbTrail } from '../../layout/page';
+import { DsButton, ErrorState, PageHeader, useBreadcrumbTrail } from '../../layout/page';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -16,11 +17,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** One structure, full width, with "‹ Products" back to the list (design PM-Structure). */
 function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => void }) {
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const { currentFields, hasUnsavedChanges, saveSchema, updateFields, error, refetch } =
     useProductSchema(id);
   const { providers, error: providersError } = useProviders();
   const name = structureName(id);
-  const providerCount = providers.filter((p) => p.categoryIds.includes(id)).length;
+  const offering = providers.filter((p) => p.categoryIds.includes(id));
+  const providerCount = offering.length;
   useBreadcrumbTrail([{ label: 'Products', onClick: onBack }, { label: name }]);
 
   // Back, a tab or a link elsewhere asks first when the structure has unsaved edits.
@@ -60,6 +63,24 @@ function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => vo
                 providerCount ? plural(providerCount, 'provider', 'providers') : 'no providers yet'
               }`
         }
+        actions={
+          !error && (
+            <>
+              {saveSuccess && (
+                <span className="ds-pill ok" role="status">
+                  Saved
+                </span>
+              )}
+              <DsButton onClick={() => setPreviewOpen(true)}>Preview on a policy</DsButton>
+              <DsButton onClick={() => updateFields([...currentFields, newField()])}>
+                Add field
+              </DsButton>
+              <DsButton variant="primary" onClick={handleSave} disabled={!hasUnsavedChanges}>
+                Save structure
+              </DsButton>
+            </>
+          )
+        }
       />
       {error ? (
         <ErrorState
@@ -68,18 +89,21 @@ function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => vo
           details={error.message}
         />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+        <>
           <SchemaEditor
             currentFields={currentFields}
             updateFields={updateFields}
-            selectedCategoryName={name}
             selectedCategoryId={id}
-            onSave={handleSave}
-            saveSuccess={saveSuccess}
-            hasUnsavedChanges={hasUnsavedChanges}
           />
-          <SchemaLivePreview currentFields={currentFields} selectedCategoryName={name} />
-        </div>
+          <StructurePreviewDialog
+            open={previewOpen}
+            onOpenChange={setPreviewOpen}
+            id={id}
+            name={name}
+            fields={currentFields}
+            providerName={offering[0]?.name ?? 'Provider'}
+          />
+        </>
       )}
     </div>
   );

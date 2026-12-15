@@ -9,7 +9,7 @@ import {
 } from '../../../../ui/select';
 
 import { Input } from '../../../../ui/input';
-import { Switch } from '../../../../ui/switch';
+import { Checkbox } from '../../../../ui/checkbox';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,40 +31,28 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
 import { ProductField, FIELD_TYPES, ProductCategoryId } from '../types';
 import { OptionsManager } from './OptionsManager';
+import { FieldDetails } from './FieldDetails';
+import { hasFieldDetails, plainKeyName } from '../structureFields';
 import { getAvailableKeysForCategory } from '../keyMappingHelpers';
 
 interface SchemaEditorProps {
   currentFields: ProductField[];
   updateFields: (fields: ProductField[]) => void;
-  selectedCategoryName?: string;
-  selectedCategoryId?: ProductCategoryId;
-  onSave: () => void;
-  saveSuccess: boolean;
-  hasUnsavedChanges: boolean;
+  selectedCategoryId: ProductCategoryId;
 }
 
+/**
+ * The fields of one product structure (design PM-Structure). Adding and
+ * saving sit in the page header; Funds and Beneficiaries fields say what they
+ * capture in a panel under their row.
+ */
 export function SchemaEditor({
   currentFields,
   updateFields,
-  selectedCategoryName,
   selectedCategoryId,
-  onSave,
-  saveSuccess,
-  hasUnsavedChanges,
 }: SchemaEditorProps) {
-  // Get available keys for this category
-  const availableKeys = selectedCategoryId ? getAvailableKeysForCategory(selectedCategoryId) : [];
-
-  const handleAddField = () => {
-    const newField: ProductField = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: '',
-      type: 'text',
-      required: false,
-      options: [],
-    };
-    updateFields([...currentFields, newField]);
-  };
+  // Only assignable (not calculated) client keys can be filled by a field.
+  const availableKeys = getAvailableKeysForCategory(selectedCategoryId);
 
   const handleRemoveField = (id: string) => {
     updateFields(currentFields.filter((f) => f.id !== id));
@@ -80,43 +68,24 @@ export function SchemaEditor({
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return;
-
     const items = Array.from(currentFields);
     const [reorderedItem] = items.splice(result.source.index, 1);
     items.splice(result.destination.index, 0, reorderedItem);
-
     updateFields(items);
   };
 
   const [fieldToDelete, setFieldToDelete] = useState<ProductField | null>(null);
 
-  // PM-Structure column order: Field · Type · Linked key · Options · Required · actions
+  // PM-Structure column order: Field · Type · Fills the client's · Options · Required · actions
   const gridTemplateColumns =
-    '20px minmax(130px,1.6fr) minmax(110px,1fr) minmax(130px,1.2fr) minmax(120px,1.2fr) 72px 32px';
+    '20px minmax(150px,1.5fr) minmax(130px,1fr) minmax(150px,1.3fr) minmax(104px,0.8fr) 64px 32px';
 
   return (
     <section className="ds-card flex min-w-0 flex-col overflow-hidden">
-      <div className="ds-card-h">
-        <h3>{selectedCategoryName} structure</h3>
-        <div className="flex items-center gap-1.5">
-          {saveSuccess && (
-            <span className="ds-pill ok mr-1" role="status">
-              Saved
-            </span>
-          )}
-          <DsButton size="sm" onClick={handleAddField}>
-            Add field
-          </DsButton>
-          <DsButton size="sm" variant="primary" onClick={onSave} disabled={!hasUnsavedChanges}>
-            Save changes
-          </DsButton>
-        </div>
-      </div>
-
       <div className="relative overflow-x-auto">
-        <div className="min-w-[700px]">
+        <div className="min-w-[720px]">
           <div
-            className="grid items-center gap-2.5 border-b border-nw-line bg-[#fbfaf7] px-3.5 py-2.5 text-[12px] font-medium text-nw-text-3"
+            className="grid items-center gap-2.5 border-b border-nw-line bg-nw-paper px-3.5 py-2.5 text-[12px] font-medium text-nw-text-3"
             style={{ gridTemplateColumns }}
           >
             <div>
@@ -124,7 +93,7 @@ export function SchemaEditor({
             </div>
             <div>Field</div>
             <div>Type</div>
-            <div>Linked key</div>
+            <div>Fills the client’s</div>
             <div>Options</div>
             <div>Required</div>
             <div>
@@ -141,12 +110,9 @@ export function SchemaEditor({
                   className="divide-y divide-nw-line"
                 >
                   {currentFields.length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 py-10">
-                      <span className="ds-meta">No fields yet</span>
-                      <DsButton size="sm" onClick={handleAddField}>
-                        Add field
-                      </DsButton>
-                    </div>
+                    <p className="ds-meta py-10 text-center">
+                      No fields yet. Add the first one from the top of the page.
+                    </p>
                   ) : (
                     currentFields.map((field, index) => (
                       <Draggable key={field.id} draggableId={field.id} index={index}>
@@ -154,48 +120,54 @@ export function SchemaEditor({
                           <div
                             ref={provided.innerRef}
                             {...provided.draggableProps}
-                            style={{
-                              ...provided.draggableProps.style,
-                              gridTemplateColumns,
-                            }}
-                            className={`grid items-center gap-2.5 px-3.5 py-2 transition-colors ${
+                            className={
                               snapshot.isDragging
                                 ? 'z-50 bg-nw-violet-50 shadow-lg'
-                                : 'bg-white hover:bg-[#fbfaf7]'
-                            }`}
+                                : hasFieldDetails(field.type)
+                                  ? 'bg-nw-paper'
+                                  : 'bg-white'
+                            }
                           >
                             <div
-                              {...provided.dragHandleProps}
-                              className="group flex cursor-grab justify-center active:cursor-grabbing"
-                              aria-label={`Reorder ${field.name || 'field'}`}
+                              className="grid items-center gap-2.5 px-3.5 py-2"
+                              style={{ gridTemplateColumns }}
                             >
-                              <GripVertical className="h-4 w-4 text-nw-text-3 group-hover:text-nw-ink" />
-                            </div>
+                              <div
+                                {...provided.dragHandleProps}
+                                className="group flex cursor-grab justify-center active:cursor-grabbing"
+                                aria-label={`Reorder ${field.name || 'field'}`}
+                              >
+                                <GripVertical className="h-4 w-4 text-nw-text-3 group-hover:text-nw-ink" />
+                              </div>
 
-                            <Input
-                              value={field.name}
-                              onChange={(e) => handleUpdateField(field.id, 'name', e.target.value)}
-                              aria-label="Field name"
-                              className="h-8 text-[13px]"
-                            />
+                              <Input
+                                value={field.name}
+                                onChange={(e) =>
+                                  handleUpdateField(field.id, 'name', e.target.value)
+                                }
+                                aria-label="Field name"
+                                className="h-8 text-[13px]"
+                              />
 
-                            <Select
-                              value={field.type}
-                              onValueChange={(val) => handleUpdateField(field.id, 'type', val)}
-                            >
-                              <SelectTrigger className="h-8 text-[13px]" aria-label="Field type">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {FIELD_TYPES.map((type) => (
-                                  <SelectItem key={type.value} value={type.value}>
-                                    {type.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                              <Select
+                                value={field.type}
+                                onValueChange={(val) => handleUpdateField(field.id, 'type', val)}
+                              >
+                                <SelectTrigger
+                                  className="h-8 text-[13px]"
+                                  aria-label={`Type of ${field.name || 'field'}`}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {FIELD_TYPES.map((type) => (
+                                    <SelectItem key={type.value} value={type.value}>
+                                      {type.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
 
-                            <div>
                               {availableKeys.length > 0 ? (
                                 <Select
                                   value={field.keyId || '__none__'}
@@ -207,85 +179,81 @@ export function SchemaEditor({
                                     )
                                   }
                                 >
-                                  <SelectTrigger className="h-8 text-sm border-gray-200">
-                                    <SelectValue placeholder="Select key..." />
+                                  <SelectTrigger
+                                    className={`h-8 border-transparent bg-transparent px-2 text-[13px] shadow-none hover:border-nw-line ${
+                                      field.keyId ? 'text-nw-ink' : 'text-nw-text-3'
+                                    }`}
+                                    aria-label={`What ${field.name || 'this field'} fills in the client’s record`}
+                                  >
+                                    <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="__none__">
-                                      <span className="text-gray-400 italic">None</span>
-                                    </SelectItem>
+                                    <SelectItem value="__none__">None</SelectItem>
                                     {availableKeys.map((key) => {
-                                      const isAssigned = currentFields.some(
+                                      const taken = currentFields.some(
                                         (f) => f.keyId === key.id && f.id !== field.id,
                                       );
                                       return (
-                                        <SelectItem
-                                          key={key.id}
-                                          value={key.id}
-                                          disabled={isAssigned}
-                                        >
-                                          <div className="flex items-center justify-between w-full gap-2">
-                                            <span className="text-xs">{key.name}</span>
-                                            {isAssigned && (
-                                              <span className="text-[10px] text-gray-400 italic ml-2">
-                                                (Assigned)
-                                              </span>
-                                            )}
-                                          </div>
+                                        <SelectItem key={key.id} value={key.id} disabled={taken}>
+                                          {plainKeyName(key.name)}
+                                          {taken ? ' (filled by another field)' : ''}
                                         </SelectItem>
                                       );
                                     })}
                                   </SelectContent>
                                 </Select>
                               ) : (
-                                <span className="ds-meta">—</span>
+                                <span className="px-2 text-[13px] text-nw-text-3">None</span>
                               )}
-                            </div>
 
-                            <div>
-                              {field.type === 'dropdown' ? (
-                                <OptionsManager
-                                  options={field.options || []}
-                                  fieldName={field.name}
-                                  onChange={(newOptions) =>
-                                    handleUpdateField(field.id, 'options', newOptions)
+                              <div>
+                                {field.type === 'dropdown' && (
+                                  <OptionsManager
+                                    options={field.options || []}
+                                    fieldName={field.name}
+                                    onChange={(newOptions) =>
+                                      handleUpdateField(field.id, 'options', newOptions)
+                                    }
+                                  />
+                                )}
+                              </div>
+
+                              <div className="flex">
+                                <Checkbox
+                                  checked={!!field.required}
+                                  onCheckedChange={(checked) =>
+                                    handleUpdateField(field.id, 'required', checked === true)
                                   }
+                                  aria-label={`${field.name || 'Field'} is required`}
                                 />
-                              ) : (
-                                <span className="ds-meta">—</span>
-                              )}
+                              </div>
+
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <DsButton
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`Field actions for ${field.name || 'Untitled'}`}
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                                  </DsButton>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    className="text-red-700 focus:text-red-700"
+                                    onSelect={() => setFieldToDelete(field)}
+                                  >
+                                    Delete field
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
-
-                            <label className="flex items-center gap-2 text-[13px] text-nw-text-2">
-                              <Switch
-                                checked={!!field.required}
-                                onCheckedChange={(checked) =>
-                                  handleUpdateField(field.id, 'required', checked)
-                                }
-                                aria-label={`${field.name || 'Field'} is required`}
-                              />
-                              {field.required ? 'Yes' : 'No'}
-                            </label>
-
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <DsButton
-                                  size="sm"
-                                  variant="ghost"
-                                  aria-label={`Field actions for ${field.name || 'Untitled'}`}
-                                >
-                                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                                </DsButton>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  className="text-red-700 focus:text-red-700"
-                                  onSelect={() => setFieldToDelete(field)}
-                                >
-                                  Delete field
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            {hasFieldDetails(field.type) && (
+                              // On a phone the table scrolls sideways; the panel stays in view at the screen's width.
+                              <div className="sticky left-0 max-w-[calc(100vw-4rem)] px-3.5 pb-3.5 sm:max-w-none sm:pl-[46px]">
+                                <FieldDetails type={field.type} categoryId={selectedCategoryId} />
+                              </div>
+                            )}
                           </div>
                         )}
                       </Draggable>

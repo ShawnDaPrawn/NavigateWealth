@@ -25,11 +25,14 @@ vi.mock('../api', async (importOriginal) => {
   };
 });
 vi.mock('../components/SchemaEditor', () => ({
-  SchemaEditor: ({ selectedCategoryName }: { selectedCategoryName?: string }) => (
-    <p>editor for {selectedCategoryName}</p>
+  SchemaEditor: ({ selectedCategoryId }: { selectedCategoryId: string }) => (
+    <p>editor for {selectedCategoryId}</p>
   ),
 }));
-vi.mock('../components/SchemaLivePreview', () => ({ SchemaLivePreview: () => null }));
+vi.mock('../components/StructurePreviewDialog', () => ({
+  StructurePreviewDialog: ({ open, name }: { open: boolean; name: string }) =>
+    open ? <p>preview of {name}</p> : null,
+}));
 
 import { ProductManagementTab } from '../ProductManagementTab';
 import { savedLabel, structureToAdd } from '../productStructures';
@@ -130,11 +133,25 @@ describe('Products list', () => {
     expect(screen.getByTestId('where').textContent).toBe('?tab=products&structure=retirement_pre');
     expect(await screen.findByRole('heading', { level: 1, name: 'Pre-retirement' })).toBeTruthy();
     expect(await screen.findByText('1 field, offered by 2 providers')).toBeTruthy();
-    expect(screen.getByText('editor for Pre-retirement')).toBeTruthy();
+    expect(screen.getByText('editor for retirement_pre')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Products' }));
     expect(screen.getByTestId('where').textContent).toBe('?tab=products');
     expect(await screen.findByRole('button', { name: 'Risk planning' })).toBeTruthy();
+  });
+
+  it('adds a field, previews and saves from the page header', async () => {
+    renderAt('/?tab=products&structure=retirement_pre');
+    expect(await screen.findByText('1 field, offered by 2 providers')).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Save structure' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
+    expect(await screen.findByText('2 fields, offered by 2 providers')).toBeTruthy();
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview on a policy' }));
+    expect(screen.getByText('preview of Pre-retirement')).toBeTruthy();
   });
 
   it('shows the list for an unknown structure in the address', async () => {
