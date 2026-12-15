@@ -3,7 +3,7 @@
  * Used when the server API is unreachable
  */
 
-import { RISK_POLICY_PURPOSE_KEY, RISK_POLICY_PURPOSES } from './policyPurpose';
+import { RISK_POLICY_PURPOSE_KEY, RISK_POLICY_PURPOSES } from '@/shared/policyPurpose';
 
 interface DefaultSchemaField {
   id: string;

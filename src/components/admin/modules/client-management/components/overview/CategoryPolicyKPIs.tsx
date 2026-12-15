@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card
 import { Badge } from '../../../../../ui/badge';
 import { Shield, Heart, PiggyBank, TrendingUp, Briefcase, Landmark, BarChart3 } from 'lucide-react';
 import type { DashboardMode } from '../clientOverviewConstants';
+import { personalRiskCover } from '../clientOverview/policyFields';
 
 // ── Types ───────────────────────────────────────────────────────────────
 
@@ -214,9 +215,11 @@ export function deriveCategoryKPIs({
 
   // Risk
   if (riskPolicies.length > 0) {
-    const totalLifeCover = sumField(riskPolicies, 'risk_life_cover');
-    const totalDisability = sumField(riskPolicies, 'risk_disability');
-    const totalSevereIllness = sumField(riskPolicies, 'risk_severe_illness');
+    // Cover totals are the client's own cover: business cover is left out.
+    const ownCover = personalRiskCover(riskPolicies);
+    const totalLifeCover = sumField(ownCover, 'risk_life_cover');
+    const totalDisability = sumField(ownCover, 'risk_disability');
+    const totalSevereIllness = sumField(ownCover, 'risk_severe_illness');
     const totalPremium = sumField(riskPolicies, 'risk_monthly_premium');
 
     categories.push({

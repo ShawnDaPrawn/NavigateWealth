@@ -111,10 +111,10 @@ export function PolicyBeneficiaries({
         })
       ) : (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-amber-800">
-          <span>No beneficiaries captured</span>
+          <span>{heading.empty}</span>
           {!archived && (
             <Button variant="outline" size="sm" onClick={onAdd}>
-              Add beneficiaries
+              {heading.addLabel}
             </Button>
           )}
         </div>

@@ -6,6 +6,8 @@
  * hooks, no I/O.
  */
 
+import { isBusinessPurpose, isPurposeField, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
+
 // ── Shared types (relocated from ClientOverviewTab) ──────────────────────
 
 export interface Policy {
@@ -83,6 +85,19 @@ export const sumFirstNonZero = (pols: Policy[], ...keyIds: string[]): number =>
     return s;
   }, 0);
 
+/**
+ * The client's own risk cover: business cover (key person, buy and sell,
+ * contingent liability) pays a business, not the client's family, so cover
+ * totals leave it out. Premiums still count it. Data is normalised, so the
+ * purpose is under its key; `rp_purpose` is the default field id.
+ */
+export const personalRiskCover = <T extends { data: Record<string, unknown> }>(pols: T[]): T[] =>
+  pols.filter((p) => !isBusinessPurpose(p.data?.[RISK_POLICY_PURPOSE_KEY] ?? p.data?.rp_purpose));
+
+/** The client's own risk cover: sums the keyIds over every policy that is not business cover. */
+export const ownCover = (pols: Policy[], ...keyIds: string[]): number =>
+  sumMultiField(personalRiskCover(pols), keyIds);
+
 /** Sum all specified keyIds per policy (for additive fields, e.g. EB premiums) */
 export const sumMultiField = (pols: Policy[], keyIds: string[]): number =>
   pols.reduce((s, p) => s + keyIds.reduce((fs, k) => fs + numVal(p, k), 0), 0);
@@ -121,6 +136,14 @@ export function normalizePolicyData(
     if (field.keyId && data[field.id] !== undefined) {
       out[field.keyId] = data[field.id];
     }
+  }
+  // A field named "Purpose" with no key is still the purpose, as on the
+  // Policies tab and the server, so business cover can be told apart.
+  if (out[RISK_POLICY_PURPOSE_KEY] === undefined) {
+    const named = schemaFields.find(
+      (f) => !f.keyId && isPurposeField(f) && data[f.id] !== undefined,
+    );
+    if (named) out[RISK_POLICY_PURPOSE_KEY] = data[named.id];
   }
   return out;
 }

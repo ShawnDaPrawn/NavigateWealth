@@ -115,17 +115,22 @@ published 05 Dec 2026", "No FNA yet") that opens the category on its FNAs.
 A risk policy can carry a purpose: personal cover, or business cover such as
 key person, buy and sell or contingent liability (owner, 2026-12-12). It is an
 ordinary dropdown field in the Risk planning structure, found by its key
-`risk_policy_purpose` or by the name "Purpose" (`profile-sections/policyPurpose.ts`),
+`risk_policy_purpose` or by the name "Purpose" (`src/shared/policyPurpose.ts`),
 so its name and options are edited in Product Management; no purpose, or
 "Personal", is personal cover and any other option is business cover. When a
 client has business cover, `renderPolicyTables` shows it in a slate "Business
 cover" band under a "Personal cover" band, each with its own summary and
 totals, and never a total across the two; a client with none keeps one group
 and sees no purpose at all. A business policy's schedule shows its purpose in
-the heading strip and calls its beneficiaries "Proceeds paid to". Nothing else
-reads the purpose yet: the client's risk totals (`risk_life_cover_total` and the
-rest, `integrations-derive.ts`), and so the existing cover a Risk FNA starts
-from, still count every active risk policy.
+the heading strip and calls its beneficiaries "Proceeds paid to" (empty: "No one
+captured to receive the proceeds"). The client's own cover leaves business cover
+out (owner, 2026-12-15): the stored risk totals (`risk_life_cover_total`, severe
+illness, disability and both income protection totals, `integrations-derive.ts`),
+and so the existing cover a Risk FNA starts from, and the client overview's
+cover figures (`clientOverview/policyFields.ts` `ownCover`) count personal and
+unmarked policies only. Premiums still count every risk policy, because the
+client pays them. Stored totals change on the client's next policy save or
+totals refresh.
 
 Beneficiaries are rows, not a paragraph (owner, 2026-12-13). A field of type
 `beneficiary_table` ("Beneficiaries" in the Product Management type picker)
