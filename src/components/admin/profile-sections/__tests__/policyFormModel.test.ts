@@ -159,6 +159,32 @@ describe('normalizePolicyDataForStructure — retired Employee Benefits field id
     expect(risk.eb_risk_3).toBeUndefined();
   });
 
+  it('follows the shorter names of the structures saved in production', () => {
+    const risk = [
+      field('eb_risk_1', 'Policy Number'),
+      field('5avuov0fs', 'Type', ['Approved', 'Unapproved']),
+      field('eb_risk_7', 'Premium'),
+    ];
+    const retirement = [
+      field('eb_ret_3', 'Fund Type', ['Pension Fund', 'Provident Fund']),
+      field('eb_ret_5', 'Employee Contribution'),
+      field('qxcp9it81', 'Contribution'),
+    ];
+    const onRisk = normalizePolicyDataForStructure(general, risk);
+    expect(onRisk.eb_risk_7).toBe(350);
+    // "Group Life" is not an approved/unapproved type.
+    expect(onRisk['5avuov0fs']).toBeUndefined();
+
+    const onRetirement = normalizePolicyDataForStructure(
+      { ...general, eb_3: 'Provident Fund' },
+      retirement,
+    );
+    expect(onRetirement.eb_ret_3).toBe('Provident Fund');
+    // The total goes to the total, never to the employee's share.
+    expect(onRetirement.qxcp9it81).toBe(350);
+    expect(onRetirement.eb_ret_5).toBeUndefined();
+  });
+
   it('follows the names on the frontend fallback too', () => {
     const fields = DEFAULT_SCHEMAS.employee_benefits_risk.fields as ProductField[];
     const normalized = normalizePolicyDataForStructure(general, fields);

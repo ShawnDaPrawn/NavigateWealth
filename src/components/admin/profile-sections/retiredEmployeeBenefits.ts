@@ -13,14 +13,18 @@
  * into employee and employer contributions.
  */
 
-/** The general structure's field, and the names its value may go under. */
+/**
+ * The general structure's field, and the names its value may go under, most
+ * specific first. The short names ("Type", "Premium", "Contribution") are
+ * those of the structures saved in production (read 2026-12-15).
+ */
 const LEGACY_FIELDS: ReadonlyArray<[string, readonly string[]]> = [
   ['eb_1', ['policy number']],
   ['eb_inception', ['date of inception']],
   ['eb_2', ['employer']],
-  ['eb_3', ['benefit type', 'fund type']],
+  ['eb_3', ['benefit type', 'fund type', 'type']],
   ['eb_4', ['cover amount', 'life cover']],
-  ['eb_5', ['monthly contribution', 'monthly premium']],
+  ['eb_5', ['monthly contribution', 'monthly premium', 'premium', 'contribution']],
   ['eb_6', ['notes']],
 ];
 
