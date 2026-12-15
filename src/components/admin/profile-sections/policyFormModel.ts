@@ -4,6 +4,7 @@
  * data onto a product schema. No React, no API calls.
  */
 import { DEFAULT_SCHEMAS } from './default-schemas';
+import { carryRetiredEmployeeBenefits } from './retiredEmployeeBenefits';
 import {
   BENEFICIARY_TABLE_TYPE,
   isBeneficiaryList,
@@ -82,14 +83,6 @@ const RETIRED_PARENT_FIELD_KEY_IDS: Array<[string, string]> = [
 const RETIRED_PARENT_FIELD_ID_ALIASES: Array<[string, string]> = [
   ['ret_1', 'ret_pre_1'],
   ['inv_1', 'inv_vol_1'],
-  // The general Employee Benefits schema mirrored Employee Benefits (Risk)
-  // field for field, so its policies land there.
-  ['eb_1', 'eb_risk_1'],
-  ['eb_2', 'eb_risk_2'],
-  ['eb_3', 'eb_risk_3'],
-  ['eb_4', 'eb_risk_4'],
-  ['eb_5', 'eb_risk_5'],
-  ['eb_6', 'eb_risk_6'],
 ];
 
 export const DEFAULT_FIELD_KEY_IDS = new Map<string, string>(RETIRED_PARENT_FIELD_KEY_IDS);
@@ -148,10 +141,16 @@ export function cleanFundValues(
 
 export function normalizePolicyDataForStructure(
   data: Record<string, unknown>,
-  structure: ReadonlyArray<{ id: string; keyId?: string }>,
+  structure: ReadonlyArray<{
+    id: string;
+    keyId?: string;
+    name?: string;
+    options?: readonly string[];
+  }>,
   fallbackData: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const normalized = { ...fallbackData, ...data };
+  // General Employee Benefits values go to the product's fields by meaning.
+  const normalized = carryRetiredEmployeeBenefits({ ...fallbackData, ...data }, structure);
   const structureIds = new Set(structure.map((field) => field.id));
 
   for (const [sourceFieldId, targetFieldId] of RETIRED_PARENT_FIELD_ID_ALIASES) {
@@ -188,7 +187,13 @@ export function getApplyableExtractedFields(
 /** The form's values as they are saved: on the product's fields, rows cleaned. */
 export function preparePolicyDataForSave(
   formData: Record<string, unknown>,
-  structure: ReadonlyArray<{ id: string; keyId?: string; type?: string }>,
+  structure: ReadonlyArray<{
+    id: string;
+    keyId?: string;
+    type?: string;
+    name?: string;
+    options?: readonly string[];
+  }>,
   storedData?: unknown,
 ): Record<string, unknown> {
   const fallback = (storedData as Record<string, unknown> | undefined) || {};
