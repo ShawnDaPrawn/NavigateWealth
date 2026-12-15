@@ -31,6 +31,12 @@ import {
   ProductField,
 } from './types';
 
+/** A structure as stored: `updatedAt` is set only once it has been saved. */
+export interface StoredStructure {
+  fields?: ProductField[];
+  updatedAt?: string;
+}
+
 interface SchemaResponse {
   fields: ProductField[];
   categoryId: string;
@@ -279,6 +285,14 @@ export const productManagementApi = {
       }
       throw error;
     }
+  },
+
+  /** Every structure in one call: the saved one, else the built-in default. */
+  fetchAllSchemas: async (): Promise<Record<string, StoredStructure>> => {
+    const response = await api.get<{ schemas?: Record<string, StoredStructure> }>(
+      'integrations/schemas/batch',
+    );
+    return response?.schemas ?? {};
   },
 
   saveSchema: async (schema: SaveSchemaRequest): Promise<void> => {

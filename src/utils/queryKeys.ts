@@ -310,6 +310,8 @@ export const productKeys = {
   provider: (id: string) => [...productKeys.providers(), id] as const,
   schemas: () => [...productKeys.all, 'schemas'] as const,
   schema: (categoryId: string) => [...productKeys.schemas(), categoryId] as const,
+  /** Every structure at once, for the Products list. */
+  structures: () => [...productKeys.all, 'structures'] as const,
   /** The fund library, archived funds included (the `funds` function). */
   funds: () => [...productKeys.all, 'funds'] as const,
   /** Funds a policy holds that the first page of the library lacks. */

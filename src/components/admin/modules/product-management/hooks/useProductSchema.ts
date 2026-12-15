@@ -71,6 +71,7 @@ export function useProductSchema(selectedCategory: ProductCategoryId | '') {
       // The client Overview and Policies tabs read every schema from one
       // cached batch query; a changed column must reach them too.
       void invalidatePolicySchemas(queryClient);
+      void queryClient.invalidateQueries({ queryKey: productKeys.structures() });
       setHasUnsavedChanges(false);
       toast.success('Product structure saved', { id: toastId });
       return true;

@@ -1,8 +1,9 @@
 import React, { Suspense } from 'react';
 import { Tabs, TabsContent } from '../../../ui/tabs';
-import { Loader2 } from 'lucide-react';
+import { BookOpen, ChevronLeft, Loader2 } from 'lucide-react';
 import { ProviderManagementTab } from './ProviderManagementTab';
 import { ProductManagementTab } from './ProductManagementTab';
+import { openStructureId } from './productStructures';
 import { IntegrationsTab } from './IntegrationsTab';
 import { UniversalKeyManager } from '../resources';
 import { PageHeader, NavTabsList, NavTabsTrigger, NoAccess, useUrlState } from '../../layout/page';
@@ -39,10 +40,14 @@ export function ProductManagementModule() {
   const { can, isLoading } = useCurrentUserPermissions();
   // The open tab is in the address (?tab=keys).
   const [activeTab, setActiveTab] = useUrlState('tab', 'providers', PRODUCT_TABS);
-  // An open integration is a page of its own: it replaces the module header
-  // and tabs with its own header and "‹ Integrations" back link.
+  // An open integration or product structure is a page of its own: it
+  // replaces the module header and tabs with its own header and back link.
+  // So is the key dictionary, reached from its link beside the tabs.
   const [searchParams] = useSearchParams();
-  const integrationOpen = activeTab === 'integrations' && !!searchParams.get('integration');
+  const pageOpen =
+    (activeTab === 'integrations' && !!searchParams.get('integration')) ||
+    (activeTab === 'products' && !!openStructureId(searchParams)) ||
+    activeTab === 'keys';
 
   const canAccess = can('product-management');
 
@@ -64,7 +69,7 @@ export function ProductManagementModule() {
 
   return (
     <div className="ds-page">
-      {!integrationOpen && (
+      {!pageOpen && (
         <PageHeader
           title="Product Management"
           description="Product providers, product data structures and external data integrations."
@@ -77,14 +82,24 @@ export function ProductManagementModule() {
         onValueChange={(v) => setActiveTab(v as (typeof PRODUCT_TABS)[number])}
         className="gap-5"
       >
-        <NavTabsList aria-label="Product Management" hidden={integrationOpen}>
-          <NavTabsTrigger value="providers">Providers</NavTabsTrigger>
-          <NavTabsTrigger value="products">Product structure</NavTabsTrigger>
-          <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
-          <NavTabsTrigger value="keys">Key manager</NavTabsTrigger>
-          <NavTabsTrigger value="integrations">Integrations</NavTabsTrigger>
-          <NavTabsTrigger value="document-ai">Document AI</NavTabsTrigger>
-        </NavTabsList>
+        <div className="flex items-end gap-2 border-b border-nw-line" hidden={pageOpen}>
+          <NavTabsList aria-label="Product Management" className="min-w-0 flex-1 border-b-0">
+            <NavTabsTrigger value="providers">Providers</NavTabsTrigger>
+            <NavTabsTrigger value="products">Products</NavTabsTrigger>
+            <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
+            <NavTabsTrigger value="integrations">Integrations</NavTabsTrigger>
+            <NavTabsTrigger value="document-ai">Document AI</NavTabsTrigger>
+          </NavTabsList>
+          {/* The key dictionary is reference, not a daily task: a link, not a tab. */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('keys')}
+            className="mb-2 inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-[13px] font-medium text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            Key dictionary
+          </button>
+        </div>
 
         <TabsContent value="providers" className="m-0 focus-visible:outline-none">
           <ProviderManagementTab />
@@ -100,8 +115,20 @@ export function ProductManagementModule() {
           </Suspense>
         </TabsContent>
 
-        <TabsContent value="keys" className="m-0 focus-visible:outline-none">
-          <UniversalKeyManager />
+        <TabsContent value="keys" className="m-0 flex flex-col gap-4 focus-visible:outline-none">
+          <button
+            type="button"
+            onClick={() => setActiveTab('products')}
+            className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Products
+          </button>
+          <PageHeader
+            title="Key dictionary"
+            description="The client facts a product field can fill, and the keys that name them."
+          />
+          <UniversalKeyManager trailLabel="Key dictionary" />
         </TabsContent>
 
         <TabsContent value="integrations" className="m-0 focus-visible:outline-none">
