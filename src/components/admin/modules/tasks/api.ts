@@ -123,33 +123,37 @@ export const TasksAPI = {
 
   async getComments(taskId: string): Promise<TaskComment[]> {
     try {
-      const data = await api.get<{ comments: TaskComment[] }>(ENDPOINTS.COMMENTS(taskId));
+      const data = await api.get<{ comments: TaskComment[] }>(ENDPOINTS.COMMENTS(taskId), noStore);
       if (!Array.isArray(data?.comments)) throw new TaskApiError('Expected a list of comments');
-      return data.comments;
+      return data.comments.map((entry) => {
+        if (
+          !entry?.id ||
+          typeof entry.text !== 'string' ||
+          (entry.taskId != null && entry.taskId !== taskId)
+        ) {
+          throw new TaskApiError('Invalid task history entry');
+        }
+        // Legacy entries were scoped by the task key alone.
+        return entry.taskId == null ? { ...entry, taskId } : entry;
+      });
     } catch (error) {
       handleError(error, 'getComments');
     }
   },
 
-  async addComment(taskId: string, text: string, authorName: string): Promise<TaskComment> {
+  async addComment(taskId: string, text: string, expectedCreatedAt: string): Promise<TaskComment> {
     try {
-      const data = await api.post<{ comment: TaskComment }>(ENDPOINTS.COMMENTS(taskId), {
-        comment: { text, authorName },
-      });
+      const data = await api.post<{ comment: TaskComment }>(
+        ENDPOINTS.COMMENTS(taskId),
+        { comment: { text }, expectedCreatedAt },
+        noStore,
+      );
       if (!data?.comment?.id || data.comment.taskId !== taskId) {
         throw new TaskApiError('Expected the saved task comment');
       }
       return data.comment;
     } catch (error) {
       handleError(error, 'addComment');
-    }
-  },
-
-  async deleteComment(taskId: string, commentId: string): Promise<void> {
-    try {
-      await api.delete(ENDPOINTS.COMMENT(taskId, commentId));
-    } catch (error) {
-      handleError(error, 'deleteComment');
     }
   },
 

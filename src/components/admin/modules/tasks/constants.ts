@@ -8,7 +8,7 @@
  * @module tasks/constants
  */
 
-import type { TaskPriority, TaskStatus, TaskCategory } from './types';
+import type { TaskComment, TaskPriority, TaskStatus, TaskCategory } from './types';
 
 // ============================================================================
 // PRIORITY MAPPINGS
@@ -63,6 +63,17 @@ const waitingLabels = {
   waiting_provider: 'Waiting on provider',
   blocked: 'Blocked',
   awaiting_approval: 'Awaiting approval',
+};
+
+export const ACTIVITY_LABELS: Record<NonNullable<TaskComment['kind']>, string> = {
+  update: 'Staff update',
+  status: 'Status',
+  created: 'Created',
+  edited: 'Task details',
+  assigned: 'Assignment',
+  client: 'Client link',
+  approved: 'Approval',
+  follow_up: 'Follow-up',
 };
 
 /** Status label mappings */
@@ -181,6 +192,5 @@ export const ENDPOINTS = {
   ARCHIVE: (id: string) => `/tasks/${id}/archive`,
   UNARCHIVE: (id: string) => `/tasks/${id}/unarchive`,
   COMMENTS: (id: string) => `/task-comments/${id}`,
-  COMMENT: (id: string, commentId: string) => `/task-comments/${id}/${commentId}`,
   CHECKLIST: (id: string) => `/task-checklists/${id}`,
 } as const;

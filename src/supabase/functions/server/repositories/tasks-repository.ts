@@ -1,4 +1,6 @@
 /** Typed access to the task board, projected digest rows and dashboard metrics. */
+import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { taskChecklistKey, type StoredChecklistItem } from './task-checklist-repository.ts';
 import { isWaiting } from '../tasks-types.ts';
 import { TASK_NAMESPACE, taskRows } from './task-pages.ts';
 import { createKvRepository } from './kv-repository.ts';
@@ -16,6 +18,25 @@ export interface StoredTask {
 }
 
 export const tasks = createKvRepository<StoredTask>(TASK_NAMESPACE);
+
+// A single insert creates both rows or neither. An existing task or checklist
+// must never be replaced by a caller who only has create permission.
+export async function insertTaskWithSteps(
+  task: StoredTask & { id: string },
+  checklist: StoredChecklistItem[],
+) {
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+  const { error } = await db.from('kv_store_91ed8379').insert([
+    { key: tasks.key(task.id), value: task },
+    { key: taskChecklistKey(task.id), value: checklist },
+  ]);
+  if (error?.code === '23505') return false;
+  if (error) throw new Error('Failed to create task and checklist');
+  return true;
+}
 
 /**
  * True when a stored row is a task rather than debris.

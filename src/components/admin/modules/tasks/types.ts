@@ -83,9 +83,12 @@ export interface TaskChecklistItem {
 }
 
 /**
- * Task comment
+ * Staff update or task history event. Legacy comments have no kind.
  */
 export interface TaskComment {
+  kind?:
+    'update' | 'status' | 'created' | 'edited' | 'assigned' | 'client' | 'approved' | 'follow_up';
+
   /** Unique ID */
   id: string;
 
@@ -190,6 +193,9 @@ export interface Task {
   /** Last update timestamp (ISO 8601) */
   updated_at: string;
 
+  /** Latest staff update, independent of edits to the task. */
+  last_update_at?: string | null;
+
   /** Completion timestamp (ISO 8601, null if not completed) */
   completed_at: string | null;
 
@@ -206,6 +212,9 @@ export interface Task {
  * All fields except title are optional (server provides defaults)
  */
 export interface CreateTaskInput {
+  /** Draft steps are created in the same insert as the new task. */
+  checklist?: TaskChecklistItem[];
+
   /** Optional explicit ID (for pre-creation scenarios) */
   id?: string;
 

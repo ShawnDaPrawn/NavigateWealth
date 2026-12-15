@@ -88,7 +88,8 @@ interface TaskPageProps {
  */
 export function TaskPage(props: TaskPageProps) {
   // Reset drafts and in-flight UI state only when the selected record changes.
-  return <TaskEditor key={props.task?.id ?? 'new'} {...props} />;
+  const key = props.task ? props.task.id + ':' + props.task.created_at : 'new';
+  return <TaskEditor key={key} {...props} />;
 }
 
 function TaskEditor({
@@ -114,7 +115,7 @@ function TaskEditor({
   const [targetId] = useState(() => task?.id ?? crypto.randomUUID());
   const editable = !task || canEdit;
   const checklist = useTaskChecklist(targetId, !!task, editable);
-  const activity = useTaskComments(targetId, !!task, editable);
+  const activity = useTaskComments(targetId, task, editable);
   const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
   const [follow, setFollow] = useState<FollowUpDraft>();
   const busy = checklist.saving || activity.saving || linking || work.pending;
@@ -299,6 +300,7 @@ function TaskEditor({
       } else {
         await createTask.mutateAsync({
           id: targetId,
+          ...(checklist.checklistItems.length && { checklist: checklist.checklistItems }),
           status: 'new',
           ...formData,
           tags,

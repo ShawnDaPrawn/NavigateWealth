@@ -53,6 +53,8 @@ export interface KvTask {
   created_by?: string;
   created_at: string;
   updated_at: string;
+  last_update_at?: string;
+  _nw_actor?: { id: string; at: string };
   completed_at?: string | null;
   sort_order: number;
   reminder_frequency?: string | null;

@@ -90,6 +90,24 @@ describe('task board read boundaries', () => {
       'b',
     ]);
   });
+  it('reads every batch of update times and ignores activity from a reused task ID', async () => {
+    for (let i = 0; i < 1001; i++) seed(String(i).padStart(4, '0'), { created_at: 'current' });
+    const rows = taskReader(kvStore);
+    const batches: number[] = [];
+    read.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!String(url).endsWith('/rpc/task_update_times')) return rows.request(url, init);
+      const ids: string[] = JSON.parse(String(init.body)).p_tasks;
+      batches.push(ids.length);
+      return Response.json(
+        ids.map((id) => ({ id, created: id === '0000' ? 'old' : 'current', at: 'seen-' + id })),
+      );
+    });
+    const board = await (await call('/all')).json();
+    expect(batches).toEqual([500, 500, 1]);
+    expect(board[0]).not.toHaveProperty('last_update_at');
+    expect(board[1000].last_update_at).toBe('seen-1000');
+  });
+
   it('uses the largest order in just the target column across all pages', async () => {
     for (let i = 0; i < 1000; i++) seed(String(i).padStart(4, '0'), { sort_order: i });
     seed('source', { sortOrder: 1727 });

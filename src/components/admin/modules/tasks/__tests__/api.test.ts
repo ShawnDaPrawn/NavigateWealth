@@ -354,18 +354,33 @@ describe('TasksAPI task details', () => {
     mockApiGet.mockResolvedValueOnce({ comments: [] }).mockResolvedValueOnce({ checklist: [] });
     await expect(TasksAPI.getComments('a')).resolves.toEqual([]);
     await expect(TasksAPI.getChecklist('a')).resolves.toEqual([]);
-    expect(mockApiGet).toHaveBeenNthCalledWith(1, '/task-comments/a');
+    expect(mockApiGet).toHaveBeenNthCalledWith(
+      1,
+      '/task-comments/a',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
     expect(mockApiGet).toHaveBeenNthCalledWith(2, '/task-checklists/a');
     mockApiGet.mockResolvedValueOnce({}).mockResolvedValueOnce({ checklist: 'invalid' });
     await expect(TasksAPI.getComments('a')).rejects.toBeInstanceOf(TaskApiError);
     await expect(TasksAPI.getChecklist('a')).rejects.toBeInstanceOf(TaskApiError);
   });
 
+  it('rejects another task’s history but accepts older unscoped entries', async () => {
+    const item = { id: 'n', text: 'A note', createdAt: '2026-02-03' };
+    mockApiGet
+      .mockResolvedValueOnce({ comments: [{ ...item, taskId: 'b' }] })
+      .mockResolvedValueOnce({ comments: [item] });
+    await expect(TasksAPI.getComments('a')).rejects.toBeInstanceOf(TaskApiError);
+    await expect(TasksAPI.getComments('a')).resolves.toMatchObject([item]);
+  });
+
   it('rejects an unrelated returned comment and a missing replacement list', async () => {
     mockApiPost
       .mockResolvedValueOnce({ comment: { id: 'n', taskId: 'other' } })
       .mockResolvedValueOnce({ success: true });
-    await expect(TasksAPI.addComment('a', 'Note', 'Admin')).rejects.toBeInstanceOf(TaskApiError);
+    await expect(TasksAPI.addComment('a', 'Note', '2026-01-01')).rejects.toBeInstanceOf(
+      TaskApiError,
+    );
     await expect(
       TasksAPI.saveChecklist('a', [{ id: 'step', text: 'Check', completed: false }]),
     ).rejects.toBeInstanceOf(TaskApiError);
