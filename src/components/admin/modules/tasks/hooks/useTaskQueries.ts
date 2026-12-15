@@ -27,12 +27,25 @@ export const taskKeys = {
   list: (filters: string) => [...taskKeys.lists(), filters] as const,
   details: () => [...taskKeys.all, 'detail'] as const,
   detail: (id: string) => [...taskKeys.details(), id] as const,
+  people: () => [...taskKeys.all, 'people'] as const,
   stats: () => [...taskKeys.all, 'stats'] as const,
 };
 
 // ============================================================================
 // QUERY HOOKS
 // ============================================================================
+
+export function useTaskPeople() {
+  return useQuery({
+    queryKey: taskKeys.people(),
+    queryFn: TasksAPI.getPeople,
+    staleTime: 60_000,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    meta: { persist: false },
+    retry: false,
+  });
+}
 
 /**
  * Fetch all tasks
@@ -63,8 +76,10 @@ export function useTasks() {
     queryFn: TasksAPI.getTasks,
     staleTime: 30000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
+    meta: { persist: false },
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
 }
@@ -93,6 +108,7 @@ export function useTask(id: string, enabled: boolean = true) {
     queryKey: taskKeys.detail(id),
     queryFn: () => TasksAPI.getTask(id),
     staleTime: 30000,
+    meta: { persist: false },
     retry: false,
     enabled: enabled && !!id,
   });
@@ -124,6 +140,7 @@ export function useTaskStats() {
     queryKey: taskKeys.stats(),
     queryFn: TaskStatsAPI.getStats,
     staleTime: 30000,
+    meta: { persist: false },
     retry: false,
   });
 }

@@ -6,6 +6,7 @@
 import { getReportingSupabaseClient } from '../reporting-service-helpers.ts';
 import type { KvReportClient, ReportPeriod } from '../reporting-types.ts';
 import { CLIENT_PROFILE_NAMESPACE as prefix } from './integration-book-repository.ts';
+import { exportRows } from './reporting-export-pages.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
 import {
   countKeys,
@@ -156,4 +157,54 @@ export async function readGrowthCounts(period: ReportPeriod) {
   if (undated < 0) throw new Error('Inconsistent profile growth');
   if (undated) buckets.push({ date: new Date(''), count: undated });
   return { total, buckets };
+}
+
+// This spreadsheet includes every personal_info facet regardless of account type.
+// Its field list is fixed here, never taken from a caller or a saved report.
+export function personalClientExportRows() {
+  return exportRows(prefix, [
+    '_applicationMeta',
+    'employers',
+    'familyMembers',
+    'identityDocuments',
+    'title',
+    'firstName',
+    'middleName',
+    'lastName',
+    'preferredName',
+    'dateOfBirth',
+    'gender',
+    'nationality',
+    'maritalStatus',
+    'maritalRegime',
+    'idNumber',
+    'passportNumber',
+    'taxNumber',
+    'email',
+    'secondaryEmail',
+    'phoneNumber',
+    'alternativePhone',
+    'preferredContactMethod',
+    'residentialAddressLine1',
+    'residentialAddressLine2',
+    'residentialSuburb',
+    'residentialCity',
+    'residentialProvince',
+    'residentialPostalCode',
+    'residentialCountry',
+    'employmentStatus',
+    'selfEmployedCompanyName',
+    'selfEmployedIndustry',
+    'selfEmployedDescription',
+    'grossMonthlyIncome',
+    'netMonthlyIncome',
+    'grossAnnualIncome',
+    'netAnnualIncome',
+    'emergencyContactName',
+    'emergencyContactRelationship',
+    'emergencyContactPhone',
+    'smokerStatus',
+    'hasChronicConditions',
+    'bloodType',
+  ]);
 }

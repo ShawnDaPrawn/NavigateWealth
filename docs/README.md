@@ -113,6 +113,7 @@ Short READMEs live next to the thing they describe, which is where they belong.
 | [`../public/brand-assets/README.md`](../public/brand-assets/README.md)                                                           | The web-ready brand assets the app actually uses                                                        |
 | [`../src/assets/service-pages/README.md`](../src/assets/service-pages/README.md)                                                 | The service pages' photograph series: how it is served, its art direction and how to add one            |
 | [`../src/assets/service-cards/README.md`](../src/assets/service-cards/README.md)                                                 | The home and /services cards' photograph series: how it is served, its art direction and how to add one |
+| [`../src/assets/calculator-cards/README.md`](../src/assets/calculator-cards/README.md)                                           | The public calculators' photograph series: how it is served, the subjects and how to add one            |
 | [`../templates/newsletter/README.md`](../templates/newsletter/README.md)                                                         | The Wealth Compass: the monthly newsletter template, its routine and how to steer an issue              |
 
 ## Conventions

@@ -322,6 +322,8 @@ const SOURCE_MAPS =
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), figmaAssetResolver(), connectionHints()],
+  // Keep each distinct licence notice once per chunk, including shared icon libraries.
+  esbuild: { legalComments: 'eof' },
   define: {
     'import.meta.env.VITE_NW_BUILD_ID': JSON.stringify(BUILD_ID),
     'import.meta.env.VITE_NW_BUILD_TIME': JSON.stringify(BUILD_TIME),

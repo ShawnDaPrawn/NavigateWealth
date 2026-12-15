@@ -1,6 +1,5 @@
-/** Use the real routers, validation and repositories with a disposable store. */
-import type { Context, Next } from 'npm:hono';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+/** Exercise the real routers, permissions, directory and repositories with disposable KV and a mock RPC. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 
 vi.mock('../stderr-logger.ts', async () =>
@@ -9,13 +8,26 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
-vi.mock('../auth-mw.ts', () => ({
-  requireAdmin: async (c: Context, next: Next) => {
-    const token = c.req.header('Authorization');
-    if (!token) return c.json({ error: 'Unauthorized' }, 401);
-    if (token !== 'Bearer admin') return c.json({ error: 'Forbidden' }, 403);
-    await next();
-  },
+vi.mock('../auth-mw.ts', async () => ({
+  requireAdmin: (await import('./helpers/contract-harness.ts')).makeRoleGate(
+    ['admin', 'super_admin', 'super-admin'],
+    'denied',
+  ),
+}));
+const { permission, rpc, insert } = vi.hoisted(() => ({
+  permission: vi.fn(),
+  rpc: vi.fn(),
+  insert: vi.fn(),
+}));
+vi.mock('../repositories/tasks-repository.ts', async (original) => ({
+  ...(await original<object>()),
+  nextTaskOrder: async () => 0,
+}));
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: permission, listAll: async () => [await permission('staff')] },
+}));
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+  createClient: () => ({ rpc, from: () => ({ insert }) }),
 }));
 
 import * as store from '../kv_store.tsx';
@@ -23,110 +35,204 @@ import comments from '../task-comments-routes.ts';
 import checklists from '../tasks-checklist-routes.ts';
 import tasks from '../tasks-routes.ts';
 
-const admin = { Authorization: 'Bearer admin', 'Content-Type': 'application/json' };
+const admin = {
+  Authorization: 'Bearer test',
+  'x-test-user': 'staff',
+  'Content-Type': 'application/json',
+};
 const post = (body: unknown) => ({ method: 'POST', headers: admin, body: JSON.stringify(body) });
-const getComments = () => comments.request('/a', { headers: admin });
-const removeComment = (id: string) =>
-  comments.request('/a/' + id, { method: 'DELETE', headers: admin });
-
+const grant = (capabilities?: string[]) => ({
+  personnelId: 'staff',
+  modules: { tasks: { access: true, capabilities } },
+});
 beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
+  permission.mockResolvedValue(grant());
+  vi.stubGlobal('Deno', { env: { get: () => 'test' } });
+  rpc.mockResolvedValue({ data: [] });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe.each([
+  ['comments', comments],
+  ['checklists', checklists],
+] as const)('task %s', (_, app) => {
+  it.each(['GET', 'POST'])(
+    'requires admin access for %s before parsing or storage',
+    async (method) => {
+      expect((await app.request('/a', { method })).status).toBe(401);
+      const headers = { ...admin, 'x-test-role': 'client' };
+      expect((await app.request('/a', { method, headers })).status).toBe(403);
+      expect(permission).not.toHaveBeenCalled();
+      expect(store.get).not.toHaveBeenCalled();
+      expect(store.set).not.toHaveBeenCalled();
+    },
+  );
+
+  it('requires To-Do access to read and edit permission to write', async () => {
+    permission.mockResolvedValue(null);
+    expect((await app.request('/a', { headers: admin })).status).toBe(403);
+    expect(permission).toHaveBeenCalledWith('staff');
+    expect(store.get).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    permission.mockResolvedValue(grant(['view']));
+    expect((await app.request('/a', { method: 'POST', headers: admin })).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(store.set).not.toHaveBeenCalled();
+    kvStore.set('task:a', { id: 'a', created_at: '2026-01-01' });
+    const read = await app.request('/a', { headers: admin });
+    expect(read.status).toBe(200);
+    expect(read.headers.get('cache-control')).toContain('no-store');
+  });
 });
 
 describe('task comments', () => {
-  it.each([
-    ['GET', '/a'],
-    ['POST', '/a'],
-    ['DELETE', '/a/c'],
-  ])('gates %s before touching storage', async (method, path) => {
-    expect((await comments.request(path, { method })).status).toBe(401);
-    const headers = { Authorization: 'Bearer client' };
-    expect((await comments.request(path, { method, headers })).status).toBe(403);
-    expect(store.get).not.toHaveBeenCalled();
-    expect(store.set).not.toHaveBeenCalled();
+  const expectedCreatedAt = '2026-01-01T00:00:00Z';
+  const getComments = () => comments.request('/a', { headers: admin });
+  const add = (comment: unknown) => comments.request('/a', post({ comment, expectedCreatedAt }));
+  const entry = {
+    id: 'u',
+    taskId: 'a',
+    text: 'Review draft',
+    kind: 'update',
+    authorId: 'staff',
+    authorName: 'Alex Jones',
+    createdAt: '2026-01-01T07:30:00Z',
+  };
+  beforeEach(() => {
+    kvStore.set('task:a', { id: 'a', created_at: expectedCreatedAt });
+    kvStore.set('personnel:profile:staff', {
+      id: 'staff',
+      firstName: 'Alex',
+      lastName: 'Jones',
+      status: 'active',
+    });
   });
 
-  it('reads a missing list as empty and orders by creation date without rewriting storage', async () => {
+  it('never serves orphaned comments or activity for a missing task', async () => {
+    kvStore.delete('task:a');
+    kvStore.set('task_comments:a', [entry]);
+    expect((await getComments()).status).toBe(404);
+    expect(store.get).not.toHaveBeenCalledWith('task_comments:a');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('merges legacy comments and current activity by instant, filling only missing names', async () => {
     expect(await (await getComments()).json()).toEqual({ success: true, comments: [] });
-    const first = { id: 'old', text: 'Earlier', createdAt: '2026-01-01T09:00:00+02:00' };
-    const last = { id: 'new', text: 'Later', createdAt: '2026-01-01T08:00:00Z' };
+    const scope = { p_task: 'a', p_created: expectedCreatedAt, p_before: null };
+    expect(rpc).toHaveBeenCalledWith('task_history_page', scope);
+    kvStore.set('task:a', { id: 'a', createdAt: expectedCreatedAt });
+    const first = {
+      id: 'old',
+      text: 'Earlier',
+      createdAt: '2026-01-01T09:00:00+02:00',
+      legacy: true,
+    };
+    const last = { ...entry, id: 'new', authorName: 'Original', createdAt: '2026-01-01T08:00:00Z' };
     kvStore.set('task_comments:a', [first, last]);
-    expect(await (await getComments()).json()).toEqual({ success: true, comments: [last, first] });
+    kvStore.set('task_comments:b', [entry]);
+    rpc.mockResolvedValueOnce({ data: [{ ...entry, authorName: undefined }] });
+    expect(await (await getComments()).json()).toEqual({
+      success: true,
+      comments: [last, entry, first],
+    });
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenLastCalledWith('task_history_page', scope);
     expect(store.set).not.toHaveBeenCalled();
     expect(kvStore.get('task_comments:a')).toEqual([first, last]);
   });
 
-  it('appends, reloads and removes only the specified comment on the specified task', async () => {
-    const old = { id: 'c', text: 'Existing', createdAt: '2020-01-01', legacy: 'keep' };
-    kvStore.set('task_comments:a', [old]);
-    kvStore.set('task_comments:b', [old]);
-    const input = {
-      text: 'Review draft',
-      authorId: 'staff',
-      authorName: 'Test',
-      authorInitials: 'T',
-    };
-    const response = await comments.request(
-      '/a',
-      post({ comment: { ...input, id: 'fake', taskId: 'b' } }),
-    );
-    expect(response.status).toBe(200);
-    const { comment, success } = await response.json();
-    expect(success).toBe(true);
-    expect(comment).toEqual({
-      ...input,
-      taskId: 'a',
-      id: expect.any(String),
-      createdAt: expect.any(String),
+  it('continues reading after a full page using the oldest returned ID', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({ ...entry, id: String(101 - i) }));
+    rpc
+      .mockResolvedValueOnce({ data: page })
+      .mockResolvedValueOnce({ data: [{ ...entry, id: '1' }] });
+    expect((await (await getComments()).json()).comments).toHaveLength(101);
+    expect(rpc).toHaveBeenLastCalledWith('task_history_page', {
+      p_task: 'a',
+      p_created: expectedCreatedAt,
+      p_before: '2',
     });
-    expect(comment.id).not.toBe('fake');
-    expect(Number.isFinite(Date.parse(comment.createdAt))).toBe(true);
-    expect(kvStore.get('task_comments:a')).toEqual([old, comment]);
-    expect((await (await getComments()).json()).comments).toEqual([comment, old]);
-    expect(await (await removeComment('c')).json()).toEqual({ success: true });
-    expect((await removeComment('c')).status).toBe(200);
-    expect(kvStore.get('task_comments:a')).toEqual([comment]);
-    expect(kvStore.get('task_comments:b')).toEqual([old]);
   });
 
-  it('rejects empty and oversized text before a read or a write', async () => {
-    for (const text of ['', 'x'.repeat(5001)]) {
-      expect((await comments.request('/a', post({ comment: { text } }))).status).toBe(400);
+  it('does not guess an activity scope for legacy tasks without a creation timestamp', async () => {
+    kvStore.set('task:a', { id: 'a' });
+    kvStore.set('task_comments:a', [entry]);
+    expect((await (await getComments()).json()).comments).toEqual([entry]);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('attributes a trimmed update to the signed-in user and leaves older records immutable', async () => {
+    kvStore.set('task_comments:a', [entry]);
+    rpc.mockResolvedValueOnce({ data: entry });
+    const response = await add({
+      text: '  Review draft  ',
+      id: 'fake',
+      taskId: 'b',
+      authorId: 'fake',
+      authorName: 'Fake',
+      authorInitials: 'F',
+      createdAt: '2020-01-01',
+      kind: 'assignment',
+    });
+    expect(await response.json()).toEqual({ success: true, comment: entry });
+    expect(rpc).toHaveBeenCalledWith('post_task_update', {
+      p_task: 'a',
+      p_created: expectedCreatedAt,
+      p_actor: 'staff',
+      p_author: 'Alex Jones',
+      p_text: entry.text,
+    });
+    for (const method of ['DELETE', 'PATCH']) {
+      expect((await comments.request('/a/u', { method, headers: admin })).status).toBe(404);
     }
+    expect(store.set).not.toHaveBeenCalled();
+    expect(store.del).not.toHaveBeenCalled();
+    expect(kvStore.get('task_comments:a')).toEqual([entry]);
+  });
+
+  it('uses a server label if the author is unavailable and returns a conflict for stale tasks', async () => {
+    kvStore.delete('personnel:profile:staff');
+    rpc.mockResolvedValueOnce({ data: null });
+    const response = await add({ text: 'Sample', authorName: 'Spoof' });
+    expect(response.status).toBe(409);
+    expect(rpc).toHaveBeenCalledWith(
+      'post_task_update',
+      expect.objectContaining({ p_author: 'Staff member' }),
+    );
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
+  it('rejects blank and oversized text or missing task creation time before storage', async () => {
+    for (const text of ['', '  ', 'x'.repeat(5001)]) {
+      expect((await add({ text })).status).toBe(400);
+    }
+    expect((await comments.request('/a', post({ comment: { text: 'Sample' } }))).status).toBe(400);
+    expect((await comments.request('/a', { ...post({}), body: '{' })).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
     expect(store.get).not.toHaveBeenCalled();
     expect(store.set).not.toHaveBeenCalled();
   });
 
-  it('returns safe errors on failed reads and never replaces an unread list', async () => {
-    for (const [request, error] of [
-      [getComments, 'Failed to fetch comments'],
-      [
-        () => comments.request('/a', post({ comment: { text: 'Sample' } })),
-        'Failed to add comment',
-      ],
-      [() => removeComment('c'), 'Failed to delete comment'],
-    ] as const) {
-      vi.mocked(store.get).mockRejectedValueOnce(new Error('private failure'));
-      const result = await request();
-      expect(result.status).toBe(500);
-      expect(await result.json()).toEqual({ success: false, error });
+  it('returns safe errors on failed reads or writes without replacing legacy records', async () => {
+    kvStore.set('task_comments:a', [entry]);
+    vi.mocked(store.get)
+      .mockResolvedValueOnce({ id: 'a', created_at: expectedCreatedAt })
+      .mockRejectedValueOnce(new Error('legacy read failure'));
+    rpc
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ error: 'activity read failure' });
+    for (const response of [await getComments(), await getComments()]) {
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ success: false, error: 'Failed to fetch comments' });
     }
-    expect(store.set).not.toHaveBeenCalled();
-  });
-
-  it('preserves the existing list when either write fails', async () => {
-    const saved = [{ id: 'c', text: 'Saved' }];
-    kvStore.set('task_comments:a', saved);
-    vi.mocked(store.set)
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockRejectedValueOnce(new Error('offline'));
-    const added = await comments.request('/a', post({ comment: { text: 'Sample' } }));
-    const removed = await removeComment('c');
-    expect([added.status, removed.status]).toEqual([500, 500]);
+    rpc.mockResolvedValueOnce({ error: 'private failure' });
+    const added = await add({ text: 'Sample' });
+    expect(added.status).toBe(500);
     expect(await added.json()).toEqual({ success: false, error: 'Failed to add comment' });
-    expect(await removed.json()).toEqual({ success: false, error: 'Failed to delete comment' });
-    expect(kvStore.get('task_comments:a')).toEqual(saved);
+    expect(kvStore.get('task_comments:a')).toEqual([entry]);
+    expect(store.set).not.toHaveBeenCalled();
   });
 });
 
@@ -136,16 +242,25 @@ describe('task checklists', () => {
   const first = { id: 'one', text: 'Verify', completed: true, legacyField: 12 };
   const second = { id: 'two', text: 'Review', completed: false };
 
-  it.each(['GET', 'POST'])(
-    'requires admin access for %s before storage or parsing',
-    async (method) => {
-      expect((await checklists.request('/a', { method })).status).toBe(401);
-      const headers = { Authorization: 'Bearer client' };
-      expect((await checklists.request('/a', { method, headers })).status).toBe(403);
-      expect(store.get).not.toHaveBeenCalled();
-      expect(store.set).not.toHaveBeenCalled();
-    },
-  );
+  it('allows create-only staff to include steps atomically without editing existing tasks', async () => {
+    permission.mockResolvedValue(grant(['create']));
+    const id = crypto.randomUUID();
+    const create = (checklist: unknown) =>
+      tasks.request('/', post({ id, title: 'Review', checklist }));
+    expect((await create([{ id: 'x', text: '' }])).status).toBe(400);
+    expect(insert).not.toHaveBeenCalled();
+    insert.mockResolvedValueOnce({ error: null });
+    const response = await create([second]);
+    expect(response.status).toBe(201);
+    expect(insert).toHaveBeenCalledWith([
+      { key: 'task:' + id, value: await response.json() },
+      { key: 'task_checklist:' + id, value: [second] },
+    ]);
+    insert.mockResolvedValueOnce({ error: { code: '23505' } });
+    expect((await create([first])).status).toBe(409);
+    expect((await checklists.request('/' + id, post({ checklist: [first] }))).status).toBe(403);
+    expect(store.set).not.toHaveBeenCalled();
+  });
 
   it('keeps extra fields and order through a toggle, reorder, reload and clear', async () => {
     kvStore.set('task_checklist:b', [first]);
@@ -201,17 +316,18 @@ describe('task checklists', () => {
 
 describe('task deletion', () => {
   it('keeps related records if deleting the task fails', async () => {
-    vi.mocked(store.del).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(store.mdelUnlessFieldEquals).mockRejectedValueOnce(new Error('offline'));
     const res = await tasks.request('/a', { method: 'DELETE', headers: admin });
     expect(res.status).toBe(500);
-    expect(store.del).toHaveBeenCalledExactlyOnceWith('task:a');
+    expect(store.del).not.toHaveBeenCalled();
   });
 
   it.each(['task_checklist:a', 'task_comments:a'])(
     'deletes the task and attempts both cleanups even when %s fails',
     async (failedKey) => {
       const keys = ['task:a', 'task_checklist:a', 'task_comments:a'];
-      for (const key of keys) {
+      kvStore.set('task:a', { id: 'a', status: 'new' });
+      for (const key of keys.slice(1)) {
         kvStore.set(key, []);
         vi.mocked(store.del).mockImplementationOnce(async (name) => {
           if (name === failedKey) throw new Error('offline');
@@ -222,7 +338,7 @@ describe('task deletion', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ success: true });
       expect([...kvStore.keys()]).toEqual([failedKey]);
-      expect(store.del).toHaveBeenCalledTimes(3);
+      expect(store.del).toHaveBeenCalledTimes(2);
     },
   );
 });

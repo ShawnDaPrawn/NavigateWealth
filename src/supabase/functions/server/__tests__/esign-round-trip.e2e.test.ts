@@ -17,7 +17,7 @@
  *     → PDFService.burnIn             (esign-pdf.service.ts)
  *
  * Only true IO is replaced: KV (in memory), storage, email/SMS, the
- * completion queue, Postgres mirror, and the Supabase auth client.
+ * worker scheduling, certificate and seal providers, Postgres mirror and auth.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
@@ -40,14 +40,39 @@ vi.mock('../esign-postgres-repo.ts', () => ({
 }));
 vi.mock('../esign-storage.ts', () => ({
   uploadDocument: vi.fn(async () => ({ path: 'stored/path.pdf' })),
-  downloadDocument: vi.fn(async () => new Uint8Array([1, 2, 3])),
+  downloadDocument: vi.fn(async () => samplePage()),
+  uploadPreparedPdf: vi.fn(async (kind: string, id: string, pdf: Uint8Array) => {
+    if (io.failUpload) throw new Error('local storage unavailable');
+    io.prepared.push(pdf.slice());
+    return kind + '/' + id + '/prepared.pdf';
+  }),
+  uploadSignedDocument: vi.fn(async (_id: string, pdf: Uint8Array) => {
+    io.artifacts.push(pdf.slice());
+    return { path: 'signed/test.pdf' };
+  }),
   getDocumentUrl: vi.fn(async (path: string) => `https://signed.test/${path}`),
   validateDocument: vi.fn(async () => ({ valid: true })),
   calculateHash: vi.fn(async () => 'sha256:test'),
   extractPageCount: vi.fn(async () => 1),
 }));
 
+async function samplePage() {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([595, 842]);
+  return pdf.save();
+}
+
+// Keep the PDF page merge and burn-in real. The certificate and seal here
+// are just local placeholders, never production signing credentials.
+vi.mock('../esign-certificates.ts', () => ({
+  generateCompletionCertificate: async () => ({ success: true, pdfBuffer: await samplePage() }),
+}));
+vi.mock('../esign-pdf-protect.ts', () => ({ signAndProtectPdf: async (pdf: Uint8Array) => pdf }));
+
 const io = vi.hoisted(() => ({
+  artifacts: [] as Uint8Array[],
+  prepared: [] as Uint8Array[],
+  failUpload: false,
   emails: [] as Array<{ to: string; subject: string }>,
   completions: [] as string[],
   drainKicks: 0,
@@ -63,14 +88,19 @@ vi.mock('../email-service.ts', async (importOriginal) => ({
   sendRecallNotification: vi.fn(async () => true),
 }));
 vi.mock('../sms-service.ts', () => ({ sendInviteSms: vi.fn(async () => true) }));
-vi.mock('../esign-completion-queue.ts', () => ({
-  enqueueCompletion: vi.fn(async (id: string) => {
-    io.completions.push(id);
-  }),
-  kickCompletionDrain: vi.fn(() => {
-    io.drainKicks += 1;
-  }),
-}));
+vi.mock('../esign-completion-queue.ts', async (original) => {
+  const queue = await original<typeof import('../esign-completion-queue.ts')>();
+  return {
+    ...queue,
+    enqueueCompletion: vi.fn(async (id: string) => {
+      io.completions.push(id);
+      await queue.enqueueCompletion(id);
+    }),
+    kickCompletionDrain: vi.fn(() => {
+      io.drainKicks += 1;
+    }),
+  };
+});
 vi.mock('../webhook-service.ts', () => ({ emitWebhookEvent: vi.fn(async () => undefined) }));
 vi.mock('../esign-inapp-notifications.ts', () => ({ enqueue: vi.fn(async () => undefined) }));
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
@@ -129,6 +159,10 @@ beforeEach(() => {
   kvStore.clear();
   io.emails.length = 0;
   io.completions.length = 0;
+  io.drainKicks = 0;
+  io.artifacts.length = 0;
+  io.prepared.length = 0;
+  io.failUpload = false;
   io.authUsers.set(ADMIN_TOKEN, {
     id: 'adviser-1',
     email: 'adviser@navigatewealth.co',
@@ -275,16 +309,16 @@ function seedDraftFieldRecords() {
   kvStore.set(EsignKeys.envelopeFields(ENV_ID), ids);
 }
 
-async function send() {
+async function send(people = recipients, fields = placed(), signingMode = 'parallel') {
   return app.request(`/envelopes/${ENV_ID}/invites`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      signers: toInviteSignerPayload(recipients),
-      fields: attachSignerIndexes(placed(), recipients),
+      signers: toInviteSignerPayload(people),
+      fields: attachSignerIndexes(fields, people),
       message: 'Please sign',
       expiryDays: 10,
-      signingMode: 'parallel',
+      signingMode,
     }),
   });
 }
@@ -449,5 +483,214 @@ describe('e-sign round trip', () => {
       expect(vy).toBeGreaterThan(top);
       expect(vy).toBeLessThanOrEqual(top + f.height);
     }
+  });
+});
+
+function inviteOne() {
+  const fields = placed().filter((f) => f.type === 'signature' && f.signer_id === 'r_main');
+  return send(recipients.slice(0, 1), fields, 'sequential');
+}
+
+it('keeps one signer, invitation and audit event on simultaneous sends', async () => {
+  const replies = await Promise.all([inviteOne(), inviteOne()]);
+
+  expect(io.emails).toHaveLength(1);
+  expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await getEnvelopeDetails(ENV_ID))!.signers).toHaveLength(1);
+  expect((await inviteOne()).status).toBe(409);
+  expect(io.emails).toHaveLength(1);
+  expect(actions().filter((action) => action === 'invite_sent')).toHaveLength(1);
+  expect(kvStore.has(EsignKeys.invitationClaim(ENV_ID))).toBe(false);
+});
+
+// Read the canonical insertion order even when two events have the same millisecond.
+function actions() {
+  const ids = (kvStore.get(EsignKeys.envelopeAudit(ENV_ID)) ?? []) as string[];
+  return ids.map((id) => (kvStore.get(EsignKeys.PREFIX_AUDIT + id) as { action: string }).action);
+}
+
+async function oneRecipient() {
+  const res = await inviteOne();
+  expect(res.status, await res.clone().text()).toBe(200);
+  const sent = (await getEnvelopeDetails(ENV_ID))!;
+  return { signer: sent.signers[0], field: sent.fields[0] };
+}
+
+function submit(token: string, fieldId: string) {
+  const entry = { field_id: fieldId, type: 'signature', value: SIGNATURE_PNG };
+  return app.request('/signer/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_token: token, signature_data: [entry], field_values: [entry] }),
+  });
+}
+
+function reject(token: string) {
+  return app.request('/signer/reject', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_token: token, reason: 'Declined in fixture' }),
+  });
+}
+
+it('issues one completed artifact and one notification after a submit and a worker replay', async () => {
+  const { signer, field } = await oneRecipient();
+  const result = await submit(signer.access_token, field.id);
+  expect(result.status, await result.clone().text()).toBe(200);
+  expect((await submit(signer.access_token, field.id)).status).toBe(404);
+  expect(io.completions).toEqual([ENV_ID]);
+  expect(io.drainKicks).toBe(1);
+  const { drainCompletionQueue, getQueueDepth } = await import('../esign-completion-queue.ts');
+  expect(await getQueueDepth()).toBe(1);
+  expect((await getEnvelopeDetails(ENV_ID))!.status).toBe('completing');
+  const { completeEnvelope } = await import('../esign-workflow.ts');
+  expect(await drainCompletionQueue()).toMatchObject({ processed: 1, failed: 0, remaining: 0 });
+  expect(actions()).toEqual([
+    'status_changed',
+    'signer_status_changed',
+    'invite_sent',
+    'signer_status_changed',
+    'signer_token_rotated',
+    'signed',
+    'status_changed',
+    'completion_enqueued',
+    'envelope_completion_queued',
+    'status_changed',
+    'digital_signature_applied',
+    'status_changed',
+    'status_changed',
+  ]);
+  expect((await getEnvelopeDetails(ENV_ID))!).toMatchObject({
+    status: 'completed',
+    signed_document_path: 'signed/test.pdf',
+    completion_notified_at: expect.any(String),
+  });
+  const before = actions();
+  expect(await completeEnvelope(ENV_ID)).toEqual({ success: true });
+  expect(actions()).toEqual(before);
+  expect(io.emails).toHaveLength(2);
+  expect(io.artifacts).toHaveLength(1);
+  expect((await PDFDocument.load(io.artifacts[0])).getPageCount()).toBe(2);
+});
+
+it('a declined envelope cannot be signed or declined a second time', async () => {
+  const { signer, field } = await oneRecipient();
+  expect((await reject(signer.access_token)).status).toBe(200);
+  expect((await reject(signer.access_token)).status).toBe(403);
+  expect((await submit(signer.access_token, field.id)).status).toBe(403);
+  expect((await getEnvelopeDetails(ENV_ID))!.status).toBe('declined');
+  expect(actions().filter((a) => a === 'declined')).toHaveLength(1);
+  expect(io.completions).toEqual([]);
+});
+
+it('an expired link cannot sign, decline or store a field value', async () => {
+  const { signer, field } = await oneRecipient();
+  const key = EsignKeys.envelope(ENV_ID);
+  kvStore.set(key, { ...(kvStore.get(key) as object), expires_at: '2000-01-01T00:00:00Z' });
+  const before = actions();
+  expect((await submit(signer.access_token, field.id)).status).toBe(403);
+  expect((await reject(signer.access_token)).status).toBe(403);
+  expect((await getEnvelopeDetails(ENV_ID))!.fields![0].value).toBe(field.value);
+  expect(actions()).toEqual(before);
+  expect(io.completions).toEqual([]);
+});
+
+it('a recipient cannot sign a field assigned to the other person at the same address', async () => {
+  expect((await send()).status).toBe(200);
+  const sent = (await getEnvelopeDetails(ENV_ID))!;
+  const [a, b] = sent.signers as unknown as EsignSigner[];
+  const other = sent.fields!.find((f) => f.type === 'signature' && f.signer_id === b.id)!;
+  const before = actions();
+  expect((await submit(a.access_token, other.id)).status).toBe(403);
+  expect((await getEnvelopeDetails(ENV_ID))!.fields!.find((f) => f.id === other.id)?.value).toBe(
+    other.value,
+  );
+  expect(actions()).toEqual(before);
+  expect(io.completions).toEqual([]);
+});
+
+const documentKey = EsignKeys.PREFIX_DOCUMENT + DOC_ID;
+const originalPath = { storage_path: 'esign/mandate.pdf' };
+const rotated = { version: 1, pages: [{ sourcePage: 1, rotation: 90 }] };
+
+async function expectFailedSend() {
+  expect((await inviteOne()).status).toBe(500);
+  expect((await getEnvelopeDetails(ENV_ID))!.status).toBe('draft');
+  expect(io.emails).toHaveLength(0);
+  expect(kvStore.has(EsignKeys.invitationClaim(ENV_ID))).toBe(false);
+}
+
+it('a failed page edit keeps the draft unsent and permits a corrected retry', async () => {
+  const key = EsignKeys.envelopeManifest(ENV_ID);
+  kvStore.set(key, { version: 1, pages: [{ sourcePage: 3, rotation: 0 }] });
+  await expectFailedSend();
+
+  kvStore.set(key, rotated);
+  io.failUpload = true;
+  await expectFailedSend();
+  expect(kvStore.get(documentKey)).toMatchObject(originalPath);
+  io.failUpload = false;
+  await oneRecipient();
+  expect(io.emails).toHaveLength(1);
+  expect((await PDFDocument.load(io.prepared[0])).getPage(0).getRotation().angle).toBe(90);
+  expect(kvStore.get(EsignKeys.PREFIX_DOCUMENT + DOC_ID)).toMatchObject({
+    storage_path: 'signing/env-rt/prepared.pdf',
+    original_storage_path: 'esign/mandate.pdf',
+  });
+});
+
+it('applies the second document’s rotation and never silently drops a failed edit', async () => {
+  kvStore.set(
+    EsignKeys.envelopeDocuments(ENV_ID),
+    [DOC_ID, 'other'].map((document_id, order) => ({
+      document_id,
+      order,
+      storage_path: document_id + '.pdf',
+      page_count: 1,
+      display_name: document_id,
+    })),
+  );
+  const key = EsignKeys.envelopeDocumentManifest(ENV_ID, 'other');
+  kvStore.set(key, { version: 1, pages: [{ sourcePage: 4, rotation: 0 }] });
+  await expectFailedSend();
+  kvStore.set(key, rotated);
+  await oneRecipient();
+  expect(
+    (await PDFDocument.load(io.prepared[0])).getPages().map((p) => p.getRotation().angle),
+  ).toEqual([0, 90]);
+  expect(io.emails).toHaveLength(1);
+});
+
+it('previews unsaved edits without changing the original or committing the draft', async () => {
+  const result = await app.request('/envelopes/' + ENV_ID + '/materialize-preview', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + ADMIN_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ manifest: rotated }),
+  });
+  expect(result.status, await result.clone().text()).toBe(200);
+  expect(await result.json()).toMatchObject({
+    url: 'https://signed.test/preview/env-rt/prepared.pdf',
+    pageCount: 1,
+  });
+  expect((await PDFDocument.load(io.prepared[0])).getPage(0).getRotation().angle).toBe(90);
+  expect(kvStore.get(documentKey)).toMatchObject(originalPath);
+  expect((await getEnvelopeDetails(ENV_ID))!.status).toBe('draft');
+  expect(io.emails).toHaveLength(0);
+});
+
+it('restores an unedited source if a previous send failed and the edits were cleared', async () => {
+  kvStore.set(documentKey, {
+    id: DOC_ID,
+    storage_path: 'old-copy.pdf',
+    original_storage_path: 'esign/mandate.pdf',
+    page_count: 2,
+    hash: 'old',
+  });
+  await oneRecipient();
+  expect(kvStore.get(documentKey)).toEqual({
+    id: DOC_ID,
+    ...originalPath,
+    page_count: 1,
+    hash: 'sha256:test',
   });
 });

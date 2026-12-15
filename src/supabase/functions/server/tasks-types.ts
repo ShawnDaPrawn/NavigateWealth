@@ -10,8 +10,27 @@
 // Core Task Entity
 // ---------------------------------------------------------------------------
 
-export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived';
+export const waitingStatuses = [
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+  'awaiting_approval',
+] as const;
+export type WaitingStatus = (typeof waitingStatuses)[number];
+export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived' | WaitingStatus;
+export const isWaiting = (status: unknown): status is WaitingStatus =>
+  waitingStatuses.some((value) => status === value);
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low';
+
+export interface TaskAssignmentEvent {
+  at: string;
+  by: string;
+  by_name: string;
+  from: string | null;
+  to: string | null;
+  collaborator_ids: string[];
+  reviewer_id: string | null;
+}
 
 export interface KvTask {
   id: string;
@@ -20,12 +39,22 @@ export interface KvTask {
   status: TaskStatus;
   priority: TaskPriority;
   due_date?: string | null;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
   is_template?: boolean;
   assignee_initials?: string | null;
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
+  assigned_by?: string | null;
+  assignment_history?: TaskAssignmentEvent[];
   created_by?: string;
   created_at: string;
   updated_at: string;
+  last_update_at?: string;
+  _nw_actor?: { id: string; at: string };
   completed_at?: string | null;
   sort_order: number;
   reminder_frequency?: string | null;

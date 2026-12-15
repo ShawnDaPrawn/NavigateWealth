@@ -16,6 +16,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import {
   startsEmpty,
   type CalculatorDefinition,
+  type CalculatorField,
   type CalculatorValues,
 } from '../../shared/calculators/types';
 
@@ -23,7 +24,7 @@ vi.mock('../design', () => ({ SITE_DESIGN: 'navigator', resolveSiteDesign: () =>
 
 const { NavigatorCalculatorPage } = await import('../pages/NavigatorCalculatorPage');
 const { NavigatorCalculatorsPage } = await import('../pages/NavigatorCalculatorsPage');
-const { PUBLIC_CALCULATORS, publicCalculatorPath } =
+const { PUBLIC_CALCULATORS, findPublicCalculator, publicCalculatorPath, relatedPublicCalculators } =
   await import('../../shared/calculators/publicCatalogue');
 const { formatCalculatorNumber } = await import('../../shared/calculators/format');
 
@@ -55,11 +56,27 @@ function renderAt(path: string) {
   );
 }
 
+/**
+ * A field's input. Two groups can ask the same question ("Age when the fees
+ * start", for school and for university), so a grouped field is looked for
+ * inside its group's fieldset, the way a screen reader announces it.
+ */
+function inputFor(field: CalculatorField): HTMLInputElement | null {
+  const fieldset = field.group
+    ? screen
+        .queryAllByRole('group')
+        .find((group) => group.querySelector('legend')?.textContent === field.group)
+    : undefined;
+  return (fieldset ? within(fieldset) : screen).queryByLabelText(
+    field.label,
+  ) as HTMLInputElement | null;
+}
+
 /** Types the calculator's worked example into the inputs that open empty. */
 function enterExample(calculator: CalculatorDefinition<CalculatorValues>): void {
   for (const field of calculator.fields) {
     if (!startsEmpty(field)) continue;
-    const input = screen.queryByLabelText(field.label);
+    const input = inputFor(field);
     if (!input) continue;
     fireEvent.change(input, { target: { value: String(calculator.defaults[field.key]) } });
   }
@@ -111,7 +128,7 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       ).toBeTruthy();
       expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
       for (const field of definition.fields.filter(startsEmpty)) {
-        const input = screen.queryByLabelText(field.label) as HTMLInputElement | null;
+        const input = inputFor(field);
         if (input) expect(input.value).toBe('');
       }
     });
@@ -125,7 +142,7 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       expect(
         screen.getAllByText(formatCalculatorNumber(first.value, first.format)).length,
       ).toBeGreaterThan(0);
-      expect(screen.getByText(first.label)).toBeTruthy();
+      expect(screen.getAllByText(first.label).length).toBeGreaterThan(0);
       expect(location.pathname).toBe(publicCalculatorPath(calculator.id));
       expect(location.search).toBe('');
       expect(location.hash).toBe('');
@@ -137,20 +154,22 @@ describe.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator]
       fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
       expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
       for (const field of definition.fields.filter(startsEmpty)) {
-        const input = screen.queryByLabelText(field.label) as HTMLInputElement | null;
+        const input = inputFor(field);
         if (input) expect(input.value).toBe('');
       }
     });
 
-    it('links to the other public calculators', () => {
+    it('suggests a few more calculators, and links to them all', () => {
       renderAt(publicCalculatorPath(calculator.id));
       const more = screen.getByRole('heading', { name: 'More calculators' }).closest('section')!;
       const hrefs = within(more)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'));
-      expect(hrefs).toEqual(
-        PUBLIC_CALCULATORS.filter((other) => other.id !== calculator.id).map((other) => other.path),
-      );
+      expect(hrefs).toEqual([
+        ...relatedPublicCalculators(calculator.id).map((other) => other.path),
+        '/calculators',
+      ]);
+      expect(hrefs).not.toContain(calculator.path);
     });
   },
 );
@@ -284,7 +303,7 @@ describe('Email me my report', () => {
       unanswered: [],
     });
     for (const field of first.definition.fields) {
-      if (startsEmpty(field) && screen.queryByLabelText(field.label)) {
+      if (startsEmpty(field) && inputFor(field)) {
         expect(body.values[field.key]).toBe(first.definition.defaults[field.key]);
       }
     }
@@ -310,5 +329,163 @@ describe('Email me my report', () => {
     enterExample(first.definition);
     fillAndSend('Thandi', 'thandi@example.co.za');
     expect(await screen.findByText('We have your request')).toBeDefined();
+  });
+});
+
+describe('the visitor’s own report', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as { dataLayer?: unknown }).dataLayer;
+  });
+
+  /** A print window that records what the page wrote into it. */
+  function printWindow() {
+    const written: string[] = [];
+    const fake = {
+      document: {
+        open: vi.fn(),
+        write: (html: string) => written.push(html),
+        close: vi.fn(),
+        fonts: { ready: Promise.resolve() },
+      },
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    return { fake, written };
+  }
+
+  it.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator] as const))(
+    '%s offers the answer as a PDF, built in the page from the figures on screen',
+    (_id, calculator) => {
+      const { definition } = calculator;
+      const { fake, written } = printWindow();
+      const open = vi.spyOn(window, 'open').mockReturnValue(fake as unknown as Window);
+      renderAt(publicCalculatorPath(calculator.id));
+      expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull();
+
+      enterExample(definition);
+      fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+      expect(open).toHaveBeenCalledTimes(1);
+      const html = written.join('');
+      const expected = definition.compute(definition.defaults);
+      expect(html).toContain(`<h1>${definition.title}</h1>`);
+      expect(html).toContain(
+        '<p class="notice">General information only — not personal financial advice.</p>',
+      );
+      expect(html).not.toContain('Prepared for');
+      const first = expected.figures[0];
+      expect(html).toContain(formatCalculatorNumber(first.value, first.format));
+      expect(
+        screen.getByText('Choose "Save as PDF" in the print window to keep a copy.'),
+      ).toBeTruthy();
+
+      const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+      const report = events.filter((entry) => entry.event === 'calculator_pdf_opened');
+      expect(report).toEqual([{ event: 'calculator_pdf_opened', calculator_id: calculator.id }]);
+    },
+  );
+
+  it('says so when the browser blocks the report window', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const calculator = PUBLIC_CALCULATORS[0];
+    renderAt(publicCalculatorPath(calculator.id));
+    enterExample(calculator.definition);
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(
+      screen.getByText(
+        'Your browser blocked the report window. Allow pop-ups for this site and try again.',
+      ),
+    ).toBeTruthy();
+    const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+    expect(events.some((entry) => entry.event === 'calculator_pdf_opened')).toBe(false);
+  });
+});
+
+describe('the calculators’ photographs', () => {
+  it('shows each calculator’s own photograph on its card', () => {
+    renderAt('/calculators');
+    const list = screen.getByRole('heading', { name: 'Choose a calculator' }).closest('section')!;
+    for (const calculator of PUBLIC_CALCULATORS) {
+      const card = within(list)
+        .getAllByRole('link')
+        .find((link) => link.getAttribute('href') === calculator.path)!;
+      const img = card.querySelector('img')!;
+      expect(img.getAttribute('alt')).toBe('');
+      expect(img.getAttribute('src')).toContain(`calc-${calculator.id}-`);
+    }
+  });
+
+  it.each(PUBLIC_CALCULATORS.map((calculator) => [calculator.id, calculator] as const))(
+    '%s shows its photograph beside the heading, and phones never load it',
+    (_id, calculator) => {
+      renderAt(publicCalculatorPath(calculator.id));
+      const hero = screen.getByRole('region', { name: 'Introduction' });
+      const img = hero.querySelector('img')!;
+      expect(img.getAttribute('src')).toContain(`calc-${calculator.id}-`);
+      const blank = hero.querySelector('source[media]')!;
+      expect(blank.getAttribute('media')).toBe('(max-width: 959px)');
+    },
+  );
+});
+
+describe('take this further', () => {
+  beforeEach(() => {
+    delete (window as { dataLayer?: unknown }).dataLayer;
+  });
+
+  it('opens the next calculator with the figures it needs, without them in the address', () => {
+    const from = findPublicCalculator('bond-affordability')!.definition;
+    renderAt('/calculators/bond-affordability');
+    enterExample(from);
+    const panel = screen.getByRole('heading', { name: 'Take this further' }).parentElement!;
+    const link = within(panel).getByRole('link', {
+      name: /See what this loan costs, and what paying extra saves/,
+    });
+    expect(link.getAttribute('href')).toBe('/calculators/bond-repayment');
+    fireEvent.click(link);
+
+    expect(location.pathname).toBe('/calculators/bond-repayment');
+    expect(location.search).toBe('');
+    expect(location.hash).toBe('');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Brought from the bond affordability calculator: Loan amount, Interest rate and Term. Check them, and fill in the rest.',
+    );
+    const carried = from.handOffs!.find((h) => h.to === 'bond-repayment')!;
+    const values = carried.carry(from.defaults, from.compute(from.defaults))!;
+    const to = findPublicCalculator('bond-repayment')!.definition;
+    const expected = to.compute({ ...to.defaults, ...values, extraMonthly: 0 });
+    expect(screen.getByText(expected.headline)).toBeTruthy();
+
+    const events = (window.dataLayer ?? []) as Array<Record<string, unknown>>;
+    expect(events.filter((entry) => entry.event === 'calculator_next_step')).toEqual([
+      {
+        event: 'calculator_next_step',
+        calculator_id: 'bond-affordability',
+        next_step: 'calculator',
+      },
+    ]);
+  });
+
+  it('brings nothing to a calculator opened any other way, or started again', () => {
+    const from = findPublicCalculator('bond-affordability')!.definition;
+    renderAt('/calculators/bond-affordability');
+    enterExample(from);
+    fireEvent.click(screen.getByRole('link', { name: /See what this loan costs/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.queryByText(/Brought from/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
+    cleanup();
+
+    renderAt('/calculators/bond-repayment');
+    expect(screen.queryByText(/Brought from/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'No figures yet' })).toBeTruthy();
+  });
+
+  it('is not offered where the answer leads to no public calculator', () => {
+    // Cost of delay hands off nowhere.
+    renderAt('/calculators/cost-of-delay');
+    enterExample(findPublicCalculator('cost-of-delay')!.definition);
+    expect(screen.queryByRole('heading', { name: 'Take this further' })).toBeNull();
   });
 });

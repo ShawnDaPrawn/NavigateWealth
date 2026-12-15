@@ -27,7 +27,9 @@ async function reply(route: Route, service: LocalService, files: Map<string, str
   const method = request.method();
   if (url.origin === APP && method === 'GET') {
     const name =
-      request.resourceType() === 'document' ? '/index.html' : decodeURIComponent(url.pathname);
+      request.resourceType() === 'document' && url.pathname !== '/e2e/isolated/studio.html'
+        ? '/index.html'
+        : decodeURIComponent(url.pathname);
     const path = files.get(name);
     return path ? route.fulfill({ path }) : route.fulfill({ status: 404 });
   }
@@ -40,7 +42,13 @@ async function reply(route: Route, service: LocalService, files: Map<string, str
     request.headers()['content-type']?.includes('application/json') && request.postData()
       ? request.postDataJSON()
       : undefined;
-  const response = service.handle({ url, origin, method, body });
+  const response = service.handle({
+    url,
+    origin,
+    method,
+    body,
+    authorization: request.headers().authorization,
+  });
   if (response.status === 404 && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     service.blockedWrites.push(method);
   }

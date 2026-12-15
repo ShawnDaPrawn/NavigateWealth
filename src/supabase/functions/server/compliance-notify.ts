@@ -43,7 +43,7 @@ import { tasks } from './repositories/tasks-repository.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import type { KvTask, TaskPriority } from './tasks-types.ts';
+import { isWaiting, type KvTask, type TaskPriority } from './tasks-types.ts';
 import type { EmailKind } from '../../../shared/email/emailKinds.ts';
 
 const log = createModuleLogger('compliance-notify');
@@ -238,7 +238,9 @@ async function raiseTasks(plan: TaskPlan, approvers: Recipient[]): Promise<numbe
   const linked: Record<string, string> = { ...(marker?.tasks ?? {}) };
   const assignees = approvers.filter((a) => a.id);
   const existing = await tasks.getMany(assignees.map((a) => linked[a.id] ?? '__none__'));
-  const missing = assignees.filter((_, i) => !isOpenTask(existing[i]));
+  const missing = assignees.filter(
+    (_, i) => !isOpenTask(existing[i]) && !isWaiting(existing[i]?.status),
+  );
   let created = 0;
   if (missing.length) {
     const all = await tasks.listAll('compliance notifications: next task sort order');
@@ -293,7 +295,14 @@ async function closeTasks(markerId: string): Promise<void> {
   const at = new Date().toISOString();
   for (const [i, task] of stored.entries()) {
     if (!task || !isOpenTask(task) || task.created_by !== COMPLIANCE_TASK_AUTHOR) continue;
-    await tasks.put(ids[i]!, { ...task, status: 'completed', completed_at: at, updated_at: at });
+    // A member of staff may have paused or reassigned it since getMany.
+    const field = typeof task.updated_at === 'string' ? 'updated_at' : 'status';
+    await tasks.putIf(
+      ids[i]!,
+      { ...task, status: 'completed', completed_at: at, updated_at: at },
+      field,
+      String(task[field]),
+    );
   }
 }
 

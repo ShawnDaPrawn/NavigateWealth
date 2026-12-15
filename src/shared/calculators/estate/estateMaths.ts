@@ -3,7 +3,7 @@
  * calculators. Pure. The rules are the Estate Planning FNA's, on the same
  * tax-year table, without its asset-by-asset detail.
  */
-import { TAX_YEAR } from '../../tax/taxYear';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
 
 const E = TAX_YEAR.estateDuty;
 

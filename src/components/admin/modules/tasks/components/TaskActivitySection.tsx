@@ -1,124 +1,96 @@
-import React from 'react';
-import { Button } from '../../../../ui/button';
+import { format, isValid } from 'date-fns';
+import { Loader2 } from 'lucide-react';
 import { Skeleton } from '../../../../ui/skeleton';
 import { Textarea } from '../../../../ui/textarea';
-import { Activity, Loader2, User } from 'lucide-react';
-import type { TaskComment } from '../types';
-
-interface TaskActivitySectionProps {
-  comments: TaskComment[];
-  disabled: boolean;
-  saving: boolean;
-  retry?: () => void;
-  isLoadingComments: boolean;
-  newComment: string;
-  setNewComment: React.Dispatch<React.SetStateAction<string>>;
-  handleAddComment: () => void;
-  handleDeleteComment: (commentId: string) => void;
-}
+import { DsButton, DsMeta, DsSection, Notice } from '../../../layout/page';
+import { ACTIVITY_LABELS } from '../constants';
+import type { useTaskComments } from '../hooks/useTaskComments';
 
 export function TaskActivitySection({
+  saved,
   comments,
+  draft,
+  setDraft,
   disabled,
+  canSave,
   saving,
+  failed,
+  loading,
   retry,
-  isLoadingComments,
-  newComment,
-  setNewComment,
-  handleAddComment,
-  handleDeleteComment,
-}: TaskActivitySectionProps) {
+  save,
+}: ReturnType<typeof useTaskComments>) {
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="text-gray-500">
-          <Activity className="w-5 h-5" />
+    <DsSection title="Updates and history" className="min-w-0 text-sm [overflow-wrap:anywhere]">
+      {!saved ? (
+        <DsMeta>Save the task before posting an update.</DsMeta>
+      ) : (
+        <div className="grid min-w-0 gap-2">
+          <Textarea
+            id="task-update"
+            aria-label="Task update"
+            placeholder="What changed or needs attention?"
+            disabled={disabled}
+            maxLength={5000}
+            className="min-h-20 resize-y text-sm"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          {failed && <Notice kind="error" title="Could not save the update. Please try again." />}
+          {draft.trim() && (
+            <DsButton
+              type="button"
+              className="justify-self-end"
+              onClick={save}
+              disabled={!canSave}
+              aria-busy={saving}
+            >
+              {saving && <Loader2 aria-hidden="true" className="animate-spin" />}
+              Save update
+            </DsButton>
+          )}
         </div>
-        <h3 className="font-medium text-gray-900">Activity</h3>
-      </div>
-
-      <div className="pl-9 space-y-6">
-        {retry && (
-          <Button type="button" variant="outline" onClick={retry}>
-            Retry comments
-          </Button>
-        )}
-        {/* Comment Input */}
-        <div className="flex gap-3">
-          <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 shrink-0">
-            <User className="w-4 h-4" />
-          </div>
-          <div className="flex-1 space-y-2">
-            <Textarea
-              placeholder="Write a comment..."
-              disabled={disabled}
-              maxLength={5000}
-              className="min-h-[80px] text-sm resize-y"
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-            />
-            {newComment.trim() && (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleAddComment}
-                  disabled={disabled}
-                  className="bg-purple-600 hover:bg-purple-700 text-white"
-                >
-                  {saving ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                  Save Comment
-                </Button>
-              </div>
-            )}
-          </div>
+      )}
+      {retry && (
+        <Notice
+          kind="error"
+          title="Could not load task history."
+          action={
+            <DsButton type="button" onClick={retry}>
+              Retry history
+            </DsButton>
+          }
+        />
+      )}
+      {loading && (
+        <div role="status" aria-label="Loading task history">
+          <Skeleton className="h-16" />
         </div>
-
-        {/* Comment List */}
-        {isLoadingComments && comments.length === 0 && (
-          <div role="status" aria-label="Loading comments" className="space-y-4">
-            {[0, 1].map((i) => (
-              <div key={i} className="flex gap-3">
-                <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-3 w-40" />
-                  <Skeleton className="h-3 w-full" />
+      )}
+      {comments.length > 0 ? (
+        <ol aria-label="Task history" className="grid min-w-0 gap-3">
+          {comments.map(({ id, kind, text, authorName, userName, createdAt }) => {
+            const date = new Date(createdAt);
+            return (
+              <li key={id} className="grid min-w-0 gap-1 border-l-2 border-nw-line pl-3">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <strong>{authorName || userName || 'Unknown author'}</strong>
+                  <DsMeta>
+                    {kind ? ACTIVITY_LABELS[kind] : 'Historical update · Author unverified'}
+                  </DsMeta>
+                  {isValid(date) && (
+                    <time dateTime={createdAt} className="ds-meta">
+                      {format(date, 'dd MMM yyyy HH:mm')}
+                    </time>
+                  )}
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="space-y-6">
-          {comments.map((comment) => (
-            <div key={comment.id} className="flex gap-3 text-sm group">
-              <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 uppercase border border-purple-200">
-                {(comment.authorName || comment.userName || 'A').charAt(0)}
-              </div>
-              <div className="space-y-1 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-gray-900">
-                    {comment.authorName || comment.userName || 'Admin'}
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    {new Date(comment.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                <div className="text-gray-800 leading-relaxed">{comment.text}</div>
-                <div className="flex gap-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity pt-1">
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => handleDeleteComment(comment.id)}
-                    className="text-xs text-gray-500 hover:text-red-600 hover:underline"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+                <p className="whitespace-pre-wrap">{text}</p>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        saved && !loading && !retry && <DsMeta>No updates yet.</DsMeta>
+      )}
+    </DsSection>
   );
 }

@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('../../api', () => ({
   TasksAPI: {
+    getPeople: vi.fn(),
     getTasks: (...args: unknown[]) => mockGetTasks(...args),
     getTask: (...args: unknown[]) => mockGetTask(...args),
   },
@@ -34,7 +35,7 @@ const mockGetStats = vi.fn();
 
 // ── Imports (after mocks) ─────────────────────────────────────────────────────
 
-import { useTasks, useTask, useTaskStats, taskKeys } from '../useTaskQueries';
+import { useTasks, useTask, useTaskStats, useTaskPeople, taskKeys } from '../useTaskQueries';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -108,9 +109,17 @@ describe('useTasks', () => {
     expect(opts.retry).toBe(false);
   });
 
-  it('passes refetchOnWindowFocus: false', () => {
-    const opts = captureQueryOptions(() => useTasks());
-    expect(opts.refetchOnWindowFocus).toBe(false);
+  it('refreshes personal alerts while open and keeps task and directory data out of storage', () => {
+    expect(captureQueryOptions(useTasks)).toMatchObject({
+      refetchOnWindowFocus: true,
+      refetchInterval: 60_000,
+      meta: { persist: false },
+    });
+    expect(captureQueryOptions(useTaskPeople)).toMatchObject({
+      queryKey: ['tasks', 'people'],
+      gcTime: 0,
+      meta: { persist: false },
+    });
   });
 
   it('passes refetchOnMount: true', () => {

@@ -8,7 +8,7 @@
  */
 
 // Query hooks
-export { useTasks, useTask, useTaskStats, taskKeys } from './useTaskQueries';
+export { useTasks, useTask, useTaskStats, useTaskPeople, taskKeys } from './useTaskQueries';
 
 // Mutation hooks
 export {

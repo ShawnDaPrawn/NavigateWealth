@@ -53,7 +53,7 @@ export function NavigatorCalculatorsPage() {
           <p className="nwcl-section-lead">
             Free, with no sign-up. Each works the figures out in your browser as you type.
           </p>
-          <CalculatorCards calculators={PUBLIC_CALCULATORS} />
+          <CalculatorCards calculators={PUBLIC_CALCULATORS} grouped />
         </div>
       </section>
 

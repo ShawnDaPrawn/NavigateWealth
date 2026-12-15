@@ -32,6 +32,32 @@
   padding-top: clamp(36px, 5.5vw, 72px);
   padding-bottom: clamp(40px, 6vw, 80px);
 }
+/* A calculator's photograph sits beside the words from 960px; below that the
+   hero is words only and the picture is never requested (NwImage hiddenBelow). */
+.nw-site .nwcl-hero-photo {
+  display: none;
+}
+@media (min-width: 960px) {
+  .nw-site .nwcl-hero-inner--photo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: clamp(40px, 5vw, 72px);
+    align-items: center;
+  }
+  .nw-site .nwcl-hero-photo {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--nw-r-md);
+    aspect-ratio: 4 / 3;
+    box-shadow: var(--nw-shadow-2);
+  }
+  .nw-site .nwcl-hero-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
 .nw-site .nwcl-crumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -122,6 +148,24 @@
   padding: 0;
   list-style: none;
 }
+.nw-site .nwcl-groups {
+  display: grid;
+  gap: 40px;
+  margin: 32px 0 0;
+}
+.nw-site .nwcl-group-title {
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nw-line);
+  font-family: var(--nw-font-serif);
+  font-weight: 500;
+  font-size: var(--nw-fs-h4);
+  line-height: 1.2;
+  color: var(--nw-ink);
+}
+.nw-site .nwcl-group .nwcl-cards {
+  margin-top: 20px;
+}
 .nw-site .nwcl-cards > li {
   display: flex;
 }
@@ -130,7 +174,8 @@
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  padding: 26px;
+  padding: 0 26px 26px;
+  overflow: hidden;
   border: 1px solid var(--nw-line);
   border-radius: var(--nw-r-md);
   background: var(--nw-white);
@@ -143,6 +188,28 @@
 .nw-site .nwcl-card:hover {
   border-color: var(--nw-line-heavy);
   box-shadow: var(--nw-shadow-2);
+}
+.nw-site .nwcl-card-photo {
+  display: block;
+  margin: 0 -26px 6px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--nw-paper-3);
+}
+.nw-site .nwcl-card-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--nw-dur-3, 0.4s) var(--nw-ease);
+}
+.nw-site .nwcl-card:hover .nwcl-card-photo img {
+  transform: scale(1.03);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-site .nwcl-card-photo img {
+    transition: none;
+  }
 }
 .nw-site .nwcl-card-kicker {
   color: var(--nw-violet);
@@ -170,6 +237,19 @@
 }
 .nw-site .nwcl-card-go svg {
   transition: transform var(--nw-dur-2) var(--nw-ease);
+}
+.nw-site .nwcl-more-all {
+  margin: 24px 0 0;
+}
+.nw-site .nwcl-text-link {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--nw-violet);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nw-site .nwcl-text-link:hover {
+  color: var(--nw-violet-hover);
 }
 .nw-site .nwcl-card:hover .nwcl-card-go svg {
   transform: translateX(3px);
@@ -447,6 +527,23 @@
   line-height: 1.45;
   color: var(--nw-muted);
 }
+/* Download PDF, at the foot of the answer's panel. */
+.nw-site .nwcl-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 18px 0 0;
+}
+.nw-site .nwcl-download-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--nw-muted);
+}
+.nw-site .nwcl-download-note:empty {
+  display: none;
+}
 .nw-site .nwcl-table-scroll {
   max-height: 440px;
   margin-top: 16px;
@@ -546,4 +643,45 @@
   .nw-site .nwcl-report .nw-btn {
     align-self: stretch;
   }
+}
+
+/* "Take this further": the next public calculators, with the figures. */
+.nw-site .nwcl-further-list {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.nw-site .nwcl-further-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--nw-line);
+  border-radius: 10px;
+  color: var(--nw-ink);
+  text-decoration: none;
+  transition: border-color var(--nw-dur-2) var(--nw-ease);
+}
+.nw-site .nwcl-further-link:hover,
+.nw-site .nwcl-further-link:focus-visible {
+  border-color: var(--nw-violet);
+}
+.nw-site .nwcl-further-label {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nw-site .nwcl-further-to {
+  font-size: 13px;
+  color: var(--nw-muted);
+}
+.nw-site .nwcl-brought {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--nw-violet);
+  background: var(--nw-paper);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--nw-ink);
 }

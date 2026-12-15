@@ -114,7 +114,7 @@ export function NavigatorForBusinessesPage() {
         pill="Corporate Financial Solutions"
         title="Financial Solutions"
         accent="for Businesses"
-        lead="We partner with businesses of all sizes to deliver comprehensive financial solutions that drive stability and growth — from employee benefits and cash management to risk protection and tax optimization."
+        lead="We partner with businesses of all sizes to deliver comprehensive financial solutions that drive stability and growth — from employee benefits and surplus cash investment to business risk cover and tax planning."
         primary={{ label: 'Book a Free Consultation', to: CONSULTATION_PATH }}
         secondary={{ label: 'Get a Quote', to: QUOTE_PATH }}
         checks={CHECKS}
@@ -126,7 +126,7 @@ export function NavigatorForBusinessesPage() {
       <BusinessesStages
         kicker="01 — Every stage"
         title="Your Strategic Financial Partner at Every Stage"
-        lead="Every business has unique financial challenges and opportunities. Whether you're a startup looking to establish financial foundations, a growing company needing employee benefits, or an established enterprise seeking to optimize corporate treasury — we provide the expertise and solutions to support your journey at every stage."
+        lead="Every business has unique financial challenges and opportunities. Whether you're a startup looking to establish financial foundations, a growing company needing employee benefits, or an established enterprise with surplus cash to invest — we provide the expertise and solutions to support your journey at every stage."
         stages={STAGES}
         image={{
           src: employeeBenefitsTeamImage,
@@ -154,7 +154,7 @@ export function NavigatorForBusinessesPage() {
       <BusinessesPortal
         kicker="03 — Technology & partnership"
         title="Modern Technology, Expert Partnership"
-        lead="Navigate Wealth combines cutting-edge financial technology with deep business expertise. Through our dedicated business portal, you can manage policies, access reports, and communicate with your adviser."
+        lead="Navigate Wealth combines modern technology with business expertise. Through our secure client portal, you can view policies, access documents, and communicate with your adviser."
         body="We provide strategic guidance and proactive support so you can focus on what matters most — your business."
         features={FEATURES}
       />

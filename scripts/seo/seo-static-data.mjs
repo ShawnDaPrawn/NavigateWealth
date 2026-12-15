@@ -466,9 +466,9 @@ export const publicSeoRoutes = [
     lastmod: '2026-03-01',
     title: 'Financial Solutions for Businesses | Navigate Wealth',
     description:
-      'Corporate financial services in South Africa — employee benefits, group risk cover, business insurance, corporate investments and tax planning.',
+      'Corporate financial services in South Africa — employee benefits, group risk cover, buy-and-sell and key person cover, business investments and tax planning.',
     keywords:
-      'business financial planning, corporate wealth management, employee benefits, group risk cover, business insurance, corporate investments, South Africa, Navigate Wealth',
+      'business financial planning, corporate wealth management, employee benefits, group risk cover, buy and sell cover, key person cover, corporate investments, South Africa, Navigate Wealth',
     ogType: 'website',
     schema: 'webpage',
     shareTitle: 'Financial Solutions for Businesses | Navigate Wealth',

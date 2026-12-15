@@ -180,6 +180,7 @@ export const tasksApi = {
         ENDPOINTS.TASKS_DUE_TODAY,
         options,
       );
+      if (response.success === false) throw new Error('Task list unavailable');
       return response.data || [];
     } catch (error) {
       // Rethrown so the Due today card can say so and offer Try again,
@@ -191,14 +192,21 @@ export const tasksApi = {
 
   async getByDate(date: Date): Promise<TaskDueToday[]> {
     try {
-      const dateStr = date.toISOString().split('T')[0];
+      if (!Number.isFinite(date.getTime())) throw new RangeError('Invalid task date');
+      // A date selected at local midnight can be the previous day in UTC.
+      const dateStr = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-');
       const response = await api.get<{ success: boolean; data: TaskDueToday[] }>(
-        `${ENDPOINTS.TASKS_BY_DATE}?date=${dateStr}`,
+        `${ENDPOINTS.TASKS_BY_DATE}?start=${dateStr}&end=${dateStr}`,
       );
+      if (response.success === false) throw new Error('Task list unavailable');
       return response.data || [];
     } catch (error) {
       logger.error('Failed to fetch tasks by date', error, { date });
-      return [];
+      throw error;
     }
   },
 

@@ -39,9 +39,19 @@ export function useTaskChecklist(taskId: string, saved: boolean, editable: boole
   // Saves replace the whole list. Never write over an unread list or race
   // another save. A failed mutation reveals the last confirmed order again.
   const disabled = !editable || (saved && !query.isSuccess) || query.isFetching || write.isPending;
-  const items = query.data ?? [];
+  const [draft, setDraft] = useState<TaskChecklistItem[]>([]);
+  const items = saved ? (query.data ?? []) : draft;
   function save(next: TaskChecklistItem[], onSuccess?: () => void) {
     if (disabled || client.isMutating({ mutationKey: key })) return;
+    if (next.length > 100) {
+      toast.error('A checklist can have up to 100 steps.');
+      return;
+    }
+    if (!saved) {
+      setDraft(next);
+      onSuccess?.();
+      return;
+    }
     write.mutate(next, { onSuccess });
   }
   return {

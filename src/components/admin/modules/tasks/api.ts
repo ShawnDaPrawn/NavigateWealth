@@ -21,6 +21,7 @@ import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
 import type {
   Task,
+  TaskPerson,
   TaskChecklistItem,
   TaskComment,
   CreateTaskInput,
@@ -69,6 +70,10 @@ function handleError(error: unknown, context: string): never {
 // ============================================================================
 
 export const TasksAPI = {
+  getPeople(): Promise<{ selfId: string; people: TaskPerson[] }> {
+    return api.get(ENDPOINTS.PEOPLE);
+  },
+
   /**
    * Fetch all tasks
    */
@@ -118,33 +123,37 @@ export const TasksAPI = {
 
   async getComments(taskId: string): Promise<TaskComment[]> {
     try {
-      const data = await api.get<{ comments: TaskComment[] }>(ENDPOINTS.COMMENTS(taskId));
+      const data = await api.get<{ comments: TaskComment[] }>(ENDPOINTS.COMMENTS(taskId), noStore);
       if (!Array.isArray(data?.comments)) throw new TaskApiError('Expected a list of comments');
-      return data.comments;
+      return data.comments.map((entry) => {
+        if (
+          !entry?.id ||
+          typeof entry.text !== 'string' ||
+          (entry.taskId != null && entry.taskId !== taskId)
+        ) {
+          throw new TaskApiError('Invalid task history entry');
+        }
+        // Legacy entries were scoped by the task key alone.
+        return entry.taskId == null ? { ...entry, taskId } : entry;
+      });
     } catch (error) {
       handleError(error, 'getComments');
     }
   },
 
-  async addComment(taskId: string, text: string, authorName: string): Promise<TaskComment> {
+  async addComment(taskId: string, text: string, expectedCreatedAt: string): Promise<TaskComment> {
     try {
-      const data = await api.post<{ comment: TaskComment }>(ENDPOINTS.COMMENTS(taskId), {
-        comment: { text, authorName },
-      });
+      const data = await api.post<{ comment: TaskComment }>(
+        ENDPOINTS.COMMENTS(taskId),
+        { comment: { text }, expectedCreatedAt },
+        noStore,
+      );
       if (!data?.comment?.id || data.comment.taskId !== taskId) {
         throw new TaskApiError('Expected the saved task comment');
       }
       return data.comment;
     } catch (error) {
       handleError(error, 'addComment');
-    }
-  },
-
-  async deleteComment(taskId: string, commentId: string): Promise<void> {
-    try {
-      await api.delete(ENDPOINTS.COMMENT(taskId, commentId));
-    } catch (error) {
-      handleError(error, 'deleteComment');
     }
   },
 
@@ -293,6 +302,17 @@ export const TasksAPI = {
 // TASK STATS API - STATISTICS & ANALYTICS
 // ============================================================================
 
+const emptyCounts: Record<TaskStatus, number> = {
+  new: 0,
+  in_progress: 0,
+  waiting_client: 0,
+  waiting_provider: 0,
+  blocked: 0,
+  awaiting_approval: 0,
+  completed: 0,
+  archived: 0,
+};
+
 export const TaskStatsAPI = {
   /**
    * Get basic task statistics
@@ -304,9 +324,8 @@ export const TaskStatsAPI = {
       const stats = await api.get<TaskStats>(ENDPOINTS.STATS);
       logger.debug('[TaskStatsAPI] Stats:', { stats });
       return stats;
-    } catch (_error) {
-      logger.warn('[TaskStatsAPI] Failed to fetch stats, returning empty');
-      return { total: 0, new: 0, in_progress: 0, completed: 0, archived: 0 };
+    } catch (error) {
+      handleError(error, 'getStats');
     }
   },
 
@@ -318,12 +337,7 @@ export const TaskStatsAPI = {
 
     try {
       const tasks = await TasksAPI.getTasks();
-      const stats: Record<TaskStatus, number> = {
-        new: 0,
-        in_progress: 0,
-        completed: 0,
-        archived: 0,
-      };
+      const stats = { ...emptyCounts };
       tasks.forEach((task) => {
         if (stats[task.status] !== undefined) stats[task.status]++;
       });
@@ -594,6 +608,8 @@ export const manualApi = {
       '/operating-manual/published?' + new URLSearchParams({ q, offset: String(offset) }),
       noStore,
     ),
+  start: (id: string, stamps: { createdAt: string; updatedAt: string }) =>
+    api.post<Task>(taskSkill(id) + '/start', stamps, noStore),
   runs: (id: string) => api.get<TaskRunView>(taskSkill(id) + '/runs', noStore),
   changeRun: (id: string, change: TaskRunChange) =>
     api.post<TaskRunView>(taskSkill(id) + '/runs', change, noStore),

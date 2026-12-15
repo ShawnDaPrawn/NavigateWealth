@@ -1,4 +1,4 @@
-import { figureValue, type CalculatorDefinition } from '../types';
+import { figureValue, type CalculatorDefinition } from '../types.ts';
 import {
   durationText,
   escalationProblem,
@@ -11,7 +11,7 @@ import {
   percentText,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface SavingsGoalValues {
   [key: string]: number;
@@ -57,6 +57,22 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
   ],
   handOffs: [
+    {
+      to: 'tfsa',
+      label: 'See this saving in a tax-free savings account',
+      carry: (v, result) => {
+        const monthly = figureValue(result, 'Monthly saving needed');
+        return monthly && monthly > 0
+          ? {
+              monthlyContribution: Math.round(monthly),
+              years: v.years,
+              annualReturn: v.annualReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
+    },
     {
       to: 'savings-growth',
       label: 'Project this saving year by year',

@@ -32,6 +32,10 @@ const ROLE_BY_TOKEN: Record<string, string> = {
   'user-token': 'client',
 };
 
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+}));
+
 vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: any, next: any) => {
     const header = c.req.header('Authorization');
@@ -46,6 +50,9 @@ vi.mock('../auth-mw.ts', () => ({
   },
 }));
 
+vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+  (await import('./helpers/task-reader.ts')).taskClient(),
+);
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
@@ -110,9 +117,14 @@ describe('GET /stats', () => {
     seedTask('c', { status: 'completed' });
     seedTask('d', { status: 'archived' });
     seedTask('e', { status: 'archived' });
+    seedTask('f', { status: 'blocked' });
 
     expect(await json(await call('/stats'))).toEqual({
-      total: 3,
+      total: 4,
+      waiting_client: 0,
+      waiting_provider: 0,
+      blocked: 1,
+      awaiting_approval: 0,
       new: 1,
       in_progress: 1,
       completed: 1,
@@ -123,6 +135,10 @@ describe('GET /stats', () => {
   it('returns zeroes on an empty store rather than erroring', async () => {
     expect(await json(await call('/stats'))).toEqual({
       total: 0,
+      waiting_client: 0,
+      waiting_provider: 0,
+      blocked: 0,
+      awaiting_approval: 0,
       new: 0,
       in_progress: 0,
       completed: 0,
@@ -312,7 +328,13 @@ describe('concurrent task completion', () => {
     ['POST', '/reorder', [{ id: 't1', sort_order: 4 }], 200],
   ] as const)('preserves completion during %s %s', async (method, path, data, status) => {
     const before = seedTask('t1', { status: 'in_progress' });
-    const completed = { ...before, status: 'completed', completed_at: '2026-12-01' };
+    // The completion transaction advances updated_at along with completed_at.
+    const completed = {
+      ...before,
+      status: 'completed',
+      completed_at: '2026-12-01',
+      updated_at: '2026-12-01',
+    };
     vi.mocked(get).mockImplementationOnce(async () => {
       kvStore.set('task:t1', completed);
       return before;

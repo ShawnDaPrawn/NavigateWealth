@@ -19,7 +19,15 @@ export default async function buildApp() {
       VITE_SUPABASE_URL: SDK,
       VITE_SUPABASE_ANON_KEY: 'local-test-placeholder',
     });
-    await build({ envFile: false, logLevel: 'error', build: { outDir, sourcemap: false } });
+    await build({
+      envFile: false,
+      logLevel: 'error',
+      build: {
+        outDir,
+        sourcemap: false,
+        rollupOptions: { input: ['index.html', 'e2e/isolated/studio.html'] },
+      },
+    });
   } catch (error) {
     await cleanup();
     throw error;

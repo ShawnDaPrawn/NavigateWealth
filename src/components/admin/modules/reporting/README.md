@@ -36,7 +36,52 @@ one of these limits, review a database summary before raising it.
 
 The legacy personal list has a key cursor. Continue strictly after the last
 returned key. Its array-only adapter rejects an incomplete result. The
-spreadsheet export is independent and still needs its own pagination review.
+spreadsheet uses a different population. It includes each exact
+`user_profile:{id}:personal_info` key, even if the account type is missing or
+is a business. The ID comes from the key and can contain colons. Neither
+`userXprofile:` nor `:personalXinfo` is a valid substitute.
+
+## Spreadsheet reads
+
+The [export reader](../../../../supabase/functions/server/repositories/reporting-export-pages.ts)
+selects the fields specified in the repository. It fetches up to 1,000 records
+per database request in ascending key order. It compares each remaining
+count with the previous count less the rows just read. A short page can
+have a successor. A repeated key, missing count, inconsistent count or failed
+page must fail the export before a file is produced. Retry from the beginning.
+
+The personal spreadsheet still returns all flattened rows in one HTTP
+response. Memory for that response and the workbook grows with the result.
+Separate queries cannot guarantee one snapshot during concurrent edits.
+The [personal export tests](../../../../supabase/functions/server/__tests__/reporting-personal-export.contract.test.ts)
+check the saved column order, empty and multi-page responses, smaller page
+caps, access denial and late failures.
+
+## Audit exports
+
+The [audit repository](../../../../supabase/functions/server/repositories/reporting-audits-repository.ts)
+pages `security:` records independently of profile pages. It reads the
+two status flags, then joins profiles on the complete ID from the key.
+A read error is different from a missing entry. Abort the export on an
+error and retry from the first page. Never infer an active account from
+a query failure.
+
+The [compliance report](../../../../supabase/functions/server/__tests__/reporting-compliance-export.contract.test.ts)
+includes every personal-info profile once. Security-only records do not
+create rows. Closed takes precedence over suspended. A genuinely missing
+security record leaves the profile's status in control. Only the four
+individual consent values are selected from application metadata. A check
+passes only for a boolean true. Keep the four checks and their order
+aligned with the saved spreadsheet headings.
+
+The [lifecycle report](../../../../supabase/functions/server/__tests__/reporting-lifecycle-export.contract.test.ts)
+includes the union of profile and security IDs. It does not fetch consent
+fields. Each profile consumes its matching security flags. After the final
+profile page, any unmatched flags identify security-only accounts. In the
+other direction, report a missing security entry only after the security
+scan succeeds. Both reads must succeed before returning any rows. Keep the
+existing severity order and the distinction between a missing record and
+a present record with no flags set.
 
 ## Application counts
 
@@ -51,7 +96,15 @@ compare the two totals without accounting for those differences.
   ago, inclusive. The preceding window starts 60 days ago and ends just before
   that cutoff. Future dates still qualify for the recent count.
 - The pipeline summary uses inclusive start and end instants. A date-only end
-  means midnight UTC. The separate spreadsheet export has its own date rules.
+  means midnight UTC.
+- The [spreadsheet](../../../../supabase/functions/server/__tests__/reporting-pipeline-export.contract.test.ts)
+  pages the same key interval as the summary. Its ID is everything after
+  `application:`, including step suffixes. Resolve the first nonempty
+  `created_at`, `createdAt` or `submittedAt` before filtering. Start is
+  inclusive. A date-only end includes 23:59:59 in the server time zone
+  (UTC on the Edge runtime). Missing submission dates stay in the file with
+  a blank date and zero days. A page with no matching dates does not end
+  the scan. Any read failure stops the whole export. Retry from the start.
   Without a filter, keep undated records. Group blank statuses under unknown.
 - The [shared counts](../../../../supabase/functions/server/repositories/reporting-counts.ts)
   use exact totals, at most 1,000 nonstandard dates and 32 non-default labels

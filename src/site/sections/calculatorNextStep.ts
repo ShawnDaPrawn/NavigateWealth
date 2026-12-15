@@ -65,6 +65,75 @@ const STEPS: Record<string, (result: CalculatorResult) => CalculatorNextStep> = 
     primary: quote('Get a Tax Planning Quote', 'tax-planning'),
     secondary: CONSULTATION,
   }),
+  'two-pot': () => ({
+    title: 'A withdrawal now is less at retirement',
+    text: 'The tax, what the money would have grown to, and the other ways to raise the cash: an adviser can weigh them up with you before you withdraw.',
+    primary: CONSULTATION,
+    secondary: quote('Get a Retirement Planning Quote', 'retirement-planning'),
+  }),
+  'cost-of-delay': () => ({
+    title: 'The years matter more than the amount',
+    text: 'How much to put away, how it is invested and what it costs in fees all move the answer. An adviser can help you set it up.',
+    primary: CONSULTATION,
+    secondary: quote('Get an Investment Quote', 'investment-management'),
+  }),
+  'bond-affordability': () => ({
+    title: 'Buying a home is one part of the plan',
+    text: 'The deposit, the costs on the day and keeping the bond covered if something happens to you: an adviser can look at them with you.',
+    primary: CONSULTATION,
+    secondary: quote('Get a Life Cover Quote', 'risk-management'),
+  }),
+  'emergency-fund': () => ({
+    title: 'A safety net comes first',
+    text: 'Where to keep it, how much is enough for you and what comes after it: an adviser can work it into a plan with you.',
+    primary: CONSULTATION,
+  }),
+  tfsa: () => ({
+    title: 'Tax-free savings work best alongside the rest',
+    text: 'How it fits with retirement savings and other investments, and how it is invested: an adviser can look at the whole picture with you.',
+    primary: CONSULTATION,
+    secondary: quote('Get an Investment Quote', 'investment-management'),
+  }),
+  'savings-goal': () => ({
+    title: 'A goal is easier with a plan behind it',
+    text: 'How it is invested, what it costs in fees and how it fits with your other goals all move the answer. An adviser can work through them with you.',
+    primary: CONSULTATION,
+    secondary: quote('Get an Investment Quote', 'investment-management'),
+  }),
+  'education-funding': () => ({
+    title: 'Fees rise faster than most things',
+    text: 'How the saving is invested, and what happens to it if something happens to you: an adviser can work through them with you.',
+    primary: CONSULTATION,
+    secondary: quote('Get an Investment Quote', 'investment-management'),
+  }),
+  'life-cover': (result) =>
+    (figureValue(result, 'Cover shortfall') ?? 0) > 0
+      ? {
+          title: 'There is a gap in the cover',
+          text: 'What kind of cover, for how long and from which insurer all change the cost. An adviser can compare them with you.',
+          primary: quote('Get a Life Cover Quote', 'risk-management'),
+          secondary: CONSULTATION,
+        }
+      : {
+          title: 'Covered, on these figures',
+          text: 'Debts, income and family change over the years. A regular review keeps the cover in step.',
+          primary: CONSULTATION,
+          secondary: quote('Get a Life Cover Quote', 'risk-management'),
+        },
+  'estate-duty': (result) =>
+    (figureValue(result, 'Estate duty') ?? 0) > 0
+      ? {
+          title: 'There is duty to pay, on these figures',
+          text: 'How the estate is left, the cash it has to pay the duty and costs, and the will behind it: an adviser can work through them with you.',
+          primary: quote('Get an Estate Planning Quote', 'estate-planning'),
+          secondary: CONSULTATION,
+        }
+      : {
+          title: 'No duty, on these figures',
+          text: 'The costs of winding up an estate still fall due, and estates change. A will and a regular review keep it in order.',
+          primary: CONSULTATION,
+          secondary: quote('Get an Estate Planning Quote', 'estate-planning'),
+        },
 };
 
 /** The next step for this calculator's answer, or null when there is no answer yet. */

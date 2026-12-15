@@ -884,7 +884,7 @@ One slice per pull request, in this order:
     waited for, and the screen names what is still to enter. `defaults` stays
     on each definition as the worked example the tests run.
 16. **Public calculators** — a lead resource on the logged-out website, built
-    in four slices, each merged before the next:
+    in five slices, each merged before the next:
     1. _Done._ `/calculators` and `/calculators/:id` for the retirement
        planner, bond repayment and income tax. They are listed in
        `src/shared/calculators/public-calculators.json`, which the build's
@@ -914,10 +914,25 @@ One slice per pull request, in this order:
        `calculator` submission in Submissions and emails it to the visitor,
        with an alert to the firm. The form uses the callback form's consent
        sentence unchanged.
-    4. The rest of the starter set (two-pot, bond affordability, life cover,
-       emergency fund, savings goal, tax-free savings, education funding,
-       cost of delay, estate duty), "Take this further" between public
-       calculators, and links from the service pages.
+       Download PDF under each answer prints the admin's own report
+       (`src/shared/calculators/report.ts`), built in the page with the
+       general information line, through the browser's "Save as PDF".
+    4. _Done._ The rest of the starter set: two-pot, cost of delay, bond
+       affordability, emergency fund, tax-free savings, savings goal,
+       education funding, life cover and estate duty, each with its own next
+       step and share picture. The index and the Resources tab group the
+       twelve by planning area, and a calculator's page suggests three more
+       (its own area first) and links to them all. The shared definitions
+       no longer say "the client" anywhere a visitor reads;
+       `publicCatalogue.test.ts` checks it.
+    5. _Done._ "Take this further" under an answer
+       (`src/site/sections/CalculatorTakeFurther.tsx`) follows the
+       definition's `handOffs` to another public calculator and carries the
+       visitor's figures there in memory (`calculatorHandOff.ts`), not in the
+       address or storage; the next page says which figures came with them.
+       Nine more hand-offs join the definitions, so the admin offers them too.
+       Seven service pages show their calculators under "Work out the
+       numbers" (`src/site/sections/serviceCalculators.ts`).
 
 Client-facing versions follow the client portal (§8.7); the definitions are in
 `src/shared/` so the portal can render the same calculators.
