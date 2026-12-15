@@ -157,4 +157,68 @@ describe('hand-offs', () => {
       .figures.find((f) => f.label === 'Cost of the goal then');
     expect(projected?.figures[0].value).toBeCloseTo(cost?.value ?? 0, 0);
   });
+
+  // The links between the public calculators: each carries only figures the
+  // visitor gave or the answer worked out, under the next calculator's keys.
+  it('takes a retirement saving into the cost of putting it off', () => {
+    const planner = findCalculator('retirement')!.defaults;
+    expect(carry('retirement', 'cost-of-delay')).toMatchObject({
+      monthlyContribution: planner.monthlyContribution,
+      years: Number(planner.retirementAge) - Number(planner.currentAge),
+    });
+    expect(carry('retirement', 'cost-of-delay', { monthlyContribution: 0 })).toBeNull();
+    expect(carry('retirement', 'cost-of-delay', { currentAge: 64, retirementAge: 65 })).toBeNull();
+  });
+
+  it('takes the age and years to retirement from a withdrawal into the retirement check', () => {
+    expect(carry('two-pot', 'retirement')).toMatchObject({ currentAge: 40, retirementAge: 65 });
+    expect(carry('two-pot', 'retirement', { yearsToRetirement: 0 })).toBeNull();
+  });
+
+  it('takes age, salary and retirement saving from income tax into the retirement check', () => {
+    const tax = findCalculator('income-tax')!.defaults;
+    expect(carry('income-tax', 'retirement')).toEqual({
+      currentAge: tax.age,
+      grossMonthlyIncome: tax.monthlySalary,
+      monthlyContribution: tax.monthlyRetirementContribution,
+    });
+  });
+
+  it('takes the bond into the debts life cover would clear', () => {
+    expect(carry('bond-repayment', 'life-cover')).toEqual({ debts: 1_500_000 });
+  });
+
+  it('sets a savings goal from an emergency fund target, only while it is short', () => {
+    const fund = findCalculator('emergency-fund')!;
+    const target = fund.compute(fund.defaults).figures.find((f) => f.label === 'Target')!.value;
+    expect(carry('emergency-fund', 'savings-goal')).toEqual({
+      goalToday: target,
+      alreadySaved: fund.defaults.saved,
+    });
+    expect(carry('emergency-fund', 'savings-goal', { saved: target })).toBeNull();
+  });
+
+  it('takes the monthly saving a goal or school fees need into tax-free savings', () => {
+    const goal = findCalculator('savings-goal')!;
+    const monthly = goal.compute(goal.defaults).figures[0].value;
+    expect(carry('savings-goal', 'tfsa')).toMatchObject({
+      monthlyContribution: Math.round(monthly),
+      years: goal.defaults.years,
+    });
+    const school = findCalculator('education-funding')!;
+    const saving = school.compute(school.defaults).figures[0].value;
+    expect(carry('education-funding', 'tfsa')).toMatchObject({
+      monthlyContribution: Math.round(saving),
+    });
+  });
+
+  it('passes assets and debts between life cover and estate duty, either way', () => {
+    const life = findCalculator('life-cover')!.defaults;
+    expect(carry('life-cover', 'estate-duty')).toEqual({
+      assets: life.assets,
+      liabilities: life.debts,
+    });
+    expect(carry('estate-duty', 'life-cover')).toEqual({ assets: 12_000_000, debts: 1_500_000 });
+    expect(carry('life-cover', 'estate-duty', { assets: 0 })).toBeNull();
+  });
 });

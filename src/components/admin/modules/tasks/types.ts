@@ -24,7 +24,18 @@
  * - completed: Task finished
  * - archived: Task archived (not deleted)
  */
-export type TaskStatus = 'new' | 'in_progress' | 'completed' | 'archived';
+export const WAITING_STATUSES = [
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+  'awaiting_approval',
+] as const;
+export type WaitingStatus = (typeof WAITING_STATUSES)[number];
+export type TaskStatus = 'new' | 'in_progress' | WaitingStatus | 'completed' | 'archived';
+
+export function isWaiting(status: TaskStatus): status is WaitingStatus {
+  return WAITING_STATUSES.some((item) => item === status);
+}
 
 /**
  * Reminder frequency options
@@ -72,9 +83,12 @@ export interface TaskChecklistItem {
 }
 
 /**
- * Task comment
+ * Staff update or task history event. Legacy comments have no kind.
  */
 export interface TaskComment {
+  kind?:
+    'update' | 'status' | 'created' | 'edited' | 'assigned' | 'client' | 'approved' | 'follow_up';
+
   /** Unique ID */
   id: string;
 
@@ -101,6 +115,23 @@ export interface TaskComment {
   userInitials?: string;
 }
 
+export interface TaskPerson {
+  canReview?: boolean;
+  id: string;
+  name: string;
+  initials: string;
+}
+
+export interface TaskAssignmentEvent {
+  at: string;
+  by: string;
+  by_name: string;
+  from: string | null;
+  to: string | null;
+  collaborator_ids: string[];
+  reviewer_id: string | null;
+}
+
 /**
  * Main Task interface
  * Represents a single task in the system
@@ -117,6 +148,10 @@ export interface Task {
 
   /** Current status in workflow */
   status: TaskStatus;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
 
   /** Priority level */
   priority: TaskPriority;
@@ -138,6 +173,10 @@ export interface Task {
 
   /** Assignee's user ID (foreign key to auth.users) */
   assignee_id: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
+  assigned_by?: string | null;
+  assignment_history?: TaskAssignmentEvent[];
 
   /** Array of tag strings for categorization */
   tags: string[];
@@ -153,6 +192,9 @@ export interface Task {
 
   /** Last update timestamp (ISO 8601) */
   updated_at: string;
+
+  /** Latest staff update, independent of edits to the task. */
+  last_update_at?: string | null;
 
   /** Completion timestamp (ISO 8601, null if not completed) */
   completed_at: string | null;
@@ -170,6 +212,9 @@ export interface Task {
  * All fields except title are optional (server provides defaults)
  */
 export interface CreateTaskInput {
+  /** Draft steps are created in the same insert as the new task. */
+  checklist?: TaskChecklistItem[];
+
   /** Optional explicit ID (for pre-creation scenarios) */
   id?: string;
 
@@ -199,6 +244,8 @@ export interface CreateTaskInput {
 
   /** Assignee user ID */
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
 
   /** Tags array */
   tags?: string[];
@@ -212,6 +259,9 @@ export interface CreateTaskInput {
  * All fields except id are optional (partial update)
  */
 export interface UpdateTaskInput {
+  expected_updated_at?: string;
+  follow_up_date?: string | null;
+  waiting_reason?: string | null;
   /** Task ID (required) */
   id: string;
 
@@ -244,6 +294,8 @@ export interface UpdateTaskInput {
 
   /** New assignee ID */
   assignee_id?: string | null;
+  collaborator_ids?: string[];
+  reviewer_id?: string | null;
 
   /** New tags */
   tags?: string[];
@@ -359,6 +411,10 @@ export interface TaskSortOptions {
  * Task statistics for dashboard
  */
 export interface TaskStats {
+  waiting_client?: number;
+  waiting_provider?: number;
+  blocked?: number;
+  awaiting_approval?: number;
   /** Total active tasks (excludes archived) */
   total: number;
 
@@ -546,7 +602,8 @@ export interface ValidationRule {
  */
 export function isTaskStatus(value: unknown): value is TaskStatus {
   return (
-    typeof value === 'string' && ['new', 'in_progress', 'completed', 'archived'].includes(value)
+    typeof value === 'string' &&
+    ['new', 'in_progress', ...WAITING_STATUSES, 'completed', 'archived'].includes(value)
   );
 }
 

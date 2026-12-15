@@ -1,16 +1,37 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
 import type { Task } from '../types';
 
-const tasks = [
-  { id: 't-new', title: 'Send quote', status: 'new', priority: 'medium' },
-  { id: 't-prog', title: 'Chase transfer', status: 'in_progress', priority: 'high' },
-  { id: 't-done', title: 'File disclosure', status: 'completed', priority: 'low' },
+const baseTasks = [
+  {
+    id: 't-new',
+    title: 'Send quote',
+    assignee_id: 'a',
+    assigned_by: 'a',
+    status: 'new',
+    priority: 'medium',
+  },
+  {
+    id: 't-prog',
+    title: 'Chase transfer',
+    assignee_id: 'b',
+    assigned_by: 'a',
+    status: 'in_progress',
+    priority: 'high',
+  },
+  {
+    id: 't-done',
+    title: 'File disclosure',
+    assignee_initials: 'AX',
+    status: 'completed',
+    priority: 'low',
+  },
   {
     id: 't-arch-1',
+    assignee_id: 'a',
     title: 'Renew PI cover',
     status: 'archived',
     priority: 'medium',
@@ -24,6 +45,7 @@ const tasks = [
     updated_at: '2026-09-15T00:00:00Z',
   },
 ] as unknown as Task[];
+let tasks = baseTasks;
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
@@ -50,8 +72,14 @@ vi.mock('../hooks', async (importOriginal) => {
       refetch: load.refetch,
       isFetching: false,
     }),
-    useTaskStats: () => ({
-      data: { total: 3, new: 1, in_progress: 1, completed: 1, archived: 2 },
+    useTaskPeople: () => ({
+      data: {
+        selfId: 'a',
+        people: [
+          { id: 'a', name: 'Alex', initials: 'AX' },
+          { id: 'b', name: 'Blair', initials: 'BL' },
+        ],
+      },
     }),
     useUpdateTask: mutation,
     useDeleteTask: mutation,
@@ -63,6 +91,7 @@ vi.mock('../hooks', async (importOriginal) => {
 vi.mock('@hello-pangea/dnd', () => ({
   DragDropContext: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('../components/TaskAlerts', () => ({ TaskAlerts: () => null }));
 vi.mock('../components/TaskColumn', () => ({
   TaskColumn: (props: { status: string; tasks: Task[]; onViewTask: (t: Task) => void }) => (
     <section aria-label={`column ${props.status}`}>
@@ -92,6 +121,8 @@ import { TaskManagementModule } from '../TaskManagementModule';
 
 afterEach(() => {
   cleanup();
+  tasks = baseTasks;
+  vi.useRealTimers();
   toastError.mockClear();
   perms.create = true;
   load.error = null;
@@ -136,6 +167,123 @@ describe('To-Do page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('scopes status totals, workload and ownership without losing the board size', async () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'My tasks' }));
+    expect(screen.queryByText('Chase transfer')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('1');
+    expect(screen.getByRole('tab', { name: /Board/ }).textContent).toContain('3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delegated by me' }));
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(screen.getByText('Chase transfer')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Unassigned' }));
+    expect(screen.getByText('File disclosure')).toBeDefined();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Workload by owner' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Alex 1 open/ }));
+    expect(screen.getByTestId('search').textContent).toContain('scope=owner-a');
+    expect(screen.getByText('Send quote')).toBeDefined();
+    expect(screen.queryByText('Chase transfer')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Open/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('surfaces follow-ups in date order, including overnight changes, and opens from the due filter', async () => {
+    vi.setSystemTime(new Date('2026-12-14T21:59:00Z'));
+    tasks = [
+      ...baseTasks,
+      {
+        ...baseTasks[0],
+        id: 'client',
+        title: 'Client documents',
+        status: 'waiting_client',
+        follow_up_date: '2026-12-15',
+      },
+      {
+        ...baseTasks[0],
+        id: 'provider',
+        title: 'Provider reply',
+        status: 'waiting_provider',
+        follow_up_date: '2026-12-14',
+      },
+      {
+        ...baseTasks[0],
+        id: 'block',
+        title: 'Find documents',
+        status: 'blocked',
+        waiting_reason: 'Missing record',
+        follow_up_date: '2026-12-13',
+      },
+      {
+        ...baseTasks[1],
+        id: 'review',
+        title: 'Draft advice',
+        status: 'awaiting_approval',
+        reviewer_id: 'a',
+        follow_up_date: '2026-12-19',
+      },
+    ];
+    renderAt('/admin?module=tasks&status=open&scope=mine');
+    const panel = within(screen.getByRole('region', { name: 'Waiting and review' }));
+    const rows = panel.getAllByRole('button');
+    expect(rows[0].textContent).toContain('Overdue · 13 Dec 2026');
+    expect(rows[1].textContent).toContain('Today · 14 Dec 2026');
+    expect(rows[2].textContent).toContain('Client documents');
+    expect(rows[3].textContent).toContain('Review by Alex');
+    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('5');
+    fireEvent.click(screen.getByRole('button', { name: 'Follow-ups due (2)' }));
+    expect(screen.getByTestId('search').textContent).toContain('status=follow_up');
+    expect(screen.queryByRole('region', { name: 'column new' })).toBeNull();
+    expect(screen.queryByText('Client documents')).toBeNull();
+    vi.setSystemTime(new Date('2026-12-14T22:01:00Z'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(panel.getByText('Client documents')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search tasks'), {
+      target: { value: 'missing record' },
+    });
+    expect(panel.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(panel.getByRole('button'));
+    await screen.findByRole('heading', { name: 'Find documents' });
+  });
+
+  it('filters by a waiting status and counts the work against its owner', async () => {
+    tasks = [
+      ...baseTasks,
+      {
+        ...baseTasks[0],
+        id: 'wait',
+        title: 'Get statement',
+        status: 'waiting_provider',
+        follow_up_date: '2026-12-15',
+      },
+    ];
+    renderAt('/admin?module=tasks&status=waiting_provider');
+    expect(screen.getByText('Get statement')).toBeDefined();
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(screen.queryByText('No tasks match your filters.')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Workload by owner' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Alex 2 open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+    expect(screen.getByText('Send quote')).toBeDefined();
+  });
+
+  it('keeps a direct link outside the current view open and preserves the view on Back', async () => {
+    renderAt('/admin?module=tasks&scope=mine&task=t-prog');
+    await screen.findByRole('heading', { name: 'Chase transfer' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to board' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('search').textContent).toBe('?module=tasks&scope=mine'),
+    );
+    expect(screen.queryByText('Chase transfer')).toBeNull();
   });
 
   it('opens a task as a page with the task in the address, and Back returns', async () => {

@@ -1,5 +1,6 @@
 /** Reporting intentionally includes the entire application: interval, including step keys. */
 import { getReportingSupabaseClient } from '../reporting-service-helpers.ts';
+import { exportRows } from './reporting-export-pages.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
 import {
   countKeys,
@@ -70,4 +71,25 @@ export async function readApplicationStatuses(start?: Date, end?: Date) {
     if ((!start || date >= start) && (!end || date <= end)) extra.push({ key, type, count: 1 });
   }
   return groupedCounts({ ...options, filter: dates.within(start, before) }, extra);
+}
+
+// Keep each legacy container intact. An empty primary object suppresses its fallback.
+export function applicationExportRows() {
+  return exportRows(prefix, [
+    'personalInformation',
+    'personal',
+    '_applicationMeta',
+    'meta',
+    'firstName',
+    'lastName',
+    'email',
+    'phone',
+    'status',
+    'urgency',
+    'created_at',
+    'createdAt',
+    'submittedAt',
+    'updated_at',
+    'updatedAt',
+  ]);
 }

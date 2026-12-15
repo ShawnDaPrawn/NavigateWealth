@@ -19,10 +19,10 @@ export function ResourcesCalculators() {
           Work out <span className="nwrs-accent-l">the numbers</span>
         </h2>
         <p className="nwcl-section-lead">
-          Retirement, your home loan and your tax. Free, with no sign-up: the figures are worked out
-          in your browser as you type.
+          Retirement, your home, your tax, your savings and your family's cover. Free, with no
+          sign-up: the figures are worked out in your browser as you type.
         </p>
-        <CalculatorCards calculators={PUBLIC_CALCULATORS} />
+        <CalculatorCards calculators={PUBLIC_CALCULATORS} grouped />
       </div>
     </section>
   );

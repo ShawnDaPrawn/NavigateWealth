@@ -50,6 +50,10 @@ const ROLE_BY_TOKEN: Record<string, string> = {
   'user-token': 'client',
 };
 
+vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
+  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+}));
+
 vi.mock('../auth-mw.ts', () => ({
   requireAdmin: async (c: any, next: any) => {
     const header = c.req.header('Authorization');
@@ -66,26 +70,13 @@ vi.mock('../auth-mw.ts', () => ({
   },
 }));
 
-const store = new Map<string, unknown>();
-const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
-
-vi.mock('../kv_store.tsx', () => ({
-  get: vi.fn(async (k: string) => clone(store.get(k) ?? null)),
-  set: vi.fn(async (k: string, v: unknown) => {
-    store.set(k, clone(v));
-  }),
-  del: vi.fn(async (k: string) => {
-    store.delete(k);
-  }),
-  getByPrefix: vi.fn(async (prefix: string) => {
-    const out: unknown[] = [];
-    store.forEach((v, k) => {
-      if (k.startsWith(prefix)) out.push(clone(v));
-    });
-    return out;
-  }),
-  mget: vi.fn(async (keys: string[]) => keys.map((k) => clone(store.get(k) ?? null))),
-}));
+import { kvStore as store } from './helpers/contract-harness.ts';
+vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+  (await import('./helpers/task-reader.ts')).taskClient(),
+);
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
 
 const app = (await import('../tasks-routes.ts')).default;
 

@@ -178,7 +178,7 @@
   </url>
   <url>
     <loc>https://www.navigatewealth.co/calculators</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-14</lastmod>
     <image:image>
       <image:loc>https://www.navigatewealth.co/brand-assets/share/calculators.png</image:loc>
     </image:image>
@@ -191,6 +191,20 @@
     </image:image>
   </url>
   <url>
+    <loc>https://www.navigatewealth.co/calculators/two-pot</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-two-pot.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/cost-of-delay</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-cost-of-delay.png</image:loc>
+    </image:image>
+  </url>
+  <url>
     <loc>https://www.navigatewealth.co/calculators/bond-repayment</loc>
     <lastmod>2026-12-13</lastmod>
     <image:image>
@@ -198,10 +212,66 @@
     </image:image>
   </url>
   <url>
+    <loc>https://www.navigatewealth.co/calculators/bond-affordability</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-bond-affordability.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/emergency-fund</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-emergency-fund.png</image:loc>
+    </image:image>
+  </url>
+  <url>
     <loc>https://www.navigatewealth.co/calculators/income-tax</loc>
     <lastmod>2026-12-13</lastmod>
     <image:image>
       <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-income-tax.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/tfsa</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-tfsa.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/savings-goal</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-savings-goal.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/education-funding</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-education-funding.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/life-cover</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-life-cover.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/calculators/estate-duty</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://www.navigatewealth.co/brand-assets/share/calculator-estate-duty.png</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://www.navigatewealth.co/resources/article/holiday-accommodation-fraud-why-an-eft-is-hard-to-undo</loc>
+    <lastmod>2026-12-14</lastmod>
+    <image:image>
+      <image:loc>https://vpjmdsltwrnpefzcgdmz.supabase.co/storage/v1/object/public/make-91ed8379-publications/articles/1797199208174-s7wjl.jpg</image:loc>
     </image:image>
   </url>
   <url>

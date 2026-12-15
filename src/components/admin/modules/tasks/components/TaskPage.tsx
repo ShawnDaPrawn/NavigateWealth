@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { tasksKeys } from '../../../../../utils/queryKeys';
-import { TaskSkillSection } from './TaskSkillSection';
+import { useTaskWork, type StartTask } from '../hooks/useStartTask';
 import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency } from '../types';
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { STATUS_DISPLAY_LABELS, PRIORITY_LABELS } from '../constants';
@@ -20,7 +20,6 @@ import {
 } from '../../../../ui/select';
 import {
   Loader2,
-  User,
   AlignLeft,
   Bell,
   MoreHorizontal,
@@ -42,18 +41,44 @@ import { logger } from '../../../../../utils/logger';
 import type { Attachment } from './taskFormModalModel';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
-import { TaskChecklistSection } from './TaskChecklistSection';
+import { TaskWork } from './TaskWork';
+import { isWaiting } from '../types';
+import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
+import { TaskAssignments, type Roles } from './TaskAssignments';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
-import { TaskActivitySection } from './TaskActivitySection';
+
+function assignments(task?: Task | null): Roles {
+  return {
+    // Undefined preserves an initials-only record. Null explicitly clears it.
+    assignee_id: task?.assignee_id ?? (task?.assignee_initials ? undefined : null),
+    collaborator_ids: task?.collaborator_ids ?? [],
+    reviewer_id: task?.reviewer_id ?? null,
+  };
+}
+
+type AssignmentEdit = { base: Roles; value: Roles };
+
+function roleChanges(base: Roles, value: Roles) {
+  const sameTeam =
+    base.collaborator_ids.length === value.collaborator_ids.length &&
+    base.collaborator_ids.every((id) => value.collaborator_ids.includes(id));
+  return {
+    ...(value.assignee_id !== base.assignee_id && { assignee_id: value.assignee_id }),
+    ...(value.reviewer_id !== base.reviewer_id && { reviewer_id: value.reviewer_id }),
+    ...(!sameTeam && { collaborator_ids: value.collaborator_ids }),
+  };
+}
 
 interface TaskPageProps {
   /** Leaves the page (back to the board or the archive). */
   onClose: () => void;
   task?: Task | null;
+  boardStart?: StartTask;
   mode: 'create' | 'edit' | 'view';
   /** Where "Back to …" goes, e.g. "board" or "archived tasks". */
   backLabel?: string;
   canEdit?: boolean;
+  canCreate?: boolean;
   canDelete?: boolean;
 }
 
@@ -63,17 +88,22 @@ interface TaskPageProps {
  */
 export function TaskPage(props: TaskPageProps) {
   // Reset drafts and in-flight UI state only when the selected record changes.
-  return <TaskEditor key={props.task?.id ?? 'new'} {...props} />;
+  const key = props.task ? props.task.id + ':' + props.task.created_at : 'new';
+  return <TaskEditor key={key} {...props} />;
 }
 
 function TaskEditor({
   onClose,
-  task,
+  task: record,
+  boardStart,
   mode,
   backLabel = 'board',
   canEdit = true,
+  canCreate = canEdit,
   canDelete = true,
 }: TaskPageProps) {
+  const work = useTaskWork(record, boardStart);
+  const { task, working } = work;
   const duplicateTask = useDuplicateTask();
   const { confirm, confirmDialog } = useConfirm();
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -85,59 +115,63 @@ function TaskEditor({
   const [targetId] = useState(() => task?.id ?? crypto.randomUUID());
   const editable = !task || canEdit;
   const checklist = useTaskChecklist(targetId, !!task, editable);
-  const activity = useTaskComments(targetId, !!task, editable);
+  const activity = useTaskComments(targetId, task, editable);
   const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
-  const savingDetails = checklist.saving || activity.saving || linking;
+  const [follow, setFollow] = useState<FollowUpDraft>();
+  const busy = checklist.saving || activity.saving || linking || work.pending;
+  const savingDetails = busy || !!follow;
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false);
 
-  const [formData, setFormData] = useState<Partial<Omit<CreateTaskInput, 'status'>>>({
-    title: '',
-    description: '',
-    priority: 'medium',
-    reminder_frequency: null,
-    is_template: false,
-    due_date: null,
-    assignee_initials: '',
-    tags: [],
-    category: undefined,
-  });
-
-  const [tagsInput, setTagsInput] = useState('');
+  // The editor is keyed by task ID. A status refresh must preserve unsaved
+  // work and must not turn a colleague's changes into local edits.
+  const latest: Partial<Omit<CreateTaskInput, 'status'>> = {
+    title: task?.title ?? '',
+    description: task?.description ?? '',
+    priority: task?.priority ?? 'medium',
+    reminder_frequency: task?.reminder_frequency || null,
+    is_template: task?.is_template ?? false,
+    due_date: task?.due_date ?? null,
+    tags: task?.tags ?? [],
+    category: task?.category,
+  };
+  const [initial] = useState(latest);
+  const [formData, setFormData] = useState(initial);
+  const [tagsInput, setTagsInput] = useState(initial.tags?.join(', ') ?? '');
+  const [edit, setEdit] = useState<AssignmentEdit>();
+  const saved = assignments(task);
+  const roles = edit?.value ?? saved;
+  const rolePatch = roleChanges(saved, roles);
+  const reassigning = Object.keys(rolePatch).length > 0;
+  const changingReviewer = roles.reviewer_id !== saved.reviewer_id;
+  const conflict =
+    (task?.status === 'awaiting_approval' && changingReviewer) ||
+    (reassigning && !!edit && Object.keys(roleChanges(edit.base, saved)).length > 0);
+  const tags = tagsInput
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  const patch = {
+    ...Object.fromEntries(
+      Object.entries(formData).filter(
+        ([key, value]) => value !== initial[key as keyof typeof initial],
+      ),
+    ),
+    ...(tagsInput !== initial.tags?.join(', ') && { tags }),
+    ...rolePatch,
+  };
+  const unchanged = !!task && Object.keys(patch).length === 0;
+  const approvalIssue =
+    JSON.stringify(initial) !== JSON.stringify(latest)
+      ? 'Reopen the task to review the latest details before approval.'
+      : !unchanged
+        ? 'Save your task edits and reopen the task before approval.'
+        : null;
 
   useEffect(() => {
-    if (task) {
-      setFormData({
-        title: task.title,
-        description: task.description || '',
-        priority: task.priority,
-        reminder_frequency: task.reminder_frequency || null,
-        is_template: task.is_template,
-        due_date: task.due_date,
-        assignee_initials: task.assignee_initials || '',
-        tags: task.tags || [],
-        category: task.category,
-      });
-      setTagsInput(task.tags?.join(', ') || '');
-      fetchAttachments(task.id);
-    } else {
-      setFormData({
-        title: '',
-        description: '',
-        priority: 'medium',
-        reminder_frequency: null,
-        is_template: false,
-        due_date: null,
-        assignee_initials: '',
-        tags: [],
-        category: undefined,
-      });
-      setTagsInput('');
-      setAttachments([]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when another task opens; a refetch must not wipe unsaved edits
+    if (task?.id) void fetchAttachments(task.id);
   }, [task?.id]);
 
   const fetchAttachments = async (taskId: string) => {
@@ -232,7 +266,7 @@ function TaskEditor({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!editable || savingDetails) return;
+    if (!editable || savingDetails || unchanged || conflict || isSaving) return;
 
     if (!formData.title?.trim()) {
       setTitleError('Give the task a title');
@@ -248,38 +282,29 @@ function TaskEditor({
     setTitleError(null);
 
     // Check/create reminder template if frequency is set
-    if (formData.reminder_frequency) {
+    if (
+      formData.reminder_frequency &&
+      (!task || formData.reminder_frequency !== initial.reminder_frequency)
+    ) {
       ensureReminderTemplateExists();
     }
 
-    // Parse tags from comma-separated input
-    const tags = tagsInput
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length > 0);
-
-    const taskData = {
-      ...formData,
-      tags,
-    };
-
     try {
       if (task) {
-        // Existing task — always update, regardless of whether mode is 'edit' or 'view'
-        // WORKAROUND: Previously checked `mode === 'edit' && task` but when the user
-        // opened a task in 'view' mode, made changes, and submitted, the condition
-        // failed and fell through to createTask, producing a duplicate card.
-        // Proper fix: check task existence (not mode) to decide create vs update.
+        // Send only intentional edits. Initials, history and actor come from the server.
         await updateTask.mutateAsync({
           id: task.id,
-          ...taskData,
+          ...patch,
+          ...(reassigning && { expected_updated_at: task.updated_at }),
         });
       } else {
-        // No existing task — create a new one
         await createTask.mutateAsync({
           id: targetId,
+          ...(checklist.checklistItems.length && { checklist: checklist.checklistItems }),
           status: 'new',
-          ...taskData,
+          ...formData,
+          tags,
+          ...rolePatch,
         } as CreateTaskInput);
       }
     } catch {
@@ -326,9 +351,10 @@ function TaskEditor({
     duplicateTask.mutate(task.id);
   };
 
-  // Start / Complete / Reopen — the same quick moves as the board cards.
+  // Starting work is guarded separately to preserve active delegations.
   const handleStatusChange = (newStatus: TaskStatus) => {
-    if (!task) return;
+    if (!task || !editable || savingDetails || isWaiting(task.status)) return;
+    if (task.status === 'new') return work.begin(task);
     updateTask.mutate({
       id: task.id,
       status: newStatus,
@@ -340,7 +366,7 @@ function TaskEditor({
   // Status can change while a draft is open. Only explicit moves may write it.
   const status = task?.status ?? 'new';
   const quickMove: { label: string; to: TaskStatus; icon: typeof ArrowRight } | null =
-    !task || !canEdit
+    !task || !canEdit || (status === 'new' && (working || task.is_template))
       ? null
       : status === 'new'
         ? { label: 'Start', to: 'in_progress', icon: ArrowRight }
@@ -349,7 +375,19 @@ function TaskEditor({
           : status === 'completed'
             ? { label: 'Reopen', to: 'in_progress', icon: RotateCw }
             : null;
-  const showMenu = !!task && (canEdit || canDelete);
+  const archive = canEdit && status !== 'archived' && !isWaiting(status);
+  const remove = canDelete && status !== 'awaiting_approval';
+  const showMenu = !!task && (archive || canCreate || remove);
+  const workSections = (
+    <TaskWork
+      key="work"
+      work={work}
+      editable={editable}
+      busy={isSaving || linking || work.pending}
+      checklist={checklist}
+      activity={activity}
+    />
+  );
 
   return (
     <div className="ds-page">
@@ -369,7 +407,10 @@ function TaskEditor({
           {quickMove && (
             <Button
               variant="outline"
-              onClick={() => handleStatusChange(quickMove.to)}
+              type="button"
+              onClick={(e) => {
+                if (e.detail < 2) handleStatusChange(quickMove.to);
+              }}
               disabled={updateTask.isPending || savingDetails}
             >
               <quickMove.icon className="h-4 w-4" aria-hidden="true" />
@@ -392,13 +433,13 @@ function TaskEditor({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {canEdit && (
+                {canCreate && (
                   <DropdownMenuItem onSelect={handleDuplicate}>Duplicate</DropdownMenuItem>
                 )}
-                {canEdit && status !== 'archived' && (
+                {archive && (
                   <DropdownMenuItem onSelect={() => void handleArchive()}>Archive</DropdownMenuItem>
                 )}
-                {canDelete && (
+                {remove && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -414,7 +455,7 @@ function TaskEditor({
           )}
           <Button
             onClick={() => void handleSubmit()}
-            disabled={!editable || isSaving || savingDetails}
+            disabled={!editable || isSaving || savingDetails || unchanged || conflict}
           >
             {isSaving ? (
               <>
@@ -430,10 +471,24 @@ function TaskEditor({
         </div>
       </div>
 
+      {task &&
+        (follow ||
+          isWaiting(status) ||
+          (canEdit && !task.is_template && (status === 'new' || status === 'in_progress'))) && (
+          <TaskFollowUp
+            task={task}
+            editable={editable}
+            busy={busy || isSaving}
+            approvalIssue={approvalIssue}
+            draft={follow}
+            edit={setFollow}
+            save={(input) => updateTask.mutate(input, { onSuccess: () => setFollow(undefined) })}
+          />
+        )}
       <form
         onSubmit={(e) => void handleSubmit(e)}
         noValidate
-        className="flex max-w-[880px] flex-col gap-8 rounded-xl border border-nw-line bg-white p-6"
+        className="flex min-w-0 max-w-[880px] flex-col gap-6 rounded-lg border border-nw-line bg-white p-3 sm:p-6"
       >
         {titleError && (
           <FormErrorBanner
@@ -441,6 +496,8 @@ function TaskEditor({
             action={mode === 'create' ? 'create the task' : 'save the task'}
           />
         )}
+        {working && workSections}
+        {working && <h2 className="font-semibold border-t border-nw-line pt-4">Task details</h2>}
         <div className="space-y-1.5">
           <Label htmlFor="task-title">
             Title <span className="text-red-600">*</span>
@@ -465,36 +522,20 @@ function TaskEditor({
           )}
         </div>
 
+        <TaskAssignments
+          task={task}
+          value={roles}
+          disabled={!editable || isSaving}
+          conflict={conflict}
+          changed={!!edit}
+          change={(value) => {
+            const base = edit?.base ?? saved;
+            setEdit(
+              value && Object.keys(roleChanges(base, value)).length ? { base, value } : undefined,
+            );
+          }}
+        />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="task-assignee">Assignee</Label>
-            <div className="flex items-center gap-2">
-              {formData.assignee_initials ? (
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-purple-200 bg-purple-100 text-xs font-bold text-purple-700"
-                  aria-hidden="true"
-                >
-                  {formData.assignee_initials}
-                </div>
-              ) : (
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-gray-400"
-                  aria-hidden="true"
-                >
-                  <User className="h-4 w-4" />
-                </div>
-              )}
-              <Input
-                disabled={!editable}
-                id="task-assignee"
-                value={formData.assignee_initials || ''}
-                onChange={(e) => setFormData({ ...formData, assignee_initials: e.target.value })}
-                placeholder="Initials"
-                maxLength={3}
-              />
-            </div>
-          </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="task-priority">Priority</Label>
             <Select
@@ -550,9 +591,7 @@ function TaskEditor({
                 <SelectItem value="weekly">Weekly</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-nw-text-3">
-              Sends an email to the assignee at the selected interval.
-            </p>
+            <p className="text-xs text-nw-text-3">Reminder interval for the task owner.</p>
           </div>
         </div>
 
@@ -588,19 +627,7 @@ function TaskEditor({
           </div>
         </div>
 
-        {task && (
-          <TaskSkillSection
-            task={task}
-            busy={isSaving || linking}
-            editable={editable}
-            checklistReady={
-              !checklist.disabled && checklist.checklistItems.every((item) => item.completed)
-            }
-            canCreateChecklist={!checklist.disabled && !checklist.checklistItems.length}
-          />
-        )}
-
-        <TaskChecklistSection {...checklist} disabled={checklist.disabled || linking} />
+        {!working && workSections}
 
         <TaskAttachmentsSection
           readOnly={!editable}
@@ -610,8 +637,6 @@ function TaskEditor({
           handleDeleteAttachment={handleDeleteAttachment}
           isLoading={isLoadingAttachments}
         />
-
-        <TaskActivitySection {...activity} />
       </form>
 
       {confirmDialog}

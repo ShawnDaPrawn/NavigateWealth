@@ -18,12 +18,13 @@ import { ReactNode } from 'react';
 import { BASE_PDF_CSS } from '../../../../shared/pdf';
 import { DocumentLogo } from './DocumentLogo';
 import { FORM_PAGE_MM } from './formDocument';
+import { LETTER_SHEET_CSS } from './formSheet';
 
 // ============================================================================
 // LETTER-SPECIFIC CSS (layered on top of BASE_PDF_CSS)
 // ============================================================================
 
-export const LETTER_CSS = `
+const LETTER_PAGE_CSS = `
     ${BASE_PDF_CSS}
 
     /* ====== LETTERHEAD OVERRIDES ====== */
@@ -289,6 +290,9 @@ export const LETTER_CSS = `
       }
     }
 `;
+
+/** The letter page, and the blocks its body is drawn with (styled as on a form). */
+export const LETTER_CSS = LETTER_PAGE_CSS + LETTER_SHEET_CSS;
 
 // ============================================================================
 // LETTER METADATA

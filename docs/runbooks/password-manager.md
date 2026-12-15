@@ -29,6 +29,16 @@ For example, a draft about preparing an Allan Gray switch for review should say 
 
 The MCP tool `search_operating_manual` takes short search keywords and an optional `service_id`. It returns up to four assigned publications in the connection’s current scope. Read the applicable procedure first, then use `get_skills` for login-specific guidance. If they disagree, pause and ask the procedure owner. The existing `save_skill` permission only applies to login skills. It does not grant publication rights.
 
+### Imported provider procedures
+
+The initial provider manual import on 14 December 2026 uses batch author
+`6234c815-89f3-5a55-a12c-4ad08e5b6a55` to distinguish the import from a
+personal edit. This identifier has no account or permissions. Each procedure
+names its source under **Before you start**. The five providers use individual
+login entries under the Navigate Wealth service in Password Manager. A service
+link carries no permission to read a password. Review and revise procedures
+through the Skills screen so later changes retain the editor and version.
+
 ## Use a published skill on a task
 
 Open a saved task on the To-Do board. Choose a published skill and review the steps before linking it. The assigned person keeps ownership. While linking, you can also create a checklist from the procedure. This adds one unchecked item per step, in order. If anyone has already started a checklist the whole operation stops. You can link the skill alone.

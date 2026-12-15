@@ -2,9 +2,9 @@
  * A withdrawal from the savings pot of a retirement fund: the tax on it now,
  * and what the money would have been worth at retirement.
  */
-import { marginalRate, normalTax } from '../../tax/incomeTax';
-import { TAX_YEAR } from '../../tax/taxYear';
-import type { CalculatorDefinition } from '../types';
+import { marginalRate, normalTax } from '../../tax/incomeTax.ts';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
+import type { CalculatorDefinition } from '../types.ts';
 import {
   futureValue,
   inflationProblem,
@@ -14,7 +14,7 @@ import {
   presentValue,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface TwoPotValues {
   [key: string]: number;
@@ -62,6 +62,24 @@ export const twoPotCalculator: CalculatorDefinition<TwoPotValues> = {
     { key: 'annualReturn', label: 'Return a year', kind: 'percent', assumption: true },
     { key: 'annualFees', label: 'Fees a year', kind: 'percent', assumption: true },
     { key: 'inflation', label: 'Inflation', kind: 'percent', assumption: true },
+  ],
+  handOffs: [
+    {
+      to: 'retirement',
+      label: 'Check whether retirement is on track',
+      carry: (v) => {
+        const retirementAge = v.age + v.yearsToRetirement;
+        return v.yearsToRetirement >= 1 && retirementAge <= 100
+          ? {
+              currentAge: v.age,
+              retirementAge,
+              preRetirementReturn: v.annualReturn,
+              annualFees: v.annualFees,
+              inflation: v.inflation,
+            }
+          : null;
+      },
+    },
   ],
   defaults: {
     withdrawal: 30000,

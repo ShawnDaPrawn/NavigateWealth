@@ -211,6 +211,15 @@ describe('runIssueAutomation', () => {
     expect(stored('t-human')?.status).toBe('new');
   });
 
+  it('does not refresh, duplicate or archive a waiting issue', async () => {
+    const held = task('t-1', { status: 'awaiting_approval' });
+    kvStore.set('task:t-1', held);
+    const result = await runIssueAutomation([issue({ linkedTaskId: 't-1' })], {}, 'quality-feed');
+    expect(result.automation.tasksCreated).toBe(0);
+    expect(await settleLinkedIssueTask('t-1')).toBe(false);
+    expect(stored('t-1')).toEqual(held);
+  });
+
   it('reopens the same to-do when its issue comes back, instead of making another', async () => {
     kvStore.set(
       'task:t-1',

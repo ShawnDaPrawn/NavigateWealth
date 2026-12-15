@@ -175,6 +175,55 @@ describe('Saved task procedures', () => {
       headers: { Authorization: 'Bearer test', 'x-test-role': role, 'x-test-user': 'staff-id' },
       body: JSON.stringify(input),
     });
+  const workPath = '/tasks/' + taskId + '/start';
+  const stamps = { createdAt: change.createdAt, updatedAt: '2026-12-02T10:00:00Z' };
+  it('reserves Start for editors and accepts only the task identity and timestamps', async () => {
+    expect((await call('client', stamps, workPath)).status).toBe(403);
+    permission.mockResolvedValueOnce({
+      modules: { tasks: { access: true, capabilities: ['view'] } },
+    });
+    expect((await call('admin', stamps, workPath)).status).toBe(403);
+    expect((await call('admin', stamps, '/tasks/bad/start')).status).toBe(400);
+    for (const invalid of [
+      { createdAt: stamps.createdAt },
+      { ...stamps, createdAt: '' },
+      { ...stamps, updatedAt: 'x'.repeat(81) },
+      { ...stamps, status: 'completed' },
+    ])
+      expect((await call('admin', invalid, workPath)).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it.each(['new', 'in_progress'])(
+    'returns the actual %s task on Start without dispatching work',
+    async (status) => {
+      const row = { id: taskId, title: 'Prepare report', status, ...stamps, assigneeId: 'owner' };
+      rpc.mockResolvedValueOnce({ data: row });
+      const response = await call('admin', stamps, workPath);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(await response.json()).toMatchObject({
+        id: taskId,
+        title: row.title,
+        status,
+        created_at: stamps.createdAt,
+        updated_at: stamps.updatedAt,
+        assignee_id: 'owner',
+        tags: [],
+      });
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('start_task_work_as', {
+        p_actor: 'staff-id',
+        p_task: taskId,
+        p_created: stamps.createdAt,
+        p_updated: stamps.updatedAt,
+      });
+      expect(draft).not.toHaveBeenCalled();
+    },
+  );
+  it('reports a conflicting Start without retrying a changed or closed task', async () => {
+    rpc.mockResolvedValueOnce({ data: null });
+    expect((await call('super_admin', stamps, workPath)).status).toBe(409);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
   it('uses only published choices even for a publisher with drafts', async () => {
     const response = await call('super_admin', undefined, '/published?q=lookup');
     expect(response.headers.get('cache-control')).toContain('no-store');

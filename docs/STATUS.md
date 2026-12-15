@@ -568,13 +568,29 @@ stated prerequisite has already caused a production outage once.
   a caller types but their name reaches the email, and the route is public,
   so it has the website forms' honeypot and blocklists plus a limit per
   caller and per inbox. Its analytics events
-  (`calculator_view`, `_started`, `_answered`, `_next_step`, `_report_sent`)
-  name the calculator and nothing else; `trackCalculatorEvent` drops any other field. They exist only in the
+  (`calculator_view`, `_started`, `_answered`, `_next_step`, `_report_sent`, `_pdf_opened`)
+  name the calculator and nothing else; `trackCalculatorEvent` drops any other field.
+  Under an answer, Download PDF prints the admin's own report layout
+  (`src/shared/calculators/report.ts`) from the figures in the page, with
+  the general information line and no name, through the browser's print
+  window ("Save as PDF"); nothing is sent to build it, and it is reported as
+  `calculator_pdf_opened`, which names the calculator only.
+  Each public calculator has its own generated photograph
+  (`src/assets/calculator-cards/`, one series with the service cards), on its
+  card and beside its heading from 960 px; `calculatorPhotos.test.ts` fails
+  if a calculator is published without one. They exist only in the
   Navigator design, so both designs serve them. An id not in the list is a
   page not found, so adding a calculator to the admin never publishes it.
   They are a tab on Resources (`?section=calculators`), not an item in the
-  header menu, which the owner asked to keep as it is.
-  ROADMAP §9c item 16 has the slices still to come.
+  header menu, which the owner asked to keep as it is. Twelve are public
+  (December 2026); the definitions are the admin's, so a public one must not
+  speak of "the client" to a visitor, which `publicCatalogue.test.ts`
+  checks, and `publicDefinitions.ts` must list the same ids for the
+  function. "Take this further" carries a visitor's figures to the next
+  calculator in memory only (`src/site/sections/calculatorHandOff.ts`): not
+  in the address, storage or history, so a reload or a shared link opens
+  empty. The service pages link to their calculators from
+  `serviceCalculators.ts`; Medical Aid has none.
 - **Link previews read only the prerendered head.** WhatsApp, LinkedIn,
   Facebook, X, iMessage and Slack never run the SPA, so a page's share card is
   whatever `scripts/seo/seo-static-data.mjs` (`createStaticSeoHead`) wrote at

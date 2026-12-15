@@ -2,8 +2,8 @@
  * The home loan an income supports, the price that goes with it, and the
  * cash needed on the day.
  */
-import { transferDutyOn, transferDutyThreshold } from '../../tax/transferDuty';
-import { figureValue, type CalculatorDefinition } from '../types';
+import { transferDutyOn, transferDutyThreshold } from '../../tax/transferDuty.ts';
+import { figureValue, type CalculatorDefinition } from '../types.ts';
 import {
   durationText,
   isNumber,
@@ -13,7 +13,7 @@ import {
   percentText,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface BondAffordabilityValues {
   [key: string]: number;

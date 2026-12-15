@@ -54,15 +54,15 @@ vi.mock('@/components/shared/ClientPicker', () => ({
       </button>
     ),
 }));
-vi.mock('../framework/report', async (original) => ({
-  ...(await original<typeof import('../framework/report')>()),
+vi.mock('../../../../../../shared/calculators/report', async (original) => ({
+  ...(await original<typeof import('../../../../../../shared/calculators/report')>()),
   printCalculatorReport: print,
 }));
 
 import { toast } from 'sonner';
 import { CalculatorWorkspace } from '../framework/CalculatorWorkspace';
 import { enterExample } from './enterExample';
-import { buildCalculatorReportHtml, reportDate } from '../framework/report';
+import { buildCalculatorReportHtml, reportDate } from '../../../../../../shared/calculators/report';
 import { ageFromDateOfBirth } from '../framework/usePrefill';
 
 const inflation = inflationCalculator as unknown as CalculatorDefinition<CalculatorValues>;

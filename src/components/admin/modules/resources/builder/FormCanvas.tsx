@@ -1,13 +1,21 @@
 import React, { useMemo, useCallback, useState } from 'react';
 import { FormBlock, BlockType } from './types';
 import { cn } from '../../../../ui/utils';
-import { BASE_PDF_CSS } from '../../../../shared/pdf';
 import { LETTER_CSS } from '../templates/LetterheadPdfLayout';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
 import { resolveSignatories } from '../templates/LetterheadPdfLayout';
 import { resolveRecipients } from '../templates/LetterheadPdfLayout';
 import { DocumentLogo } from '../templates/DocumentLogo';
-import { FORM_DOC_CSS, FORM_PAGE_MM } from '../templates/formDocument';
+import { FORM_PAGE_MM } from '../templates/formDocument';
+import {
+  FORM_PAGE_CSS,
+  FormFooter,
+  FormLetterhead,
+  FormRunningHead,
+} from '../templates/FormPdfLayout';
+import { formIssueDate, GRID_BLOCK_TYPES } from '../templates/formSheet';
+import { renderBlock } from '../components/renderBlock';
+import { resolveNestedKey } from '../components/DynamicFormRenderer';
 import { getBlockDefinition } from './registry';
 import { Trash2, ChevronUp, ChevronDown, Copy, GripVertical } from 'lucide-react';
 
@@ -120,13 +128,13 @@ const BlockActionToolbar = ({
 // ============================================================================
 // DROP INDICATOR — visual line shown between blocks during drag
 // ============================================================================
+/** Where a dragged block will land: a line drawn over the page, taking no room of its own. */
 const DropIndicator = ({ isActive }: { isActive: boolean }) => (
-  <div
-    className={cn(
-      'h-1 w-full rounded-full transition-all duration-150',
-      isActive ? 'bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.5)] my-0.5' : 'bg-transparent my-0',
+  <div className="relative h-0 w-full" aria-hidden="true">
+    {isActive && (
+      <div className="absolute inset-x-0 -top-0.5 z-20 h-1 rounded-full bg-[#6D28D9] shadow-[0_0_6px_rgba(109,40,217,0.45)]" />
     )}
-  />
+  </div>
 );
 
 // ============================================================================
@@ -231,6 +239,7 @@ const DraggableBlock = ({
   isPageFirstBlock,
   onAddToolboxBlock,
   isToolboxDragActive,
+  gapClass,
 }: {
   block: FormBlock;
   flatIndex: number;
@@ -251,6 +260,8 @@ const DraggableBlock = ({
   isPageFirstBlock: boolean;
   onAddToolboxBlock?: (type: BlockType, atIndex?: number) => void;
   isToolboxDragActive?: boolean;
+  /** The space above the block, as on the printed page. */
+  gapClass?: string;
 }) => {
   const isDragging = dragState?.blockId === block.id;
   // Show drop indicators for both canvas block reordering and toolbox drops
@@ -311,12 +322,9 @@ const DraggableBlock = ({
         className={cn(
           'relative group cursor-pointer transition-all duration-200 rounded',
           // Use ring (box-shadow) instead of border so selection/hover doesn't shift layout
-          isSelected
-            ? 'ring-2 ring-blue-500 ring-offset-1 bg-blue-50/10'
-            : 'hover:ring-2 hover:ring-blue-200',
+          isSelected ? 'ring-2 ring-[#6D28D9] ring-offset-1' : 'hover:ring-2 hover:ring-[#C4B5FD]',
           isDragging && 'opacity-40 scale-[0.98]',
-          // Section headers get the PDF's .section margin (except if first on page)
-          block.type === 'section_header' && !isPageFirstBlock ? 'mt-[6mm]' : '',
+          gapClass,
         )}
       >
         {/* Drag Handle — visible on hover, left side */}
@@ -340,9 +348,9 @@ const DraggableBlock = ({
           onDelete={onDelete}
         />
 
-        {/* Block Type Label — visible on selection */}
+        {/* Block type — on the selected block, clear of its first labels */}
         {isSelected && (
-          <div className="absolute -top-2.5 left-2 z-10 bg-blue-500 text-white text-[9px] px-1.5 py-0.5 rounded font-medium tracking-wide uppercase">
+          <div className="pointer-events-none absolute -top-2 right-8 z-10 rounded bg-[#6D28D9] px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-white">
             {getBlockDefinition(block.type)?.label || block.type}
           </div>
         )}
@@ -355,6 +363,24 @@ const DraggableBlock = ({
     </div>
   );
 };
+
+/** A form's page shows where answers come from, not anyone's answers. */
+const NO_ANSWERS: Record<string, unknown> = {};
+
+/**
+ * The space above a block, as the printed form has it: a section bar has a
+ * little air above it, the block under a bar sits on it, two grids in a row
+ * join into one, others sit close.
+ */
+function blockGap(blocksOnPage: { block: FormBlock }[], index: number, isLetter: boolean): string {
+  if (index === 0) return '';
+  const { type } = blocksOnPage[index].block;
+  const previous = blocksOnPage[index - 1].block.type;
+  if (type === 'section_header') return isLetter ? 'mt-[6mm]' : 'mt-[3.2mm]';
+  if (isLetter || previous === 'section_header') return '';
+  if (GRID_BLOCK_TYPES.has(type) && GRID_BLOCK_TYPES.has(previous)) return '-mt-px';
+  return 'mt-[1.6mm]';
+}
 
 // ============================================================================
 // MAIN FORM CANVAS COMPONENT
@@ -371,7 +397,7 @@ export const FormCanvas = ({
   onAddBlockToContainer,
   onAddToolboxBlock,
   docTitle = 'Client Consent Form',
-  issueDate = new Date().toLocaleDateString('en-GB'),
+  issueDate = formIssueDate(),
   category = 'General',
   letterMeta,
 }: FormCanvasProps) => {
@@ -444,21 +470,34 @@ export const FormCanvas = ({
   // -- BLOCK RENDERERS --
   // Note: Container blocks are wrapped with ContainerDropZone via the render loop,
   // not inside this function, so we don't add dependencies here.
-  const renderBlockContent = useCallback((block: FormBlock) => {
-    const definition = getBlockDefinition(block.type);
-    if (definition) {
-      return definition.render({ block });
-    }
-
-    switch (block.type) {
-      case 'page_break':
-        return null;
-      default:
+  const renderBlockContent = useCallback(
+    (block: FormBlock) => {
+      const definition = getBlockDefinition(block.type);
+      // A form's page draws each block exactly as the printed form does.
+      if (!isLetterCanvas && block.type !== 'page_break') {
+        const drawn = renderBlock(block, NO_ANSWERS, resolveNestedKey, { design: true });
+        if (drawn !== null && drawn !== undefined) return drawn;
         return (
-          <div className="p-2 bg-red-50 text-red-500 text-xs">Unknown Block: {block.type}</div>
+          <div className="border border-dashed border-[#D3CCBF] px-2 py-1.5 text-[11px] text-[#5E6676]">
+            {definition?.label ?? block.type}
+          </div>
         );
-    }
-  }, []);
+      }
+      if (definition) {
+        return definition.render({ block });
+      }
+
+      switch (block.type) {
+        case 'page_break':
+          return null;
+        default:
+          return (
+            <div className="p-2 bg-red-50 text-red-500 text-xs">Unknown Block: {block.type}</div>
+          );
+      }
+    },
+    [isLetterCanvas],
+  );
 
   // Wrap render for containers to include drop zone
   const renderBlockWithDropZone = useCallback(
@@ -531,7 +570,7 @@ export const FormCanvas = ({
       {/* Inject PDF styles for canvas WYSIWYG matching */}
       <style
         dangerouslySetInnerHTML={{
-          __html: isLetterCanvas ? LETTER_CSS : BASE_PDF_CSS + FORM_DOC_CSS,
+          __html: isLetterCanvas ? LETTER_CSS : FORM_PAGE_CSS,
         }}
       />
 
@@ -588,9 +627,14 @@ export const FormCanvas = ({
                   ? '5mm'
                   : '12.5mm'
                 : `${FORM_PAGE_MM.top}mm`,
-              fontFamily: '"Inter", "Segoe UI", Arial, sans-serif',
-              fontSize: category === 'Letters' ? '10px' : '9.5px',
-              color: '#111827',
+              // A form's type comes from its page stylesheet.
+              ...(isLetterCanvas
+                ? {
+                    fontFamily: '"Inter", "Segoe UI", Arial, sans-serif',
+                    fontSize: '10px',
+                    color: '#111827',
+                  }
+                : {}),
             }}
           >
             {/* DELETE PAGE BUTTON (For pages > 0) */}
@@ -745,51 +789,11 @@ export const FormCanvas = ({
             )}
 
             {/* FORM MODE — later pages carry the running head the printed form has */}
-            {pageIndex > 0 && !isLetterCanvas && (
-              <div className="nw-running-head">
-                <DocumentLogo heightMm={FORM_PAGE_MM.runningLogo} />
-                <span className="nw-running-title">{docTitle}</span>
-              </div>
-            )}
+            {pageIndex > 0 && !isLetterCanvas && <FormRunningHead docTitle={docTitle} />}
 
-            {/* FORM MODE — Standard form chrome */}
-            {pageIndex === 0 && category !== 'Letters' && (
-              <div className="contents">
-                {/* MASTHEAD */}
-                <div className="top-masthead">
-                  <div className="masthead-left">{(docTitle || 'DOCUMENT').toUpperCase()}</div>
-                  <div className="masthead-right">
-                    <strong>Wealthfront (Pty) Ltd</strong> t/a Navigate Wealth &nbsp;|&nbsp;{' '}
-                    <strong>FSP 54606</strong>
-                    <br />
-                    Email: info@navigatewealth.co
-                  </div>
-                </div>
-
-                {/* HEADER */}
-                <div>
-                  <header className="page-header-full">
-                    <div className="header-row" style={{ alignItems: 'center' }}>
-                      <div className="brand-block">
-                        <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
-                      </div>
-
-                      <div className="doc-block">
-                        <h1 className="doc-title">{docTitle}</h1>
-                        <div className="meta-grid">
-                          <div className="meta-k">Issue date</div>
-                          <div className="meta-v">{issueDate}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </header>
-
-                  <hr
-                    className="section-divider"
-                    style={{ borderTop: '2px solid #6b7280', margin: '4mm 0 6mm 0' }}
-                  />
-                </div>
-              </div>
+            {/* FORM MODE — the masthead the printed form has */}
+            {pageIndex === 0 && !isLetterCanvas && (
+              <FormLetterhead docTitle={docTitle} issueDate={issueDate} />
             )}
 
             {/* BLOCKS RENDERER — no gap; spacing is handled by individual
@@ -834,6 +838,7 @@ export const FormCanvas = ({
                   isPageFirstBlock={indexInPage === 0}
                   onAddToolboxBlock={handleToolboxDropOnBlock}
                   isToolboxDragActive={isToolboxDragActive}
+                  gapClass={blockGap(page.blocks, indexInPage, isLetterCanvas)}
                 />
               ))}
             </div>
@@ -888,19 +893,7 @@ export const FormCanvas = ({
                 </div>
               </footer>
             ) : (
-              <footer className="pdf-footer">
-                <div className="footer-row">
-                  <div className="footer-page">
-                    Page {pageIndex + 1} of {pages.length}
-                  </div>
-                  <div className="footer-text">
-                    Wealthfront (Pty) Ltd, trading as Navigate Wealth, is an Authorised Financial
-                    Services Provider – FSP 54606. Registration Number: 2024/071953/07. Located at
-                    First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business
-                    Park, Pretoria, 0157. For inquiries, please contact us at Tel: (012) 667 2505.
-                  </div>
-                </div>
-              </footer>
+              <FormFooter pageNum={pageIndex + 1} totalPages={pages.length} />
             )}
           </div>
 

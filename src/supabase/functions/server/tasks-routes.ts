@@ -17,11 +17,23 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
-import * as kv from './kv_store.tsx';
-import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
+import { requireTaskPermission as can } from './task-permission.ts';
+import { updateTimes } from './repositories/task-activity.ts';
+import { getTaskDirectory } from './task-directory.ts';
+import { assignmentChange, unassigned } from './task-assignments.ts';
+import { noApproval, noWait, transition } from './task-transitions.ts';
+import {
+  tasks,
+  insertTaskWithSteps,
+  boardRows,
+  taskCounts,
+  nextTaskOrder,
+  type StoredTask,
+} from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
-import type { KvTask, RawKvTask } from './tasks-types.ts';
+import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
+import { normaliseTask } from './task-normalisation.ts';
 import {
   CreateTaskSchema,
   UpdateTaskSchema,
@@ -41,48 +53,31 @@ app.use('*', requireAdmin);
 // HELPERS
 // ============================================================================
 
-function taskKey(id: string): string {
-  return `task:${id}`;
+function nextStamp(current: StoredTask) {
+  const previous = Date.parse(String(current.updated_at ?? current.updatedAt)) || 0;
+  return new Date(Math.max(Date.now(), previous + 1)).toISOString();
 }
 
-// A worker can complete the task between a form edit or reorder reading and
-// writing it. Compare the stored status before replacing the entire row.
-async function saveIfUnmoved(id: string, current: StoredTask, next: StoredTask): Promise<boolean> {
-  if (typeof current.status === 'string') return tasks.putIf(id, next, 'status', current.status);
+// Every whole-row write must preserve concurrent assignment and completion updates.
+async function saveIfUnchanged(
+  id: string,
+  current: StoredTask,
+  next: StoredTask,
+  actor: string,
+): Promise<boolean> {
+  // Bind the verified editor to this version only. Never attribute a later
+  // automated change to a previous staff member.
+  next = { ...next, _nw_actor: { id: actor, at: next.updated_at } };
   if (typeof current.updated_at === 'string')
     return tasks.putIf(id, next, 'updated_at', current.updated_at);
+  if (typeof current.updatedAt === 'string') {
+    delete next.updatedAt;
+    return tasks.putIf(id, next, 'updatedAt', current.updatedAt);
+  }
+  if (typeof current.status === 'string') return tasks.putIf(id, next, 'status', current.status);
   // Older rows with neither field are normalised on their first edit.
   await tasks.put(id, next);
   return true;
-}
-
-/** Normalise a task coming out of KV so field names match the frontend contract (snake_case). */
-function normaliseTask(raw: RawKvTask): KvTask {
-  if (!raw || typeof raw !== 'object') return raw as unknown as KvTask;
-  const r = raw as Record<string, unknown>;
-  return {
-    ...(raw as unknown as KvTask),
-    // Ensure snake_case fields exist (handle legacy camelCase data)
-    due_date: (r.due_date ?? r.dueDate ?? null) as string | null | undefined,
-    is_template: (r.is_template ?? r.isTemplate ?? false) as boolean,
-    assignee_initials: (r.assignee_initials ?? r.assigneeInitials ?? null) as
-      string | null | undefined,
-    assignee_id: (r.assignee_id ?? r.assigneeId ?? null) as string | null | undefined,
-    created_by: (r.created_by ?? r.createdBy ?? '') as string,
-    created_at: (r.created_at ?? r.createdAt ?? new Date().toISOString()) as string,
-    updated_at: (r.updated_at ?? r.updatedAt ?? new Date().toISOString()) as string,
-    completed_at: (r.completed_at ?? r.completedAt ?? null) as string | null | undefined,
-    sort_order: (r.sort_order ?? r.sortOrder ?? 0) as number,
-    reminder_frequency: (r.reminder_frequency ?? r.reminderFrequency ?? null) as
-      string | null | undefined,
-    last_reminder_sent: (r.last_reminder_sent ?? r.lastReminderSent ?? null) as
-      string | null | undefined,
-    tags: (Array.isArray(r.tags) ? r.tags : []) as string[],
-    category: (r.category ?? null) as string | null | undefined,
-    priority: (r.priority ?? 'medium') as KvTask['priority'],
-    status: (r.status ?? 'new') as KvTask['status'],
-    description: (r.description ?? null) as string | null | undefined,
-  };
 }
 
 // ============================================================================
@@ -97,21 +92,27 @@ app.get('/', (c) => c.json({ service: 'tasks', status: 'active', version: '2.0.0
 
 app.get(
   '/all',
+  can('view'),
   asyncHandler(async (c) => {
     log.info('Fetching all tasks from KV store');
 
     try {
-      const allRaw = await kv.getByPrefix('task:');
-
-      if (!Array.isArray(allRaw)) {
-        return c.json([]);
+      const tasks: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.id && row.title) tasks.push(normaliseTask(row));
       }
+      tasks.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-      const tasks = allRaw
-        .filter((t: RawKvTask) => t && typeof t === 'object' && t.id && t.title)
-        .map(normaliseTask)
-        .sort((a: KvTask, b: KvTask) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
+      // An update does not revoke an agent's saved task revision.
+      try {
+        const latest = await updateTimes(tasks.map((t: KvTask) => t.id));
+        for (const task of tasks) {
+          const marker = latest.get(task.id);
+          if (marker && marker.created === task.created_at) task.last_update_at = marker.at;
+        }
+      } catch {
+        log.warn('Task activity timestamps unavailable');
+      }
       log.info(`Returning ${tasks.length} tasks`);
       return c.json(tasks);
     } catch (error) {
@@ -127,33 +128,13 @@ app.get(
 
 app.get(
   '/stats',
+  can('view'),
   asyncHandler(async (c) => {
     try {
-      const allRaw = await kv.getByPrefix('task:');
-      const tasks = Array.isArray(allRaw)
-        ? allRaw.filter((t: RawKvTask) => t && typeof t === 'object' && t.id)
-        : [];
-
-      const stats = {
-        total: 0,
-        new: 0,
-        in_progress: 0,
-        completed: 0,
-        archived: 0,
-      };
-
-      for (const task of tasks) {
-        if (task.status !== 'archived') stats.total++;
-        if (task.status === 'new') stats.new++;
-        if (task.status === 'in_progress') stats.in_progress++;
-        if (task.status === 'completed') stats.completed++;
-        if (task.status === 'archived') stats.archived++;
-      }
-
-      return c.json(stats);
+      return c.json(await taskCounts());
     } catch (error) {
       log.error('Failed to compute task stats', error);
-      return c.json({ total: 0, new: 0, in_progress: 0, completed: 0, archived: 0 });
+      return c.json({ error: 'Failed to compute task stats' }, 500);
     }
   }),
 );
@@ -162,38 +143,35 @@ app.get(
 // GET /tasks/due-today — Dashboard widget
 // ============================================================================
 
+const weight = { critical: 4, high: 3, medium: 2, low: 1 };
+function byDueDateAndPriority(a: KvTask, b: KvTask) {
+  const first = a.due_date ? Date.parse(a.due_date) : Number.MAX_SAFE_INTEGER;
+  const second = b.due_date ? Date.parse(b.due_date) : Number.MAX_SAFE_INTEGER;
+  if (first !== second) return first - second;
+  return (weight[b.priority] || 0) - (weight[a.priority] || 0);
+}
+
 app.get(
   '/due-today',
+  can('view'),
   asyncHandler(async (c) => {
     log.info('Fetching pending tasks from KV store');
 
     try {
-      const allTasksRaw = await kv.getByPrefix('task:');
-
-      if (!Array.isArray(allTasksRaw)) {
-        return c.json({ success: true, data: [], count: 0 });
+      // Despite the historical route name, this widget shows the next ten
+      // open tasks, including future dates. Keep at most ten between pages.
+      const tasksDueToday: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.status === 'completed' || row.status === 'archived') continue;
+        tasksDueToday.push(normaliseTask(row));
+        tasksDueToday.sort(byDueDateAndPriority);
+        if (tasksDueToday.length > 10) tasksDueToday.pop();
       }
-
-      const tasksDueToday = allTasksRaw
-        .filter((task: RawKvTask) => {
-          if (!task || typeof task !== 'object') return false;
-          if (task.status === 'completed' || task.status === 'archived') return false;
-          return true;
-        })
-        .map(normaliseTask)
-        .sort((a: KvTask, b: KvTask) => {
-          const dA = a.due_date ? new Date(a.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-          const dB = b.due_date ? new Date(b.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-          if (dA !== dB) return dA - dB;
-          const po: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-          return (po[b.priority] || 0) - (po[a.priority] || 0);
-        })
-        .slice(0, 10);
 
       return c.json({ success: true, data: tasksDueToday, count: tasksDueToday.length });
     } catch (error) {
       log.error('Failed to fetch tasks due today', error);
-      return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 200);
+      return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 500);
     }
   }),
 );
@@ -204,6 +182,7 @@ app.get(
 
 app.get(
   '/by-date',
+  can('view'),
   asyncHandler(async (c) => {
     const startStr = c.req.query('start');
     const endStr = c.req.query('end');
@@ -224,33 +203,32 @@ app.get(
       startDate.setHours(0, 0, 0, 0);
       endDate.setHours(23, 59, 59, 999);
 
-      const allRaw = await kv.getByPrefix('task:');
-      if (!Array.isArray(allRaw)) {
-        return c.json({ success: true, data: [], count: 0 });
+      const tasksInRange: KvTask[] = [];
+      for await (const row of boardRows()) {
+        if (row.status === 'archived') continue;
+        const due = row.due_date || row.dueDate;
+        if (!due) continue;
+        const date = new Date(due);
+        if (date >= startDate && date <= endDate) tasksInRange.push(normaliseTask(row));
       }
-
-      const tasksInRange = allRaw
-        .filter((t: RawKvTask) => {
-          if (!t || typeof t !== 'object' || t.status === 'archived') return false;
-          const dd = t.due_date || t.dueDate;
-          if (!dd) return false;
-          const d = new Date(dd);
-          return !isNaN(d.getTime()) && d >= startDate && d <= endDate;
-        })
-        .map(normaliseTask)
-        .sort(
-          (a: KvTask, b: KvTask) =>
-            new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime(),
-        );
+      tasksInRange.sort((a, b) => Date.parse(a.due_date!) - Date.parse(b.due_date!));
 
       return c.json({ success: true, data: tasksInRange, count: tasksInRange.length });
     } catch (error) {
       log.error('Failed to fetch tasks by date', error);
       return c.json(
         { success: false, error: 'Failed to fetch tasks by date', data: [], count: 0 },
-        200,
+        500,
       );
     }
+  }),
+);
+
+app.get(
+  '/people',
+  can('view'),
+  asyncHandler(async (c) => {
+    return c.json(await getTaskDirectory(c.get('userId')));
   }),
 );
 
@@ -260,11 +238,12 @@ app.get(
 
 app.get(
   '/:id',
+  can('view'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const task = await kv.get(taskKey(id));
+      const task = await tasks.get(id);
       if (!task) {
         return c.json({ error: 'Task not found' }, 404);
       }
@@ -282,6 +261,7 @@ app.get(
 
 app.post(
   '/',
+  can('create'),
   asyncHandler(async (c) => {
     try {
       // A body that is not JSON at all is a CLIENT error, not a server fault.
@@ -304,26 +284,12 @@ app.post(
       const now = new Date().toISOString();
       const id = input.id || crypto.randomUUID();
       const status = input.status;
+      const actor = c.get('userId');
+      const assignment = await assignmentChange(input, actor, now);
+      if ('error' in assignment) return c.json({ error: assignment.error }, assignment.status);
 
       // Compute next sort_order for the target status column
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === status)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(status);
 
       const task = {
         id,
@@ -335,18 +301,20 @@ app.post(
         last_reminder_sent: null,
         is_template: input.is_template,
         due_date: input.due_date ?? null,
-        assignee_initials: input.assignee_initials ?? null,
-        assignee_id: input.assignee_id ?? null,
+        ...assignment.fields,
         tags: input.tags,
         category: input.category ?? null,
-        created_by: input.created_by,
+        created_by: actor,
         created_at: now,
         updated_at: now,
         completed_at: null,
         sort_order: nextSort,
       };
 
-      await kv.set(taskKey(id), task);
+      const created = input.checklist?.length
+        ? await insertTaskWithSteps(task, input.checklist)
+        : await tasks.putIfAbsent(id, task);
+      if (!created) return c.json({ error: 'This task already exists.' }, 409);
       log.info(`Created task ${id}`);
       return c.json(task, 201);
     } catch (error) {
@@ -362,6 +330,7 @@ app.post(
 
 app.patch(
   '/:id',
+  can('edit'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
@@ -386,16 +355,36 @@ app.patch(
         return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
       }
 
-      const now = new Date().toISOString();
-
+      const now = nextStamp(existing);
+      const current = normaliseTask(existing as RawKvTask);
+      const { assignee_id, collaborator_ids, reviewer_id, expected_updated_at, ...changes } =
+        parsed.data;
+      if (expected_updated_at && !existing.updated_at && !existing.updatedAt) {
+        return c.json({ error: 'Save this legacy task before scheduling or assigning it.' }, 409);
+      }
+      const result = await transition(current, parsed.data, c.get('userId'), now);
+      if ('error' in result) return c.json({ error: result.error }, result.status);
+      const assignment = await assignmentChange(
+        { assignee_id, collaborator_ids, reviewer_id, expected_updated_at },
+        c.get('userId'),
+        now,
+        current,
+      );
+      if ('error' in assignment) return c.json({ error: assignment.error }, assignment.status);
+      // Clearing an owner must not revive a legacy camelCase value.
+      delete current.assigneeId;
+      delete current.assigneeInitials;
+      delete current.completedAt;
       const updated = {
-        ...normaliseTask(existing as RawKvTask),
-        ...parsed.data,
+        ...current,
+        ...changes,
+        ...result.fields,
+        ...assignment.fields,
         id, // prevent ID override
         updated_at: now,
       };
 
-      if (!(await saveIfUnmoved(id, existing, updated))) {
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Updated task ${id}`);
@@ -413,11 +402,20 @@ app.patch(
 
 app.delete(
   '/:id',
+  can('delete'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      await kv.del(taskKey(id));
+      // Do not delete a newly requested approval between a status read and a write.
+      const removed = await tasks.removeManyUnless([id], {
+        field: 'status',
+        equals: 'awaiting_approval',
+      });
+      if (!removed.length) {
+        if (!(await tasks.get(id))) return c.json({ success: true });
+        return c.json({ error: 'Withdraw approval before deleting this task.' }, 409);
+      }
       // Also clean up related data
       try {
         await taskChecklists.removeForTask(id);
@@ -445,14 +443,16 @@ app.delete(
 
 app.post(
   '/:id/move',
+  can('edit'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const existing = await kv.get(taskKey(id));
+      const existing = await tasks.get(id);
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const body = await c.req.json().catch(() => null);
       if (body === null || typeof body !== 'object') {
@@ -465,10 +465,11 @@ app.post(
       }
 
       const { status, sort_order } = parsed.data;
-      const now = new Date().toISOString();
+      const now = nextStamp(existing);
 
-      const updates: KvTask = {
+      const updates = {
         ...normaliseTask(existing as RawKvTask),
+        ...((status === 'new' || status === 'in_progress') && noApproval),
         status,
         sort_order,
         updated_at: now,
@@ -480,7 +481,9 @@ app.post(
         updates.completed_at = null;
       }
 
-      await kv.set(taskKey(id), updates);
+      if (!(await saveIfUnchanged(id, existing, updates, c.get('userId')))) {
+        return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
+      }
       log.info(`Moved task ${id} to ${status}`);
       return c.json(normaliseTask(updates as unknown as RawKvTask));
     } catch (error) {
@@ -496,6 +499,7 @@ app.post(
 
 app.post(
   '/reorder',
+  can('edit'),
   asyncHandler(async (c) => {
     try {
       const body = await c.req.json().catch(() => null);
@@ -514,11 +518,16 @@ app.post(
         const existing = await tasks.get(u.id);
         if (existing) {
           // Skip cards that left the column during the reorder, just like deleted cards.
-          await saveIfUnmoved(u.id, existing, {
-            ...normaliseTask(existing as RawKvTask),
-            sort_order: u.sort_order,
-            updated_at: new Date().toISOString(),
-          });
+          await saveIfUnchanged(
+            u.id,
+            existing,
+            {
+              ...normaliseTask(existing as RawKvTask),
+              sort_order: u.sort_order,
+              updated_at: nextStamp(existing),
+            },
+            c.get('userId'),
+          );
         }
       }
 
@@ -537,41 +546,35 @@ app.post(
 
 app.post(
   '/:id/duplicate',
+  can('create'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const original = await kv.get(taskKey(id));
+      const original = await tasks.get(id);
       if (!original) {
         return c.json({ error: 'Task not found' }, 404);
       }
 
       const norm = normaliseTask(original as RawKvTask);
+      if (isWaiting(norm.status)) norm.status = 'new';
+      delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();
 
       // Get next sort_order
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === norm.status)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(norm.status);
 
+      delete norm.assigneeId;
+      delete norm.assigneeInitials;
+      delete norm.createdBy;
+      delete norm._nw_actor;
       const duplicate = {
         ...norm,
+        ...unassigned,
+        ...noWait,
+        ...noApproval,
+        created_by: c.get('userId'),
         id: newId,
         title: `${norm.title} (Copy)`,
         created_at: now,
@@ -580,7 +583,8 @@ app.post(
         sort_order: nextSort,
       };
 
-      await kv.set(taskKey(newId), duplicate);
+      if (!(await tasks.putIfAbsent(newId, duplicate)))
+        return c.json({ error: 'This task already exists.' }, 409);
       log.info(`Duplicated task ${id} → ${newId}`);
       return c.json(normaliseTask(duplicate as unknown as RawKvTask), 201);
     } catch (error) {
@@ -596,22 +600,26 @@ app.post(
 
 app.post(
   '/:id/archive',
+  can('edit'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const existing = await kv.get(taskKey(id));
+      const existing = await tasks.get(id);
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),
         status: 'archived',
-        updated_at: new Date().toISOString(),
+        updated_at: nextStamp(existing),
       };
 
-      await kv.set(taskKey(id), updated);
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
+        return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
+      }
       log.info(`Archived task ${id}`);
       return c.json(normaliseTask(updated as unknown as RawKvTask));
     } catch (error) {
@@ -627,47 +635,37 @@ app.post(
 
 app.post(
   '/:id/unarchive',
+  can('edit'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ error: 'Missing id' }, 400);
     try {
-      const existing = await kv.get(taskKey(id));
+      const existing = await tasks.get(id);
       if (!existing) {
         return c.json({ error: 'Task not found' }, 404);
       }
+      if (isWaiting(existing.status)) return c.json({ error: 'Resume this task first.' }, 409);
 
       const body = await c.req.json().catch(() => ({}));
+      if (isWaiting(body?.status))
+        return c.json({ error: 'Set the follow-up after restoring the task.' }, 400);
       const parsed = UnarchiveTaskSchema.safeParse(body);
       const newStatus = parsed.success ? parsed.data.status : 'new';
 
       // Get next sort_order
-      let nextSort = 0;
-      try {
-        const allRaw = await kv.getByPrefix('task:');
-        if (Array.isArray(allRaw)) {
-          const maxSort = allRaw
-            .filter((t: RawKvTask) => t && t.status === newStatus)
-            .reduce(
-              (max: number, t: RawKvTask) =>
-                Math.max(max, (t.sort_order ?? t.sortOrder ?? 0) as number),
-              -1,
-            );
-          nextSort = maxSort + 1;
-        }
-      } catch (err) {
-        // Best-effort fallback to default sort order — log the KV failure
-        // instead of swallowing it silently.
-        log.warn('Failed to compute next sort_order; using default', { error: String(err) });
-      }
+      const nextSort = await nextTaskOrder(newStatus);
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),
+        ...(newStatus !== 'completed' && noApproval),
         status: newStatus,
         sort_order: nextSort,
-        updated_at: new Date().toISOString(),
+        updated_at: nextStamp(existing),
       };
 
-      await kv.set(taskKey(id), updated);
+      if (!(await saveIfUnchanged(id, existing, updated, c.get('userId')))) {
+        return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
+      }
       log.info(`Unarchived task ${id} to ${newStatus}`);
       return c.json(normaliseTask(updated as unknown as RawKvTask));
     } catch (error) {

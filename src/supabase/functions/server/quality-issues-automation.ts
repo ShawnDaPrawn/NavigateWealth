@@ -18,7 +18,7 @@ import {
 import { AUTOMATION_STATE_KEY } from './quality-issues-normalize.ts';
 import { buildQualityIssueTaskPlan } from '../../../shared/quality/qualityIssueTasks.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
-import type { KvTask, RawKvTask } from './tasks-types.ts';
+import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
 
 /**
  * Tasks, read and written through the repository. The automation reads the
@@ -221,8 +221,11 @@ export function isIssueManagerTask(task: Record<string, unknown>): boolean {
 const SETTLED_AT_FIELD = 'issue_settled_at';
 
 const OPEN_TASK_STATUSES = new Set(['new', 'in_progress']);
-/** Rows per write when a run settles many to-dos at once. */
-const SETTLE_BATCH_SIZE = 50;
+// An unconditional write from an earlier scan could undo a newer approval request.
+async function saveCurrent(id: string, current: RawKvTask, next: RawKvTask) {
+  const field = typeof current.updated_at === 'string' ? 'updated_at' : 'status';
+  return taskRepo.putIf(id, next, field, String(current[field]));
+}
 
 /**
  * A to-do the Issue Manager itself created. Narrower than `isIssueManagerTask`
@@ -277,8 +280,7 @@ export async function settleLinkedIssueTask(taskId: string, now = new Date()): P
   if (!task || !OPEN_TASK_STATUSES.has(String(task.status)) || !isIssueManagerOwnedTask(task)) {
     return false;
   }
-  await taskRepo.put(taskId, settledTask(task, now));
-  return true;
+  return saveCurrent(taskId, task, settledTask(task, now));
 }
 
 export function getAutomationTaskDueDate(issue: QualityIssue, now: Date): string {
@@ -339,8 +341,8 @@ export async function refreshLinkedIssueTask(
   alert: QualityIssueAlert,
   now: Date,
 ): Promise<{ changed: boolean; title?: string }> {
-  const existing = (await kv.get(taskKey(taskId))) as Record<string, unknown> | null;
-  if (!existing || !isIssueManagerTask(existing)) {
+  const existing = await taskRepo.get(taskId);
+  if (!existing || !isIssueManagerTask(existing) || isWaiting(existing.status)) {
     return { changed: false };
   }
 
@@ -369,7 +371,7 @@ export async function refreshLinkedIssueTask(
     updated_at: now.toISOString(),
   };
 
-  await kv.set(taskKey(taskId), updated);
+  if (!(await saveCurrent(taskId, existing, updated))) return { changed: false };
   await taskChecklists.replace(taskId, buildTaskChecklist(taskId, plan.checklist));
   return { changed: true, title: plan.title };
 }
@@ -456,12 +458,13 @@ export async function runIssueAutomation(
   // before this run created or reopened anything, and neither of those can be
   // a to-do without an open issue, so the list is still right for this.
   const settled = settleIssueTasks(allTasks, issues, nextWorkflowState, now);
-  for (let start = 0; start < settled.length; start += SETTLE_BATCH_SIZE) {
-    await taskRepo.putMany(
-      settled
-        .slice(start, start + SETTLE_BATCH_SIZE)
-        .map((task) => [String(task.id), task] as const),
+  const snapshot = new Map(allTasks.map((t) => [t.id, t]));
+  let tasksArchived = 0;
+  for (let start = 0; start < settled.length; start += 8) {
+    const saved = await Promise.all(
+      settled.slice(start, start + 8).map((t) => saveCurrent(String(t.id), snapshot.get(t.id)!, t)),
     );
+    tasksArchived += saved.filter(Boolean).length;
   }
 
   const automation: QualityIssueAutomationRun = {
@@ -471,7 +474,7 @@ export async function runIssueAutomation(
     criticalAlerts: alerts.filter((alert) => alert.severity === 'critical').length,
     tasksCreated,
     tasksLinked,
-    tasksArchived: settled.length,
+    tasksArchived,
     alerts,
   };
 

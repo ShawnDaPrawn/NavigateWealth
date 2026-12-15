@@ -190,6 +190,16 @@ describe('what is sent', () => {
     expect((await notifyReportAwaitingApproval(report, adviser)).tasks).toBe(1);
   });
 
+  it('keeps an approval request without duplicating or auto-completing it', async () => {
+    await notifyReportAwaitingApproval(report, adviser);
+    const [first] = storedTasks();
+    const held = { ...first, status: 'awaiting_approval' };
+    kvStore.set('task:' + held.id, held);
+    expect((await notifyReportAwaitingApproval(report, adviser)).tasks).toBe(0);
+    await notifyReportApproved(report, officer);
+    expect(kvStore.get('task:' + held.id)).toEqual(held);
+  });
+
   it('escapes what staff typed', async () => {
     await notifyReportAwaitingApproval({ ...report, subjectName: '<b>Thandi</b>' }, adviser);
     expect(sent()[0]!.html).toContain('&lt;b&gt;Thandi&lt;/b&gt;');

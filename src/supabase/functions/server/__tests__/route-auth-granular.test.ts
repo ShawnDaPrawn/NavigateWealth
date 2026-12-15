@@ -74,6 +74,7 @@ import {
 } from './route-auth-classification.ts';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { classifications } from '../../../../test/route-inventory';
 import { announceRatchetSlack } from '../../../../test/ratchet-notice';
 
 const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -315,6 +316,18 @@ describe('route-granular auth ratchet (Stage A / F3)', () => {
         'the route was renamed, deleted, or now carries a visible guard. Remove ' +
         'the entr(ies) from route-auth-classification.ts.',
     ).toEqual([]);
+  });
+
+  it('matches the policy inventory extracted from source without evaluating it', () => {
+    const source = readFileSync(join(SERVER_DIR, '__tests__/route-auth-classification.ts'), 'utf8');
+    expect(classifications(source)).toEqual(
+      Object.fromEntries(
+        [...ROUTE_AUTH_CLASSIFICATION].map(([route, group]) => [
+          route,
+          group.classification + '/' + group.kind,
+        ]),
+      ),
+    );
   });
 
   it('gives every classification group a non-trivial reason', () => {

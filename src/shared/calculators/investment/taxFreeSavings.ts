@@ -2,8 +2,8 @@
  * A tax-free savings account projected against its yearly and lifetime
  * contribution limits.
  */
-import { TAX_YEAR } from '../../tax/taxYear';
-import type { CalculatorDefinition, CalculatorTable } from '../types';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
+import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
 import {
   durationText,
   inflationProblem,
@@ -14,7 +14,7 @@ import {
   presentValue,
   rands,
   rate,
-} from '../maths';
+} from '../maths.ts';
 
 export interface TaxFreeSavingsValues {
   [key: string]: number;

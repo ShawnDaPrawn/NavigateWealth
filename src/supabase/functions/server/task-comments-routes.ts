@@ -3,36 +3,49 @@ import { z } from 'npm:zod@4.6.5';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { requireTaskPermission } from './task-permission.ts';
+import { getTaskDirectory } from './task-directory.ts';
+import { tasks } from './repositories/tasks-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
-import { formatZodError } from './shared-validation-utils.ts';
+import { listActivity, postUpdate } from './repositories/task-activity.ts';
+import { body, validateBody } from './validate.ts';
 
 const AddCommentSchema = z.object({
+  expectedCreatedAt: z.string().trim().min(1).max(80),
   comment: z.object({
-    text: z.string().min(1, 'Comment text is required').max(5000),
-    authorId: z.string().optional(),
-    authorName: z.string().max(200).optional(),
-    authorInitials: z.string().max(5).optional(),
+    text: z.string().trim().min(1, 'Comment text is required').max(5000),
   }),
 });
 
 const app = new Hono();
 const log = createModuleLogger('task-comments');
-
-// All task-comments routes require admin authentication (§12.2)
 app.use('*', requireAdmin);
 
-// Get comments for a task
 app.get(
   '/:taskId',
+  requireTaskPermission('view'),
   asyncHandler(async (c) => {
     const taskId = c.req.param('taskId')!;
-
-    if (!taskId) {
-      return c.json({ success: false, error: 'Task ID is required' }, 400);
-    }
-
     try {
-      const comments = await taskComments.newestFirst(taskId);
+      const task = await tasks.get(taskId);
+      if (task?.id !== taskId) return c.json({ success: false, error: 'Task not found' }, 404);
+
+      // Use the stored creation time to distinguish tasks whose IDs were reused.
+      const created = task.created_at ?? task.createdAt;
+      const [legacy, activity] = await Promise.all([
+        taskComments.read(taskId),
+        typeof created === 'string' && created ? listActivity(taskId, created) : [],
+      ]);
+      const comments = [...activity, ...legacy].sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+      );
+      if (comments.some((row) => row.authorId && !row.authorName)) {
+        const { people } = await getTaskDirectory(c.get('userId'));
+        const names = new Map(people.map(({ id, name }) => [id, name]));
+        for (const row of comments) {
+          if (row.authorId && !row.authorName) row.authorName = names.get(row.authorId);
+        }
+      }
       return c.json({ success: true, comments });
     } catch (error) {
       log.error(`Failed to fetch comments for task ${taskId}`, error);
@@ -41,59 +54,28 @@ app.get(
   }),
 );
 
-// Add a comment to a task
 app.post(
   '/:taskId',
+  requireTaskPermission('edit'),
+  validateBody(AddCommentSchema),
   asyncHandler(async (c) => {
     const taskId = c.req.param('taskId')!;
-
-    if (!taskId) {
-      return c.json({ success: false, error: 'Task ID is required' }, 400);
-    }
-
-    const body = await c.req.json();
-    const parsed = AddCommentSchema.safeParse(body);
-    if (!parsed.success) {
-      return c.json(
-        { success: false, error: 'Validation failed', ...formatZodError(parsed.error) },
-        400,
-      );
-    }
-
+    const actor = c.get('userId');
+    const { expectedCreatedAt, comment } = body(c, AddCommentSchema);
     try {
-      const newComment = {
-        ...parsed.data.comment,
-        id: crypto.randomUUID(),
-        taskId,
-        createdAt: new Date().toISOString(),
-      };
-
-      await taskComments.append(newComment);
-      return c.json({ success: true, comment: newComment });
+      const { people } = await getTaskDirectory(actor);
+      const author = people.find((person) => person.id === actor)?.name ?? 'Staff member';
+      const saved = await postUpdate(taskId, expectedCreatedAt, actor, author, comment.text);
+      if (!saved) {
+        return c.json(
+          { success: false, error: 'The task changed. Refresh it before posting.' },
+          409,
+        );
+      }
+      return c.json({ success: true, comment: saved });
     } catch (error) {
       log.error(`Failed to add comment for task ${taskId}`, error);
       return c.json({ success: false, error: 'Failed to add comment' }, 500);
-    }
-  }),
-);
-
-// Delete a comment
-app.delete(
-  '/:taskId/:commentId',
-  asyncHandler(async (c) => {
-    const taskId = c.req.param('taskId')!;
-    const commentId = c.req.param('commentId')!;
-
-    if (!taskId || !commentId) {
-      return c.json({ success: false, error: 'Task ID and Comment ID are required' }, 400);
-    }
-
-    try {
-      await taskComments.removeComment(taskId, commentId);
-      return c.json({ success: true });
-    } catch (error) {
-      log.error(`Failed to delete comment ${commentId} for task ${taskId}`, error);
-      return c.json({ success: false, error: 'Failed to delete comment' }, 500);
     }
   }),
 );

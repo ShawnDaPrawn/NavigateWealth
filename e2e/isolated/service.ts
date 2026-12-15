@@ -1,19 +1,16 @@
+import { LocalAuth } from './auth';
 import { APP, FUNCTIONS, SDK } from './origins';
 
 export const API = '/functions/v1/make-server-91ed8379';
 
-function seed() {
-  return {
-    cedar: { id: 'client-cedar', email: 'cedar@example.invalid', role: 'client' },
-    maple: { id: 'client-maple', email: 'maple@example.invalid', role: 'client' },
-    adviser: { id: 'staff-adviser', email: 'adviser@example.invalid', role: 'adviser' },
-    admin: { id: 'staff-admin', email: 'admin@example.invalid', role: 'admin' },
-  } as const;
-}
-
-export type Identity = keyof ReturnType<typeof seed>;
 type Delivery = 'mail' | 'document' | 'provider' | 'ai';
-type Call = { url: URL; origin: string | undefined; method: string; body?: unknown };
+export type Call = {
+  url: URL;
+  origin: string | undefined;
+  method: string;
+  body?: unknown;
+  authorization?: string;
+};
 export type Reply = { status: number; json?: object };
 
 // Store only the intent. No addresses, documents, prompts, keys or tokens go
@@ -26,18 +23,31 @@ function delivery(path: string): Delivery | undefined {
 }
 
 export class LocalService {
-  readonly people = seed();
+  diagnostics = 0;
+  readonly auth = new LocalAuth();
+  readonly people = this.auth.people;
   readonly deliveries: Delivery[] = [];
   readonly blockedWrites: string[] = [];
-  readonly sessions = new Map<string, Identity>();
+  readonly sessions = this.auth.sessions;
 
-  handle({ url, origin, method, body }: Call): Reply {
+  handle(call: Call): Reply {
+    const { url, origin, method, body } = call;
     // The browser can request a virtual Supabase URL. Only the local app may
     // call it and no URL supplied by a request is ever fetched.
     if (origin !== APP || ![FUNCTIONS, SDK].includes(url.origin)) return { status: 403 };
     if (method === 'OPTIONS') return { status: 204 };
-    if (!url.pathname.startsWith(API + '/')) return { status: 404 };
-    const path = url.pathname.slice(API.length);
+    const edge = url.pathname.startsWith(API + '/');
+    if (!edge && !url.pathname.startsWith('/auth/v1/')) return { status: 404 };
+    const path = edge ? url.pathname.slice(API.length) : url.pathname;
+    if (
+      method === 'POST' &&
+      ['/quality-issues/runtime-client', '/quality-issues/runtime-client/public'].includes(path)
+    ) {
+      this.diagnostics++;
+      return { status: 200, json: { success: true } };
+    }
+    const reply = this.auth.handle(path, call);
+    if (reply) return reply;
     const kind = delivery(path);
     if (method !== 'POST' || !kind) return { status: 404 };
     if (kind === 'mail') {

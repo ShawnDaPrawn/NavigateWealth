@@ -2,10 +2,10 @@
  * Estate duty on an estate, after its debts, the costs of winding it up, what
  * passes to a surviving spouse and the abatement.
  */
-import { TAX_YEAR } from '../../tax/taxYear';
-import type { CalculatorDefinition } from '../types';
-import { isNumber, percentProblem, percentText, rands } from '../maths';
-import { DEFAULT_EXECUTOR_FEE_PERCENT, summariseEstate } from './estateMaths';
+import { TAX_YEAR } from '../../tax/taxYear.ts';
+import type { CalculatorDefinition } from '../types.ts';
+import { isNumber, percentProblem, percentText, rands } from '../maths.ts';
+import { DEFAULT_EXECUTOR_FEE_PERCENT, summariseEstate } from './estateMaths.ts';
 
 export interface EstateDutyValues {
   [key: string]: number;
@@ -29,7 +29,7 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
   summary: 'Estimates estate duty after the abatement and the spousal deduction.',
   answers: 'How much estate duty will my estate pay?',
   needs: [
-    'What the client owns and owes',
+    'What the estate owns and owes',
     'Life cover paid to beneficiaries',
     'What the will leaves to a surviving spouse',
   ],
@@ -92,6 +92,11 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
   ],
   handOffs: [
     {
+      to: 'life-cover',
+      label: 'Work out the life cover the family would need',
+      carry: (v) => (v.assets > 0 ? { assets: v.assets, debts: v.liabilities } : null),
+    },
+    {
       to: 'estate-liquidity',
       label: 'Check the estate has the cash to pay this',
       // Here the assets already hold life cover paid to the estate, and the
@@ -150,7 +155,7 @@ export const estateDutyCalculator: CalculatorDefinition<EstateDutyValues> = {
       `Estate duty for the ${TAX_YEAR.label} tax year: ${percentText(E.rate * 100)} of the dutiable estate up to ${rands(E.higherRateAbove)} and ${percentText(E.higherRate * 100)} above it, after an abatement of ${rands(E.abatement)}.`,
       "Everything left to a surviving spouse is deducted, so the duty is deferred to the spouse's death, when the spouse's estate also has whatever part of this abatement was not used.",
       `The executor's fee is ${percentText(v.executorFeePercent)} of the assets the executor handles, plus VAT at ${percentText(TAX_YEAR.vatRate * 100)}. It is deducted before duty.`,
-      'Retirement fund benefits are not part of the estate for duty. Life cover on the client is, whoever it is paid to, unless it is paid to a spouse or is a qualifying business policy.',
+      'Retirement fund benefits are not part of the estate for duty. Life cover on the person who died is, whoever it is paid to, unless it is paid to a spouse or is a qualifying business policy.',
       'The duty on life cover paid straight to a beneficiary can be recovered from that beneficiary.',
     ];
     if (estate.netEstate < 0) {
