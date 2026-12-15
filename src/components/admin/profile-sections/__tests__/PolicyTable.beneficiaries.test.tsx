@@ -164,6 +164,8 @@ describe('beneficiaryHeading', () => {
     expect(beneficiaryHeading({ categoryId: 'risk_planning', business: true })).toEqual({
       title: 'Proceeds paid to',
       note: '',
+      empty: 'No one captured to receive the proceeds',
+      addLabel: 'Add who is paid',
     });
   });
 });

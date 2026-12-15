@@ -11,7 +11,7 @@ import {
   isBusinessPurpose,
   isPurposeField,
   purposeLabel,
-} from '../policyPurpose';
+} from '@/shared/policyPurpose';
 
 describe('policyPurpose', () => {
   it('treats no purpose and "Personal" as personal cover', () => {

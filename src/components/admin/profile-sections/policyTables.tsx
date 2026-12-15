@@ -9,7 +9,7 @@
 
 import { PolicyTable } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
-import { isBusinessPurpose, isPurposeField } from './policyPurpose';
+import { isBusinessPurpose, isPurposeField } from '@/shared/policyPurpose';
 import { normalizePolicyDataForStructure } from './policyFormModel';
 import { BENEFICIARY_TABLE_TYPE, formatBeneficiaryText } from '@/shared/beneficiaries';
 import { FUND_TABLE_TYPE, formatFundHoldingsText } from '@/shared/funds/holdings';

@@ -14,6 +14,35 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { DEFAULT_SCHEMAS } from './default-schemas.ts';
 import type { SchemaField, KvPolicy, KvSchema, CustomKey } from './integrations-types.ts';
+import {
+  isBusinessPurpose,
+  isPurposeField,
+  RISK_POLICY_PURPOSE_KEY,
+} from '../../../shared/policyPurpose.ts';
+
+/**
+ * The cover totals: business cover (key person, buy and sell, contingent
+ * liability) pays a business, not the client's family, so it is left out of
+ * them, and so out of a Risk FNA's existing cover. Premiums still count it.
+ */
+const PERSONAL_COVER_TOTALS = new Set([
+  'risk_life_cover_total',
+  'risk_severe_illness_total',
+  'risk_disability_total',
+  'risk_temporary_icb_total',
+  'risk_permanent_icb_total',
+]);
+
+/** Whether a risk policy is business cover, by its purpose field. */
+function isBusinessCover(policy: KvPolicy, fields: SchemaField[]): boolean {
+  const purposeField = fields.find((field) => isPurposeField(field));
+  if (!purposeField) return false;
+  const data = policy.data || {};
+  // A policy captured under the default field id is read the same way the
+  // schedule reads it: by its key.
+  const value = data[purposeField.id] ?? data.rp_purpose ?? data[RISK_POLICY_PURPOSE_KEY];
+  return isBusinessPurpose(value);
+}
 
 const log = createModuleLogger('integrations-derive');
 
@@ -147,6 +176,7 @@ export async function computeClientTotals(policies: unknown): Promise<Record<str
 
       const schemaRecord = schema as KvSchema | null;
       const fields = schemaRecord?.fields ?? [];
+      if (PERSONAL_COVER_TOTALS.has(totalKey) && isBusinessCover(policy, fields)) continue;
       // A current schema field takes precedence over an old parent field id.
       const contributedKeyIds = new Set<string>();
 

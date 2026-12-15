@@ -19,7 +19,13 @@ const RETIREMENT_FUND_CATEGORIES = new Set([
 export interface BeneficiaryHeading {
   title: string;
   note: string;
+  /** What the schedule says when no one is captured. */
+  empty: string;
+  /** The button that opens the policy to capture them. */
+  addLabel: string;
 }
+
+const PEOPLE = { empty: 'No beneficiaries captured', addLabel: 'Add beneficiaries' };
 
 export function beneficiaryHeading({
   categoryId,
@@ -32,15 +38,27 @@ export function beneficiaryHeading({
   /** The business purpose of risk cover, when it is business cover. */
   business?: boolean;
 }): BeneficiaryHeading {
-  if (business) return { title: 'Proceeds paid to', note: '' };
+  if (business) {
+    return {
+      title: 'Proceeds paid to',
+      note: '',
+      empty: 'No one captured to receive the proceeds',
+      addLabel: 'Add who is paid',
+    };
+  }
   const livingAnnuity = /living annuity/i.test(productType || '');
   if (categoryId && RETIREMENT_FUND_CATEGORIES.has(categoryId) && !livingAnnuity) {
     return {
       title: 'Nominated beneficiaries',
       note: 'Section 37C applies: the trustees decide who is paid.',
+      ...PEOPLE,
     };
   }
-  return { title: 'Beneficiaries', note: 'Paid to them directly, not through the estate.' };
+  return {
+    title: 'Beneficiaries',
+    note: 'Paid to them directly, not through the estate.',
+    ...PEOPLE,
+  };
 }
 
 /** The field that says what kind of product a policy is, if the structure has one. */

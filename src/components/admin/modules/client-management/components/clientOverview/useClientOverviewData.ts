@@ -68,6 +68,7 @@ import {
   normalizePolicyData,
   numVal,
   sumField,
+  ownCover,
   sumFirstNonZero,
   sumInvestmentPremiums,
   sumMultiField,
@@ -385,12 +386,11 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     totalEmployeePremium +
     totalEstatePremium;
 
-  // Risk cover field IDs from keyManagerConstants.ts
-  const totalLifeCover = sumField(riskPolicies, 'risk_life_cover');
-  const totalSevereIllness = sumField(riskPolicies, 'risk_severe_illness');
-  const totalDisability = sumField(riskPolicies, 'risk_disability');
-  const totalIncomeProtection =
-    sumField(riskPolicies, 'risk_temporary_icb') + sumField(riskPolicies, 'risk_permanent_icb');
+  // Risk cover field IDs from keyManagerConstants.ts; business cover pays a business, so it is left out.
+  const totalLifeCover = ownCover(riskPolicies, 'risk_life_cover');
+  const totalSevereIllness = ownCover(riskPolicies, 'risk_severe_illness');
+  const totalDisability = ownCover(riskPolicies, 'risk_disability');
+  const totalIncomeProtection = ownCover(riskPolicies, 'risk_temporary_icb', 'risk_permanent_icb');
 
   // Retirement lump sum capital: pre-retirement fund value OR post-retirement capital value
   // (sumFirstNonZero avoids double-counting when multiple value fields exist on the same policy)

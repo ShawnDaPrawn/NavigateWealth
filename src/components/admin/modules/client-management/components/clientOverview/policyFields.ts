@@ -6,6 +6,8 @@
  * hooks, no I/O.
  */
 
+import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
+
 // ── Shared types (relocated from ClientOverviewTab) ──────────────────────
 
 export interface Policy {
@@ -82,6 +84,19 @@ export const sumFirstNonZero = (pols: Policy[], ...keyIds: string[]): number =>
     }
     return s;
   }, 0);
+
+/**
+ * The client's own risk cover: business cover (key person, buy and sell,
+ * contingent liability) pays a business, not the client's family, so cover
+ * totals leave it out. Premiums still count it. Data is normalised, so the
+ * purpose is under its key; `rp_purpose` is the default field id.
+ */
+export const personalRiskCover = <T extends { data: Record<string, unknown> }>(pols: T[]): T[] =>
+  pols.filter((p) => !isBusinessPurpose(p.data?.[RISK_POLICY_PURPOSE_KEY] ?? p.data?.rp_purpose));
+
+/** The client's own risk cover: sums the keyIds over every policy that is not business cover. */
+export const ownCover = (pols: Policy[], ...keyIds: string[]): number =>
+  sumMultiField(personalRiskCover(pols), keyIds);
 
 /** Sum all specified keyIds per policy (for additive fields, e.g. EB premiums) */
 export const sumMultiField = (pols: Policy[], keyIds: string[]): number =>

@@ -51,7 +51,7 @@ import {
 } from './policyFields';
 import { goalHint, twoLineLabel } from './policyScheduleText';
 import { ProviderMark, PurposeTag } from './PolicyMarks';
-import { isBusinessPurpose, isPurposeField, purposeLabel } from './policyPurpose';
+import { isBusinessPurpose, isPurposeField, purposeLabel } from '@/shared/policyPurpose';
 import { PolicyActionsMenu } from './PolicyActionsMenu';
 import { PolicyBeneficiaries } from './PolicyBeneficiaries';
 import { PolicyFunds } from './PolicyFunds';

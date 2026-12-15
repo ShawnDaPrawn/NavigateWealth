@@ -177,6 +177,34 @@ describe('PolicyTable — the schedule of business cover', () => {
     expect(within(schedule).getByText('Francisco Holdings (Pty) Ltd')).toBeTruthy();
   });
 
+  it('says no one is captured to receive the proceeds of business cover, not "beneficiaries"', () => {
+    const onEdit = vi.fn();
+    const noPayee: PolicyRecord = {
+      ...buyAndSell,
+      data: { ...buyAndSell.data, benes: '' },
+    };
+    render(
+      <PolicyTable
+        title=""
+        policies={[noPayee]}
+        structure={structure}
+        clientId="client-1"
+        onEdit={onEdit}
+        onArchive={vi.fn()}
+        onReinstate={vi.fn()}
+        onDelete={vi.fn()}
+        formatFieldValue={money}
+        amountsHeading="Benefits"
+      />,
+    );
+    const schedule = screen.getByRole('article', { name: 'Sanlam 51023341' });
+    expect(within(schedule).getByRole('heading', { name: 'Proceeds paid to' })).toBeTruthy();
+    expect(within(schedule).getByText('No one captured to receive the proceeds')).toBeTruthy();
+    expect(within(schedule).queryByText('No beneficiaries captured')).toBeNull();
+    within(schedule).getByRole('button', { name: 'Add who is paid' }).click();
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'b1' }));
+  });
+
   it('says nothing about the purpose of personal cover', () => {
     renderOne(personal);
     const schedule = screen.getByRole('article', { name: 'BrightRock 700056377' });
