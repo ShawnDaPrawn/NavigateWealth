@@ -141,6 +141,25 @@ describe('Products list', () => {
     expect(await screen.findByRole('button', { name: 'Risk planning' })).toBeTruthy();
   });
 
+  it('says the list cannot load when the providers fail, not that none offer it, and retries both', async () => {
+    api.fetchProviders.mockRejectedValue(new Error('Request failed (500)'));
+    renderAt('/?tab=products');
+    expect(await screen.findByText('Unable to load the product structures')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Risk planning' })).toBeNull();
+
+    api.fetchProviders.mockResolvedValue([provider('Discovery', ['risk_planning'])]);
+    fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+    const risk = (await screen.findByRole('button', { name: 'Risk planning' })).closest('tr')!;
+    expect(within(risk).getByText('1')).toBeTruthy();
+  });
+
+  it('leaves the provider count off a structure page when the providers fail', async () => {
+    api.fetchProviders.mockRejectedValue(new Error('Request failed (500)'));
+    renderAt('/?tab=products&structure=retirement_pre');
+    expect(await screen.findByText('1 field')).toBeTruthy();
+    expect(screen.queryByText(/no providers yet/)).toBeNull();
+  });
+
   it('says so when the structures cannot load', async () => {
     api.fetchAllSchemas.mockRejectedValue(new Error('Request failed (500)'));
     renderAt('/?tab=products');

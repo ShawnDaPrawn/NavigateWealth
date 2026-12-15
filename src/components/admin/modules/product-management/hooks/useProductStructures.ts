@@ -36,7 +36,12 @@ export function useProductStructures() {
     queryFn: () => productManagementApi.fetchAllSchemas(),
     staleTime: 5 * 60 * 1000,
   });
-  const { providers, isLoading: providersLoading } = useProviders();
+  const {
+    providers,
+    isLoading: providersLoading,
+    error: providersError,
+    fetchProviders,
+  } = useProviders();
 
   const groups = useMemo(() => {
     const stored = structures.data ?? {};
@@ -61,7 +66,9 @@ export function useProductStructures() {
   return {
     groups,
     isLoading: structures.isLoading || providersLoading,
-    error: structures.error as Error | null,
-    refetch: structures.refetch,
+    // A failed providers read is a failed list, not "no providers": both load
+    // again on retry.
+    error: (structures.error ?? providersError) as Error | null,
+    refetch: () => Promise.all([structures.refetch(), fetchProviders()]),
   };
 }

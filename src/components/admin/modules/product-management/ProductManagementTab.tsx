@@ -18,7 +18,7 @@ function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => vo
   const [saveSuccess, setSaveSuccess] = useState(false);
   const { currentFields, hasUnsavedChanges, saveSchema, updateFields, error, refetch } =
     useProductSchema(id);
-  const { providers } = useProviders();
+  const { providers, error: providersError } = useProviders();
   const name = structureName(id);
   const providerCount = providers.filter((p) => p.categoryIds.includes(id)).length;
   useBreadcrumbTrail([{ label: 'Products', onClick: onBack }, { label: name }]);
@@ -52,9 +52,14 @@ function StructurePage({ id, onBack }: { id: ProductCategoryId; onBack: () => vo
       </button>
       <PageHeader
         title={name}
-        description={`${plural(currentFields.length, 'field', 'fields')}, offered by ${
-          providerCount ? plural(providerCount, 'provider', 'providers') : 'no providers yet'
-        }`}
+        description={
+          // Without the providers list the count is unknown, not zero.
+          providersError
+            ? plural(currentFields.length, 'field', 'fields')
+            : `${plural(currentFields.length, 'field', 'fields')}, offered by ${
+                providerCount ? plural(providerCount, 'provider', 'providers') : 'no providers yet'
+              }`
+        }
       />
       {error ? (
         <ErrorState
