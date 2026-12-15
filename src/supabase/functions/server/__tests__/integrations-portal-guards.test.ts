@@ -207,6 +207,12 @@ describe('getPortalAutomationCategoryError', () => {
     expect(error).toMatch(/Guaranteed Investments/);
   });
 
+  it('names both employee benefits products when the parent heading is selected', () => {
+    const error = getPortalAutomationCategoryError('employee_benefits');
+    expect(error).toMatch(/Employee Benefits Risk/);
+    expect(error).toMatch(/Employee Benefits Retirement/);
+  });
+
   it.each([
     'risk_planning',
     'medical_aid',
@@ -215,7 +221,6 @@ describe('getPortalAutomationCategoryError', () => {
     'retirement_post_fixed',
     'investments_voluntary',
     'investments_guaranteed',
-    'employee_benefits',
     'employee_benefits_risk',
     'employee_benefits_retirement',
     'tax_planning',

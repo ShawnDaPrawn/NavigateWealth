@@ -38,6 +38,8 @@ import {
 import { useClientSubCrumbs } from '../layout/page';
 import { renderPolicyFieldInput } from './policyFieldInputs';
 
+const RETIRED_PARENT_IDS = ['retirement_planning', 'investments', 'employee_benefits'];
+
 interface PolicyFormDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -86,12 +88,11 @@ export function PolicyFormDialog({
     if (isOpen) {
       if (editingPolicy) {
         // If editing, use the category from the policy. A retired parent
-        // category (Retirement Planning / Investments) no longer has a schema,
-        // so opening it on the details step rendered an empty form. Ask which
-        // product it belongs to; the provider is already known.
+        // category (Retirement Planning / Investments / Employee Benefits) no
+        // longer has a schema, so opening it on the details step rendered an
+        // empty form. Ask which product it belongs to; the provider is known.
         const storedCategory = editingPolicy.categoryId || initialCategoryId;
-        const needsProduct =
-          storedCategory === 'retirement_planning' || storedCategory === 'investments';
+        const needsProduct = RETIRED_PARENT_IDS.includes(storedCategory);
         setActiveCategoryId(storedCategory);
         setStep(needsProduct ? 'subcategory' : 'details');
         setSelectedProvider({

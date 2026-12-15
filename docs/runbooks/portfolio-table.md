@@ -109,7 +109,7 @@ Auth (any one of):
 ### Reading the book
 
 ```bash
-curl -sS "$BASE/integrations/portfolio-table?providerId=$PROVIDER&categoryId=employee_benefits" \
+curl -sS "$BASE/integrations/portfolio-table?providerId=$PROVIDER&categoryId=employee_benefits_risk" \
   -H "x-nw-portfolio-token: $PORTFOLIO_TOKEN"
 ```
 
@@ -119,20 +119,20 @@ curl -sS "$BASE/integrations/portfolio-table?providerId=$PROVIDER&categoryId=emp
   "table": {
     "providerId": "…",
     "providerName": "Allan Gray",
-    "categoryId": "employee_benefits",
-    "categoryLabel": "Employee Benefits",
+    "categoryId": "employee_benefits_risk",
+    "categoryLabel": "Employee Benefits (Risk)",
     "generatedAt": "2026-09-30T08:00:00.000Z",
     "columns": [
       {
-        "id": "eb_1",
+        "id": "eb_risk_1",
         "name": "Policy Number",
         "type": "text",
         "required": true,
         "isPolicyNumber": true
       },
       {
-        "id": "eb_4",
-        "name": "Cover Amount",
+        "id": "eb_risk_4",
+        "name": "Life Cover",
         "type": "currency",
         "required": false,
         "isPolicyNumber": false
@@ -144,10 +144,10 @@ curl -sS "$BASE/integrations/portfolio-table?providerId=$PROVIDER&categoryId=emp
         "clientName": "Thandi Nkosi",
         "policyId": "…",
         "policyNumber": "EB-001",
-        "categoryId": "employee_benefits",
+        "categoryId": "employee_benefits_risk",
         "updatedAt": "2026-01-01T00:00:00.000Z",
-        "lockedFields": ["eb_5"],
-        "values": { "eb_1": "EB-001", "eb_4": 100000 },
+        "lockedFields": ["eb_risk_5"],
+        "values": { "eb_risk_1": "EB-001", "eb_risk_4": 100000 },
         "lastSync": { "source": "portal", "publishedAt": "…" },
         "policyPrint": {
           "fileName": "print.pdf",
@@ -174,13 +174,13 @@ curl -sS -X POST "$BASE/integrations/portfolio-table" \
   -H "x-nw-portfolio-token: $PORTFOLIO_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{
-    "providerId": "…", "categoryId": "employee_benefits",
+    "providerId": "…", "categoryId": "employee_benefits_risk",
     "dryRun": true,
     "rows": [
       { "clientName": "Thandi Nkosi", "policyNumber": "EB-001",
-        "values": { "Cover Amount": 125000, "eb_5": 550 } },
+        "values": { "Cover Amount": 125000, "eb_risk_5": 550 } },
       { "policyId": "…", "clientId": "…", "clientName": "John Smith",
-        "values": { "eb_4": 60000 } }
+        "values": { "eb_risk_4": 60000 } }
     ]
   }'
 ```

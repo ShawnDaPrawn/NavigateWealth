@@ -119,8 +119,9 @@ describe('Products list', () => {
     // Never saved: the built-in structure, and the stored one without a date.
     const fixed = screen.getByRole('button', { name: 'Post-retirement (fixed annuity)' });
     expect(within(fixed.closest('tr')!).getAllByText(/Built-in, never saved/).length).toBe(2);
-    expect(screen.getByText(/Overlaps the risk and retirement structures above/)).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /./ }).length).toBe(12);
+    // The general employee benefits structure is retired: risk and retirement only.
+    expect(screen.queryByRole('button', { name: 'Employee benefits (general)' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /./ }).length).toBe(11);
   });
 
   it('opens a structure on its own page, and goes back to the list', async () => {

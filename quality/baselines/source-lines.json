@@ -122,7 +122,7 @@
   "src/supabase/functions/server/__tests__/compliance-entities.contract.test.ts": 735,
   "src/supabase/functions/server/__tests__/compliance-jobs.contract.test.ts": 672,
   "src/supabase/functions/server/__tests__/compliance.contract.test.ts": 772,
-  "src/supabase/functions/server/__tests__/integrations-portfolio-table-routes.contract.test.ts": 747,
+  "src/supabase/functions/server/__tests__/integrations-portfolio-table-routes.contract.test.ts": 689,
   "src/supabase/functions/server/__tests__/integrations-routes.contract.test.ts": 938,
   "src/supabase/functions/server/__tests__/newsletter-studio-processor.contract.test.ts": 616,
   "src/supabase/functions/server/__tests__/newsletter-studio-service.contract.test.ts": 737,

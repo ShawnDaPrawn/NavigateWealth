@@ -32,7 +32,6 @@ export const STRUCTURE_GROUPS: StructureGroup[] = [
     rows: [
       { id: 'employee_benefits_risk', name: 'Employee benefits (risk)' },
       { id: 'employee_benefits_retirement', name: 'Employee benefits (retirement)' },
-      { id: 'employee_benefits', name: 'Employee benefits (general)' },
     ],
   },
   {
@@ -61,11 +60,6 @@ export function structureName(id: string): string {
   }
   return id;
 }
-
-/** A structure that is being merged into others and will go. */
-export const RETIRING_STRUCTURES: Partial<Record<ProductCategoryId, string>> = {
-  employee_benefits: 'Overlaps the risk and retirement structures above. Merge, then retire it.',
-};
 
 const FUNDS = { type: 'fund_table', label: 'Funds' };
 const BENEFICIARIES = { type: 'beneficiary_table', label: 'Beneficiaries' };

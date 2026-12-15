@@ -30,7 +30,6 @@ export const PORTAL_AUTOMATION_CATEGORIES = [
   'retirement_post_fixed',
   'investments_voluntary',
   'investments_guaranteed',
-  'employee_benefits',
   'employee_benefits_risk',
   'employee_benefits_retirement',
   'tax_planning',
@@ -44,7 +43,11 @@ export type PortalAutomationCategory = (typeof PORTAL_AUTOMATION_CATEGORIES)[num
  * displayed in a child table, and the server rejects them for portal
  * automation, so anything offering a portal action must exclude them.
  */
-export const PORTAL_PARENT_CATEGORIES = ['retirement_planning', 'investments'] as const;
+export const PORTAL_PARENT_CATEGORIES = [
+  'retirement_planning',
+  'investments',
+  'employee_benefits',
+] as const;
 
 export function isPortalAutomationCategoryId(categoryId: string): boolean {
   return (PORTAL_AUTOMATION_CATEGORIES as readonly string[]).includes(categoryId);

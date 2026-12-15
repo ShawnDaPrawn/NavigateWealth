@@ -164,6 +164,10 @@ describe('job creation', () => {
       'Investments is a parent category. Portal automation can only run for Voluntary Investments or Guaranteed Investments.',
     ],
     [
+      'employee_benefits',
+      'Employee Benefits is a parent category. Portal automation can only run for Employee Benefits Risk or Employee Benefits Retirement.',
+    ],
+    [
       'nonsense',
       'Portal automation can only run for specific product subcategories. Select a supported category before starting a job.',
     ],
@@ -184,7 +188,8 @@ describe('job creation', () => {
     'retirement_post',
     'investments_voluntary',
     'investments_guaranteed',
-    'employee_benefits',
+    'employee_benefits_risk',
+    'employee_benefits_retirement',
     'tax_planning',
     'estate_planning',
   ])('allows the %s subcategory past the category guard', async (categoryId) => {

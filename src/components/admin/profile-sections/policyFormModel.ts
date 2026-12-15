@@ -4,6 +4,7 @@
  * data onto a product schema. No React, no API calls.
  */
 import { DEFAULT_SCHEMAS } from './default-schemas';
+import { carryRetiredEmployeeBenefits } from './retiredEmployeeBenefits';
 import {
   BENEFICIARY_TABLE_TYPE,
   isBeneficiaryList,
@@ -59,8 +60,8 @@ export function findFieldByKeyIds(
   return undefined;
 }
 
-// Field ids of the retired parent "Retirement Planning" and "Investments"
-// schemas. Both are now only headings, but policies captured under them still
+// Field ids of the retired parent "Retirement Planning", "Investments" and
+// "Employee Benefits" schemas. All are now only headings, but policies captured under them still
 // carry these ids, so keep mapping them onto their keys to carry the values
 // across.
 const RETIRED_PARENT_FIELD_KEY_IDS: Array<[string, string]> = [
@@ -76,8 +77,9 @@ const RETIRED_PARENT_FIELD_KEY_IDS: Array<[string, string]> = [
   ['inv_9', 'invest_assumptions_escalation'],
 ];
 
-// Policy-number fields have no product key, so the keyId map above cannot
-// carry them. Pair each retired parent id with the child field that replaced it.
+// Fields with no product key (policy numbers, and every field of the general
+// Employee Benefits schema), which the keyId map above cannot carry. Pair each
+// retired parent id with the child field that replaced it.
 const RETIRED_PARENT_FIELD_ID_ALIASES: Array<[string, string]> = [
   ['ret_1', 'ret_pre_1'],
   ['inv_1', 'inv_vol_1'],
@@ -139,10 +141,16 @@ export function cleanFundValues(
 
 export function normalizePolicyDataForStructure(
   data: Record<string, unknown>,
-  structure: ReadonlyArray<{ id: string; keyId?: string }>,
+  structure: ReadonlyArray<{
+    id: string;
+    keyId?: string;
+    name?: string;
+    options?: readonly string[];
+  }>,
   fallbackData: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const normalized = { ...fallbackData, ...data };
+  // General Employee Benefits values go to the product's fields by meaning.
+  const normalized = carryRetiredEmployeeBenefits({ ...fallbackData, ...data }, structure);
   const structureIds = new Set(structure.map((field) => field.id));
 
   for (const [sourceFieldId, targetFieldId] of RETIRED_PARENT_FIELD_ID_ALIASES) {
@@ -179,7 +187,13 @@ export function getApplyableExtractedFields(
 /** The form's values as they are saved: on the product's fields, rows cleaned. */
 export function preparePolicyDataForSave(
   formData: Record<string, unknown>,
-  structure: ReadonlyArray<{ id: string; keyId?: string; type?: string }>,
+  structure: ReadonlyArray<{
+    id: string;
+    keyId?: string;
+    type?: string;
+    name?: string;
+    options?: readonly string[];
+  }>,
   storedData?: unknown,
 ): Record<string, unknown> {
   const fallback = (storedData as Record<string, unknown> | undefined) || {};

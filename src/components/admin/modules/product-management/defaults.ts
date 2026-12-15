@@ -261,29 +261,6 @@ export const DEFAULT_SCHEMAS: CategoryTableStructure[] = [
     ],
   },
   {
-    categoryId: 'employee_benefits',
-    fields: [
-      { id: 'eb_1', name: 'Policy Number', type: 'text', required: true },
-      { id: 'eb_2', name: 'Employer', type: 'text', required: true },
-      {
-        id: 'eb_3',
-        name: 'Benefit Type',
-        type: 'dropdown',
-        required: true,
-        options: [
-          'Group Life',
-          'Group Disability',
-          'Group Income Protection',
-          'Pension Fund',
-          'Provident Fund',
-        ],
-      },
-      { id: 'eb_4', name: 'Cover Amount', type: 'currency', required: false },
-      { id: 'eb_5', name: 'Monthly Contribution', type: 'currency', required: false },
-      { id: 'eb_6', name: 'Notes', type: 'long_text', required: false },
-    ],
-  },
-  {
     categoryId: 'tax_planning',
     fields: [
       { id: 'tax_1', name: 'Tax Reference Number', type: 'text', required: true },
