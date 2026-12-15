@@ -81,14 +81,17 @@ export const OptionsManager = ({ options = [], onChange, fieldName }: OptionsMan
         type="button"
         variant="outline"
         onClick={open}
-        className="h-8 w-full justify-between border-gray-200 bg-white px-3 text-left text-sm font-normal transition-colors hover:border-purple-300 hover:bg-gray-50"
+        title={options.join(', ') || undefined}
+        className="h-8 w-full justify-between border-nw-line bg-white px-3 text-left text-[13px] font-normal text-nw-text-2 hover:bg-nw-paper"
       >
         {options.length > 0 ? (
-          <span className="truncate text-gray-700">{options.join(', ')}</span>
+          <span className="truncate">
+            {options.length} {options.length === 1 ? 'option' : 'options'}
+          </span>
         ) : (
-          <span className="italic text-gray-400">Configure options</span>
+          <span className="text-nw-text-3">Add options</span>
         )}
-        <Settings2 className="ml-2 h-3 w-3 shrink-0 text-gray-400" aria-hidden="true" />
+        <Settings2 className="ml-2 h-3 w-3 shrink-0 text-nw-text-3" aria-hidden="true" />
       </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>

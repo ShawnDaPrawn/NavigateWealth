@@ -77,13 +77,13 @@ export const FIELD_TYPES = [
   { value: 'text', label: 'Text' },
   { value: 'number', label: 'Number' },
   { value: 'currency', label: 'Currency' },
-  { value: 'percentage', label: 'Percentage (%)' },
+  { value: 'percentage', label: 'Percentage' },
   { value: 'date', label: 'Date' },
   { value: 'boolean', label: 'Yes/No' },
   { value: 'dropdown', label: 'Dropdown' },
-  { value: 'long_text', label: 'Long Text' },
-  { value: 'beneficiary_table', label: 'Beneficiaries' },
-  { value: 'fund_table', label: 'Funds' },
+  { value: 'long_text', label: 'Long text' },
+  { value: 'beneficiary_table', label: 'Beneficiary table' },
+  { value: 'fund_table', label: 'Fund table' },
 ] as const;
 
 export interface ProductField {
