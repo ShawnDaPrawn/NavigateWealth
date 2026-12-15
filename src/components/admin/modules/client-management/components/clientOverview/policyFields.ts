@@ -6,7 +6,7 @@
  * hooks, no I/O.
  */
 
-import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
+import { isBusinessPurpose, isPurposeField, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
 
 // ── Shared types (relocated from ClientOverviewTab) ──────────────────────
 
@@ -136,6 +136,14 @@ export function normalizePolicyData(
     if (field.keyId && data[field.id] !== undefined) {
       out[field.keyId] = data[field.id];
     }
+  }
+  // A field named "Purpose" with no key is still the purpose, as on the
+  // Policies tab and the server, so business cover can be told apart.
+  if (out[RISK_POLICY_PURPOSE_KEY] === undefined) {
+    const named = schemaFields.find(
+      (f) => !f.keyId && isPurposeField(f) && data[f.id] !== undefined,
+    );
+    if (named) out[RISK_POLICY_PURPOSE_KEY] = data[named.id];
   }
   return out;
 }

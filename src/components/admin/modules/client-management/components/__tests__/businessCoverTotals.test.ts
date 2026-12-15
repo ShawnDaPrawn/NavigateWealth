@@ -4,7 +4,7 @@
  * not the client's family. Its premium is still part of what the client pays.
  */
 import { describe, expect, it } from 'vitest';
-import { ownCover, personalRiskCover } from '../clientOverview/policyFields';
+import { normalizePolicyData, ownCover, personalRiskCover } from '../clientOverview/policyFields';
 import { deriveCategoryKPIs } from '../overview/CategoryPolicyKPIs';
 
 const policy = (id: string, data: Record<string, unknown>) => ({
@@ -60,5 +60,31 @@ describe('deriveCategoryKPIs — risk', () => {
     expect(risk.metrics[0].value).toBe(`R ${(1000000).toLocaleString('en-ZA')}`);
     expect(risk.monthlyPremium).toBe(3800);
     expect(risk.policyCount).toBe(3);
+  });
+});
+
+describe('a purpose field found by its name, with no key', () => {
+  // The Policies tab and the server read a field named "Purpose" or "Policy
+  // purpose" as the purpose whatever its key; the overview must too.
+  it('reads it as the purpose, so its business cover is left out', () => {
+    const fields = [
+      { id: 'custom_purpose', name: 'Policy purpose', type: 'dropdown' },
+      { id: 'life', name: 'Life Cover', type: 'currency', keyId: 'risk_life_cover' },
+    ];
+    const keyPerson = policy('k1', {
+      ...normalizePolicyData({ custom_purpose: 'Key person', life: 3000000 }, fields),
+    });
+    expect(keyPerson.data.risk_policy_purpose).toBe('Key person');
+    expect(ownCover([personal, keyPerson], 'risk_life_cover')).toBe(4000000);
+  });
+
+  it('leaves a purpose the key already carries alone', () => {
+    const fields = [
+      { id: 'a', name: 'Purpose', type: 'dropdown' },
+      { id: 'b', name: 'Business purpose', type: 'dropdown', keyId: 'risk_policy_purpose' },
+    ];
+    expect(
+      normalizePolicyData({ a: 'Personal', b: 'Key person' }, fields).risk_policy_purpose,
+    ).toBe('Key person');
   });
 });
