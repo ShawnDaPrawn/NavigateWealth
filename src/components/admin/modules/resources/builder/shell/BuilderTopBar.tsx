@@ -34,6 +34,8 @@ interface BuilderTopBarProps {
   onShowChecks: () => void;
   onSave: () => void;
   saving: boolean;
+  /** Send to fill in, beside Save; absent for a letter. */
+  send?: ReactNode;
 }
 
 const VIEWS = [
@@ -68,6 +70,8 @@ export function BuilderTopBar(props: BuilderTopBarProps) {
           onChange={(e) => props.onTitleChange(e.target.value)}
           className="order-2 h-9 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 font-serif text-lg font-medium tracking-[-0.01em] text-nw-ink transition-colors hover:border-nw-line focus:border-nw-control-border focus:bg-white focus:outline-none lg:max-w-[420px]"
         />
+
+        {props.send}
 
         <DsButton
           variant="primary"

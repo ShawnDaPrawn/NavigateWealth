@@ -62,7 +62,13 @@ const log = createModuleLogger('public-form-rate-limit');
 
 /** Which public form is being limited. Also the KV namespace segment. */
 export type PublicFormScope =
-  'contact' | 'quote' | 'consultation' | 'csp-report' | 'runtime-client' | 'newsletter-unsubscribe';
+  | 'contact'
+  | 'quote'
+  | 'consultation'
+  | 'csp-report'
+  | 'runtime-client'
+  | 'newsletter-unsubscribe'
+  | 'form-request';
 
 /** Submissions per email address per window. Matches the previous behaviour. */
 export const EMAIL_LIMIT_PER_HOUR = 5;
@@ -103,6 +109,13 @@ export const NEWSLETTER_UNSUBSCRIBE_IP_LIMIT_PER_HOUR = 20;
  * below this even on a badly broken page; the cap only bites a flood.
  */
 export const RUNTIME_CLIENT_PUBLIC_IP_LIMIT_PER_HOUR = 30;
+
+/**
+ * Submissions of a form sent to a client, per IP per hour. Each link takes one
+ * submission, so a family filling in several forms from one connection stays
+ * far below this; the cap only bites someone sending to link after link.
+ */
+export const FORM_REQUEST_IP_LIMIT_PER_HOUR = 30;
 
 const WINDOW_MS = 60 * 60 * 1000;
 

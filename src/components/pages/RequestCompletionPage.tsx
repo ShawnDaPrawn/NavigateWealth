@@ -12,7 +12,13 @@ import { Checkbox } from '../ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { toast } from 'sonner';
 import { Loader2, CheckCircle2, Calendar, Mail, Phone, MapPin } from 'lucide-react';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
+import {
+  ALREADY_SUBMITTED_STATUS,
+  FORM_REQUESTS_URL,
+  LINK_CLOSED_MESSAGE,
+  LINK_CLOSED_STATUS,
+  type FormRequestView,
+} from '../../utils/formRequests';
 import { Logo } from '../layout/Logo';
 import { Badge } from '../ui/badge';
 import { InteractiveFormRenderer } from '../admin/modules/resources';
@@ -28,18 +34,12 @@ const NavigatorRequestCompletionPage = React.lazy(() =>
   })),
 );
 
-// Minimal type definitions for request completion (module has been deleted)
-interface RequestInstance {
+interface RequestInstance extends FormRequestView<{
   id: string;
-  templateName: string;
-  recipientEmail: string;
-  status: string;
-  fields: TemplateField[];
-  blocks?: Array<{
-    id: string;
-    type: string;
-    data: { fields?: Array<{ key?: string; label: string; required?: boolean }> };
-  }>;
+  type: string;
+  data: { fields?: Array<{ key?: string; label: string; required?: boolean }> };
+}> {
+  fields?: TemplateField[];
 }
 
 interface TemplateField {
@@ -53,9 +53,9 @@ interface TemplateField {
 }
 
 /**
- * The page a client opens from an emailed request link. The build's design
+ * The page a client opens from a form request link. The build's design
  * switch picks the layout; both load and submit the request through the same
- * routes with the same payload.
+ * routes with the same payload (`utils/formRequests.ts`).
  */
 export function RequestCompletionPage() {
   if (SITE_DESIGN === 'navigator') {
@@ -84,16 +84,15 @@ function LegacyRequestCompletionPage() {
 
   const fetchRequest = async (requestId: string) => {
     try {
-      const res = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/requests/${requestId}`,
-        {
-          headers: { Authorization: `Bearer ${publicAnonKey}` },
-        },
-      );
+      const res = await fetch(`${FORM_REQUESTS_URL}/${requestId}`);
+      if (res.status === LINK_CLOSED_STATUS) {
+        setError(LINK_CLOSED_MESSAGE);
+        return;
+      }
       if (!res.ok) throw new Error('Request not found');
       const data = await res.json();
       setRequest(data.request);
-      if (data.request.status === 'Pending' || data.request.status === 'Finalised') {
+      if (data.request.status === 'submitted') {
         setSubmitted(true);
       }
     } catch (_err) {
@@ -127,7 +126,7 @@ function LegacyRequestCompletionPage() {
       });
     } else {
       // Validate legacy fields
-      missingFields = request.fields
+      missingFields = (request.fields ?? [])
         .filter((f) => f.required && !responses[f.id])
         .map((f) => f.label);
     }
@@ -139,19 +138,18 @@ function LegacyRequestCompletionPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/requests/${request.id}/submit`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${publicAnonKey}`,
-          },
-          body: JSON.stringify({ responses }),
-        },
-      );
+      const res = await fetch(`${FORM_REQUESTS_URL}/${request.id}/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ responses }),
+      });
 
-      if (!res.ok) throw new Error('Failed to submit');
+      if (res.status === LINK_CLOSED_STATUS) {
+        setError(LINK_CLOSED_MESSAGE);
+        return;
+      }
+      // Sent already, from another tab: the answers are in.
+      if (!res.ok && res.status !== ALREADY_SUBMITTED_STATUS) throw new Error('Failed to submit');
 
       setSubmitted(true);
       toast.success('Form submitted successfully!');
@@ -331,9 +329,9 @@ function LegacyRequestCompletionPage() {
 
             {/* Document Title */}
             <div className="mt-6">
-              <h1 className="text-2xl font-bold text-gray-900 mb-2">{request.templateName}</h1>
+              <h1 className="text-2xl font-bold text-gray-900 mb-2">{request.formName}</h1>
               <p className="text-sm text-gray-600">
-                Requested for: <span className="font-medium">{request.recipientEmail}</span>
+                Requested for: <span className="font-medium">{request.recipientName}</span>
               </p>
             </div>
 
@@ -367,7 +365,7 @@ function LegacyRequestCompletionPage() {
             ) : (
               // --- LEGACY FIELD RENDERER ---
               <div className="space-y-6">
-                {request.fields.map((field) => {
+                {(request.fields ?? []).map((field) => {
                   // Headers and paragraphs don't need the standard field wrapper
                   if (field.type === 'header') {
                     return (

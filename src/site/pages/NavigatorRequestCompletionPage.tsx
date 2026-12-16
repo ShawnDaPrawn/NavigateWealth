@@ -1,20 +1,21 @@
 /**
- * NavigatorRequestCompletionPage — the redesigned page a client opens from an
- * emailed request link (/requests/:id), the "Request Completion" board of the
+ * NavigatorRequestCompletionPage — the redesigned page a client opens from a
+ * form request link (/requests/:id), the "Request Completion" board of the
  * Website Redesign canvas.
  *
  * It does what the live page (RequestCompletionPage.tsx) does: one GET of the
- * request by its id from the public route, read the same way (the request is
- * `data.request`; a request already Pending or Finalised opens on the thank-you
- * card); the template's blocks or, without blocks, its fields; the same
- * required-field check before anything is sent; and one POST of
- * `{ responses }` to the request's submit address. Every message is the live
- * page's. Like the live page it sets no SEO tags (the route is kept out of
- * search by the server's headers and robots.txt).
+ * form request by its id from the public route, read the same way (the request
+ * is `data.request`; one already submitted opens on the thank-you card, and a
+ * link that has expired or been withdrawn says so); the form's blocks or,
+ * without blocks, its fields; the same required-field check before anything
+ * is sent; and one POST of `{ responses }` to the request's submit address,
+ * which stores them. Every message is the live page's. Like the live page it
+ * sets no SEO tags (the route is kept out of search by the server's headers
+ * and robots.txt).
  *
- * Neither request carries the public anon key as a bearer token: GET
- * /requests/:id has no auth middleware (it is the capability link) and the
- * function runs with verify_jwt off — see the anon-key-bearer ratchet.
+ * Neither request carries the public anon key as a bearer token: the routes
+ * have no auth middleware (the link is the capability) and the function runs
+ * with verify_jwt off — see the anon-key-bearer ratchet.
  *
  * As the board draws it: a count of the required answers given; the
  * required-field message shown above the form, with each empty required field
@@ -24,7 +25,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { toast } from 'sonner';
-import { projectId } from '../../utils/supabase/info';
+import {
+  ALREADY_SUBMITTED_STATUS,
+  FORM_REQUESTS_URL,
+  LINK_CLOSED_MESSAGE,
+  LINK_CLOSED_STATUS,
+  type FormRequestView,
+} from '../../utils/formRequests';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import { gridAnswerKey } from '@/shared/forms/answerKeys';
 import { RequestCompletionBlocks, type RequestBlock } from '../sections/RequestCompletionBlocks';
@@ -40,13 +47,8 @@ import '../styles/navigator.css';
 import '../styles/sections.css';
 import '../styles/request-completion.css';
 
-interface RequestInstance {
-  id: string;
-  templateName: string;
-  recipientEmail: string;
-  status: string;
-  fields: TemplateField[];
-  blocks?: RequestBlock[];
+interface RequestInstance extends FormRequestView<RequestBlock> {
+  fields?: TemplateField[];
 }
 
 /** The live page's words. */
@@ -58,7 +60,7 @@ const SUBMITTED = 'Form submitted successfully!';
 /** How long the failure toast stays, as long as the live page's toast. */
 const TOAST_MS = 4000;
 
-const BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/requests`;
+const BASE = FORM_REQUESTS_URL;
 
 /** The live page's required-field check: the key and label of each required field. */
 function requiredFields(
@@ -80,7 +82,7 @@ function requiredFields(
       }
     });
   } else {
-    request.fields
+    (request.fields ?? [])
       .filter((f) => f.required)
       .forEach((f) => out.push({ key: f.id, label: f.label }));
   }
@@ -105,10 +107,14 @@ export function NavigatorRequestCompletionPage() {
     const fetchRequest = async (requestId: string) => {
       try {
         const res = await fetch(`${BASE}/${requestId}`);
+        if (res.status === LINK_CLOSED_STATUS) {
+          setError(LINK_CLOSED_MESSAGE);
+          return;
+        }
         if (!res.ok) throw new Error('Request not found');
         const data = await res.json();
         setRequest(data.request);
-        if (data.request.status === 'Pending' || data.request.status === 'Finalised') {
+        if (data.request.status === 'submitted') {
           setSubmitted(true);
         }
       } catch (_err) {
@@ -176,7 +182,12 @@ export function NavigatorRequestCompletionPage() {
         body: JSON.stringify({ responses }),
       });
 
-      if (!res.ok) throw new Error('Failed to submit');
+      if (res.status === LINK_CLOSED_STATUS) {
+        setError(LINK_CLOSED_MESSAGE);
+        return;
+      }
+      // Sent already, from another tab: the answers are in.
+      if (!res.ok && res.status !== ALREADY_SUBMITTED_STATUS) throw new Error('Failed to submit');
 
       setSubmitted(true);
       toast.success(SUBMITTED);
@@ -201,8 +212,8 @@ export function NavigatorRequestCompletionPage() {
         : null;
     body = (
       <RequestCompletionDocument
-        title={request.templateName}
-        recipientEmail={request.recipientEmail}
+        title={request.formName}
+        recipient={request.recipientName}
         done={required.length - missing.length}
         required={required.length}
         alert={alert}
@@ -219,7 +230,7 @@ export function NavigatorRequestCompletionPage() {
             />
           ) : (
             <RequestCompletionFields
-              fields={request.fields}
+              fields={request.fields ?? []}
               responses={responses}
               invalidKeys={invalidKeys}
               onChange={onChange}

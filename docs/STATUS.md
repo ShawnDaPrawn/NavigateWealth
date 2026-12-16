@@ -478,6 +478,20 @@ stated prerequisite has already caused a production outage once.
     unbounded; re-screening a large list is CPU-heavy per batch; FIC deadlines
     skip weekends but not public holidays (they err early).
     The personnel drawer's Compliance tab and the goAML digest are separate.
+- **A form goes to a client as a link, and their answers are kept
+  (2026-12-16).** The form builder's Send (super admin only, marked Soon until
+  the answers can be read in the admin) makes a link for one person, a client
+  or anyone named: `POST /form-requests` copies the form's blocks, as saved,
+  into a `form_requests` row whose random id is the link's only credential.
+  The client opens `/requests/:id` on the site, which reads `GET
+/form-requests/:id` (the questions and the recipient's name, never the
+  answers or the client's id) and sends `POST /form-requests/:id/submit`. A
+  link takes one submission, closes after 30 days, and is rate limited per IP;
+  the server keeps only answers to the form's own questions, of a kind and
+  size the form can hold (`src/shared/forms/formAnswers.ts`). The table
+  refuses any change to a submitted row and has no delete grant, so the
+  answers stay against the form the client saw (§25.4). The admin copies the
+  link and sends it; nothing emails it yet.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
@@ -777,7 +791,7 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 | H-11           | **Closed.** Content-type-aware body ceiling in `create-app.ts` (2 MB JSON / 55 MB upload, with a named exception for transcription's base64 audio), enforced ahead of every route.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | M-7            | XSS sink hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | M-12           | Idempotency body caching                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| —              | `POST /requests/:id/submit` has never existed server-side; the client-facing request completion flow 404s on submit. Needs a product decision, not just a fix.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| —              | **Closed, 2026-12-16.** The client request page submitted to a route that never existed, and read `GET /requests/:id`, which returned the whole internal record. It now loads and submits through `/form-requests` (see "A form goes to a client as a link"), and `GET /requests/:id` is admin-only like the rest of that router.                                                                                                                                                                                                                                                                                                        |
 | GHSA-86w9      | **Accepted by the owner, 2026-10-02.** `node-forge` (via `@signpdf/signer-p12`) has a high advisory in RSA signature _verification_, no fixed release; `esign-pdf-protect.ts` only signs, so it is unreachable. `npm-audit-baseline` was 0 → 2; **floor back to 0 on 2026-11-13** now that `node-forge` 1.4.3 is locked and `npm audit` reports no high/critical (#472, #411). Still open: the edge import `esign-pdf-protect.ts` pins `npm:node-forge@1.4.0`; move it to 1.4.3 only with a Deno signing check, since it runs the e-signature path.                                                                                      |
 | GHSA-hq66      | **Avoided, 2026-10-09.** `pdfjs-dist` from 5.6.83 up to 6.2.108 can run arbitrary JavaScript when a malicious PDF is opened; the admin e-sign viewer opens uploaded PDFs. The grouped Dependabot bump to 5.7.284 was declined: `package.json` holds `~5.5.207` (unaffected) and `.github/dependabot.yml` ignores the affected range. The way forward is the deliberate move to 6.2.108+, a major with its own API changes.                                                                                                                                                                                                               |
 | GHSA-fc5q      | **Floor raised, 2026-11-17.** A ReDoS in `picomatch` <=4.0.7 (every release; no fix exists). It reaches the tree only through dev/build tooling — vite, vitest, typescript-eslint, lint-staged — so nothing shipped can hit it. `npm-audit-baseline` 0 → 13 (one advisory counted through 13 packages). **Floor back to 0 on 2026-12-06:** `npm audit` no longer reports it for the locked picomatch 4.0.4, and reports nothing else at any severity once the `glob` override below is in.                                                                                                                                               |
@@ -934,11 +948,6 @@ Code, deliberately deferred:
   the newsletter-studio one-click route. Welcome emails already sent carry
   email-only links, so tokenless requests need a confirm-by-email step rather
   than a hard refusal — a POPIA opt-out must keep working.
-- **`GET /requests/:id` returns the whole internal record** to anyone with the
-  id. The id is now unguessable; the response should shrink to what the public
-  completion page needs, which is part of the open product decision on that
-  flow (the page is broken anyway: it reads `data.request` and posts to a
-  `/submit` route that has never existed).
 - **Clients cannot open their own envelopes.** The client history reads use
   `requireOwnedEnvelope`, whose firm scope is the client's own user id, so a
   client's download, audit, document and certificate reads 404. Not a leak —

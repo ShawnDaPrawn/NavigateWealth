@@ -7,15 +7,13 @@
  * - Compliance approval processes
  * - Audit trail tracking
  *
- * Auth (per-router sweep, SECURITY-AUDIT §"root cause"): all back-office
- * routes require admin. Intentionally PUBLIC:
- *   - GET /health    — health probe
- *   - GET /:id       — capability-URL read for the client-facing
- *                      RequestCompletionPage (emailed completion links;
- *                      recipients are not logged in).
- * NOTE: the completion page also POSTs /:id/submit, but no such route has
- * ever existed on the server — the public submit flow 404s today. Wiring it
- * up needs a product decision (response storage + status transition).
+ * Auth (per-router sweep, SECURITY-AUDIT §"root cause"): every route requires
+ * admin except GET /health, the health probe.
+ *
+ * GET /:id was public once: the client request page read it as a capability
+ * link, and it returned the whole internal record. That page now loads and
+ * submits through /form-requests (`form-requests-routes.ts`), which returns
+ * only the form's questions, so this read is admin-only like the rest.
  */
 
 import { Hono } from 'npm:hono';
@@ -389,6 +387,7 @@ app.post('/', requireAdmin, createRequestHandler);
  */
 app.get(
   '/:id',
+  requireAdmin,
   asyncHandler(async (c) => {
     const requestId = c.req.param('id')!;
 

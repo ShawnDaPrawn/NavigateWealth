@@ -11,7 +11,7 @@
  * api is mocked to prevent real HTTP calls on autosave.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, within } from '@/test/utils';
+import { act, fireEvent, render, screen, within } from '@/test/utils';
 
 const { mockApiPost, mockApiPut } = vi.hoisted(() => ({
   mockApiPost: vi.fn(),
@@ -51,12 +51,18 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+const perm = vi.hoisted(() => ({ isSuperAdmin: false }));
+vi.mock('@/components/admin/modules/personnel', () => ({
+  useCurrentUserPermissions: () => ({ isSuperAdmin: perm.isSuperAdmin }),
+}));
+
 import { FormBuilder } from '../FormBuilder';
 
 const noop = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  perm.isSuperAdmin = false;
   mockApiPost.mockResolvedValue({});
   mockApiPut.mockResolvedValue({});
 });
@@ -126,6 +132,44 @@ describe('FormBuilder', () => {
     render(<FormBuilder onBack={noop} mode="letter" />);
     expect(screen.getByRole('button', { name: 'Fill' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
+  });
+
+  it('offers Send for a form to super admins, and never for a letter', async () => {
+    const { unmount } = render(
+      <FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />,
+    );
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
+    unmount();
+
+    perm.isSuperAdmin = true;
+    const letter = render(<FormBuilder onBack={noop} mode="letter" />);
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
+    letter.unmount();
+
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Send/ }));
+    });
+    expect(screen.getByRole('dialog', { name: 'Send to fill in' })).toBeTruthy();
+    // A saved form with no changes goes out as it is.
+    expect(mockApiPut).not.toHaveBeenCalled();
+    expect(mockApiPost).not.toHaveBeenCalled();
+  });
+
+  it('saves a changed form before making a link to it', async () => {
+    perm.isSuperAdmin = true;
+    mockApiPut.mockResolvedValue({ resource: { id: 'f-1' } });
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
+      target: { value: 'Renamed Form' },
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Send/ }));
+    });
+    expect(mockApiPut).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Send to fill in' }).textContent).toContain(
+      'Renamed Form',
+    );
   });
 
   it('lists the keyboard shortcuts from the top bar and with "?"', () => {

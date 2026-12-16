@@ -13,6 +13,7 @@ import { cn } from '../../../../ui/utils';
 import { toast } from 'sonner';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
 import { BuilderTopBar, type BuilderView } from './shell/BuilderTopBar';
+import { SendFormButton } from './shell/SendFormDialog';
 import { BuilderRail, type RailTab } from './shell/BuilderRail';
 import { FillView } from './shell/FillView';
 import { PrintView } from './shell/PrintView';
@@ -250,7 +251,7 @@ const FormBuilderWorkspace = ({
   // -- MANUAL SAVE (with explicit toast feedback) --
   // Saves in place without exiting the builder. On first save of a new resource,
   // captures the returned ID so subsequent saves become PUT updates and autosave kicks in.
-  const handleManualSave = useCallback(async () => {
+  const handleManualSave = useCallback(async (): Promise<string | undefined> => {
     setManualSaving(true);
     try {
       const data = (await saveToApi(currentPayload, resourceId)) as { resource?: { id?: string } };
@@ -265,11 +266,13 @@ const FormBuilderWorkspace = ({
       }
 
       markSaved();
+      return data?.resource?.id ?? resourceId;
     } catch (error: unknown) {
       console.error('[FormBuilder] Manual save error:', error);
       toast.error('Failed to save template', {
         description: error instanceof Error ? error.message : 'An unexpected error occurred',
       });
+      return undefined;
     } finally {
       setManualSaving(false);
     }
@@ -337,6 +340,11 @@ const FormBuilderWorkspace = ({
     [],
   );
   const clearAnswers = useCallback(() => setPreviewResponses({}), []);
+  // A form goes out as saved: save first when it is new or has changes.
+  const prepareSend = useCallback(
+    async () => (resourceId && !isDirty ? resourceId : handleManualSave()),
+    [resourceId, isDirty, handleManualSave],
+  );
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) || null;
   const selectedIndex = selectedBlock ? blocks.indexOf(selectedBlock) : -1;
@@ -379,6 +387,9 @@ const FormBuilderWorkspace = ({
           onShowChecks={showChecks}
           onSave={handleManualSave}
           saving={isSaving}
+          send={
+            isLetterMode ? undefined : <SendFormButton formName={formTitle} prepare={prepareSend} />
+          }
         />
 
         {view === 'fill' && (

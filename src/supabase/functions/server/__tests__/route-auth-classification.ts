@@ -306,9 +306,10 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
     kind: 'capability-url',
     classification: 'public',
     reason:
-      'Fetched by the PUBLIC RequestCompletionPage, where a recipient completes a request from an emailed link with no session. The opaque request id IS the capability. Every sibling route in the file carries requireAdmin.',
+      'Fetched by the PUBLIC client request page, where a recipient fills in a form from a link with no session. The form request id, a random UUID the database makes, IS the capability: a link takes one submission, rate limited per IP, keeps only answers to the form’s own questions and closes after 30 days. The sibling route that makes links carries requireAdmin.',
     routes: [
-      'requests-routes.ts GET /:id',
+      'form-requests-routes.ts GET /:id',
+      'form-requests-routes.ts POST /:id/submit',
       'vasco-routes.ts DELETE /session/:sessionId',
       'vasco-routes.ts GET /',
       'vasco-routes.ts GET /session/:sessionId',
