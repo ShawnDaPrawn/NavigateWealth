@@ -354,6 +354,23 @@ describe('product holdings — Post-Retirement (Fixed Annuity)', () => {
   });
 });
 
+describe('product holdings — when each was last updated', () => {
+  it('carries the record’s updatedAt, else its createdAt, else nothing', async () => {
+    seedProfile();
+    kvStore.set(`policies:client:${CLIENT}`, [
+      { id: 'a', categoryId: 'risk_planning', data: {}, updatedAt: '2026-11-03T08:00:00.000Z' },
+      { id: 'b', categoryId: 'risk_planning', data: {}, createdAt: '2026-02-01T08:00:00.000Z' },
+      { id: 'c', categoryId: 'risk_planning', data: null },
+    ]);
+    const holdings = (await getPortfolioSummary(CLIENT)).productHoldings;
+    expect(holdings.map((h) => [h.id, h.updatedAt])).toEqual([
+      ['a', '2026-11-03T08:00:00.000Z'],
+      ['b', '2026-02-01T08:00:00.000Z'],
+      ['c', undefined],
+    ]);
+  });
+});
+
 // ============================================================================
 // THE CLIENT'S BUDGET
 //

@@ -81,6 +81,22 @@ Each of these passed locally and failed after the push at least once.
 `npm run verify` closes most of them by construction. They are recorded so a
 hand-run subset does not reopen them.
 
+### The engineering inventory compares with HEAD locally
+
+`src/__tests__/engineering-inventory.test.ts` refuses a file over 600 counted
+lines that grows, and new direct KV access. In Actions it compares with
+`main`, the first parent of the tested merge. Locally it compares with `HEAD`,
+so it sees only uncommitted changes, and a growth already committed passes
+`npm run verify` and fails CI (#793, 2026-12-16: two files grew by 7 and 12
+lines). Before pushing committed work, run the comparison against `main`:
+
+```bash
+git fetch origin main
+QUALITY_BASE=$(git rev-parse origin/main) npm run verify
+```
+
+See `quality/baselines/README.md` for what it measures.
+
 ### Running only the suites you touched
 
 `npm test` runs the backend tests too: `vitest.config.ts` deliberately does not
