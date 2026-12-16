@@ -38,12 +38,12 @@ import type { ServiceModule } from './productsServices/serviceModules';
 
 const hasDiscovery = (module: ServiceModule) => !!quoteServiceIdToFnaDomain(module.id);
 
-function Total({ label, value, meta }: { label: string; value: number; meta: string }) {
+function Total({ label, value, meta }: { label: string; value: number | null; meta: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 px-5 py-4">
       <span className="text-xs text-gray-500">{label}</span>
       <span className="text-xl font-semibold tabular-nums text-gray-900">
-        {formatCurrencyWhole(value)}
+        {value === null ? '—' : formatCurrencyWhole(value)}
       </span>
       <span className="text-xs text-gray-500">{meta}</span>
     </div>
@@ -146,8 +146,10 @@ function PoliciesPage({ user }: { user: AppUser }) {
                 />
                 <Total
                   label="Life cover"
-                  value={totals.life.value}
-                  meta={lifeNeed ?? `Across ${countText(totals.life.count, 'policy', 'policies')}`}
+                  // The client's own life cover, as Home counts it: the life
+                  // bucket also holds disability, severe illness and business cover.
+                  value={plan ? plan.lifeCover : null}
+                  meta={lifeNeed ?? 'Your own life cover'}
                 />
                 <Total
                   label="Retirement savings"

@@ -68,6 +68,9 @@ const plan = {
   ],
   reviewedCount: 1,
   state: 'partial',
+  // The client's own life cover, as Home counts it: not the disability or
+  // business cover that also sits in the life bucket.
+  lifeCover: 2_500_000,
   retirement: { reviewed: false, saved: 0, monthlyIn: 0 },
 } as unknown as HomePlan;
 
@@ -135,6 +138,13 @@ describe('Policies page', () => {
     expect(within(protection).getByText('of R6,000,000 needed')).toBeTruthy();
     expect(within(protection).getByText(/Policy 5100482217 · Updated 02 Sep 2026/)).toBeTruthy();
     expect(within(section('Retirement')).getByText('Not reviewed')).toBeTruthy();
+  });
+
+  // Codex review on #797: the total summed every risk holding's cover.
+  it('totals life cover as Home does, from the client’s own life cover', () => {
+    renderPage();
+    const tile = screen.getByText('Life cover').parentElement!;
+    expect(within(tile).getByText('R2,500,000')).toBeTruthy();
   });
 
   it('opens a policy on its area page, and keeps other policies without a link', () => {
