@@ -19,6 +19,12 @@ export interface BeneficiaryRow {
   relationship: string;
   /** Share of the benefit, in percent. Null when it was not given. */
   share: number | null;
+  /**
+   * ID or passport number, when the structure captures it (a field setting).
+   * Left out of the one-line text, so a row with one is kept as JSON wherever
+   * the text would lose it.
+   */
+  idNumber?: string;
 }
 
 export interface ParsedBeneficiaries {
@@ -39,8 +45,9 @@ function rowFrom(value: unknown): BeneficiaryRow | null {
   const name = typeof record.name === 'string' ? record.name.trim() : '';
   const relationship = typeof record.relationship === 'string' ? record.relationship.trim() : '';
   const share = cleanShare(record.share);
-  if (!name && !relationship && share === null) return null;
-  return { name, relationship, share };
+  const idNumber = typeof record.idNumber === 'string' ? record.idNumber.trim() : '';
+  if (!name && !relationship && share === null && !idNumber) return null;
+  return idNumber ? { name, relationship, share, idNumber } : { name, relationship, share };
 }
 
 /** Whether a value is a list of beneficiary rows (the shape the form saves). */

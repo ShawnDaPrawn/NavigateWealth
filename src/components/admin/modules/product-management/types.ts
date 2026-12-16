@@ -1,4 +1,5 @@
 import type { IntegrationBlankBehavior } from '@/shared/integrations/binding-utils';
+import type { FieldSettings } from '../../profile-sections/fieldSettings';
 
 export type ProductCategoryId = 
   | 'risk_planning' 
@@ -94,6 +95,8 @@ export interface ProductField {
   options?: string[]; // For dropdowns
   system?: boolean; // For internal fields
   keyId?: string; // Optional mapping to a ProductKey
+  /** Settings a Funds or Beneficiaries field keeps (`fieldSettings`). */
+  settings?: FieldSettings;
 }
 
 export interface CategoryTableStructure {

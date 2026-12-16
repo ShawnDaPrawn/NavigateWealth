@@ -19,6 +19,7 @@ import { NumberInputField } from '../../ui/number-input';
 import type { PolicyFieldValue, ProductField } from './policyFormModel';
 import { BeneficiaryTableInput } from './BeneficiaryTableInput';
 import { FundTableInput } from './FundTableInput';
+import { fieldSettings } from './fieldSettings';
 import { PolicyAssumptionsTool } from './PolicyAssumptionsTool';
 
 export function renderPolicyFieldInput({
@@ -242,6 +243,7 @@ export function renderPolicyFieldInput({
           value={formData[field.id]}
           error={errors[field.id]}
           onChange={(rows) => handleFieldChange(field.id, rows)}
+          idNumber={fieldSettings(field).idNumber}
         />
       );
 
@@ -255,6 +257,7 @@ export function renderPolicyFieldInput({
           value={formData[field.id]}
           error={errors[field.id]}
           onChange={(holdings) => handleFieldChange(field.id, holdings)}
+          units={fieldSettings(field).units}
         />
       );
 

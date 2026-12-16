@@ -50,15 +50,18 @@ import { cleanFundValues, hasPolicyValue } from '../policyFormModel';
 function Harness({
   initial,
   onChange,
+  units,
 }: {
   initial?: unknown;
   onChange: (v: FundHoldings) => void;
+  units?: boolean;
 }) {
   const [value, setValue] = useState<unknown>(initial);
   return (
     <FundTableInput
       id="funds"
       label="Funds"
+      units={units}
       value={value}
       onChange={(next) => {
         setValue(next);
@@ -69,6 +72,37 @@ function Harness({
 }
 
 describe('FundTableInput', () => {
+  it('captures units and the unit price when the structure asks, and works the value out', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} units />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+    expect(screen.getByText('Unit price')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Fund 1 units'), { target: { value: '30000' } });
+    fireEvent.change(screen.getByLabelText('Fund 1 unit price'), { target: { value: '25.5' } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      asAt: null,
+      holdings: [
+        {
+          fundId: null,
+          name: '',
+          value: 765000,
+          contribution: null,
+          units: 30000,
+          unitPrice: 25.5,
+        },
+      ],
+    });
+    // The value can still be typed over, as the statement gives it.
+    fireEvent.change(screen.getByLabelText('Fund 1 value'), { target: { value: '765010' } });
+    expect(onChange.mock.lastCall?.[0].holdings[0].value).toBe(765010);
+  });
+
+  it('asks for no units unless the structure does', () => {
+    render(<Harness onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+    expect(screen.queryByLabelText('Fund 1 units')).toBeNull();
+  });
+
   it('picks a fund from the library and records its value and contribution share', () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);

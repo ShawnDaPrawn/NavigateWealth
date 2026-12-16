@@ -57,6 +57,7 @@ import { PolicyBeneficiaries } from './PolicyBeneficiaries';
 import { PolicyFunds } from './PolicyFunds';
 import { PolicyGroupFunds } from './PolicyGroupFunds';
 import { beneficiaryHeading, isProductTypeField } from './beneficiaryHeading';
+import { headingKindOf } from './fieldSettings';
 
 /** A policy record returned from the integrations API */
 export interface PolicyRecord {
@@ -382,9 +383,7 @@ export function PolicyTable({
         const amounts = held(amountFields);
         const details = held(detailFields);
         const notes = noteFields.filter((field) => hasFieldValue(field, valueOf(policy, field)));
-        const beneficiaries = beneficiaryFields.filter((field) =>
-          hasFieldValue(field, valueOf(policy, field)),
-        );
+        const beneficiaries = beneficiaryFields.filter((f) => hasFieldValue(f, valueOf(policy, f)));
         // The beneficiaries have a place whenever the product records them, so
         // a policy without any says so instead of saying nothing.
         const hasRight = beneficiaryFields.length > 0 || notes.length > 0;
@@ -653,6 +652,7 @@ export function PolicyTable({
                             ? String(valueOf(policy, productTypeField) ?? '')
                             : '',
                           business: purpose !== '',
+                          kind: headingKindOf(beneficiaryFields),
                         })}
                         fields={beneficiaries}
                         valueOf={(field) => valueOf(policy, field)}
