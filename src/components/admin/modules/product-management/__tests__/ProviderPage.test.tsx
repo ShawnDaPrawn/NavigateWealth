@@ -12,6 +12,9 @@ const api = vi.hoisted(() => ({
   fetchProviders: vi.fn(),
   fetchPortfolioCatalogue: vi.fn(),
   fetchUploadHistory: vi.fn(),
+  fetchPortalConnections: vi.fn(),
+  fetchLatestPortalJob: vi.fn(),
+  fetchPortalJobHistory: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -66,6 +69,10 @@ today.setHours(6, 12, 0, 0);
 beforeEach(() => {
   vi.clearAllMocks();
   api.fetchProviders.mockResolvedValue([allanGray]);
+  // The portal agent card has its own tests (ProviderPortalCard.test.tsx).
+  api.fetchPortalConnections.mockResolvedValue([]);
+  api.fetchLatestPortalJob.mockResolvedValue(null);
+  api.fetchPortalJobHistory.mockResolvedValue([]);
   api.fetchPortfolioCatalogue.mockResolvedValue([
     {
       providerId: 'ag',

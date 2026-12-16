@@ -326,9 +326,7 @@ app.get('/portal-jobs/history', requireAdmin, async (c) => {
     const jobs = records
       .filter(
         (record): record is Record<string, unknown> =>
-          !!record &&
-          typeof record === 'object' &&
-          typeof record.id === 'string' &&
+          typeof record?.id === 'string' &&
           typeof record.status === 'string' &&
           record.providerId === providerId &&
           record.categoryId === categoryId,
@@ -348,6 +346,9 @@ app.get('/portal-jobs/history', requireAdmin, async (c) => {
         error: job.error,
         warning: latestPortalWarning(job.warnings) || job.warning,
         queueSummary: job.queueSummary,
+        extractedRows: job.extractedRows,
+        // A sign-in test reads no policies: readers looking for the last run skip it.
+        ...(job.connectionTest ? { connectionTest: true } : {}),
         stagedRunId: job.stagedRunId,
         discoveryReportId: job.discoveryReportId,
         actionsRunUrl: job.actionsRunUrl,
