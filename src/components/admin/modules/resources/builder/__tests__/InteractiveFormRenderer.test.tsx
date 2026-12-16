@@ -38,6 +38,28 @@ describe('InteractiveFormRenderer', () => {
     expect(screen.getByText('Section Title')).toBeDefined();
   });
 
+  it('lays a details grid out with its questions per row', () => {
+    const grid = (id: string, columns: number) => ({
+      id,
+      type: 'field_grid',
+      data: { columns, fields: [{ label: `Question ${id}`, key: id }] },
+    });
+    render(
+      <InteractiveFormRenderer
+        blocks={
+          [grid('g1', 1), grid('g2', 2), grid('g4', 4)] as unknown as import('../types').FormBlock[]
+        }
+        responses={{}}
+        onChange={() => {}}
+      />,
+    );
+    const classes = (label: string) => screen.getByText(label).closest('.grid')?.className ?? '';
+    expect(classes('Question g1')).toContain('grid-cols-1');
+    expect(classes('Question g1')).not.toContain('md:grid-cols');
+    expect(classes('Question g2')).toContain('md:grid-cols-2');
+    expect(classes('Question g4')).toContain('md:grid-cols-4');
+  });
+
   it('renders field_grid block', () => {
     const blocks = [
       {
