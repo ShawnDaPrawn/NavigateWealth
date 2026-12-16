@@ -44,6 +44,8 @@ function fund(overrides: Partial<Fund>): Fund {
     offshore: 29,
     annualCost: 1.42,
     factSheetDate: new Date().toISOString().slice(0, 10),
+    factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
+    returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
     archived: false,
     updatedAt: '2026-12-13T00:00:00Z',
     ...overrides,
@@ -58,6 +60,8 @@ const LIBRARY = [
     manager: 'Satrix',
     asisaCategory: 'SA Equity General',
     factSheetDate: '2025-06-30',
+    factSheetUrl: null,
+    returns: { y1: -3.5, y3: null, y5: null, y10: null },
   }),
   fund({ id: 'f3', name: 'Old Income Fund', archived: true }),
 ];
@@ -79,6 +83,47 @@ describe('FundLibraryTab', () => {
     expect(screen.getByText('Jun 2025, out of date')).toBeTruthy();
     expect(screen.getAllByText('1.42%').length).toBeGreaterThan(0);
     expect(list).toHaveBeenCalledWith({ includeArchived: true });
+  });
+
+  it('shows each fund’s one-year return and links its fact sheet', async () => {
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    expect(screen.getByText('14.2%')).toBeTruthy();
+    expect(screen.getByText('-3.5%')).toBeTruthy();
+    const link = screen.getByRole('link', { name: /Fact sheet for Allan Gray Balanced/ });
+    expect(link.getAttribute('href')).toBe('https://www.allangray.co.za/fact-sheets/balanced.pdf');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    // A fund with no link shows its date as text.
+    expect(screen.queryByRole('link', { name: /Fact sheet for Satrix Top 40/ })).toBeNull();
+  });
+
+  it('saves the fact sheet link and the returns, refusing a link that is not https', async () => {
+    update.mockResolvedValue({ fund: fund({}) });
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect((within(dialog).getByLabelText('1 year') as HTMLInputElement).value).toBe('14.2');
+    fireEvent.change(within(dialog).getByLabelText('Fact sheet link'), {
+      target: { value: 'http://example.com/sheet.pdf' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save fund' }));
+    expect(await within(dialog).findByText('A secure web link (https://)')).toBeTruthy();
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Fact sheet link'), {
+      target: { value: 'https://example.com/sheet.pdf' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('3 years'), { target: { value: '-2.25' } });
+    fireEvent.change(within(dialog).getByLabelText('10 years'), { target: { value: '8' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save fund' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1]).toMatchObject({
+      factSheetUrl: 'https://example.com/sheet.pdf',
+      returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8 },
+    });
   });
 
   it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {

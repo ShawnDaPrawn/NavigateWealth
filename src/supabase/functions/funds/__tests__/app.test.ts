@@ -54,6 +54,8 @@ const BALANCED = {
   offshore: 29,
   annualCost: 1.42,
   factSheetDate: '2026-09-30',
+  factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
+  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
 };
 
 function build(options: { admin?: boolean } = {}) {
@@ -189,6 +191,26 @@ describe('changing the library', () => {
     expect(rows[0].createdBy).toBe('admin-1');
   });
 
+  it('keeps the fact sheet link and returns it with the fund', async () => {
+    const { app } = build();
+    const res = await send(app, 'POST', '/library', BALANCED);
+    expect(res.status).toBe(201);
+    const { fund } = (await res.json()) as { fund: Record<string, unknown> };
+    expect(fund).toMatchObject({
+      factSheetUrl: BALANCED.factSheetUrl,
+      returns: BALANCED.returns,
+    });
+  });
+
+  it('refuses a fact sheet link that is not https', async () => {
+    const { app } = build();
+    const res = await send(app, 'POST', '/library', {
+      ...BALANCED,
+      factSheetUrl: 'http://example.com/sheet.pdf',
+    });
+    expect(res.status).toBe(400);
+  });
+
   it('refuses a fund whose asset classes do not add up to 100%', async () => {
     const { app, rows } = build();
     const response = await send(app, 'POST', '/library', {
@@ -291,6 +313,11 @@ describe('the store mapping', () => {
       offshore: '29.5',
       annual_cost: '1.420',
       fact_sheet_date: '2026-09-30',
+      fact_sheet_url: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
+      return_1y: '14.200',
+      return_3y: '-2.5',
+      return_5y: null,
+      return_10y: 9,
       archived_at: null,
       updated_at: '2026-12-13T00:00:00Z',
     };
@@ -298,6 +325,8 @@ describe('the store mapping', () => {
       mix: { equity: 62, bonds: 18, property: null, cash: 20, other: null },
       offshore: 29.5,
       annualCost: 1.42,
+      factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
+      returns: { y1: 14.2, y3: -2.5, y5: null, y10: 9 },
       archived: false,
     });
   });
@@ -308,6 +337,11 @@ describe('the store mapping', () => {
       asisa_category: 'SA Multi-Asset High Equity',
       equity: 62,
       annual_cost: 1.42,
+      fact_sheet_url: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
+      return_1y: 14.2,
+      return_3y: 11.8,
+      return_5y: 9.6,
+      return_10y: null,
     });
   });
 

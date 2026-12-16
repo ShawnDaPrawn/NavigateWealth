@@ -1,7 +1,7 @@
 /**
  * Add or change one fund in the fund library: what it is, its asset mix,
- * offshore share and annual cost, and the date of the fact sheet they come
- * from. The same checks run here and in the `funds` function
+ * offshore share, annual cost and returns, and the date of the fact sheet
+ * they come from and where that sheet is published. The same checks run here and in the `funds` function
  * (`parseFundInput`), so what the form accepts the server accepts.
  */
 import { useEffect, useState } from 'react';
@@ -23,16 +23,26 @@ import {
   ASSET_CLASSES,
   ASSET_CLASS_LABEL,
   MIX_TOLERANCE,
+  RETURN_PERIODS,
+  RETURN_PERIOD_LABEL,
   parseFundInput,
   type AssetClass,
+  type ReturnPeriod,
   type Fund,
   type FundInput,
   type FundInputErrors,
 } from '@/shared/funds/fund';
 import { FundsApiError } from '@/utils/funds/fundsApi';
 
-type TextField = 'name' | 'manager' | 'asisaCategory' | 'offshore' | 'annualCost' | 'factSheetDate';
-type FormState = Record<TextField | AssetClass, string>;
+type TextField =
+  | 'name'
+  | 'manager'
+  | 'asisaCategory'
+  | 'offshore'
+  | 'annualCost'
+  | 'factSheetDate'
+  | 'factSheetUrl';
+type FormState = Record<TextField | AssetClass | ReturnPeriod, string>;
 
 const EMPTY: FormState = {
   name: '',
@@ -46,6 +56,11 @@ const EMPTY: FormState = {
   offshore: '',
   annualCost: '',
   factSheetDate: '',
+  factSheetUrl: '',
+  y1: '',
+  y3: '',
+  y5: '',
+  y10: '',
 };
 
 const str = (value: number | string | null) => (value === null ? '' : String(value));
@@ -64,6 +79,11 @@ function stateFromFund(fund: Fund | null): FormState {
     offshore: str(fund.offshore),
     annualCost: str(fund.annualCost),
     factSheetDate: fund.factSheetDate ?? '',
+    factSheetUrl: fund.factSheetUrl ?? '',
+    y1: str(fund.returns.y1),
+    y3: str(fund.returns.y3),
+    y5: str(fund.returns.y5),
+    y10: str(fund.returns.y10),
   };
 }
 
@@ -77,6 +97,8 @@ function rawFromState(state: FormState) {
     offshore: blankToNull(state.offshore),
     annualCost: blankToNull(state.annualCost),
     factSheetDate: blankToNull(state.factSheetDate),
+    factSheetUrl: blankToNull(state.factSheetUrl),
+    returns: Object.fromEntries(RETURN_PERIODS.map((k) => [k, blankToNull(state[k])])),
   };
 }
 
@@ -163,13 +185,19 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
     </div>
   );
 
-  const percent = (key: AssetClass | 'offshore' | 'annualCost', label: string, decimals = 2) => (
+  const percent = (
+    key: AssetClass | ReturnPeriod | 'offshore' | 'annualCost',
+    label: string,
+    decimals = 2,
+    allowNegative = false,
+  ) => (
     <div className="space-y-1.5">
       <Label htmlFor={`fund-${key}`}>{label}</Label>
       <div className="relative">
         <NumberInputField
           id={`fund-${key}`}
           decimals={decimals}
+          allowNegative={allowNegative}
           value={state[key]}
           onChange={(e) => set(key, e.target.value)}
           className="pr-7 text-right tabular-nums"
@@ -253,6 +281,41 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
                 <p className="text-xs text-red-700">{errors.factSheetDate}</p>
               )}
             </div>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="ds-lbl">Returns at the fact sheet date</legend>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {RETURN_PERIODS.map((key) => (
+                <div key={key}>{percent(key, RETURN_PERIOD_LABEL[key], 2, true)}</div>
+              ))}
+            </div>
+            <p className="text-xs text-nw-text-3">
+              After fees. Beyond one year, a year on average, as the fact sheet gives them.
+            </p>
+          </fieldset>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="fund-factSheetUrl">Fact sheet link</Label>
+            <Input
+              id="fund-factSheetUrl"
+              type="url"
+              inputMode="url"
+              value={state.factSheetUrl}
+              placeholder="https://"
+              onChange={(e) => set('factSheetUrl', e.target.value)}
+              aria-invalid={errors.factSheetUrl ? true : undefined}
+              aria-describedby={errors.factSheetUrl ? 'fund-factSheetUrl-error' : undefined}
+            />
+            {errors.factSheetUrl ? (
+              <p id="fund-factSheetUrl-error" className="text-xs text-red-700">
+                {errors.factSheetUrl}
+              </p>
+            ) : (
+              <p className="text-xs text-nw-text-3">
+                Where the manager publishes this fund&rsquo;s fact sheet.
+              </p>
+            )}
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">

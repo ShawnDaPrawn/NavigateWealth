@@ -119,7 +119,7 @@ export function FundLibraryTab() {
           </div>
 
           <div className="overflow-x-auto">
-            <Table className="min-w-[930px]">
+            <Table className="min-w-[1010px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Fund</TableHead>
@@ -130,6 +130,7 @@ export function FundLibraryTab() {
                   ))}
                   <TableHead className="w-[76px] text-right">Offshore</TableHead>
                   <TableHead className="w-[92px] text-right">Annual cost</TableHead>
+                  <TableHead className="w-[80px] text-right">1-year return</TableHead>
                   <TableHead className="w-[150px]">Latest fact sheet</TableHead>
                   <TableHead className="w-[72px] text-right">Policies</TableHead>
                   <TableHead className="w-[72px]">
@@ -140,13 +141,13 @@ export function FundLibraryTab() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={12} className="h-24 text-center text-nw-text-3">
                       Loading the fund library…
                     </TableCell>
                   </TableRow>
                 ) : shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={12} className="h-24 text-center text-nw-text-3">
                       No funds match your search.
                     </TableCell>
                   </TableRow>
@@ -176,9 +177,24 @@ export function FundLibraryTab() {
                         <TableCell className="text-right tabular-nums">
                           {costPct(fund.annualCost)}
                         </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {pct(fund.returns.y1)}
+                        </TableCell>
                         <TableCell>
                           <span className={stale ? 'text-amber-800' : 'text-nw-text-2'}>
-                            {factSheetLabel(fund.factSheetDate)}
+                            {fund.factSheetUrl ? (
+                              <a
+                                href={fund.factSheetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline decoration-nw-line underline-offset-2 hover:decoration-current"
+                                aria-label={`Fact sheet for ${fund.name}, ${factSheetLabel(fund.factSheetDate)} (opens in a new tab)`}
+                              >
+                                {factSheetLabel(fund.factSheetDate)}
+                              </a>
+                            ) : (
+                              factSheetLabel(fund.factSheetDate)
+                            )}
                             {stale && fund.factSheetDate ? ', out of date' : ''}
                           </span>
                         </TableCell>

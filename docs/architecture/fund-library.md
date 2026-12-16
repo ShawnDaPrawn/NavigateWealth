@@ -6,7 +6,8 @@ fund carries figures from its latest fact sheet:
 - its asset mix: equity, bonds, property, cash and other;
 - the share it holds offshore;
 - its annual cost (the TIC, or the TER where no TIC is published);
-- the date of that fact sheet.
+- its returns after fees over one, three, five and ten years;
+- the date of that fact sheet, and the link where its manager publishes it.
 
 A fund's figures are kept once, here. A policy only records which funds it
 holds and how much sits in each. The schedule then works out each policy's
@@ -21,6 +22,7 @@ Admins keep the library in **Product management → Fund library**.
 | -------------- | ---------------------------------------------------------------------------- |
 | Table          | `public.funds`, migration `20261213210118_fund_library.sql`                  |
 | Policy counts  | `fund_policy_counts()`, migration `20261213235035_fund_policy_counts.sql`    |
+| Link, returns  | migration `20261216154010_fund_returns.sql` (portal redesign, slice 6a)      |
 | Shared model   | `src/shared/funds/fund.ts`: types, `parseFundInput`, `isFactSheetStale`      |
 | Edge Function  | `funds`: `src/supabase/functions/funds`, entry in `supabase/functions/funds` |
 | Browser client | `src/utils/funds/fundsApi.ts`                                                |
@@ -134,11 +136,22 @@ fund library".
   Gray Balanced" are the same fund. A clash answers 409 `DUPLICATE_FUND`.
 - **Archive, never delete.** An archived fund keeps its row, so a policy that
   held it still reads. It drops out of the list, and its name is free again.
+- **Returns are after fees, at the fact sheet date**: one year, and a year
+  on average over three, five and ten. From -100% to 200%; a larger number is
+  taken as a typing mistake. The library's table shows the one-year return,
+  the form all four.
+- **The fact sheet link is a public https link**: no other scheme, no user
+  name or password in it, and a host with a dot. At most 500 characters. The
+  table checks the scheme and the length again. The library shows the fact
+  sheet's month as a link to it, opening in a new tab.
 - **A fact sheet older than six months is out of date.** The screen marks it
   "out of date" and counts such funds in the toolbar.
 
 ## Still to come
 
+- **Portal redesign, slice 6b:** a monthly job reads each fund's fact sheet
+  from its link and refreshes the figures and returns when its checks pass.
+  Until then, admins type them in from the fact sheet.
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.

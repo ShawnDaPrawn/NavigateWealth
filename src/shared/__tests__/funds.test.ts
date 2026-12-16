@@ -25,8 +25,41 @@ describe('parseFundInput', () => {
         offshore: 29,
         annualCost: 1.42,
         factSheetDate: '2026-09-30',
+        factSheetUrl: null,
+        returns: { y1: null, y3: null, y5: null, y10: null },
       },
     });
+  });
+
+  it('keeps the fact sheet link and the returns, losses included', () => {
+    const parsed = parseFundInput({
+      name: 'Coronation Balanced Plus',
+      factSheetUrl: ' https://www.coronation.com/fact-sheets/balanced-plus.pdf ',
+      returns: { y1: '14.2%', y3: -3.5, y5: '9', y10: '' },
+    });
+    expect(parsed.ok && parsed.value).toMatchObject({
+      factSheetUrl: 'https://www.coronation.com/fact-sheets/balanced-plus.pdf',
+      returns: { y1: 14.2, y3: -3.5, y5: 9, y10: null },
+    });
+  });
+
+  it.each([
+    'http://example.com/sheet.pdf',
+    'ftp://example.com/sheet.pdf',
+    'https://user:secret@example.com/sheet.pdf',
+    'https://localhost/sheet.pdf',
+    'not a link',
+    `https://example.com/${'a'.repeat(500)}`,
+  ])('refuses %s as a fact sheet link', (factSheetUrl) => {
+    const parsed = parseFundInput({ name: 'Fund', factSheetUrl });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors.factSheetUrl).toBe('A secure web link (https://)');
+  });
+
+  it('refuses a return below -100% or above 200%', () => {
+    const parsed = parseFundInput({ name: 'Fund', returns: { y1: -101, y5: 250, y10: 'abc' } });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(Object.keys(parsed.errors).sort()).toEqual(['y1', 'y10', 'y5']);
   });
 
   it('accepts a fund with only a name, for figures to follow', () => {
