@@ -51,7 +51,10 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../auth-mw.ts', () => ({
   requireAuth: async (_c: unknown, next: () => Promise<void>) => next(),
 }));
-vi.mock('../client-access.ts', () => ({ requireClientAccess: async () => null }));
+vi.mock('../client-access.ts', () => ({
+  requireClientAccess: async () => null,
+  requireStaffClientAccess: async () => null,
+}));
 
 import * as kv from '../kv_store.tsx';
 import { replacePolicyDocumentForPolicy } from '../integrations-document-storage.ts';

@@ -11,11 +11,17 @@
  */
 
 import { Hono } from 'npm:hono';
+import { policyRegisterList } from './policy-register.ts';
+import { checkRateLimit } from './rateLimiter.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
 import { requireAuth } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
+import { formatZodError } from './shared-validation-utils.ts';
+import { submissionsService } from './submissions-service.ts';
+import { ClientChangeRequestSchema } from './submissions-validation.ts';
+import { createKvRepository } from './repositories/kv-repository.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-portal-routes');
@@ -137,6 +143,101 @@ app.put(
     log.info('Communication preferences saved', { userId });
 
     return c.json({ success: true, data: prefs });
+  }),
+);
+
+// ============================================================================
+// ASK FOR A CHANGE TO A POLICY
+// ============================================================================
+
+/** Change requests a client may send in an hour. */
+export const CHANGE_REQUESTS_PER_HOUR = 10;
+const HOUR_MS = 60 * 60 * 1000;
+
+const CHANGE_REQUEST_LIMIT = {
+  maxAttempts: CHANGE_REQUESTS_PER_HOUR,
+  windowMs: HOUR_MS,
+  blockDurationMs: HOUR_MS,
+};
+const clientPolicies = createKvRepository<unknown>('policies:client:');
+
+/**
+ * POST /change-requests — the signed-in client asks for a change to one of
+ * their own policies. It lands in the admin Submissions inbox as a
+ * `change_request` from the client portal.
+ *
+ * The client and their email come from the session; the name the portal
+ * shows is kept for display. The policy
+ * must be one of the client's own active policies. This replaced a raw call
+ * to the public POST /submissions with the anon key, which took the client id
+ * from the browser and so let anyone file a request against any client.
+ */
+app.post(
+  '/change-requests',
+  requireAuth,
+  asyncHandler(async (c) => {
+    const userId = c.get('userId') as string | undefined;
+    if (!userId) return c.json({ success: false, error: 'Unauthorized' }, 401);
+
+    const parsed = ClientChangeRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { success: false, error: 'Validation failed', ...formatZodError(parsed.error) },
+        400,
+      );
+    }
+    const input = parsed.data;
+
+    const policies = policyRegisterList<{ id?: unknown; archived?: unknown }>(
+      await clientPolicies.get(userId),
+    );
+    const policy = policies.find(
+      (p) => p && String(p.id) === input.holdingId && p.archived !== true,
+    );
+    if (!policy) {
+      return c.json(
+        { success: false, error: 'We could not find that policy on your record.' },
+        404,
+      );
+    }
+
+    // Reserved atomically in Postgres, so requests sent at once cannot all
+    // pass on the same count. It fails closed.
+    const limit = await checkRateLimit(userId, 'client-change-request', CHANGE_REQUEST_LIMIT);
+    if (!limit.allowed) {
+      return c.json(
+        {
+          success: false,
+          error: 'You have sent several requests in the last hour. Please try again later.',
+        },
+        429,
+      );
+    }
+
+    const user = c.get('user') as
+      { email?: string; user_metadata?: Record<string, unknown> } | undefined;
+    const email = (c.get('userEmail') as string | undefined) ?? user?.email ?? undefined;
+    const name =
+      input.clientName || String(user?.user_metadata?.name ?? '').trim() || email || 'Client';
+
+    const submission = await submissionsService.create({
+      type: 'change_request',
+      sourceChannel: 'client_portal',
+      submitterName: name,
+      submitterEmail: email,
+      payload: {
+        ...input,
+        clientId: userId,
+        clientName: name,
+        submittedFrom: 'client-portal',
+      },
+    });
+
+    log.info('Client change request created', { submissionId: submission.id, clientId: userId });
+    return c.json(
+      { success: true, data: { id: submission.id, submittedAt: submission.submittedAt } },
+      201,
+    );
   }),
 );
 
