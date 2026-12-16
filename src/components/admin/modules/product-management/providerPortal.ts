@@ -4,10 +4,13 @@
  * how its runs start, and how the last run went.
  *
  * Sign-in comes from the Connections summary (`GET integrations/portal-connections`,
- * one entry per provider that has a portal), the last run from the latest job
- * per product (`GET integrations/portal-jobs/latest`). A run that only proved
- * the sign-in reads no policies, so it is not "the last run". No run is
- * scheduled yet (the worker is started by hand), so the card says so.
+ * one entry per provider that has a portal). The last run comes from each
+ * product's job history (`GET integrations/portal-jobs/history`), because a
+ * run that only proved the sign-in reads no policies and is not "the last
+ * run", yet it moves the latest-job pointer (`GET integrations/portal-jobs/latest`)
+ * off the run before it. The latest job is still read, to follow a run in
+ * flight. No run is scheduled yet (the worker is started by hand), so the
+ * card says so.
  */
 import {
   describeConnection,
@@ -15,7 +18,20 @@ import {
 } from './integrations/connections/connectionPresentation';
 import { isActivePortalJob } from './integrations/portal-automation/portalHelpers';
 import { arrivedText, type ProviderProductRow } from './providerPage';
-import type { PortalProviderConnection, PortalSyncJob } from './types';
+import type { PortalJobHistoryEntry, PortalProviderConnection, PortalSyncJob } from './types';
+
+/** What the card reads of a job: a history entry or the latest job. */
+export type RunRecord = Pick<
+  PortalJobHistoryEntry,
+  | 'status'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'completedAt'
+  | 'error'
+  | 'queueSummary'
+  | 'extractedRows'
+  | 'connectionTest'
+>;
 
 const PILL: Record<ReturnType<typeof describeConnection>['tone'], string> = {
   good: 'ok',
@@ -44,6 +60,16 @@ export interface PortalAgentView {
   runCategoryId: string;
 }
 
+/** The provider's sign-in is being tested: the card reads the connection again until it ends. */
+export function signInBeingTested(
+  connections: PortalProviderConnection[] | undefined,
+  providerId: string,
+): boolean {
+  return !!connections?.some(
+    (entry) => entry.providerId === providerId && entry.state === 'testing',
+  );
+}
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -54,23 +80,23 @@ export function listText(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-function jobTime(job: PortalSyncJob): number {
+function jobTime(job: RunRecord): number {
   const time = new Date(job.completedAt ?? job.updatedAt ?? job.createdAt).getTime();
   return Number.isNaN(time) ? 0 : time;
 }
 
 /** The most recent job that read policies; sign-in tests are left out. */
-export function latestRun(jobs: Array<PortalSyncJob | null | undefined>): PortalSyncJob | null {
+export function latestRun<T extends RunRecord>(jobs: Array<T | null | undefined>): T | null {
   return jobs
-    .filter((job): job is PortalSyncJob => !!job && !job.connectionTest)
-    .reduce<PortalSyncJob | null>(
+    .filter((job): job is T => !!job && !job.connectionTest)
+    .reduce<T | null>(
       (latest, job) => (!latest || jobTime(job) > jobTime(latest) ? job : latest),
       null,
     );
 }
 
 /** "38 policies read, 3 could not be read", "Running now" or why it failed. */
-export function runDetail(job: PortalSyncJob): string {
+export function runDetail(job: RunRecord): string {
   if (isActivePortalJob(job)) return 'Running now';
   if (job.status === 'failed') return job.error ? `Failed: ${job.error}` : 'Failed';
   if (job.status === 'cancelled') return 'Stopped before it finished';
@@ -86,12 +112,15 @@ export function portalAgentView({
   connection,
   rows,
   jobs,
+  history = [],
   now = new Date(),
 }: {
   connection: PortalProviderConnection;
   rows: ProviderProductRow[];
-  /** The latest job of each product, where known. */
+  /** The latest job of each product, where known: what is running now. */
   jobs: Array<PortalSyncJob | null | undefined>;
+  /** Each product's recent jobs, where known: where the last run is found. */
+  history?: Array<RunRecord[] | null | undefined>;
   now?: Date;
 }): PortalAgentView {
   const presentation = describeConnection(connection.state);
@@ -100,7 +129,7 @@ export function portalAgentView({
     portalRows.length === rows.length && rows.length > 1
       ? `all ${rows.length} products`
       : listText(portalRows.map((row) => row.label));
-  const run = latestRun(jobs);
+  const run = latestRun([...history.flatMap((entries) => entries ?? []), ...jobs]);
   const active = jobs.find((job): job is PortalSyncJob => !!job && isActivePortalJob(job));
   return {
     status: { label: presentation.label, tone: PILL[presentation.tone] },

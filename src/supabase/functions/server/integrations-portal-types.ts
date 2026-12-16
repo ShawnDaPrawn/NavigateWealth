@@ -324,6 +324,10 @@ export interface PortalJobHistoryEntry {
   error?: string;
   warning?: string;
   queueSummary?: PortalJobQueueSummary;
+  /** Rows the run read. */
+  extractedRows?: number;
+  /** The run only proved the sign-in and read no policies. */
+  connectionTest?: boolean;
   stagedRunId?: string;
   discoveryReportId?: string;
   actionsRunUrl?: string;

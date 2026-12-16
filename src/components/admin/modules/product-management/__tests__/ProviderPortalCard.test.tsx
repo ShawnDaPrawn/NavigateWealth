@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const api = vi.hoisted(() => ({
   fetchPortalConnections: vi.fn(),
   fetchLatestPortalJob: vi.fn(),
+  fetchPortalJobHistory: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -24,7 +25,13 @@ vi.mock('../api', async (importOriginal) => {
 });
 
 import { ProviderPortalCard } from '../components/ProviderPortalCard';
-import { latestRun, listText, portalAgentView, runDetail } from '../providerPortal';
+import {
+  latestRun,
+  listText,
+  portalAgentView,
+  runDetail,
+  signInBeingTested,
+} from '../providerPortal';
 import type { ProviderProductRow } from '../providerPage';
 import type { PortalProviderConnection, PortalSyncJob } from '../types';
 
@@ -86,6 +93,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.fetchPortalConnections.mockResolvedValue([connected]);
   api.fetchLatestPortalJob.mockResolvedValue(null);
+  api.fetchPortalJobHistory.mockResolvedValue([]);
 });
 
 describe('the portal agent model', () => {
@@ -101,6 +109,29 @@ describe('the portal agent model', () => {
     const test = job({ id: 'test', connectionTest: true, completedAt: '2026-12-12T06:00:00Z' });
     expect(latestRun([older, null, test, newer, undefined])?.id).toBe('newer');
     expect(latestRun([test, null])).toBeNull();
+  });
+
+  it('finds the last run in the history when a sign-in test has moved the latest job', () => {
+    const test = job({ id: 'test', connectionTest: true, completedAt: '2026-12-12T06:00:00Z' });
+    const view = portalAgentView({
+      connection: connected,
+      rows,
+      jobs: [test, null, null],
+      history: [
+        [{ ...test }, job({ id: 'run', completedAt: '2026-12-09T06:12:00Z', extractedRows: 38 })],
+      ],
+      now: new Date('2026-12-16T08:00:00Z'),
+    });
+    expect(view.lastRun).toMatchObject({ when: '9 Dec 2026', detail: '38 policies read' });
+  });
+
+  it('reads the sign-in again only while it is being tested', () => {
+    expect(signInBeingTested([{ ...connected, state: 'testing' }], 'ag')).toBe(true);
+    expect(signInBeingTested([connected], 'ag')).toBe(false);
+    expect(signInBeingTested([{ ...connected, providerId: 'other', state: 'testing' }], 'ag')).toBe(
+      false,
+    );
+    expect(signInBeingTested(undefined, 'ag')).toBe(false);
   });
 
   it('says what a run did', () => {
@@ -174,6 +205,23 @@ describe('ProviderPortalCard', () => {
     expect(screen.getByText('23 Nov 2026')).toBeTruthy();
     // Each product's latest run is read.
     expect(api.fetchLatestPortalJob).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the run before a sign-in test, read from the job history', async () => {
+    api.fetchLatestPortalJob.mockImplementation(async (_p: string, categoryId: string) =>
+      categoryId === 'retirement_pre'
+        ? job({ id: 'test', connectionTest: true, completedAt: '2026-12-12T06:00:00Z' })
+        : null,
+    );
+    api.fetchPortalJobHistory.mockImplementation(async (_p: string, categoryId: string) =>
+      categoryId === 'retirement_pre'
+        ? [job({ id: 'run', completedAt: '2026-11-23T06:12:00Z', extractedRows: 12 })]
+        : [],
+    );
+    renderCard();
+    expect(await screen.findByText('12 policies read')).toBeTruthy();
+    expect(screen.queryByText('No run yet')).toBeNull();
+    expect(api.fetchPortalJobHistory).toHaveBeenCalledWith('ag', 'retirement_pre');
   });
 
   it('opens the integration page to change the sign-in or start a run', async () => {
