@@ -14,6 +14,7 @@ import {
   CheckboxTableData,
   RadioOptionsData,
 } from '../builder/types';
+import { gridAnswerKey } from '@/shared/forms/answerKeys';
 import type { ResolveFunction } from './renderBlockShared';
 import {
   SheetGrid,
@@ -45,9 +46,11 @@ export function renderText(data: TextData) {
 
 /**
  * Questions in rows of label and answer pairs, `columns` pairs to a row. The
- * last question of a short row takes the rest of it.
+ * last question of a short row takes the rest of it. A question without a key
+ * of its own prints the answer given under the key its block gives it.
  */
 export function renderFieldGrid(
+  blockId: string,
   data: FieldGridData,
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
@@ -61,7 +64,7 @@ export function renderFieldGrid(
     const rowFields = fields.slice(start, start + pairs);
     rows.push(
       rowFields.flatMap((field, i) => {
-        const value = field.key ? resolveNestedKey(formData, field.key) : undefined;
+        const value = resolveNestedKey(formData, gridAnswerKey(blockId, field, start + i));
         const isLast = i === rowFields.length - 1;
         return [
           { kind: 'label', content: labelText(field.label, field.required) },
@@ -77,24 +80,38 @@ export function renderFieldGrid(
   return <SheetGrid pairs={pairs} rows={rows} />;
 }
 
-/** One row a signatory: the signature in a tall cell, and the date beside it. */
-export function renderSignature(data: SignatureData) {
+/**
+ * One row a signatory: the signature in a tall cell, and the date beside it.
+ * A name typed to sign is printed in the signature cell.
+ */
+export function renderSignature(data: SignatureData, signedAs: (index: number) => unknown) {
   const signatories = data.signatories ?? [];
   if (signatories.length === 0) return null;
-  const rows = signatories.map((signatory): SheetCell[] =>
-    data.showDate
+  const rows = signatories.map((signatory, index): SheetCell[] => {
+    const name = textOf(signedAs(index));
+    const signature: SheetCell = {
+      kind: 'answer',
+      className: name ? 'nwf-tall nwf-signed' : 'nwf-tall',
+      content: name || undefined,
+    };
+    return data.showDate
       ? [
           { kind: 'label', content: signatory.label },
-          { kind: 'answer', className: 'nwf-tall' },
+          signature,
           { kind: 'label', content: 'Date' },
           { kind: 'answer' },
         ]
       : [
           { kind: 'label', content: signatory.label },
-          { kind: 'answer', span: 3, className: 'nwf-tall' },
-        ],
-  );
+          { ...signature, span: 3 },
+        ];
+  });
   return <SheetGrid rows={rows} />;
+}
+
+/** An answer as text: a typed answer trimmed, anything else nothing. */
+function textOf(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 }
 
 /** A table of the author's own: headings shaded, cells white, `{{key}}` filled in. */
@@ -150,7 +167,11 @@ export function renderTable(
 const isShortChoice = (columns: readonly string[]) =>
   columns.length > 0 && columns.length <= 3 && columns.every((c) => c.length <= 12);
 
-export function renderCheckboxTable(data: CheckboxTableData) {
+/** Options in columns, ticked where `isTicked` says the box was ticked. */
+export function renderCheckboxTable(
+  data: CheckboxTableData,
+  isTicked: (row: number, column: number) => boolean,
+) {
   const columns = data.columns ?? [];
   const items = data.rows ?? [];
   if (items.length === 0) return null;
@@ -165,7 +186,7 @@ export function renderCheckboxTable(data: CheckboxTableData) {
           {
             kind: 'answer' as const,
             span: pair.length === 1 && j === 0 ? 3 : undefined,
-            content: <TickOptions options={columns} />,
+            content: <TickOptions options={columns} isTicked={(_, c) => isTicked(i + j, c)} />,
           },
         ]),
       );
@@ -191,7 +212,7 @@ export function renderCheckboxTable(data: CheckboxTableData) {
             <th scope="row">{item}</th>
             {columns.map((_, j) => (
               <td key={j} className="nwf-centre">
-                <TickBox />
+                <TickBox ticked={isTicked(i, j)} />
               </td>
             ))}
           </tr>
@@ -201,9 +222,15 @@ export function renderCheckboxTable(data: CheckboxTableData) {
   );
 }
 
-/** The question, and its options side by side in the answer cell. */
-export function renderRadioOptions(data: RadioOptionsData) {
-  const options = <TickOptions options={data.options ?? []} />;
+/** The question, and its options side by side in the answer cell; the one chosen is ticked. */
+export function renderRadioOptions(data: RadioOptionsData, answer: unknown) {
+  const chosen = typeof answer === 'string' ? answer : '';
+  const options = (
+    <TickOptions
+      options={data.options ?? []}
+      isTicked={(option) => chosen !== '' && option === chosen}
+    />
+  );
   return (
     <SheetGrid
       rows={[

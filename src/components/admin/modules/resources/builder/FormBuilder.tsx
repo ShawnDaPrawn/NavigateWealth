@@ -15,6 +15,7 @@ import type { LetterMeta } from '../templates/LetterheadPdfLayout';
 import { BuilderTopBar, type BuilderView } from './shell/BuilderTopBar';
 import { BuilderRail, type RailTab } from './shell/BuilderRail';
 import { FillView } from './shell/FillView';
+import { PrintView } from './shell/PrintView';
 import { FormSummary } from './shell/FormSummary';
 import { formChecks } from './shell/formChecks';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
@@ -145,7 +146,7 @@ const FormBuilderWorkspace = ({
   const [formCategory, setFormCategory] = useState(resolvedCategory);
   const [manualSaving, setManualSaving] = useState(false);
 
-  // -- Design or Fill (the form as a client fills it in) --
+  // -- Design, Fill (the form as a client fills it in) or Print (as it prints, with those answers) --
   const [view, setView] = useState<BuilderView>('design');
   const [previewResponses, setPreviewResponses] = useState<Record<string, unknown>>({});
   const [railTab, setRailTab] = useState<RailTab>('add');
@@ -331,6 +332,11 @@ const FormBuilderWorkspace = ({
     setPhoneView('edit');
   }, []);
   const addAtEnd = useCallback(() => setSelectedBlockId(null), []);
+  const setAnswer = useCallback(
+    (key: string, value: unknown) => setPreviewResponses((prev) => ({ ...prev, [key]: value })),
+    [],
+  );
+  const clearAnswers = useCallback(() => setPreviewResponses({}), []);
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) || null;
   const selectedIndex = selectedBlock ? blocks.indexOf(selectedBlock) : -1;
@@ -357,9 +363,10 @@ const FormBuilderWorkspace = ({
             />
           }
           view={view}
+          printable={!isLetterMode}
           onViewChange={(next) => {
             setView(next);
-            if (next === 'fill') setSelectedBlockId(null);
+            if (next !== 'design') setSelectedBlockId(null);
           }}
           canUndo={canUndo}
           canRedo={canRedo}
@@ -374,15 +381,25 @@ const FormBuilderWorkspace = ({
           saving={isSaving}
         />
 
-        {view === 'fill' ? (
+        {view === 'fill' && (
           <FillView
             title={formTitle}
             blocks={blocks}
             responses={previewResponses}
-            onChange={(key, value) => setPreviewResponses((prev) => ({ ...prev, [key]: value }))}
-            onClear={() => setPreviewResponses({})}
+            onChange={setAnswer}
+            onClear={clearAnswers}
           />
-        ) : (
+        )}
+        {view === 'print' && (
+          <PrintView
+            title={formTitle}
+            blocks={blocks}
+            responses={previewResponses}
+            onFill={() => setView('fill')}
+            onClear={clearAnswers}
+          />
+        )}
+        {view === 'design' && (
           // The canvas puts the PDF stylesheet on the page, whose unlayered
           // utilities (.w-full, .flex-1, .p-4, .gap-1) beat a responsive class
           // on the same property; the panels size with basis and grow instead.

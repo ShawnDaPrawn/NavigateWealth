@@ -135,6 +135,18 @@ in the same cell.
   the builder canvas all draw a block with `renderBlock`. On the canvas
   (`{ design: true }`) an answer that will be pre-filled shows the key it
   comes from as a violet chip; the printed form never does.
+- **Answers**: every kind of question prints the answer given, read under the
+  key the fill renderers save it by (`src/shared/forms/answerKeys.ts`): a
+  details grid's answer in its cell, the option chosen ticked, Yes or No
+  ticked with the details in place of the lines to write on, each box of a
+  tick grid that was ticked, and a name typed to sign in the signature cell.
+  `DynamicFormRenderer` with `answers` prints a completed copy: the answers
+  over the pre-filled details, and a question its show when rule hides left
+  out, inside a conditional section too. Without `answers` every question
+  prints, but a conditional section still prints only when the pre-filled
+  details meet its condition; `blank` prints it whatever the condition, the
+  form to fill in by hand. The builder's Print view uses `blank` until the
+  form is answered.
 
 Margins and break rules live in `templates/formDocument.ts`. Pages break at the
 form's "page break" blocks and, automatically, wherever the next block would
@@ -187,9 +199,9 @@ selection and returning to a section with a reused child id.
 `builder/shell/`:
 
 - **Top bar** (`BuilderTopBar`): back, the form's name, save status, undo and
-  redo, how many form checks are open, the Design / Fill switch, the
+  redo, how many form checks are open, the Design / Fill / Print switch, the
   shortcuts list and Save. Category is set in the inspector's "This form"
-  panel.
+  panel. A letter has no Print view: its page is already how it prints.
 - **Rail** (`BuilderRail`): Add lists every block by purpose (Questions, Client
   record, Layout, Text, Tables, Signing, Compliance, Office), with a search.
   A block added from the list goes below the selected block, and the list
@@ -206,6 +218,12 @@ selection and returning to a section with a reused child id.
 - **Inspector** (`PropertiesPanel`): the selected block's Content and Show when
   tabs, and Letter for letters. With nothing selected, "This form" shows the
   form checks, the category and counts.
+
+Fill (`shell/FillView.tsx`) is the form as a client fills it in; Print
+(`shell/PrintView.tsx`) is the form as it prints, completed with the answers
+given in Fill, or blank, every question in, until something is answered. The
+two share the answers (`shell/testAnswers.ts` decides which say something),
+and none of them is saved.
 
 Below 1024px wide one part shows at a time, chosen from a bar at the bottom
 (Page, Add, Outline, Settings). Block operations are in
@@ -229,9 +247,9 @@ opens the block it is about; the form still saves with checks open.
   same answer: a copied details grid keeps its keys. A key from the client
   record (`@/shared/product-keys`, the set is `RECORD_KEYS` in `gridFields.ts`)
   is left out, because showing the client's name twice is one answer on
-  purpose. Keys are compared as the fill views write them, including the ones
-  made from a block's id (`radio_<block>`, `field_<block>_<n>`,
-  `chk_<block>_<row>_<col>`). Copying a block gives it and every block inside
+  purpose. Keys are compared as the fill views write them
+  (`src/shared/forms/answerKeys.ts`), including the ones made from a block's
+  id (`radio_<block>`, `field_<block>_<n>`, `chk_<block>_<row>_<col>`). Copying a block gives it and every block inside
   it new ids (`copyBlock` in `formBuilderModel.ts`); before that, a copied
   conditional section kept its children's ids and saved over the original's
   answers. Deleting such a copy and copying the section again fixes it.
@@ -264,4 +282,5 @@ The rule is saved on the block as `visibilityRule`; early versions wrote it to
 `src/shared/forms/blockVisibility.ts` evaluates rules, lists the answers a
 rule can read and words a rule. The builder's Fill view, the admin's
 `InteractiveFormRenderer` and both client request pages skip a hidden block
-and do not require its fields. The printed form draws every block.
+and do not require its fields. The blank printed form draws every block; a
+completed copy leaves the hidden ones out.

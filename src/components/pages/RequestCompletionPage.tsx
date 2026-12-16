@@ -19,6 +19,7 @@ import { InteractiveFormRenderer } from '../admin/modules/resources';
 import { PageLoader } from '../ui/page-loader';
 import { COMPANY } from '@/config/companyFacts';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import { gridAnswerKey } from '@/shared/forms/answerKeys';
 import { SITE_DESIGN } from '../../site/design';
 
 const NavigatorRequestCompletionPage = React.lazy(() =>
@@ -116,7 +117,7 @@ function LegacyRequestCompletionPage() {
         if (block.type === 'field_grid' && block.data.fields) {
           block.data.fields.forEach(
             (field: { key?: string; label: string; required?: boolean }, idx: number) => {
-              const key = field.key || `field_${block.id}_${idx}`;
+              const key = gridAnswerKey(block.id, field, idx);
               if (field.required && !responses[key]) {
                 missingFields.push(field.label);
               }

@@ -10,6 +10,10 @@ import type { ReactNode } from 'react';
 export interface RenderOptions {
   /** The builder's page: an answer that will be pre-filled shows where it comes from. */
   design?: boolean;
+  /** The form as a client completed it: a question its show-when rule hides is left out. */
+  answered?: boolean;
+  /** The form to fill in by hand: a conditional section prints whatever its condition. */
+  blank?: boolean;
 }
 
 export interface SheetCell {

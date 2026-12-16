@@ -142,6 +142,12 @@ ${S} .nwf-grid td {
   color: var(--nwf-ink);
 }
 ${S} .nwf-grid td.nwf-tall { height: 11mm; }
+${S} .nwf-grid td.nwf-signed {
+  font-family: ${SERIF};
+  font-size: 13px;
+  font-style: italic;
+  vertical-align: bottom;
+}
 ${S} .nwf-grid td.nwf-lines { height: 9mm; }
 ${S} .nwf-grid thead th { font-size: 9px; letter-spacing: 0.04em; }
 ${S} .nwf-grid .nwf-num { text-align: right; font-variant-numeric: tabular-nums; }

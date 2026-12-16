@@ -1,6 +1,6 @@
 /**
  * The form builder's top bar: back, the form's name, save status, undo and
- * redo, how many checks are open, the Design / Fill switch, the shortcuts
+ * redo, how many checks are open, the Design / Fill / Print switch, the shortcuts
  * list and Save. On a phone it wraps to two rows; nothing in it is clipped
  * at 360px.
  */
@@ -9,7 +9,7 @@ import { AlertTriangle, ArrowLeft, Keyboard, Loader2, Redo2, Save, Undo2 } from 
 import { DsButton, DsSegmented } from '../../../../layout/page';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../../ui/tooltip';
 
-export type BuilderView = 'design' | 'fill';
+export type BuilderView = 'design' | 'fill' | 'print';
 
 interface BuilderTopBarProps {
   onBack: () => void;
@@ -20,6 +20,8 @@ interface BuilderTopBarProps {
   status: ReactNode;
   view: BuilderView;
   onViewChange: (view: BuilderView) => void;
+  /** Offer the Print view. A letter's page is already how it prints. */
+  printable: boolean;
   canUndo: boolean;
   canRedo: boolean;
   undoSteps: number;
@@ -37,6 +39,7 @@ interface BuilderTopBarProps {
 const VIEWS = [
   { value: 'design' as const, label: 'Design' },
   { value: 'fill' as const, label: 'Fill' },
+  { value: 'print' as const, label: 'Print' },
 ];
 
 function steps(n: number): string {
@@ -138,7 +141,7 @@ export function BuilderTopBar(props: BuilderTopBarProps) {
             label="View"
             value={props.view}
             onChange={props.onViewChange}
-            options={VIEWS}
+            options={props.printable ? VIEWS : VIEWS.filter((v) => v.value !== 'print')}
             className="shrink-0"
           />
 
