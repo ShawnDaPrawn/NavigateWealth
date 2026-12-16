@@ -21,6 +21,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { policyRegisterList } from './policy-register.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   derivePolicyBudgetExpenses,
@@ -888,25 +889,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     .slice(0, 5);
 
   // ── Product Holdings ────────────────────────────────
-  // Defensive unwrapping: policies:client:{id} may be a flat array,
-  // an object with a .policies array, or an object with .value array.
-  let policiesArray: PolicyRecord[] = [];
-  if (Array.isArray(policies)) {
-    policiesArray = policies;
-  } else if (policies && typeof policies === 'object') {
-    const policiesObj = policies as Record<string, unknown>;
-    if (Array.isArray(policiesObj.policies)) {
-      policiesArray = policiesObj.policies;
-    } else if (Array.isArray(policiesObj.value)) {
-      policiesArray = policiesObj.value;
-    } else {
-      // Object with category keys — flatten values if they are arrays
-      const vals = Object.values(policiesObj);
-      if (vals.length > 0 && vals.every(Array.isArray)) {
-        policiesArray = vals.flat();
-      }
-    }
-  }
+  const policiesArray = policyRegisterList<PolicyRecord>(policies);
 
   const productHoldings: ProductHolding[] = extractProductHoldings(policiesArray);
   const policyBudgetExpenses = derivePolicyBudgetExpenses(policiesArray);

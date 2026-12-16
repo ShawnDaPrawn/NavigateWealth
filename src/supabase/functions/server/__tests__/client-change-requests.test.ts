@@ -20,6 +20,26 @@ vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
 });
 
+// The atomic Postgres limiter, as a counter that reserves on every call.
+const limiter = vi.hoisted(() => {
+  const attempts = new Map<string, number>();
+  let failing = false;
+  return {
+    attempts,
+    fail: (value: boolean) => {
+      failing = value;
+    },
+    checkRateLimit: async (id: string, action: string, config: { maxAttempts: number }) => {
+      const key = `${action}:${id}`;
+      const count = (attempts.get(key) ?? 0) + 1;
+      attempts.set(key, count);
+      const allowed = !failing && count <= config.maxAttempts;
+      return { allowed, remaining: 0, resetAt: new Date(), blocked: !allowed };
+    },
+  };
+});
+vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: limiter.checkRateLimit }));
+
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
@@ -73,6 +93,8 @@ const send = (user: string, payload: unknown, as = 'client') =>
 
 beforeEach(() => {
   kvStore.clear();
+  limiter.attempts.clear();
+  limiter.fail(false);
   kvStore.set('policies:client:client-a', [
     { id: 'p1', clientId: 'client-a' },
     { id: 'p-old', clientId: 'client-a', archived: true },
@@ -133,6 +155,36 @@ describe('POST /client-portal/change-requests', () => {
     const res = await send('client-a', body());
     expect(res.status).toBe(429);
     expect(submissionsStored()).toHaveLength(CHANGE_REQUESTS_PER_HOUR);
+  });
+
+  it('counts each client on their own, through the atomic limiter', async () => {
+    kvStore.set('policies:client:client-b', [{ id: 'pb', clientId: 'client-b' }]);
+    expect((await send('client-a', body())).status).toBe(201);
+    expect((await send('client-b', body({ holdingId: 'pb' }))).status).toBe(201);
+    expect([...limiter.attempts.entries()]).toEqual([
+      ['client-change-request:client-a', 1],
+      ['client-change-request:client-b', 1],
+    ]);
+  });
+
+  it('refuses the request when the limiter cannot decide', async () => {
+    limiter.fail(true);
+    const res = await send('client-a', body());
+    expect(res.status).toBe(429);
+    expect(submissionsStored()).toHaveLength(0);
+  });
+
+  it('finds a policy in a register stored as an object with a policies list', async () => {
+    kvStore.set('policies:client:client-a', { policies: [{ id: 'p1', clientId: 'client-a' }] });
+    expect((await send('client-a', body())).status).toBe(201);
+  });
+
+  it('finds a policy in a register keyed by category', async () => {
+    kvStore.set('policies:client:client-a', {
+      risk_planning: [{ id: 'r1' }],
+      retirement_planning: [{ id: 'p1' }],
+    });
+    expect((await send('client-a', body())).status).toBe(201);
   });
 });
 

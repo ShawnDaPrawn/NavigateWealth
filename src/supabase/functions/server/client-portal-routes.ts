@@ -11,6 +11,8 @@
  */
 
 import { Hono } from 'npm:hono';
+import { policyRegisterList } from './policy-register.ts';
+import { checkRateLimit } from './rateLimiter.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
@@ -152,11 +154,12 @@ app.put(
 export const CHANGE_REQUESTS_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
-const changeRequestBuckets = createKvRepository<{ timestamps: number[] }>(
-  'rate_limit:client-change-request:',
-);
-const clientPolicies =
-  createKvRepository<Array<{ id?: unknown; archived?: unknown }>>('policies:client:');
+const CHANGE_REQUEST_LIMIT = {
+  maxAttempts: CHANGE_REQUESTS_PER_HOUR,
+  windowMs: HOUR_MS,
+  blockDurationMs: HOUR_MS,
+};
+const clientPolicies = createKvRepository<unknown>('policies:client:');
 
 /**
  * POST /change-requests — the signed-in client asks for a change to one of
@@ -185,10 +188,12 @@ app.post(
     }
     const input = parsed.data;
 
-    const policies = (await clientPolicies.get(userId)) ?? [];
-    const policy = Array.isArray(policies)
-      ? policies.find((p) => p && String(p.id) === input.holdingId && p.archived !== true)
-      : undefined;
+    const policies = policyRegisterList<{ id?: unknown; archived?: unknown }>(
+      await clientPolicies.get(userId),
+    );
+    const policy = policies.find(
+      (p) => p && String(p.id) === input.holdingId && p.archived !== true,
+    );
     if (!policy) {
       return c.json(
         { success: false, error: 'We could not find that policy on your record.' },
@@ -196,10 +201,10 @@ app.post(
       );
     }
 
-    const now = Date.now();
-    const bucket = await changeRequestBuckets.get(userId);
-    const recent = (bucket?.timestamps ?? []).filter((t) => now - t < HOUR_MS);
-    if (recent.length >= CHANGE_REQUESTS_PER_HOUR) {
+    // Reserved atomically in Postgres, so requests sent at once cannot all
+    // pass on the same count. It fails closed.
+    const limit = await checkRateLimit(userId, 'client-change-request', CHANGE_REQUEST_LIMIT);
+    if (!limit.allowed) {
       return c.json(
         {
           success: false,
@@ -208,7 +213,6 @@ app.post(
         429,
       );
     }
-    await changeRequestBuckets.put(userId, { timestamps: [...recent, now] });
 
     const user = c.get('user') as
       { email?: string; user_metadata?: Record<string, unknown> } | undefined;
