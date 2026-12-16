@@ -258,9 +258,9 @@ const DraggableBlock = ({
           gapClass,
         )}
       >
-        {/* Drag Handle — visible on hover, left side */}
+        {/* Drag handle: no pointer events while hidden (see BlockActionToolbar) */}
         <div
-          className="absolute -left-7 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity z-20 cursor-grab active:cursor-grabbing [@media(hover:none)]:invisible"
+          className="absolute -left-7 top-1/2 -translate-y-1/2 z-20 pr-2 opacity-0 pointer-events-none transition-opacity group-hover:z-30 group-hover:opacity-100 group-hover:pointer-events-auto cursor-grab active:cursor-grabbing [@media(hover:none)]:invisible"
           onMouseDown={(e) => e.stopPropagation()}
           title="Drag to reorder"
         >
@@ -269,15 +269,17 @@ const DraggableBlock = ({
           </div>
         </div>
 
-        {/* Block Action Toolbar — visible on hover, right side */}
-        <BlockActionToolbar
-          blockId={block.id}
-          isFirst={isFirst}
-          isLast={isLast}
-          onMove={onMove}
-          onDuplicate={onDuplicate}
-          onDelete={onDelete}
-        />
+        {/* Move, duplicate and delete: the selected block only (see BlockActionToolbar) */}
+        {isSelected && (
+          <BlockActionToolbar
+            blockId={block.id}
+            isFirst={isFirst}
+            isLast={isLast}
+            onMove={onMove}
+            onDuplicate={onDuplicate}
+            onDelete={onDelete}
+          />
+        )}
 
         {/* Block type — on the selected block, clear of its first labels */}
         {isSelected && (

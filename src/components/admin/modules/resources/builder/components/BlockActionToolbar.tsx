@@ -1,7 +1,11 @@
 /**
- * Move, duplicate and delete for a block on the builder's page, in the page
- * margin on hover. A touch screen has no hover: there the inspector's
- * Settings carry the same actions.
+ * Move, duplicate and delete for the selected block, in the page margin. A
+ * touch screen uses the inspector's Settings, which carry the same actions.
+ *
+ * Only the selected block has one. The toolbar is taller than a short block,
+ * so a toolbar per block, shown on hover, overlapped the next block's: a
+ * click on Delete could reach the next block's Move up, and moving the mouse
+ * across the next block to reach a button handed the hover to that block.
  */
 import { ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
 import { cn } from '../../../../../ui/utils';
@@ -28,7 +32,7 @@ export const BlockActionToolbar = ({
   onDelete?: (id: string) => void;
 }) => (
   <div
-    className="absolute -right-9 top-0 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-20 [@media(hover:none)]:invisible"
+    className="absolute -right-9 top-0 z-20 flex flex-col gap-0.5 [@media(hover:none)]:invisible"
     onClick={(e) => e.stopPropagation()}
   >
     <button

@@ -195,8 +195,11 @@ selection and returning to a section with a reused child id.
   scrolls the page to it. The builder's names and one-line descriptions for
   blocks are in `shell/blockCatalogue.ts`, not in the registry.
 - **Page** (`FormCanvas`): the printed form, drawn smaller where an A4 page is
-  wider than its column (`hooks/usePageFit.ts`). Move, duplicate and delete sit
-  in the page margin on hover; a touch screen uses the inspector instead.
+  wider than its column (`hooks/usePageFit.ts`). The selected block has move,
+  duplicate and delete in the right margin; a block's drag handle shows in the
+  left margin on hover. Only the selected block has the buttons because they
+  are taller than a short block and would overlap the next block's. A touch
+  screen uses the inspector instead.
 - **Inspector** (`PropertiesPanel`): the selected block's Content and Show when
   tabs, and Letter for letters. With nothing selected, "This form" shows the
   category and counts.
