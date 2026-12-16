@@ -25,8 +25,59 @@ describe('parseFundInput', () => {
         offshore: 29,
         annualCost: 1.42,
         factSheetDate: '2026-09-30',
+        factSheetUrl: null,
+        returns: { y1: null, y3: null, y5: null, y10: null },
       },
     });
+  });
+
+  it('keeps the fact sheet link and the returns, losses included', () => {
+    const parsed = parseFundInput({
+      name: 'Coronation Balanced Plus',
+      factSheetUrl: ' https://www.coronation.com/fact-sheets/balanced-plus.pdf ',
+      returns: { y1: '14.2%', y3: -3.5, y5: '9', y10: '' },
+    });
+    expect(parsed.ok && parsed.value).toMatchObject({
+      factSheetUrl: 'https://www.coronation.com/fact-sheets/balanced-plus.pdf',
+      returns: { y1: 14.2, y3: -3.5, y5: 9, y10: null },
+    });
+  });
+
+  // Codex review on #798: the database accepts only a link starting "https://"
+  // in lower case, so a link the form accepts must be stored in that form.
+  it('stores the link as the browser reads it, so the database takes what the form takes', () => {
+    const parsed = parseFundInput({
+      name: 'Fund',
+      factSheetUrl: 'HTTPS://Example.COM/Fact Sheets/sheet.pdf',
+    });
+    expect(parsed.ok && parsed.value.factSheetUrl).toBe(
+      'https://example.com/Fact%20Sheets/sheet.pdf',
+    );
+    // 181 characters as typed, 501 once each space is written %20: too long to store.
+    const long = parseFundInput({
+      name: 'Fund',
+      factSheetUrl: `https://example.com/${' '.repeat(160)}x`,
+    });
+    expect(long.ok).toBe(false);
+  });
+
+  it.each([
+    'http://example.com/sheet.pdf',
+    'ftp://example.com/sheet.pdf',
+    'https://user:secret@example.com/sheet.pdf',
+    'https://localhost/sheet.pdf',
+    'not a link',
+    `https://example.com/${'a'.repeat(500)}`,
+  ])('refuses %s as a fact sheet link', (factSheetUrl) => {
+    const parsed = parseFundInput({ name: 'Fund', factSheetUrl });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors.factSheetUrl).toBe('A secure web link (https://)');
+  });
+
+  it('refuses a return below -100% or above 200%', () => {
+    const parsed = parseFundInput({ name: 'Fund', returns: { y1: -101, y5: 250, y10: 'abc' } });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(Object.keys(parsed.errors).sort()).toEqual(['y1', 'y10', 'y5']);
   });
 
   it('accepts a fund with only a name, for figures to follow', () => {

@@ -19,6 +19,8 @@ const funds: Fund[] = [
     offshore: 30,
     annualCost: 1.5,
     factSheetDate: '2026-09-30',
+    factSheetUrl: null,
+    returns: { y1: null, y3: null, y5: null, y10: null },
     archived: false,
     updatedAt: '2026-12-13T00:00:00Z',
   },
