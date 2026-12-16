@@ -15,6 +15,7 @@ import { useId, type ReactNode } from 'react';
 import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControls';
 import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
+import { isBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
 
 function cx(...names: Array<string | false | null | undefined>): string {
   return names.filter(Boolean).join(' ');
@@ -25,6 +26,8 @@ export interface RequestBlock {
   id: string;
   type: string;
   data: Record<string, unknown>;
+  /** "Show when" rule set in the form builder. */
+  visibilityRule?: VisibilityRule;
 }
 
 interface GridField {
@@ -52,7 +55,9 @@ export function RequestCompletionBlocks(props: BlocksProps) {
   return <BlockList {...props} base={base} />;
 }
 
-function BlockList({ blocks, base, ...rest }: BlocksProps & { base: string }) {
+function BlockList({ blocks: all, base, ...rest }: BlocksProps & { base: string }) {
+  // A block whose "show when" rule does not hold is not asked.
+  const blocks = all.filter((block) => isBlockVisible(block, rest.responses));
   return (
     <>
       {blocks.map((block, index) => (

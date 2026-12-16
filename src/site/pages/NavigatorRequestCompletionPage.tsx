@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { toast } from 'sonner';
 import { projectId } from '../../utils/supabase/info';
+import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import { RequestCompletionBlocks, type RequestBlock } from '../sections/RequestCompletionBlocks';
 import { RequestCompletionDocument } from '../sections/RequestCompletionDocument';
 import { RequestCompletionFields, type TemplateField } from '../sections/RequestCompletionFields';
@@ -59,10 +60,15 @@ const TOAST_MS = 4000;
 const BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/requests`;
 
 /** The live page's required-field check: the key and label of each required field. */
-function requiredFields(request: RequestInstance): Array<{ key: string; label: string }> {
+function requiredFields(
+  request: RequestInstance,
+  responses: Record<string, unknown>,
+): Array<{ key: string; label: string }> {
   const out: Array<{ key: string; label: string }> = [];
   if (request.blocks && request.blocks.length > 0) {
     request.blocks.forEach((block) => {
+      // A block hidden by its "show when" rule asks nothing.
+      if (!isBlockVisible(block, responses)) return;
       const fields = block.data.fields as
         Array<{ key?: string; label: string; required?: boolean }> | undefined;
       if (block.type === 'field_grid' && fields) {
@@ -120,7 +126,10 @@ export function NavigatorRequestCompletionPage() {
     return () => clearTimeout(timer);
   }, [failed]);
 
-  const required = useMemo(() => (request ? requiredFields(request) : []), [request]);
+  const required = useMemo(
+    () => (request ? requiredFields(request, responses) : []),
+    [request, responses],
+  );
   const missing = useMemo(() => required.filter((f) => !responses[f.key]), [required, responses]);
   const invalidKeys = useMemo(
     () => new Set(checked ? missing.map((f) => f.key) : []),
@@ -146,7 +155,7 @@ export function NavigatorRequestCompletionPage() {
     if (!request || submitting) return;
 
     // Validate required fields
-    const missingFields = requiredFields(request)
+    const missingFields = requiredFields(request, responses)
       .filter((f) => !responses[f.key])
       .map((f) => f.label);
 
