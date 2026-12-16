@@ -163,6 +163,19 @@ describe('policy documents — changes', () => {
     });
     expect(res.status).toBe(200);
     expect(storage.remove).toHaveBeenCalledWith(['client-a/p1.pdf']);
+    expect((kvStore.get(POLICIES_A) as Array<{ document?: unknown }>)[0].document).toBeUndefined();
+  });
+
+  it('keeps the document attached when storage will not remove the file', async () => {
+    storage.remove.mockResolvedValueOnce({ error: { message: 'Storage refused' } } as never);
+    const res = await request(documents, '/policy-documents', {
+      as: 'client',
+      user: 'client-a',
+      method: 'DELETE',
+      body: { policyId: 'p1', clientId: 'client-a' },
+    });
+    expect(res.status).toBe(502);
+    expect((kvStore.get(POLICIES_A) as Array<{ document?: unknown }>)[0].document).toBeDefined();
   });
 });
 

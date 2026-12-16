@@ -202,9 +202,21 @@ app.delete('/policy-documents', requireAuth, async (c) => {
       .from(POLICY_DOC_BUCKET)
       .remove([policy.document.storageKey]);
 
+    // Clear the record only once the file is gone. Clearing it anyway left the
+    // client's PDF stored while the policy said it had none, and it undid
+    // nothing for an upload attaching at the same moment: that upload reads a
+    // missing document whose file is still stored as an older write that
+    // dropped it, and sets it again (integrations-document-storage.ts). A key
+    // that is already gone is no error, so a missing file does not block this.
     if (deleteError) {
       log.error('Failed to delete policy document from storage:', deleteError);
-      // Continue anyway — clear metadata even if storage delete fails
+      return c.json(
+        {
+          error:
+            'The document could not be removed from storage, so it is still attached. Please try again.',
+        },
+        502,
+      );
     }
 
     // Clear document metadata from the policy
