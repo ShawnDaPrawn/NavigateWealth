@@ -19,6 +19,22 @@ const blocks = [
       conditions: [{ fieldKey: 'comp_q1', operator: 'equals', value: 'Yes' }],
     },
   },
+  {
+    id: 'k1',
+    type: 'container',
+    data: {
+      conditionVariable: 'hasChildren',
+      conditionOperator: 'equals',
+      conditionValue: 'Yes',
+      blocks: [
+        {
+          id: 'g2',
+          type: 'field_grid',
+          data: { columns: 1, fields: [{ label: 'Names of children', key: 'children' }] },
+        },
+      ],
+    },
+  },
 ] as unknown as FormBlock[];
 
 const show = (responses: Record<string, unknown>) => {
@@ -42,6 +58,8 @@ describe('the Print view', () => {
     const { page, onFill } = show({ comp_q1: '' });
     expect(screen.getByText('The blank form, every question in.')).toBeTruthy();
     expect(page.textContent).toContain('Position held');
+    // Found by review: a conditional section's questions were left out.
+    expect(page.textContent).toContain('Names of children');
     expect(screen.queryByRole('button', { name: 'Clear answers' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Fill it in' }));
     expect(onFill).toHaveBeenCalled();
@@ -51,15 +69,17 @@ describe('the Print view', () => {
     const { page, onFill, onClear } = show({ comp_q1: 'No' });
     expect(screen.getByText('A completed copy, with your 1 test answer.')).toBeTruthy();
     expect(page.textContent).not.toContain('Position held');
+    expect(page.textContent).not.toContain('Names of children');
     fireEvent.click(screen.getByRole('button', { name: 'Change answers' }));
     expect(onFill).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Clear answers' }));
     expect(onClear).toHaveBeenCalled();
   });
 
-  it('counts the answers in the plural', () => {
-    show({ comp_q1: 'Yes', position: 'Councillor' });
-    expect(screen.getByText('A completed copy, with your 2 test answers.')).toBeTruthy();
+  it('counts the answers in the plural, and prints a conditional section they meet', () => {
+    const { page } = show({ comp_q1: 'Yes', position: 'Councillor', hasChildren: 'Yes' });
+    expect(screen.getByText('A completed copy, with your 3 test answers.')).toBeTruthy();
+    expect(page.textContent).toContain('Names of children');
   });
 
   // Found in the browser: the PDF viewer's grey frame showed around the page.

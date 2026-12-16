@@ -12,6 +12,8 @@ export interface RenderOptions {
   design?: boolean;
   /** The form as a client completed it: a question its show-when rule hides is left out. */
   answered?: boolean;
+  /** The form to fill in by hand: a conditional section prints whatever its condition. */
+  blank?: boolean;
 }
 
 export interface SheetCell {

@@ -102,6 +102,23 @@ describe('a completed form prints', () => {
   });
 });
 
+describe('the blank form', () => {
+  const section = {
+    id: 'k1',
+    type: 'container',
+    data: { conditionVariable: 'hasChildren', conditionValue: 'Yes', blocks: [grid] },
+  };
+
+  it('prints a conditional section’s questions whatever its condition', () => {
+    const blank = render(
+      <div>{renderBlock(section as FormBlock, {}, resolveNestedKey, { blank: true })}</div>,
+    );
+    expect(blank.container.textContent).toContain('Full name');
+    expect(draw(section, { hasChildren: 'No' }).container.textContent).toBe('');
+    expect(draw(section, { hasChildren: 'Yes' }).container.textContent).toContain('Full name');
+  });
+});
+
 describe('the completed form', () => {
   const asked = {
     id: 'g2',

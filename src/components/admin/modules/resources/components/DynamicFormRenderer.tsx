@@ -82,13 +82,15 @@ const sameMeasurement = (a: FormMeasurement | null, b: FormMeasurement) =>
  * section heading moves on with the block it introduces.
  *
  * With `answers`, it is the form as a client completed it: their answers over
- * the pre-filled details, and only the questions they were asked.
+ * the pre-filled details, and only the questions they were asked. With
+ * `blank`, it is the form to fill in by hand, every question in.
  */
 export const DynamicFormRenderer = ({
   data: prefill = NO_DATA,
   blocks: allBlocks = NO_BLOCKS,
   formName = 'Untitled Form',
   answers,
+  blank = false,
 }: DynamicFormRendererProps) => {
   const data = React.useMemo(
     () => (answers ? { ...prefill, ...answers } : prefill),
@@ -98,7 +100,10 @@ export const DynamicFormRenderer = ({
     () => (answers ? allBlocks.filter((block) => isBlockVisible(block, data)) : allBlocks),
     [allBlocks, answers, data],
   );
-  const options = React.useMemo<RenderOptions>(() => ({ answered: !!answers }), [answers]);
+  const options = React.useMemo<RenderOptions>(
+    () => ({ answered: !!answers, blank: !answers && blank }),
+    [answers, blank],
+  );
 
   const [measurement, setMeasurement] = React.useState<FormMeasurement | null>(null);
   const onMeasured = React.useCallback(

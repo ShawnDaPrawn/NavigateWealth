@@ -384,6 +384,11 @@ export interface DynamicFormRendererProps {
    * question its show-when rule hides left out.
    */
   answers?: Record<string, unknown>;
+  /**
+   * The form to fill in by hand: every question in, a conditional section's
+   * too, whatever its condition. Ignored when `answers` is given.
+   */
+  blank?: boolean;
 }
 
 /**

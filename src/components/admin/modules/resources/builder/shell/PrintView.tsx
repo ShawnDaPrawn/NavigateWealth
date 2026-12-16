@@ -78,6 +78,7 @@ export function PrintView({
             blocks={blocks}
             formName={title}
             answers={answered > 0 ? responses : undefined}
+            blank={answered === 0}
           />
         </div>
       </div>

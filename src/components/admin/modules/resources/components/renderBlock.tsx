@@ -242,7 +242,12 @@ function renderContainer(
     );
   }
 
-  if (data.conditionVariable && formData && !conditionMet(data, formData, resolveNestedKey)) {
+  if (
+    !options?.blank &&
+    data.conditionVariable &&
+    formData &&
+    !conditionMet(data, formData, resolveNestedKey)
+  ) {
     return null;
   }
 

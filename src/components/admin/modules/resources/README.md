@@ -143,7 +143,10 @@ in the same cell.
   `DynamicFormRenderer` with `answers` prints a completed copy: the answers
   over the pre-filled details, and a question its show when rule hides left
   out, inside a conditional section too. Without `answers` every question
-  prints, for filling in by hand.
+  prints, but a conditional section still prints only when the pre-filled
+  details meet its condition; `blank` prints it whatever the condition, the
+  form to fill in by hand. The builder's Print view uses `blank` until the
+  form is answered.
 
 Margins and break rules live in `templates/formDocument.ts`. Pages break at the
 form's "page break" blocks and, automatically, wherever the next block would
