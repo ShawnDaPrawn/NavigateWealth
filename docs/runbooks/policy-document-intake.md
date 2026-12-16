@@ -209,7 +209,10 @@ from before the upload is back, or there is no document while the new file
 is still in storage. A later update that already carries the document is
 left alone, and so is a later delete (the file is gone) or a newer upload (a
 different document): those came after this one on purpose, and the hand-over
-still counts as stored. Every writer of this list reads it whole and writes
+still counts as stored. The app's delete removes the file first and clears the
+record only once it is gone. If Storage refuses, the delete answers an error
+and the document stays attached, so a missing document whose file is still
+stored is always an older read. Every writer of this list reads it whole and writes
 it whole, so this narrows the race to the moment between a read and a write;
 it does not close it. Writing the values first, then handing the document
 over, remains the straightforward order.

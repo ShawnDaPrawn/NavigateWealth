@@ -5,7 +5,8 @@
  * portal worker and the document intake. The upload is the slow part, and the
  * client's policy list is read whole and written whole by every writer, so a
  * change that lands during the upload, or just after the document is
- * attached, must not be lost and must not lose the document.
+ * attached, must not be lost and must not lose the document. A delete through
+ * the app's DELETE /policy-documents is the real route, not a stand-in.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alignFileGlobal, kvStore } from './helpers/contract-harness.ts';
@@ -17,6 +18,7 @@ vi.hoisted(() => {
 const storage = vi.hoisted(() => ({
   objects: new Set<string>(),
   onUpload: null as null | (() => void),
+  refuseRemove: false,
 }));
 
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
@@ -31,6 +33,7 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
           return { data: { path: key }, error: null };
         },
         remove: async (keys: string[]) => {
+          if (storage.refuseRemove) return { data: null, error: { message: 'Storage refused' } };
           keys.forEach((key) => storage.objects.delete(key));
           return { data: [], error: null };
         },
@@ -45,9 +48,14 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+vi.mock('../auth-mw.ts', () => ({
+  requireAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+}));
+vi.mock('../client-access.ts', () => ({ requireClientAccess: async () => null }));
 
 import * as kv from '../kv_store.tsx';
 import { replacePolicyDocumentForPolicy } from '../integrations-document-storage.ts';
+import documentRoutes from '../integrations-policy-documents-routes.ts';
 
 const CLIENT = 'client-1';
 const POLICY = 'policy-1';
@@ -70,14 +78,22 @@ const store = () =>
   });
 
 /** Runs `write` right after the next write of the client's policy list, before it is read back. */
-function afterNextPolicyWrite(write: () => void) {
+function afterNextPolicyWrite(write: () => unknown) {
   const set = vi.mocked(kv.set);
   const realSet = set.getMockImplementation()!;
   set.mockImplementationOnce(async (key: string, value: unknown) => {
     await realSet(key, value);
-    if (key === KEY) write();
+    if (key === KEY) await write();
   });
 }
+
+/** The app's DELETE /policy-documents for the policy under test. */
+const deleteDocument = () =>
+  documentRoutes.request('/policy-documents', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ policyId: POLICY, clientId: CLIENT }),
+  });
 
 beforeAll(async () => {
   await alignFileGlobal();
@@ -97,6 +113,7 @@ beforeEach(() => {
   ]);
   storage.objects.clear();
   storage.onUpload = null;
+  storage.refuseRemove = false;
   // Back to the plain write, with no call counted and nothing queued by a test.
   vi.mocked(kv.set).mockReset();
 });
@@ -197,19 +214,32 @@ describe('replacePolicyDocumentForPolicy while the policy list changes', () => {
   it('leaves a delete that lands just after the document is attached', async () => {
     // The delete route removes the file, then clears the record. It read the
     // list with our document on it, so the document is gone on purpose.
-    afterNextPolicyWrite(() => {
-      storage.objects.delete(STABLE_KEY);
-      kvStore.set(
-        KEY,
-        policies().map(({ document: _removed, ...p }) => p),
-      );
-    });
+    let deleted: Response | undefined;
+    afterNextPolicyWrite(async () => (deleted = await deleteDocument()));
 
     await store();
 
-    expect(policyListWrites()).toBe(1);
+    expect(deleted?.status).toBe(200);
+    expect(policyListWrites()).toBe(2);
     expect(policy()?.document).toBeUndefined();
     expect(storage.objects.has(STABLE_KEY)).toBe(false);
+  });
+
+  it('refuses a delete whose file storage will not remove, so the upload cannot undo it', async () => {
+    // Cleared anyway, the record would have no document while the file is
+    // still stored. That is what a write from an older read leaves, so the
+    // upload would attach the document again after the delete said it was gone.
+    storage.refuseRemove = true;
+    let deleted: Response | undefined;
+    afterNextPolicyWrite(async () => (deleted = await deleteDocument()));
+
+    const stored = await store();
+
+    expect(deleted?.status).toBe(502);
+    expect(await deleted?.json()).toMatchObject({ error: expect.stringMatching(/still attached/) });
+    expect(policyListWrites()).toBe(1);
+    expect(policy()?.document).toEqual(stored);
+    expect(storage.objects.has(STABLE_KEY)).toBe(true);
   });
 
   it('leaves a newer upload that lands just after the document is attached', async () => {
