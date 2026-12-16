@@ -154,6 +154,14 @@ describe('ProviderPage', () => {
     });
   });
 
+  it('keeps the benefit names for a provider with no products, as extraction reads them', async () => {
+    api.fetchProviders.mockResolvedValue([{ ...allanGray, categoryIds: [] }]);
+    renderAt('/?tab=providers&provider=ag');
+    expect(await screen.findByText(/No products yet/)).toBeTruthy();
+    expect(await screen.findByText("Benefit names in Allan Gray's documents")).toBeTruthy();
+    expect(api.fetchProviderTerms).toHaveBeenCalledWith('ag');
+  });
+
   it('opens Edit details, and goes back to the list', async () => {
     renderAt('/?tab=providers&provider=ag');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));

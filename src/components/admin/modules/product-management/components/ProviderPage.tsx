@@ -195,9 +195,10 @@ export function ProviderPage({
             products={rows}
             onOpenMapping={(categoryId) => openIntegration('mapping', categoryId)}
           />
-          <ProviderTermsCard providerId={provider.id} providerName={provider.name} />
         </>
       )}
+      {/* Extraction reads these by provider alone, so they show without products too. */}
+      <ProviderTermsCard providerId={provider.id} providerName={provider.name} />
     </div>
   );
 }
