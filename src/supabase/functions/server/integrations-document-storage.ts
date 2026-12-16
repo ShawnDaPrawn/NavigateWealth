@@ -261,15 +261,14 @@ export async function replacePolicyDocumentForPolicy(params: {
   }
 
   const policiesKey = `policies:client:${clientId}`;
-  const policies = ((await kv.get(policiesKey)) || []) as KvPolicy[];
-  const policyIndex = policies.findIndex((p: KvPolicy) => p.id === policyId);
+  const policiesBefore = await readClientPolicies(policiesKey);
+  const policyBefore = policiesBefore.find((p: KvPolicy) => p.id === policyId);
 
-  if (policyIndex === -1) {
+  if (!policyBefore) {
     throw new Error('Policy not found');
   }
 
-  const policy = policies[policyIndex];
-  const previousStorageKey = policy.document?.storageKey;
+  const previousStorageKey = policyBefore.document?.storageKey;
   const fileName = params.fileName || file.name || 'policy_schedule.pdf';
   const storageFileName = params.stableStorageKey
     ? `${documentType}.pdf`
@@ -308,24 +307,131 @@ export async function replacePolicyDocumentForPolicy(params: {
     }
   }
 
-  const docMeta: PolicyDocument = {
-    storageKey,
-    fileName,
-    fileSize: file.size,
-    mimeType: 'application/pdf',
-    provider: policy.providerName || '',
-    productType: POLICY_CATEGORY_LABELS[policy.categoryId] || policy.categoryId,
-    documentType,
-    uploadDate: new Date().toISOString(),
-    uploadedBy,
-  };
+  // The PDF upload is the slow part. The list read above is only there to
+  // refuse a missing policy before that, and to know which object to replace.
+  // Writing that list back would erase a policy update — or a removed policy —
+  // that landed while the bytes were in flight. The update bot does exactly
+  // that: it writes `policies:client:{clientId}` and hands over the PDF
+  // together. Attach the document to the list as it stands now.
+  try {
+    return await attachDocumentToCurrentPolicies({
+      policiesKey,
+      policyId,
+      storageKey,
+      fileName,
+      fileSize: file.size,
+      documentType,
+      uploadedBy,
+      fileStillStored: async () => {
+        const { data } = await supabase.storage.from(POLICY_DOC_BUCKET).exists(storageKey);
+        return data;
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Policy not found') {
+      await supabase.storage
+        .from(POLICY_DOC_BUCKET)
+        .remove([storageKey])
+        .catch(() => undefined);
+    }
+    throw error;
+  }
+}
 
-  policies[policyIndex] = {
-    ...policy,
-    document: docMeta,
-    updatedAt: new Date().toISOString(),
-  };
+/**
+ * How many times to re-read and patch after a write we cannot see again.
+ * Each pass reads the current list, so a write that landed after the previous
+ * pass is kept. The window that remains is one read plus one write.
+ */
+const DOCUMENT_ATTACH_ATTEMPTS = 3;
 
-  await kv.set(policiesKey, policies);
-  return docMeta;
+/** The client's policy list, or an empty list when the row is missing or not a list. */
+async function readClientPolicies(policiesKey: string): Promise<KvPolicy[]> {
+  const policies = ((await kv.get(policiesKey)) || []) as KvPolicy[];
+  return Array.isArray(policies) ? policies : [];
+}
+
+/** The same stored document: one storage key and one upload, or both absent. */
+function sameDocument(a: PolicyDocument | undefined, b: PolicyDocument | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.storageKey === b.storageKey && a.uploadDate === b.uploadDate;
+}
+
+/**
+ * Set `document` on `policyId` inside the client's current policy list.
+ *
+ * Throws `Policy not found` when that policy is no longer in the list, and
+ * never writes a list it did not just read.
+ */
+async function attachDocumentToCurrentPolicies(params: {
+  policiesKey: string;
+  policyId: string;
+  storageKey: string;
+  fileName: string;
+  fileSize: number;
+  documentType: PolicyDocument['documentType'];
+  uploadedBy: string;
+  /** Whether the file this call uploaded is still in storage. */
+  fileStillStored: () => Promise<boolean>;
+}): Promise<PolicyDocument> {
+  // One upload time for every pass: with a stable storage key the previous
+  // document has the same key, so this is what tells ours apart from it.
+  const uploadDate = new Date().toISOString();
+  for (let attempt = 0; attempt < DOCUMENT_ATTACH_ATTEMPTS; attempt++) {
+    const policies = await readClientPolicies(params.policiesKey);
+    const policyIndex = policies.findIndex((p: KvPolicy) => p.id === params.policyId);
+    if (policyIndex === -1) throw new Error('Policy not found');
+
+    const policy = policies[policyIndex];
+    const docMeta: PolicyDocument = {
+      storageKey: params.storageKey,
+      fileName: params.fileName,
+      fileSize: params.fileSize,
+      mimeType: 'application/pdf',
+      provider: policy.providerName || '',
+      productType: POLICY_CATEGORY_LABELS[policy.categoryId] || policy.categoryId,
+      documentType: params.documentType,
+      uploadDate,
+      uploadedBy: params.uploadedBy,
+    };
+    const next = policies.slice();
+    next[policyIndex] = { ...policy, document: docMeta, updatedAt: new Date().toISOString() };
+    await kv.set(params.policiesKey, next);
+
+    const saved = (await readClientPolicies(params.policiesKey)).find(
+      (p: KvPolicy) => p.id === params.policyId,
+    );
+    // Gone since: the next pass refuses it as not found.
+    if (!saved) continue;
+    // Done when the stored policy carries this document. A value update that
+    // read our list and wrote it back keeps it, and that is fine.
+    if (sameDocument(saved.document, docMeta)) return docMeta;
+    // Patch again only when a write from an older read dropped it. Anything
+    // else is a later delete or upload that changed the document on purpose;
+    // ours was attached first and that change stands, so writing ours back
+    // would undo it and could point the policy at a file already removed.
+    if (!(await droppedByOlderWrite(saved.document, policy.document, params.fileStillStored))) {
+      return docMeta;
+    }
+  }
+  throw new Error('Policy changed while its document was being saved');
+}
+
+/**
+ * Whether the document seen after our write was put there by a write from a
+ * read older than ours, rather than by a delete or upload that came after it.
+ *
+ * - The document from before our write is back: an older read wrote it.
+ * - No document: the delete route removes the file before it clears the
+ *   record, so if our file is still stored nobody deleted it, and an older
+ *   read (taken when the policy had no document) dropped it.
+ * - Any other document is a newer upload.
+ */
+async function droppedByOlderWrite(
+  seen: PolicyDocument | undefined,
+  before: PolicyDocument | undefined,
+  fileStillStored: () => Promise<boolean>,
+): Promise<boolean> {
+  if (seen) return sameDocument(seen, before);
+  return fileStillStored();
 }
