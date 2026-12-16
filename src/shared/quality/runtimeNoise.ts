@@ -33,6 +33,7 @@
  * uses a suffix that is not here.
  */
 export const LAZY_EXPORT_SUFFIXES = [
+  'Accuracy',
   'Builder',
   'Dashboard',
   'Dialog',

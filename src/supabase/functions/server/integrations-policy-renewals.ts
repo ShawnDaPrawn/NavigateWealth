@@ -116,11 +116,7 @@ export function collectPolicyRenewals(
       let policyNumber = '';
       for (const field of schemaFields) {
         const fn = (field.name || '').toLowerCase();
-        if (
-          fn.includes('policy number') ||
-          fn.includes('policy no') ||
-          fn.includes('reference')
-        ) {
+        if (fn.includes('policy number') || fn.includes('policy no') || fn.includes('reference')) {
           policyNumber = policy.data[field.id] || '';
           if (policyNumber) break;
         }
