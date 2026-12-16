@@ -1,0 +1,129 @@
+/**
+ * The Inbox (design PM-Inbox, PM-Review): what arrived from portal runs and
+ * spreadsheets, and the words the list and the review put on it.
+ *
+ * The server sums each stored sync run into an `InboxItem`
+ * (`integrations-inbox-routes.ts`); the review reads the run itself.
+ */
+import { structureName } from '../productStructures';
+import type { IntegrationSyncRow, IntegrationSyncRun } from '../types';
+
+export const INBOX_VIEWS = ['waiting', 'accepted', 'rejected'] as const;
+export type InboxView = (typeof INBOX_VIEWS)[number];
+
+export const INBOX_VIEW_LABELS: Record<InboxView, string> = {
+  waiting: 'Waiting',
+  accepted: 'Accepted',
+  rejected: 'Rejected',
+};
+
+export type InboxState = 'waiting' | 'accepted' | 'rejected' | 'no_changes';
+
+export interface InboxItem {
+  id: string;
+  providerId: string;
+  providerName: string;
+  categoryId: string;
+  fileName: string;
+  source: IntegrationSyncRun['source'];
+  state: InboxState;
+  createdAt: string;
+  updatedAt: string;
+  totalRows: number;
+  /** Changes to matched policies that can still be accepted. */
+  ready: number;
+  /** Rows no policy could be matched to, or that failed. */
+  toCheck: number;
+  /** Changes already written to policies. */
+  accepted: number;
+  rejectedAt?: string;
+}
+
+export interface InboxList {
+  items: InboxItem[];
+  /** More arrived than the view returns; it shows the newest. */
+  truncated: boolean;
+  waitingCount: number;
+}
+
+const HOW: Record<IntegrationSyncRun['source'], string> = {
+  portal: 'Portal agent',
+  spreadsheet: 'Spreadsheet',
+  portfolio_table: 'Policy book',
+};
+
+export const howText = (source: IntegrationSyncRun['source']) => HOW[source] ?? 'Upload';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Portal run" or the file's name, then "38 policies, Living annuity". */
+export function whatArrived(item: InboxItem): { title: string; detail: string } {
+  return {
+    title: item.source === 'portal' ? 'Portal run' : item.fileName || 'Spreadsheet',
+    detail: `${plural(item.totalRows, 'policy', 'policies')}, ${structureName(item.categoryId)}`,
+  };
+}
+
+/** "35 ready, 3 to check" — the Result column. */
+export function resultText(item: InboxItem): string {
+  if (item.state === 'rejected') return 'Rejected';
+  const check = item.toCheck > 0 ? `${item.toCheck} to check` : '';
+  if (item.state === 'waiting') return [`${item.ready} ready`, check].filter(Boolean).join(', ');
+  if (item.state === 'accepted') {
+    return [plural(item.accepted, 'change accepted', 'changes accepted'), check]
+      .filter(Boolean)
+      .join(', ');
+  }
+  return ['Nothing changed', check].filter(Boolean).join(', ');
+}
+
+/** A change on a matched policy that can still be accepted (the server's rule). */
+export const isReady = (row: IntegrationSyncRow) =>
+  row.matchStatus === 'matched' &&
+  row.diffs.length > 0 &&
+  row.publishStatus !== 'published' &&
+  row.publishStatus !== 'failed' &&
+  row.publishStatus !== 'skipped';
+
+export const needsCheck = (row: IntegrationSyncRow) =>
+  row.matchStatus !== 'matched' || row.publishStatus === 'failed';
+
+/** Why a row needs someone to look at it. */
+export function checkReason(row: IntegrationSyncRow): string {
+  const why =
+    row.matchStatus === 'unmatched'
+      ? 'No policy with this number'
+      : row.matchStatus === 'duplicate'
+        ? 'More than one policy has this number'
+        : row.matchStatus === 'invalid'
+          ? 'Could not be read'
+          : 'Could not be written to the policy';
+  const detail = row.validationErrors[0];
+  return detail ? `${why}: ${detail}` : why;
+}
+
+/** A field's value as the review shows it. */
+export function valueText(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '–';
+  if (typeof value === 'number') return value.toLocaleString('en-ZA');
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/** The review's sections: changes to accept, rows to check, and how many already went in. */
+export function reviewRows(run: IntegrationSyncRun) {
+  return {
+    ready: run.rows.filter(isReady),
+    toCheck: run.rows.filter(needsCheck),
+    accepted: run.rows.filter((row) => row.publishStatus === 'published').length,
+    unchanged: run.rows.filter(
+      (row) => row.matchStatus === 'matched' && row.diffs.length === 0 && !needsCheck(row),
+    ).length,
+  };
+}
+
+/** The run under review (`?tab=inbox&run=…`), if any. */
+export function openRunId(params: URLSearchParams): string | null {
+  const id = params.get('run');
+  return id && id.trim() ? id : null;
+}

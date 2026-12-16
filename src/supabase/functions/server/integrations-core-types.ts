@@ -64,7 +64,8 @@ export interface IntegrationProvider {
 export type SyncMatchStatus = 'matched' | 'unmatched' | 'duplicate' | 'invalid';
 export type SyncPublishStatus =
   'pending' | 'auto_eligible' | 'held' | 'published' | 'skipped' | 'failed';
-export type SyncRunStatus = 'staged' | 'published' | 'partially_published' | 'failed';
+/** 'rejected': set aside from the Inbox; nothing in it is written to a policy. */
+export type SyncRunStatus = 'staged' | 'published' | 'partially_published' | 'failed' | 'rejected';
 
 export interface SyncDiff {
   fieldId: string;
@@ -112,6 +113,14 @@ export interface IntegrationSyncRun {
    */
   actor?: string;
   status: SyncRunStatus;
+  /** Set when the run is rejected from the Inbox. */
+  rejectedAt?: string;
+  rejectedBy?: string;
+  /**
+   * Set while a publish writes the run's changes to policies, so a reject
+   * cannot land in the middle of it (`POST /sync-runs/:runId/publish`).
+   */
+  publishingAt?: string;
   createdAt: string;
   updatedAt: string;
   mappingVersion: string;
