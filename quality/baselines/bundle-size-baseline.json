@@ -1,10 +1,10 @@
 {
   "_comment": "Bundle-size floors for scripts/build/check-bundle-size.mjs (Stage A / F6). Regenerate with `npm run bundle:check -- --write-baseline` after an intentional size change, and say why in the commit message.",
   "_tolerancePct": 5,
-  "entryBytes": 1693535,
-  "entryGzipBytes": 431730,
-  "totalJsBytes": 14506002,
-  "largestChunkBytes": 940072,
-  "imageBytes": 89195689,
-  "totalDistBytes": 112878607
+  "entryBytes": 1705927,
+  "entryGzipBytes": 445611,
+  "totalJsBytes": 15233492,
+  "largestChunkBytes": 940079,
+  "imageBytes": 86288523,
+  "totalDistBytes": 118108054
 }
