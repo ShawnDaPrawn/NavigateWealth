@@ -563,6 +563,22 @@ describe('Navigator request completion page', () => {
     expect(screen.getByText('0/1 required')).toBeTruthy();
   });
 
+  it('lays a details grid out one to four questions per row', async () => {
+    const grid = (id: string, columns: unknown) => ({
+      id,
+      type: 'field_grid',
+      data: { columns, fields: [{ label: `Question ${id}`, key: id }] },
+    });
+    const blocks = [grid('g1', 1), grid('g3', 3), grid('g4', 4), grid('gx', 7)];
+    stubFetch({ ok: true, body: { request: request({ fields: [], blocks }) } });
+    await form();
+    expect(
+      [...document.querySelectorAll('.nwrc-grid')].map((g) =>
+        [...g.classList].find((c) => c.startsWith('nwrc-grid--')),
+      ),
+    ).toEqual(['nwrc-grid--1', 'nwrc-grid--3', 'nwrc-grid--4', 'nwrc-grid--2']);
+  });
+
   it('lays a list of fields out as the board does', async () => {
     stubFetch({ ok: true, body: { request: request() } });
     await form();

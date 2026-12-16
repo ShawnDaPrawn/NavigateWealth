@@ -94,7 +94,8 @@ export interface FieldGridItem {
 }
 
 export interface FieldGridData extends BlockData {
-  columns: 2 | 3 | 4;
+  /** Questions per row on the printed form. */
+  columns: 1 | 2 | 3 | 4;
   fields: FieldGridItem[];
 }
 
