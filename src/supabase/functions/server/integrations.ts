@@ -7,6 +7,7 @@ import policyRoutes from './integrations-policy-routes.ts';
 import policyDocumentRoutes from './integrations-policy-documents-routes.ts';
 import policyExtractionRoutes from './integrations-policy-extraction-routes.ts';
 import inboxRoutes from './integrations-inbox-routes.ts';
+import statementRoutes from './integrations-statement-routes.ts';
 
 const app = new Hono();
 
@@ -37,5 +38,6 @@ app.route('/', policyExtractionRoutes);
 
 // --- Inbox: what arrived, and the decision on it ---
 app.route('/', inboxRoutes);
+app.route('/', statementRoutes);
 
 export default app;

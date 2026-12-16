@@ -95,6 +95,7 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
   portal: 'Portal sync',
   spreadsheet: 'Spreadsheet upload',
   portfolio_table: 'Portfolio table',
+  statement: 'Statement read by AI',
 };
 
 /** Where the most recent automated change came from, in words. */

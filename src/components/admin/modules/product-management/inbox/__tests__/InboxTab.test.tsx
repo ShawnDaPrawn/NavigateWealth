@@ -11,6 +11,8 @@ import { MemoryRouter, useLocation } from 'react-router';
 const api = vi.hoisted(() => ({
   fetchIntegrationSyncRun: vi.fn(),
   publishIntegrationSyncRun: vi.fn(),
+  // "Upload statements" lists the providers (Statements.test.tsx).
+  fetchProviders: vi.fn(async () => []),
 }));
 const inbox = vi.hoisted(() => ({ list: vi.fn(), reject: vi.fn() }));
 

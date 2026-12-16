@@ -95,6 +95,25 @@ export interface IntegrationSyncRow {
   providerName?: string;
 }
 
+/** What the AI read from an uploaded statement (`integrations-statement-reading.ts`). */
+export interface StatementRecord {
+  /** The PDF in the policy-documents bucket. */
+  storageKey: string;
+  /** The date the statement is at, when it states one. */
+  statementDate: string | null;
+  model: string;
+  /** Where each proposed value was found, by field id. */
+  readings: Record<string, { page: number | null; confidence: number }>;
+  /** Values read with low confidence: shown for checking, not proposed. */
+  held: Array<{
+    fieldId: string;
+    fieldName: string;
+    value: string;
+    page: number | null;
+    confidence: number;
+  }>;
+}
+
 export interface IntegrationSyncRun {
   id: string;
   providerId: string;
@@ -106,7 +125,9 @@ export interface IntegrationSyncRun {
    * book or the agent endpoint) and published in the same call, so they are
    * persisted as a record of what changed rather than as something to review.
    */
-  source: 'spreadsheet' | 'portal' | 'portfolio_table';
+  source: 'spreadsheet' | 'portal' | 'portfolio_table' | 'statement';
+  /** A statement read by AI: where it is kept and what was read from it. */
+  statement?: StatementRecord;
   /**
    * Who submitted a 'portfolio_table' run: `agent:<name>` read from the
    * agent's own token, `admin:<userId>`, or `scheduled[:<name>]`.
