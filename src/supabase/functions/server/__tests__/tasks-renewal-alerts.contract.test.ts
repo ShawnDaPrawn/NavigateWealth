@@ -36,6 +36,9 @@ vi.mock('../repositories/tasks-repository.ts', async (importOriginal) => ({
 
 import app from '../tasks-routes.ts';
 import { nextAnniversary } from '../integrations-policy-renewals.ts';
+import { renewalAlerts } from '../repositories/renewal-alert-repository.ts';
+import { tasks } from '../repositories/tasks-repository.ts';
+import { MARKER_BATCH } from '../tasks-renewal-alerts-routes.ts';
 
 const clientId = 'aaaabbbb-cccc-4ddd-aeee-ffffffff0011';
 const scan = (body: unknown, as?: string) =>
@@ -80,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('POST /tasks/renewal-alerts/scan', () => {
@@ -150,6 +154,25 @@ describe('POST /tasks/renewal-alerts/scan', () => {
     const retry = await (await scan({ daysAhead: 60, dryRun: false })).json();
     expect(retry.summary).toMatchObject({ tasksCreated: 1, skippedExisting: 1 });
     expect(taskRows()).toHaveLength(2);
+  });
+
+  it('gives the claim back when a task cannot be saved, so the next scan tries again', async () => {
+    vi.spyOn(tasks, 'putIfAbsent').mockRejectedValueOnce(new Error('connection reset'));
+    const first = await (await scan({ daysAhead: 60, dryRun: false })).json();
+    expect(first.summary).toMatchObject({ tasksCreated: 1, tasksToCreate: 1 });
+    expect(taskRows()).toHaveLength(1);
+    const retry = await (await scan({ daysAhead: 60, dryRun: false })).json();
+    expect(retry.summary).toMatchObject({ tasksCreated: 1, skippedExisting: 1 });
+    expect(taskRows()).toHaveLength(2);
+  });
+
+  it('reads the markers of a large book in batches', async () => {
+    const many = Array.from({ length: MARKER_BATCH + 5 }, (_, i) => policy(`p${i}`, '2019-12-20'));
+    kvStore.set(`policies:client:${clientId}`, many);
+    const getMany = vi.spyOn(renewalAlerts, 'getMany');
+    const body = await (await scan({ daysAhead: 60, dryRun: true })).json();
+    expect(body.summary.candidatesFound).toBe(MARKER_BATCH + 5);
+    expect(getMany.mock.calls.map(([keys]) => keys.length)).toEqual([MARKER_BATCH, 5]);
   });
 
   it('refuses without To-Do create or Clients access, and a window out of range', async () => {

@@ -72,6 +72,18 @@ export function renewalPriority(daysUntil: number): 'critical' | 'high' | 'mediu
   return 'low';
 }
 
+/** Markers are read in batches: one `getMany` puts every key in the URL. */
+export const MARKER_BATCH = 200;
+
+async function existingMarkers(tags: string[]): Promise<boolean[]> {
+  const found: boolean[] = [];
+  for (let start = 0; start < tags.length; start += MARKER_BATCH) {
+    const rows = await renewalAlerts.getMany(tags.slice(start, start + MARKER_BATCH));
+    rows.forEach((row) => found.push(!!row));
+  }
+  return found;
+}
+
 const longDate = (ymd: string) =>
   new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -130,9 +142,7 @@ app.post(
     });
     const [profiles, markers] = await Promise.all([
       getClientProfiles(due.map(({ renewal }) => renewal.clientId)),
-      renewalAlerts.getMany(
-        due.map(({ renewal, next }) => renewalAlertId(renewal.policyId, next.date)),
-      ),
+      existingMarkers(due.map(({ renewal, next }) => renewalAlertId(renewal.policyId, next.date))),
     ]);
 
     const candidates: RenewalAlertCandidate[] = due
@@ -147,7 +157,7 @@ app.post(
         nextAnniversary: next.date,
         daysUntil: next.daysUntil,
         renewalTag: renewalAlertId(renewal.policyId, next.date),
-        alreadyHasTask: !!markers[index],
+        alreadyHasTask: markers[index] === true,
       }))
       .sort((a, b) => a.daysUntil - b.daysUntil || a.clientName.localeCompare(b.clientName));
 
@@ -168,7 +178,15 @@ app.post(
           candidate.alreadyHasTask = true;
           continue;
         }
-        if (!(await tasks.putIfAbsent(task.id, task))) {
+        // A failed insert gives the claim back, or that anniversary would
+        // never get its task.
+        let inserted = false;
+        try {
+          inserted = await tasks.putIfAbsent(task.id, task);
+        } catch (error) {
+          log.warn(`Renewal task ${task.id} could not be saved: ${getErrMsg(error)}`);
+        }
+        if (!inserted) {
           await renewalAlerts.remove(candidate.renewalTag);
           continue;
         }
