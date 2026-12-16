@@ -98,6 +98,7 @@ async function inbox(view: 'waiting' | 'accepted' | 'rejected') {
 
 beforeEach(() => {
   kvStore.clear();
+  vi.clearAllMocks();
   // Two changes ready, one policy not found.
   run('older', '2026-04-01T00:00:00.000Z', [
     row('a'),
@@ -171,6 +172,50 @@ describe('POST /inbox/:runId/reject', () => {
     expect((await inboxRoutes.request('/inbox/missing/reject', { method: 'POST' })).status).toBe(
       404,
     );
+  });
+
+  it('refuses a run whose changes are being accepted, and publish refuses it too', async () => {
+    const stored = kvStore.get('sync-run:newer') as Record<string, unknown>;
+    kvStore.set('sync-run:newer', { ...stored, publishingAt: new Date().toISOString() });
+    expect((await inboxRoutes.request('/inbox/newer/reject', { method: 'POST' })).status).toBe(409);
+    const res = await uploadRoutes.request('/sync-runs/newer/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'p1', categoryId: 'retirement_post' }),
+    });
+    expect(res.status).toBe(409);
+    expect((kvStore.get('sync-run:newer') as Record<string, unknown>).status).toBe('staged');
+  });
+
+  it('lets a run be decided again once a stalled publish claim has lapsed', async () => {
+    const stored = kvStore.get('sync-run:newer') as Record<string, unknown>;
+    kvStore.set('sync-run:newer', { ...stored, publishingAt: '2026-01-01T00:00:00.000Z' });
+    expect((await inboxRoutes.request('/inbox/newer/reject', { method: 'POST' })).status).toBe(200);
+  });
+
+  it('does not publish when a reject won the race for the version it read', async () => {
+    const kv = await import('../kv_store.tsx');
+    // The reject landed between the publish reading the run and claiming it.
+    vi.mocked(kv.setIfFieldEquals).mockImplementationOnce(async () => false);
+    const res = await uploadRoutes.request('/sync-runs/newer/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'p1', categoryId: 'retirement_post' }),
+    });
+    expect(res.status).toBe(409);
+    expect(vi.mocked(kv.set).mock.calls.some(([key]) => String(key).startsWith('policies:'))).toBe(
+      false,
+    );
+  });
+
+  it('releases its claim once a publish is saved', async () => {
+    const res = await uploadRoutes.request('/sync-runs/newer/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'p1', categoryId: 'retirement_post' }),
+    });
+    expect(res.status).toBe(200);
+    expect(kvStore.get('sync-run:newer')).not.toHaveProperty('publishingAt');
   });
 
   it('stops a rejected run from being published', async () => {

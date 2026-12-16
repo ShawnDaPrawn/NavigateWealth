@@ -125,11 +125,13 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
 
       {rejected && (
         <p role="status" className="ds-card px-4 py-3 text-sm text-nw-text-2">
-          Rejected {arrivedText(run.rejectedAt ?? run.updatedAt)}. Nothing in it was written to a
-          policy.
+          Rejected {arrivedText(run.rejectedAt ?? run.updatedAt)}.{' '}
+          {rows.accepted > 0
+            ? 'The changes accepted before then stay on the policies; nothing else in it was written.'
+            : 'Nothing in it was written to a policy.'}
         </p>
       )}
-      {!rejected && rows.accepted > 0 && (
+      {rows.accepted > 0 && (
         <p role="status" className="ds-card px-4 py-3 text-sm text-nw-text-2">
           Changes to {policies(rows.accepted)} accepted and written to the policies.
         </p>
@@ -207,7 +209,9 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
           {confirmReject ? (
             <>
               <p className="mr-auto text-sm text-nw-ink">
-                Reject all of it? Nothing in it will be written to a policy.
+                {rows.accepted > 0
+                  ? 'Reject the rest of it? Nothing more from it will be written to a policy.'
+                  : 'Reject all of it? Nothing in it will be written to a policy.'}
               </p>
               <DsButton onClick={() => setConfirmReject(false)} disabled={rejecting}>
                 Keep it

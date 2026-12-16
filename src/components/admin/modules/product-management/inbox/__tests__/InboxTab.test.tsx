@@ -214,6 +214,26 @@ describe('Inbox review', () => {
   });
 });
 
+describe('A run accepted in part, then rejected', () => {
+  it('keeps saying what was accepted', async () => {
+    const base = run();
+    api.fetchIntegrationSyncRun.mockResolvedValue(
+      run({
+        status: 'rejected',
+        rejectedAt: '2026-04-21T09:00:00.000Z',
+        rows: [{ ...base.rows[0], publishStatus: 'published' }, ...base.rows.slice(1)],
+      }),
+    );
+    renderAt('/?tab=inbox&run=r1');
+    expect(
+      await screen.findByText(/The changes accepted before then stay on the policies/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Changes to 1 policy accepted and written to the policies.'),
+    ).toBeTruthy();
+  });
+});
+
 describe('inboxModel', () => {
   it('words the result for each state', () => {
     expect(resultText(item())).toBe('35 ready, 3 to check');

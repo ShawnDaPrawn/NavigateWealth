@@ -13,6 +13,7 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { isPublishing } from './integrations-run-claim.ts';
 import { syncRuns } from './repositories/integration-book-repository.ts';
 import type { IntegrationSyncRow, IntegrationSyncRun } from './integrations-core-types.ts';
 
@@ -126,6 +127,9 @@ app.post('/inbox/:runId/reject', requireAdmin, async (c) => {
     if (!run) return c.json({ error: 'Sync run not found' }, 404);
     if (inboxItem(run).state !== 'waiting') {
       return c.json({ error: 'Only an arrival waiting for a decision can be rejected' }, 409);
+    }
+    if (isPublishing(run)) {
+      return c.json({ error: 'Its changes are being accepted right now. Open it again.' }, 409);
     }
     const now = new Date().toISOString();
     const rejected: IntegrationSyncRun = {

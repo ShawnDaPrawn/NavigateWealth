@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { integrationsKeys } from '../../../../../utils/queryKeys';
+import { invalidateAllClientPolicies } from '../../../../../shared/api/clientPolicies';
 import { productManagementApi } from '../api';
 import { inboxApi } from './inboxApi';
 import type { InboxView } from './inboxModel';
@@ -70,6 +71,7 @@ export function useInboxRun(runId: string | null) {
       queryClient.setQueryData(integrationsKeys.syncRun(runId), published);
       // A published change lands on client policies and the provider's book.
       void queryClient.invalidateQueries({ queryKey: integrationsKeys.all });
+      void invalidateAllClientPolicies(queryClient);
     },
     onError: (error: Error) => toast.error(`The changes could not be accepted: ${error.message}`),
   });
@@ -77,7 +79,7 @@ export function useInboxRun(runId: string | null) {
   const reject = useMutation({
     mutationFn: () => inboxApi.reject(runId as string),
     onSuccess: () => {
-      toast.success('Rejected. Nothing in it was written to a policy.');
+      toast.success('Rejected. Nothing more from it will be written to a policy.');
       refresh();
     },
     onError: (error: Error) => toast.error(`It could not be rejected: ${error.message}`),
