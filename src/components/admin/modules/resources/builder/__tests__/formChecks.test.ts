@@ -128,6 +128,33 @@ describe('formChecks', () => {
     ]);
   });
 
+  it('finds a copied conditional section whose questions kept their ids', () => {
+    // Questions without a key save under a key made from their block id, so a
+    // section copied with its children's ids unchanged saves over the original.
+    const section = (id: string): FormBlock => ({
+      id,
+      type: 'container',
+      data: {
+        blocks: [
+          { id: 'r1', type: 'radio_options', data: { label: 'Smoker', options: ['Yes', 'No'] } },
+          grid('g1', [{ label: 'Doctor' }, { label: 'Practice', key: 'practice' }]),
+          {
+            id: 't1',
+            type: 'checkbox_table',
+            data: { columns: ['Yes', 'No'], rows: ['Diabetes', 'Asthma'] },
+          },
+        ],
+      },
+    });
+    const checks = summary([heading('h1', '1.', 'Health'), section('c1'), section('c2')]);
+    expect(checks).toHaveLength(1);
+    expect(checks[0].blockId).toBe('c2');
+    expect(checks[0].problem).toBe(
+      '7 answer keys are each used more than once: radio_r1, field_g1_0, practice and 4 more',
+    );
+    expect(checks[0].where).toBe('Conditional section · Section 1 · Health');
+  });
+
   it('warns when a show when rule asks about a question that is gone', () => {
     const ruled = (id: string, fieldKey: string): FormBlock => ({
       ...grid(id, [{ label: 'Details' }]),

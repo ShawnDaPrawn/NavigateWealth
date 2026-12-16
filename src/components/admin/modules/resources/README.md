@@ -228,7 +228,13 @@ opens the block it is about; the form still saves with checks open.
 - Two questions that save to the same answer key, so they always hold the
   same answer: a copied details grid keeps its keys. A key from the client
   record (`@/shared/product-keys`) is left out, because showing the client's
-  name twice is one answer on purpose.
+  name twice is one answer on purpose. Keys are compared as the fill views
+  write them, including the ones made from a block's id (`radio_<block>`,
+  `field_<block>_<n>`, `chk_<block>_<row>_<col>`). Copying a block gives it
+  and every block inside it new ids (`copyBlock` in `formBuilderModel.ts`);
+  before that, a copied conditional section kept its children's ids and saved
+  over the original's answers. Deleting such a copy and copying the section
+  again fixes it.
 - A show when rule that asks about a question no longer on the form.
 
 ### Show when rules
