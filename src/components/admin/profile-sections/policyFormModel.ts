@@ -44,6 +44,8 @@ export interface ProductField {
   required: boolean;
   options?: string[];
   keyId?: string;
+  /** What the structure chose for this field (`fieldSettings`). */
+  settings?: unknown;
 }
 
 /** What one input of the policy form can hold. */

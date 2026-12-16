@@ -1,6 +1,7 @@
 /**
  * The policy form's input for a `beneficiary_table` field: one row per
- * beneficiary, with a name, a relationship and a share of the benefit.
+ * beneficiary, with a name, a relationship and a share of the benefit, and
+ * an ID number when the structure captures one (`idNumber`, a field setting).
  *
  * Rows are kept as typed while the form is open, blank ones included, and
  * cleaned when the policy is saved (`cleanBeneficiaryValues`). A policy whose
@@ -25,6 +26,8 @@ interface BeneficiaryTableInputProps {
   value: unknown;
   error?: string;
   onChange: (rows: BeneficiaryRow[]) => void;
+  /** Capture each beneficiary's ID number. */
+  idNumber?: boolean;
 }
 
 const BLANK: BeneficiaryRow = { name: '', relationship: '', share: null };
@@ -32,14 +35,16 @@ const BLANK: BeneficiaryRow = { name: '', relationship: '', share: null };
 /** The rows as typed, blank ones included, so a new row stays on screen. */
 function rowsOf(value: unknown): BeneficiaryRow[] {
   if (!Array.isArray(value)) return parseBeneficiaries(value).rows;
-  return value.map((row) => {
-    const record = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+  return value.map((item) => {
+    const record = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
     const share = record.share;
-    return {
+    const row: BeneficiaryRow = {
       name: typeof record.name === 'string' ? record.name : '',
       relationship: typeof record.relationship === 'string' ? record.relationship : '',
       share: typeof share === 'number' && Number.isFinite(share) ? share : null,
     };
+    if (typeof record.idNumber === 'string') row.idNumber = record.idNumber;
+    return row;
   });
 }
 
@@ -50,8 +55,14 @@ export function BeneficiaryTableInput({
   value,
   error,
   onChange,
+  idNumber = false,
 }: BeneficiaryTableInputProps) {
   const rows = rowsOf(value);
+  // A row that already has an ID number keeps showing it, setting or not.
+  const withId = idNumber || rows.some((row) => !!row.idNumber);
+  const columns = withId
+    ? 'sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_2rem]'
+    : 'sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_6rem_2rem]';
   const text = Array.isArray(value) ? '' : parseBeneficiaries(value).text;
   const total = totalShare(rows);
 
@@ -75,15 +86,16 @@ export function BeneficiaryTableInput({
 
       {rows.length > 0 && (
         <div className="space-y-2">
-          <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_6rem_2rem] gap-2 sm:grid">
+          <div className={`hidden gap-2 sm:grid ${columns}`}>
             <span className="ds-lbl">Name</span>
+            {withId && <span className="ds-lbl">ID number</span>}
             <span className="ds-lbl">Relationship</span>
             <span className="ds-lbl">Share (%)</span>
           </div>
           {rows.map((row, index) => (
             <div
               key={index}
-              className="grid grid-cols-[minmax(0,1fr)_6rem_2rem] gap-2 rounded-md border border-nw-line-soft p-2 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_6rem_2rem] sm:border-0 sm:p-0"
+              className={`grid grid-cols-[minmax(0,1fr)_6rem_2rem] gap-2 rounded-md border border-nw-line-soft p-2 sm:border-0 sm:p-0 ${columns}`}
             >
               <Input
                 id={`${id}-name-${index}`}
@@ -93,6 +105,15 @@ export function BeneficiaryTableInput({
                 onChange={(e) => update(index, { name: e.target.value })}
                 className="col-span-3 sm:col-span-1"
               />
+              {withId && (
+                <Input
+                  aria-label={`Beneficiary ${index + 1} ID number`}
+                  value={row.idNumber ?? ''}
+                  placeholder="ID or passport number"
+                  onChange={(e) => update(index, { idNumber: e.target.value })}
+                  className="col-span-3 sm:col-span-1"
+                />
+              )}
               <Input
                 aria-label={`Beneficiary ${index + 1} relationship`}
                 value={row.relationship}

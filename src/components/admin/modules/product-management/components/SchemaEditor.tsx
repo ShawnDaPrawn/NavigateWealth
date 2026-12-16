@@ -63,7 +63,9 @@ export function SchemaEditor({
     key: keyof ProductField,
     value: ProductField[keyof ProductField],
   ) => {
-    updateFields(currentFields.map((f) => (f.id === id ? { ...f, [key]: value } : f)));
+    // A field's settings belong to its type, so a new type starts without them.
+    const reset = key === 'type' ? { settings: undefined } : {};
+    updateFields(currentFields.map((f) => (f.id === id ? { ...f, ...reset, [key]: value } : f)));
   };
 
   const handleDragEnd = (result: DropResult) => {
@@ -251,7 +253,13 @@ export function SchemaEditor({
                             {hasFieldDetails(field.type) && (
                               // On a phone the table scrolls sideways; the panel stays in view at the screen's width.
                               <div className="sticky left-0 max-w-[calc(100vw-4rem)] px-3.5 pb-3.5 sm:max-w-none sm:pl-[46px]">
-                                <FieldDetails type={field.type} categoryId={selectedCategoryId} />
+                                <FieldDetails
+                                  field={field}
+                                  categoryId={selectedCategoryId}
+                                  onSettings={(settings) =>
+                                    handleUpdateField(field.id, 'settings', settings)
+                                  }
+                                />
                               </div>
                             )}
                           </div>

@@ -96,7 +96,45 @@ describe('SchemaEditor', () => {
     expect(screen.getByText('Asset mix, looking through the funds')).toBeTruthy();
     expect(screen.getByText('Captured for each person')).toBeTruthy();
     // A pre-retirement fund's beneficiaries are nominations under section 37C.
-    expect(screen.getByText('Nominated beneficiaries')).toBeTruthy();
+    const nominated = screen.getByRole('radio', { name: /^Nominated beneficiaries/ });
+    expect(nominated.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('turns on units and unit price for a Funds field', () => {
+    const updateFields = renderEditor();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Units and unit price/ }));
+    const next = updateFields.mock.calls[0][0] as ProductField[];
+    expect(next.find((field) => field.id === 'f')?.settings).toEqual({ units: true });
+  });
+
+  it('turns on ID numbers and chooses the heading for a Beneficiaries field', () => {
+    const updateFields = renderEditor();
+    fireEvent.click(screen.getByRole('checkbox', { name: /ID number/ }));
+    expect(
+      (updateFields.mock.calls[0][0] as ProductField[]).find((f) => f.id === 'b')?.settings,
+    ).toEqual({ idNumber: true });
+    fireEvent.click(screen.getByRole('radio', { name: /^Beneficiaries/ }));
+    expect(
+      (updateFields.mock.calls[1][0] as ProductField[]).find((f) => f.id === 'b')?.settings,
+    ).toEqual({ heading: 'direct' });
+  });
+
+  it('shows the settings a field already has', () => {
+    renderWithQueryClient(
+      <SchemaEditor
+        currentFields={fields.map((field) =>
+          field.id === 'b' ? { ...field, settings: { heading: 'direct', idNumber: true } } : field,
+        )}
+        updateFields={vi.fn()}
+        selectedCategoryId="retirement_pre"
+      />,
+    );
+    expect(screen.getByRole('radio', { name: /^Beneficiaries/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('checkbox', { name: /ID number/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
   });
 });
 
@@ -121,6 +159,28 @@ describe('previewPolicy', () => {
     // The funds add up to the policy's value, as on a real policy.
     const values = funds.holdings as unknown as { value: number }[];
     expect(values.reduce((sum, row) => sum + row.value, 0)).toBe(policy.data.v);
+  });
+
+  it('follows the settings: units that make the values, and ID numbers', () => {
+    const policy = previewPolicy({
+      id: 'retirement_pre',
+      fields: fields.map((field) =>
+        field.id === 'f'
+          ? { ...field, settings: { units: true } }
+          : field.id === 'b'
+            ? { ...field, settings: { idNumber: true } }
+            : field,
+      ),
+      providerName: 'Allan Gray',
+      funds: [],
+      asAt: '2026-12-01',
+    });
+    const funds = policy.data.f as {
+      holdings: { value: number; units: number; unitPrice: number }[];
+    };
+    for (const row of funds.holdings) expect(row.units * row.unitPrice).toBe(row.value);
+    const benes = policy.data.b as { idNumber?: string }[];
+    expect(benes.every((row) => /^\d{13}$/.test(row.idNumber ?? ''))).toBe(true);
   });
 
   it('shows a child structure on its parent’s page', () => {

@@ -5,6 +5,7 @@
  */
 import { BENEFICIARY_TABLE_TYPE, type BeneficiaryRow } from '@/shared/beneficiaries';
 import { FUND_TABLE_TYPE, type FundHoldings } from '@/shared/funds/holdings';
+import { fieldSettings } from '../../profile-sections/fieldSettings';
 import { PRODUCT_CATEGORIES, type ProductCategoryId, type ProductField } from './types';
 
 /** A fund to show in the preview: one from the fund library when it has any. */
@@ -22,6 +23,11 @@ const BENEFICIARIES: BeneficiaryRow[] = [
   { name: 'Thandi Mokoena', relationship: 'Spouse', share: 60 },
   { name: 'Lerato Mokoena', relationship: 'Daughter', share: 40 },
 ];
+
+/** Made-up ID numbers, shown when the structure captures them. */
+const ID_NUMBERS = ['8203150123087', '1106240456081'];
+/** Unit prices that make the sample values come out in whole units. */
+const UNIT_PRICES = [25, 12.5];
 
 const SMALL_AMOUNT = /premium|contribution|fee|income|drawdown|instal/i;
 /** The first large amount is what the funds add up to; later ones differ from it. */
@@ -51,17 +57,26 @@ function sampleValue(
     case 'long_text':
       return 'Notes captured on the policy appear here.';
     case BENEFICIARY_TABLE_TYPE:
-      return BENEFICIARIES;
+      return fieldSettings(field).idNumber
+        ? BENEFICIARIES.map((row, i) => ({ ...row, idNumber: ID_NUMBERS[i] }))
+        : BENEFICIARIES;
     case FUND_TABLE_TYPE: {
       const picked = (funds.length > 0 ? funds : FALLBACK_FUNDS).slice(0, 2);
       const holdings: FundHoldings = {
         asAt,
-        holdings: picked.map((fund, i) => ({
-          fundId: fund.id,
-          name: fund.name,
-          value: picked.length === 1 ? 1_250_000 : i === 0 ? 750_000 : 500_000,
-          contribution: picked.length === 1 ? 100 : i === 0 ? 60 : 40,
-        })),
+        holdings: picked.map((fund, i) => {
+          const value = picked.length === 1 ? 1_250_000 : i === 0 ? 750_000 : 500_000;
+          const units = fieldSettings(field).units
+            ? { units: value / UNIT_PRICES[i], unitPrice: UNIT_PRICES[i] }
+            : {};
+          return {
+            fundId: fund.id,
+            name: fund.name,
+            value,
+            contribution: picked.length === 1 ? 100 : i === 0 ? 60 : 40,
+            ...units,
+          };
+        }),
       };
       return holdings;
     }

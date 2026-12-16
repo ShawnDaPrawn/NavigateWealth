@@ -8,7 +8,15 @@ import { BeneficiaryTableInput } from '../BeneficiaryTableInput';
 import { cleanBeneficiaryValues, hasPolicyValue } from '../policyFormModel';
 import type { BeneficiaryRow } from '@/shared/beneficiaries';
 
-function Harness({ initial, onSave }: { initial: unknown; onSave?: (value: unknown) => void }) {
+function Harness({
+  initial,
+  onSave,
+  idNumber,
+}: {
+  initial: unknown;
+  onSave?: (value: unknown) => void;
+  idNumber?: boolean;
+}) {
   const [value, setValue] = useState<unknown>(initial);
   return (
     <>
@@ -17,6 +25,7 @@ function Harness({ initial, onSave }: { initial: unknown; onSave?: (value: unkno
         label="Beneficiaries"
         value={value}
         onChange={(rows: BeneficiaryRow[]) => setValue(rows)}
+        idNumber={idNumber}
       />
       <button type="button" onClick={() => onSave?.(value)}>
         save
@@ -119,5 +128,38 @@ describe('saving beneficiaries', () => {
     expect(hasPolicyValue([])).toBe(false);
     expect(hasPolicyValue([{ name: '', relationship: '', share: null }])).toBe(false);
     expect(hasPolicyValue([{ name: 'Thandi', relationship: '', share: null }])).toBe(true);
+  });
+
+  it('captures an ID number when the structure asks for one', () => {
+    const onSave = vi.fn();
+    render(<Harness initial={undefined} onSave={onSave} idNumber />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add beneficiary' }));
+    expect(screen.getByText('ID number')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Beneficiary 1 name'), { target: { value: 'Thandi' } });
+    fireEvent.change(screen.getByLabelText('Beneficiary 1 ID number'), {
+      target: { value: '8203150123087' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    expect(onSave).toHaveBeenLastCalledWith([
+      { name: 'Thandi', relationship: '', share: null, idNumber: '8203150123087' },
+    ]);
+  });
+
+  it('asks for no ID number unless the structure does, or a row has one', () => {
+    const { unmount } = render(
+      <Harness initial={[{ name: 'Thandi', relationship: 'Spouse', share: 100 }]} />,
+    );
+    expect(screen.queryByLabelText('Beneficiary 1 ID number')).toBeNull();
+    unmount();
+    render(
+      <Harness
+        initial={[
+          { name: 'Thandi', relationship: 'Spouse', share: 100, idNumber: '8203150123087' },
+        ]}
+      />,
+    );
+    expect((screen.getByLabelText('Beneficiary 1 ID number') as HTMLInputElement).value).toBe(
+      '8203150123087',
+    );
   });
 });
