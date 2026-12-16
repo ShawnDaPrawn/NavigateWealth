@@ -272,7 +272,8 @@ app.get('/history', requireAdmin, async (c) => {
   }
 
   try {
-    const prefix = `history:${providerId}:${categoryId}`;
+    // The trailing separator keeps retirement_post from also matching retirement_post_fixed.
+    const prefix = `history:${providerId}:${categoryId}:`;
     const historyItems = await kv.getByPrefix(prefix);
 
     const sorted = ((historyItems || []) as UploadHistory[]).sort(
