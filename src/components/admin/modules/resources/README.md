@@ -227,15 +227,34 @@ opens the block it is about; the form still saves with checks open.
   conditional section with no blocks.
 - Two questions that save to the same answer key, so they always hold the
   same answer: a copied details grid keeps its keys. A key from the client
-  record (`@/shared/product-keys`) is left out, because showing the client's
-  name twice is one answer on purpose. Keys are compared as the fill views
-  write them, including the ones made from a block's id (`radio_<block>`,
-  `field_<block>_<n>`, `chk_<block>_<row>_<col>`). Copying a block gives it
-  and every block inside it new ids (`copyBlock` in `formBuilderModel.ts`);
-  before that, a copied conditional section kept its children's ids and saved
-  over the original's answers. Deleting such a copy and copying the section
-  again fixes it.
+  record (`@/shared/product-keys`, the set is `RECORD_KEYS` in `gridFields.ts`)
+  is left out, because showing the client's name twice is one answer on
+  purpose. Keys are compared as the fill views write them, including the ones
+  made from a block's id (`radio_<block>`, `field_<block>_<n>`,
+  `chk_<block>_<row>_<col>`). Copying a block gives it and every block inside
+  it new ids (`copyBlock` in `formBuilderModel.ts`); before that, a copied
+  conditional section kept its children's ids and saved over the original's
+  answers. Deleting such a copy and copying the section again fixes it.
 - A show when rule that asks about a question no longer on the form.
+
+### Details grid answers
+
+A details-grid field saves its answer under its key. A field with no key
+falls back to `field_<block>_<position>`, so moving or removing a field
+would hand its answer to another question. The grid editor
+(`components/GridFieldsEditor.tsx`, helpers in `gridFields.ts`) gives every
+field without a key the key it has now before it moves or removes one.
+
+- A question added in the editor gets a key made from its label when the
+  label is first left ("Source of wealth" saves as `sourceOfWealth`), never
+  as it is typed. Editing a label never changes a key: answers already
+  collected stay where they are. A saved question without a key keeps
+  answering under its fallback key, which the key box shows, because its
+  answers and any show when rule about it already use it. The key is shown
+  and can be edited.
+- An answer can fill from the client record instead (a key from
+  `@/shared/product-keys`).
+- A grid has one to four questions per row on the printed form.
 
 ### Show when rules
 

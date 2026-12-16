@@ -40,6 +40,13 @@ interface InteractiveFormRendererProps {
   readOnly?: boolean;
 }
 
+/** A details grid's questions per row, one per row on a narrow screen. */
+const GRID_CLASS: Record<number, string> = {
+  1: 'grid-cols-1',
+  3: 'grid-cols-1 md:grid-cols-3',
+  4: 'grid-cols-1 md:grid-cols-4',
+};
+
 export const InteractiveFormRenderer = ({
   blocks,
   responses,
@@ -74,11 +81,7 @@ export const InteractiveFormRenderer = ({
 
       case 'field_grid': {
         const gridClass =
-          (block.data as FieldGridData).columns === 3
-            ? 'grid-cols-1 md:grid-cols-3'
-            : (block.data as FieldGridData).columns === 4
-              ? 'grid-cols-1 md:grid-cols-4'
-              : 'grid-cols-1 md:grid-cols-2';
+          GRID_CLASS[(block.data as FieldGridData).columns] ?? 'grid-cols-1 md:grid-cols-2';
 
         return (
           <div className={`grid ${gridClass} gap-6 mb-6`}>

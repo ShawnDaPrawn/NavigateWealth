@@ -95,7 +95,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
       return <SectionHeading number={data.number as string} title={data.title as string} />;
 
     case 'field_grid': {
-      const columns = data.columns === 3 ? 3 : data.columns === 4 ? 4 : 2;
+      const columns = [1, 3, 4].includes(Number(data.columns)) ? Number(data.columns) : 2;
       const fields = (data.fields as GridField[]) ?? [];
       return (
         <div className={`nwrc-grid nwrc-grid--${columns}`}>

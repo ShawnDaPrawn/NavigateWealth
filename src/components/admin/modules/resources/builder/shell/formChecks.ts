@@ -10,9 +10,9 @@
  * from a block's id: a conditional section copied before copies had their own
  * ids saves its answers over the original's.
  */
-import { ALL_PRODUCT_KEYS } from '@/shared/product-keys';
 import { activeRule, collectAnswerFields } from '@/shared/forms/blockVisibility';
 import type { FieldGridItem, FormBlock } from '../types';
+import { RECORD_KEYS } from '../gridFields';
 import { blockName, headingLabel, sectionContext } from './blockCatalogue';
 
 export interface FormCheck {
@@ -25,7 +25,6 @@ export interface FormCheck {
   where: string;
 }
 
-const RECORD_KEYS = new Set(ALL_PRODUCT_KEYS.map((key) => key.id));
 /** Blocks that do not count as content of a section. */
 const NOT_CONTENT = new Set(['page_break', 'spacer', 'section_header']);
 
