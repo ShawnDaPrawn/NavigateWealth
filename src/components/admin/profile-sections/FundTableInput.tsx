@@ -1,7 +1,9 @@
 /**
  * The policy form's input for a `fund_table` field: the date the values are
  * at, then one row per fund with its value and its share of new
- * contributions. A fund is picked from the fund library; one that is not in
+ * contributions, and the units held and the unit price when the structure
+ * captures them (`units`, a field setting): the value is then units times the
+ * price, and can still be typed over. A fund is picked from the fund library; one that is not in
  * the library can still be named, and is shown but left out of the
  * look-through until it is added there. Blank rows are dropped on save
  * (`cleanFundValues`).
@@ -31,6 +33,7 @@ import {
   parseFundHoldings,
   type FundHolding,
   type FundHoldings,
+  unitsValue,
 } from '@/shared/funds/holdings';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import { fundsApi } from '@/utils/funds/fundsApi';
@@ -149,6 +152,12 @@ export interface FundTableInputProps {
   value: unknown;
   error?: string;
   onChange: (value: FundHoldings) => void;
+  /** Capture the units held in each fund and the unit price. */
+  units?: boolean;
+}
+
+function numberOrNull(text: string): number | null {
+  return text === '' ? null : Number(text);
 }
 
 export function FundTableInput({
@@ -158,6 +167,7 @@ export function FundTableInput({
   value,
   error,
   onChange,
+  units = false,
 }: FundTableInputProps) {
   const parsed = parseFundHoldings(value);
   const [rows, setRows] = useState<FundHolding[]>(() =>
@@ -173,6 +183,16 @@ export function FundTableInput({
   };
   const update = (index: number, patch: Partial<FundHolding>) =>
     emit(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  // A change to the units or the price works the value out again.
+  const updateUnits = (index: number, patch: Pick<FundHolding, 'units' | 'unitPrice'>) => {
+    const value = unitsValue({ ...rows[index], ...patch });
+    update(index, value === null ? patch : { ...patch, value });
+  };
+  // A row that already has units keeps showing them, setting or not.
+  const withUnits = units || rows.some((row) => row.units != null || row.unitPrice != null);
+  const columns = withUnits
+    ? 'md:grid-cols-[minmax(0,1fr)_100px_110px_140px_100px_36px]'
+    : 'md:grid-cols-[minmax(0,1fr)_150px_110px_36px]';
 
   const total = holdingsTotal(rows);
   const contributions = contributionTotal(rows);
@@ -208,8 +228,10 @@ export function FundTableInput({
 
       {rows.length > 0 && (
         <div className="space-y-2">
-          <div className="hidden grid-cols-[minmax(0,1fr)_150px_110px_36px] gap-2 text-xs font-semibold text-nw-text-2 md:grid">
+          <div className={`hidden gap-2 text-xs font-semibold text-nw-text-2 md:grid ${columns}`}>
             <span>Fund</span>
+            {withUnits && <span className="text-right">Units</span>}
+            {withUnits && <span className="text-right">Unit price</span>}
             <span className="text-right">Value</span>
             <span className="text-right">New contributions</span>
             <span />
@@ -217,7 +239,7 @@ export function FundTableInput({
           {rows.map((row, index) => (
             <div
               key={index}
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_36px] gap-2 border-b border-nw-line-soft pb-2 md:grid-cols-[minmax(0,1fr)_150px_110px_36px] md:border-b-0 md:pb-0"
+              className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_36px] gap-2 border-b border-nw-line-soft pb-2 md:border-b-0 md:pb-0 ${columns}`}
             >
               <div className="col-span-3 md:col-span-1">
                 <FundPicker
@@ -229,6 +251,33 @@ export function FundTableInput({
                   onPick={(fund) => update(index, fund)}
                 />
               </div>
+              {withUnits && (
+                <div className="col-span-3 grid grid-cols-2 gap-2 md:contents">
+                  <NumberInputField
+                    aria-label={`Fund ${index + 1} units`}
+                    decimals={4}
+                    value={row.units == null ? '' : String(row.units)}
+                    placeholder="Units"
+                    onChange={(e) => updateUnits(index, { units: numberOrNull(e.target.value) })}
+                    className="text-right tabular-nums"
+                  />
+                  <div className="relative">
+                    <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-nw-text-3">
+                      R
+                    </span>
+                    <NumberInputField
+                      aria-label={`Fund ${index + 1} unit price`}
+                      decimals={4}
+                      value={row.unitPrice == null ? '' : String(row.unitPrice)}
+                      placeholder="Unit price"
+                      onChange={(e) =>
+                        updateUnits(index, { unitPrice: numberOrNull(e.target.value) })
+                      }
+                      className="pl-6 text-right tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
               <CurrencyInputField
                 aria-label={`Fund ${index + 1} value`}
                 value={row.value === null ? '' : String(row.value)}
@@ -242,11 +291,7 @@ export function FundTableInput({
                   decimals={2}
                   value={row.contribution === null ? '' : String(row.contribution)}
                   placeholder="–"
-                  onChange={(e) =>
-                    update(index, {
-                      contribution: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
+                  onChange={(e) => update(index, { contribution: numberOrNull(e.target.value) })}
                   className="pr-7 text-right tabular-nums"
                 />
                 <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-nw-text-3">

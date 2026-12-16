@@ -181,3 +181,38 @@ describe('formatFieldValue', () => {
     expect(formatFieldValue({ type: 'beneficiary_table' }, [])).toBe('-');
   });
 });
+
+describe('a structure’s beneficiary settings on the schedule', () => {
+  it('uses the heading the structure chose, and shows ID numbers', () => {
+    const groupLife: SchemaField[] = [
+      { id: 'num', name: 'Policy Number', type: 'text' },
+      { id: 'cover', name: 'Life Cover', type: 'currency' },
+      {
+        id: 'benes',
+        name: 'Beneficiaries',
+        type: 'beneficiary_table',
+        settings: { heading: 'nominated', idNumber: true },
+      },
+    ];
+    renderSchedule(
+      [
+        {
+          id: 'gl',
+          categoryId: 'employee_benefits_risk',
+          data: {
+            num: 'GL1',
+            cover: 2000000,
+            benes: [{ ...rows[0], share: 100, idNumber: '8203150123087' }],
+          },
+        },
+      ],
+      groupLife,
+    );
+    const table = screen.getByRole('table', { name: 'Nominated beneficiaries' });
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .map((row) => row.textContent),
+    ).toEqual(['NameID numberRelationshipShare', 'Thandi Mokoena8203150123087Spouse100%']);
+  });
+});

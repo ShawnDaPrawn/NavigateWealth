@@ -2,7 +2,7 @@
  * The beneficiaries section of a policy schedule.
  *
  * A `beneficiary_table` field reads as a table of name, relationship and
- * share, with the shares added up when there is more than one. A field still
+ * share (and ID number, when one was captured), with the shares added up when there is more than one. A field still
  * holding free text (an older entry, or a long-text field named
  * "Beneficiaries") shows that text as it was written. A policy whose product
  * records beneficiaries but has none says so, with a way to add them.
@@ -32,6 +32,7 @@ function BeneficiaryTable({ rows, label }: { rows: BeneficiaryRow[]; label: stri
   const total = totalShare(rows);
   const showTotal = rows.length > 1 && total !== null;
   const off = total !== null && total !== 100;
+  const withId = rows.some((row) => !!row.idNumber);
   return (
     <div className="overflow-x-auto">
       <table aria-label={label} className="w-full text-sm">
@@ -40,6 +41,11 @@ function BeneficiaryTable({ rows, label }: { rows: BeneficiaryRow[]; label: stri
             <th scope="col" className="ds-lbl py-1.5 pr-3 font-normal">
               Name
             </th>
+            {withId && (
+              <th scope="col" className="ds-lbl py-1.5 pr-3 font-normal">
+                ID number
+              </th>
+            )}
             <th scope="col" className="ds-lbl py-1.5 pr-3 font-normal">
               Relationship
             </th>
@@ -52,6 +58,9 @@ function BeneficiaryTable({ rows, label }: { rows: BeneficiaryRow[]; label: stri
           {rows.map((row, index) => (
             <tr key={index} className="border-t border-nw-line-soft align-top">
               <td className="break-words py-1.5 pr-3 font-medium text-nw-ink">{row.name || '–'}</td>
+              {withId && (
+                <td className="py-1.5 pr-3 tabular-nums text-nw-text-2">{row.idNumber || '–'}</td>
+              )}
               <td className="break-words py-1.5 pr-3 text-nw-text-2">{row.relationship || '–'}</td>
               <td className="py-1.5 text-right tabular-nums text-nw-ink">
                 {formatShare(row.share) || '–'}
@@ -62,7 +71,7 @@ function BeneficiaryTable({ rows, label }: { rows: BeneficiaryRow[]; label: stri
         {(showTotal || (rows.length === 1 && off)) && (
           <tfoot>
             <tr className="border-t border-nw-line">
-              <td colSpan={2} className="py-1.5 pr-3 text-xs text-nw-text-2">
+              <td colSpan={withId ? 3 : 2} className="py-1.5 pr-3 text-xs text-nw-text-2">
                 {off ? 'Shares do not add up to 100%' : 'Total'}
               </td>
               <td

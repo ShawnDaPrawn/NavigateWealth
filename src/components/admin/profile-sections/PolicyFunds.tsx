@@ -2,7 +2,8 @@
  * The Funds band of a policy schedule (owner-approved design, 2026-12-13).
  *
  * On the left, one row per fund the policy holds: its name and ASISA
- * category, its share of the policy, its value, its share of new
+ * category, its share of the policy, its units and unit price when they were
+ * captured (a field setting), its value, its share of new
  * contributions and its annual cost, with the totals and the weighted cost
  * underneath. On the right, the policy's asset mix looking through the funds,
  * from each fund's latest fact sheet in the fund library (`lookThrough`).
@@ -21,7 +22,12 @@ import {
 } from '@/shared/funds/holdings';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import { AssetMixList, FundBar } from './FundMix';
-import { annualCostPercent as cost, fundShare as share } from './fundNumbers';
+import {
+  annualCostPercent as cost,
+  formatFundUnits,
+  formatUnitPrice,
+  fundShare as share,
+} from './fundNumbers';
 import { formatPolicyDate } from './policyDate';
 import { useFundLookup } from './useFundLookup';
 
@@ -35,6 +41,7 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
   const look = lookThrough(holdings, byId);
   const asAtDate = asAt ? new Date(`${asAt}T00:00:00`) : null;
   const tone = archived ? 'text-gray-500' : '';
+  const withUnits = holdings.some((h) => h.units != null || h.unitPrice != null);
 
   return (
     <section
@@ -47,7 +54,7 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
           {asAtDate && <p className="ds-meta">Values at {formatPolicyDate(asAtDate)}</p>}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className={`w-full text-sm ${withUnits ? 'min-w-[760px]' : 'min-w-[560px]'}`}>
             <thead>
               <tr className="text-xs font-semibold text-nw-text-2">
                 <th scope="col" className="py-2 pr-3 text-left font-semibold">
@@ -56,6 +63,16 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
                 <th scope="col" className="w-[150px] py-2 pr-3 text-right font-semibold">
                   Share of policy
                 </th>
+                {withUnits && (
+                  <>
+                    <th scope="col" className="w-[110px] py-2 pr-3 text-right font-semibold">
+                      Units
+                    </th>
+                    <th scope="col" className="w-[100px] py-2 pr-3 text-right font-semibold">
+                      Unit price
+                    </th>
+                  </>
+                )}
                 <th scope="col" className="w-[100px] py-2 pr-3 text-right font-semibold">
                   Value
                 </th>
@@ -97,6 +114,16 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
                         </span>
                       )}
                     </td>
+                    {withUnits && (
+                      <>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {formatFundUnits(holding.units)}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {formatUnitPrice(holding.unitPrice)}
+                        </td>
+                      </>
+                    )}
                     <td className="py-2 pr-3 text-right font-semibold tabular-nums text-nw-ink">
                       {holding.value === null ? '–' : formatCurrencyWhole(holding.value)}
                     </td>
@@ -116,6 +143,7 @@ export function PolicyFunds({ value, archived }: { value: unknown; archived?: bo
                   {holdings.length} {holdings.length === 1 ? 'fund' : 'funds'}
                 </td>
                 <td className="py-2 pr-3 text-right tabular-nums">{total ? '100%' : '–'}</td>
+                {withUnits && <td colSpan={2} />}
                 <td className="py-2 pr-3 text-right tabular-nums">
                   {total === null ? '–' : formatCurrencyWhole(total)}
                 </td>

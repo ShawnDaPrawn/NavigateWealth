@@ -26,6 +26,10 @@ export interface FundHolding {
   value: number | null;
   /** Share of new contributions going to this fund, in percent. */
   contribution: number | null;
+  /** Units held, when the structure captures units (a field setting). */
+  units?: number | null;
+  /** Rand price of one unit at {@link FundHoldings.asAt}. */
+  unitPrice?: number | null;
 }
 
 export interface FundHoldings {
@@ -48,14 +52,29 @@ function holdingFrom(value: unknown): FundHolding | null {
   const name = typeof record.name === 'string' ? record.name.trim() : '';
   const fundId =
     typeof record.fundId === 'string' && record.fundId.trim() ? record.fundId.trim() : null;
-  const holding = {
+  const holding: FundHolding = {
     fundId,
     name,
     value: num(record.value),
     contribution: num(record.contribution),
   };
-  if (!name && !fundId && holding.value === null && holding.contribution === null) return null;
+  // Units are kept only when given, so a row saved without them reads as it was.
+  const units = num(record.units);
+  const unitPrice = num(record.unitPrice);
+  if (units !== null) holding.units = units;
+  if (unitPrice !== null) holding.unitPrice = unitPrice;
+  const blank = holding.value === null && holding.contribution === null;
+  if (!name && !fundId && blank && units === null && unitPrice === null) return null;
   return holding;
+}
+
+/** Units times the unit price, to the cent; null unless both are given. */
+export function unitsValue(holding: Pick<FundHolding, 'units' | 'unitPrice'>): number | null {
+  const { units, unitPrice } = holding;
+  if (units === null || units === undefined || unitPrice === null || unitPrice === undefined) {
+    return null;
+  }
+  return Math.round(units * unitPrice * 100) / 100;
 }
 
 /** Whether a value has the shape a `fund_table` field saves. */

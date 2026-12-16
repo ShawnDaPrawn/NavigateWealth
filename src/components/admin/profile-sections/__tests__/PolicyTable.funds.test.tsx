@@ -117,6 +117,32 @@ describe('funds on the schedule', () => {
     expect(within(band).queryByText(/Covers/)).toBeNull();
   });
 
+  it('shows units and the unit price when they were captured', () => {
+    renderSchedule([
+      policy({
+        asAt: '2026-11-30',
+        holdings: [
+          {
+            fundId: 'bal',
+            name: 'Allan Gray Balanced Fund',
+            value: 750000,
+            contribution: 100,
+            units: 1234.5678,
+            unitPrice: 18.4521,
+          },
+        ],
+      }),
+    ]);
+    const band = screen.getByRole('region', { name: 'Funds' });
+    const rows = within(band)
+      .getAllByRole('row')
+      .map((row) => row.textContent);
+    expect(rows[0]).toBe('FundShare of policyUnitsUnit priceValueNew contributionsAnnual cost');
+    expect(rows[1]).toBe(
+      'Allan Gray Balanced FundSA Multi-Asset High Equity100%1,234.5678R18.4521R750,000100%1.50%',
+    );
+  });
+
   it('is not a line of the details, and shows nothing when the policy holds no funds', () => {
     renderSchedule([policy('')]);
     expect(screen.queryByRole('region', { name: 'Funds' })).toBeNull();
