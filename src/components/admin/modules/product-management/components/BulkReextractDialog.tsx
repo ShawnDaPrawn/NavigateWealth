@@ -1,21 +1,7 @@
 /**
- * Bulk re-extraction dialog of the document-mapping tab: preview, live
- * streaming progress, and final results. Pure view over props from
- * DocumentMappingTab.
- */
-/**
- * DOCUMENT AI MAPPING TAB
- *
- * Admin configuration for provider terminology mappings used by
- * the AI policy document extraction system (Phase 3).
- *
- * Features:
- * - View all providers with their terminology mappings
- * - Add/edit/remove benefit term → canonical key mappings
- * - Add/edit/remove product → category mappings
- * - Inline editing with save
- *
- * @module DocumentMappingTab
+ * Reading a provider's documents again: preview, live streaming progress and
+ * final results. Pure view over `useBulkReextract`'s `dialog`, shown from the
+ * benefit names card on the provider's page (`ProviderTermsCard`).
  */
 
 import { Button } from '../../../../ui/button';
@@ -97,7 +83,7 @@ export function BulkReextractDialog({
                 <div className="space-y-3">
                   <p className="text-sm text-gray-600">
                     Found <strong>{bulkPreview.candidateCount}</strong> policies with attached
-                    documents. Re-extraction will use the updated terminology mappings.
+                    documents. Re-extraction will use the benefit names as they are now.
                   </p>
                   {bulkPreview.candidateCount > 0 && (
                     <div className="max-h-[200px] overflow-y-auto border rounded-lg divide-y">

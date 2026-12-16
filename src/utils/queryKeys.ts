@@ -294,6 +294,9 @@ export const integrationsKeys = {
     [...integrationsKeys.all, 'portal-job-latest', providerId, categoryId] as const,
   portalJobHistory: (providerId: string | null, categoryId: string | null) =>
     [...integrationsKeys.all, 'portal-job-history', providerId, categoryId] as const,
+  /** The benefit names a provider uses in its documents (Document AI reads them). */
+  providerTerms: (providerId: string | null) =>
+    [...integrationsKeys.all, 'provider-terms', providerId] as const,
   portalDiscoveryReport: (jobId: string | null) =>
     [...integrationsKeys.all, 'portal-discovery-report', jobId] as const,
   syncRun: (runId: string | null) => [...integrationsKeys.all, 'sync-run', runId] as const,

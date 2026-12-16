@@ -62,7 +62,7 @@ interface QualityData {
 
 /**
  * PM-DocAI layout: the four figures across the top, then a split with the
- * caller's terminology card (children) on the left and "Confidence by provider"
+ * caller's card (children) on the left and "Confidence by provider"
  * on the right.
  */
 export function ExtractionQualityDashboard({ children }: { children?: ReactNode }) {
