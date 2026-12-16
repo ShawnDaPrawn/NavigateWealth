@@ -1,0 +1,40 @@
+/**
+ * The signed-in client as the overview reads them, and their plan.
+ *
+ * Home and Policies both show each area's verdict. They take it from here, so
+ * the two pages cannot disagree about what is short and what is on track.
+ */
+import { useMemo } from 'react';
+import { useClientOverviewData } from '@/components/admin/modules/client-management';
+import type { Client } from '@/components/admin/modules/client-management';
+import type { AppUser } from '@/utils/auth/types';
+import { deriveHomeFacts } from './homeFacts';
+import { deriveHomePlan, type HomePlan } from './homePlan';
+
+export function clientFromUser(user: AppUser): Client {
+  return {
+    id: user.id,
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    email: user.email,
+    phone: undefined,
+    idNumber: undefined,
+    accountStatus: user.accountStatus || 'approved',
+    preferredName: user.firstName || '',
+    createdAt: new Date().toISOString(),
+    applicationStatus: user.applicationStatus || 'approved',
+    accountType: user.accountType || 'personal',
+    deleted: false,
+    suspended: user.suspended || false,
+  };
+}
+
+/** The client's plan, or null while the overview is still loading. */
+export function useClientPlan(client: Client): HomePlan | null {
+  const overview = useClientOverviewData(client, 'client');
+  const loading = overview.loadingProfile || overview.loadingPolicies;
+  return useMemo(
+    () => (loading ? null : deriveHomePlan(deriveHomeFacts(overview))),
+    [loading, overview],
+  );
+}

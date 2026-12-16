@@ -894,6 +894,17 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   worst goal decides; none measured reads "Review"). A signature is listed
   only while the client's own signer record is unsigned, and "Review and
   sign" opens `/sign` with the client's own token.
+- **Portal Policies lists every policy by area** (2026-12-16). The page at
+  `/products-services-dashboard` (nav "Policies") shows totals, then one
+  section per area the client holds something in, in Home's order, each with
+  the same verdict Home shows (`portal/home/useClientPlan.ts`). Short-term and
+  other policies no area covers, which the old page never showed, are listed
+  under "Other policies". A row opens the area's page, which shows every field
+  on record. A policy with a change request the practice has not closed is
+  marked "Change in progress". "Give an instruction" works on any policy in an
+  area. Each area keeps the client's needs discovery and a quote, and so do
+  the areas the client holds nothing in. The portfolio schedule download is not
+  on the page yet; it comes with the schedule.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

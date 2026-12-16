@@ -13,31 +13,14 @@ import { useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { BrandPageLoader } from '../ui/brand-loader';
 import { ClientOverviewTab } from '../admin/modules/client-management';
-import type { Client } from '../admin/modules/client-management';
 import { TwoFactorPromptModal } from '../portal/TwoFactorPromptModal';
 import { HomeSummary } from '../portal/home/HomeSummary';
+import { clientFromUser } from '../portal/home/useClientPlan';
 
 export function HomeDashboardPage() {
   const { user } = useAuth();
 
-  const clientForOverview = useMemo<Client | null>(() => {
-    if (!user) return null;
-    return {
-      id: user.id,
-      firstName: user.firstName || '',
-      lastName: user.lastName || '',
-      email: user.email,
-      phone: undefined,
-      idNumber: undefined,
-      accountStatus: user.accountStatus || 'approved',
-      preferredName: user.firstName || '',
-      createdAt: new Date().toISOString(),
-      applicationStatus: user.applicationStatus || 'approved',
-      accountType: user.accountType || 'personal',
-      deleted: false,
-      suspended: user.suspended || false,
-    };
-  }, [user]);
+  const clientForOverview = useMemo(() => (user ? clientFromUser(user) : null), [user]);
 
   if (!user || !clientForOverview) {
     return (
