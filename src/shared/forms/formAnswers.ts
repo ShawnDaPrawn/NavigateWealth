@@ -1,0 +1,162 @@
+/**
+ * What a client may send back for a form: the answer keys its blocks write
+ * and how big each answer may be.
+ *
+ * The client request page writes these keys (`answerKeys.ts`), and the server
+ * keeps only these when it stores a submission, so a submitted form holds
+ * answers to its own questions and nothing else. Pure: no React, no I/O. The
+ * Edge Function imports it, so imports here carry their `.ts` extension.
+ */
+
+import {
+  choiceAnswerKey,
+  gridAnswerKey,
+  signatureAnswerKey,
+  tickAnswerKey,
+  yesNoAnswerKey,
+  yesNoDetailsKey,
+} from './answerKeys.ts';
+
+/** The longest typed answer kept. */
+export const MAX_ANSWER_LENGTH = 10_000;
+/** The most rows a client may add to a table. */
+export const MAX_TABLE_ROWS = 200;
+/** The longest cell in a client's table row. */
+export const MAX_CELL_LENGTH = 2_000;
+/** The most choices in one multiple-choice answer. */
+const MAX_CHOICES = 100;
+
+interface AnswerBlock {
+  id: string;
+  type: string;
+  data?: Record<string, unknown>;
+}
+
+/** A single answer, or a table the client fills in row by row. */
+export type AnswerSlot = { kind: 'value' } | { kind: 'table'; columns: string[] };
+
+type Answers = Record<string, unknown>;
+
+function isBlock(value: unknown): value is AnswerBlock {
+  const block = value as AnswerBlock;
+  return !!block && typeof block.id === 'string' && typeof block.type === 'string';
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Every answer key the blocks write, walking into sections, in form order. */
+export function formAnswerSlots(blocks: unknown): Map<string, AnswerSlot> {
+  const slots = new Map<string, AnswerSlot>();
+  const value = (key: string) => {
+    if (key) slots.set(key, { kind: 'value' });
+  };
+  const walk = (items: unknown[]) => {
+    for (const block of items) {
+      if (!isBlock(block)) continue;
+      const data = block.data ?? {};
+      switch (block.type) {
+        case 'field_grid':
+          list(data.fields).forEach((field, i) =>
+            value(gridAnswerKey(block.id, isPlainObject(field) ? field : {}, i)),
+          );
+          break;
+        case 'radio_options':
+          value(choiceAnswerKey(block));
+          break;
+        case 'compliance_question':
+          value(yesNoAnswerKey(block));
+          value(yesNoDetailsKey(block));
+          break;
+        case 'checkbox_table':
+          list(data.rows).forEach((_row, r) =>
+            list(data.columns).forEach((_column, c) => value(tickAnswerKey(block.id, r, c))),
+          );
+          break;
+        case 'signature':
+          list(data.signatories).forEach((signatory, i) =>
+            value(signatureAnswerKey(block.id, isPlainObject(signatory) ? signatory : {}, i)),
+          );
+          break;
+        case 'repeater':
+          if (typeof data.variableName === 'string' && data.variableName) {
+            const columns = list(data.columns)
+              .map((column) => (isPlainObject(column) ? column.key : undefined))
+              .filter((key): key is string => typeof key === 'string' && !!key);
+            slots.set(data.variableName, { kind: 'table', columns });
+          }
+          break;
+        case 'container':
+          walk(list(data.blocks));
+          break;
+      }
+    }
+  };
+  walk(list(blocks));
+  return slots;
+}
+
+function cleanValue(value: unknown): unknown | Error {
+  if (typeof value === 'string') {
+    return value.length > MAX_ANSWER_LENGTH ? new Error('An answer is too long.') : value;
+  }
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+    if (value.length > MAX_CHOICES || value.some((item) => item.length > MAX_ANSWER_LENGTH)) {
+      return new Error('An answer is too long.');
+    }
+    return value;
+  }
+  return new Error('An answer is not something this form can hold.');
+}
+
+function cleanTable(value: unknown, columns: string[]): unknown | Error {
+  if (!Array.isArray(value)) return new Error('A table answer must be a list of rows.');
+  if (value.length > MAX_TABLE_ROWS) return new Error('A table has too many rows.');
+  const rows: Record<string, string>[] = [];
+  for (const row of value) {
+    if (!isPlainObject(row)) return new Error('A table row is not something this form can hold.');
+    const kept: Record<string, string> = {};
+    for (const column of columns) {
+      const cell = row[column];
+      if (cell == null) continue;
+      if (typeof cell !== 'string' && typeof cell !== 'number') {
+        return new Error('A table cell is not something this form can hold.');
+      }
+      const text = String(cell);
+      if (text.length > MAX_CELL_LENGTH) return new Error('A table cell is too long.');
+      kept[column] = text;
+    }
+    rows.push(kept);
+  }
+  return rows;
+}
+
+/**
+ * The answers worth keeping: only keys the form asks, each in a shape and
+ * size it can hold. Unknown keys and blank answers are left out; an answer of
+ * the wrong kind, or too long, refuses the whole submission.
+ */
+export function cleanFormAnswers(
+  blocks: unknown,
+  raw: unknown,
+): { answers: Answers } | { error: string } {
+  if (!isPlainObject(raw)) return { error: 'The answers must be an object.' };
+  const slots = formAnswerSlots(blocks);
+  const kept: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(raw)) {
+    const slot = slots.get(key);
+    if (!slot || value == null || value === '') continue;
+    const answer = slot.kind === 'table' ? cleanTable(value, slot.columns) : cleanValue(value);
+    if (answer instanceof Error) return { error: answer.message };
+    if (answer !== undefined) kept.push([key, answer]);
+  }
+  // fromEntries defines own properties, so even a key named __proto__ stays data.
+  return { answers: Object.fromEntries(kept) as Answers };
+}
