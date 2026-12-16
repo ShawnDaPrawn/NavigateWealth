@@ -1,11 +1,13 @@
 /**
  * The form builder's left rail. Add: every block, grouped by what it is for,
- * with a search; click to add after the selected block, or drag onto the
- * page. Outline: the form's blocks in order, sections numbered as the page
- * numbers them; click one to select it and bring it into view.
+ * with a search; click to add after the selected block (the list says
+ * which), or drag onto the page. Outline: the form's blocks in order,
+ * sections numbered as the page numbers them, with a mark on a block that
+ * has a rule or something to check; click one to select it and bring it
+ * into view.
  */
 import { useMemo, useState } from 'react';
-import { Search, SplitSquareVertical } from 'lucide-react';
+import { AlertTriangle, Search, SplitSquareVertical } from 'lucide-react';
 import { DsSegmented } from '../../../../layout/page';
 import { cn } from '../../../../../ui/utils';
 import { activeRule } from '@/shared/forms/blockVisibility';
@@ -15,6 +17,8 @@ import {
   blockHint,
   blockName,
   blockSummary,
+  headingLabel,
+  sectionContext,
   sectionNumberOf,
 } from './blockCatalogue';
 import { getBlockDefinition } from '../registry';
@@ -33,6 +37,10 @@ interface BuilderRailProps {
   selectedBlockId: string | null;
   onSelectBlock: (id: string) => void;
   onAddBlock: (type: BlockType) => void;
+  /** Clears the selection, so the next block goes at the end. */
+  onAddAtEnd: () => void;
+  /** Blocks with something to check, marked in the outline. */
+  checkedIds: ReadonlySet<string>;
   className?: string;
 }
 
@@ -46,25 +54,69 @@ export function BuilderRail({ tab, onTabChange, className, ...rest }: BuilderRai
         <DsSegmented label="Rail" value={tab} onChange={onTabChange} options={TABS} />
       </div>
       {tab === 'add' ? (
-        <AddList onAddBlock={rest.onAddBlock} />
+        <AddList
+          onAddBlock={rest.onAddBlock}
+          onAddAtEnd={rest.onAddAtEnd}
+          below={insertionPoint(rest.blocks, rest.selectedBlockId)}
+        />
       ) : (
         <Outline
           blocks={rest.blocks}
           selectedBlockId={rest.selectedBlockId}
           onSelectBlock={rest.onSelectBlock}
+          checkedIds={rest.checkedIds}
         />
       )}
     </aside>
   );
 }
 
-function AddList({ onAddBlock }: { onAddBlock: (type: BlockType) => void }) {
+/**
+ * Where a block added from the list goes: below the selected block when it
+ * is on the page itself, as `handleAddBlock` inserts it; otherwise at the
+ * end. Names the selected block for the list to show.
+ */
+function insertionPoint(blocks: FormBlock[], selectedBlockId: string | null): string {
+  const anchor = blocks.find((b) => b.id === selectedBlockId);
+  if (!anchor) return '';
+  if (anchor.type === 'section_header') return headingLabel(anchor);
+  return [blockName(anchor.type), sectionContext(blocks, anchor.id)].filter(Boolean).join(' · ');
+}
+
+function AddList({
+  onAddBlock,
+  onAddAtEnd,
+  below,
+}: {
+  onAddBlock: (type: BlockType) => void;
+  onAddAtEnd: () => void;
+  /** The selected block new blocks go below; empty when they go at the end. */
+  below: string;
+}) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => blockCatalogue(query), [query]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-3 pb-2 pt-3">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 pt-3 text-xs text-nw-text-2">
+        {below ? (
+          <>
+            <span className="min-w-0 break-words">
+              Adds below <span className="font-medium text-nw-ink">{below}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onAddAtEnd}
+              className="font-medium text-nw-violet hover:underline"
+            >
+              Add at the end
+            </button>
+          </>
+        ) : (
+          <span>Adds at the end of the form</span>
+        )}
+      </div>
+      <div className="px-3 pb-2 pt-2">
         <label className="relative block">
           <span className="sr-only">Find a block</span>
           <Search
@@ -129,10 +181,12 @@ function Outline({
   blocks,
   selectedBlockId,
   onSelectBlock,
+  checkedIds,
 }: {
   blocks: FormBlock[];
   selectedBlockId: string | null;
   onSelectBlock: (id: string) => void;
+  checkedIds: ReadonlySet<string>;
 }) {
   if (blocks.length === 0) {
     return <p className="px-4 py-6 text-sm text-nw-text-2">No blocks yet.</p>;
@@ -178,6 +232,7 @@ function Outline({
                   {summary || 'Section heading'}
                 </span>
                 {ruled && <RuleMark />}
+                {checkedIds.has(block.id) && <CheckMark />}
               </button>
             </li>
           );
@@ -217,11 +272,25 @@ function Outline({
                 )}
               </span>
               {ruled && <RuleMark />}
+              {checkedIds.has(block.id) && <CheckMark />}
             </button>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** Marks a block that has something to check (see formChecks). */
+function CheckMark() {
+  return (
+    <span
+      className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded border border-nw-warn-line bg-nw-warn-bg px-1 text-[10px] font-medium leading-4 text-nw-warn-dark"
+      title="Has something to check"
+    >
+      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+      Check
+    </span>
   );
 }
 

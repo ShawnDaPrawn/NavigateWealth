@@ -187,11 +187,14 @@ selection and returning to a section with a reused child id.
 `builder/shell/`:
 
 - **Top bar** (`BuilderTopBar`): back, the form's name, save status, undo and
-  redo, the Design / Fill switch, the shortcuts list and Save. Category is set
-  in the inspector's "This form" panel.
+  redo, how many form checks are open, the Design / Fill switch, the
+  shortcuts list and Save. Category is set in the inspector's "This form"
+  panel.
 - **Rail** (`BuilderRail`): Add lists every block by purpose (Questions, Client
   record, Layout, Text, Tables, Signing, Compliance, Office), with a search.
-  Outline lists the form's blocks in order; clicking one selects it and
+  A block added from the list goes below the selected block, and the list
+  says which; "Add at the end" clears the selection. Outline lists the form's
+  blocks in order, marking rules and checks; clicking one selects it and
   scrolls the page to it. The builder's names and one-line descriptions for
   blocks are in `shell/blockCatalogue.ts`, not in the registry.
 - **Page** (`FormCanvas`): the printed form, drawn smaller where an A4 page is
@@ -202,7 +205,7 @@ selection and returning to a section with a reused child id.
   screen uses the inspector instead.
 - **Inspector** (`PropertiesPanel`): the selected block's Content and Show when
   tabs, and Letter for letters. With nothing selected, "This form" shows the
-  category and counts.
+  form checks, the category and counts.
 
 Below 1024px wide one part shows at a time, chosen from a bar at the bottom
 (Page, Add, Outline, Settings). Block operations are in
@@ -213,6 +216,20 @@ The canvas puts `BASE_PDF_CSS` on the page, and its unlayered utilities
 (`.w-full`, `.flex-1`, `.p-4`, `.gap-1` and others) beat a Tailwind responsive
 class on the same property anywhere on the screen. The builder's panels size
 with `basis-*` and `grow` for that reason.
+
+### Form checks
+
+`shell/formChecks.ts` lists what to look at before a form goes out. A check
+opens the block it is about; the form still saves with checks open.
+
+- A details-grid field, single choice or yes-or-no question with no label.
+- A section heading with nothing under it before the next one, or a
+  conditional section with no blocks.
+- Two questions that save to the same answer key, so they always hold the
+  same answer: a copied details grid keeps its keys. A key from the client
+  record (`@/shared/product-keys`) is left out, because showing the client's
+  name twice is one answer on purpose.
+- A show when rule that asks about a question no longer on the form.
 
 ### Show when rules
 

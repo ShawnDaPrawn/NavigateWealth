@@ -1,10 +1,11 @@
 /**
  * The form builder's top bar: back, the form's name, save status, undo and
- * redo, the Design / Fill switch, the shortcuts list and Save. On a phone it
- * wraps to two rows; nothing in it is clipped at 360px.
+ * redo, how many checks are open, the Design / Fill switch, the shortcuts
+ * list and Save. On a phone it wraps to two rows; nothing in it is clipped
+ * at 360px.
  */
 import type { ReactNode } from 'react';
-import { ArrowLeft, Keyboard, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Keyboard, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { DsButton, DsSegmented } from '../../../../layout/page';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../../ui/tooltip';
 
@@ -26,6 +27,9 @@ interface BuilderTopBarProps {
   onUndo: () => void;
   onRedo: () => void;
   onShowShortcuts: () => void;
+  /** How many form checks are open; none hides the button. */
+  checkCount: number;
+  onShowChecks: () => void;
   onSave: () => void;
   saving: boolean;
 }
@@ -80,6 +84,20 @@ export function BuilderTopBar(props: BuilderTopBarProps) {
 
         <div className="order-4 flex min-w-0 basis-full items-center gap-1.5 lg:order-3 lg:ml-auto lg:basis-auto lg:gap-2">
           <div className="mr-auto min-w-0 lg:mr-1">{props.status}</div>
+
+          {props.checkCount > 0 && (
+            <DsButton
+              variant="ghost"
+              size="sm"
+              onClick={props.onShowChecks}
+              aria-label={`${props.checkCount} to check`}
+              className="shrink-0 text-nw-warn-dark"
+            >
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              {props.checkCount}
+              <span className="hidden sm:inline">to check</span>
+            </DsButton>
+          )}
 
           <Tooltip>
             <TooltipTrigger asChild>

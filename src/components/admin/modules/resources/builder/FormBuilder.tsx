@@ -16,6 +16,7 @@ import { BuilderTopBar, type BuilderView } from './shell/BuilderTopBar';
 import { BuilderRail, type RailTab } from './shell/BuilderRail';
 import { FillView } from './shell/FillView';
 import { FormSummary } from './shell/FormSummary';
+import { formChecks } from './shell/formChecks';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { blockName, sectionContext } from './shell/blockCatalogue';
 
@@ -320,6 +321,17 @@ const FormBuilderWorkspace = ({
     setPhoneView('page');
   }, []);
 
+  // What to look at before the form goes out; the top bar counts them and
+  // "This form" lists them.
+  const checks = useMemo(() => formChecks(blocks), [blocks]);
+  const checkedIds = useMemo(() => new Set(checks.map((c) => c.blockId)), [checks]);
+  const showChecks = useCallback(() => {
+    setView('design');
+    setSelectedBlockId(null);
+    setPhoneView('edit');
+  }, []);
+  const addAtEnd = useCallback(() => setSelectedBlockId(null), []);
+
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) || null;
   const selectedIndex = selectedBlock ? blocks.indexOf(selectedBlock) : -1;
 
@@ -356,6 +368,8 @@ const FormBuilderWorkspace = ({
           onUndo={undo}
           onRedo={redo}
           onShowShortcuts={showShortcuts}
+          checkCount={checks.length}
+          onShowChecks={showChecks}
           onSave={handleManualSave}
           saving={isSaving}
         />
@@ -380,6 +394,8 @@ const FormBuilderWorkspace = ({
               selectedBlockId={selectedBlockId}
               onSelectBlock={selectFromOutline}
               onAddBlock={addFromRail}
+              onAddAtEnd={addAtEnd}
+              checkedIds={checkedIds}
               className={cn(
                 'min-w-0 basis-0 grow lg:flex lg:w-[264px] lg:shrink-0 lg:grow-0 lg:basis-auto lg:border-r',
                 phoneView === 'rail' ? 'flex' : 'hidden',
@@ -429,6 +445,8 @@ const FormBuilderWorkspace = ({
                   category={formCategory}
                   onCategoryChange={setFormCategory}
                   onShowShortcuts={showShortcuts}
+                  checks={checks}
+                  onOpenCheck={selectFromOutline}
                 />
               }
               className={cn(
