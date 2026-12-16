@@ -52,6 +52,41 @@ export const CreateSubmissionSchema = z.object({
   website: z.string().max(500).optional().default(''),
 });
 
+// ── Client portal: ask for a change to a policy ─────────────────────────────
+
+/**
+ * What a signed-in client sends from the portal to ask for a change to one of
+ * their policies (`POST /client-portal/change-requests`). The client and their
+ * email come from the session, never from this body.
+ */
+const shortText = (max: number) => z.string().trim().max(max);
+
+export const ClientChangeRequestSchema = z.object({
+  holdingId: z.string().trim().min(1).max(120),
+  /** The name the portal shows for the client. Display only: the client is the session. */
+  clientName: shortText(200).optional().default(''),
+  service: shortText(80).min(1),
+  serviceLabel: shortText(120).min(1),
+  provider: shortText(160).optional().default(''),
+  productName: shortText(200).optional().default(''),
+  policyNumber: shortText(120).optional().default(''),
+  currentStatus: shortText(60).optional().default(''),
+  changeType: shortText(80).min(1),
+  changeTypeLabel: shortText(120).min(1),
+  changeSummary: shortText(400).optional().default(''),
+  additionalNotes: shortText(2000).optional().default(''),
+});
+
+export type ClientChangeRequestInput = z.infer<typeof ClientChangeRequestSchema>;
+
+/**
+ * Submission types and channels that only a signed-in client may create.
+ * The public POST /submissions refuses them, so nobody can file a change
+ * request against a client without being that client.
+ */
+export const SIGNED_IN_ONLY_TYPES: readonly string[] = ['change_request'];
+export const SIGNED_IN_ONLY_CHANNELS: readonly string[] = ['client_portal'];
+
 // ── Admin: Update Submission ────────────────────────────────────────────────
 
 export const UpdateSubmissionSchema = z.object({

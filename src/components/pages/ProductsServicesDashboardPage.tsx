@@ -49,9 +49,8 @@ import {
 } from '@/shared/fna-intake/service-fna-mapping';
 import { usePortfolioSummary } from './portfolio/hooks';
 import { formatCurrency } from './portfolio/utils';
-import { publicAnonKey } from '../../utils/supabase/info';
 import type { QuoteServiceId } from './quote/types';
-import { SUBMISSIONS_API } from './productsServices/changeOptions';
+import { sendChangeRequest } from './productsServices/changeRequestApi';
 import {
   STATUS_CONFIG,
   deriveServiceInfo,
@@ -241,40 +240,20 @@ export function ProductsServicesDashboardPage() {
     setSubmittingChangeRequest(true);
 
     try {
-      const response = await fetch(SUBMISSIONS_API, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${publicAnonKey}`,
-        },
-        body: JSON.stringify({
-          type: 'change_request',
-          sourceChannel: 'client_portal',
-          submitterName: clientDisplayName,
-          submitterEmail: user?.email,
-          payload: {
-            clientId: user?.id,
-            clientName: clientDisplayName,
-            service: selectedDesktopService.id,
-            serviceLabel: selectedDesktopService.title,
-            provider: selectedHolding.provider,
-            productName: selectedHolding.product,
-            policyNumber: selectedHolding.policyNumber,
-            holdingId: selectedHolding.id,
-            currentStatus: selectedHolding.status,
-            changeType: selectedOption.id,
-            changeTypeLabel: selectedOption.label,
-            changeSummary: selectedOption.description,
-            additionalNotes: changeRequestNotes.trim(),
-            submittedFrom: 'products-services-dashboard',
-          },
-        }),
+      await sendChangeRequest({
+        holdingId: selectedHolding.id,
+        clientName: clientDisplayName,
+        service: selectedDesktopService.id,
+        serviceLabel: selectedDesktopService.title,
+        provider: selectedHolding.provider,
+        productName: selectedHolding.product,
+        policyNumber: selectedHolding.policyNumber,
+        currentStatus: selectedHolding.status,
+        changeType: selectedOption.id,
+        changeTypeLabel: selectedOption.label,
+        changeSummary: selectedOption.description,
+        additionalNotes: changeRequestNotes.trim(),
       });
-
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || 'Unable to submit your change request right now.');
-      }
 
       toast.success('Your change request has been sent to us.');
       resetChangeRequestForm();
