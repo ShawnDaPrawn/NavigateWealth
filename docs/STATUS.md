@@ -152,7 +152,9 @@ stated prerequisite has already caused a production outage once.
   the will builder (`wills` table) when the client has one, else the older
   record (`will:<clientId>:last_will:`); the living will is only in the older
   records. Its "Important information" text is the design's, as the owner
-  approved it (§23.1): change it only when the owner asks.
+  approved it (§23.1): change it only when the owner asks. The Estate
+  planning category's "Proceeds on death" reads the same figures from
+  `GET /reports/proceeds/:clientId`, so the screen and the PDF agree.
   `npm run typecheck:deno` checks all seven functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

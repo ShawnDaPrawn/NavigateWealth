@@ -63,6 +63,8 @@ export interface SummaryWill {
   /** What the date is: "Updated 02 Dec 2026" is `{ label: 'Updated', day }`. */
   label: string;
   day: string;
+  /** A signed will is on file. */
+  signed: boolean;
 }
 
 export interface SummaryWills {

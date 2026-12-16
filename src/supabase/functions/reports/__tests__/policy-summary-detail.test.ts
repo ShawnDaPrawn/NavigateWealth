@@ -151,7 +151,7 @@ const input = (over: Partial<PolicySummaryInput> = {}): PolicySummaryInput => ({
   riskNeeds: null,
   goalLinks: { ninetyone: { name: 'Education fund', status: 'On track' } },
   wills: {
-    last: { state: 'Draft, not signed', label: 'Updated', day: '2026-12-02' },
+    last: { state: 'Draft, not signed', label: 'Updated', day: '2026-12-02', signed: false },
     living: null,
   },
   asAt: '2026-12-12',
@@ -262,7 +262,7 @@ describe('policy summary, estate (page 5)', () => {
       all: 9241905.18,
     });
     expect(estate.businessPurposes).toEqual(['Buy and sell']);
-    expect(estate.unnamedPolicies).toBe(1);
+    expect(estate.policyCounts).toEqual({ beneficiary: 2, estate: 1, business: 1, none: 1 });
     expect(estate.wills.living).toBeNull();
   });
 
@@ -336,12 +336,12 @@ describe('policy summary sources', () => {
         { status: 'failed', updated_at: '2026-12-10T08:00:00Z', issued_at: null },
         { status: 'ready', updated_at: '2026-12-02T08:00:00Z', issued_at: null },
       ]),
-    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-02' });
+    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-02', signed: false });
     expect(
       builderWill([
         { status: 'issued', updated_at: '2026-12-03', issued_at: '2026-12-04T10:00:00Z' },
       ]),
-    ).toEqual({ state: 'Issued for signing', label: 'Issued', day: '2026-12-04' });
+    ).toEqual({ state: 'Issued for signing', label: 'Issued', day: '2026-12-04', signed: false });
     expect(
       builderWill([{ status: 'failed', updated_at: '2026-12-03', issued_at: null }]),
     ).toBeNull();
@@ -353,11 +353,12 @@ describe('policy summary sources', () => {
         { status: 'draft', version: 1, updatedAt: '2026-01-01' },
         { status: 'signed', version: 2, updatedAt: '2026-03-01', signedAt: '2026-02-28T09:00:00Z' },
       ]),
-    ).toEqual({ state: 'Signed', label: 'Signed', day: '2026-02-28' });
+    ).toEqual({ state: 'Signed', label: 'Signed', day: '2026-02-28', signed: true });
     expect(olderWill([{ status: 'finalized', version: 1, finalizedAt: '2026-05-05' }])).toEqual({
       state: 'Final, not signed',
       label: 'Finalised',
       day: '2026-05-05',
+      signed: false,
     });
     expect(olderWill([])).toBeNull();
   });
@@ -381,8 +382,8 @@ describe('policy summary sources', () => {
       { status: 'ready', updated_at: '2026-12-02T08:00:00Z', issued_at: null },
     ]);
     expect(await readWills('c1', builder)).toEqual({
-      last: { state: 'Draft, not signed', label: 'Updated', day: '2026-12-02' },
-      living: { state: 'Draft, not signed', label: 'Updated', day: '2026-06-01' },
+      last: { state: 'Draft, not signed', label: 'Updated', day: '2026-12-02', signed: false },
+      living: { state: 'Draft, not signed', label: 'Updated', day: '2026-06-01', signed: false },
     });
     expect(builder).toHaveBeenCalledWith('c1');
 
@@ -391,6 +392,7 @@ describe('policy summary sources', () => {
       state: 'Signed',
       label: 'Signed',
       day: '2025-01-01',
+      signed: true,
     });
   });
 });
@@ -432,13 +434,23 @@ describe('policy summary, review fixes', () => {
         { status: 'needs_adviser', updated_at: '2026-12-10T08:00:00Z', issued_at: null },
         { status: 'ready', updated_at: '2026-12-02T08:00:00Z', issued_at: null },
       ]),
-    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-02' });
+    ).toEqual({
+      state: 'Draft, not signed',
+      label: 'Updated',
+      day: '2026-12-02',
+      signed: false,
+    });
     for (const status of ['needs_adviser', 'drafting', 'failed']) {
       expect(builderWill([{ status, updated_at: '2026-12-03', issued_at: null }])).toBeNull();
     }
     expect(
       builderWill([{ status: 'held_for_review', updated_at: '2026-12-03', issued_at: null }]),
-    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-03' });
+    ).toEqual({
+      state: 'Draft, not signed',
+      label: 'Updated',
+      day: '2026-12-03',
+      signed: false,
+    });
   });
 
   it('lists a fixed annuity under retirement, with its income and never its price as a value', () => {

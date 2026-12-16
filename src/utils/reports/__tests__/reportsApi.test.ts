@@ -70,3 +70,26 @@ describe('reportsApi.makePolicySummary', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('reportsApi.proceedsOnDeath', () => {
+  it('reads the estate figures for one client', async () => {
+    const estate = { proceeds: [], totals: { all: 0 } };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ estate }), { status: 200 }));
+    expect(await reportsApi.proceedsOnDeath('client-1')).toEqual(estate);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${REPORTS_BASE_URL}/proceeds/client-1`);
+    expect(url.endsWith('/functions/v1/reports/proceeds/client-1')).toBe(true);
+    expect(init.method).toBeUndefined();
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token');
+  });
+
+  it('turns a refusal into a ReportsApiError', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Forbidden', code: 'FORBIDDEN' }), { status: 403 }),
+    );
+    await expect(reportsApi.proceedsOnDeath('client-1')).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    });
+  });
+});

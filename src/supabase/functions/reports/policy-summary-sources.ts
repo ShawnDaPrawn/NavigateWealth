@@ -88,9 +88,9 @@ export function builderWill(rows: BuilderWillRow[]): SummaryWill | null {
   const row = rows.find((candidate) => HOLDS_A_WILL.includes(candidate.status));
   if (!row) return null;
   if (row.status === 'issued') {
-    return { state: 'Issued for signing', label: 'Issued', day: day(row.issued_at) };
+    return { state: 'Issued for signing', label: 'Issued', day: day(row.issued_at), signed: false };
   }
-  return { state: 'Draft, not signed', label: 'Updated', day: day(row.updated_at) };
+  return { state: 'Draft, not signed', label: 'Updated', day: day(row.updated_at), signed: false };
 }
 
 export function olderWill(records: OlderWillRecord[]): SummaryWill | null {
@@ -100,16 +100,27 @@ export function olderWill(records: OlderWillRecord[]): SummaryWill | null {
   )[0];
   if (!latest) return null;
   if (latest.status === 'signed') {
-    return { state: 'Signed', label: 'Signed', day: day(latest.signedAt ?? latest.updatedAt) };
+    return {
+      state: 'Signed',
+      label: 'Signed',
+      day: day(latest.signedAt ?? latest.updatedAt),
+      signed: true,
+    };
   }
   if (latest.status === 'finalized') {
     return {
       state: 'Final, not signed',
       label: 'Finalised',
       day: day(latest.finalizedAt ?? latest.updatedAt),
+      signed: false,
     };
   }
-  return { state: 'Draft, not signed', label: 'Updated', day: day(latest.updatedAt) };
+  return {
+    state: 'Draft, not signed',
+    label: 'Updated',
+    day: day(latest.updatedAt),
+    signed: false,
+  };
 }
 
 const olderWills = createKvRepository<OlderWillRecord>('will:');
