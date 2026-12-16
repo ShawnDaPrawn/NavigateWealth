@@ -9,6 +9,7 @@ import {
   PortalSyncJob,
   ProductCategoryId,
   getPortalAutomationCategoryOptions,
+  DEFAULT_MAPPING_SETTINGS,
 } from './types';
 import { productManagementApi } from './api';
 import { ProviderConnectionList } from './integrations/connections/ProviderConnectionList';
@@ -16,6 +17,7 @@ import { GuidedSignInDialog } from './integrations/connections/GuidedSignInDialo
 import { IntegrationHeader } from './integrations/IntegrationHeader';
 import {
   INTEGRATION_SECTIONS,
+  openingCategory,
   INTEGRATION_SECTION_LABELS,
   type IntegrationSection,
 } from './integrations/integrationSections';
@@ -52,6 +54,7 @@ export function IntegrationsTab() {
     INTEGRATION_SECTIONS,
   );
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [askedCategory] = useState(() => searchParams.get('category'));
 
   // Upload State
   const [uploadedFile, setUploadedFile] = useState<{
@@ -70,12 +73,7 @@ export function IntegrationsTab() {
 
   // Mapping Configuration State (Local Mutable)
   const [configBindings, setConfigBindings] = useState<IntegrationFieldBinding[]>([]);
-  const [configSettings, setConfigSettings] = useState({
-    autoMap: true,
-    ignoreUnmatched: false,
-    strictMode: false,
-    autoPublish: false,
-  });
+  const [configSettings, setConfigSettings] = useState(DEFAULT_MAPPING_SETTINGS);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -165,8 +163,8 @@ export function IntegrationsTab() {
   // Reset UI when provider changes
   useEffect(() => {
     if (selectedProvider) {
-      const firstCat = getPortalAutomationCategoryOptions(selectedProvider.categoryIds)[0] || '';
-      setSelectedCategoryId(firstCat);
+      const options = getPortalAutomationCategoryOptions(selectedProvider.categoryIds);
+      setSelectedCategoryId(openingCategory(options, askedCategory));
 
       setUploadedFile(null);
       setRawFile(null);
@@ -175,14 +173,9 @@ export function IntegrationsTab() {
       setStagedRun(null);
       setPortalJob(null);
       setConfigBindings([]);
-      setConfigSettings({
-        autoMap: true,
-        ignoreUnmatched: false,
-        strictMode: false,
-        autoPublish: false,
-      });
+      setConfigSettings(DEFAULT_MAPPING_SETTINGS);
     }
-  }, [selectedProviderId, providers, selectedProvider]);
+  }, [selectedProviderId, providers, selectedProvider, askedCategory]);
 
   // 2. Fetch History & Stats
   const { data: integrationStats } = useQuery({

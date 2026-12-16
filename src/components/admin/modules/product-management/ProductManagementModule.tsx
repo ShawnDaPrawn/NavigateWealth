@@ -4,6 +4,7 @@ import { BookOpen, ChevronLeft, Loader2 } from 'lucide-react';
 import { ProviderManagementTab } from './ProviderManagementTab';
 import { ProductManagementTab } from './ProductManagementTab';
 import { openStructureId } from './productStructures';
+import { openProviderId } from './providerPage';
 import { IntegrationsTab } from './IntegrationsTab';
 import { UniversalKeyManager } from '../resources';
 import { PageHeader, NavTabsList, NavTabsTrigger, NoAccess, useUrlState } from '../../layout/page';
@@ -40,13 +41,14 @@ export function ProductManagementModule() {
   const { can, isLoading } = useCurrentUserPermissions();
   // The open tab is in the address (?tab=keys).
   const [activeTab, setActiveTab] = useUrlState('tab', 'providers', PRODUCT_TABS);
-  // An open integration or product structure is a page of its own: it
+  // An open integration, provider or product structure is a page of its own: it
   // replaces the module header and tabs with its own header and back link.
   // So is the key dictionary, reached from its link beside the tabs.
   const [searchParams] = useSearchParams();
   const pageOpen =
     (activeTab === 'integrations' && !!searchParams.get('integration')) ||
     (activeTab === 'products' && !!openStructureId(searchParams)) ||
+    (activeTab === 'providers' && !!openProviderId(searchParams)) ||
     activeTab === 'keys';
 
   const canAccess = can('product-management');
