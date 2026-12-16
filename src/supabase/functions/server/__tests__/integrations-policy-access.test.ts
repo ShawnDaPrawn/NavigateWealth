@@ -9,9 +9,13 @@
  * replace or delete it, read the AI-extracted policy data, or spend the firm's
  * AI budget on a provider-wide re-extraction.
  *
- *   - Policy DOCUMENTS are reached from the client's own service pages as well
- *     as the admin panel, so they use the shared client-access policy: self,
- *     platform admin, or the client's assigned adviser.
+ *   - Policy DOCUMENTS are downloaded from the client's own service pages as
+ *     well as the admin panel, so the download uses the shared client-access
+ *     policy: self, platform admin, or the client's assigned adviser. Upload
+ *     and delete change what the practice holds, so they are staff-only.
+ *   - Policy RECORDS are read by the client but changed only by staff
+ *     (platform admin or assigned adviser). A client asks for a change
+ *     through the portal instead.
  *   - Policy EXTRACTION is only ever called from the admin panel, so every
  *     route is admin-only. That is pinned by walking the router's own route
  *     table, so a route added later without the guard fails here too.
@@ -84,6 +88,7 @@ const { kvStore, request, multipart, routeRegistrations } =
   await import('./helpers/contract-harness.ts');
 const documents = (await import('../integrations-policy-documents-routes.ts')).default;
 const extraction = (await import('../integrations-policy-extraction-routes.ts')).default;
+const policyRoutes = (await import('../integrations-policy-routes.ts')).default;
 
 const POLICIES_A = 'policies:client:client-a';
 const seedPolicyOfA = () =>
@@ -154,10 +159,42 @@ describe('policy documents — changes', () => {
     expect((kvStore.get(POLICIES_A) as Array<{ document?: unknown }>)[0].document).toBeDefined();
   });
 
-  it('lets the client remove their own document', async () => {
+  it('refuses the client removing their own document, and leaves it in place', async () => {
     const res = await request(documents, '/policy-documents', {
       as: 'client',
       user: 'client-a',
+      method: 'DELETE',
+      body: { policyId: 'p1', clientId: 'client-a' },
+    });
+    expect(res.status).toBe(403);
+    expect(storage.remove).not.toHaveBeenCalled();
+    expect((kvStore.get(POLICIES_A) as Array<{ document?: unknown }>)[0].document).toBeDefined();
+  });
+
+  it('refuses the client replacing their own document', async () => {
+    const form = multipart([
+      { name: 'file', value: '%PDF-1.4', filename: 'x.pdf', type: 'application/pdf' },
+      { name: 'policyId', value: 'p1' },
+      { name: 'clientId', value: 'client-a' },
+      { name: 'uploadedBy', value: 'client-a' },
+    ]);
+    const res = await request(documents, '/policy-documents/upload', {
+      as: 'client',
+      user: 'client-a',
+      method: 'POST',
+      form,
+    });
+    expect(res.status).toBe(403);
+    expect(storage.replacePolicyDocumentForPolicy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['their assigned adviser', 'adviser', 'adviser-of-a'],
+    ['an admin', 'admin', 'admin-1'],
+  ])('lets %s remove the document', async (_label, as, user) => {
+    const res = await request(documents, '/policy-documents', {
+      as,
+      user,
       method: 'DELETE',
       body: { policyId: 'p1', clientId: 'client-a' },
     });
@@ -169,13 +206,89 @@ describe('policy documents — changes', () => {
   it('keeps the document attached when storage will not remove the file', async () => {
     storage.remove.mockResolvedValueOnce({ error: { message: 'Storage refused' } } as never);
     const res = await request(documents, '/policy-documents', {
-      as: 'client',
-      user: 'client-a',
+      as: 'admin',
+      user: 'admin-1',
       method: 'DELETE',
       body: { policyId: 'p1', clientId: 'client-a' },
     });
     expect(res.status).toBe(502);
     expect((kvStore.get(POLICIES_A) as Array<{ document?: unknown }>)[0].document).toBeDefined();
+  });
+});
+
+describe('policy records — the client reads, only staff change', () => {
+  const writes: Array<[string, string, string, Record<string, unknown>]> = [
+    [
+      'create',
+      'POST',
+      '/policies',
+      { clientId: 'client-a', categoryId: 'risk', providerId: 'prov-1', data: {} },
+    ],
+    ['update', 'PUT', '/policies', { id: 'p1', clientId: 'client-a', data: { cover: 1 } }],
+    ['delete', 'DELETE', '/policies?id=p1&clientId=client-a', { id: 'p1', clientId: 'client-a' }],
+    ['archive', 'POST', '/policies/archive', { id: 'p1', clientId: 'client-a', reason: 'x' }],
+    ['reinstate', 'POST', '/policies/reinstate', { id: 'p1', clientId: 'client-a' }],
+    ['recalculate totals', 'POST', '/recalculate-totals', { clientId: 'client-a' }],
+  ];
+
+  it.each(writes)('refuses the client: %s on their own policy', async (_l, method, path, body) => {
+    const before = JSON.stringify(kvStore.get(POLICIES_A));
+    const res = await request(policyRoutes, path, { as: 'client', user: 'client-a', method, body });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'FORBIDDEN_STAFF_ONLY' });
+    expect(JSON.stringify(kvStore.get(POLICIES_A))).toBe(before);
+  });
+
+  it.each(writes)(
+    'refuses an adviser not assigned to the client: %s',
+    async (_l, method, path, body) => {
+      const res = await request(policyRoutes, path, {
+        as: 'adviser',
+        user: 'other-adviser',
+        method,
+        body,
+      });
+      expect(res.status).toBe(403);
+    },
+  );
+
+  it.each(writes)('lets the assigned adviser through: %s', async (_l, method, path, body) => {
+    const res = await request(policyRoutes, path, {
+      as: 'adviser',
+      user: 'adviser-of-a',
+      method,
+      body,
+    });
+    expect(res.status).not.toBe(403);
+  });
+
+  it.each(writes)('lets an admin through: %s', async (_l, method, path, body) => {
+    const res = await request(policyRoutes, path, { as: 'admin', user: 'admin-1', method, body });
+    expect(res.status).not.toBe(403);
+  });
+
+  it('still lets the client read their own policies', async () => {
+    const res = await request(policyRoutes, '/policies?clientId=client-a', {
+      as: 'client',
+      user: 'client-a',
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('covers every route that changes a policy, so a new one must be added above', () => {
+    const changing = routeRegistrations(policyRoutes)
+      .filter((r) => r.method !== 'GET' && r.method !== 'ALL')
+      .map((r) => `${r.method} ${r.path}`);
+    expect(new Set(changing)).toEqual(
+      new Set([
+        'POST /policies/archive',
+        'POST /policies/reinstate',
+        'POST /policies',
+        'PUT /policies',
+        'DELETE /policies',
+        'POST /recalculate-totals',
+      ]),
+    );
   });
 });
 

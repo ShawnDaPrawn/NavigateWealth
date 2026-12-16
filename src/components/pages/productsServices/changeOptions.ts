@@ -5,7 +5,6 @@
  * the service catalogue, the per-service change options and every derivation
  * alongside a 950-line page.
  */
-import { projectId } from '../../../utils/supabase/info';
 import { type ServiceModule } from './serviceModules';
 
 export interface ChangeOption {
@@ -13,8 +12,6 @@ export interface ChangeOption {
   label: string;
   description: string;
 }
-
-export const SUBMISSIONS_API = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/submissions`;
 
 export const CHANGE_OPTIONS_BY_SERVICE: Record<ServiceModule['id'], ChangeOption[]> = {
   'risk-management': [

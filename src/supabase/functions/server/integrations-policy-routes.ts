@@ -15,6 +15,11 @@
  *   GET  /dashboard-stats       — aggregate counts for the adviser dashboard
  *   GET  /policy-renewals       — calendar renewal data (requires auth)
  *
+ * Who may write: a client reads their own policies but never writes them.
+ * Every route that changes a policy uses requireStaffClientAccess (a platform
+ * admin, or the client's assigned adviser). A client asks for a change through
+ * POST /client-portal/change-requests, which the practice then makes.
+ *
  * @module server/integrations-policy-routes
  */
 
@@ -44,7 +49,7 @@ import { recalculateClientTotals } from './integrations-derive.ts';
 import { parseDashboardPeriod, periodWindow } from './dashboard-period.ts';
 import { isValidDate } from './integrations-field-utils.ts';
 import { POLICY_DOC_BUCKET, POLICY_CATEGORY_LABELS } from './integrations-document-storage.ts';
-import { requireClientAccess } from './client-access.ts';
+import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
 
 const app = new Hono();
 const log = createModuleLogger('integrations-policy');
@@ -209,7 +214,7 @@ app.post('/policies/archive', requireAuth, async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { id, clientId, reason } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const policiesKey = `policies:client:${clientId}`;
@@ -248,7 +253,7 @@ app.post('/policies/reinstate', requireAuth, async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { id, clientId } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const policiesKey = `policies:client:${clientId}`;
@@ -287,7 +292,7 @@ app.post('/policies', requireAuth, async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { clientId, categoryId, providerId, providerName, data } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const provider = await kv.get(`provider:${providerId}`);
@@ -332,7 +337,7 @@ app.put('/policies', requireAuth, async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { id, clientId, categoryId, providerId, providerName, data } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     if (!id || !clientId) {
@@ -385,7 +390,7 @@ app.delete('/policies', requireAuth, async (c) => {
     if (!id || !clientId) {
       return c.json({ error: 'Missing policy id or clientId' }, 400);
     }
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const policiesKey = `policies:client:${clientId}`;
@@ -439,7 +444,7 @@ app.post('/recalculate-totals', requireAuth, async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { clientId } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     await recalculateClientTotals(clientId);

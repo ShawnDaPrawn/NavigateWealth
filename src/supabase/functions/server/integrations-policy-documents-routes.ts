@@ -9,6 +9,10 @@
  * the caller and checked nothing further, so any signed-in user could fetch a
  * signed URL to any client's policy schedule, replace it, or delete it.
  *
+ * The download is open to the client themselves. Upload and delete change
+ * what the practice holds on file, so they use requireStaffClientAccess: a
+ * platform admin or the assigned adviser, never the client.
+ *
  * Routes owned here:
  *   POST   /policy-documents/upload    — upload or replace a policy document
  *   GET    /policy-documents/download  — return a signed download URL
@@ -24,7 +28,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { requireAuth } from './auth-mw.ts';
 import { formatZodError } from './shared-validation-utils.ts';
-import { requireClientAccess } from './client-access.ts';
+import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
 import {
   PolicyDocumentMetadataSchema,
   DeletePolicyDocumentSchema,
@@ -87,7 +91,7 @@ app.post('/policy-documents/upload', requireAuth, async (c) => {
     }
 
     const { policyId, clientId, documentType, uploadedBy } = metadata.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const docMeta = await replacePolicyDocumentForPolicy({
@@ -175,7 +179,7 @@ app.delete('/policy-documents', requireAuth, async (c) => {
     }
 
     const { policyId, clientId } = parsed.data;
-    const denied = await requireClientAccess(c, clientId);
+    const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
     const policiesKey = `policies:client:${clientId}`;
