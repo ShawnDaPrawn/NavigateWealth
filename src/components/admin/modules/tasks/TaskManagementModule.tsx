@@ -29,6 +29,7 @@ import { TaskViews } from './components/TaskViews';
 import { TaskAlerts } from './components/TaskAlerts';
 import { useStartTask } from './hooks/useStartTask';
 import { SkillsLibrary } from './components/SkillsLibrary';
+import { RenewalAlertScanner } from './components/RenewalAlertScanner';
 import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
 import { ArchivedTasksView } from './components/ArchivedTasksView';
@@ -39,7 +40,7 @@ import { useTaskToday } from './hooks/useTaskToday';
 import { WaitingTasks } from './components/WaitingTasks';
 import { useCurrentUserPermissions } from '../personnel';
 
-const TASK_TABS = ['board', 'skills', 'archived'] as const;
+const TASK_TABS = ['board', 'skills', 'renewals', 'archived'] as const;
 /** The board's status filter: a stat card or the Status chip sets it. */
 const BOARD_STATES = [...BOARD_COLUMNS, ...WAITING_STATUSES];
 const TASK_STATUS_FILTERS = ['all', 'open', ...BOARD_STATES, 'follow_up'] as const;
@@ -67,6 +68,8 @@ export function TaskManagementModule() {
   const canCreate = canDo('tasks', 'create');
   const canEditTask = canDo('tasks', 'edit');
   const canDeleteTask = canDo('tasks', 'delete');
+  // The renewal scan makes tasks and lists clients by name.
+  const canScanRenewals = canCreate && canDo('clients', 'view');
 
   const {
     filters,
@@ -90,7 +93,9 @@ export function TaskManagementModule() {
 
   // The tabs and the status filter share the address
   // (?tab=archived, ?status=open).
-  const [tab, setTab] = useUrlState('tab', 'board', TASK_TABS, { clears: ['skill'] });
+  const [urlTab, setTab] = useUrlState('tab', 'board', TASK_TABS, { clears: ['skill'] });
+  // Renewals is shown only to staff who may run the scan.
+  const tab = urlTab === 'renewals' && !canScanRenewals ? 'board' : urlTab;
   const [statusFilter, setStatusFilter] = useUrlState<TaskStatusFilter>(
     'status',
     'all',
@@ -131,7 +136,9 @@ export function TaskManagementModule() {
   });
 
   // Top-bar breadcrumb: Work / To-Do / Board (/ Task), or / New task.
-  const tabLabel = { archived: 'Archived', board: 'Board', skills: 'Skills' }[tab];
+  const tabLabel = { archived: 'Archived', board: 'Board', skills: 'Skills', renewals: 'Renewals' }[
+    tab
+  ];
   useBreadcrumbTrail(
     isModalOpen
       ? selectedTask
@@ -207,10 +214,13 @@ export function TaskManagementModule() {
         description={
           tab === 'skills'
             ? 'Skills library and operating manual'
-            : 'Track progress, manage workloads and collaborate with your team.'
+            : tab === 'renewals'
+              ? 'Policies coming up to their anniversary, each made into a task.'
+              : 'Track progress, manage workloads and collaborate with your team.'
         }
         actions={
-          tab !== 'skills' && (
+          tab !== 'skills' &&
+          tab !== 'renewals' && (
             <>
               {selfId && <TaskAlerts tasks={tasks} selfId={selfId} onOpen={handleViewTask} />}
               {canCreate && (
@@ -234,6 +244,7 @@ export function TaskManagementModule() {
             Board
           </NavTabsTrigger>
           <NavTabsTrigger value="skills">Skills</NavTabsTrigger>
+          {canScanRenewals && <NavTabsTrigger value="renewals">Renewals</NavTabsTrigger>}
           <NavTabsTrigger
             value="archived"
             count={error || isLoading ? undefined : archivedTasks.length}
@@ -245,6 +256,10 @@ export function TaskManagementModule() {
         {tab === 'skills' ? (
           <TabsContent value="skills" className="mt-0 min-w-0">
             <SkillsLibrary />
+          </TabsContent>
+        ) : tab === 'renewals' ? (
+          <TabsContent value="renewals" className="mt-0 min-w-0">
+            <RenewalAlertScanner />
           </TabsContent>
         ) : isLoading ? (
           <TaskBoardBodySkeleton />

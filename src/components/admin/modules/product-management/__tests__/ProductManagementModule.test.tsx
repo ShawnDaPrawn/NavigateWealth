@@ -3,8 +3,8 @@
  * integration replacing the module header and tabs (it is a page of its own).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
 
 const can = vi.fn();
 vi.mock('../../personnel', () => ({
@@ -23,10 +23,15 @@ vi.mock('../fund-library/FundLibraryTab', () => ({
 
 import { ProductManagementModule } from '../ProductManagementModule';
 
+function Where() {
+  return <output data-testid="where">{useLocation().search}</output>;
+}
+
 function renderAt(url: string) {
   return render(
     <MemoryRouter initialEntries={[url]}>
       <ProductManagementModule />
+      <Where />
     </MemoryRouter>,
   );
 }
@@ -95,5 +100,22 @@ describe('ProductManagementModule', () => {
     renderAt('/?tab=inbox&run=r1');
     expect(screen.queryByRole('heading', { level: 1, name: 'Product Management' })).toBeNull();
     expect(screen.getByText('inbox body')).toBeTruthy();
+  });
+
+  it('has no Document AI tab, and sends its old links to where each view went', async () => {
+    renderAt('/?module=product-management&tab=document-ai');
+    expect(screen.queryByRole('tab', { name: 'Document AI' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId('where').textContent).toBe(
+        '?module=product-management&tab=inbox&view=accuracy',
+      ),
+    );
+  });
+
+  it('sends the old Renewal alerts link to To-Do', async () => {
+    renderAt('/?module=product-management&tab=document-ai&docai=renewals');
+    await waitFor(() =>
+      expect(screen.getByTestId('where').textContent).toBe('?module=tasks&tab=renewals'),
+    );
   });
 });

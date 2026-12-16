@@ -5,7 +5,7 @@
  * Shows per-provider confidence, success rates, low-confidence field
  * frequency, and extraction timeline data.
  *
- * Designed to be embedded within the DocumentMappingTab.
+ * Shown in the Inbox, under Reading accuracy (`inbox/ReadingAccuracy`).
  *
  * @module ExtractionQualityDashboard
  */

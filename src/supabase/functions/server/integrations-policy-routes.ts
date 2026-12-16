@@ -43,11 +43,10 @@ import type {
   SchemaField,
   KvProvider,
   KvFnaEntry,
-  PolicyRenewal,
 } from './integrations-types.ts';
 import { recalculateClientTotals } from './integrations-derive.ts';
+import { collectPolicyRenewals } from './integrations-policy-renewals.ts';
 import { parseDashboardPeriod, periodWindow } from './dashboard-period.ts';
-import { isValidDate } from './integrations-field-utils.ts';
 import { POLICY_DOC_BUCKET, POLICY_CATEGORY_LABELS } from './integrations-document-storage.ts';
 import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
 
@@ -531,132 +530,10 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
 app.get('/policy-renewals', requireAdmin, async (c) => {
   try {
     log.info('Fetching policy renewal data for calendar');
-
-    const allPoliciesEntries = await getByPrefix('policies:client:');
-
-    const customSchemas = await getByPrefix('config:schema:');
-    const schemaMap: Record<string, SchemaField[]> = {};
-
-    for (const schema of customSchemas) {
-      const s = schema as KvSchema;
-      if (s && s.categoryId && s.fields) {
-        schemaMap[s.categoryId] = s.fields;
-      }
-    }
-
-    for (const [catId, schema] of Object.entries(DEFAULT_SCHEMAS)) {
-      if (!schemaMap[catId] && (schema as { fields?: SchemaField[] }).fields) {
-        schemaMap[catId] = (schema as { fields: SchemaField[] }).fields;
-      }
-    }
-
-    const inceptionFieldMap: Record<string, { fieldId: string; fieldName: string }[]> = {};
-    for (const [catId, fields] of Object.entries(schemaMap)) {
-      const inceptionFields: { fieldId: string; fieldName: string }[] = [];
-      for (const field of fields) {
-        const fieldType = (field.type || '').toLowerCase();
-        const fieldName = (field.name || '').toLowerCase();
-
-        if (
-          fieldType === 'date_inception' ||
-          fieldName.includes('inception') ||
-          fieldName.includes('commencement') ||
-          fieldName.includes('start date') ||
-          (fieldName === 'anniversary date' && catId.includes('retirement'))
-        ) {
-          inceptionFields.push({ fieldId: field.id, fieldName: field.name });
-        }
-      }
-      if (inceptionFields.length > 0) {
-        inceptionFieldMap[catId] = inceptionFields;
-      }
-    }
-
-    const renewals: PolicyRenewal[] = [];
-
-    const categoryLabels: Record<string, string> = {
-      risk_planning: 'Risk Planning',
-      medical_aid: 'Medical Aid',
-      retirement_planning: 'Retirement Planning',
-      retirement_pre: 'Pre-Retirement',
-      retirement_post: 'Post-Retirement (Living Annuity)',
-      retirement_post_fixed: 'Post-Retirement (Fixed Annuity)',
-      investments: 'Investments',
-      investments_voluntary: 'Voluntary Investments',
-      investments_guaranteed: 'Guaranteed Investments',
-      employee_benefits: 'Employee Benefits',
-      employee_benefits_risk: 'Employee Benefits (Risk)',
-      employee_benefits_retirement: 'Employee Benefits (Retirement)',
-      tax_planning: 'Tax Planning',
-      estate_planning: 'Estate Planning',
-    };
-
-    for (const policies of allPoliciesEntries) {
-      if (!Array.isArray(policies)) continue;
-
-      for (const policy of policies) {
-        if (!policy || !policy.data || policy.archived) continue;
-
-        const catId = policy.categoryId;
-
-        const fieldsToCheck = inceptionFieldMap[catId] || [];
-
-        const schemaFields = schemaMap[catId] || [];
-
-        let inceptionDate: string | null = null;
-        let inceptionFieldName: string = 'Date of Inception';
-
-        for (const { fieldId, fieldName } of fieldsToCheck) {
-          const val = policy.data[fieldId];
-          if (val && isValidDate(val)) {
-            inceptionDate = val;
-            inceptionFieldName = fieldName;
-            break;
-          }
-        }
-
-        if (!inceptionDate) {
-          for (const field of schemaFields) {
-            const fieldType = (field.type || '').toLowerCase();
-            if (fieldType === 'date_inception') {
-              const val = policy.data[field.id];
-              if (val && isValidDate(val)) {
-                inceptionDate = val;
-                inceptionFieldName = field.name || 'Date of Inception';
-                break;
-              }
-            }
-          }
-        }
-
-        if (!inceptionDate) continue;
-
-        let policyNumber = '';
-        for (const field of schemaFields) {
-          const fn = (field.name || '').toLowerCase();
-          if (
-            fn.includes('policy number') ||
-            fn.includes('policy no') ||
-            fn.includes('reference')
-          ) {
-            policyNumber = policy.data[field.id] || '';
-            if (policyNumber) break;
-          }
-        }
-
-        renewals.push({
-          clientId: policy.clientId,
-          policyId: policy.id,
-          providerName: policy.providerName || 'Unknown Provider',
-          categoryId: catId,
-          categoryLabel: categoryLabels[catId] || catId,
-          policyNumber,
-          inceptionDate,
-          inceptionFieldName,
-        });
-      }
-    }
-
+    const renewals = collectPolicyRenewals(
+      await getByPrefix('policies:client:'),
+      await getByPrefix('config:schema:'),
+    );
     log.info(`Found ${renewals.length} policies with renewal dates`);
     return c.json({ renewals });
   } catch (e) {

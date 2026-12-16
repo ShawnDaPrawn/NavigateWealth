@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { Tabs, TabsContent } from '../../../ui/tabs';
 import { BookOpen, ChevronLeft, Loader2 } from 'lucide-react';
 import { ProviderManagementTab } from './ProviderManagementTab';
@@ -13,27 +13,15 @@ import { UniversalKeyManager } from '../resources';
 import { PageHeader, NavTabsList, NavTabsTrigger, NoAccess, useUrlState } from '../../layout/page';
 import { useCurrentUserPermissions } from '../personnel';
 import { useSearchParams } from 'react-router';
+import { moduleSearchParams } from '../../layout/moduleSearchParams';
 import { ProductManagementSkeleton } from './components/ProductManagementSkeleton';
-
-// Lazy-load the Document AI tab since it's less frequently accessed
-const DocumentMappingTab = React.lazy(() =>
-  import('./components/DocumentMappingTab').then((m) => ({ default: m.DocumentMappingTab })),
-);
 
 // The fund library is read rarely next to the other tabs, so it loads on open.
 const FundLibraryTab = React.lazy(() =>
   import('./fund-library/FundLibraryTab').then((m) => ({ default: m.FundLibraryTab })),
 );
 
-const PRODUCT_TABS = [
-  'inbox',
-  'providers',
-  'products',
-  'funds',
-  'keys',
-  'integrations',
-  'document-ai',
-] as const;
+const PRODUCT_TABS = ['inbox', 'providers', 'products', 'funds', 'keys', 'integrations'] as const;
 
 const tabFallback = (
   <div className="flex items-center justify-center py-16">
@@ -50,7 +38,29 @@ export function ProductManagementModule() {
   // An open integration, provider or product structure is a page of its own: it
   // replaces the module header and tabs with its own header and back link.
   // So is the key dictionary, reached from its link beside the tabs.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Document AI's two views moved (design PM-Map): an old link opens where each went.
+  const oldDocAi =
+    searchParams.get('tab') === 'document-ai' ? searchParams.get('docai') || 'extraction' : null;
+  useEffect(() => {
+    if (!oldDocAi) return;
+    if (oldDocAi === 'renewals') {
+      const tasks = moduleSearchParams('tasks');
+      tasks.set('tab', 'renewals');
+      setSearchParams(tasks, { replace: true });
+      return;
+    }
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set('tab', 'inbox');
+        next.set('view', 'accuracy');
+        next.delete('docai');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [oldDocAi, setSearchParams]);
   const pageOpen =
     (activeTab === 'inbox' && !!openRunId(searchParams)) ||
     (activeTab === 'integrations' && !!searchParams.get('integration')) ||
@@ -101,7 +111,6 @@ export function ProductManagementModule() {
             <NavTabsTrigger value="products">Products</NavTabsTrigger>
             <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
             <NavTabsTrigger value="integrations">Integrations</NavTabsTrigger>
-            <NavTabsTrigger value="document-ai">Document AI</NavTabsTrigger>
           </NavTabsList>
           {/* The key dictionary is reference, not a daily task: a link, not a tab. */}
           <button
@@ -150,12 +159,6 @@ export function ProductManagementModule() {
 
         <TabsContent value="integrations" className="m-0 focus-visible:outline-none">
           <IntegrationsTab />
-        </TabsContent>
-
-        <TabsContent value="document-ai" className="m-0 focus-visible:outline-none">
-          <Suspense fallback={tabFallback}>
-            <DocumentMappingTab />
-          </Suspense>
         </TabsContent>
       </Tabs>
     </div>
