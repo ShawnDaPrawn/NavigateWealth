@@ -14,6 +14,9 @@ vi.mock('../ProviderManagementTab', () => ({ ProviderManagementTab: () => <p>pro
 vi.mock('../ProductManagementTab', () => ({ ProductManagementTab: () => <p>structure</p> }));
 vi.mock('../IntegrationsTab', () => ({ IntegrationsTab: () => <p>integrations body</p> }));
 vi.mock('../../resources', () => ({ UniversalKeyManager: () => <p>keys</p> }));
+const waiting = vi.hoisted(() => ({ count: null as number | null }));
+vi.mock('../inbox/useInbox', () => ({ useInboxWaitingCount: () => waiting.count }));
+vi.mock('../inbox/InboxTab', () => ({ InboxTab: () => <p>inbox body</p> }));
 vi.mock('../fund-library/FundLibraryTab', () => ({
   FundLibraryTab: () => <p>fund library body</p>,
 }));
@@ -30,6 +33,7 @@ function renderAt(url: string) {
 
 beforeEach(() => {
   can.mockReturnValue(true);
+  waiting.count = null;
 });
 
 describe('ProductManagementModule', () => {
@@ -77,5 +81,19 @@ describe('ProductManagementModule', () => {
     renderAt('/?tab=integrations&integration=p1');
     expect(screen.queryByRole('heading', { level: 1, name: 'Product Management' })).toBeNull();
     expect(screen.getByText('integrations body')).toBeTruthy();
+  });
+
+  it('puts the Inbox first, with how many arrivals are waiting', () => {
+    waiting.count = 3;
+    renderAt('/?tab=inbox');
+    const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+    expect(tabs[0]).toBe('Inbox3');
+    expect(screen.getByText('inbox body')).toBeTruthy();
+  });
+
+  it('gives a run under review the whole page', () => {
+    renderAt('/?tab=inbox&run=r1');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Product Management' })).toBeNull();
+    expect(screen.getByText('inbox body')).toBeTruthy();
   });
 });

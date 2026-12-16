@@ -6,6 +6,9 @@ import { ProductManagementTab } from './ProductManagementTab';
 import { openStructureId } from './productStructures';
 import { openProviderId } from './providerPage';
 import { IntegrationsTab } from './IntegrationsTab';
+import { InboxTab } from './inbox/InboxTab';
+import { openRunId } from './inbox/inboxModel';
+import { useInboxWaitingCount } from './inbox/useInbox';
 import { UniversalKeyManager } from '../resources';
 import { PageHeader, NavTabsList, NavTabsTrigger, NoAccess, useUrlState } from '../../layout/page';
 import { useCurrentUserPermissions } from '../personnel';
@@ -23,6 +26,7 @@ const FundLibraryTab = React.lazy(() =>
 );
 
 const PRODUCT_TABS = [
+  'inbox',
   'providers',
   'products',
   'funds',
@@ -40,18 +44,22 @@ const tabFallback = (
 export function ProductManagementModule() {
   const { can, isLoading } = useCurrentUserPermissions();
   // The open tab is in the address (?tab=keys).
-  const [activeTab, setActiveTab] = useUrlState('tab', 'providers', PRODUCT_TABS);
+  const [activeTab, setActiveTab] = useUrlState('tab', 'providers', PRODUCT_TABS, {
+    clears: ['view', 'run'],
+  });
   // An open integration, provider or product structure is a page of its own: it
   // replaces the module header and tabs with its own header and back link.
   // So is the key dictionary, reached from its link beside the tabs.
   const [searchParams] = useSearchParams();
   const pageOpen =
+    (activeTab === 'inbox' && !!openRunId(searchParams)) ||
     (activeTab === 'integrations' && !!searchParams.get('integration')) ||
     (activeTab === 'products' && !!openStructureId(searchParams)) ||
     (activeTab === 'providers' && !!openProviderId(searchParams)) ||
     activeTab === 'keys';
 
   const canAccess = can('product-management');
+  const waitingCount = useInboxWaitingCount(canAccess);
 
   if (isLoading) {
     return <ProductManagementSkeleton />;
@@ -86,6 +94,9 @@ export function ProductManagementModule() {
       >
         <div className="flex items-end gap-2 border-b border-nw-line" hidden={pageOpen}>
           <NavTabsList aria-label="Product Management" className="min-w-0 flex-1 border-b-0">
+            <NavTabsTrigger value="inbox" count={waitingCount || undefined}>
+              Inbox
+            </NavTabsTrigger>
             <NavTabsTrigger value="providers">Providers</NavTabsTrigger>
             <NavTabsTrigger value="products">Products</NavTabsTrigger>
             <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
@@ -102,6 +113,10 @@ export function ProductManagementModule() {
             Key dictionary
           </button>
         </div>
+
+        <TabsContent value="inbox" className="m-0 focus-visible:outline-none">
+          <InboxTab />
+        </TabsContent>
 
         <TabsContent value="providers" className="m-0 focus-visible:outline-none">
           <ProviderManagementTab />

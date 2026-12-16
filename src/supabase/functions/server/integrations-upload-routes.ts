@@ -38,6 +38,8 @@ import {
   buildSyncRun,
   publishSyncRun,
 } from './integrations-sync-engine.ts';
+import { syncRuns } from './repositories/integration-book-repository.ts';
+import { isPublishing } from './integrations-run-claim.ts';
 import {
   MAX_INTEGRATION_UPLOAD_BYTES,
   isTemplateMetadataColumn,
@@ -315,6 +317,9 @@ app.post('/sync-runs/:runId/publish', requireAdmin, async (c) => {
     if (!run) {
       return c.json({ error: 'Sync run not found' }, 404);
     }
+    if (run.status === 'rejected') {
+      return c.json({ error: 'This run was rejected, so nothing in it can be published' }, 409);
+    }
     const scopeError = getSyncRunScopeError(run, body?.providerId, body?.categoryId);
     if (scopeError) {
       return c.json({ error: scopeError }, 409);
@@ -332,7 +337,28 @@ app.post('/sync-runs/:runId/publish', requireAdmin, async (c) => {
       );
     }
 
-    const publishedRun = await publishSyncRun(run, { rowIds });
+    // Claim the run before any policy is written: a reject or a second publish
+    // that read the same version now fails its own conditional write, and a
+    // reject that reads the claimed run refuses it (`isPublishing`).
+    if (isPublishing(run)) {
+      return c.json({ error: 'Its changes are being accepted right now. Open it again.' }, 409);
+    }
+    const claimed: IntegrationSyncRun = { ...run, publishingAt: new Date().toISOString() };
+    claimed.updatedAt = claimed.publishingAt!;
+    if (!(await syncRuns.putIf(runId, claimed, 'updatedAt', run.updatedAt))) {
+      return c.json({ error: 'It changed while you were deciding. Open it again.' }, 409);
+    }
+
+    let publishedRun: IntegrationSyncRun;
+    try {
+      publishedRun = await publishSyncRun(claimed, { rowIds });
+    } catch (publishError) {
+      // Release the claim so the run can be decided again.
+      const { publishingAt: _released, ...released } = claimed;
+      await syncRuns.put(runId, { ...released, updatedAt: new Date().toISOString() });
+      throw publishError;
+    }
+    delete publishedRun.publishingAt;
     await kv.set(`sync-run:${publishedRun.id}`, publishedRun);
 
     return c.json({
