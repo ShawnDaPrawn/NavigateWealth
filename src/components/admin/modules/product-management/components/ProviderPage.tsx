@@ -4,8 +4,9 @@
  * policies the firm holds for each, and how their data arrives.
  *
  * Below the products, the portal agent's sign-in and runs
- * (`ProviderPortalCard`) and the provider's own wording for our fields
- * (`ProviderWordingCard`). Uploading, the policy book, changing the sign-in,
+ * (`ProviderPortalCard`), the provider's own wording for our fields
+ * (`ProviderWordingCard`) and the benefit names its documents use
+ * (`ProviderTermsCard`). Uploading, the policy book, changing the sign-in,
  * starting a run and blank handling still happen on the provider's
  * integration page, which the page's buttons open.
  */
@@ -15,6 +16,7 @@ import { useSearchParams } from 'react-router';
 import { DsButton, PageHeader } from '../../../layout/page';
 import { useProviderProducts } from '../hooks/useProviderProducts';
 import { ProviderPortalCard } from './ProviderPortalCard';
+import { ProviderTermsCard } from './ProviderTermsCard';
 import { ProviderWordingCard } from './ProviderWordingCard';
 import {
   SOURCE_LABELS,
@@ -195,6 +197,8 @@ export function ProviderPage({
           />
         </>
       )}
+      {/* Extraction reads these by provider alone, so they show without products too. */}
+      <ProviderTermsCard providerId={provider.id} providerName={provider.name} />
     </div>
   );
 }

@@ -1,21 +1,11 @@
 /**
- * DocumentMappingTab — Render / Characterization Test (Phase 4)
- * ==============================================================
- *
- * Locks the "Terminology mappings" card title, and the Extraction / Renewal
- * alerts views (the renewal scanner is its own view, kept in the address).
- *
- * useProviders is mocked to avoid React Query context requirements.
- * global.fetch is mocked so fetchTerminologies resolves quickly and exits
- * the loading gate (isLoading starts as true until fetch completes).
+ * DocumentMappingTab — Document AI's two views: Extraction (the quality
+ * figures) and Renewal alerts, kept in the address. The benefit names moved
+ * to each provider's page; the extraction view says where and opens Providers.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@/test/utils';
 import { MemoryRouter, useLocation } from 'react-router';
-
-vi.mock('@/components/admin/modules/product-management/hooks/useProviders', () => ({
-  useProviders: () => ({ providers: [], isLoading: false }),
-}));
 
 vi.mock(
   '@/components/admin/modules/product-management/components/ExtractionQualityDashboard',
@@ -28,30 +18,7 @@ vi.mock('@/components/admin/modules/product-management/components/RenewalAlertSc
   RenewalAlertScanner: () => <div>Renewal scanner stub</div>,
 }));
 
-vi.mock('@/utils/supabase/client', () => ({
-  createClient: () => ({
-    auth: {
-      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
-    },
-  }),
-}));
-
-vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
-}));
-
 import { DocumentMappingTab } from '../DocumentMappingTab';
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.spyOn(global, 'fetch').mockResolvedValue({
-    ok: true,
-    json: async () => ({ terminologies: [] }),
-  } as Response);
-});
-
-// ── Tests ─────────────────────────────────────────────────────────────────────
 
 function LocationProbe() {
   const location = useLocation();
@@ -68,19 +35,18 @@ function renderTab(initial = '/') {
 }
 
 describe('DocumentMappingTab', () => {
-  it('shows the "Terminology mappings" card title after loading', async () => {
-    renderTab();
-
-    await waitFor(() => {
-      expect(screen.getByText('Terminology mappings')).toBeTruthy();
-    });
+  it("says the benefit names are on each provider's page, and opens Providers", async () => {
+    renderTab('/?tab=docai');
+    expect(screen.getByText('Benefit names')).toBeTruthy();
+    expect(screen.queryByText('Terminology mappings')).toBeNull();
     expect(screen.queryByText('Renewal scanner stub')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Providers' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?tab=providers'));
   });
 
   it('opens Renewal alerts as its own view, kept in the address', async () => {
     renderTab();
-    await waitFor(() => expect(screen.getByText('Terminology mappings')).toBeTruthy());
-
     const trigger = screen.getByRole('tab', { name: 'Renewal alerts' });
     fireEvent.mouseDown(trigger);
     fireEvent.click(trigger);
@@ -92,16 +58,5 @@ describe('DocumentMappingTab', () => {
   it('lands on Renewal alerts from a pasted link', async () => {
     renderTab('/?docai=renewals');
     await waitFor(() => expect(screen.getByText('Renewal scanner stub')).toBeTruthy());
-  });
-
-  it('shows the error state when the mappings fail to load', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: false,
-      status: 400,
-      json: async () => ({}),
-    } as Response);
-    renderTab();
-    expect(await screen.findByText('Unable to load terminology mappings')).toBeTruthy();
-    expect(screen.queryByText('Terminology mappings')).toBeNull();
   });
 });
