@@ -22,6 +22,7 @@ import {
   useDeleteNote,
   useConvertNoteToTask,
 } from '../../notes';
+import { ClientTasks } from '../../tasks/shell';
 import { NoteCard } from '../../notes';
 import { NoteEditorModal } from '../../notes';
 
@@ -168,6 +169,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
   if (isLoading) {
     return (
       <div className="space-y-4">
+        <ClientTasks clientId={selectedClient.id} />
         <div className="flex justify-between items-center">
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-9 w-28" />
@@ -220,6 +222,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
 
   return (
     <div className="space-y-4">
+      <ClientTasks clientId={selectedClient.id} />
       {missingNote && (
         <Notice
           kind="error"

@@ -18,6 +18,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { requireTaskPermission as can } from './task-permission.ts';
+import clientRoutes from './task-client-routes.ts';
 import { updateTimes } from './repositories/task-activity.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, unassigned } from './task-assignments.ts';
@@ -48,6 +49,7 @@ const log = createModuleLogger('tasks');
 
 // All task routes require admin authentication (§12.2)
 app.use('*', requireAdmin);
+app.route('/', clientRoutes);
 
 // ============================================================================
 // HELPERS

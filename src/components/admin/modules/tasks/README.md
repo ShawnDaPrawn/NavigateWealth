@@ -78,6 +78,25 @@ Run the contract tests with a simulated transport and mail provider.
 npm test -- src/supabase/functions/server/__tests__/tasks-digest.contract.test.ts
 ```
 
+## Client links
+
+Save the task, then choose **Link client**. Search by name or client number.
+Open the linked name in a new tab to keep any task draft. On a client record,
+the Notes tab lists the 50 most recently linked, non-archived tasks. Select a
+task to return to its full page.
+
+Staff need access to both To-Do and Client Management and permission to view
+the specific client. Changing a link also requires To-Do edit access. The
+task must be open, outside review and not a template. Confirm replacements
+and removals. If another editor changed the link, check the refreshed record
+before retrying. Neither action deletes a client or a task.
+
+[The server](../../../../supabase/functions/server/task-client-routes.ts)
+checks the current client record on every lookup and before saving a link.
+The task history records the change without a client name or number.
+The board, operating manual and agent briefs do not gain access to the
+linked profile. Keep sensitive details out of shared task titles and updates.
+
 ## Updates and history
 
 Only staff with To-Do view access can read [task activity](../../../../supabase/functions/server/task-comments-routes.ts).
