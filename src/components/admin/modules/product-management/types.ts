@@ -284,7 +284,10 @@ export interface IntegrationSyncRun {
   categoryId: string;
   fileName: string;
   source: 'spreadsheet' | 'portal' | 'portfolio_table';
-  status: 'staged' | 'published' | 'partially_published' | 'failed';
+  /** 'rejected': set aside from the Inbox; nothing in it is written to a policy. */
+  status: 'staged' | 'published' | 'partially_published' | 'failed' | 'rejected';
+  rejectedAt?: string;
+  rejectedBy?: string;
   createdAt: string;
   updatedAt: string;
   mappingVersion: string;

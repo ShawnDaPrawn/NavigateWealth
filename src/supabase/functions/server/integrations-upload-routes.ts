@@ -315,6 +315,9 @@ app.post('/sync-runs/:runId/publish', requireAdmin, async (c) => {
     if (!run) {
       return c.json({ error: 'Sync run not found' }, 404);
     }
+    if (run.status === 'rejected') {
+      return c.json({ error: 'This run was rejected, so nothing in it can be published' }, 409);
+    }
     const scopeError = getSyncRunScopeError(run, body?.providerId, body?.categoryId);
     if (scopeError) {
       return c.json({ error: scopeError }, 409);
