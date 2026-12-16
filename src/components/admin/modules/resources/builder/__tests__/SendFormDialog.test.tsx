@@ -51,7 +51,8 @@ vi.mock('@/components/shared/ClientPicker', () => ({
     ),
 }));
 
-import { SendFormButton, formRequestUrl } from '../shell/SendFormDialog';
+import { SendFormButton } from '../shell/SendFormDialog';
+import { formRequestUrl } from '@/utils/formRequests';
 
 const ID = '7d1f2a4e-0b3c-4d5e-8f60-123456789abc';
 const EXPIRES = '2027-01-15T10:00:00.000Z';
@@ -68,7 +69,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
-async function openDialog(prepare = vi.fn(async () => 'form-1')) {
+async function openDialog(prepare = vi.fn(async (): Promise<string | undefined> => 'form-1')) {
   render(<SendFormButton formName="Client Consent Form" prepare={prepare} />);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /^Send/ }));

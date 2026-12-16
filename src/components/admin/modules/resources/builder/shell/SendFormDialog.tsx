@@ -26,6 +26,7 @@ import { Label } from '../../../../../ui/label';
 import { ClientPicker } from '../../../../../shared/ClientPicker';
 import { formRequestsApi } from '../../api';
 import { useCurrentUserPermissions } from '../../../personnel';
+import { formRequestUrl } from '@/utils/formRequests';
 
 type PickedClient = ComponentProps<typeof ClientPicker>['selectedClient'];
 
@@ -40,11 +41,6 @@ interface MadeLink {
   url: string;
   name: string;
   closes: string;
-}
-
-/** The address a client opens; the site serves it, not the admin. */
-export function formRequestUrl(id: string): string {
-  return `${window.location.origin}/requests/${id}`;
 }
 
 function closingDate(iso: string): string {

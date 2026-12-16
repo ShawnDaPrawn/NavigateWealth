@@ -9,6 +9,11 @@ import { projectId } from './supabase/info';
 
 export const FORM_REQUESTS_URL = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/form-requests`;
 
+/** The address a client opens for a link; the site serves it, not the admin. */
+export function formRequestUrl(id: string): string {
+  return `${window.location.origin}/requests/${id}`;
+}
+
 /** What the public read returns for a link. */
 export interface FormRequestView<Block = unknown> {
   id: string;
