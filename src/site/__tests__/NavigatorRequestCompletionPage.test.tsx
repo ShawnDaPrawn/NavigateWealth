@@ -2,12 +2,13 @@
  * The redesigned request completion page, reached the way production reaches
  * it: RequestCompletionPage with the design switch on lazy-loads
  * NavigatorRequestCompletionPage. Covers what the redesign must not lose — the
- * GET of the request and the POST of `{ responses }` to the same addresses,
- * read and sent the same way (minus the anon key as a bearer), the same
- * required-field check, every response key the live renderers write, every
- * state and message — and what the board adds (the count of required answers,
- * the required-field message above the form with the fields marked, the
- * board's toast for a failed submission).
+ * GET of the form request and the POST of `{ responses }` to the same
+ * addresses, read and sent the same way (neither with the anon key as a
+ * bearer), the same required-field check, every response key the live
+ * renderers write (and that the server keeps all of them), every state and
+ * message — and what the board adds (the count of required answers, the
+ * required-field message above the form with the fields marked, the board's
+ * toast for a failed submission).
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -27,6 +28,8 @@ vi.mock('sonner', () => sonner);
 
 const { RequestCompletionPage } = await import('../../components/pages/RequestCompletionPage');
 const { COMPANY } = await import('../../config/companyFacts');
+const { LINK_CLOSED_MESSAGE } = await import('../../utils/formRequests');
+const { cleanFormAnswers, formAnswerSlots } = await import('../../shared/forms/formAnswers');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string) => readFileSync(resolve(here, path), 'utf8').replace(/\s+/g, ' ');
@@ -38,7 +41,7 @@ const rendererSource = read(
 const pageSource = read('../pages/NavigatorRequestCompletionPage.tsx');
 const blocksSource = read('../sections/RequestCompletionBlocks.tsx');
 
-const URL_GET = 'https://proj.supabase.co/functions/v1/make-server-91ed8379/requests/req-1';
+const URL_GET = 'https://proj.supabase.co/functions/v1/make-server-91ed8379/form-requests/req-1';
 const URL_SUBMIT = `${URL_GET}/submit`;
 const CONFIRM = 'I confirm the information provided is correct';
 
@@ -100,15 +103,15 @@ const FIELDS = [
 function request(over: Record<string, unknown> = {}) {
   return {
     id: 'req-1',
-    templateName: 'Client Information Request',
-    recipientEmail: 'thandi@example.com',
-    status: 'Sent',
+    formName: 'Client Information Request',
+    recipientName: 'Thandi Mokoena',
+    status: 'sent',
     fields: FIELDS,
     ...over,
   };
 }
 
-type Answer = { ok: boolean; body?: unknown } | 'hold' | 'reject';
+type Answer = { ok: boolean; status?: number; body?: unknown } | 'hold' | 'reject';
 
 /** Stubs fetch: the GET answers `get`, the POST answers `post`. */
 function stubFetch(get: Answer, post: Answer = { ok: true, body: { success: true } }) {
@@ -117,7 +120,11 @@ function stubFetch(get: Answer, post: Answer = { ok: true, body: { success: true
       ? new Promise(() => {})
       : a === 'reject'
         ? Promise.reject(new TypeError('Failed to fetch'))
-        : Promise.resolve({ ok: a.ok, json: async () => a.body });
+        : Promise.resolve({
+            ok: a.ok,
+            status: a.status ?? (a.ok ? 200 : 404),
+            json: async () => a.body,
+          });
   vi.stubGlobal(
     'fetch',
     vi.fn((_url: string, init?: RequestInit) =>
@@ -173,14 +180,14 @@ describe('Navigator request completion page', () => {
     expect(init?.method ?? 'GET').toBe('GET');
     expect(JSON.stringify(init?.headers ?? {})).not.toContain('Authorization');
     // The live page's address…
-    expect(liveSource).toContain(
-      '`https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/requests/${requestId}`',
-    );
+    expect(liveSource).toContain('fetch(`${FORM_REQUESTS_URL}/${requestId}`)');
+    expect(pageSource).toContain('const BASE = FORM_REQUESTS_URL;');
     // …read the same way…
     expect(liveSource).toContain('setRequest(data.request);');
     expect(pageSource).toContain('setRequest(data.request);');
-    // …but no anon key as a bearer token.
+    // …and neither sends the anon key as a bearer token.
     expect(pageSource).not.toContain('publicAnonKey');
+    expect(liveSource).not.toContain('publicAnonKey');
   });
 
   it("draws the request as the board's document, with one H1", async () => {
@@ -191,9 +198,7 @@ describe('Navigator request completion page', () => {
     expect(screen.getByText(COMPANY.headquarters)).toBeTruthy();
     expect(screen.getByText('(+27) 12-667-2505')).toBeTruthy();
     expect(liveSource).toContain('(+27) 12-667-2505');
-    expect(screen.getByText('Requested for:').textContent).toBe(
-      'Requested for: thandi@example.com',
-    );
+    expect(screen.getByText('Requested for:').textContent).toBe('Requested for: Thandi Mokoena');
     const today = new Date().toLocaleDateString('en-ZA', {
       year: 'numeric',
       month: 'long',
@@ -315,7 +320,7 @@ describe('Navigator request completion page', () => {
         },
       }),
     });
-    expect(liveSource).toContain('/requests/${request.id}/submit');
+    expect(liveSource).toContain('${FORM_REQUESTS_URL}/${request.id}/submit');
     expect(liveSource).toContain("method: 'POST'");
     expect(liveSource).toContain('body: JSON.stringify({ responses })');
     expect(sonner.toast.success).toHaveBeenCalledWith('Form submitted successfully!');
@@ -372,18 +377,51 @@ describe('Navigator request completion page', () => {
     expect(posted()).toHaveLength(1);
   });
 
-  it('opens on the thank-you card for a request already Pending or Finalised', async () => {
-    for (const status of ['Pending', 'Finalised']) {
-      stubFetch({ ok: true, body: { request: request({ status }) } });
-      await renderPage();
-      expect(await screen.findByRole('heading', { level: 1, name: 'Thank You!' })).toBeTruthy();
-      expect(screen.getByText(COMPANY.email)).toBeTruthy();
-      expect(posted()).toHaveLength(0);
-      cleanup();
-    }
-    expect(liveSource).toContain(
-      "if (data.request.status === 'Pending' || data.request.status === 'Finalised')",
+  it('opens on the thank-you card for a form already submitted', async () => {
+    stubFetch({ ok: true, body: { request: request({ status: 'submitted', fields: undefined }) } });
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thank You!' })).toBeTruthy();
+    expect(screen.getByText(COMPANY.email)).toBeTruthy();
+    expect(posted()).toHaveLength(0);
+    expect(liveSource).toContain("if (data.request.status === 'submitted')");
+    expect(pageSource).toContain("if (data.request.status === 'submitted')");
+  });
+
+  it('says a link that has expired or been withdrawn is closed, on opening it', async () => {
+    stubFetch({ ok: false, status: 410, body: { code: 'LINK_CLOSED' } });
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Error' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(LINK_CLOSED_MESSAGE);
+    expect(liveSource).toContain('setError(LINK_CLOSED_MESSAGE);');
+  });
+
+  it('says the link closed when it closes while the form is open', async () => {
+    stubFetch(
+      { ok: true, body: { request: request({ fields: FIELDS.slice(0, 3) }) } },
+      { ok: false, status: 410, body: { code: 'LINK_CLOSED' } },
     );
+    await form();
+    fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'Thandi' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Response' }));
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Error' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(LINK_CLOSED_MESSAGE);
+    expect(sonner.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('thanks the client when the form was already sent from another tab', async () => {
+    stubFetch(
+      { ok: true, body: { request: request({ fields: FIELDS.slice(0, 3) }) } },
+      { ok: false, status: 409, body: { code: 'ALREADY_SUBMITTED' } },
+    );
+    await form();
+    fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'Thandi' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Response' }));
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thank You!' })).toBeTruthy();
+    expect(liveSource).toContain('res.status !== ALREADY_SUBMITTED_STATUS');
   });
 
   it("shows the live page's error for a request that cannot be loaded", async () => {
@@ -517,6 +555,11 @@ describe('Navigator request completion page', () => {
         sig_b10_0: 'Thandi Mokoena',
       },
     });
+    // The server keeps every answer the page sends: each key is one the form
+    // asks, and each value one it can hold.
+    const slots = formAnswerSlots(blocks);
+    expect(Object.keys(body.responses).filter((key) => !slots.has(key))).toEqual([]);
+    expect(cleanFormAnswers(blocks, body.responses)).toEqual({ answers: body.responses });
     // Both renderers take every key from the shared answer keys, which the
     // printed form reads back; the live renderer's prompt, word for word.
     for (const key of [

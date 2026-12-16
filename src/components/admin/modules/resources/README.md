@@ -200,8 +200,9 @@ selection and returning to a section with a reused child id.
 
 - **Top bar** (`BuilderTopBar`): back, the form's name, save status, undo and
   redo, how many form checks are open, the Design / Fill / Print switch, the
-  shortcuts list and Save. Category is set in the inspector's "This form"
-  panel. A letter has no Print view: its page is already how it prints.
+  shortcuts list, Send and Save. Category is set in the inspector's "This
+  form" panel. A letter has no Print view and no Send: its page is already how
+  it prints, and it is not filled in.
 - **Rail** (`BuilderRail`): Add lists every block by purpose (Questions, Client
   record, Layout, Text, Tables, Signing, Compliance, Office), with a search.
   A block added from the list goes below the selected block, and the list
@@ -273,6 +274,18 @@ field without a key the key it has now before it moves or removes one.
 - An answer can fill from the client record instead (a key from
   `@/shared/product-keys`).
 - A grid has one to four questions per row on the printed form.
+
+### Sending a form to fill in
+
+Send (`shell/SendFormDialog.tsx`) makes a link to the form for one person, a
+client picked from the list or anyone named, and the admin copies it. The form
+is saved first if it has changes, and the server copies its blocks into the
+link's row, so later edits do not change what was sent. The client fills it in
+at `/requests/:id` on the site and sends it once; the link closes after 30
+days. The server keeps only answers to the form's own questions
+(`src/shared/forms/formAnswers.ts`), in `form_requests`, through
+`form-requests-routes.ts`. Until the answers can be read here, Send shows only
+to super admins, marked Soon.
 
 ### Show when rules
 
