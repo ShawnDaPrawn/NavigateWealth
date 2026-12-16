@@ -18,8 +18,9 @@ import { renderBlock } from '../components/renderBlock';
 import { resolveNestedKey } from '../components/DynamicFormRenderer';
 import { getBlockDefinition } from './registry';
 import { blockName } from './shell/blockCatalogue';
+import { BlockActionToolbar } from './components/BlockActionToolbar';
 import { activeRule, collectAnswerFields, ruleText } from '@/shared/forms/blockVisibility';
-import { Trash2, ChevronUp, ChevronDown, Copy, GripVertical } from 'lucide-react';
+import { Trash2, GripVertical } from 'lucide-react';
 
 interface FormCanvasProps {
   blocks: FormBlock[];
@@ -50,89 +51,6 @@ interface DragState {
   blockId: string;
   blockIndex: number; // Index in the flat blocks array
 }
-
-// ============================================================================
-// BLOCK ACTION TOOLBAR
-// Move, duplicate and delete, in the page margin on hover. A touch screen
-// has no hover: there the inspector's Settings carry the same actions.
-// ============================================================================
-const BlockActionToolbar = ({
-  blockId,
-  isFirst,
-  isLast,
-  onMove,
-  onDuplicate,
-  onDelete,
-}: {
-  blockId: string;
-  isFirst: boolean;
-  isLast: boolean;
-  onMove?: (id: string, direction: 'up' | 'down') => void;
-  onDuplicate?: (id: string) => void;
-  onDelete?: (id: string) => void;
-}) => (
-  <div
-    className="absolute -right-9 top-0 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-20 [@media(hover:none)]:invisible"
-    onClick={(e) => e.stopPropagation()}
-  >
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onMove?.(blockId, 'up');
-      }}
-      disabled={isFirst}
-      className={cn(
-        'w-6 h-6 flex items-center justify-center rounded bg-white border border-nw-line shadow-sm transition-colors',
-        isFirst
-          ? 'text-gray-300 cursor-not-allowed'
-          : 'text-nw-text-2 hover:bg-nw-violet-tint hover:text-nw-violet hover:border-nw-violet-100',
-      )}
-      title="Move up (Alt+↑)"
-      aria-label="Move up"
-    >
-      <ChevronUp className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onMove?.(blockId, 'down');
-      }}
-      disabled={isLast}
-      className={cn(
-        'w-6 h-6 flex items-center justify-center rounded bg-white border border-nw-line shadow-sm transition-colors',
-        isLast
-          ? 'text-gray-300 cursor-not-allowed'
-          : 'text-nw-text-2 hover:bg-nw-violet-tint hover:text-nw-violet hover:border-nw-violet-100',
-      )}
-      title="Move down (Alt+↓)"
-      aria-label="Move down"
-    >
-      <ChevronDown className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onDuplicate?.(blockId);
-      }}
-      className="w-6 h-6 flex items-center justify-center rounded bg-white border border-nw-line shadow-sm text-nw-text-2 hover:bg-nw-violet-tint hover:text-nw-violet hover:border-nw-violet-100 transition-colors"
-      title="Duplicate (Ctrl+D)"
-      aria-label="Duplicate"
-    >
-      <Copy className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onDelete?.(blockId);
-      }}
-      className="w-6 h-6 flex items-center justify-center rounded bg-white border border-nw-line shadow-sm text-nw-text-2 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-colors"
-      title="Delete (Del)"
-      aria-label="Delete"
-    >
-      <Trash2 className="w-3.5 h-3.5" />
-    </button>
-  </div>
-);
 
 // ============================================================================
 // DROP INDICATOR — visual line shown between blocks during drag
