@@ -202,13 +202,17 @@ policy was removed in that time, the list is left as it is, the uploaded
 object is removed, and the attempt fails with `Policy not found`.
 
 A write from an older read can still land just after the worker's and drop
-the document. So the worker reads the list back: if the policy no longer
-carries the new document, it sets it again on the list as it then stands, up
-to three times, keeping whatever that write changed. A later update that
-already carries the document is left alone. Every writer of this list reads
-it whole and writes it whole, so this narrows the race to the moment between
-a read and a write; it does not close it. Writing the values first, then
-handing the document over, remains the straightforward order.
+the document. So the worker reads the list back. It sets the new document
+again on the list as it then stands, up to three times and keeping whatever
+that write changed, only when an older read is what it sees: the document
+from before the upload is back, or there is no document while the new file
+is still in storage. A later update that already carries the document is
+left alone, and so is a later delete (the file is gone) or a newer upload (a
+different document): those came after this one on purpose, and the hand-over
+still counts as stored. Every writer of this list reads it whole and writes
+it whole, so this narrows the race to the moment between a read and a write;
+it does not close it. Writing the values first, then handing the document
+over, remains the straightforward order.
 
 ## Retries, failures and wake-ups
 

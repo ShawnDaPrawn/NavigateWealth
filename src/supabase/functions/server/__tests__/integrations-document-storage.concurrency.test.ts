@@ -34,6 +34,7 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
           keys.forEach((key) => storage.objects.delete(key));
           return { data: [], error: null };
         },
+        exists: async (key: string) => ({ data: storage.objects.has(key), error: null }),
       }),
     },
   }),
@@ -191,6 +192,39 @@ describe('replacePolicyDocumentForPolicy while the policy list changes', () => {
       updatedAt: '2099-01-01T00:00:00.000Z',
       document: { storageKey: STABLE_KEY },
     });
+  });
+
+  it('leaves a delete that lands just after the document is attached', async () => {
+    // The delete route removes the file, then clears the record. It read the
+    // list with our document on it, so the document is gone on purpose.
+    afterNextPolicyWrite(() => {
+      storage.objects.delete(STABLE_KEY);
+      kvStore.set(
+        KEY,
+        policies().map(({ document: _removed, ...p }) => p),
+      );
+    });
+
+    await store();
+
+    expect(policyListWrites()).toBe(1);
+    expect(policy()?.document).toBeUndefined();
+    expect(storage.objects.has(STABLE_KEY)).toBe(false);
+  });
+
+  it('leaves a newer upload that lands just after the document is attached', async () => {
+    const newer = { storageKey: STABLE_KEY, uploadDate: '2099-01-01T00:00:00.000Z' };
+    afterNextPolicyWrite(() =>
+      kvStore.set(
+        KEY,
+        policies().map((p) => (p.id === POLICY ? { ...p, document: newer } : p)),
+      ),
+    );
+
+    await store();
+
+    expect(policyListWrites()).toBe(1);
+    expect(policy()?.document).toEqual(newer);
   });
 
   it('gives up after three passes rather than writing forever', async () => {
