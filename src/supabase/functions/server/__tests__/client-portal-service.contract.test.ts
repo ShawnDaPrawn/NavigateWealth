@@ -23,6 +23,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
+import { seedFna } from './helpers/client-portal-seed.ts';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
@@ -52,20 +53,6 @@ function seedProfile(over: Record<string, unknown> = {}, clientId = CLIENT) {
 
 function seedKeys(keys: Record<string, unknown>, clientId = CLIENT) {
   kvStore.set(`user_profile:${clientId}:client_keys`, keys);
-}
-
-function seedFna(
-  namespace: string,
-  id: string,
-  record: Record<string, unknown>,
-  clientId = CLIENT,
-) {
-  kvStore.set(`${namespace}:client:${clientId}:${id}`, {
-    id,
-    status: 'completed',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    ...record,
-  });
 }
 
 beforeEach(() => {
@@ -210,6 +197,7 @@ describe('scoped reads', () => {
     const touched = [
       ...vi.mocked(kv.get).mock.calls.map(([k]) => k),
       ...vi.mocked(kv.getByPrefix).mock.calls.map(([k]) => k),
+      ...vi.mocked(kv.mget).mock.calls.flatMap(([keys]) => keys),
     ];
     // Every key is either scoped to this client or the one deliberately
     // unscoped calendar prefix. Anything else would be a cross-client read.
@@ -446,115 +434,6 @@ describe('policy budget expenses', () => {
     });
     const [expense] = (await getPortfolioSummary(CLIENT)).policyBudgetExpenses;
     expect(expense).toMatchObject({ amount: 4_200, category: 'needs', description: 'Policy' });
-  });
-});
-
-describe('financial score', () => {
-  it('is zero when no pillar has been assessed', async () => {
-    seedProfile();
-    expect((await getPortfolioSummary(CLIENT)).clientData.financialScore).toBe(0);
-  });
-
-  it.each([
-    [1, 17],
-    [3, 50],
-    [6, 100],
-  ])('is %i pillars out of six -> %i', async (pillars, expected) => {
-    seedProfile();
-    const namespaces = [
-      'risk-planning-fna',
-      'medical-fna',
-      'retirement-fna',
-      'investment-ina',
-      'tax-planning-fna',
-      'estate-planning-fna',
-    ];
-    for (const ns of namespaces.slice(0, pillars)) seedFna(ns, 'f1', {});
-    expect((await getPortfolioSummary(CLIENT)).clientData.financialScore).toBe(expected);
-  });
-
-  it('never exceeds one hundred', async () => {
-    // Several FNAs per pillar must not inflate the score past full marks.
-    seedProfile();
-    for (const ns of [
-      'risk-planning-fna',
-      'medical-fna',
-      'retirement-fna',
-      'investment-ina',
-      'tax-planning-fna',
-      'estate-planning-fna',
-    ]) {
-      seedFna(ns, 'a', {});
-      seedFna(ns, 'b', {});
-      seedFna(ns, 'c', {});
-    }
-    expect((await getPortfolioSummary(CLIENT)).clientData.financialScore).toBe(100);
-  });
-});
-
-describe('picking the latest assessment', () => {
-  it('uses the most recently updated FNA, not the first found', async () => {
-    // The dashboard shows one figure per pillar; showing a superseded
-    // assessment means advising off stale numbers.
-    seedProfile();
-    seedFna('retirement-fna', 'old', {
-      updatedAt: '2020-01-01T00:00:00.000Z',
-      results: { currentValue: 100 },
-    });
-    seedFna('retirement-fna', 'new', {
-      updatedAt: '2026-06-01T00:00:00.000Z',
-      results: { currentValue: 900_000 },
-    });
-    expect((await getPortfolioSummary(CLIENT)).financialOverview.retirement.currentValue).toBe(
-      900_000,
-    );
-  });
-
-  it('falls back to createdAt when a record has no updatedAt', async () => {
-    seedProfile();
-    kvStore.set(`retirement-fna:client:${CLIENT}:a`, {
-      id: 'a',
-      createdAt: '2020-01-01T00:00:00.000Z',
-      results: { currentValue: 100 },
-    });
-    kvStore.set(`retirement-fna:client:${CLIENT}:b`, {
-      id: 'b',
-      createdAt: '2026-06-01T00:00:00.000Z',
-      results: { currentValue: 900_000 },
-    });
-    expect((await getPortfolioSummary(CLIENT)).financialOverview.retirement.currentValue).toBe(
-      900_000,
-    );
-  });
-
-  it.each([
-    ['completed', 'on-track', 'Assessment Complete'],
-    ['published', 'on-track', 'Assessment Complete'],
-    ['in_progress', 'review-needed', 'Assessment In Progress'],
-    ['draft', 'review-needed', 'Assessment In Progress'],
-  ])('maps a %s assessment to %s', async (status, expected, statusText) => {
-    seedProfile();
-    seedFna('retirement-fna', 'f1', { status });
-    expect((await getPortfolioSummary(CLIENT)).financialOverview.retirement).toMatchObject({
-      status: expected,
-      statusText,
-    });
-  });
-
-  it('reports an unassessed pillar as not-assessed', async () => {
-    seedProfile();
-    expect((await getPortfolioSummary(CLIENT)).financialOverview.retirement).toMatchObject({
-      status: 'not-assessed',
-      statusText: 'Not Yet Assessed',
-    });
-  });
-
-  it('schedules the next review a year after the last assessment', async () => {
-    seedProfile();
-    seedFna('retirement-fna', 'f1', { updatedAt: '2026-03-15T00:00:00.000Z' });
-    expect((await getPortfolioSummary(CLIENT)).financialOverview.retirement.nextReview).toBe(
-      '2027-03-15',
-    );
   });
 });
 

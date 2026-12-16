@@ -557,3 +557,35 @@ describe('deleteDraft', () => {
     expect(storage.removed).toEqual([]);
   });
 });
+
+// ============================================================================
+// CLIENT CONTEXT — NEEDS ANALYSES
+// ============================================================================
+
+describe('buildClientContext needs analyses', () => {
+  it('summarises the published analysis per area from where each area keeps it', async () => {
+    // Read from `risk-planning-fna:client:` and `retirement-fna:client:`
+    // before, which risk planning never used: a record of advice said the
+    // client had no risk analysis when one was published.
+    const { buildClientContext } =
+      await import('../advice-engine/advice-engine-roa-service-helpers.ts');
+    seedClient();
+    kvStore.set(`risk_planning_fna:${CLIENT}:list`, ['r1']);
+    kvStore.set(`risk_planning_fna:${CLIENT}:latest`, {
+      id: 'r1',
+      status: 'published',
+      updatedAt: '2026-05-01T00:00:00.000Z',
+    });
+    kvStore.set(`tax-planning-fna:client:${CLIENT}:t1`, { id: 't1', status: 'draft' });
+
+    const { fnaSummaries } = await buildClientContext(CLIENT, ADVISER);
+
+    expect(fnaSummaries.risk).toEqual({
+      count: 1,
+      published: true,
+      latestUpdatedAt: '2026-05-01T00:00:00.000Z',
+    });
+    expect(fnaSummaries.tax).toEqual({ count: 1, published: false, latestUpdatedAt: undefined });
+    expect(fnaSummaries.retirement).toMatchObject({ count: 0, published: false });
+  });
+});

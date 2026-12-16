@@ -9,9 +9,12 @@
  * `kv_store` call sites the `kv-direct-access` ratchet counts.
  *
  * A client's rows are spread over namespaces that put the client id first in
- * the row id (`risk-planning-fna:client:<clientId>:<fnaId>`), so the per-client
+ * the row id (`communication_log:<clientId>:<id>`), so the per-client
  * reads below are `listWithKeys(reason, '<clientId>:')` — a bounded prefix
  * read, not a scan of the namespace.
+ *
+ * Needs analyses are read through `needs-analysis-repository.ts`, which knows
+ * where each planning area keeps them.
  */
 
 import { createKvRepository, type KvRepository } from './kv-repository.ts';
@@ -31,25 +34,6 @@ export const accountSecurity = createKvRepository<{ suspended?: boolean; deleted
   'security:',
 );
 
-/** Needs analyses, one namespace per planning area, ids `<clientId>:<analysisId>`. */
-export const NEEDS_ANALYSIS_AREAS = {
-  risk: 'risk-planning-fna:client:',
-  medical: 'medical-fna:client:',
-  retirement: 'retirement-fna:client:',
-  investment: 'investment-ina:client:',
-  tax: 'tax-planning-fna:client:',
-  estate: 'estate-planning-fna:client:',
-} as const;
-
-export type NeedsAnalysisArea = keyof typeof NEEDS_ANALYSIS_AREAS;
-
-const needsAnalysisRepos = Object.fromEntries(
-  Object.entries(NEEDS_ANALYSIS_AREAS).map(([area, namespace]) => [
-    area,
-    createKvRepository<Row>(namespace),
-  ]),
-) as Record<NeedsAnalysisArea, KvRepository<Row>>;
-
 const communicationLog = createKvRepository<Row>('communication_log:');
 const clientDocuments = createKvRepository<Row>('doc:');
 const clientDocumentsLegacy = createKvRepository<Row>('document:');
@@ -62,11 +46,6 @@ const clientFacets = createKvRepository<Row>('client:');
 async function rowsFor(repo: KvRepository<Row>, idPrefix: string, reason: string): Promise<Row[]> {
   const rows = await repo.listWithKeys(reason, idPrefix);
   return rows.map((row) => row.value).filter((value) => value && typeof value === 'object');
-}
-
-/** Every saved needs analysis for one client in one planning area. */
-export function listNeedsAnalyses(clientId: string, area: NeedsAnalysisArea): Promise<Row[]> {
-  return rowsFor(needsAnalysisRepos[area], `${clientId}:`, `Vasco reads ${area} analyses`);
 }
 
 /** Messages sent to one client. */

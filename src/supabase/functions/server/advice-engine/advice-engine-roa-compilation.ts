@@ -37,7 +37,7 @@ export function buildSourceMap(): Record<string, string> {
     policies: 'policies:client:{clientId}',
     riskProfile: 'client:{clientId}:risk_profile',
     adviserSnapshot: 'personnel:profile:{adviserId}',
-    fnaSummaries: 'fna kv prefixes by client',
+    fnaSummaries: 'published needs analyses per area',
   };
 }
 

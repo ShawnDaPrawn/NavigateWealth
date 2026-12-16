@@ -707,6 +707,23 @@ stated prerequisite has already caused a production outage once.
   - The old `audit:admin:*` KV rows were copied, not deleted. The nightly
     cleanup retires them at 365 days; the copies in the table stay.
 
+- **Read needs analyses through `repositories/needs-analysis-repository.ts`
+  (2026-12-16).** Each planning area keeps its analyses differently: risk and
+  retirement as `risk_planning_fna:<id>` / `retirement_fna:<id>` with a
+  per-client `:list` and a `:latest` pointer to the last published one; medical
+  under two layouts (`medical-fna:client:<clientId>:` and
+  `medical-fna:client_<clientId>_`); investment, tax and estate under
+  `<namespace>:client:<clientId>:`. These are the keys
+  `GET /fna/batch-status/client/:id` reads, which is what the adviser's
+  overview shows. The client portal's portfolio summary, Vasco's client record
+  and the record-of-advice snapshot each named their own prefixes, and read
+  `risk-planning-fna:client:` and `retirement-fna:client:`: production holds no
+  row of the first, and retirement left the second. A client with a published
+  risk analysis read "Not Yet Assessed", and Vasco and the record of advice
+  said there was none. The reader returns only a published analysis as
+  content; a draft is counted and never shown, so a draft no longer appears in
+  the portal as "Assessment In Progress".
+
 ## Open operator items
 
 These need dashboard or credential access. An agent can prepare and verify them
