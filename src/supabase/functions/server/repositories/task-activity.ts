@@ -1,4 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { resolveClientFirstName, resolveClientLastName } from '../client-display-name.ts';
+import { clientProfileId, clientProfiles } from './client-adviser-repository.ts';
 
 interface Activity {
   id: string;
@@ -10,12 +12,12 @@ interface Activity {
   createdAt: string;
 }
 
+function database() {
+  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+}
+
 async function rpc<T>(name: string, args: Record<string, unknown>) {
-  const db = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  );
-  const { data, error } = await db.rpc(name, args);
+  const { data, error } = await database().rpc(name, args);
   if (error) throw new Error('Could not access task history');
   return data as T;
 }
@@ -60,4 +62,52 @@ export async function updateTimes(ids: string[]) {
     for (const row of times) result.set(row.id, row);
   }
   return result;
+}
+
+export function currentLink(taskId: string) {
+  return rpc<{ clientId: string | null; revision: string } | null>('current_task_client', {
+    p_task: taskId,
+  });
+}
+
+export function setClient(
+  taskId: string,
+  created: string,
+  actor: string,
+  clientId: string | null,
+  expectedRevision: string | null,
+) {
+  return rpc<boolean>('set_task_client', {
+    p_task: taskId,
+    p_created: created,
+    p_actor: actor,
+    p_client: clientId,
+    p_expected: expectedRevision,
+  });
+}
+
+export function linkedTasks(clientId: string) {
+  return rpc<Array<{ id: string; title: string; status: string }>>('client_linked_tasks', {
+    p_client: clientId,
+  });
+}
+
+// This prefilter is not an access decision. Only the client service can resolve
+// the current status and security flags. Never put a name in a PostgREST URL.
+export async function* clientCandidatePages() {
+  const db = database();
+  const perPage = 100;
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error('Client directory unavailable');
+    const users = data.users;
+    const profiles = await clientProfiles.getMany(users.map((user) => clientProfileId(user.id)));
+    yield users.map(({ id, user_metadata }, i) => ({
+      id,
+      firstName: resolveClientFirstName(profiles[i], user_metadata),
+      lastName: resolveClientLastName(profiles[i], user_metadata),
+      clientNumber: profiles[i]?.clientNumber,
+    }));
+    if (users.length < perPage) return;
+  }
 }

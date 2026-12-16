@@ -6,3 +6,4 @@
  */
 export { TasksSkeleton } from './components/TasksSkeleton';
 export { taskAddress } from './taskLink';
+export { ClientTasks } from './components/ClientTasks';

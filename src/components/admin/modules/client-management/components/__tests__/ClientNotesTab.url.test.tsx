@@ -19,6 +19,9 @@ const notesState = vi.hoisted(() => ({ error: null as Error | null, refetch: () 
 vi.mock('../../../../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', firstName: 'Shawn', lastName: 'F' } }),
 }));
+vi.mock('../../../tasks/shell', () => ({
+  ClientTasks: ({ clientId }: { clientId: string }) => <div>Tasks for {clientId}</div>,
+}));
 vi.mock('../../../notes', () => ({
   useClientNotes: () =>
     notesState.error
@@ -67,6 +70,7 @@ function renderTab(url = '/') {
 describe('Client notes tab', () => {
   it('opens a note in place of the list, with its own address', async () => {
     renderTab();
+    expect(screen.getByText('Tasks for c1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Annual review prep' }));
     expect(await screen.findByRole('heading', { name: 'Editing Annual review prep' })).toBeTruthy();
     expect(screen.getByTestId('search').textContent).toBe('?note=n1');

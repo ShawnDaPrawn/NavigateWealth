@@ -45,6 +45,7 @@ import { TaskWork } from './TaskWork';
 import { isWaiting } from '../types';
 import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
 import { TaskAssignments, type Roles } from './TaskAssignments';
+import { TaskClient } from './TaskClient';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 
 function assignments(task?: Task | null): Roles {
@@ -117,8 +118,9 @@ function TaskEditor({
   const checklist = useTaskChecklist(targetId, !!task, editable);
   const activity = useTaskComments(targetId, task, editable);
   const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
+  const linkingClient = useIsMutating({ mutationKey: tasksKeys.client(targetId) }) > 0;
   const [follow, setFollow] = useState<FollowUpDraft>();
-  const busy = checklist.saving || activity.saving || linking || work.pending;
+  const busy = checklist.saving || activity.saving || linking || linkingClient || work.pending;
   const savingDetails = busy || !!follow;
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -383,7 +385,7 @@ function TaskEditor({
       key="work"
       work={work}
       editable={editable}
-      busy={isSaving || linking || work.pending}
+      busy={isSaving || linking || linkingClient || work.pending}
       checklist={checklist}
       activity={activity}
     />
@@ -522,6 +524,9 @@ function TaskEditor({
           )}
         </div>
 
+        {task && (
+          <TaskClient task={task} editable={editable && !isSaving && !work.pending && !follow} />
+        )}
         <TaskAssignments
           task={task}
           value={roles}
