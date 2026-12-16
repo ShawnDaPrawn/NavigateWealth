@@ -29,6 +29,7 @@ import {
   type HomeDocument,
 } from './HomeCards';
 import { PlanAreasCard, RetirementCard, WaitingCard, type WaitingItem } from './PlanCards';
+import { ReportDownload } from '../report/ReportDownload';
 
 /** The adviser the portfolio summary names when none is assigned. */
 const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
@@ -106,22 +107,37 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
 
   const now = new Date();
   const openBooking = () => setBookingOpen(true);
+  const clientName =
+    [portfolio?.clientData?.firstName, portfolio?.clientData?.lastName]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(' ') || firstName;
 
   return (
     <div className="space-y-5">
-      <header className="space-y-1">
-        <p className="text-sm text-gray-600">{format(now, 'EEEE dd MMM yyyy')}</p>
-        <h1
-          className="text-3xl sm:text-4xl text-gray-900"
-          style={{ fontFamily: 'var(--nw-font-serif)' }}
-        >
-          {greeting(now)}, {firstName}
-        </h1>
-        <p className="text-base text-gray-700">
-          {planSummary(plan, adviserFirstName)}
-          {waiting.length > 0 &&
-            ` ${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you.`}
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="text-sm text-gray-600">{format(now, 'EEEE dd MMM yyyy')}</p>
+          <h1
+            className="text-3xl sm:text-4xl text-gray-900"
+            style={{ fontFamily: 'var(--nw-font-serif)' }}
+          >
+            {greeting(now)}, {firstName}
+          </h1>
+          <p className="text-base text-gray-700">
+            {planSummary(plan, adviserFirstName)}
+            {waiting.length > 0 &&
+              ` ${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you.`}
+          </p>
+        </div>
+        <ReportDownload
+          clientName={clientName}
+          holdings={portfolio?.productHoldings ?? []}
+          plan={plan}
+          overview={overview}
+          adviser={assigned ? adviser?.name : undefined}
+          ready={!!portfolio}
+        />
       </header>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">

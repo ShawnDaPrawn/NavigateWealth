@@ -3,7 +3,7 @@
  * keeps to a phone screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClientOverviewData } from '../../../admin/modules/client-management';
@@ -40,6 +40,8 @@ vi.mock('../../../admin/modules/esign/hooks', () => ({
 vi.mock('../../../pages/portfolio/hooks', () => ({
   usePortfolioSummary: () => ({
     data: {
+      clientData: { firstName: 'Thandi', lastName: 'Mokoena' },
+      productHoldings: [],
       adviserDetails: { name: 'Shawn Francisco', email: '', phone: '', fspReference: '' },
       recentDocuments: [
         {
@@ -55,6 +57,13 @@ vi.mock('../../../pages/portfolio/hooks', () => ({
   }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
+const pdf = vi.hoisted(() => ({ save: vi.fn(), build: vi.fn() }));
+vi.mock('../../report/reportPdf', () => ({
+  buildReportPdf: async (report: unknown) => {
+    pdf.build(report);
+    return { save: pdf.save };
+  },
+}));
 
 import { HomeSummary } from '../HomeSummary';
 
@@ -146,6 +155,23 @@ describe('HomeSummary', () => {
     // Codex review on #795: the history page is read-only, so the action opens /sign.
     expect(screen.getByRole('link', { name: /Review and sign/ }).getAttribute('href')).toBe(
       '/sign?token=tok-thandi-e1',
+    );
+  });
+
+  it('downloads the report as at the moment it is asked for, in the client’s full name', async () => {
+    renderHome(['risk', 'retirement']);
+    fireEvent.click(screen.getByRole('button', { name: 'Download my report' }));
+    await waitFor(() =>
+      expect(pdf.save).toHaveBeenCalledWith(
+        'Navigate Wealth - Financial plan report 2026-12-16.pdf',
+      ),
+    );
+    expect(pdf.build).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientName: 'Thandi Mokoena',
+        adviser: 'Shawn Francisco',
+        asAt: '16 Dec 2026, 08:00',
+      }),
     );
   });
 
