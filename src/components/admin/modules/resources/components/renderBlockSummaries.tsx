@@ -89,17 +89,29 @@ export function renderFinancialTable(data: FinancialTableData) {
 }
 
 /** The question, Yes and No beside it, and a row for the details when asked for. */
-export function renderComplianceQuestion(data: ComplianceQuestionData) {
+/** Yes and No beside the question, the answer ticked; the details given, or lines to write them on. */
+export function renderComplianceQuestion(
+  data: ComplianceQuestionData,
+  answer: unknown,
+  details: unknown,
+) {
+  const detailsText = typeof details === 'string' ? details.trim() : '';
   const rows: SheetCell[][] = [
     [
       { kind: 'label', span: 2, content: data.question },
-      { kind: 'answer', span: 2, content: <TickOptions options={['Yes', 'No']} /> },
+      {
+        kind: 'answer',
+        span: 2,
+        content: <TickOptions options={['Yes', 'No']} isTicked={(option) => option === answer} />,
+      },
     ],
   ];
   if (data.showDetails) {
     rows.push([
       { kind: 'label', content: data.detailsLabel || 'If yes, provide details' },
-      { kind: 'answer', span: 3, className: 'nwf-lines' },
+      detailsText
+        ? { kind: 'answer', span: 3, content: detailsText }
+        : { kind: 'answer', span: 3, className: 'nwf-lines' },
     ]);
   }
   return <SheetGrid rows={rows} />;

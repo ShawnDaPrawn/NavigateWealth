@@ -3,9 +3,10 @@
  * form. The live page hands blocks to the admin form builder's interactive
  * renderer (InteractiveFormRenderer); this draws the same block types in the
  * board's design and keeps everything that decides what is sent: the same
- * response key for every input (a field's own key or field_<block>_<n>,
- * radio_<block>, chk_<block>_<row>_<col>, comp_<block> and its _details,
- * sig_<block>_<n>, a repeater's variable), the same values, the same
+ * response key for every input (from `@/shared/forms/answerKeys`: a field's
+ * own key or field_<block>_<n>, radio_<block>, chk_<block>_<row>_<col>,
+ * comp_<block> and its _details, sig_<block>_<n>; a repeater's variable),
+ * which the printed form reads back, the same values, the same
  * conditions on a conditional container, the same sanitising of rich text,
  * and the same "Type your full name to sign:" prompt. Block types the live
  * renderer does not draw are left out here too.
@@ -16,6 +17,14 @@ import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControl
 import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
 import { isBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
+import {
+  choiceAnswerKey,
+  gridAnswerKey,
+  signatureAnswerKey,
+  tickAnswerKey,
+  yesNoAnswerKey,
+  yesNoDetailsKey,
+} from '@/shared/forms/answerKeys';
 
 function cx(...names: Array<string | false | null | undefined>): string {
   return names.filter(Boolean).join(' ');
@@ -100,7 +109,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
       return (
         <div className={`nwrc-grid nwrc-grid--${columns}`}>
           {fields.map((field, idx) => {
-            const fieldKey = field.key || `field_${block.id}_${idx}`;
+            const fieldKey = gridAnswerKey(block.id, field, idx);
             const id = `${base}-${idx}`;
             const invalid = invalidKeys.has(fieldKey);
             return (
@@ -124,7 +133,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
     }
 
     case 'radio_options': {
-      const radioKey = (data.key as string) || `radio_${block.id}`;
+      const radioKey = choiceAnswerKey(block);
       return (
         <fieldset className="nwrc-group">
           <GroupLegend id={`${base}-legend`} label={data.label as string} />
@@ -164,7 +173,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
                     {row}
                   </th>
                   {columns.map((col, colIdx) => {
-                    const cellKey = `chk_${block.id}_${rowIdx}_${colIdx}`;
+                    const cellKey = tickAnswerKey(block.id, rowIdx, colIdx);
                     return (
                       <td key={colIdx} className="nwrc-td nwrc-td--center">
                         <input
@@ -186,8 +195,8 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
     }
 
     case 'compliance_question': {
-      const compKey = (data.key as string) || `comp_${block.id}`;
-      const detailsKey = `${compKey}_details`;
+      const compKey = yesNoAnswerKey(block);
+      const detailsKey = yesNoDetailsKey(block);
       return (
         <div className="nwrc-question">
           <fieldset className="nwrc-group">
@@ -224,7 +233,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
       return (
         <div className="nwrc-signatures">
           {signatories.map((sig, idx) => {
-            const sigKey = sig.key || `sig_${block.id}_${idx}`;
+            const sigKey = signatureAnswerKey(block.id, sig, idx);
             const signed = responses[sigKey];
             return (
               <div key={idx} className="nwrc-sign">

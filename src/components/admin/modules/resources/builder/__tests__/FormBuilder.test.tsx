@@ -2,8 +2,8 @@
  * FormBuilder — Render / Characterization Test (Phase 4)
  * =======================================================
  *
- * Locks the mount contract and the top bar: Save, the Design / Fill switch
- * and the keyboard shortcuts list.
+ * Locks the mount contract and the top bar: Save, the Design / Fill / Print
+ * switch and the keyboard shortcuts list.
  *
  * mode='letter' bypasses the TemplateGallery overlay (which shows for new
  * forms). Heavy sub-components (Toolbox, FormCanvas, PropertiesPanel,
@@ -38,8 +38,13 @@ vi.mock('@/components/admin/modules/resources/builder/PropertiesPanel', () => ({
     block ? <p>Settings for {block.id}</p> : formPanel,
 }));
 
+// The Fill view's form stands in as one button that answers the name.
 vi.mock('@/components/admin/modules/resources/builder/InteractiveFormRenderer', () => ({
-  InteractiveFormRenderer: () => null,
+  InteractiveFormRenderer: ({ onChange }: { onChange: (key: string, value: unknown) => void }) => (
+    <button type="button" onClick={() => onChange('fullName', 'Thabo Mokoena')}>
+      Answer the name
+    </button>
+  ),
 }));
 
 vi.mock('sonner', () => ({
@@ -86,6 +91,41 @@ describe('FormBuilder', () => {
     expect(screen.getByText(/answers are not saved/i)).toBeTruthy();
     fireEvent.click(design);
     expect(screen.queryByText(/answers are not saved/i)).toBeNull();
+  });
+
+  it('prints the answers given in Fill, and the blank form without any', () => {
+    const blocks = [
+      {
+        id: 'g1',
+        type: 'field_grid',
+        data: { columns: 2, fields: [{ label: 'Full name', key: 'fullName' }] },
+      },
+    ];
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />);
+    const print = screen.getByRole('button', { name: 'Print' });
+    fireEvent.click(print);
+    expect(print.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('The blank form, every question in.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill it in' }));
+    expect(screen.getByRole('button', { name: 'Fill' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Answer the name' }));
+    expect(screen.getByText('Answers so far (1)')).toBeTruthy();
+
+    fireEvent.click(print);
+    expect(screen.getByText('A completed copy, with your 1 test answer.')).toBeTruthy();
+    const page = document.querySelector('.pdf-viewport') as HTMLElement;
+    expect(within(page).getByText('Thabo Mokoena')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear answers' }));
+    expect(screen.getByText('The blank form, every question in.')).toBeTruthy();
+    expect(within(page).queryByText('Thabo Mokoena')).toBeNull();
+  });
+
+  it('offers no Print view for a letter, whose page is how it prints', () => {
+    render(<FormBuilder onBack={noop} mode="letter" />);
+    expect(screen.getByRole('button', { name: 'Fill' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
   });
 
   it('lists the keyboard shortcuts from the top bar and with "?"', () => {
