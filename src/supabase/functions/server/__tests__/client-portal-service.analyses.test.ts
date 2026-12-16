@@ -95,6 +95,46 @@ describe('picking the latest assessment', () => {
     });
   });
 
+  it('reads cover from the record risk planning writes', async () => {
+    // The risk route stores `inputData` and `calculations`, never `results`
+    // or `inputs`. Read only those, a published analysis showed no cover.
+    seedProfile();
+    seedFna('risk-planning-fna', 'r2', {
+      inputData: { existingCover: { life: { personal: 1, group: 2 } } },
+      calculations: {
+        life: { existingCover: { personal: 2_000_000, group: 1_500_000, total: 3_500_000 } },
+        disability: { existingCover: { personal: 800_000, group: 400_000, total: 1_200_000 } },
+        severeIllness: { existingCover: { personal: 300_000, group: 0, total: 300_000 } },
+      },
+    });
+    const { financialOverview } = await getPortfolioSummary(CLIENT);
+    expect(financialOverview.risk).toMatchObject({
+      deathCover: 3_500_000,
+      disabilityCover: 1_200_000,
+      criticalIllnessCover: 300_000,
+      status: 'on-track',
+    });
+  });
+
+  it('falls back to the cover entered when a risk record has no calculations', async () => {
+    seedProfile();
+    seedFna('risk-planning-fna', 'r3', {
+      inputData: {
+        existingCover: {
+          life: { personal: 1_000_000, group: 500_000 },
+          disability: { personal: '250000', group: 0 },
+          severeIllness: { personal: 100_000 },
+        },
+      },
+    });
+    const { financialOverview } = await getPortfolioSummary(CLIENT);
+    expect(financialOverview.risk).toMatchObject({
+      deathCover: 1_500_000,
+      disabilityCover: 250_000,
+      criticalIllnessCover: 100_000,
+    });
+  });
+
   it('ignores the retired namespaces', async () => {
     seedProfile();
     kvStore.set(`retirement-fna:client:${CLIENT}:v1`, {

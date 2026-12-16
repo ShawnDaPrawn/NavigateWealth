@@ -169,6 +169,8 @@ interface FnaRecord extends KvRecord {
   value?: unknown;
   results?: Record<string, unknown>;
   inputs?: Record<string, unknown>;
+  inputData?: Record<string, unknown>;
+  calculations?: Record<string, unknown>;
 }
 interface PolicyRecord extends KvRecord {
   id?: string;
@@ -195,6 +197,22 @@ function num(val: unknown, fallback = 0): number {
     return isNaN(parsed) ? fallback : parsed;
   }
   return fallback;
+}
+
+type RiskCoverArea = 'life' | 'disability' | 'severeIllness';
+
+/**
+ * Existing cover from a risk planning record, as risk-planning-fna-routes.ts
+ * writes it: `calculations.<area>.existingCover.total`, else the cover
+ * entered in `inputData.existingCover.<area>`. Zero when neither is there.
+ */
+function riskExistingCover(fna: FnaRecord | null, area: RiskCoverArea): number {
+  const obj = (v: unknown) =>
+    v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
+  const calculated = obj(obj(obj(fna?.calculations)?.[area])?.existingCover);
+  if (calculated && calculated.total !== undefined) return num(calculated.total);
+  const entered = obj(obj(obj(fna?.inputData)?.existingCover)?.[area]);
+  return entered ? num(entered.personal) + num(entered.group) : 0;
 }
 
 /** Determine review status based on FNA availability */
@@ -577,17 +595,20 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   const riskDeathCover = num(
     ckRaw.risk_death_cover ||
       latestRisk?.results?.deathCover ||
-      latestRisk?.inputs?.existingDeathCover,
+      latestRisk?.inputs?.existingDeathCover ||
+      riskExistingCover(latestRisk, 'life'),
   );
   const riskDisabilityCover = num(
     ckRaw.risk_disability_cover ||
       latestRisk?.results?.disabilityCover ||
-      latestRisk?.inputs?.existingDisabilityCover,
+      latestRisk?.inputs?.existingDisabilityCover ||
+      riskExistingCover(latestRisk, 'disability'),
   );
   const riskCriticalIllness = num(
     ckRaw.risk_critical_illness ||
       latestRisk?.results?.criticalIllnessCover ||
-      latestRisk?.inputs?.existingCriticalIllnessCover,
+      latestRisk?.inputs?.existingCriticalIllnessCover ||
+      riskExistingCover(latestRisk, 'severeIllness'),
   );
   const totalWealthValue = retirementValue + investmentValue;
 
