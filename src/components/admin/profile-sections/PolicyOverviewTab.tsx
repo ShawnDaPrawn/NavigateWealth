@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Badge } from '../../ui/badge';
@@ -19,7 +19,6 @@ import {
   Plus,
 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
-import { withNavigateWealthPrintTitle } from '../../../utils/pdfPrintTitle';
 import { getFNAConfig, hasFNASupport } from './fna-config';
 import { DEFAULT_SCHEMAS } from './default-schemas';
 import { goalLinksByPolicyId, type InvestmentINASession } from '../modules/investment-ina';
@@ -94,8 +93,8 @@ type OverviewSectionConfig = (typeof SECTIONS)[number];
 
 interface PolicyOverviewTabProps {
   clientId: string;
-  /** Used for Save-as-PDF default filename when printing the overview */
-  clientDisplayName?: string;
+  /** Beside the title: Policy details puts "Download report" here. */
+  headerAction?: ReactNode;
   /** Open the category on its FNA list. */
   onRunFNA?: (categoryId: string) => void;
   /** Open the category with the add-policy form open. */
@@ -110,7 +109,7 @@ interface PolicyOverviewTabProps {
 
 export function PolicyOverviewTab({
   clientId,
-  clientDisplayName,
+  headerAction,
   onRunFNA,
   onAddPolicy,
   onViewDetails,
@@ -122,12 +121,6 @@ export function PolicyOverviewTab({
   // overview needs it up front to tell the categories with policies from the
   // ones without.
   const policiesQuery = useQuery(clientPoliciesQueryOptions(clientId));
-
-  const handlePrintOverview = () => {
-    const name = clientDisplayName?.trim();
-    const suffix = name ? `Financial Portfolio Overview - ${name}` : 'Financial Portfolio Overview';
-    withNavigateWealthPrintTitle(suffix, () => window.print());
-  };
 
   if (isEmbedded) {
     return (
@@ -162,7 +155,7 @@ export function PolicyOverviewTab({
           <h2 className="text-lg font-semibold text-nw-ink">Financial portfolio overview</h2>
           <p className="ds-meta">Every policy on file, by category.</p>
         </div>
-        <DsButton onClick={handlePrintOverview}>Download report</DsButton>
+        {headerAction}
       </div>
 
       {/* Cross-Policy Comparison */}

@@ -145,7 +145,11 @@ stated prerequisite has already caused a production outage once.
   Super admins can [delegate internal work](runbooks/password-manager.md#delegate-internal-work)
   from a linked task. Vasco can draft in the background. A named external connection
   can collect its assigned brief through MCP and return a result for review.
-  `npm run typecheck:deno` checks all six functions.
+  The `reports` function, deployed after `calculators`, makes the policy
+  summary PDF (Policy details → "Download report") from the policies on
+  record. Each one is kept in the client's documents (§25.4) and audited as
+  `policy_summary_made` (§23.4).
+  `npm run typecheck:deno` checks all seven functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
   Until 2026-12-02 `POST /vasco/index` re-embedded every source (215 of them,

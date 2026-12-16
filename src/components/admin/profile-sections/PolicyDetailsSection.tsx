@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Download,
+  Loader2,
   Shield,
   Heart,
   PiggyBank,
@@ -19,14 +20,15 @@ import {
 import { PolicyCategoryTab } from './PolicyCategoryTab';
 import { PolicyOverviewTab } from './PolicyOverviewTab';
 import type { FNAListFocus } from '../modules/fna';
-import { useUrlState, usePageTakeoverActive } from '../layout/page';
+import { DsButton, useUrlState, usePageTakeoverActive } from '../layout/page';
 import { useClientSubCrumbs } from '../layout/page';
 import {
   clientPoliciesQueryOptions,
   filterPoliciesForCategory,
 } from '../../../shared/api/clientPolicies';
 import { SUBTAB_TO_CATEGORY } from './policyFormModel';
-import { withNavigateWealthPrintTitle } from '../../../utils/pdfPrintTitle';
+import { toast } from 'sonner';
+import { reportsApi, saveFile } from '../../../utils/reports/reportsApi';
 
 const POLICY_VIEWS = [
   'overview',
@@ -143,10 +145,26 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
       : (policySubtabs.find((t) => t.id === activePolicyTab)?.label ?? '');
   useClientSubCrumbs(activeLabel ? [{ label: activeLabel }] : []);
 
-  const downloadReport = () =>
-    withNavigateWealthPrintTitle(`Financial Portfolio Overview - ${clientDisplayName}`, () =>
-      window.print(),
-    );
+  // The policy summary PDF (design: Report 1-5). The reports function builds
+  // it from the policies on record, keeps a copy in the client's documents
+  // and audits it; the browser only saves the file.
+  const [makingReport, setMakingReport] = useState(false);
+  const downloadReport = async () => {
+    setMakingReport(true);
+    try {
+      const file = await reportsApi.makePolicySummary(clientId);
+      saveFile(file.blob, file.fileName);
+      toast.success('Policy summary made', {
+        description: `A copy is in ${clientDisplayName}'s documents.`,
+      });
+    } catch (error: unknown) {
+      toast.error('The policy summary could not be made', {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    } finally {
+      setMakingReport(false);
+    }
+  };
 
   const railItem = (id: PolicyView, label: string, Icon: typeof Shield, count?: number) => {
     const active = activePolicyTab === id;
@@ -197,10 +215,16 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
           <li>
             <button
               type="button"
-              onClick={downloadReport}
-              className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-nw-text-2 hover:bg-gray-50 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+              onClick={() => void downloadReport()}
+              disabled={makingReport}
+              aria-busy={makingReport || undefined}
+              className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-nw-text-2 hover:bg-gray-50 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 disabled:cursor-wait disabled:opacity-60"
             >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {makingReport ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
               Download report
             </button>
           </li>
@@ -212,8 +236,17 @@ export function PolicyDetailsSection({ selectedClient, fnaFocus }: PolicyDetails
         {activePolicyTab === 'overview' && (
           <PolicyOverviewTab
             clientId={selectedClient?.id || 'client_1'}
-            clientDisplayName={clientDisplayName}
             showComparison={false}
+            headerAction={
+              <DsButton
+                onClick={() => void downloadReport()}
+                disabled={makingReport}
+                aria-busy={makingReport || undefined}
+              >
+                {makingReport && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                Download report
+              </DsButton>
+            }
             onRunFNA={(categoryId) => openFromOverview(categoryId, 'fna')}
             onAddPolicy={(categoryId) => openFromOverview(categoryId, 'add')}
             onViewDetails={(categoryId) => openFromOverview(categoryId)}
