@@ -440,20 +440,11 @@ export async function deleteCampaign(id: string): Promise<void> {
     );
   }
 
-  const audience = await newsletterAudiences.get(id);
-  if (audience) {
-    for (let i = 0; i < audience.items.length; i += RECIPIENT_FETCH_CHUNK) {
-      const chunk = audience.items.slice(i, i + RECIPIENT_FETCH_CHUNK);
-      await Promise.all(
-        chunk.map((item) => newsletterRecipients.remove(recipientRecordId(id, item.token))),
-      );
-    }
-    await newsletterAudiences.remove(id);
-  }
-  await unpublishCampaignFromWebsite(campaign);
-  // The PDFs go before the campaign, and a failure keeps it so the delete can
-  // be tried again. Its whole folder, so a PDF that a replace could not remove
-  // or an upload that was never recorded goes too.
+  // The PDFs go first: if Storage refuses, the newsletter is left whole (its
+  // recipients, their engagement and its place on the website) and the delete
+  // can be tried again. Every step after it is safe to repeat. The whole
+  // folder, so a PDF that a replace could not remove or an upload that was
+  // never recorded goes too.
   try {
     await removeNewsletterPdfs(id);
   } catch {
@@ -463,6 +454,17 @@ export async function deleteCampaign(id: string): Promise<void> {
       502,
       'NEWSLETTER_PDF_REMOVE_FAILED',
     );
+  }
+  await unpublishCampaignFromWebsite(campaign);
+  const audience = await newsletterAudiences.get(id);
+  if (audience) {
+    for (let i = 0; i < audience.items.length; i += RECIPIENT_FETCH_CHUNK) {
+      const chunk = audience.items.slice(i, i + RECIPIENT_FETCH_CHUNK);
+      await Promise.all(
+        chunk.map((item) => newsletterRecipients.remove(recipientRecordId(id, item.token))),
+      );
+    }
+    await newsletterAudiences.remove(id);
   }
   await newsletterCampaigns.remove(id);
   log.info('Campaign deleted', { campaignId: id });

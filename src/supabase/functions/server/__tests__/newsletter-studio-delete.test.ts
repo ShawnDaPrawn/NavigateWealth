@@ -3,10 +3,11 @@
  *
  * It used to remove the campaign first and then its PDFs, only warning when
  * Storage refused, so the PDFs stayed with nothing pointing at them. The
- * campaign is now kept, and the delete can be tried again.
+ * campaign is now kept, and the delete can be tried again. So are its
+ * recipients and its website copy: the PDFs go before anything else.
  *
  * Real: the service and the repositories over the in-memory KV. Stubbed: the
- * storage sweep and the modules the service imports for sending.
+ * Storage calls and the modules the service imports for sending.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -16,6 +17,7 @@ vi.hoisted(() => {
 
 const sweep = vi.hoisted(() => ({
   removeNewsletterPdfs: vi.fn(async (_campaignId: string) => undefined),
+  unpublishNewsletterPdf: vi.fn(async (_publicPath: string) => undefined),
 }));
 
 vi.mock('../kv_store.tsx', async () =>
@@ -37,6 +39,7 @@ vi.mock('../email-service.ts', () => ({
 vi.mock('../newsletter-studio-storage.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../newsletter-studio-storage.ts')>()),
   removeNewsletterPdfs: sweep.removeNewsletterPdfs,
+  unpublishNewsletterPdf: sweep.unpublishNewsletterPdf,
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
@@ -47,6 +50,7 @@ const KEY = 'nlstudio:campaign:camp-1';
 beforeEach(() => {
   kvStore.clear();
   sweep.removeNewsletterPdfs.mockReset().mockResolvedValue(undefined);
+  sweep.unpublishNewsletterPdf.mockReset().mockResolvedValue(undefined);
   kvStore.set(KEY, {
     id: 'camp-1',
     title: 'August newsletter',
@@ -74,6 +78,44 @@ describe('deleteCampaign', () => {
 
     await deleteCampaign('camp-1');
     expect(kvStore.has(KEY)).toBe(false);
+  });
+
+  describe('a sent newsletter that is also on the website', () => {
+    const AUDIENCE = 'nlstudio:audience:camp-1';
+    const RECIPIENT = 'nlstudio:recipient:camp-1:tok-1';
+    const PUBLISHED = 'nlstudio:published:august-2026';
+
+    beforeEach(() => {
+      kvStore.set(KEY, {
+        ...(kvStore.get(KEY) as object),
+        status: 'finished',
+        website: { slug: 'august-2026', publicPath: 'august-2026.pdf' },
+      });
+      kvStore.set(AUDIENCE, {
+        campaignId: 'camp-1',
+        items: [{ email: 'a@example.com', name: 'A', firstName: 'A', token: 'tok-1' }],
+      });
+      kvStore.set(RECIPIENT, { campaignId: 'camp-1', token: 'tok-1', status: 'sent' });
+      kvStore.set(PUBLISHED, { slug: 'august-2026', campaignId: 'camp-1' });
+    });
+
+    it('keeps its recipients and its website copy when its PDFs cannot be removed', async () => {
+      sweep.removeNewsletterPdfs.mockRejectedValueOnce(new Error('Storage refused'));
+      await expect(deleteCampaign('camp-1')).rejects.toMatchObject({ statusCode: 502 });
+
+      for (const key of [KEY, AUDIENCE, RECIPIENT, PUBLISHED]) {
+        expect(kvStore.has(key), key).toBe(true);
+      }
+      expect(sweep.unpublishNewsletterPdf).not.toHaveBeenCalled();
+    });
+
+    it('removes all of it once the PDFs are gone', async () => {
+      await deleteCampaign('camp-1');
+      for (const key of [KEY, AUDIENCE, RECIPIENT, PUBLISHED]) {
+        expect(kvStore.has(key), key).toBe(false);
+      }
+      expect(sweep.unpublishNewsletterPdf).toHaveBeenCalledWith('august-2026.pdf');
+    });
   });
 
   it('sweeps the folder even when no PDF is recorded', async () => {
