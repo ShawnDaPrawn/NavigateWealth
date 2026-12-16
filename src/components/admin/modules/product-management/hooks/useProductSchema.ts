@@ -17,6 +17,22 @@ import { DEFAULT_SCHEMAS } from '../defaults';
 import { productKeys } from './queryKeys';
 import { invalidatePolicySchemas } from '../../../../../shared/api/clientPolicies';
 
+/**
+ * A product's saved structure, or its built-in default when none is saved.
+ * A failed load throws (the screen shows an error); only "nothing saved yet"
+ * falls back to the default. Shared by every reader of `productKeys.schema`,
+ * so they cache the same thing.
+ */
+export async function loadProductSchema(
+  selectedCategory: ProductCategoryId | '',
+): Promise<{ fields: ProductField[] } | null> {
+  if (!selectedCategory) return null;
+  const schema = await productManagementApi.fetchSchema(selectedCategory);
+  if (schema && schema.fields) return schema;
+  const defaultSchema = DEFAULT_SCHEMAS.find((s) => s.categoryId === selectedCategory);
+  return defaultSchema ? { fields: [...defaultSchema.fields] } : { fields: [] };
+}
+
 export function useProductSchema(selectedCategory: ProductCategoryId | '') {
   const queryClient = useQueryClient();
 
@@ -28,16 +44,7 @@ export function useProductSchema(selectedCategory: ProductCategoryId | '') {
     refetch,
   } = useQuery({
     queryKey: productKeys.schema(selectedCategory),
-    queryFn: async () => {
-      if (!selectedCategory) return null;
-      // A failed load throws (the screen shows an error); only "nothing saved
-      // yet" falls back to the default schema.
-      const schema = await productManagementApi.fetchSchema(selectedCategory);
-      if (schema && schema.fields) return schema;
-      // Fallback to default schema
-      const defaultSchema = DEFAULT_SCHEMAS.find((s) => s.categoryId === selectedCategory);
-      return defaultSchema ? { fields: [...defaultSchema.fields] } : { fields: [] };
-    },
+    queryFn: () => loadProductSchema(selectedCategory),
     enabled: !!selectedCategory,
     staleTime: 5 * 60 * 1000,
   });
