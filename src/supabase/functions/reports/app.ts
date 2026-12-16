@@ -35,6 +35,7 @@ import { createModuleLogger } from '../server/stderr-logger.ts';
 import { getErrMsg } from '../server/shared-logger-utils.ts';
 import { buildPolicySummary, type PolicySummaryInput } from './policy-summary-model.ts';
 import { readPolicySummaryInput } from './policy-summary-data.ts';
+import { buildPolicySummaryDetail } from './policy-summary-detail.ts';
 import { renderPolicySummaryPdf } from './policy-summary-pdf.ts';
 import { storePolicySummary, type UploadPdf } from './policy-summary-store.ts';
 
@@ -100,7 +101,7 @@ export function createReportsApp(options: ReportsAppOptions = {}): Hono {
       if (!input) return c.json({ error: 'No such client', code: 'NOT_FOUND' }, 404);
 
       const summary = buildPolicySummary(input);
-      const bytes = renderPolicySummaryPdf(summary);
+      const bytes = renderPolicySummaryPdf(summary, buildPolicySummaryDetail(input));
       const madeBy = (c.get('userId' as never) as string | undefined) ?? 'unknown';
       let stored;
       try {

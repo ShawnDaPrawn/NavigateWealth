@@ -28,6 +28,8 @@ export interface SummaryPolicy {
   providerName: string;
   data: Record<string, unknown>;
   archived?: boolean;
+  /** Provider updates published to the policy, newest last. */
+  integrationSyncHistory?: Array<{ publishedAt?: string }>;
 }
 
 export interface SummaryNeed {
@@ -44,6 +46,28 @@ export interface PolicySummaryInput {
   riskNeeds: { publishedAt: string; needs: SummaryNeed[] } | null;
   /** The day the summary is for, YYYY-MM-DD. */
   asAt: string;
+  /** Investment policy id → the goal it funds (the published goals analysis). */
+  goalLinks?: Record<string, SummaryGoalLink>;
+  /** The client's wills, from the will builder or the older records. */
+  wills?: SummaryWills;
+}
+
+export interface SummaryGoalLink {
+  name: string;
+  status: 'On track' | 'At risk' | 'Critical';
+}
+
+export interface SummaryWill {
+  /** How it stands, in words: "Draft, not signed", "Signed". */
+  state: string;
+  /** What the date is: "Updated 02 Dec 2026" is `{ label: 'Updated', day }`. */
+  label: string;
+  day: string;
+}
+
+export interface SummaryWills {
+  last: SummaryWill | null;
+  living: SummaryWill | null;
 }
 
 /** A section of the summary, in the order the overview lists them. */
@@ -105,7 +129,7 @@ const EB_CONTRIBUTION_KEYS = [
   'eb_retirement_contribution_employer',
 ];
 
-const VALUE_KEYS = [
+export const VALUE_KEYS = [
   'retirement_fund_value',
   'retirement_current_value',
   'post_retirement_capital_value',
@@ -119,7 +143,11 @@ const VALUE_KEYS = [
  */
 export const MATURITY_KEYS = ['invest_guaranteed_maturity_value'];
 
-const PRODUCT_KEYS = ['retirement_fund_type', 'retirement_product_type', 'invest_product_type'];
+export const PRODUCT_KEYS = [
+  'retirement_fund_type',
+  'retirement_product_type',
+  'invest_product_type',
+];
 
 export const RISK_KEYS = {
   life: 'risk_life_cover',
@@ -139,17 +167,17 @@ const NEED_TYPES: Record<RiskBenefit, string> = {
   incomeProtection: 'incomeProtectionTemporary',
 };
 
-const num = (value: unknown): number | null => {
+export const num = (value: unknown): number | null => {
   if (value === null || value === undefined || value === '') return null;
   const n = typeof value === 'number' ? value : Number(String(value).replace(/[R\s,]/g, ''));
   return Number.isFinite(n) ? n : null;
 };
 
-const text = (value: unknown): string =>
+export const text = (value: unknown): string =>
   value === null || value === undefined ? '' : String(value).trim();
 
 /** One policy's fields read by meaning. */
-class PolicyReader {
+export class PolicyReader {
   constructor(
     private readonly policy: SummaryPolicy,
     private readonly fields: SummaryField[],
@@ -189,6 +217,12 @@ class PolicyReader {
     const key = this.fields.find((f) => (f.keyId ?? '').endsWith('date_of_inception'));
     const value = key ? this.policy.data[key.id] : this.byName(/inception|start date/i);
     return text(value);
+  }
+
+  /** The value of the first field of a type, such as `beneficiary_table`. */
+  ofType(type: string): unknown {
+    const field = this.fields.find((f) => f.type === type);
+    return field ? this.policy.data[field.id] : undefined;
   }
 
   purpose(): string {
@@ -292,7 +326,7 @@ function addTo(totals: RiskTotals, row: RiskRow) {
   totals.premium += row.premium ?? 0;
 }
 
-const policyNumberOf = (reader: PolicyReader): string =>
+export const policyNumberOf = (reader: PolicyReader): string =>
   text(reader.byName(/policy\s*(number|no)|reference/i));
 
 export function buildPolicySummary(input: PolicySummaryInput): PolicySummary {

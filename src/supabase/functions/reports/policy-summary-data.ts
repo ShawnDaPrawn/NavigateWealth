@@ -18,6 +18,7 @@ import { resolveClientAdviserUserId } from '../server/fna-intake-adviser-resolve
 import { resolveClientFullName } from '../server/client-display-name.ts';
 import { resolveContactEmail } from '../server/client-email-identity.ts';
 import { DEFAULT_SCHEMAS } from '../server/default-schemas.ts';
+import { goalLinksFrom, readWills } from './policy-summary-sources.ts';
 import type {
   PolicySummaryInput,
   SummaryField,
@@ -69,10 +70,11 @@ export async function readPolicySummaryInput(
   const profile = await clientProfiles.get(profileId(clientId));
   if (!profile) return null;
 
-  const [stored, adviser, analyses] = await Promise.all([
+  const [stored, adviser, analyses, wills] = await Promise.all([
     clientPolicies.get(clientId),
     adviserName(clientId),
     readNeedsAnalyses(clientId),
+    readWills(clientId),
   ]);
   const policies = policyList(stored);
 
@@ -100,6 +102,8 @@ export async function readPolicySummaryInput(
     policies,
     fieldsByCategory,
     riskNeeds: needsFrom(analyses.risk.published),
+    goalLinks: goalLinksFrom(analyses.investment.published as Record<string, unknown> | null),
+    wills,
     asAt,
   };
 }
