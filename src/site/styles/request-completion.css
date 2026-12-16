@@ -392,6 +392,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 22px 18px;
 }
+.nw-site .nwrc-grid--1 {
+  grid-template-columns: 1fr;
+}
 .nw-site .nwrc-grid--3 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
