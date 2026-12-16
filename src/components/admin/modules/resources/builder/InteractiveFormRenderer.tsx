@@ -32,6 +32,14 @@ import { cn } from '../../../../ui/utils';
 import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import {
+  choiceAnswerKey,
+  gridAnswerKey,
+  signatureAnswerKey,
+  tickAnswerKey,
+  yesNoAnswerKey,
+  yesNoDetailsKey,
+} from '@/shared/forms/answerKeys';
 
 interface InteractiveFormRendererProps {
   blocks: FormBlock[];
@@ -86,7 +94,7 @@ export const InteractiveFormRenderer = ({
         return (
           <div className={`grid ${gridClass} gap-6 mb-6`}>
             {(block.data as FieldGridData).fields.map((field: FieldGridItem, idx: number) => {
-              const fieldKey = field.key || `field_${block.id}_${idx}`;
+              const fieldKey = gridAnswerKey(block.id, field, idx);
 
               return (
                 <div key={idx} className="space-y-2">
@@ -109,7 +117,7 @@ export const InteractiveFormRenderer = ({
       }
 
       case 'radio_options': {
-        const radioKey = (block.data.key as string) || `radio_${block.id}`;
+        const radioKey = choiceAnswerKey(block);
         return (
           <div className="mb-6 space-y-3">
             <Label className="text-base font-semibold text-gray-900">
@@ -161,9 +169,8 @@ export const InteractiveFormRenderer = ({
                     <TableCell className="font-medium">{row}</TableCell>
                     {(block.data as CheckboxTableData).columns?.map(
                       (_col: string, colIdx: number) => {
-                        // Key strategy: table_blockId_rowIdx_colIdx or table_blockId_rowIdx (value = col)
-                        // Let's use boolean for each cell: table_blockId_row_col
-                        const cellKey = `chk_${block.id}_${rowIdx}_${colIdx}`;
+                        // One true or false answer for each box.
+                        const cellKey = tickAnswerKey(block.id, rowIdx, colIdx);
                         return (
                           <TableCell key={colIdx} className="text-center">
                             <Checkbox
@@ -183,8 +190,8 @@ export const InteractiveFormRenderer = ({
         );
 
       case 'compliance_question': {
-        const compKey = (block.data.key as string) || `comp_${block.id}`;
-        const detailsKey = `${compKey}_details`;
+        const compKey = yesNoAnswerKey(block);
+        const detailsKey = yesNoDetailsKey(block);
 
         return (
           <div className="mb-6 p-4 bg-slate-50 border border-slate-200 rounded-lg">
@@ -235,7 +242,7 @@ export const InteractiveFormRenderer = ({
           <div className="mb-8 space-y-6">
             {(block.data as SignatureData).signatories?.map(
               (sig: { label: string; key: string }, idx: number) => {
-                const sigKey = sig.key || `sig_${block.id}_${idx}`;
+                const sigKey = signatureAnswerKey(block.id, sig, idx);
                 return (
                   <div
                     key={idx}

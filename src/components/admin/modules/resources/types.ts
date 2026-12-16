@@ -378,6 +378,12 @@ export interface DynamicFormRendererProps {
   data?: Record<string, unknown>;
   blocks?: FormBlock[];
   formName?: string;
+  /**
+   * The answers a client gave, under the keys the fill renderers save them
+   * by. Given, the form prints as completed: each answer in its place, and a
+   * question its show-when rule hides left out.
+   */
+  answers?: Record<string, unknown>;
 }
 
 /**

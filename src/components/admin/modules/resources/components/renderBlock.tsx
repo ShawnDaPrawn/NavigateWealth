@@ -41,6 +41,14 @@ import {
   ContainerData,
   NonBreakingSignatureData,
 } from '../builder/types';
+import {
+  choiceAnswerKey,
+  signatureAnswerKey,
+  tickAnswerKey,
+  yesNoAnswerKey,
+  yesNoDetailsKey,
+} from '@/shared/forms/answerKeys';
+import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import type { ResolveFunction } from './renderBlockShared';
 import type { RenderOptions } from './formSheetParts';
 import {
@@ -88,6 +96,8 @@ export const renderBlock = (
   resolveNestedKey: ResolveFunction,
   options?: RenderOptions,
 ): React.ReactNode => {
+  // The answer given to a question, by the key the fill renderers save it under.
+  const answer = (key: string) => resolveNestedKey(data ?? {}, key);
   switch (block.type) {
     case 'section_header':
       return renderSectionHeader(block.data as SectionHeaderData);
@@ -96,19 +106,32 @@ export const renderBlock = (
       return renderText(block.data as TextData);
 
     case 'field_grid':
-      return renderFieldGrid(block.data as FieldGridData, data, resolveNestedKey, options);
+      return renderFieldGrid(
+        block.id,
+        block.data as FieldGridData,
+        data,
+        resolveNestedKey,
+        options,
+      );
 
-    case 'signature':
-      return renderSignature(block.data as SignatureData);
+    case 'signature': {
+      const signature = block.data as SignatureData;
+      return renderSignature(signature, (index) =>
+        answer(signatureAnswerKey(block.id, signature.signatories?.[index] ?? {}, index)),
+      );
+    }
 
     case 'table':
       return renderTable(block.data as TableData, data, resolveNestedKey, options);
 
     case 'checkbox_table':
-      return renderCheckboxTable(block.data as CheckboxTableData);
+      return renderCheckboxTable(
+        block.data as CheckboxTableData,
+        (row, column) => answer(tickAnswerKey(block.id, row, column)) === true,
+      );
 
     case 'radio_options':
-      return renderRadioOptions(block.data as RadioOptionsData);
+      return renderRadioOptions(block.data as RadioOptionsData, answer(choiceAnswerKey(block)));
 
     case 'client_summary':
       return renderClientSummary(block.data as ClientSummaryData, data, resolveNestedKey);
@@ -117,7 +140,11 @@ export const renderBlock = (
       return renderFinancialTable(block.data as FinancialTableData);
 
     case 'compliance_question':
-      return renderComplianceQuestion(block.data as ComplianceQuestionData);
+      return renderComplianceQuestion(
+        block.data as ComplianceQuestionData,
+        answer(yesNoAnswerKey(block)),
+        answer(yesNoDetailsKey(block)),
+      );
 
     case 'risk_profile':
       return renderRiskProfile(block.data as RiskProfileData);
@@ -194,7 +221,9 @@ function renderContainer(
   resolveNestedKey: ResolveFunction,
   options?: RenderOptions,
 ) {
-  const children = data.blocks ?? [];
+  const children = (data.blocks ?? []).filter(
+    (child) => !options?.answered || isBlockVisible(child, formData),
+  );
   const drawChildren = () =>
     children.map((nestedBlock) => (
       <div key={nestedBlock.id}>

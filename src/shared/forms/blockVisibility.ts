@@ -7,6 +7,8 @@
  * the same thing everywhere. Pure: no React, no I/O.
  */
 
+import { choiceAnswerKey, gridAnswerKey, yesNoAnswerKey } from './answerKeys';
+
 export type VisibilityOperator =
   'equals' | 'not_equals' | 'contains' | 'not_empty' | 'is_empty' | 'greater_than' | 'less_than';
 
@@ -126,8 +128,8 @@ export function isBlockVisible(block: RuledBlock, answers: Record<string, unknow
 
 /**
  * Every answer a rule can read, in the order the form asks them, with the
- * keys the fill renderers write: a details grid's field key or
- * field_<block>_<n>, radio_<block>, comp_<block>. Walks into sections.
+ * keys the fill renderers write (`answerKeys.ts`): a details grid's field key
+ * or field_<block>_<n>, radio_<block>, comp_<block>. Walks into sections.
  */
 export function collectAnswerFields(blocks: RuledBlock[]): AnswerField[] {
   const out: AnswerField[] = [];
@@ -138,21 +140,21 @@ export function collectAnswerFields(blocks: RuledBlock[]): AnswerField[] {
         const fields = (data.fields as { key?: string; label?: string }[] | undefined) ?? [];
         fields.forEach((field, index) => {
           out.push({
-            key: field.key || `field_${block.id}_${index}`,
+            key: gridAnswerKey(block.id, field, index),
             label: field.label?.trim() || `Field ${index + 1}`,
             blockId: block.id,
           });
         });
       } else if (block.type === 'radio_options') {
         out.push({
-          key: (data.key as string) || `radio_${block.id}`,
+          key: choiceAnswerKey(block),
           label: String(data.label ?? '').trim() || 'Choice',
           options: ((data.options as string[] | undefined) ?? []).filter(Boolean),
           blockId: block.id,
         });
       } else if (block.type === 'compliance_question') {
         out.push({
-          key: (data.key as string) || `comp_${block.id}`,
+          key: yesNoAnswerKey(block),
           label: String(data.question ?? '').trim() || 'Yes or no question',
           options: ['Yes', 'No'],
           blockId: block.id,

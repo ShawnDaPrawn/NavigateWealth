@@ -12,6 +12,8 @@ import { renderBlock } from './renderBlock';
 import { BlockMeasurer, FormPdfLayout, type FormMeasurement } from '../templates/FormPdfLayout';
 import { paginateBlocks } from '../templates/formDocument';
 import { formBlockClass } from '../templates/formSheet';
+import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import type { RenderOptions } from './formSheetParts';
 
 /**
  * Helper function to resolve nested object paths
@@ -49,17 +51,24 @@ export const resolveNestedKey = (obj: Record<string, unknown>, path: string): un
 /** One block as it sits on the page. Section headers carry the 6mm space above them. */
 const blockClassName = (block: FormBlock) => formBlockClass(block.type);
 
-const renderPageContent = (blocks: FormBlock[], data: Record<string, unknown>) => {
+const renderPageContent = (
+  blocks: FormBlock[],
+  data: Record<string, unknown>,
+  options: RenderOptions,
+) => {
   return (
     <div>
       {blocks.map((block) => (
         <div key={block.id} className={blockClassName(block)}>
-          {renderBlock(block, data, resolveNestedKey)}
+          {renderBlock(block, data, resolveNestedKey, options)}
         </div>
       ))}
     </div>
   );
 };
+
+const NO_DATA: Record<string, unknown> = {};
+const NO_BLOCKS: FormBlock[] = [];
 
 const sameMeasurement = (a: FormMeasurement | null, b: FormMeasurement) =>
   a !== null && JSON.stringify(a) === JSON.stringify(b);
@@ -71,12 +80,26 @@ const sameMeasurement = (a: FormMeasurement | null, b: FormMeasurement) =>
  * form's "page break" blocks and, once the blocks have been measured, wherever
  * the next block would run into the footer: a block is never cut in two, and a
  * section heading moves on with the block it introduces.
+ *
+ * With `answers`, it is the form as a client completed it: their answers over
+ * the pre-filled details, and only the questions they were asked.
  */
 export const DynamicFormRenderer = ({
-  data = {},
-  blocks = [],
+  data: prefill = NO_DATA,
+  blocks: allBlocks = NO_BLOCKS,
   formName = 'Untitled Form',
+  answers,
 }: DynamicFormRendererProps) => {
+  const data = React.useMemo(
+    () => (answers ? { ...prefill, ...answers } : prefill),
+    [prefill, answers],
+  );
+  const blocks = React.useMemo(
+    () => (answers ? allBlocks.filter((block) => isBlockVisible(block, data)) : allBlocks),
+    [allBlocks, answers, data],
+  );
+  const options = React.useMemo<RenderOptions>(() => ({ answered: !!answers }), [answers]);
+
   const [measurement, setMeasurement] = React.useState<FormMeasurement | null>(null);
   const onMeasured = React.useCallback(
     (next: FormMeasurement) =>
@@ -87,9 +110,9 @@ export const DynamicFormRenderer = ({
   // Declared before the early return below so the hooks always run in the
   // same order (rules-of-hooks); guarded internally for the empty case.
   const pages = React.useMemo(() => {
-    if (!blocks || blocks.length === 0) return [] as React.ReactNode[];
+    if (allBlocks.length === 0) return [] as React.ReactNode[];
     const byId = new Map(blocks.map((block) => [block.id, block]));
-    return paginateBlocks(
+    const pageIds = paginateBlocks(
       blocks.map((block) => ({
         id: block.id,
         type: block.type,
@@ -97,28 +120,31 @@ export const DynamicFormRenderer = ({
       })),
       measurement?.firstCapacity ?? 0,
       measurement?.restCapacity ?? 0,
-    ).map((ids) =>
+    );
+    // Every question hidden by the answers still prints the letterhead.
+    return (pageIds.length > 0 ? pageIds : [[]]).map((ids) =>
       renderPageContent(
         ids.flatMap((id) => byId.get(id) ?? []),
         data,
+        options,
       ),
     );
-  }, [blocks, data, measurement]);
+  }, [allBlocks, blocks, data, measurement, options]);
 
   const measured = React.useMemo(
     () =>
-      (blocks || [])
+      blocks
         .filter((block) => block.type !== 'page_break')
         .map((block) => ({
           id: block.id,
           className: blockClassName(block),
-          node: renderBlock(block, data, resolveNestedKey),
+          node: renderBlock(block, data, resolveNestedKey, options),
         })),
-    [blocks, data],
+    [blocks, data, options],
   );
 
   // If no blocks, show empty state
-  if (!blocks || blocks.length === 0) {
+  if (allBlocks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-gray-200 rounded-lg bg-gray-50">
         <FileText className="h-12 w-12 text-gray-400 mb-4" />

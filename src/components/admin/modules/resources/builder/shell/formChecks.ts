@@ -11,6 +11,13 @@
  * ids saves its answers over the original's.
  */
 import { activeRule, collectAnswerFields } from '@/shared/forms/blockVisibility';
+import {
+  choiceAnswerKey,
+  gridAnswerKey,
+  signatureAnswerKey,
+  tickAnswerKey,
+  yesNoAnswerKey,
+} from '@/shared/forms/answerKeys';
 import type { FieldGridItem, FormBlock } from '../types';
 import { RECORD_KEYS } from '../gridFields';
 import { blockName, headingLabel, sectionContext } from './blockCatalogue';
@@ -54,30 +61,28 @@ function answerKeys(block: FormBlock): { key: string; label: string }[] {
   switch (block.type) {
     case 'field_grid':
       return list<FieldGridItem>(data.fields).map((field, i) => ({
-        key: text(field.key) || `field_${block.id}_${i}`,
+        key: gridAnswerKey(block.id, field, i),
         label: text(field.label) || 'A field',
       }));
     case 'radio_options':
-      return [
-        { key: text(data.key) || `radio_${block.id}`, label: text(data.label) || 'A choice' },
-      ];
+      return [{ key: choiceAnswerKey(block), label: text(data.label) || 'A choice' }];
     case 'compliance_question':
       return [
         {
-          key: text(data.key) || `comp_${block.id}`,
+          key: yesNoAnswerKey(block),
           label: text(data.question) || 'A yes or no question',
         },
       ];
     case 'checkbox_table':
       return list<string>(data.rows).flatMap((row, r) =>
         list<string>(data.columns).map((_, c) => ({
-          key: `chk_${block.id}_${r}_${c}`,
+          key: tickAnswerKey(block.id, r, c),
           label: text(row) || 'A tick grid row',
         })),
       );
     case 'signature':
       return list<{ label?: string; key?: string }>(data.signatories).map((signatory, i) => ({
-        key: text(signatory.key) || `sig_${block.id}_${i}`,
+        key: signatureAnswerKey(block.id, signatory, i),
         label: text(signatory.label) || 'A signature',
       }));
     case 'repeater':
