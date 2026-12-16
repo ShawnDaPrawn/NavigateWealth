@@ -71,6 +71,34 @@ export function deriveServiceInfo(
   };
 }
 
+/** A service module with what the client holds in it. */
+export type EnrichedService = ServiceModule & { derived: DerivedServiceInfo };
+
+/** The modules matching a search (title or description) and a category ("All" for any). */
+export function filterServices<T extends EnrichedService>(
+  services: T[],
+  query: string,
+  category: string,
+): T[] {
+  const q = query.toLowerCase();
+  return services.filter(
+    (service) =>
+      (service.title.toLowerCase().includes(q) || service.description.toLowerCase().includes(q)) &&
+      (category === 'All' || service.category === category),
+  );
+}
+
+/** The page's counts: modules, modules the client is active in, and policies held. */
+export function serviceStats(services: EnrichedService[]) {
+  const active = services.filter((s) => s.derived.status === 'active').length;
+  return {
+    total: services.length,
+    active,
+    available: services.length - active,
+    totalPolicies: services.reduce((sum, s) => sum + s.derived.policyCount, 0),
+  };
+}
+
 export function getServiceGuidance(
   service: ServiceModule,
   derived: DerivedServiceInfo,

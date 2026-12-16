@@ -19,7 +19,7 @@ import { getPortfolioSummary } from './client-portal-service.ts';
 import { requireAuth } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { formatZodError } from './shared-validation-utils.ts';
-import { submissionsService } from './submissions-service.ts';
+import { submissionsService, type Submission } from './submissions-service.ts';
 import { ClientChangeRequestSchema } from './submissions-validation.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
 
@@ -162,6 +162,40 @@ const CHANGE_REQUEST_LIMIT = {
 const clientPolicies = createKvRepository<unknown>('policies:client:');
 
 /**
+ * `client_change_request:<clientId>:<inverted time>:<submissionId>` — which submissions are one
+ * client's change requests. Submissions are keyed by id alone, so without this
+ * the client's list would scan every submission.
+ */
+const clientChangeRequestIndex = createKvRepository<{ submissionId: string; submittedAt: string }>(
+  'client_change_request:',
+);
+const submissionRows = createKvRepository<Submission>('submission:');
+
+/** Past any date a request can carry (year 2286), so the inverted time is never negative. */
+const INVERT_FROM = 9_999_999_999_999;
+
+/**
+ * The index key for one request: `<clientId>:<inverted time>:<submissionId>`.
+ * The store reads keys in ascending order and at most 1,000 at a time, so
+ * keying by inverted time puts a client's newest request first and keeps it
+ * in that first read, however many they have filed.
+ */
+export function changeRequestIndexKey(
+  clientId: string,
+  submittedAt: string,
+  submissionId: string,
+): string {
+  const time = Date.parse(submittedAt);
+  const inverted = String(INVERT_FROM - (Number.isFinite(time) ? time : 0)).padStart(13, '0');
+  return `${clientId}:${inverted}:${submissionId}`;
+}
+
+/** How many of a client's requests the portal lists, newest first. */
+export const CHANGE_REQUESTS_SHOWN = 20;
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/**
  * POST /change-requests — the signed-in client asks for a change to one of
  * their own policies. It lands in the admin Submissions inbox as a
  * `change_request` from the client portal.
@@ -233,11 +267,64 @@ app.post(
       },
     });
 
+    await clientChangeRequestIndex.put(
+      changeRequestIndexKey(userId, submission.submittedAt, submission.id),
+      {
+        submissionId: submission.id,
+        submittedAt: submission.submittedAt,
+      },
+    );
+
     log.info('Client change request created', { submissionId: submission.id, clientId: userId });
     return c.json(
       { success: true, data: { id: submission.id, submittedAt: submission.submittedAt } },
       201,
     );
+  }),
+);
+
+/**
+ * GET /change-requests — the signed-in client's own change requests, newest
+ * first, with where each one is. Staff notes and who handles it stay in the
+ * admin: the client sees the request they sent and its status.
+ */
+app.get(
+  '/change-requests',
+  requireAuth,
+  asyncHandler(async (c) => {
+    const userId = c.get('userId') as string | undefined;
+    if (!userId) return c.json({ success: false, error: 'Unauthorized' }, 401);
+
+    const index = await clientChangeRequestIndex.listWithKeys(
+      'a client lists their change requests',
+      `${userId}:`,
+    );
+    const newest = index
+      .map((row) => row.value)
+      .filter((entry) => entry && typeof entry.submissionId === 'string')
+      .sort((a, b) => text(b.submittedAt).localeCompare(text(a.submittedAt)))
+      .slice(0, CHANGE_REQUESTS_SHOWN);
+    const rows = await submissionRows.getMany(newest.map((entry) => entry.submissionId));
+
+    const data = rows
+      .filter(
+        (row): row is Submission =>
+          !!row && row.type === 'change_request' && row.payload?.clientId === userId,
+      )
+      .map((row) => ({
+        id: row.id,
+        status: row.status,
+        submittedAt: row.submittedAt,
+        updatedAt: row.updatedAt,
+        holdingId: text(row.payload.holdingId),
+        serviceLabel: text(row.payload.serviceLabel),
+        provider: text(row.payload.provider),
+        productName: text(row.payload.productName),
+        policyNumber: text(row.payload.policyNumber),
+        changeTypeLabel: text(row.payload.changeTypeLabel),
+      }));
+
+    return c.json({ success: true, data });
   }),
 );
 
