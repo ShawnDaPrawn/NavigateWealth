@@ -188,3 +188,52 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
 
   return { input: problems.length === 0 && parsed.ok ? parsed.value : null, problems };
 }
+
+/** A cost that moves more than this in a month is held for an admin, in percentage points. */
+export const UNATTENDED_COST_JUMP = 0.5;
+/** An asset class that moves more than this in a month is held for an admin, in points. */
+export const UNATTENDED_CLASS_JUMP = 25;
+
+const pctText = (value: number) => `${Number(value.toFixed(3))}%`;
+
+/**
+ * The monthly refresh saves a reading with no one looking, so on top of
+ * `checkReading` it holds one that looks like a misread: a figure the library
+ * has that the sheet did not give, a cost that moves more than
+ * UNATTENDED_COST_JUMP, or an asset class that moves more than
+ * UNATTENDED_CLASS_JUMP. An admin can still take such a reading from the form.
+ */
+export function unattendedProblems(fund: Fund, input: FundInput): string[] {
+  const problems: string[] = [];
+  const dropped = (label: string, had: number | null, now: number | null) => {
+    if (had !== null && now === null) {
+      problems.push(`The fact sheet gave no ${label}; the library has ${pctText(had)}.`);
+    }
+  };
+  for (const key of ASSET_CLASSES) {
+    dropped(`${ASSET_CLASS_LABEL[key].toLowerCase()} figure`, fund.mix[key], input.mix[key]);
+  }
+  dropped('offshore share', fund.offshore, input.offshore);
+  dropped('annual cost', fund.annualCost, input.annualCost);
+  for (const key of RETURN_PERIODS) {
+    dropped(`${RETURN_PERIOD_LABEL[key]} return`, fund.returns[key], input.returns[key]);
+  }
+
+  for (const key of ASSET_CLASSES) {
+    const had = fund.mix[key];
+    const now = input.mix[key];
+    if (had !== null && now !== null && Math.abs(now - had) > UNATTENDED_CLASS_JUMP) {
+      problems.push(`${ASSET_CLASS_LABEL[key]} moved from ${pctText(had)} to ${pctText(now)}.`);
+    }
+  }
+  if (
+    fund.annualCost !== null &&
+    input.annualCost !== null &&
+    Math.abs(input.annualCost - fund.annualCost) > UNATTENDED_COST_JUMP
+  ) {
+    problems.push(
+      `The annual cost moved from ${pctText(fund.annualCost)} to ${pctText(input.annualCost)}.`,
+    );
+  }
+  return problems;
+}

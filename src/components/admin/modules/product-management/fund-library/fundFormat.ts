@@ -1,4 +1,6 @@
-/** How the fund library writes a fact sheet date and a percentage. */
+/** How the fund library writes a fact sheet date, a percentage and the monthly check. */
+import { dayLabel } from '@/shared/funds/factSheet';
+import type { FactSheetCheck } from '@/shared/funds/fund';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -18,3 +20,23 @@ export const costPct = (value: number | null) =>
   value === null
     ? '—'
     : `${value.toFixed(Number(value.toFixed(3)) === Number(value.toFixed(2)) ? 2 : 3)}%`;
+
+/** The monthly check's last look in a few words: "Held for you, 16 Dec 2026". */
+export function checkLabel(check: FactSheetCheck | null): string {
+  if (!check) return '';
+  const day = dayLabel(check.at.slice(0, 10));
+  switch (check.result) {
+    case 'updated':
+      return `Updated ${day}`;
+    case 'current':
+      return `Checked ${day}, no newer sheet`;
+    case 'held':
+      return `Held for you, ${day}`;
+    case 'failed':
+      return `Could not read it, ${day}`;
+  }
+}
+
+/** A look an admin should follow up: figures held back, or a sheet that could not be read. */
+export const needsLook = (check: FactSheetCheck | null) =>
+  check?.result === 'held' || check?.result === 'failed';

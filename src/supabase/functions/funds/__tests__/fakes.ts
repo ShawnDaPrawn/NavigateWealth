@@ -54,9 +54,10 @@ export function createFakeFundStore() {
         ...input,
         archived: false,
         updatedAt: new Date().toISOString(),
+        factSheetCheck: null,
         nameKey: fundNameKey(input.name),
         createdBy: userId,
-        updatedBy: userId,
+        updatedBy: userId ?? '',
       };
       rows.push(row);
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
@@ -69,11 +70,24 @@ export function createFakeFundStore() {
       Object.assign(row, input, {
         archived,
         nameKey: fundNameKey(input.name),
-        updatedBy: userId,
+        updatedBy: userId ?? '',
         updatedAt: new Date().toISOString(),
       });
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
       return fund;
+    },
+    async dueForCheck({ sheetBefore, checkedBefore, limit }) {
+      return rows
+        .filter((r) => !r.archived && r.factSheetUrl)
+        .filter((r) => !r.factSheetDate || r.factSheetDate < sheetBefore)
+        .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
+        .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
+        .slice(0, limit)
+        .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
+    },
+    async recordCheck(id, check) {
+      const row = rows.find((r) => r.id === id);
+      if (row) row.factSheetCheck = { ...check };
     },
     async policyCounts() {
       return { ...counts };

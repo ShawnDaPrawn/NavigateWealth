@@ -1,7 +1,9 @@
 /**
  * Product management → Fund library: every fund policies can hold, with its
  * asset mix, offshore share and annual cost from its latest fact sheet.
- * A fact sheet older than six months reads "out of date".
+ * A fact sheet older than six months reads "out of date". Under each sheet,
+ * what the monthly check last did; a fund it held back or could not read is
+ * counted in the toolbar ("1 to check") and its note is in the fund's form.
  *
  * Policies pick their funds from here (slice 4b), and the schedule reads the
  * look-through mix and the weighted cost from these figures.
@@ -29,7 +31,7 @@ import {
   type FundInput,
 } from '@/shared/funds/fund';
 import { FundFormDialog } from './FundFormDialog';
-import { costPct, factSheetLabel, pct } from './fundFormat';
+import { checkLabel, costPct, factSheetLabel, needsLook, pct } from './fundFormat';
 import { useFundLibrary } from './useFundLibrary';
 
 function matches(fund: Fund, words: string[]): boolean {
@@ -54,6 +56,7 @@ export function FundLibraryTab() {
     return (showArchived ? funds : active).filter((f) => matches(f, words));
   }, [funds, active, showArchived, search]);
   const staleCount = active.filter((f) => isFactSheetStale(f.factSheetDate)).length;
+  const toCheckCount = active.filter((f) => needsLook(f.factSheetCheck)).length;
 
   const open = (fund: Fund | null) => {
     setEditing(fund);
@@ -106,7 +109,7 @@ export function FundLibraryTab() {
                 ? 'Funds'
                 : `${active.length} ${active.length === 1 ? 'fund' : 'funds'}${
                     staleCount > 0 ? ` · ${staleCount} out of date` : ''
-                  }`}
+                  }${toCheckCount > 0 ? ` · ${toCheckCount} to check` : ''}`}
             </span>
             {archivedCount > 0 && (
               <DsButton size="sm" variant="ghost" onClick={() => setShowArchived((v) => !v)}>
@@ -197,6 +200,13 @@ export function FundLibraryTab() {
                             )}
                             {stale && fund.factSheetDate ? ', out of date' : ''}
                           </span>
+                          {fund.factSheetCheck && (
+                            <div
+                              className={`text-xs ${needsLook(fund.factSheetCheck) ? 'text-amber-800' : 'text-nw-text-3'}`}
+                            >
+                              {checkLabel(fund.factSheetCheck)}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {policyCounts ? (policyCounts[fund.id] ?? 0) : '–'}

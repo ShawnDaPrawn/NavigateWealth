@@ -33,6 +33,7 @@ import {
   type FundInputErrors,
 } from '@/shared/funds/fund';
 import { dayLabel } from '@/shared/funds/factSheet';
+import { needsLook } from './fundFormat';
 import { FundsApiError, fundsApi } from '@/utils/funds/fundsApi';
 
 type TextField =
@@ -373,6 +374,13 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
 
           {fund?.factSheetUrl && (
             <div className="space-y-2 rounded-md border border-nw-line-soft p-3">
+              {fund.factSheetCheck && (
+                <p
+                  className={`text-xs ${needsLook(fund.factSheetCheck) ? 'text-amber-800' : 'text-nw-text-3'}`}
+                >
+                  {`Monthly check, ${dayLabel(fund.factSheetCheck.at.slice(0, 10))}: ${fund.factSheetCheck.note}`}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Button
                   type="button"

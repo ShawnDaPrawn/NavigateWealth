@@ -131,7 +131,12 @@ stated prerequisite has already caused a production outage once.
   `funds` (the fund library, `docs/architecture/fund-library.md`) and
   `calculators` ("Email me my report" on the public calculators) are built
   the same way, each with its own graph test and smoke probes, and deployed
-  after `wills` in that order. The `operating-manual` function follows them.
+  after `wills` in that order. `funds` also takes pg_cron's
+  `fund-fact-sheet-refresh`, which reads each fund's fact sheet monthly and
+  saves the figures only when every check passes (held for an admin
+  otherwise); its job route is the one `funds` route above the session
+  guard, behind the cron token.
+  The `operating-manual` function follows them.
   It serves To-Do → Skills. Only super admins can edit or publish. Admin
   readers, team Vasco and the Password Manager MCP read the current
   publication through `operating_manual_search`. Each assistant requires an
