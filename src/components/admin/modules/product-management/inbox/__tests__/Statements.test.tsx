@@ -272,4 +272,128 @@ describe('Statements in the Inbox', () => {
     expect(screen.queryByRole('button', { name: /Accept changes/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy();
   });
+
+  it('shows the funds read, as they are in the fund library, against the funds on record', async () => {
+    const statementFund = {
+      contribution: null,
+      page: 3,
+      confidence: 0.95,
+    };
+    api.fetchIntegrationSyncRun.mockResolvedValue(
+      run({
+        rows: [
+          row({
+            diffs: [
+              {
+                fieldId: 'funds',
+                fieldName: 'Funds',
+                oldValue: {
+                  asAt: '2026-08-31',
+                  holdings: [
+                    {
+                      fundId: 'f1',
+                      name: 'Allan Gray Balanced Fund',
+                      value: 757224,
+                      contribution: 60,
+                    },
+                  ],
+                },
+                newValue: {
+                  asAt: '2026-11-30',
+                  holdings: [
+                    {
+                      fundId: 'f1',
+                      name: 'Allan Gray Balanced Fund',
+                      value: 770580,
+                      contribution: 60,
+                    },
+                    { fundId: 'f2', name: 'AG-Orbis Feeder', value: 128430, contribution: 40 },
+                  ],
+                },
+              },
+            ],
+          }),
+        ],
+        statement: {
+          ...run().statement!,
+          held: [],
+          fundsHeld: false,
+          funds: [
+            {
+              ...statementFund,
+              printed: 'Allan Gray Balanced Fund A',
+              fundId: 'f1',
+              libraryName: 'Allan Gray Balanced Fund',
+              match: 'same_name',
+              matchConfidence: null,
+              value: 770580,
+            },
+            {
+              ...statementFund,
+              printed: 'AG-Orbis Glb Bal Fdr A',
+              fundId: 'f2',
+              libraryName: 'AG-Orbis Feeder',
+              match: 'matched',
+              matchConfidence: 0.96,
+              value: 128430,
+            },
+            {
+              ...statementFund,
+              printed: 'Cash',
+              fundId: null,
+              libraryName: null,
+              match: 'not_in_library',
+              matchConfidence: null,
+              value: 0,
+            },
+          ],
+        },
+      }),
+    );
+    renderAt('/?tab=inbox&run=s1');
+    const funds = await screen.findByRole('region', { name: /^Funds/ });
+    expect(within(funds).getByText('Values at 30 Nov 2026')).toBeTruthy();
+    expect(within(funds).getByText('Allan Gray Balanced Fund')).toBeTruthy();
+    expect(
+      within(funds).getByText('Statement says “Allan Gray Balanced Fund A”, page 3'),
+    ).toBeTruthy();
+    expect(within(funds).getByText('Same name')).toBeTruthy();
+    expect(within(funds).getByText('Matched, 96% sure')).toBeTruthy();
+    expect(within(funds).getByText('Not in the fund library')).toBeTruthy();
+    expect(within(funds).getByText('R757,224 → R770,580')).toBeTruthy();
+    expect(within(funds).getByText('85.7%')).toBeTruthy();
+    expect(within(funds).getByText('3 funds')).toBeTruthy();
+    // The change itself reads as a list of funds, not as JSON.
+    expect(screen.getByText('2 funds: Allan Gray Balanced Fund, AG-Orbis Feeder')).toBeTruthy();
+  });
+
+  it('says when an unsure fund held the funds back', async () => {
+    api.fetchIntegrationSyncRun.mockResolvedValue(
+      run({
+        statement: {
+          ...run().statement!,
+          fundsHeld: true,
+          funds: [
+            {
+              printed: 'Blurry Fund',
+              fundId: null,
+              libraryName: null,
+              match: 'not_in_library',
+              matchConfidence: null,
+              value: null,
+              contribution: null,
+              page: null,
+              confidence: 0.3,
+            },
+          ],
+        },
+      }),
+    );
+    renderAt('/?tab=inbox&run=s1');
+    const funds = await screen.findByRole('region', { name: /^Funds/ });
+    expect(
+      within(funds).getByText(/Not proposed: a fund was read with low confidence/),
+    ).toBeTruthy();
+    expect(within(funds).getByText('Statement says “Blurry Fund”')).toBeTruthy();
+  });
 });

@@ -5,7 +5,9 @@
  * The server sums each stored sync run into an `InboxItem`
  * (`integrations-inbox-routes.ts`); the review reads the run itself.
  */
+import { formatFundHoldingsText, isFundHoldings } from '@/shared/funds/holdings';
 import { structureName } from '../productStructures';
+import type { StatementFund } from '@/shared/integrations/statement';
 import type { IntegrationSyncRow, IntegrationSyncRun } from '../types';
 
 export const INBOX_VIEWS = ['waiting', 'accepted', 'rejected'] as const;
@@ -163,8 +165,26 @@ export function checkReason(row: IntegrationSyncRow): string {
 export function valueText(value: unknown): string {
   if (value === null || value === undefined || value === '') return '–';
   if (typeof value === 'number') return value.toLocaleString('en-ZA');
+  if (isFundHoldings(value)) return formatFundHoldingsText(value) || 'No funds';
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+/** How a statement's fund was matched to the fund library, in the review's words. */
+export function fundMatchText(fund: StatementFund): string {
+  if (fund.match === 'same_name') return 'Same name';
+  if (fund.match === 'matched') {
+    return `Matched, ${Math.round((fund.matchConfidence ?? 0) * 100)}% sure`;
+  }
+  return 'Not in the fund library';
+}
+
+/** Each fund's share of the funds' total value, in percent; null when values are missing. */
+export function fundShares(funds: StatementFund[]): Array<number | null> {
+  const total = funds.reduce((sum, fund) => sum + (fund.value ?? 0), 0);
+  return funds.map((fund) =>
+    fund.value === null || total <= 0 ? null : Math.round((fund.value / total) * 1000) / 10,
+  );
 }
 
 /** The review's sections: changes to accept, rows to check, and how many already went in. */

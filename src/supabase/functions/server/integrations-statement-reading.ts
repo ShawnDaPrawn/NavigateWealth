@@ -12,8 +12,9 @@
  *
  * A reading the model is not sure of is held back, not proposed: the Inbox
  * shows it with its page, so someone checks the statement before the policy
- * changes. Funds and beneficiaries are not read here; a fund name alone cannot
- * be matched to the fund library safely (see `coerceFieldValue`).
+ * changes. A product with a fund table also has its funds read, and matched
+ * to the fund library (`integrations-statement-funds.ts`). Beneficiaries are
+ * not read.
  *
  * The request goes out with `store: false`, and text in the statement is
  * data: the prompt says so, and the answer is held to a schema that lists the
@@ -26,6 +27,13 @@ import { SUMMARY_MODEL_PREFERENCES } from './client-document-summaries-ai.ts';
 import { FUND_TABLE_TYPE } from '../../../shared/funds/holdings.ts';
 import { BENEFICIARY_TABLE_TYPE } from '../../../shared/beneficiaries.ts';
 import type { SchemaField } from './integrations-types.ts';
+import type { LibraryFundName } from './fund-library-names.ts';
+import {
+  FUNDS_SCHEMA,
+  fundPromptLines,
+  sortFunds,
+  type StatementFund,
+} from './integrations-statement-funds.ts';
 
 /** The largest statement accepted: the policy-documents bucket's own limit. */
 export const MAX_STATEMENT_BYTES = 20 * 1024 * 1024;
@@ -50,7 +58,14 @@ export interface StatementRead {
   readings: StatementReading[];
   /** Readings held back for checking. */
   held: StatementReading[];
+  /** The funds read, matched to the library; empty when the product has no fund table. */
+  funds: StatementFund[];
   model: string;
+}
+
+/** The product's fund table, if it has one: the field a statement's funds fill. */
+export function fundField(fields: SchemaField[]): SchemaField | null {
+  return fields.find((field) => !!field.id && field.type === FUND_TABLE_TYPE) ?? null;
 }
 
 /** The fields a statement can fill: everything but the fund and beneficiary tables. */
@@ -98,9 +113,10 @@ function answerSchema(fieldIds: string[]): Record<string, unknown> {
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['statementDate', 'readings'],
+    required: ['statementDate', 'readings', 'funds'],
     properties: {
       statementDate: { type: ['string', 'null'] },
+      funds: FUNDS_SCHEMA,
       readings: {
         type: 'array',
         items: {
@@ -126,7 +142,10 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * reading of each, a value that is not blank, confidence held to 0..1, and the
  * unsure ones apart.
  */
-export function sortReadings(answer: unknown, fieldIds: Set<string>): Omit<StatementRead, 'model'> {
+export function sortReadings(
+  answer: unknown,
+  fieldIds: Set<string>,
+): Omit<StatementRead, 'model' | 'funds'> {
   const body = (answer ?? {}) as { statementDate?: unknown; readings?: unknown };
   const readings: StatementReading[] = [];
   const held: StatementReading[] = [];
@@ -157,8 +176,11 @@ export async function readStatement(params: {
   productLabel: string;
   fields: SchemaField[];
   labelsByField: Record<string, string[]>;
+  /** The library's funds, offered when the product has a fund table. */
+  libraryFunds: LibraryFundName[];
 }): Promise<StatementRead> {
   const fields = readableFields(params.fields);
+  const withFunds = !!fundField(params.fields);
   if (fields.length === 0) throw new Error('This product has no fields a statement can fill');
   const fieldIds = fields.map((field) => field.id);
   const result = await callResponses({
@@ -173,12 +195,12 @@ export async function readStatement(params: {
     messages: [
       {
         role: 'system',
-        content: statementPrompt(
-          params.providerName,
-          params.productLabel,
-          fields,
-          params.labelsByField,
-        ),
+        content: [
+          statementPrompt(params.providerName, params.productLabel, fields, params.labelsByField),
+          ...(withFunds
+            ? fundPromptLines(params.libraryFunds)
+            : ['', 'Funds: this product has none to read; give an empty list.']),
+        ].join('\n'),
       },
       {
         role: 'user',
@@ -189,6 +211,8 @@ export async function readStatement(params: {
       },
     ],
   });
-  const sorted = sortReadings(parseJsonResponse(result.text), new Set(fieldIds));
-  return { ...sorted, model: result.model };
+  const answer = parseJsonResponse<{ funds?: unknown }>(result.text);
+  const sorted = sortReadings(answer, new Set(fieldIds));
+  const funds = withFunds ? sortFunds(answer?.funds, params.libraryFunds) : [];
+  return { ...sorted, funds, model: result.model };
 }

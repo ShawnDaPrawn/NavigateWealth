@@ -1,5 +1,6 @@
 import type { IntegrationBlankBehavior } from '@/shared/integrations/binding-utils';
 import type { FieldSettings } from '../../profile-sections/fieldSettings';
+import type { StatementRecord } from '@/shared/integrations/statement';
 
 export type ProductCategoryId = 
   | 'risk_planning' 
@@ -285,19 +286,7 @@ export interface IntegrationSyncRun {
   fileName: string;
   source: 'spreadsheet' | 'portal' | 'portfolio_table' | 'statement';
   /** A statement read by AI: what was read, where, and what was held back. */
-  statement?: {
-    storageKey: string;
-    statementDate: string | null;
-    model: string;
-    readings: Record<string, { page: number | null; confidence: number }>;
-    held: Array<{
-      fieldId: string;
-      fieldName: string;
-      value: string;
-      page: number | null;
-      confidence: number;
-    }>;
-  };
+  statement?: StatementRecord;
   /** 'rejected': set aside from the Inbox; nothing in it is written to a policy. */
   status: 'staged' | 'published' | 'partially_published' | 'failed' | 'rejected';
   rejectedAt?: string;
