@@ -1,0 +1,122 @@
+/**
+ * Home's plan: a verdict only where the practice published a needs analysis.
+ */
+import { describe, it, expect } from 'vitest';
+import { deriveHomePlan, planSummary, type HomePlanFacts } from '../homePlan';
+
+const facts = (over: Partial<HomePlanFacts> = {}): HomePlanFacts => ({
+  fnaStatuses: [],
+  gapAnalysis: [],
+  policyCounts: { risk: 2, medical: 1, retirement: 2, investment: 2, estate: 0 },
+  premiums: { risk: 2150, medical: 5430, retirement: 1500, investment: 400, estate: 0 },
+  totalLifeCover: 4_200_000,
+  lifeCoverNeeded: 6_000_000,
+  medicalPlanName: 'Classic Saver',
+  dependantCount: 2,
+  retirementSaved: 1_670_000,
+  investmentValue: 640_000,
+  retirementResults: {
+    projectedCapital: 8_400_000,
+    requiredCapital: 11_200_000,
+    requiredAdditionalContribution: 1850,
+  },
+  ...over,
+});
+
+const published = (key: string, publishedAt = '2026-09-03T10:00:00.000Z') => ({
+  key,
+  status: 'published',
+  publishedAt,
+});
+
+describe('deriveHomePlan', () => {
+  it('with nothing published, shows what is held and no verdict anywhere', () => {
+    const plan = deriveHomePlan(
+      facts({
+        // A gap the overview might list must not turn into a verdict unreviewed.
+        gapAnalysis: [{ label: 'Life Cover', status: 'gap' }],
+        fnaStatuses: [{ key: 'risk', status: 'draft' }],
+      }),
+    );
+    expect(plan.state).toBe('none');
+    expect(plan.reviewedCount).toBe(0);
+    expect(plan.areas.map((a) => a.status)).toEqual(Array(5).fill('not-reviewed'));
+    const risk = plan.areas[0];
+    expect(risk.headline).toBe('Life cover R4,200,000');
+    expect(risk.against).toBeUndefined();
+    expect(risk.note).toMatch(/Not yet measured/);
+    // Retirement shows the savings, not a projection nobody has made.
+    expect(plan.areas[2].headline).toBe('R1,670,000 saved across 2 funds');
+    expect(plan.retirement).toMatchObject({ reviewed: false, saved: 1_670_000 });
+    expect(plan.retirement.projected).toBeUndefined();
+  });
+
+  it('with some published, measures those and leaves the rest as facts', () => {
+    const plan = deriveHomePlan(
+      facts({
+        fnaStatuses: [published('risk'), published('retirement', '2026-10-01T00:00:00.000Z')],
+        gapAnalysis: [
+          { label: 'Life Cover', status: 'gap' },
+          { label: 'Disability Cover', status: 'good' },
+          { label: 'Retirement Savings', status: 'caution' },
+        ],
+      }),
+    );
+    expect(plan.state).toBe('partial');
+    expect(plan.reviewedCount).toBe(2);
+    expect(plan.lastReviewedAt).toBe('2026-10-01T00:00:00.000Z');
+    expect(plan.areas.map((a) => [a.id, a.status])).toEqual([
+      ['risk', 'shortfall'],
+      ['medical', 'not-reviewed'],
+      ['retirement', 'review'],
+      ['investment', 'not-reviewed'],
+      ['estate', 'not-reviewed'],
+    ]);
+    expect(plan.areas[0].against).toBe('of R6,000,000 needed');
+    expect(plan.areas[2]).toMatchObject({
+      headline: 'On course for R8,400,000',
+      against: 'of R11,200,000 needed',
+    });
+    expect(plan.retirement).toMatchObject({
+      reviewed: true,
+      projected: 8_400_000,
+      required: 11_200_000,
+      extraMonthly: 1850,
+    });
+  });
+
+  it('with all five published, is full and on track where nothing is short', () => {
+    const plan = deriveHomePlan(
+      facts({
+        fnaStatuses: ['risk', 'medical', 'retirement', 'investment', 'estate'].map((k) =>
+          published(k),
+        ),
+      }),
+    );
+    expect(plan.state).toBe('full');
+    expect(plan.areas.every((a) => a.status === 'on-track')).toBe(true);
+  });
+
+  it('names a medical plan with the people on it', () => {
+    expect(deriveHomePlan(facts()).areas[1].headline).toBe('Classic Saver, you and 2 dependants');
+    expect(deriveHomePlan(facts({ dependantCount: 0 })).areas[1].headline).toBe(
+      'Classic Saver, you',
+    );
+    expect(
+      deriveHomePlan(facts({ policyCounts: { ...facts().policyCounts, medical: 0 } })).areas[1]
+        .headline,
+    ).toBe('No medical aid on record');
+  });
+});
+
+describe('planSummary', () => {
+  it('says how far the review has got, by the adviser’s name', () => {
+    const none = deriveHomePlan(facts());
+    expect(planSummary(none, 'Shawn')).toMatch(/^Shawn has not reviewed your plan yet/);
+    const partial = deriveHomePlan(facts({ fnaStatuses: [published('risk')] }));
+    expect(planSummary(partial, 'Shawn')).toBe('Shawn has reviewed 1 of your five plan areas.');
+    expect(planSummary(partial, undefined)).toBe(
+      'Your adviser has reviewed 1 of your five plan areas.',
+    );
+  });
+});

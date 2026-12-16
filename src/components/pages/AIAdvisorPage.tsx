@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Alert, AlertDescription } from '../ui/alert';
@@ -118,7 +119,10 @@ export function AIAdvisorPage() {
   const queryClient = useQueryClient();
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [input, setInput] = useState('');
+  // A question handed over from elsewhere in the portal (Home's "Ask Vasco
+  // about your plan"), put in the box for the client to send.
+  const [searchParams] = useSearchParams();
+  const [input, setInput] = useState(() => (searchParams.get('ask') ?? '').slice(0, 500));
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [showClearConfirm, setShowClearConfirm] = useState(false);

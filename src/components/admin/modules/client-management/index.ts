@@ -11,6 +11,7 @@ export { ClientManagementModule } from './ClientManagementModule';
 export { clientApi } from './api';
 export { ClientManagementSkeleton } from './components/ClientManagementSkeleton';
 export { ClientOverviewTab } from './components/ClientOverviewTab';
+export type { ClientOverviewData } from './components/clientOverview/useClientOverviewData';
 export { fetchClientList } from './hooks/useClientList';
 export { normalizeClientProfileKv } from './normalizeClientProfileKv';
 export type { ApiUser, Client } from './types';

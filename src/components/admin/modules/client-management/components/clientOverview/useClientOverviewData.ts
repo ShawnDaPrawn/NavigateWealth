@@ -103,6 +103,11 @@ import {
 import { type FNAStatusItem } from '../overview/FNAStatusCard';
 import { downloadClientOverviewPDF } from '../overview/clientOverviewPdfExport';
 
+const NO_POLICIES: Policy[] = [];
+
+/** Everything the overview knows about one client. */
+export type ClientOverviewData = ReturnType<typeof useClientOverviewData>;
+
 export function useClientOverviewData(client: Client, mode: DashboardMode = 'adviser') {
   const queryClient = useQueryClient();
   const isClient = mode === 'client';
@@ -339,27 +344,15 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   const age = useMemo(() => calcAge(p?.dateOfBirth), [p?.dateOfBirth]);
 
-  const riskPolicies = useMemo(() => policiesByCategory.risk || [], [policiesByCategory.risk]);
-  const medicalPolicies = useMemo(
-    () => policiesByCategory.medical || [],
-    [policiesByCategory.medical],
-  );
-  const retirementPolicies = useMemo(
-    () => policiesByCategory.retirement || [],
-    [policiesByCategory.retirement],
-  );
-  const investmentPolicies = useMemo(
-    () => policiesByCategory.investment || [],
-    [policiesByCategory.investment],
-  );
-  const employeePolicies = useMemo(
-    () => policiesByCategory.employee || [],
-    [policiesByCategory.employee],
-  );
-  const estatePolicies = useMemo(
-    () => policiesByCategory.estate || [],
-    [policiesByCategory.estate],
-  );
+  // `policiesByCategory` is memoised, so its arrays keep their identity between renders.
+  const {
+    risk: riskPolicies = NO_POLICIES,
+    medical: medicalPolicies = NO_POLICIES,
+    retirement: retirementPolicies = NO_POLICIES,
+    investment: investmentPolicies = NO_POLICIES,
+    employee: employeePolicies = NO_POLICIES,
+    estate: estatePolicies = NO_POLICIES,
+  } = policiesByCategory;
 
   const grossMonthly = p?.grossMonthlyIncome || p?.grossIncome || 0;
   const grossAnnual = p?.grossAnnualIncome || grossMonthly * 12;
@@ -916,7 +909,9 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     fnaInProgress,
     fnaOverdue,
     fnaPublished,
+    fnaResultsMap,
     fnaStatuses,
+    gapAnalysis,
     generatingPDF,
     grossMonthly,
     handleDownloadPDF,
@@ -933,6 +928,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     netWorth,
     p,
     pillars,
+    policiesByCategory,
     premiumToIncomeRatio,
     profile,
     refreshAll,

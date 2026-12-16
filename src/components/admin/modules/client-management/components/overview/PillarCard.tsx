@@ -148,3 +148,14 @@ export function PillarCard({ pillar }: { pillar: PillarData }) {
     </Card>
   );
 }
+
+/** The five pillar cards in a row. */
+export function PillarGrid({ pillars }: { pillars: PillarData[] }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-stretch">
+      {pillars.map((pillar) => (
+        <PillarCard key={pillar.id} pillar={pillar} />
+      ))}
+    </div>
+  );
+}
