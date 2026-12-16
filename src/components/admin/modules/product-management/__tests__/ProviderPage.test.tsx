@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   fetchPortalConnections: vi.fn(),
   fetchLatestPortalJob: vi.fn(),
   fetchPortalJobHistory: vi.fn(),
+  fetchSchema: vi.fn(),
+  fetchIntegrationConfig: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -73,6 +75,13 @@ beforeEach(() => {
   api.fetchPortalConnections.mockResolvedValue([]);
   api.fetchLatestPortalJob.mockResolvedValue(null);
   api.fetchPortalJobHistory.mockResolvedValue([]);
+  // So is the wording card (ProviderWordingCard.test.tsx).
+  api.fetchSchema.mockResolvedValue({ fields: [] });
+  api.fetchIntegrationConfig.mockResolvedValue({
+    fieldMapping: {},
+    fieldBindings: [],
+    settings: {},
+  });
   api.fetchPortfolioCatalogue.mockResolvedValue([
     {
       providerId: 'ag',
