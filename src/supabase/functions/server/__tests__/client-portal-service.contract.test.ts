@@ -354,6 +354,32 @@ describe('product holdings — Post-Retirement (Fixed Annuity)', () => {
   });
 });
 
+// Codex review on #797: the Policies page summed a living annuity's income
+// into "Premiums a month".
+describe('product holdings — Post-Retirement (Living Annuity)', () => {
+  it('does not call the income a living annuity pays the client a premium', async () => {
+    seedProfile();
+    kvStore.set(`policies:client:${CLIENT}`, [
+      {
+        id: 'la-1',
+        categoryId: 'retirement_post',
+        providerName: 'Ninety One',
+        data: { ret_post_1: 'LA-1', ret_post_3: 2_400_000, ret_post_6: 18_000 },
+      },
+      {
+        id: 'la-2',
+        categoryId: 'retirement_post',
+        providerName: 'Allan Gray',
+        data: { ret_post_1: 'LA-2', monthly_income: 12_000 },
+      },
+    ]);
+
+    const holdings = (await getPortfolioSummary(CLIENT)).productHoldings;
+
+    expect(holdings.map((h) => h.premium)).toEqual([0, 0]);
+  });
+});
+
 describe('product holdings — when each was last updated', () => {
   it('carries the record’s updatedAt, else its createdAt, else nothing', async () => {
     seedProfile();

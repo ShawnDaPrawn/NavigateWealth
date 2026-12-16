@@ -16,6 +16,9 @@ async function login(page: Page, service: LocalService, person: Identity) {
   await main.getByRole('button', { name: 'Log In', exact: true }).click();
 }
 
+/** The client's Home has loaded: its plan review, which every client sees. */
+const homeLoaded = (page: Page) => page.getByRole('heading', { level: 2, name: 'Plan review' });
+
 async function enterCode(page: Page, code: string) {
   await page.locator('input[inputmode=numeric]').first().focus();
   await page.keyboard.type(code);
@@ -38,11 +41,9 @@ for (const person of ['cedar', 'admin'] as const) {
       await enterCode(page, service.auth.codeFor(person));
       await expect(page).toHaveURL(person === 'admin' ? /\/admin/ : /\/dashboard/);
       await expect(
-        page
-          .getByText(person === 'cedar' ? 'Your Financial Dashboard' : 'Audit trail', {
-            exact: true,
-          })
-          .first(),
+        person === 'cedar'
+          ? homeLoaded(page)
+          : page.getByText('Audit trail', { exact: true }).first(),
       ).toBeVisible();
       expect(service.auth.events.slice(0, 6)).toEqual([
         'password accepted',
@@ -56,7 +57,7 @@ for (const person of ['cedar', 'admin'] as const) {
       if (person === 'cedar') {
         await page.goto('/admin');
         await expect(page).toHaveURL(/\/dashboard$/);
-        await expect(page.getByText('Your Financial Dashboard', { exact: true })).toBeVisible();
+        await expect(homeLoaded(page)).toBeVisible();
         if (isMobile) await page.getByRole('button', { name: 'Sign out', exact: true }).click();
         else {
           await page.getByRole('button', { name: /cedar Example/i }).click();

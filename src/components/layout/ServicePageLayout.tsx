@@ -195,7 +195,7 @@ export function ServicePageLayout<T extends { id?: string | number; [key: string
             className="text-gray-500 hover:text-gray-900 mb-3 pl-0 -ml-2 h-8 text-sm"
           >
             <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
-            Back to Products & Services
+            Back to Policies
           </Button>
 
           <div className="flex items-start gap-4">

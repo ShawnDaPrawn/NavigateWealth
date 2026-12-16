@@ -179,12 +179,10 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         ) {
           value = n;
         }
-        // Premium: monthly premium, contribution
-        if (
-          (lk.includes('premium') || lk.includes('contribution') || lk.includes('income')) &&
-          n > 0 &&
-          premium === 0
-        ) {
+        // Premium: monthly premium, contribution. Not "income": an annuity's
+        // income is paid TO the client, and an income-protection benefit is
+        // cover, so neither is money the client pays.
+        if ((lk.includes('premium') || lk.includes('contribution')) && n > 0 && premium === 0) {
           premium = n;
         }
       }
@@ -228,7 +226,7 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
             'rp_6',
             'ret_6',
             'ret_pre_6',
-            'ret_post_6',
+            // Not ret_post_6: a living annuity's "Income Amount" is paid out.
             'inv_6',
             'inv_vol_6',
             'ma_6',

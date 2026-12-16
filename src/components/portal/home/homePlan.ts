@@ -64,6 +64,8 @@ export interface HomePlan {
   /** When the newest published analysis behind the plan was published. */
   lastReviewedAt?: string;
   retirement: RetirementOutlook;
+  /** The client's own life cover (no business cover, no other benefits). */
+  lifeCover: number;
 }
 
 type GapStatus = 'good' | 'caution' | 'gap' | 'none';
@@ -227,6 +229,7 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
     reviewedCount,
     state: reviewedCount === 0 ? 'none' : reviewedCount === areas.length ? 'full' : 'partial',
     lastReviewedAt,
+    lifeCover: facts.totalLifeCover,
     retirement: {
       reviewed: !!retirementResults,
       saved: facts.retirementSaved,

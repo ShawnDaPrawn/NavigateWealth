@@ -144,14 +144,3 @@ export const SERVICE_MODULES: ServiceModule[] = [
     pillarKey: 'estate',
   },
 ];
-
-export const CATEGORIES = [
-  'All',
-  'Protection',
-  'Health',
-  'Wealth',
-  'Advisory',
-  'Business',
-] as const;
-
-// ── Utility: derive service status from real data (Guidelines §7.1) ──────

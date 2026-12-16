@@ -25,7 +25,7 @@ export function DashboardNavigation() {
     },
     {
       path: '/products-services-dashboard',
-      label: 'Products & Services',
+      label: 'Policies',
       icon: Package,
     },
     {
