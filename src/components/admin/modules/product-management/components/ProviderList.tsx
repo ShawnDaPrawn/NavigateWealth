@@ -15,6 +15,8 @@ interface ProviderListProps {
   providers: Provider[];
   isLoading: boolean;
   onEdit: (provider: Provider) => void;
+  /** Open the provider's page (design PM-Provider). */
+  onOpen?: (provider: Provider) => void;
   /** Delete from the row's ⋯ menu (PM-Providers). */
   onDelete?: (provider: Provider) => void;
   /** True when the list is empty because of a search, not because nothing exists. */
@@ -27,6 +29,7 @@ export function ProviderList({
   providers,
   isLoading,
   onEdit,
+  onOpen,
   onDelete,
   isFiltered,
   onAdd,
@@ -97,7 +100,19 @@ export function ProviderList({
                     )}
                   </span>
                 </TableCell>
-                <TableCell className="font-medium">{provider.name}</TableCell>
+                <TableCell className="font-medium">
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(provider)}
+                      className="rounded text-left font-medium text-nw-ink hover:text-nw-violet hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+                    >
+                      {provider.name}
+                    </button>
+                  ) : (
+                    provider.name
+                  )}
+                </TableCell>
                 <TableCell>
                   <span className="ds-meta">
                     {categories.length > 0

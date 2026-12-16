@@ -4,8 +4,10 @@ import type {
   PortfolioAgent,
   PortfolioAgentIssued,
   PortfolioApplyReport,
+  PortfolioCatalogueEntry,
   PortfolioTable,
 } from '../../../../shared/integrations/portfolio-table';
+import type { ProviderHistoryEntry } from './providerPage';
 import {
   Provider,
   ProviderDTO,
@@ -337,6 +339,25 @@ export const productManagementApi = {
         };
       }),
     );
+  },
+
+  /** Every provider's products with how many policies the firm holds (admin). */
+  fetchPortfolioCatalogue: async (): Promise<PortfolioCatalogueEntry[]> => {
+    const response = await api.get<{ providers?: PortfolioCatalogueEntry[] }>(
+      'integrations/portfolio-table/providers',
+    );
+    return response?.providers ?? [];
+  },
+
+  /** A provider's upload history for one product, newest first, as stored. */
+  fetchUploadHistory: async (
+    providerId: string,
+    categoryId: string,
+  ): Promise<ProviderHistoryEntry[]> => {
+    const history = await api.get<ProviderHistoryEntry[]>(
+      `integrations/history?providerId=${encodeURIComponent(providerId)}&categoryId=${encodeURIComponent(categoryId)}`,
+    );
+    return Array.isArray(history) ? history : [];
   },
 
   fetchIntegrationHistory: async (
