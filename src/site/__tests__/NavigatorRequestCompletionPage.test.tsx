@@ -36,6 +36,7 @@ const rendererSource = read(
   '../../components/admin/modules/resources/builder/InteractiveFormRenderer.tsx',
 );
 const pageSource = read('../pages/NavigatorRequestCompletionPage.tsx');
+const blocksSource = read('../sections/RequestCompletionBlocks.tsx');
 
 const URL_GET = 'https://proj.supabase.co/functions/v1/make-server-91ed8379/requests/req-1';
 const URL_SUBMIT = `${URL_GET}/submit`;
@@ -516,21 +517,28 @@ describe('Navigator request completion page', () => {
         sig_b10_0: 'Thandi Mokoena',
       },
     });
-    // The live renderer's keys and prompt, word for word.
+    // Both renderers take every key from the shared answer keys, which the
+    // printed form reads back; the live renderer's prompt, word for word.
     for (const key of [
-      'field.key || `field_${block.id}_${idx}`',
-      '(block.data.key as string) || `radio_${block.id}`',
-      'const cellKey = `chk_${block.id}_${rowIdx}_${colIdx}`;',
-      '(block.data.key as string) || `comp_${block.id}`',
-      'const detailsKey = `${compKey}_details`;',
-      'sig.key || `sig_${block.id}_${idx}`',
+      'gridAnswerKey(block.id, field, idx)',
+      'choiceAnswerKey(block)',
+      'tickAnswerKey(block.id, rowIdx, colIdx)',
+      'yesNoAnswerKey(block)',
+      'yesNoDetailsKey(block)',
+      'signatureAnswerKey(block.id, sig, idx)',
+    ]) {
+      expect(rendererSource).toContain(key);
+      expect(blocksSource).toContain(key);
+    }
+    for (const words of [
       "prompt('Type your full name to sign:')",
       "'Please provide details:'",
       'DOMPurify.sanitize(',
     ]) {
-      expect(rendererSource).toContain(key);
+      expect(rendererSource).toContain(words);
     }
-    expect(liveSource).toContain('field.key || `field_${block.id}_${idx}`');
+    expect(liveSource).toContain('gridAnswerKey(block.id, field, idx)');
+    expect(pageSource).toContain('gridAnswerKey(block.id, field, idx)');
   });
 
   it('leaves out a block whose "show when" rule does not hold, and does not require it', async () => {

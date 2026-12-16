@@ -1,17 +1,18 @@
 /**
  * The builder's Fill view: the form as a client fills it in, with its show
- * when rules applied, and the answers given so far listed by question.
- * Nothing typed here is saved.
+ * when rules applied, and the answers given so far listed by question. The
+ * Print view prints the same answers. Nothing typed here is saved.
  */
 import { useMemo } from 'react';
 import { DsButton } from '../../../../layout/page';
 import { collectAnswerFields } from '@/shared/forms/blockVisibility';
 import { InteractiveFormRenderer } from '../InteractiveFormRenderer';
 import type { FormBlock } from '../types';
+import { givenAnswers } from './testAnswers';
 
 function shown(value: unknown): string {
   if (Array.isArray(value)) return `${value.length} row${value.length === 1 ? '' : 's'}`;
-  if (typeof value === 'boolean') return value ? 'Ticked' : 'Not ticked';
+  if (value === true) return 'Ticked';
   return String(value ?? '');
 }
 
@@ -32,7 +33,7 @@ export function FillView({
     () => new Map(collectAnswerFields(blocks).map((f) => [f.key, f.label] as const)),
     [blocks],
   );
-  const given = Object.entries(responses).filter(([, v]) => shown(v).trim() !== '');
+  const given = givenAnswers(responses);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-nw-paper">

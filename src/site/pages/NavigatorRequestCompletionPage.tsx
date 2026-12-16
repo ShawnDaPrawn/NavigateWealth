@@ -26,6 +26,7 @@ import { useParams } from 'react-router';
 import { toast } from 'sonner';
 import { projectId } from '../../utils/supabase/info';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import { gridAnswerKey } from '@/shared/forms/answerKeys';
 import { RequestCompletionBlocks, type RequestBlock } from '../sections/RequestCompletionBlocks';
 import { RequestCompletionDocument } from '../sections/RequestCompletionDocument';
 import { RequestCompletionFields, type TemplateField } from '../sections/RequestCompletionFields';
@@ -73,7 +74,7 @@ function requiredFields(
         Array<{ key?: string; label: string; required?: boolean }> | undefined;
       if (block.type === 'field_grid' && fields) {
         fields.forEach((field, idx) => {
-          const key = field.key || `field_${block.id}_${idx}`;
+          const key = gridAnswerKey(block.id, field, idx);
           if (field.required) out.push({ key, label: field.label });
         });
       }
