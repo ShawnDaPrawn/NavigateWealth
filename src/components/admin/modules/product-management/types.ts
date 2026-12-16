@@ -235,6 +235,14 @@ export interface IntegrationMappingConfig {
   autoPublish?: boolean;
 }
 
+/** A new integration's mapping settings, before its saved config loads. */
+export const DEFAULT_MAPPING_SETTINGS = {
+  autoMap: true,
+  ignoreUnmatched: false,
+  strictMode: false,
+  autoPublish: false,
+};
+
 export interface PreviewData {
   headers: string[];
   rows: Record<string, unknown>[];

@@ -300,6 +300,11 @@ export const integrationsKeys = {
   /** The provider/product book the Portfolio tab shows and a bot reads. */
   portfolioTable: (providerId: string | null, categoryId: string | null) =>
     [...integrationsKeys.all, 'portfolio-table', providerId, categoryId] as const,
+  /** Every provider's products with their policy counts (a provider's page). */
+  portfolioCatalogue: () => [...integrationsKeys.all, 'portfolio-catalogue'] as const,
+  /** A provider's upload history for one product, as stored (a provider's page). */
+  uploadHistory: (providerId: string, categoryId: string) =>
+    [...integrationsKeys.all, 'upload-history', providerId, categoryId] as const,
   /** Every outside agent's token for the portfolio table (super admin only). */
   portfolioAgents: () => [...integrationsKeys.all, 'portfolio-agents'] as const,
 } as const;

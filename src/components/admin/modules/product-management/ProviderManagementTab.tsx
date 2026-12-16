@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import {
   Provider,
@@ -12,7 +13,13 @@ import { DsButton, ErrorState, useBreadcrumbTrail } from '../../layout/page';
 import { ProviderList } from './components/ProviderList';
 import { ProviderFormDialog } from './components/ProviderFormDialog';
 import { ProviderDeleteDialog } from './components/ProviderDeleteDialog';
+import { ProviderPage } from './components/ProviderPage';
+import { openProviderId } from './providerPage';
 
+/**
+ * Providers: the list, and one provider on a page of its own when one is open
+ * (`?tab=providers&provider=…`, design PM-Provider).
+ */
 export function ProviderManagementTab() {
   const {
     providers,
@@ -23,7 +30,31 @@ export function ProviderManagementTab() {
     updateProvider,
     deleteProvider,
   } = useProviders();
-  useBreadcrumbTrail([{ label: 'Providers' }]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = openProviderId(searchParams);
+  const openProvider = openId ? providers.find((p) => p.id === openId) : undefined;
+  const setOpen = (id: string | null) =>
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      if (id) params.set('provider', id);
+      else params.delete('provider');
+      return params;
+    });
+  useBreadcrumbTrail(
+    openProvider
+      ? [{ label: 'Providers', onClick: () => setOpen(null) }, { label: openProvider.name }]
+      : [{ label: 'Providers' }],
+  );
+  // A link to a provider that no longer exists falls back to the list.
+  const missing = !isLoading && !error && !!openId && !openProvider;
+  useEffect(() => {
+    if (!missing) return;
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      params.delete('provider');
+      return params;
+    });
+  }, [missing, setSearchParams]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -85,6 +116,7 @@ export function ProviderManagementTab() {
     setIsDeleting(true);
     try {
       await deleteProvider(providerToDelete.id);
+      if (providerToDelete.id === openId) setOpen(null);
       setProviderToDelete(null);
     } catch (_error) {
       // Error is handled in hook (toast)
@@ -95,7 +127,14 @@ export function ProviderManagementTab() {
 
   return (
     <div className="space-y-6">
-      {error ? (
+      {openProvider ? (
+        <ProviderPage
+          key={openProvider.id}
+          provider={openProvider}
+          onBack={() => setOpen(null)}
+          onEdit={handleOpenModal}
+        />
+      ) : error ? (
         <ErrorState
           title="Unable to load providers"
           onRetry={() => void fetchProviders()}
@@ -132,6 +171,7 @@ export function ProviderManagementTab() {
           <ProviderList
             providers={filteredProviders}
             isLoading={isLoading}
+            onOpen={(provider) => setOpen(provider.id)}
             onEdit={handleOpenModal}
             onDelete={handleDeleteClick}
             isFiltered={searchQuery.trim().length > 0}
