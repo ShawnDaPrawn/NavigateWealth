@@ -5,12 +5,8 @@
  * Reads from:
  *   - user_profile:{userId}:personal_info     (profile)
  *   - user_profile:{userId}:client_keys        (financial key values)
- *   - risk-planning-fna:client:{userId}:*      (risk FNAs)
- *   - medical-fna:client:{userId}:*            (medical FNAs)
- *   - retirement-fna:client:{userId}:*         (retirement FNAs)
- *   - investment-ina:client:{userId}:*         (investment INAs)
- *   - tax-planning-fna:client:{userId}:*       (tax FNAs)
- *   - estate-planning-fna:client:{userId}:*    (estate planning FNAs)
+ *   - needs analyses, through needs-analysis-repository.ts (published only:
+ *     an adviser's draft is not shown to the client)
  *   - doc:{userId}:*                           (documents)
  *   - calendar_event:*                         (calendar events — filtered by clientId)
  *   - policies:client:{userId}                 (per-product policy details)
@@ -23,6 +19,7 @@
 import * as kv from './kv_store.tsx';
 import { policyRegisterList } from './policy-register.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { readNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
 import {
   derivePolicyBudgetExpenses,
   type KnownBudgetExpense,
@@ -188,25 +185,6 @@ interface PolicyRecord extends KvRecord {
   categoryId?: string;
   archived?: boolean;
   data?: unknown;
-}
-
-/** Pick the most recent FNA from a list of KV entries */
-function latestFna(entries: unknown[]): FnaRecord | null {
-  if (!entries || entries.length === 0) return null;
-  // Each KV entry is { key, value } where value is the FNA object
-  const sorted = entries
-    .map((e: unknown) =>
-      typeof e === 'object' && e !== null
-        ? (((e as KvRecord).value ?? e) as FnaRecord)
-        : (e as FnaRecord),
-    )
-    .filter(Boolean)
-    .sort((a: FnaRecord, b: FnaRecord) => {
-      const dateA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-      const dateB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-      return dateB - dateA;
-    });
-  return sorted[0] || null;
 }
 
 /** Safe number extraction */
@@ -556,27 +534,10 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   log.info('Fetching portfolio summary for client', { clientId });
 
   // ── Batch-fetch all data in parallel (Guidelines §13: batch KV reads) ──
-  const [
-    profile,
-    clientKeys,
-    riskFnas,
-    medicalFnas,
-    retirementFnas,
-    investmentInas,
-    taxFnas,
-    estateFnas,
-    documents,
-    calendarEvents,
-    policies,
-  ] = await Promise.all([
+  const [profile, clientKeys, analyses, documents, calendarEvents, policies] = await Promise.all([
     kv.get(`user_profile:${clientId}:personal_info`),
     kv.get(`user_profile:${clientId}:client_keys`),
-    kv.getByPrefix(`risk-planning-fna:client:${clientId}:`),
-    kv.getByPrefix(`medical-fna:client:${clientId}:`),
-    kv.getByPrefix(`retirement-fna:client:${clientId}:`),
-    kv.getByPrefix(`investment-ina:client:${clientId}:`),
-    kv.getByPrefix(`tax-planning-fna:client:${clientId}:`),
-    kv.getByPrefix(`estate-planning-fna:client:${clientId}:`),
+    readNeedsAnalyses(clientId),
     kv.getByPrefix(`doc:${clientId}:`),
     kv.getByPrefix(`calendar_event:`),
     kv.get(`policies:client:${clientId}`),
@@ -592,13 +553,15 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     pi.memberNumber || ckRaw.member_number || `NW-${clientId.substring(0, 6).toUpperCase()}`,
   );
 
-  // ── Extract latest FNA per domain ────────────────────
-  const latestRisk = latestFna(riskFnas);
-  const latestMedical = latestFna(medicalFnas);
-  const latestRetirement = latestFna(retirementFnas);
-  const latestInvestment = latestFna(investmentInas);
-  const latestTax = latestFna(taxFnas);
-  const latestEstate = latestFna(estateFnas);
+  // ── The published analysis per area ──────────────────
+  // These were read from namespaces risk planning never used and retirement
+  // left, so a client with a published risk analysis read "Not Yet Assessed".
+  const latestRisk = analyses.risk.published as FnaRecord | null;
+  const latestMedical = analyses.medical.published as FnaRecord | null;
+  const latestRetirement = analyses.retirement.published as FnaRecord | null;
+  const latestInvestment = analyses.investment.published as FnaRecord | null;
+  const latestTax = analyses.tax.published as FnaRecord | null;
+  const latestEstate = analyses.estate.published as FnaRecord | null;
 
   // ── Compute total wealth from client_keys or FNA data ──
   const retirementValue = num(

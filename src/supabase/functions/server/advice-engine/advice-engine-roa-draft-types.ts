@@ -37,7 +37,7 @@ export interface RoAAdviserSnapshot {
 export interface RoAClientContext {
   clientSnapshot: RoAClientSnapshot;
   adviserSnapshot: RoAAdviserSnapshot;
-  fnaSummaries: Record<string, { count: number; latestUpdatedAt?: string }>;
+  fnaSummaries: Record<string, { count: number; published?: boolean; latestUpdatedAt?: string }>;
   dataQuality: {
     missing: string[];
     warnings: string[];

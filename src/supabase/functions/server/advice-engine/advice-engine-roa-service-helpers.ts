@@ -22,7 +22,6 @@ import {
   bytesToBase64,
   flattenModuleFields,
   getClientDisplayName,
-  getLatestUpdatedAt,
   hasValue,
   readString,
   sha256Base64,
@@ -30,6 +29,10 @@ import {
 } from './advice-engine-roa-utils.ts';
 import { buildDataQuality, buildSourceMap } from './advice-engine-roa-compilation.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import {
+  NEEDS_ANALYSIS_AREAS,
+  readNeedsAnalyses,
+} from '../repositories/needs-analysis-repository.ts';
 
 const log = createModuleLogger('advice-engine-roa-service');
 
@@ -37,15 +40,6 @@ export const GENERATED_PREFIX = 'roa:generated:';
 export const CLIENT_DOCUMENT_PREFIX = (clientId: string) => `roa:client:${clientId}:document:`;
 export const CLIENT_FILE_PREFIX = (clientId: string) => `roa:client:${clientId}:file:`;
 export const CLIENT_DOCUMENT_REGISTER_PREFIX = (clientId: string) => `document:${clientId}:`;
-
-const FNA_PREFIXES: Record<string, string> = {
-  risk: 'risk-planning-fna:client:',
-  medical: 'medical-fna:client:',
-  retirement: 'retirement-fna:client:',
-  investment: 'investment-ina:client:',
-  tax: 'tax-planning-fna:client:',
-  estate: 'estate-planning-fna:client:',
-};
 
 export async function publishClientDocumentRegisterEntry(
   clientId: string | undefined,
@@ -216,14 +210,14 @@ export async function buildClientContext(
 ): Promise<RoAClientContext> {
   if (!clientId) throw new ValidationError('clientId is required');
 
-  const [profileRaw, clientKeysRaw, policiesRaw, riskProfileRaw, adviserSnapshot, ...fnaGroups] =
+  const [profileRaw, clientKeysRaw, policiesRaw, riskProfileRaw, adviserSnapshot, analyses] =
     await Promise.all([
       kv.get(`user_profile:${clientId}:personal_info`),
       kv.get(`user_profile:${clientId}:client_keys`),
       kv.get(`policies:client:${clientId}`),
       kv.get(`client:${clientId}:risk_profile`),
       buildAdviserSnapshot(adviserUser),
-      ...Object.values(FNA_PREFIXES).map((prefix) => kv.getByPrefix(`${prefix}${clientId}:`)),
+      readNeedsAnalyses(clientId),
     ]);
 
   const profile = asRecord(profileRaw);
@@ -294,10 +288,13 @@ export async function buildClientContext(
     riskAssessment: profile.riskAssessment,
   };
 
+  // What the practice has published per area. A record of advice rests on a
+  // published analysis, so a draft is counted but its date is not offered.
   const fnaSummaries = Object.fromEntries(
-    Object.keys(FNA_PREFIXES).map((type, index) => {
-      const items = asArray(fnaGroups[index]);
-      return [type, { count: items.length, latestUpdatedAt: getLatestUpdatedAt(items) }];
+    NEEDS_ANALYSIS_AREAS.map((area) => {
+      const { saved, published } = analyses[area];
+      const latestUpdatedAt = readString(published?.updatedAt, published?.publishedAt) || undefined;
+      return [area, { count: saved, published: !!published, latestUpdatedAt }];
     }),
   );
 

@@ -300,21 +300,6 @@ export function appendAuditEvent(
   return [...(draft.auditEvents || []), event].slice(-200);
 }
 
-export function getLatestUpdatedAt(items: unknown[]): string | undefined {
-  let latest = '';
-  for (const item of items) {
-    const record = asRecord(item);
-    const candidate = readString(
-      record.updatedAt,
-      record.updated_at,
-      record.createdAt,
-      record.created_at,
-    );
-    if (candidate && (!latest || candidate > latest)) latest = candidate;
-  }
-  return latest || undefined;
-}
-
 export function getClientDisplayName(profile: JsonRecord): string {
   const personal = asRecord(profile.personalInformation);
   const firstName = readString(

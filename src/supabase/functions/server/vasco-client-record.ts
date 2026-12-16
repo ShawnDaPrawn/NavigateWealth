@@ -24,17 +24,18 @@ import {
   profileId,
 } from './repositories/integration-book-repository.ts';
 import {
-  NEEDS_ANALYSIS_AREAS,
   clientKeysId,
   getRiskProfile,
   listBeneficiaries,
   listCommunications,
   listDocuments,
-  listNeedsAnalyses,
   listSignatureRequests,
   profileFacets,
-  type NeedsAnalysisArea,
 } from './repositories/vasco-record-repository.ts';
+import {
+  NEEDS_ANALYSIS_AREAS,
+  readNeedsAnalyses,
+} from './repositories/needs-analysis-repository.ts';
 import { loadSchemaFields } from './book-insights-service.ts';
 import { ageFromDateOfBirth, measuresFromPolicies, toAmount } from './book-insights-core.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
@@ -233,24 +234,32 @@ async function profileSection(clientId: string): Promise<unknown> {
 }
 
 async function needsAnalysesSection(clientId: string): Promise<unknown> {
-  const areas = Object.keys(NEEDS_ANALYSIS_AREAS) as NeedsAnalysisArea[];
-  const perArea = await Promise.all(
-    areas.map(async (area) => {
-      const rows = newestFirst(await listNeedsAnalyses(clientId, area));
-      if (rows.length === 0) return null;
-      const latest = compact(rows[0]);
+  // Published analyses only: a draft is the adviser's working copy, and Vasco
+  // answers clients too. A draft is mentioned, never quoted.
+  const byArea = await readNeedsAnalyses(clientId);
+  const present = NEEDS_ANALYSIS_AREAS.map((area) => byArea[area])
+    .filter((entry) => entry.saved > 0 || entry.published)
+    .map(({ area, saved, published }) => {
+      if (!published) {
+        return {
+          area,
+          saved,
+          published: false,
+          note: 'A draft is in progress; nothing is published yet.',
+        };
+      }
+      const latest = compact(published);
       const serialised = JSON.stringify(latest ?? {});
       return {
         area,
-        saved: rows.length,
+        saved,
+        published: true,
         latest:
           serialised.length > SECTION_MAX_CHARS / 2
             ? `${serialised.slice(0, SECTION_MAX_CHARS / 2)}… [cut]`
             : latest,
       };
-    }),
-  );
-  const present = perArea.filter((entry) => entry !== null);
+    });
   return present.length > 0
     ? { analyses: present }
     : { analyses: [], note: 'No needs analysis has been completed for this client yet.' };
