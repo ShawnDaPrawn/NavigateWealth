@@ -857,9 +857,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   the status the practice sets in Submissions: new reads Received, pending In
   progress, completed Done, archived Closed. Staff notes and who handles a
   request are not sent. Submissions are keyed by id alone, so a per-client
-  index (`client_change_request:<clientId>:<submissionId>`) is written when a
-  request is filed; requests filed before 2026-12-16 are not indexed, and
-  production held none. Each policy shows when the practice last changed its
+  index (`client_change_request:<clientId>:<inverted time>:<submissionId>`) is
+  written when a request is filed. Keyed by inverted time, a client's newest
+  requests come first in the store's ascending read, which returns at most
+  1,000. Requests filed before 2026-12-16 are not indexed, and production held
+  none. Each policy shows when the practice last changed its
   record ("Last updated" in the policy table, "Updated 05 Dec 2026" in the
   policy dialog), from the record's `updatedAt`.
 - **2FA sign-in order.** The login page installed the session before the

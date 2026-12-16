@@ -56,7 +56,8 @@ vi.mock('../auth-mw.ts', async () => {
 
 const { kvStore, request } = await import('./helpers/contract-harness.ts');
 const portal = (await import('../client-portal-routes.ts')).default;
-const { CHANGE_REQUESTS_PER_HOUR } = await import('../client-portal-routes.ts');
+const { CHANGE_REQUESTS_PER_HOUR, changeRequestIndexKey } =
+  await import('../client-portal-routes.ts');
 const submissions = (await import('../submissions-routes.ts')).default;
 
 const submissionsStored = () =>
@@ -274,6 +275,34 @@ describe('GET /client-portal/change-requests', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('still lists the newest when a client has more requests than one read returns', async () => {
+    // The store reads keys in ascending order, at most 1,000 at a time. Keyed
+    // by submission id, a client's oldest 1,000 came back and a new request
+    // never showed.
+    for (let i = 0; i < 1000; i++) {
+      // Shaped like the ids submissions-service gives: sub_<ms>_<random>.
+      const at = Date.UTC(2025, 0, 1, 0, i);
+      const id = `sub_${at}_old${String(i).padStart(3, '0')}`;
+      const submittedAt = new Date(at).toISOString();
+      kvStore.set(`submission:${id}`, {
+        id,
+        type: 'change_request',
+        status: 'completed',
+        submittedAt,
+        updatedAt: submittedAt,
+        payload: { clientId: 'client-a', holdingId: 'p1' },
+      });
+      kvStore.set(`client_change_request:${changeRequestIndexKey('client-a', submittedAt, id)}`, {
+        submissionId: id,
+        submittedAt,
+      });
+    }
+    const latest = await sent('client-a');
+    const { data } = await list('client-a');
+    expect(data).toHaveLength(20);
+    expect(data[0].id).toBe(latest);
   });
 
   it("does not show another client's requests", async () => {

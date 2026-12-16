@@ -162,7 +162,7 @@ const CHANGE_REQUEST_LIMIT = {
 const clientPolicies = createKvRepository<unknown>('policies:client:');
 
 /**
- * `client_change_request:<clientId>:<submissionId>` — which submissions are one
+ * `client_change_request:<clientId>:<inverted time>:<submissionId>` — which submissions are one
  * client's change requests. Submissions are keyed by id alone, so without this
  * the client's list would scan every submission.
  */
@@ -170,6 +170,25 @@ const clientChangeRequestIndex = createKvRepository<{ submissionId: string; subm
   'client_change_request:',
 );
 const submissionRows = createKvRepository<Submission>('submission:');
+
+/** Past any date a request can carry (year 2286), so the inverted time is never negative. */
+const INVERT_FROM = 9_999_999_999_999;
+
+/**
+ * The index key for one request: `<clientId>:<inverted time>:<submissionId>`.
+ * The store reads keys in ascending order and at most 1,000 at a time, so
+ * keying by inverted time puts a client's newest request first and keeps it
+ * in that first read, however many they have filed.
+ */
+export function changeRequestIndexKey(
+  clientId: string,
+  submittedAt: string,
+  submissionId: string,
+): string {
+  const time = Date.parse(submittedAt);
+  const inverted = String(INVERT_FROM - (Number.isFinite(time) ? time : 0)).padStart(13, '0');
+  return `${clientId}:${inverted}:${submissionId}`;
+}
 
 /** How many of a client's requests the portal lists, newest first. */
 export const CHANGE_REQUESTS_SHOWN = 20;
@@ -248,10 +267,13 @@ app.post(
       },
     });
 
-    await clientChangeRequestIndex.put(`${userId}:${submission.id}`, {
-      submissionId: submission.id,
-      submittedAt: submission.submittedAt,
-    });
+    await clientChangeRequestIndex.put(
+      changeRequestIndexKey(userId, submission.submittedAt, submission.id),
+      {
+        submissionId: submission.id,
+        submittedAt: submission.submittedAt,
+      },
+    );
 
     log.info('Client change request created', { submissionId: submission.id, clientId: userId });
     return c.json(
