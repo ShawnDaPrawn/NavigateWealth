@@ -10,7 +10,9 @@
  * Three routes answer without a session: the health probe, the check of an
  * issued will's code or file (`verify-route.ts`), which is for whoever holds
  * the document and is limited per caller, and the status (`setting-route.ts`),
- * which says only whether the builder is on for clients.
+ * which says only whether the builder is on for clients. A fourth answers the
+ * nightly job alone: the removal of files no will points to (`file-sweep.ts`),
+ * which needs the shared cron token instead of a session.
  *
  * Every other route passes two checks first. `guard` is the main function's
  * sign-in check: it refuses a caller with no session and says who the rest
@@ -24,7 +26,7 @@
  * function, as it does for the main one, so these checks are the boundary.
  * A new route goes below the `app.use` lines that install them, never above.
  */
-import type { Hono, MiddlewareHandler } from 'npm:hono';
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
 import type { AuditLogInput } from '../server/admin-audit-service.ts';
 import { requireAuth } from '../server/auth-mw.ts';
@@ -35,6 +37,7 @@ import { registerDraftingCheckRoute } from './check-route.ts';
 import { createAskClaude, type AskFor } from './claude.ts';
 import { clientGate } from './client-gate.ts';
 import { registerDraftsRoutes, type DraftAllowance } from './drafts-route.ts';
+import { registerSweepRoute, type UnclaimedFiles } from './file-sweep.ts';
 import { createTellAdviser, type TellAdviser } from './held-alert.ts';
 import { registerIssueRoutes } from './issue-route.ts';
 import { registerReviewRoute } from './review-route.ts';
@@ -48,7 +51,7 @@ import { registerVerifyRoute, type VerifyAllowance } from './verify-route.ts';
 import { createSupabaseWillFiles, type WillFiles } from './will-files.ts';
 
 /** Reported by the health probe. */
-export const WILLS_VERSION = '1.12.0';
+export const WILLS_VERSION = '1.13.0';
 
 /** Supabase routes every request to this function under its name. */
 export const WILLS_PREFIX = '/wills';
@@ -90,6 +93,10 @@ export interface WillsAppOptions {
   now?: () => number;
   /** Tells the client's adviser a will is held. A test passes a stand-in. */
   tellAdviser?: TellAdviser;
+  /** The files no will points to. A test passes its own. */
+  unclaimed?: UnclaimedFiles;
+  /** Whether a request holds the cron token. A test passes its own. */
+  allowCron?: (c: Context) => Promise<boolean>;
 }
 
 /**
@@ -120,11 +127,14 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
 
   const store = options.store ?? createSupabaseWillStore();
   const setting = options.setting ?? createKvWillBuilderSetting();
+  const files = options.files ?? createSupabaseWillFiles();
 
   // Public on purpose, so they are registered above the guard: the check of
   // an issued will's code or file, and whether the builder is on for clients.
   registerVerifyRoute(app, { store, allow: options.allowVerify, now: options.now });
   registerStatusRoute(app, setting);
+  // The nightly removal of files no will points to: the cron token, no session.
+  registerSweepRoute(app, { files, unclaimed: options.unclaimed, allow: options.allowCron });
 
   // Everything registered from here on is behind the sign-in check and the
   // gate, in that order.
@@ -148,7 +158,7 @@ export function createWillsApp(options: WillsAppOptions = {}): Hono {
   registerReviewRoute(app, { store });
   registerIssueRoutes(app, {
     store,
-    files: options.files ?? createSupabaseWillFiles(),
+    files,
     now: options.now,
     record: options.record,
   });

@@ -1261,6 +1261,10 @@ One slice per pull request, in this order:
     - **Updates:** reopening a will with what changed on the profile.
 15. **Admin drafting on the same engine,** and the OpenAI will chat retired.
 
+A deleted account's will files are removed by a nightly sweep
+(`wills/file-sweep.ts`, job `wills-file-sweep`), along with any file an
+issue left behind with no will pointing at it.
+
 **Open on the owner's desk.** An attorney's read of the fixed clauses, and
 confirmation that Wealthfront may administer estates for a fee (Regulation
 R910 of 1968 limits who may). Neither blocks a slice; both come before the
