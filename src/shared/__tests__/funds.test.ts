@@ -43,6 +43,24 @@ describe('parseFundInput', () => {
     });
   });
 
+  // Codex review on #798: the database accepts only a link starting "https://"
+  // in lower case, so a link the form accepts must be stored in that form.
+  it('stores the link as the browser reads it, so the database takes what the form takes', () => {
+    const parsed = parseFundInput({
+      name: 'Fund',
+      factSheetUrl: 'HTTPS://Example.COM/Fact Sheets/sheet.pdf',
+    });
+    expect(parsed.ok && parsed.value.factSheetUrl).toBe(
+      'https://example.com/Fact%20Sheets/sheet.pdf',
+    );
+    // 181 characters as typed, 501 once each space is written %20: too long to store.
+    const long = parseFundInput({
+      name: 'Fund',
+      factSheetUrl: `https://example.com/${' '.repeat(160)}x`,
+    });
+    expect(long.ok).toBe(false);
+  });
+
   it.each([
     'http://example.com/sheet.pdf',
     'ftp://example.com/sheet.pdf',

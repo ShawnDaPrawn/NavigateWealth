@@ -119,7 +119,9 @@ function webLink(value: unknown): string | null | undefined {
   }
   if (url.protocol !== 'https:' || url.username || url.password) return undefined;
   if (!url.hostname.includes('.')) return undefined;
-  return trimmed;
+  // Stored as the browser writes it (lower-case scheme and host, spaces
+  // encoded): the database takes only "https://…" and 500 characters.
+  return url.href.length > FACT_SHEET_URL_MAX ? undefined : url.href;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
