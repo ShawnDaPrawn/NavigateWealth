@@ -31,6 +31,12 @@ vi.mock('../api', async (importOriginal) => {
   };
 });
 
+// The list's Inbox column: arrivals waiting, by provider.
+const inbox = vi.hoisted(() => ({ waitingByProvider: null as Record<string, number> | null }));
+vi.mock('../inbox/useInbox', () => ({
+  useInboxList: () => ({ waitingByProvider: inbox.waitingByProvider }),
+}));
+
 import { ProviderManagementTab } from '../ProviderManagementTab';
 import { arrivedText, providerProductRows, providerSummary, sourceOfEntry } from '../providerPage';
 
@@ -71,6 +77,7 @@ today.setHours(6, 12, 0, 0);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  inbox.waitingByProvider = null;
   api.fetchProviders.mockResolvedValue([allanGray]);
   // The portal agent card has its own tests (ProviderPortalCard.test.tsx).
   api.fetchPortalConnections.mockResolvedValue([]);
@@ -120,6 +127,17 @@ beforeEach(() => {
 });
 
 describe('ProviderPage', () => {
+  it('shows each provider’s portal sign-in and what waits in the Inbox on the list', async () => {
+    inbox.waitingByProvider = { ag: 2 };
+    api.fetchPortalConnections.mockResolvedValue([
+      { providerId: 'ag', providerName: 'Allan Gray', state: 'failed' },
+    ]);
+    renderAt('/?tab=providers');
+    expect(await screen.findByText('Sign-in failed')).toBeTruthy();
+    expect(screen.getByText('2 waiting')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Portal sign-in' })).toBeTruthy();
+  });
+
   it('opens from the provider’s name in the list', async () => {
     renderAt('/?tab=providers');
     fireEvent.click(await screen.findByRole('button', { name: 'Allan Gray' }));

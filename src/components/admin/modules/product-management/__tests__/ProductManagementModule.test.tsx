@@ -49,10 +49,15 @@ describe('ProductManagementModule', () => {
     expect(screen.queryByText('providers')).toBeNull();
   });
 
-  it('shows the header and tabs on the Integrations list', () => {
-    renderAt('/?tab=integrations');
+  it('has four tabs: integrations are reached from their provider', () => {
+    renderAt('/?tab=providers');
     expect(screen.getByRole('heading', { level: 1, name: 'Product Management' })).toBeTruthy();
-    expect(screen.getByText('integrations body')).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Inbox',
+      'Providers',
+      'Products',
+      'Fund library',
+    ]);
   });
 
   it('opens the fund library from its tab', async () => {

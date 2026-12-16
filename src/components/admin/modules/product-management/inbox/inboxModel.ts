@@ -49,6 +49,8 @@ export interface InboxList {
   /** More arrived than the view returns; it shows the newest. */
   truncated: boolean;
   waitingCount: number;
+  /** Waiting arrivals by provider id, counted over all of them. */
+  waitingByProvider: Record<string, number>;
 }
 
 const HOW: Record<IntegrationSyncRun['source'], string> = {

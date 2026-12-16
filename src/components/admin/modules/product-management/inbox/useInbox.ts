@@ -27,6 +27,7 @@ export function useInboxList(view: InboxView, enabled = true) {
   return {
     items: list.data?.items ?? null,
     truncated: list.data?.truncated ?? false,
+    waitingByProvider: list.data?.waitingByProvider ?? null,
     waitingCount: list.data?.waitingCount ?? null,
     failed: list.isError,
     error: list.error,

@@ -113,6 +113,11 @@ app.get('/inbox', requireAdmin, async (c) => {
       items: shown.slice(0, LIMIT),
       truncated: shown.length > LIMIT,
       waitingCount: waiting.length,
+      // The Providers list's Inbox column.
+      waitingByProvider: waiting.reduce<Record<string, number>>((counts, item) => {
+        counts[item.providerId] = (counts[item.providerId] ?? 0) + 1;
+        return counts;
+      }, {}),
     });
   } catch (e) {
     log.error('Inbox fetch error:', e);
