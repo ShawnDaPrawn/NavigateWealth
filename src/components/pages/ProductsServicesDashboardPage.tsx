@@ -57,10 +57,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   STATUS_CONFIG,
   deriveServiceInfo,
+  filterServices,
   getChangeOptionsForHolding,
   getCoverageValueLabel,
   getServiceGuidance,
   holdingStatusClass,
+  serviceStats,
 } from './productsServices/serviceDerivation';
 import { CATEGORIES, SERVICE_MODULES } from './productsServices/serviceModules';
 
@@ -100,27 +102,13 @@ export function ProductsServicesDashboardPage() {
   }, [holdings, overview]);
 
   // ── Filter ──
-  const filteredServices = useMemo(() => {
-    return enrichedServices.filter((service) => {
-      const matchesSearch =
-        service.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        service.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory = selectedCategory === 'All' || service.category === selectedCategory;
-      return matchesSearch && matchesCategory;
-    });
-  }, [enrichedServices, searchQuery, selectedCategory]);
+  const filteredServices = useMemo(
+    () => filterServices(enrichedServices, searchQuery, selectedCategory),
+    [enrichedServices, searchQuery, selectedCategory],
+  );
 
   // ── Stats ──
-  const stats = useMemo(() => {
-    const activeCount = enrichedServices.filter((s) => s.derived.status === 'active').length;
-    const totalPolicies = enrichedServices.reduce((sum, s) => sum + s.derived.policyCount, 0);
-    return {
-      total: enrichedServices.length,
-      active: activeCount,
-      available: enrichedServices.length - activeCount,
-      totalPolicies,
-    };
-  }, [enrichedServices]);
+  const stats = useMemo(() => serviceStats(enrichedServices), [enrichedServices]);
 
   const selectedDesktopService = useMemo(() => {
     return (
