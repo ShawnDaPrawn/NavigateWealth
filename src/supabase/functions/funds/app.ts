@@ -25,8 +25,11 @@
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
+import { aiUsageLimit } from '../server/ai-usage-limit.ts';
 import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
+import { readFactSheet, type FactSheetRead } from './fact-sheet-reader.ts';
+import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, type FundStore } from './fund-store.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
 
@@ -45,6 +48,10 @@ export interface FundsAppOptions {
   /** Who may change the library, after `guard`. Defaults to admins. */
   adminGuard?: MiddlewareHandler;
   store?: () => FundStore;
+  /** Reads a fact sheet. Defaults to fetching it and asking the model. */
+  readFactSheet?: (url: string) => Promise<FactSheetRead>;
+  /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
+  aiLimit?: MiddlewareHandler;
 }
 
 function defaultStore(): () => FundStore {
@@ -64,8 +71,13 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
 
   // Everything registered from here on is behind the session guard.
   app.use(`${FUNDS_PREFIX}/*`, options.guard ?? requireAuth);
-  registerLibraryRoutes(app, options.adminGuard ?? requireAdmin, {
-    store: options.store ?? defaultStore(),
+  const store = options.store ?? defaultStore();
+  const adminGuard = options.adminGuard ?? requireAdmin;
+  registerLibraryRoutes(app, adminGuard, { store });
+  registerFactSheetRoutes(app, adminGuard, {
+    store,
+    read: options.readFactSheet ?? ((url) => readFactSheet(url)),
+    aiLimit: options.aiLimit ?? aiUsageLimit({ surface: 'fund-fact-sheet' }),
   });
 
   return app;

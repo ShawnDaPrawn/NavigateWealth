@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+
+import { checkReading, namesAgree, type FactSheetReading } from '../funds/factSheet';
+import type { Fund } from '../funds/fund';
+
+const TODAY = new Date('2026-12-16T10:00:00Z');
+
+const FUND: Fund = {
+  id: 'f1',
+  name: 'Allan Gray Balanced Fund',
+  manager: 'Allan Gray',
+  asisaCategory: 'SA Multi-Asset High Equity',
+  mix: { equity: 60, bonds: 20, property: 3, cash: 9, other: 8 },
+  offshore: 28,
+  annualCost: 1.4,
+  factSheetDate: '2026-10-31',
+  factSheetUrl: 'https://www.allangray.co.za/balanced.pdf',
+  returns: { y1: 12, y3: 10, y5: 9, y10: 9.5 },
+  archived: false,
+  updatedAt: '2026-11-01T00:00:00Z',
+};
+
+const READING: FactSheetReading = {
+  fundName: 'Allan Gray Balanced Fund (Class A)',
+  factSheetDate: '2026-11-30',
+  mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
+  offshore: 29,
+  annualCost: 1.42,
+  returns: { y1: 14.2, y3: -1.5, y5: 9.6, y10: null },
+};
+
+describe('checkReading', () => {
+  it('takes the new figures and keeps the library’s name, manager and category', () => {
+    expect(checkReading(FUND, READING, TODAY)).toEqual({
+      problems: [],
+      input: {
+        name: 'Allan Gray Balanced Fund',
+        manager: 'Allan Gray',
+        asisaCategory: 'SA Multi-Asset High Equity',
+        mix: READING.mix,
+        offshore: 29,
+        annualCost: 1.42,
+        factSheetDate: '2026-11-30',
+        factSheetUrl: FUND.factSheetUrl,
+        returns: READING.returns,
+      },
+    });
+  });
+
+  it('refuses a fact sheet for another fund', () => {
+    const result = checkReading(
+      { ...FUND, name: 'Coronation Balanced Plus' },
+      { ...READING, fundName: 'Coronation Balanced Defensive' },
+      TODAY,
+    );
+    expect(result.input).toBeNull();
+    expect(result.problems).toEqual([
+      'The fact sheet is for “Coronation Balanced Defensive”, not this fund.',
+    ]);
+  });
+
+  it('refuses a reading with no fund name or no date', () => {
+    const result = checkReading(FUND, { ...READING, fundName: null, factSheetDate: null }, TODAY);
+    expect(result.input).toBeNull();
+    expect(result.problems).toEqual([
+      'The fact sheet does not name the fund.',
+      'The fact sheet’s date could not be read.',
+    ]);
+  });
+
+  it('refuses a fact sheet dated after today, or not newer than the library’s', () => {
+    expect(checkReading(FUND, { ...READING, factSheetDate: '2027-01-31' }, TODAY).problems).toEqual(
+      ['The fact sheet is dated 31 Jan 2027, after today.'],
+    );
+    expect(checkReading(FUND, { ...READING, factSheetDate: '2026-10-31' }, TODAY).problems).toEqual(
+      ['The library already has the fact sheet dated 31 Oct 2026.'],
+    );
+    expect(checkReading(FUND, { ...READING, factSheetDate: '2026-09-30' }, TODAY).problems).toEqual(
+      ['The fact sheet is dated 30 Sep 2026, older than the library’s 31 Oct 2026.'],
+    );
+  });
+
+  it('takes the first fact sheet of a fund the library has no date for', () => {
+    expect(checkReading({ ...FUND, factSheetDate: null }, READING, TODAY).problems).toEqual([]);
+  });
+
+  it('names figures the library would refuse', () => {
+    const result = checkReading(
+      FUND,
+      {
+        ...READING,
+        mix: { ...READING.mix, equity: 80 },
+        annualCost: 14,
+        returns: { ...READING.returns, y1: 400 },
+      },
+      TODAY,
+    );
+    expect(result.input).toBeNull();
+    expect(result.problems).toEqual([
+      'The asset classes add up to 118%, not 100%.',
+      'Annual cost: a percentage from 0 to 10.',
+      '1 year return: a percentage from -100 to 200.',
+    ]);
+  });
+});
+
+describe('namesAgree', () => {
+  it.each([
+    ['Allan Gray Balanced Fund', 'Allan Gray Balanced Fund (Class A)', true],
+    ['Satrix Top 40', 'Satrix Top 40 Index Fund', true],
+    ['Ninety One Opportunity Fund', 'NINETY ONE OPPORTUNITY', true],
+    ['Coronation Balanced Plus', 'Coronation Balanced Defensive', false],
+    ['Allan Gray Equity', 'Allan Gray Balanced', false],
+  ])('%s and %s agree: %s', (ours, theirs, agree) => {
+    expect(namesAgree(ours, theirs)).toBe(agree);
+  });
+});
