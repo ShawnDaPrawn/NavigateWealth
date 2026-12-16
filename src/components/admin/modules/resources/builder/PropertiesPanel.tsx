@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react';
 import { FormBlock } from './types';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -7,7 +8,6 @@ import {
   ChevronUp,
   ChevronDown,
   Copy,
-  Mail,
   User,
   FileText,
   Pen,
@@ -15,15 +15,22 @@ import {
   X,
   Type,
 } from 'lucide-react';
+import { DsButton, DsSegmented } from '../../../layout/page';
+import { cn } from '../../../../ui/utils';
 import { getBlockDefinition } from './registry';
 import type { LetterMeta, Signatory } from '../templates/LetterheadPdfLayout';
 import { resolveSignatories } from '../templates/LetterheadPdfLayout';
 import type { Recipient } from '../templates/LetterheadPdfLayout';
 import { resolveRecipients } from '../templates/LetterheadPdfLayout';
-
-// Phase 2 — Conditional Logic
 import { ConditionalLogicEditor } from './components/ConditionalLogicEditor';
-import type { BlockVisibilityRule } from './constants';
+import { blockName, sectionContext } from './shell/blockCatalogue';
+import {
+  collectAnswerFields,
+  storedRule,
+  type VisibilityRule,
+} from '@/shared/forms/blockVisibility';
+
+type InspectorTab = 'content' | 'rule' | 'letter';
 
 interface PropertiesPanelProps {
   block: FormBlock | null;
@@ -39,7 +46,16 @@ interface PropertiesPanelProps {
   letterMeta?: LetterMeta;
   /** Callback to update letter metadata */
   onLetterMetaChange?: (meta: LetterMeta) => void;
+  /** Saves a block's "show when" rule on the block itself. */
+  onUpdateRule?: (id: string, rule: VisibilityRule | undefined) => void;
+  /** Every block on the form: the questions a rule can read, and where a block sits. */
+  blocks?: FormBlock[];
+  /** Shown when no block is selected: the form's summary and settings. */
+  formPanel?: ReactNode;
+  className?: string;
 }
+
+const NO_BLOCKS: FormBlock[] = [];
 
 export const PropertiesPanel = ({
   block,
@@ -52,71 +68,30 @@ export const PropertiesPanel = ({
   category,
   letterMeta,
   onLetterMetaChange,
+  onUpdateRule,
+  blocks = NO_BLOCKS,
+  formPanel,
+  className,
 }: PropertiesPanelProps) => {
+  const [tab, setTab] = useState<InspectorTab>('content');
   const isLetterMode = category === 'Letters';
+  const letterSettings = isLetterMode && letterMeta && onLetterMetaChange;
+  const shell = cn('flex min-h-0 flex-col bg-white', className);
 
-  // -- No block selected --
+  // -- No block selected: the form itself --
   if (!block) {
     return (
-      <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full">
-        {isLetterMode && letterMeta && onLetterMetaChange ? (
-          // Show letter metadata editor when no block is selected
-          <div className="flex flex-col h-full">
-            <div className="p-4 border-b border-gray-200">
-              <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-violet-500" />
-                <h3 className="font-semibold text-sm text-gray-900">Letter Settings</h3>
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1">
-                Configure the letterhead details for this letter
-              </p>
-            </div>
-            <div className="flex-1 overflow-y-auto">
+      <aside aria-label="This form" className={shell}>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {formPanel}
+          {letterSettings && (
+            <section className="border-t border-nw-line">
+              <h2 className="px-4 pb-1 pt-4 text-sm font-semibold text-nw-ink">Letter settings</h2>
               <LetterMetaEditor meta={letterMeta} onChange={onLetterMetaChange} />
-            </div>
-          </div>
-        ) : (
-          // Default empty state
-          <div className="flex-1 flex items-center justify-center p-6 text-center">
-            <div>
-              <p className="text-sm text-gray-500">
-                Select a block on the canvas to edit its properties.
-              </p>
-              <div className="mt-4 text-xs text-gray-400 space-y-1">
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Ctrl</kbd>+
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">S</kbd>{' '}
-                  Save
-                </p>
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Ctrl</kbd>+
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Z</kbd>{' '}
-                  Undo
-                </p>
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Ctrl</kbd>+
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">⇧Z</kbd>{' '}
-                  Redo
-                </p>
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Alt</kbd>+
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">↑↓</kbd>{' '}
-                  Move block
-                </p>
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Ctrl</kbd>+
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">D</kbd>{' '}
-                  Duplicate
-                </p>
-                <p>
-                  <kbd className="px-1 py-0.5 bg-gray-100 rounded font-mono text-[10px]">Del</kbd>{' '}
-                  Delete block
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+            </section>
+          )}
+        </div>
+      </aside>
     );
   }
 
@@ -130,106 +105,110 @@ export const PropertiesPanel = ({
 
   const definition = getBlockDefinition(block.type);
   const Editor = definition?.editor;
+  const Icon = definition?.icon;
+  const context = sectionContext(blocks, block.id);
+  const hasRuleTab = block.type !== 'page_break' && !!onUpdateRule;
+  const tabs: { value: InspectorTab; label: string }[] = [
+    { value: 'content', label: 'Content' },
+    ...(hasRuleTab ? [{ value: 'rule' as const, label: 'Show when' }] : []),
+    ...(letterSettings ? [{ value: 'letter' as const, label: 'Letter' }] : []),
+  ];
+  const shown = tabs.some((t) => t.value === tab) ? tab : 'content';
+  const iconButton = 'w-8 shrink-0 px-0';
 
   return (
-    <div className="w-80 bg-white border-l border-gray-200 flex flex-col h-full">
-      {/* Header with block info and actions */}
-      <div className="p-4 border-b border-gray-200">
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h3 className="font-semibold text-sm text-gray-900">Properties</h3>
-            {definition && <p className="text-[10px] text-gray-400 mt-0.5">{definition.label}</p>}
+    <aside aria-label="Block settings" className={shell}>
+      <div className="border-b border-nw-line px-4 py-3">
+        <div className="flex items-start gap-2.5">
+          {Icon && (
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-nw-line bg-nw-paper text-nw-text-2">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold leading-5 text-nw-ink">{blockName(block.type)}</h2>
+            {context && <p className="text-xs leading-4 text-nw-text-3">{context}</p>}
           </div>
         </div>
-
-        {/* Action Bar — Move, Duplicate, Delete */}
-        <div className="flex flex-wrap items-center gap-1 pt-1">
-          <Button
-            variant="outline"
+        <div className="mt-2.5 flex items-center gap-1">
+          <DsButton
             size="sm"
-            className="h-7 px-2 text-xs"
+            variant="ghost"
+            className={iconButton}
             disabled={isFirst}
             onClick={() => onMove?.(block.id, 'up')}
-            title="Move Up (Alt+Up)"
+            aria-label="Move up"
+            title="Move up (Alt+↑)"
           >
-            <ChevronUp className="h-3.5 w-3.5 mr-1" />
-            Up
-          </Button>
-          <Button
-            variant="outline"
+            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+          </DsButton>
+          <DsButton
             size="sm"
-            className="h-7 px-2 text-xs"
+            variant="ghost"
+            className={iconButton}
             disabled={isLast}
             onClick={() => onMove?.(block.id, 'down')}
-            title="Move Down (Alt+Down)"
+            aria-label="Move down"
+            title="Move down (Alt+↓)"
           >
-            <ChevronDown className="h-3.5 w-3.5 mr-1" />
-            Down
-          </Button>
-          <div className="flex-1" />
-          <Button
-            variant="outline"
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          </DsButton>
+          <DsButton
             size="sm"
-            className="h-7 px-2 text-xs"
+            variant="ghost"
+            className={iconButton}
             onClick={() => onDuplicate?.(block.id)}
+            aria-label="Duplicate"
             title="Duplicate (Ctrl+D)"
           >
-            <Copy className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="outline"
+            <Copy className="h-4 w-4" aria-hidden="true" />
+          </DsButton>
+          <DsButton
             size="sm"
-            className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200"
+            variant="ghost"
+            className={cn(iconButton, 'ml-auto text-nw-danger hover:text-nw-danger')}
             onClick={() => onDelete(block.id)}
+            aria-label="Delete"
             title="Delete (Del)"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </DsButton>
         </div>
+        {tabs.length > 1 && (
+          <DsSegmented
+            label="Settings"
+            value={shown}
+            onChange={setTab}
+            options={tabs}
+            className="mt-3"
+          />
+        )}
       </div>
 
-      {/* Properties Editor + Letter Meta (scrollable together) */}
-      <div className="flex-1 overflow-y-auto">
-        {/* Block Properties */}
-        <div className="p-4 space-y-6">
-          {Editor ? (
-            <Editor key={block.id} block={block} onChange={handleChange} />
-          ) : (
-            <div className="p-4 bg-amber-50 text-amber-700 text-xs rounded border border-amber-200">
-              No editor registered for block type: <code className="font-mono">{block.type}</code>
-            </div>
-          )}
-        </div>
-
-        {/* Phase 2: Conditional Visibility Rules — available for all block types */}
-        {block.type !== 'page_break' && (
-          <div className="px-4 pb-4 border-t border-gray-100 pt-3">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {shown === 'content' && (
+          <div className="space-y-6 p-4">
+            {Editor ? (
+              <Editor key={block.id} block={block} onChange={handleChange} />
+            ) : (
+              <p className="text-sm text-nw-text-2">This block has no settings.</p>
+            )}
+          </div>
+        )}
+        {shown === 'rule' && onUpdateRule && (
+          <div className="p-4">
             <ConditionalLogicEditor
-              rule={block.visibilityRule as BlockVisibilityRule | undefined}
-              onChange={(rule) => {
-                // visibilityRule lives on the FormBlock, not in block.data
-                // So we need a special update that patches the block itself
-                // For now, store in data as __visibilityRule for simplicity
-                onUpdate(block.id, { ...block.data, __visibilityRule: rule });
-              }}
+              rule={storedRule(block)}
+              onChange={(rule) => onUpdateRule(block.id, rule)}
+              fields={collectAnswerFields(blocks).filter((f) => f.blockId !== block.id)}
             />
           </div>
         )}
-
-        {/* Letter Metadata — shown below block properties when in letter mode */}
-        {isLetterMode && letterMeta && onLetterMetaChange && (
-          <div className="border-t border-gray-200">
-            <div className="p-4 pb-2">
-              <div className="flex items-center gap-2">
-                <Mail className="h-3.5 w-3.5 text-violet-500" />
-                <h4 className="font-semibold text-xs text-gray-700">Letter Settings</h4>
-              </div>
-            </div>
-            <LetterMetaEditor meta={letterMeta} onChange={onLetterMetaChange} />
-          </div>
+        {shown === 'letter' && letterSettings && (
+          <LetterMetaEditor meta={letterMeta} onChange={onLetterMetaChange} />
         )}
       </div>
-    </div>
+    </aside>
   );
 };
 

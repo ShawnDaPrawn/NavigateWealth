@@ -18,6 +18,7 @@ import { Badge } from '../ui/badge';
 import { InteractiveFormRenderer } from '../admin/modules/resources';
 import { PageLoader } from '../ui/page-loader';
 import { COMPANY } from '@/config/companyFacts';
+import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import { SITE_DESIGN } from '../../site/design';
 
 const NavigatorRequestCompletionPage = React.lazy(() =>
@@ -110,6 +111,8 @@ function LegacyRequestCompletionPage() {
     if (request.blocks && request.blocks.length > 0) {
       // Validate blocks
       request.blocks.forEach((block) => {
+        // A block hidden by its "show when" rule asks nothing.
+        if (!isBlockVisible(block, responses)) return;
         if (block.type === 'field_grid' && block.data.fields) {
           block.data.fields.forEach(
             (field: { key?: string; label: string; required?: boolean }, idx: number) => {

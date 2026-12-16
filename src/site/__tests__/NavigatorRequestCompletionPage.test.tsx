@@ -533,6 +533,36 @@ describe('Navigator request completion page', () => {
     expect(liveSource).toContain('field.key || `field_${block.id}_${idx}`');
   });
 
+  it('leaves out a block whose "show when" rule does not hold, and does not require it', async () => {
+    const blocks = [
+      {
+        id: 'g1',
+        type: 'radio_options',
+        data: { label: 'Do you smoke?', options: ['Yes', 'No'], key: 'smoker' },
+      },
+      {
+        id: 'g2',
+        type: 'field_grid',
+        data: {
+          columns: 2,
+          fields: [{ label: 'Cigarettes a day', required: true, key: 'per_day' }],
+        },
+        visibilityRule: {
+          matchAny: false,
+          conditions: [{ fieldKey: 'smoker', operator: 'equals', value: 'Yes' }],
+        },
+      },
+    ];
+    stubFetch({ ok: true, body: { request: request({ fields: [], blocks }) } });
+    await form();
+    expect(screen.queryByText('Cigarettes a day')).toBeNull();
+    expect(screen.queryByText(/\d+\/\d+ required/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    expect(await screen.findByText('Cigarettes a day')).toBeTruthy();
+    expect(screen.getByText('0/1 required')).toBeTruthy();
+  });
+
   it('lays a list of fields out as the board does', async () => {
     stubFetch({ ok: true, body: { request: request() } });
     await form();

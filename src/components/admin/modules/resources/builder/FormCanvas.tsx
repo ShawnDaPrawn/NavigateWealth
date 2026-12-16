@@ -17,7 +17,10 @@ import { formIssueDate, GRID_BLOCK_TYPES } from '../templates/formSheet';
 import { renderBlock } from '../components/renderBlock';
 import { resolveNestedKey } from '../components/DynamicFormRenderer';
 import { getBlockDefinition } from './registry';
-import { Trash2, ChevronUp, ChevronDown, Copy, GripVertical } from 'lucide-react';
+import { blockName } from './shell/blockCatalogue';
+import { BlockActionToolbar } from './components/BlockActionToolbar';
+import { activeRule, collectAnswerFields, ruleText } from '@/shared/forms/blockVisibility';
+import { Trash2, GripVertical } from 'lucide-react';
 
 interface FormCanvasProps {
   blocks: FormBlock[];
@@ -37,6 +40,8 @@ interface FormCanvasProps {
   issueDate?: string;
   category?: string;
   letterMeta?: LetterMeta;
+  /** How much smaller than A4 to draw the pages, to fit a narrow screen. */
+  zoom?: number;
 }
 
 // ============================================================================
@@ -46,84 +51,6 @@ interface DragState {
   blockId: string;
   blockIndex: number; // Index in the flat blocks array
 }
-
-// ============================================================================
-// BLOCK ACTION TOOLBAR
-// Shows move up/down, duplicate, delete on hover/selection
-// ============================================================================
-const BlockActionToolbar = ({
-  blockId,
-  isFirst,
-  isLast,
-  onMove,
-  onDuplicate,
-  onDelete,
-}: {
-  blockId: string;
-  isFirst: boolean;
-  isLast: boolean;
-  onMove?: (id: string, direction: 'up' | 'down') => void;
-  onDuplicate?: (id: string) => void;
-  onDelete?: (id: string) => void;
-}) => (
-  <div
-    className="absolute -right-1 top-0 flex flex-col gap-0.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity z-20"
-    onClick={(e) => e.stopPropagation()}
-  >
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onMove?.(blockId, 'up');
-      }}
-      disabled={isFirst}
-      className={cn(
-        'w-6 h-6 flex items-center justify-center rounded bg-white border border-gray-200 shadow-sm transition-colors',
-        isFirst
-          ? 'text-gray-300 cursor-not-allowed'
-          : 'text-gray-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200',
-      )}
-      title="Move Up (Alt+↑)"
-    >
-      <ChevronUp className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onMove?.(blockId, 'down');
-      }}
-      disabled={isLast}
-      className={cn(
-        'w-6 h-6 flex items-center justify-center rounded bg-white border border-gray-200 shadow-sm transition-colors',
-        isLast
-          ? 'text-gray-300 cursor-not-allowed'
-          : 'text-gray-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200',
-      )}
-      title="Move Down (Alt+↓)"
-    >
-      <ChevronDown className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onDuplicate?.(blockId);
-      }}
-      className="w-6 h-6 flex items-center justify-center rounded bg-white border border-gray-200 shadow-sm text-gray-500 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
-      title="Duplicate (Ctrl+D)"
-    >
-      <Copy className="w-3.5 h-3.5" />
-    </button>
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onDelete?.(blockId);
-      }}
-      className="w-6 h-6 flex items-center justify-center rounded bg-white border border-gray-200 shadow-sm text-gray-500 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-colors"
-      title="Delete (Del)"
-    >
-      <Trash2 className="w-3.5 h-3.5" />
-    </button>
-  </div>
-);
 
 // ============================================================================
 // DROP INDICATOR — visual line shown between blocks during drag
@@ -240,6 +167,7 @@ const DraggableBlock = ({
   onAddToolboxBlock,
   isToolboxDragActive,
   gapClass,
+  ruleNote,
 }: {
   block: FormBlock;
   flatIndex: number;
@@ -262,6 +190,8 @@ const DraggableBlock = ({
   isToolboxDragActive?: boolean;
   /** The space above the block, as on the printed page. */
   gapClass?: string;
+  /** The block's "show when" rule in words, drawn above it on the page. */
+  ruleNote?: string;
 }) => {
   const isDragging = dragState?.blockId === block.id;
   // Show drop indicators for both canvas block reordering and toolbox drops
@@ -283,6 +213,7 @@ const DraggableBlock = ({
       {isPageFirstBlock && <DropIndicator isActive={showDropBefore} />}
 
       <div
+        data-block-id={block.id}
         draggable
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = 'move';
@@ -327,35 +258,44 @@ const DraggableBlock = ({
           gapClass,
         )}
       >
-        {/* Drag Handle — visible on hover, left side */}
+        {/* Drag handle: no pointer events while hidden (see BlockActionToolbar) */}
         <div
-          className="absolute -left-1 top-1/2 -translate-y-1/2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity z-20 cursor-grab active:cursor-grabbing"
+          className="absolute -left-7 top-1/2 -translate-y-1/2 z-20 pr-2 opacity-0 pointer-events-none transition-opacity group-hover:z-30 group-hover:opacity-100 group-hover:pointer-events-auto cursor-grab active:cursor-grabbing [@media(hover:none)]:invisible"
           onMouseDown={(e) => e.stopPropagation()}
           title="Drag to reorder"
         >
-          <div className="w-5 h-8 flex items-center justify-center rounded bg-white border border-gray-200 shadow-sm text-gray-400 hover:text-gray-600 hover:border-gray-300">
+          <div className="w-5 h-8 flex items-center justify-center rounded bg-white border border-nw-line shadow-sm text-nw-text-3 hover:text-nw-ink hover:border-nw-line-strong">
             <GripVertical className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        {/* Block Action Toolbar — visible on hover, right side */}
-        <BlockActionToolbar
-          blockId={block.id}
-          isFirst={isFirst}
-          isLast={isLast}
-          onMove={onMove}
-          onDuplicate={onDuplicate}
-          onDelete={onDelete}
-        />
+        {/* Move, duplicate and delete: the selected block only (see BlockActionToolbar) */}
+        {isSelected && (
+          <BlockActionToolbar
+            blockId={block.id}
+            isFirst={isFirst}
+            isLast={isLast}
+            onMove={onMove}
+            onDuplicate={onDuplicate}
+            onDelete={onDelete}
+          />
+        )}
 
         {/* Block type — on the selected block, clear of its first labels */}
         {isSelected && (
-          <div className="pointer-events-none absolute -top-2 right-8 z-10 rounded bg-[#6D28D9] px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-white">
-            {getBlockDefinition(block.type)?.label || block.type}
+          <div className="pointer-events-none absolute -top-2 right-2 z-10 rounded bg-[#6D28D9] px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-white">
+            {blockName(block.type)}
           </div>
         )}
 
-        {renderBlockContent(block)}
+        {ruleNote ? (
+          <div className="border-l-2 border-dashed border-[#c4b5fd] pl-[1.6mm]">
+            <div className="mb-[1mm] text-[9px] leading-[1.4] text-[#5b21b6]">{ruleNote}</div>
+            {renderBlockContent(block)}
+          </div>
+        ) : (
+          renderBlockContent(block)
+        )}
       </div>
 
       {/* Drop indicator after block */}
@@ -400,6 +340,7 @@ export const FormCanvas = ({
   issueDate = formIssueDate(),
   category = 'General',
   letterMeta,
+  zoom = 1,
 }: FormCanvasProps) => {
   // -- DRAG STATE --
   const isLetterCanvas = category === 'Letters';
@@ -435,6 +376,17 @@ export const FormCanvas = ({
     setDropTargetIndex(null);
     setIsToolboxDragActive(false);
   }, [dragState, dropTargetIndex, onReorderBlocks]);
+
+  // -- "SHOW WHEN" RULES, IN WORDS --
+  const ruleNotes = useMemo(() => {
+    const fields = collectAnswerFields(blocks);
+    const notes = new Map<string, string>();
+    blocks.forEach((b) => {
+      const rule = activeRule(b);
+      if (rule) notes.set(b.id, ruleText(rule, fields));
+    });
+    return notes;
+  }, [blocks]);
 
   // -- PAGE SPLITTING LOGIC --
   const pages = useMemo(() => {
@@ -549,7 +501,9 @@ export const FormCanvas = ({
 
   return (
     <div
-      className="flex-1 bg-gray-100 overflow-y-auto p-8 flex flex-col items-center gap-8"
+      className="flex flex-col items-center gap-8"
+      // Drawn smaller where an A4 page is wider than the screen (see usePageFit).
+      style={{ zoom }}
       onDragOver={(e) => {
         e.preventDefault();
         // Accept toolbox drops on canvas background
@@ -573,39 +527,6 @@ export const FormCanvas = ({
           __html: isLetterCanvas ? LETTER_CSS : FORM_PAGE_CSS,
         }}
       />
-
-      {/* Keyboard shortcuts hint */}
-      <div className="w-[210mm] flex justify-end">
-        <div className="text-[10px] text-gray-400 flex items-center gap-3">
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Ctrl</kbd>+
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">S</kbd> Save
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Ctrl</kbd>+
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Z</kbd> Undo
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Ctrl</kbd>+
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">⇧Z</kbd> Redo
-          </span>
-          <span className="w-px h-3 bg-gray-300"></span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Alt</kbd>+
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">↑↓</kbd> Move
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Ctrl</kbd>+
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">D</kbd> Duplicate
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Del</kbd> Delete
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 bg-gray-200 rounded text-[9px] font-mono">Esc</kbd> Deselect
-          </span>
-        </div>
-      </div>
 
       {pages.map((page, pageIndex) => (
         <div className="contents" key={page.id}>
@@ -647,8 +568,9 @@ export const FormCanvas = ({
                     onDeleteBlock(prevPage.breakBlockId);
                   }
                 }}
-                className="absolute -top-3 -right-3 z-50 bg-white text-red-500 border border-gray-200 shadow-sm p-1.5 rounded-full hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-colors"
-                title="Delete Page"
+                className="absolute -top-3 -right-3 z-50 rounded-full border border-nw-line bg-white p-1.5 text-nw-danger shadow-sm transition-colors hover:border-nw-danger hover:bg-white"
+                title="Delete this page break"
+                aria-label="Delete this page break"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -797,8 +719,8 @@ export const FormCanvas = ({
             )}
 
             {/* BLOCKS RENDERER — no gap; spacing is handled by individual
-                     block styles (e.g. .section margin on section_headers)
-                     to match the PDF output exactly */}
+                   block styles (e.g. .section margin on section_headers)
+                   to match the PDF output exactly */}
             <div
               className="flex flex-col"
               style={
@@ -811,8 +733,8 @@ export const FormCanvas = ({
               }
             >
               {page.blocks.length === 0 && pageIndex === 0 && pages.length === 1 && (
-                <div className="text-center py-20 text-gray-300 border-2 border-dashed border-gray-200 rounded-lg">
-                  Drag or click blocks from the toolbox to start building
+                <div className="rounded-lg border-2 border-dashed border-nw-line-strong py-20 text-center text-sm text-nw-text-3">
+                  No blocks yet. Add one from the Add list.
                 </div>
               )}
 
@@ -839,6 +761,7 @@ export const FormCanvas = ({
                   onAddToolboxBlock={handleToolboxDropOnBlock}
                   isToolboxDragActive={isToolboxDragActive}
                   gapClass={blockGap(page.blocks, indexInPage, isLetterCanvas)}
+                  ruleNote={ruleNotes.get(block.id)}
                 />
               ))}
             </div>
@@ -899,19 +822,30 @@ export const FormCanvas = ({
 
           {/* PAGE BREAK SEPARATOR / HANDLE */}
           {page.breakBlockId && (
-            <div
+            <button
+              type="button"
               onClick={() => onSelectBlock(page.breakBlockId!)}
-              className={cn(
-                'w-[210mm] relative h-6 flex items-center justify-center cursor-pointer group',
-                'opacity-40 hover:opacity-100 transition-opacity duration-200',
-                selectedBlockId === page.breakBlockId ? 'opacity-100' : '',
-              )}
+              aria-pressed={selectedBlockId === page.breakBlockId}
+              className="group relative flex h-6 w-[210mm] items-center justify-center"
             >
-              <div className="h-px w-full bg-blue-300 absolute top-1/2 -translate-y-1/2"></div>
-              <div className="relative z-10 bg-blue-50 text-blue-600 text-[10px] font-medium px-3 py-1 rounded-full border border-blue-200 shadow-sm">
-                Page Break (Click to Select)
-              </div>
-            </div>
+              <span
+                className={cn(
+                  'absolute inset-x-0 top-1/2 h-px -translate-y-1/2',
+                  selectedBlockId === page.breakBlockId ? 'bg-nw-violet' : 'bg-nw-line-strong',
+                )}
+                aria-hidden="true"
+              />
+              <span
+                className={cn(
+                  'relative z-10 rounded-full border px-3 py-0.5 text-[11px] font-medium transition-colors',
+                  selectedBlockId === page.breakBlockId
+                    ? 'border-nw-violet bg-nw-violet text-white'
+                    : 'border-nw-line-strong bg-white text-nw-text-2 group-hover:border-nw-violet group-hover:text-nw-violet',
+                )}
+              >
+                Page break
+              </span>
+            </button>
           )}
         </div>
       ))}

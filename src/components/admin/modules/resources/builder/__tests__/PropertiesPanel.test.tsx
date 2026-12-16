@@ -38,8 +38,79 @@ describe('PropertiesPanel editor lifecycle', () => {
     rerender(panel(heading));
     expect(screen.getByDisplayValue('Member details')).toBeTruthy();
     rerender(panel(null));
-    expect(screen.getByText(/select a block on the canvas/i)).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'This form' })).toBeTruthy();
     rerender(panel(section('a')));
     expect(screen.queryByDisplayValue('Member details')).toBeNull();
+  });
+});
+
+describe('PropertiesPanel show when', () => {
+  const smoker: FormBlock = {
+    id: 'q',
+    type: 'radio_options',
+    data: { label: 'Do you smoke?', options: ['Yes', 'No'], key: 'smoker' },
+  };
+  const note: FormBlock = { id: 'n', type: 'text', data: { content: '<p>Smoker cover</p>' } };
+
+  it("saves a rule through onUpdateRule, choosing from the form's own questions", () => {
+    const onUpdateRule = vi.fn();
+    render(
+      <PropertiesPanel
+        block={note}
+        blocks={[smoker, note]}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateRule={onUpdateRule}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show when' }));
+    expect(screen.getByText('Always shown.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a rule' }));
+    expect(onUpdateRule).toHaveBeenCalledWith('n', {
+      matchAny: false,
+      conditions: [{ fieldKey: '', operator: 'equals', value: '' }],
+    });
+  });
+
+  it('reads a rule an earlier builder kept in data.__visibilityRule, in plain words', () => {
+    const legacy: FormBlock = {
+      ...note,
+      data: {
+        ...note.data,
+        __visibilityRule: {
+          matchAny: false,
+          conditions: [{ fieldKey: 'smoker', operator: 'equals', value: 'Yes' }],
+        },
+      },
+    };
+    render(
+      <PropertiesPanel
+        block={legacy}
+        blocks={[smoker, legacy]}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateRule={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show when' }));
+    expect(screen.getByText('Shown when Do you smoke? is “Yes”.')).toBeTruthy();
+  });
+
+  it('names the block and the section it sits in', () => {
+    const heading: FormBlock = {
+      id: 'h',
+      type: 'section_header',
+      data: { number: '2.', title: 'Lifestyle' },
+    };
+    render(
+      <PropertiesPanel
+        block={smoker}
+        blocks={[heading, smoker]}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Single choice' })).toBeTruthy();
+    expect(screen.getByText('Section 2 · Lifestyle')).toBeTruthy();
   });
 });

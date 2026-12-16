@@ -180,3 +180,46 @@ the block data passed through `onChange`.
 
 Run `npm test -- PropertiesPanel.test` to check editing a child, changing the
 selection and returning to a section with a reused child id.
+
+### Layout
+
+`FormBuilder.tsx` holds the form's state and lays out four parts from
+`builder/shell/`:
+
+- **Top bar** (`BuilderTopBar`): back, the form's name, save status, undo and
+  redo, the Design / Fill switch, the shortcuts list and Save. Category is set
+  in the inspector's "This form" panel.
+- **Rail** (`BuilderRail`): Add lists every block by purpose (Questions, Client
+  record, Layout, Text, Tables, Signing, Compliance, Office), with a search.
+  Outline lists the form's blocks in order; clicking one selects it and
+  scrolls the page to it. The builder's names and one-line descriptions for
+  blocks are in `shell/blockCatalogue.ts`, not in the registry.
+- **Page** (`FormCanvas`): the printed form, drawn smaller where an A4 page is
+  wider than its column (`hooks/usePageFit.ts`). The selected block has move,
+  duplicate and delete in the right margin; a block's drag handle shows in the
+  left margin on hover. Only the selected block has the buttons because they
+  are taller than a short block and would overlap the next block's. A touch
+  screen uses the inspector instead.
+- **Inspector** (`PropertiesPanel`): the selected block's Content and Show when
+  tabs, and Letter for letters. With nothing selected, "This form" shows the
+  category and counts.
+
+Below 1024px wide one part shows at a time, chosen from a bar at the bottom
+(Page, Add, Outline, Settings). Block operations are in
+`hooks/useBlockOperations.ts` and keyboard shortcuts in
+`hooks/useBuilderShortcuts.ts`; `shell/ShortcutsDialog.tsx` lists them.
+
+The canvas puts `BASE_PDF_CSS` on the page, and its unlayered utilities
+(`.w-full`, `.flex-1`, `.p-4`, `.gap-1` and others) beat a Tailwind responsive
+class on the same property anywhere on the screen. The builder's panels size
+with `basis-*` and `grow` for that reason.
+
+### Show when rules
+
+A block can be shown only when answers match: "Shown when Smoker is “Yes”".
+The rule is saved on the block as `visibilityRule`; early versions wrote it to
+`data.__visibilityRule`, which is still read and is removed on the next save.
+`src/shared/forms/blockVisibility.ts` evaluates rules, lists the answers a
+rule can read and words a rule. The builder's Fill view, the admin's
+`InteractiveFormRenderer` and both client request pages skip a hidden block
+and do not require its fields. The printed form draws every block.
