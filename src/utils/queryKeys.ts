@@ -133,6 +133,10 @@ export const tasksKeys = {
   dueToday: () => ['tasksDueToday'] as const,
   start: () => [...tasksKeys.all, 'start'] as const,
   skill: (id: string) => [...tasksKeys.detail(id), 'skill'] as const,
+  client: (id: string) => [...tasksKeys.detail(id), 'client'] as const,
+  clientOptions: (user: string, q: string) =>
+    [...tasksKeys.all, 'client-options', user, q] as const,
+  forClient: () => [...tasksKeys.all, 'for-client'] as const,
   runs: (id: string, linkId: string) => [...tasksKeys.skill(id), 'runs', linkId] as const,
   publishedSkills: (q: string, offset: number) =>
     [...tasksKeys.manual(), 'published', q, offset] as const,
