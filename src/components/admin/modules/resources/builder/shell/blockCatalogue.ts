@@ -149,15 +149,19 @@ export function sectionNumberOf(block: FormBlock): string {
   return block.type === 'section_header' ? plain(block.data?.number).replace(/\.$/, '') : '';
 }
 
+/** A section heading as a place: "Section 2 · Personal details". */
+export function headingLabel(heading: FormBlock): string {
+  const number = sectionNumberOf(heading);
+  return [number ? `Section ${number}` : 'Section', blockSummary(heading)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Where a block sits, for the inspector: "Section 2 · Personal details". */
 export function sectionContext(blocks: FormBlock[], id: string): string {
   const index = blocks.findIndex((b) => b.id === id);
   for (let i = index - 1; i >= 0; i -= 1) {
-    const block = blocks[i];
-    if (block.type !== 'section_header') continue;
-    const number = sectionNumberOf(block);
-    const title = blockSummary(block);
-    return [number ? `Section ${number}` : 'Section', title].filter(Boolean).join(' · ');
+    if (blocks[i].type === 'section_header') return headingLabel(blocks[i]);
   }
   return '';
 }

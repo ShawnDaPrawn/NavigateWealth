@@ -14,6 +14,23 @@ export const generateId = () => {
   return Math.random().toString(36).substring(2, 15);
 };
 
+/**
+ * A copy of a block, with new ids for it and every block inside it. A
+ * question with no key of its own saves its answer under a key made from its
+ * block's id (`radio_<block>`, `field_<block>_<n>`), so a copied conditional
+ * section that kept its children's ids would save over the original's answers.
+ */
+export function copyBlock(block: FormBlock): FormBlock {
+  const copy = JSON.parse(JSON.stringify(block)) as FormBlock;
+  const renew = (target: FormBlock) => {
+    target.id = generateId();
+    const children = target.data?.blocks;
+    if (Array.isArray(children)) (children as FormBlock[]).forEach(renew);
+  };
+  renew(copy);
+  return copy;
+}
+
 // ============================================================================
 // Payload shape sent to the API
 // ============================================================================

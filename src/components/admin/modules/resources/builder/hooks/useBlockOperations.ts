@@ -7,7 +7,7 @@
  */
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import type { BlockType, FormBlock } from '../types';
-import { generateId, getInitialBlockData } from '../formBuilderModel';
+import { copyBlock, generateId, getInitialBlockData } from '../formBuilderModel';
 import { withRule, type VisibilityRule } from '@/shared/forms/blockVisibility';
 
 type BlocksUpdate = FormBlock[] | ((prev: FormBlock[]) => FormBlock[]);
@@ -94,17 +94,9 @@ export function useBlockOperations({
         const index = prevBlocks.findIndex((b) => b.id === id);
         if (index === -1) return prevBlocks;
 
-        const original = prevBlocks[index];
-        duplicateId = generateId();
-        const duplicate: FormBlock = {
-          id: duplicateId,
-          type: original.type,
-          data: JSON.parse(JSON.stringify(original.data)),
-          // A copy is shown when the original is.
-          ...(original.visibilityRule
-            ? { visibilityRule: JSON.parse(JSON.stringify(original.visibilityRule)) }
-            : {}),
-        };
+        // New ids throughout; a copy is shown when the original is.
+        const duplicate = copyBlock(prevBlocks[index]);
+        duplicateId = duplicate.id;
 
         const newBlocks = [...prevBlocks];
         newBlocks.splice(index + 1, 0, duplicate);

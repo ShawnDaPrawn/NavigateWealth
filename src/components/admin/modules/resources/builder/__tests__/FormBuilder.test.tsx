@@ -11,7 +11,7 @@
  * api is mocked to prevent real HTTP calls on autosave.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@/test/utils';
+import { fireEvent, render, screen, within } from '@/test/utils';
 
 const { mockApiPost, mockApiPut } = vi.hoisted(() => ({
   mockApiPost: vi.fn(),
@@ -31,8 +31,11 @@ vi.mock('@/components/admin/modules/resources/builder/FormCanvas', () => ({
   FormCanvas: () => null,
 }));
 
+// With nothing selected the inspector shows "This form"; with a block
+// selected, a marker naming it stands in for its settings.
 vi.mock('@/components/admin/modules/resources/builder/PropertiesPanel', () => ({
-  PropertiesPanel: () => null,
+  PropertiesPanel: ({ block, formPanel }: { block: { id: string } | null; formPanel: unknown }) =>
+    block ? <p>Settings for {block.id}</p> : formPanel,
 }));
 
 vi.mock('@/components/admin/modules/resources/builder/InteractiveFormRenderer', () => ({
@@ -87,7 +90,8 @@ describe('FormBuilder', () => {
 
   it('lists the keyboard shortcuts from the top bar and with "?"', () => {
     render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    const topBar = screen.getByRole('banner');
+    fireEvent.click(within(topBar).getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
     fireEvent.keyDown(document.body, { key: 'Escape' });
     fireEvent.keyDown(document.body, { key: '?' });
@@ -99,5 +103,24 @@ describe('FormBuilder', () => {
     render(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
     expect(back).toHaveBeenCalled();
+  });
+
+  it('counts the form checks, lists them in This form, and opens the block a check is about', () => {
+    const blocks = [
+      { id: 'h1', type: 'section_header', data: { number: '1.', title: 'Lifestyle' } },
+      { id: 'h2', type: 'section_header', data: { number: '2.', title: 'Health' } },
+      { id: 'g1', type: 'field_grid', data: { columns: 2, fields: [{ label: '' }] } },
+    ];
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
+    fireEvent.click(screen.getByRole('button', { name: '2 to check' }));
+    expect(screen.getByRole('button', { name: 'Design' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    const list = screen.getByRole('region', { name: /Checks/ });
+    expect(list.textContent).toContain('Nothing in this sectionSection 1 · Lifestyle');
+    expect(list.textContent).toContain('Field 1 has no labelDetails grid · Section 2 · Health');
+    fireEvent.click(screen.getByRole('button', { name: /Field 1 has no label/ }));
+    expect(screen.getByText('Settings for g1')).toBeTruthy();
   });
 });

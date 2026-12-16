@@ -35,6 +35,8 @@ function rail(over: Partial<Parameters<typeof BuilderRail>[0]> = {}) {
       selectedBlockId={null}
       onSelectBlock={vi.fn()}
       onAddBlock={vi.fn()}
+      onAddAtEnd={vi.fn()}
+      checkedIds={new Set<string>()}
       {...over}
     />
   );
@@ -76,5 +78,24 @@ describe('BuilderRail', () => {
     ]);
     fireEvent.click(rows[3]);
     expect(onSelectBlock).toHaveBeenCalledWith('h2');
+  });
+
+  it('says where a new block goes, and can put it at the end instead', () => {
+    const onAddAtEnd = vi.fn();
+    const { rerender } = render(rail());
+    expect(screen.getByText('Adds at the end of the form')).toBeTruthy();
+    rerender(rail({ selectedBlockId: 'g1', onAddAtEnd }));
+    expect(screen.getByText('Details grid · Section 1 · Personal details')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add at the end' }));
+    expect(onAddAtEnd).toHaveBeenCalled();
+    rerender(rail({ selectedBlockId: 'h2' }));
+    expect(screen.getByText('Section 2 · Declaration')).toBeTruthy();
+  });
+
+  it('marks a block with something to check in the outline', () => {
+    render(rail({ tab: 'outline', checkedIds: new Set(['h2']) }));
+    const rows = within(screen.getByRole('list')).getAllByRole('button');
+    expect(rows[3].textContent).toBe('2DeclarationCheck');
+    expect(rows[0].textContent).toBe('1Personal details');
   });
 });
