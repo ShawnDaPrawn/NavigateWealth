@@ -82,7 +82,14 @@ vi.mock('../portfolio/hooks', () => ({
 }));
 vi.mock('../../portal/home/useClientPlan', async (importActual) => ({
   ...(await importActual<typeof import('../../portal/home/useClientPlan')>()),
-  useClientPlan: () => plan,
+  useClientPlanAndOverview: () => ({
+    plan,
+    overview: { policiesByCategory: {}, fnaResultsMap: {}, fnaStatuses: [] },
+  }),
+}));
+const save = vi.fn();
+vi.mock('../productsServices/schedule/schedulePdf', () => ({
+  buildSchedulePdf: vi.fn(async () => ({ save })),
 }));
 vi.mock('../productsServices/changeRequestApi', async (importActual) => ({
   ...(await importActual<typeof import('../productsServices/changeRequestApi')>()),
@@ -189,6 +196,22 @@ describe('Policies page', () => {
       provider: 'Discovery',
       clientName: 'Thandi',
     });
+  });
+
+  it('downloads the portfolio schedule as at the moment it is asked for', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Download schedule' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0]).toMatch(
+      /^Navigate Wealth - Portfolio schedule \d{4}-\d{2}-\d{2}\.pdf$/,
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers no schedule when nothing is on record', () => {
+    holdings = [];
+    renderPage();
+    expect(screen.queryByRole('button', { name: 'Download schedule' })).toBeNull();
   });
 
   it('keeps every link and button at least 44px tall', () => {

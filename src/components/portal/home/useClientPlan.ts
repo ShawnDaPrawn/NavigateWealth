@@ -29,12 +29,23 @@ export function clientFromUser(user: AppUser): Client {
   };
 }
 
-/** The client's plan, or null while the overview is still loading. */
-export function useClientPlan(client: Client): HomePlan | null {
+/**
+ * The client's plan and the overview it was read from, or nulls while the
+ * overview is still loading. The portfolio schedule reads both.
+ */
+export function useClientPlanAndOverview(client: Client) {
   const overview = useClientOverviewData(client, 'client');
   const loading = overview.loadingProfile || overview.loadingPolicies;
   return useMemo(
-    () => (loading ? null : deriveHomePlan(deriveHomeFacts(overview))),
+    () =>
+      loading
+        ? { plan: null, overview: null }
+        : { plan: deriveHomePlan(deriveHomeFacts(overview)) as HomePlan, overview },
     [loading, overview],
   );
+}
+
+/** The client's plan, or null while the overview is still loading. */
+export function useClientPlan(client: Client): HomePlan | null {
+  return useClientPlanAndOverview(client).plan;
 }
