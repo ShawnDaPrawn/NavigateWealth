@@ -4,10 +4,10 @@
  * policies the firm holds for each, and how their data arrives.
  *
  * Below the products, the portal agent's sign-in and runs
- * (`ProviderPortalCard`). The provider's own wording for our fields joins the
- * page in a later slice. Uploading, the policy book, changing the sign-in and
- * starting a run still happen on the provider's integration page, which the
- * page's buttons open.
+ * (`ProviderPortalCard`) and the provider's own wording for our fields
+ * (`ProviderWordingCard`). Uploading, the policy book, changing the sign-in,
+ * starting a run and blank handling still happen on the provider's
+ * integration page, which the page's buttons open.
  */
 import { ChevronLeft } from 'lucide-react';
 import { useSearchParams } from 'react-router';
@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router';
 import { DsButton, PageHeader } from '../../../layout/page';
 import { useProviderProducts } from '../hooks/useProviderProducts';
 import { ProviderPortalCard } from './ProviderPortalCard';
+import { ProviderWordingCard } from './ProviderWordingCard';
 import {
   SOURCE_LABELS,
   arrivedText,
@@ -184,7 +185,15 @@ export function ProviderPage({
       </section>
 
       {rows.length > 0 && (
-        <ProviderPortalCard providerId={provider.id} rows={rows} onOpen={openIntegration} />
+        <>
+          <ProviderPortalCard providerId={provider.id} rows={rows} onOpen={openIntegration} />
+          <ProviderWordingCard
+            providerId={provider.id}
+            providerName={provider.name}
+            products={rows}
+            onOpenMapping={(categoryId) => openIntegration('mapping', categoryId)}
+          />
+        </>
       )}
     </div>
   );
