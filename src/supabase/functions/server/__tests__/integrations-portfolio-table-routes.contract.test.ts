@@ -477,30 +477,30 @@ describe('POST / — applying rows by client name + policy number', () => {
         values: { eb_4: 'lots', eb_2: 'Beta' },
       },
       { clientName: 'Thandi Nkosi', policyNumber: 'EB-001', values: { 'Benefit Type': 'Yacht' } },
+      // Both normalise to nothing, which used to match every option and write the first.
+      { clientName: 'Thandi Nkosi', policyNumber: 'EB-001', values: { 'Benefit Type': '-' } },
+      { clientName: 'Thandi Nkosi', policyNumber: 'EB-001', values: { eb_3: 'Fund' } },
     ]);
     const report = await res.json();
     expect(report.rows.map((r: { status: string }) => r.status)).toEqual([
       'unmatched',
-      'invalid',
-      'invalid',
-      'invalid',
-      'invalid',
+      ...Array(6).fill('invalid'),
     ]);
     expect(report.rows[1].errors).toEqual(['Policy number is required for matching']);
     expect(report.rows[2].errors).toEqual(['Client name is required for matching']);
     // An invalid cell refuses the whole row: the valid Employer change beside it is not applied.
     expect(report.rows[3].errors).toEqual(['Cover Amount must be a valid currency']);
     expect(report.rows[3].changes).toEqual([]);
-    expect(report.rows[4].errors[0]).toMatch(/Benefit Type must be one of/);
+    for (const row of report.rows.slice(4)) expect(row.errors[0]).toMatch(/Benefit Type must be/);
     expect(policiesOf('c1')[0].data.eb_2).toBe('Acme');
-    expect(report.summary).toMatchObject({ unmatched: 1, invalid: 4, updated: 0 });
+    expect(report.summary).toMatchObject({ unmatched: 1, invalid: 6, updated: 0 });
     // Rows that only failed still leave a history entry, so the header shows
     // the attempt — and shows it as FAILED, not as the last successful sync.
     const [historyKey] = historyEntries();
     expect(kvStore.get(historyKey)).toMatchObject({
       status: 'failed',
       publishedRows: 0,
-      errorCount: 5,
+      errorCount: 7,
     });
   });
 
