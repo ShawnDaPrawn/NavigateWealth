@@ -493,6 +493,15 @@ describe('job history', () => {
     expect(jobs.map((j: { id: string }) => j.id)).toEqual(['mine']);
   });
 
+  it('marks a sign-in test and says how many rows a run read', async () => {
+    seedJob('test', { createdAt: '2026-01-02T00:00:00.000Z', connectionTest: true });
+    seedJob('run', { createdAt: '2026-01-01T00:00:00.000Z', extractedRows: 38 });
+    const { jobs } = await (await req(historyPath())).json();
+    expect(jobs[0]).toMatchObject({ id: 'test', connectionTest: true });
+    expect(jobs[1]).toMatchObject({ id: 'run', extractedRows: 38 });
+    expect(jobs[1]).not.toHaveProperty('connectionTest');
+  });
+
   it('returns the newest job first', async () => {
     seedJob('old', { createdAt: '2026-01-01T00:00:00.000Z' });
     seedJob('newest', { createdAt: '2026-03-01T00:00:00.000Z' });
