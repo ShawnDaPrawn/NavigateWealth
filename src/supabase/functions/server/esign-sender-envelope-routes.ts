@@ -25,6 +25,7 @@ import { belongsToFirm } from './esign-firm-scope.ts';
 import { getClientEnvelopes } from './esign-services.ts';
 import { canAccessClientAs } from './client-access.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
+import { envelopeForViewer, envelopeLookupEmail } from './esign-client-envelope-view.ts';
 
 const log = createModuleLogger('esign-sender-envelope-routes');
 
@@ -35,7 +36,6 @@ app.get('/clients/:clientId/envelopes', async (c) => {
     // Authenticate
     const ctx = await getAuthContext(c);
     const clientId = c.req.param('clientId')!;
-    const clientEmail = c.req.query('email') || undefined;
 
     // The shared client-access policy: the client themself, a platform admin,
     // or the client's ASSIGNED adviser. This used to restrict only the
@@ -44,6 +44,10 @@ app.get('/clients/:clientId/envelopes', async (c) => {
       return c.json({ error: 'Forbidden: You may only view your own envelopes' }, 403);
     }
 
+    // A client is looked up by their own address only, and sees no signer's
+    // secrets but their own signing token (esign-client-envelope-view.ts).
+    const viewer = { id: ctx.userId, email: ctx.user?.email ?? null };
+    const clientEmail = envelopeLookupEmail(viewer, clientId, c.req.query('email'));
     const envelopes = await getClientEnvelopes(clientId, clientEmail);
 
     // P6.9 — a client can legitimately span firms on a multi-tenant
@@ -53,7 +57,7 @@ app.get('/clients/:clientId/envelopes', async (c) => {
       belongsToFirm(ctx.user, { firm_id: (e.firm_id as string | undefined) ?? null }),
     );
 
-    return c.json({ envelopes: scoped });
+    return c.json({ envelopes: scoped.map((e) => envelopeForViewer(e, viewer)) });
   } catch (error: unknown) {
     log.error('❌ Get client envelopes error:', error);
     return authErrorResponse(error, 'Failed to fetch envelopes');

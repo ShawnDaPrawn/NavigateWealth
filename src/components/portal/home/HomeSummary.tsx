@@ -1,0 +1,159 @@
+/**
+ * The top of the client's Home: greeting, money, plan review, Ask Vasco, what
+ * is waiting, the adviser, the five plan areas, retirement and documents.
+ *
+ * Built from the same overview figures the adviser sees (passed in by
+ * `ClientOverviewTab`), the portfolio summary (adviser, documents), the
+ * client's signature requests and their change requests.
+ */
+import { useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { useQuery } from '@tanstack/react-query';
+import type { ClientOverviewData } from '../../admin/modules/client-management';
+import { useClientEnvelopes } from '../../admin/modules/esign';
+import { signaturesWaiting } from './homeSignatures';
+import { usePortfolioSummary } from '../../pages/portfolio/hooks';
+import {
+  changeRequestKeys,
+  listChangeRequests,
+} from '../../pages/productsServices/changeRequestApi';
+import { ConsultationModal } from '../../modals/ConsultationModal';
+import { deriveHomeFacts } from './homeFacts';
+import { deriveHomePlan, formatDay, planSummary } from './homePlan';
+import {
+  AdviserCard,
+  AskVascoCard,
+  LatestDocumentsCard,
+  MoneyCard,
+  PlanProgressCard,
+  type HomeDocument,
+} from './HomeCards';
+import { PlanAreasCard, RetirementCard, WaitingCard, type WaitingItem } from './PlanCards';
+
+/** The adviser the portfolio summary names when none is assigned. */
+const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
+
+const OPEN_REQUEST = new Set(['new', 'pending']);
+
+function greeting(now: Date): string {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export interface HomeSummaryProps {
+  overview: ClientOverviewData;
+  clientId: string;
+  firstName: string;
+  email?: string;
+}
+
+export function HomeSummary({ overview, clientId, firstName, email }: HomeSummaryProps) {
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const { data: portfolio } = usePortfolioSummary(clientId);
+  const { data: envelopes = [] } = useClientEnvelopes(clientId, !!clientId, email);
+  const { data: requests = [] } = useQuery({
+    queryKey: changeRequestKeys.mine,
+    queryFn: listChangeRequests,
+    staleTime: 60 * 1000,
+  });
+
+  const plan = useMemo(() => deriveHomePlan(deriveHomeFacts(overview)), [overview]);
+
+  const adviser = portfolio?.adviserDetails;
+  const assigned = !!adviser?.name && adviser.name !== UNASSIGNED_ADVISER;
+  const adviserFirstName = assigned ? adviser?.name.split(' ')[0] : undefined;
+
+  const waiting: WaitingItem[] = [
+    ...signaturesWaiting(envelopes, { clientId, email }).map((e) => ({
+      id: `sign-${e.id}`,
+      kind: 'Sign' as const,
+      title: e.title,
+      detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
+      action: 'Review and sign',
+      href: e.href,
+    })),
+    ...requests
+      .filter((r) => OPEN_REQUEST.has(r.status))
+      .map((r) => ({
+        id: `request-${r.id}`,
+        kind: 'In progress' as const,
+        title: `${r.changeTypeLabel} on your ${[r.provider, r.productName].filter(Boolean).join(' ') || r.serviceLabel}`,
+        detail: `Sent ${formatDay(r.submittedAt)}`,
+        action: 'Track',
+        href: '/products-services-dashboard',
+      })),
+  ];
+
+  const documents: HomeDocument[] = (portfolio?.recentDocuments ?? [])
+    .filter((d) => d.uploaded)
+    .slice(0, 3)
+    .map((d) => ({ id: d.id, title: d.documentType, date: d.uploadDate }));
+
+  const questions =
+    plan.state === 'none'
+      ? [
+          'What does my life cover pay out?',
+          'What am I paying each month?',
+          'Where is my tax certificate?',
+        ]
+      : [
+          'Am I saving enough to retire?',
+          'What does my life cover pay out?',
+          'Where is my tax certificate?',
+        ];
+
+  const now = new Date();
+  const openBooking = () => setBookingOpen(true);
+
+  return (
+    <div className="space-y-5">
+      <header className="space-y-1">
+        <p className="text-sm text-gray-600">{format(now, 'EEEE dd MMM yyyy')}</p>
+        <h1
+          className="text-3xl sm:text-4xl text-gray-900"
+          style={{ fontFamily: 'var(--nw-font-serif)' }}
+        >
+          {greeting(now)}, {firstName}
+        </h1>
+        <p className="text-base text-gray-700">
+          {planSummary(plan, adviserFirstName)}
+          {waiting.length > 0 &&
+            ` ${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you.`}
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
+        <MoneyCard
+          money={{
+            netWorth: overview.netWorth,
+            own: overview.totalAssets,
+            owe: overview.totalLiabilities,
+            invested: overview.retirementCurrentValue + overview.investmentCurrentValue,
+            premiums: overview.totalAllPremiums,
+          }}
+        />
+        <PlanProgressCard plan={plan} adviserName={adviserFirstName} />
+
+        <WaitingCard items={waiting} />
+        <AskVascoCard questions={questions} />
+        <AdviserCard
+          name={adviser?.name ?? ''}
+          assigned={assigned}
+          lastReviewedAt={plan.lastReviewedAt}
+          onBook={openBooking}
+        />
+
+        <PlanAreasCard plan={plan} adviserName={adviserFirstName} onAskReview={openBooking} />
+
+        <RetirementCard outlook={plan.retirement} onAskReview={openBooking} />
+        <div className="lg:col-span-2">
+          <LatestDocumentsCard documents={documents} />
+        </div>
+      </div>
+
+      <ConsultationModal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} />
+    </div>
+  );
+}

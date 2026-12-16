@@ -43,7 +43,7 @@ import type { DashboardMode } from './clientOverviewConstants';
 import { Separator } from '../../../../ui/separator';
 import { Badge } from '../../../../ui/badge';
 import { Skeleton } from '../../../../ui/skeleton';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ErrorState } from '../../../layout/page';
 import { OverviewPanel, OverviewPanels } from './overview/OverviewPanel';
 
@@ -83,13 +83,14 @@ import { CategoryPolicyKPIs } from './overview/CategoryPolicyKPIs';
 import { NetWorthHistory } from './overview/NetWorthHistory';
 import { FNA_MODULES } from './clientOverviewConstants';
 import { WelcomeBanner } from './overview/WelcomeBanner';
-import { PillarCard } from './overview/PillarCard';
+import { PillarGrid } from './overview/PillarCard';
 import { UnifiedActionItems } from './overview/ActionItems';
 import { FinancialHealthCard, NeedsDoingCard, PillarTiles } from './overview/RecordOverviewParts';
 import { FNAStatusCard } from './overview/FNAStatusCard';
 import { TimelineEvent, EmptyBox, StatusDot } from './overview/TimelineHelpers';
 import { OverviewSkeleton } from './overview/OverviewSkeleton';
 import { useClientOverviewData } from './clientOverview/useClientOverviewData';
+import type { ClientOverviewData } from './clientOverview/useClientOverviewData';
 
 /** What the client page header needs from the Overview (Refresh, Download PDF). */
 export interface OverviewActions {
@@ -113,6 +114,11 @@ interface ClientOverviewTabProps {
   /** Display mode: 'adviser' (default) shows full admin context;
    *  'client' uses softer language, hides internal items, and reframes CTAs. */
   mode?: DashboardMode;
+  /**
+   * Replaces the welcome banner and pillar cards with the caller's own summary
+   * of the same figures (the client's Home). The detail panels stay.
+   */
+  summary?: (overview: ClientOverviewData) => ReactNode;
 }
 
 // ── Component ───────────────────────────────────────────────────────────
@@ -122,7 +128,9 @@ export function ClientOverviewTab({
   mode = 'adviser',
   onRegisterActions,
   onOpenTab,
+  summary,
 }: ClientOverviewTabProps) {
+  const overview = useClientOverviewData(client, mode);
   const {
     loadError,
     actionDistribution,
@@ -168,7 +176,7 @@ export function ClientOverviewTab({
     totalLiabilities,
     totalMonthlyDebt,
     visibleEvents,
-  } = useClientOverviewData(client, mode);
+  } = overview;
   const isClient = mode === 'client';
   const inRecordPage = !!onRegisterActions;
 
@@ -241,31 +249,33 @@ export function ClientOverviewTab({
       {/* ═══════════════════════════════════════════════════════════════ */}
 
       {/* ─── 1. Welcome Banner + Financial Snapshot + Health Score ─────── */}
-      {!inRecordPage && (
-        <WelcomeBanner
-          client={client}
-          profile={p}
-          age={age}
-          healthScore={healthScore}
-          healthLabel={healthLabel}
-          healthColor={healthColor}
-          healthStroke={healthStroke}
-          subScores={subScores}
-          totalPremiums={totalAllPremiums}
-          netWorth={netWorth}
-          totalAssets={totalAssets}
-          totalLiabilities={totalLiabilities}
-          portfolioValue={retirementCurrentValue + investmentCurrentValue}
-          retirementValue={retirementCurrentValue}
-          investmentValue={investmentCurrentValue}
-          premiumToIncomeRatio={grossMonthly > 0 ? premiumToIncomeRatio : null}
-          policyCount={allPolicies.length}
-          onRefresh={refreshAll}
-          onDownloadPDF={handleDownloadPDF}
-          generatingPDF={generatingPDF}
-          mode={mode}
-        />
-      )}
+      {summary
+        ? summary(overview)
+        : !inRecordPage && (
+            <WelcomeBanner
+              client={client}
+              profile={p}
+              age={age}
+              healthScore={healthScore}
+              healthLabel={healthLabel}
+              healthColor={healthColor}
+              healthStroke={healthStroke}
+              subScores={subScores}
+              totalPremiums={totalAllPremiums}
+              netWorth={netWorth}
+              totalAssets={totalAssets}
+              totalLiabilities={totalLiabilities}
+              portfolioValue={retirementCurrentValue + investmentCurrentValue}
+              retirementValue={retirementCurrentValue}
+              investmentValue={investmentCurrentValue}
+              premiumToIncomeRatio={grossMonthly > 0 ? premiumToIncomeRatio : null}
+              policyCount={allPolicies.length}
+              onRefresh={refreshAll}
+              onDownloadPDF={handleDownloadPDF}
+              generatingPDF={generatingPDF}
+              mode={mode}
+            />
+          )}
 
       {inRecordPage ? (
         // CM-Overview: compact pillar tiles, then "What needs doing" beside
@@ -284,11 +294,7 @@ export function ClientOverviewTab({
       ) : (
         <>
           {/* ─── 2. Health Pillar Cards ──────────────────────────────────── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-stretch">
-            {pillars.map((pillar) => (
-              <PillarCard key={pillar.id} pillar={pillar} />
-            ))}
-          </div>
+          {!summary && <PillarGrid pillars={pillars} />}
 
           {/* ─── 3. Action Items — what needs attention ───────────────────── */}
           <UnifiedActionItems
@@ -608,8 +614,7 @@ export function ClientOverviewTab({
                 <span className="text-xs text-gray-400 ml-auto mr-2 hidden sm:inline truncate">
                   {fnaPublished > 0 && `${fnaPublished} published`}
                   {fnaPublished > 0 && fnaInProgress > 0 && ' · '}
-                  {fnaInProgress > 0 &&
-                    `${fnaInProgress} ${isClient ? 'in progress' : 'in progress'}`}
+                  {fnaInProgress > 0 && `${fnaInProgress} in progress`}
                   {fnaPublished === 0 &&
                     fnaInProgress === 0 &&
                     (isClient ? 'Start a financial discovery' : 'No reviews conducted')}
@@ -627,9 +632,7 @@ export function ClientOverviewTab({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                  <span className="text-sm text-gray-600">
-                    {fnaInProgress} {isClient ? 'In Progress' : 'In Progress'}
-                  </span>
+                  <span className="text-sm text-gray-600">{fnaInProgress} In Progress</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="h-2.5 w-2.5 rounded-full bg-gray-300" />
