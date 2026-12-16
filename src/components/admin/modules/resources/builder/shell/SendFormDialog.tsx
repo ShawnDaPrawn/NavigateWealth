@@ -67,7 +67,10 @@ export function SendFormDialog({ open, onOpenChange, resourceId, formName }: Sen
     setCopied(false);
   };
 
+  // While a link is being made the dialog stays open: the link exists once the
+  // server answers, and it is shown to the admin rather than dropped.
   const close = (next: boolean) => {
+    if (!next && making) return;
     if (!next) reset();
     onOpenChange(next);
   };
@@ -189,7 +192,13 @@ export function SendFormDialog({ open, onOpenChange, resourceId, formName }: Sen
               />
             </div>
             <DialogFooter className="gap-2">
-              <DsButton type="button" variant="ghost" size="sm" onClick={() => close(false)}>
+              <DsButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => close(false)}
+                disabled={making}
+              >
                 Cancel
               </DsButton>
               <DsButton

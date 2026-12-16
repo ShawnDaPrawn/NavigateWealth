@@ -167,6 +167,35 @@ describe('Send to fill in', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it('stays open while a link is being made, and shows that link once it is', async () => {
+    let answer: (value: unknown) => void = () => {};
+    api.post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await openDialog();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sipho' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make link' }));
+    });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Send to fill in' })).toBeTruthy();
+
+    await act(async () => {
+      answer({ request: { id: ID, expiresAt: EXPIRES } });
+    });
+    expect(screen.getByRole('dialog').textContent).toContain('The link for Sipho');
+    expect(screen.getByLabelText('Link')).toHaveProperty('value', formRequestUrl(ID));
+
+    // Done clears it: the next Send starts with nobody named.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
+    });
+    expect(screen.queryByLabelText('Link')).toBeNull();
+    expect(screen.getByLabelText('Name')).toHaveProperty('value', '');
+  });
+
   it('says why a link was refused and keeps what was typed', async () => {
     api.post.mockRejectedValueOnce(
       new Error('This form asks no questions, so there is nothing to fill in.'),
