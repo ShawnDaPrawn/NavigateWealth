@@ -852,7 +852,18 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   takes the client from the session, accepts only one of their own active
   policies and allows 10 an hour; the public route refuses a
   `change_request` or a `client_portal` channel. The admin Submissions inbox
-  shows it as before.
+  shows it as before. The client sees their requests under "Your requests" on
+  Products & Services (`GET /client-portal/change-requests`, newest 20), with
+  the status the practice sets in Submissions: new reads Received, pending In
+  progress, completed Done, archived Closed. Staff notes and who handles a
+  request are not sent. Submissions are keyed by id alone, so a per-client
+  index (`client_change_request:<clientId>:<inverted time>:<submissionId>`) is
+  written when a request is filed. Keyed by inverted time, a client's newest
+  requests come first in the store's ascending read, which returns at most
+  1,000. Requests filed before 2026-12-16 are not indexed, and production held
+  none. Each policy shows when the practice last changed its
+  record ("Last updated" in the policy table, "Updated 05 Dec 2026" in the
+  policy dialog), from the record's `updatedAt`.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

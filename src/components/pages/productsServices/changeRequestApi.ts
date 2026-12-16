@@ -32,3 +32,48 @@ export async function sendChangeRequest(
   );
   return res.data;
 }
+
+/** Where a request is, as the admin Submissions inbox records it. */
+export type ChangeRequestStatus = 'new' | 'pending' | 'completed' | 'archived';
+
+/** One of the client's own change requests, as the portal lists it. */
+export interface ClientChangeRequest {
+  id: string;
+  status: ChangeRequestStatus;
+  submittedAt: string;
+  updatedAt: string;
+  holdingId: string;
+  serviceLabel: string;
+  provider: string;
+  productName: string;
+  policyNumber: string;
+  changeTypeLabel: string;
+}
+
+/** The client's change requests, newest first (the server sends at most 20). */
+export async function listChangeRequests(): Promise<ClientChangeRequest[]> {
+  const res = await api.get<{ success: boolean; data: ClientChangeRequest[] }>(
+    '/client-portal/change-requests',
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export const changeRequestKeys = {
+  mine: ['client-portal', 'change-requests'] as const,
+};
+
+/** The words a client sees for each status. */
+export function changeRequestStatusLabel(status: string): string {
+  switch (status) {
+    case 'new':
+      return 'Received';
+    case 'pending':
+      return 'In progress';
+    case 'completed':
+      return 'Done';
+    case 'archived':
+      return 'Closed';
+    default:
+      return 'Received';
+  }
+}

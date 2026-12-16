@@ -50,19 +50,25 @@ import {
 import { usePortfolioSummary } from './portfolio/hooks';
 import { formatCurrency } from './portfolio/utils';
 import type { QuoteServiceId } from './quote/types';
-import { sendChangeRequest } from './productsServices/changeRequestApi';
+import { changeRequestKeys, sendChangeRequest } from './productsServices/changeRequestApi';
+import { YourRequests } from './productsServices/YourRequests';
+import { policyUpdatedDate } from '../portal/policyUpdated';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   STATUS_CONFIG,
   deriveServiceInfo,
+  filterServices,
   getChangeOptionsForHolding,
   getCoverageValueLabel,
   getServiceGuidance,
   holdingStatusClass,
+  serviceStats,
 } from './productsServices/serviceDerivation';
 import { CATEGORIES, SERVICE_MODULES } from './productsServices/serviceModules';
 
 export function ProductsServicesDashboardPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,27 +102,13 @@ export function ProductsServicesDashboardPage() {
   }, [holdings, overview]);
 
   // ── Filter ──
-  const filteredServices = useMemo(() => {
-    return enrichedServices.filter((service) => {
-      const matchesSearch =
-        service.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        service.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory = selectedCategory === 'All' || service.category === selectedCategory;
-      return matchesSearch && matchesCategory;
-    });
-  }, [enrichedServices, searchQuery, selectedCategory]);
+  const filteredServices = useMemo(
+    () => filterServices(enrichedServices, searchQuery, selectedCategory),
+    [enrichedServices, searchQuery, selectedCategory],
+  );
 
   // ── Stats ──
-  const stats = useMemo(() => {
-    const activeCount = enrichedServices.filter((s) => s.derived.status === 'active').length;
-    const totalPolicies = enrichedServices.reduce((sum, s) => sum + s.derived.policyCount, 0);
-    return {
-      total: enrichedServices.length,
-      active: activeCount,
-      available: enrichedServices.length - activeCount,
-      totalPolicies,
-    };
-  }, [enrichedServices]);
+  const stats = useMemo(() => serviceStats(enrichedServices), [enrichedServices]);
 
   const selectedDesktopService = useMemo(() => {
     return (
@@ -256,6 +248,7 @@ export function ProductsServicesDashboardPage() {
       });
 
       toast.success('Your change request has been sent to us.');
+      void queryClient.invalidateQueries({ queryKey: changeRequestKeys.mine });
       resetChangeRequestForm();
     } catch (error) {
       const message =
@@ -276,6 +269,7 @@ export function ProductsServicesDashboardPage() {
       />
 
       <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <YourRequests className="mb-5" />
         <div className="hidden lg:block space-y-5">
           <div className="inline-flex max-w-full rounded-2xl border border-gray-200 bg-white p-2.5 shadow-sm">
             <div className="flex gap-2 overflow-x-auto pb-1">
@@ -460,6 +454,9 @@ export function ProductsServicesDashboardPage() {
                             <TableHead className="text-xs font-medium text-gray-600 text-center">
                               Status
                             </TableHead>
+                            <TableHead className="text-xs font-medium text-gray-600">
+                              Last updated
+                            </TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -487,6 +484,9 @@ export function ProductsServicesDashboardPage() {
                                 >
                                   {holding.status}
                                 </Badge>
+                              </TableCell>
+                              <TableCell className="text-xs text-gray-500 whitespace-nowrap">
+                                {policyUpdatedDate(holding.updatedAt)}
                               </TableCell>
                             </TableRow>
                           ))}

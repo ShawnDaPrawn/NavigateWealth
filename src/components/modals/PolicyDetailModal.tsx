@@ -10,6 +10,7 @@
 
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
+import { policyUpdatedLabel } from '../portal/policyUpdated';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Separator } from '../ui/separator';
@@ -65,6 +66,7 @@ export function PolicyDetailModal({
   policyRecord,
 }: PolicyDetailModalProps) {
   const [activeTab, setActiveTab] = useState<TabId>('details');
+  const updatedLabel = policyUpdatedLabel(policyRecord?.updatedAt ?? policyRecord?.createdAt);
   const [downloading, setDownloading] = useState(false);
 
   const themeStyles = {
@@ -262,6 +264,7 @@ export function PolicyDetailModal({
                   >
                     {categoryName}
                   </Badge>
+                  {updatedLabel && <span className="text-xs text-gray-500">{updatedLabel}</span>}
                 </DialogDescription>
               </div>
             </div>

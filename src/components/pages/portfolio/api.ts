@@ -125,6 +125,8 @@ export interface ProductHolding {
   value: number;
   premium: number;
   status: string;
+  /** When the practice last changed the policy record (ISO), if known. */
+  updatedAt?: string;
 }
 
 /** Adviser details resolved from the client's assigned adviser profile */

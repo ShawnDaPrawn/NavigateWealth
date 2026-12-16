@@ -56,7 +56,8 @@ vi.mock('../auth-mw.ts', async () => {
 
 const { kvStore, request } = await import('./helpers/contract-harness.ts');
 const portal = (await import('../client-portal-routes.ts')).default;
-const { CHANGE_REQUESTS_PER_HOUR } = await import('../client-portal-routes.ts');
+const { CHANGE_REQUESTS_PER_HOUR, changeRequestIndexKey } =
+  await import('../client-portal-routes.ts');
 const submissions = (await import('../submissions-routes.ts')).default;
 
 const submissionsStored = () =>
@@ -224,5 +225,100 @@ describe('POST /submissions (public) no longer takes change requests', () => {
     });
     expect(res.status).toBe(201);
     expect(submissionsStored()).toHaveLength(1);
+  });
+});
+
+describe('GET /client-portal/change-requests', () => {
+  type Listed = { id: string; status: string; changeTypeLabel: string; [k: string]: unknown };
+  const list = async (user: string, as = 'client') => {
+    const res = await request(portal, '/change-requests', { as, user });
+    return { status: res.status, data: ((await res.json()) as { data?: Listed[] }).data ?? [] };
+  };
+  const sent = async (user: string, over: Record<string, unknown> = {}) =>
+    ((await (await send(user, body(over))).json()) as { data: { id: string } }).data.id;
+
+  it('needs a session', async () => {
+    const res = await request(portal, '/change-requests', { auth: false });
+    expect(res.status).toBe(401);
+  });
+
+  it("lists the client's own requests, newest first, with the status the practice set", async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-01T09:00:00Z'), toFake: ['Date'] });
+    try {
+      const first = await sent('client-a');
+      vi.setSystemTime(new Date('2026-12-02T09:00:00Z'));
+      const second = await sent('client-a', { changeTypeLabel: 'Beneficiary change' });
+      const row = kvStore.get(`submission:${first}`) as Record<string, unknown>;
+      kvStore.set(`submission:${first}`, {
+        ...row,
+        status: 'pending',
+        notes: 'Waiting on the provider form',
+        assignedTo: 'staff-1',
+      });
+
+      const { status, data } = await list('client-a');
+      expect(status).toBe(200);
+      expect(data.map((r) => [r.id, r.status])).toEqual([
+        [second, 'new'],
+        [first, 'pending'],
+      ]);
+      expect(data[0]).toMatchObject({
+        changeTypeLabel: 'Beneficiary change',
+        provider: 'Allan Gray',
+        productName: 'Retirement Annuity',
+        holdingId: 'p1',
+      });
+      // Staff notes and who handles it stay in the admin.
+      expect(JSON.stringify(data)).not.toContain('Waiting on the provider form');
+      expect(data[0]).not.toHaveProperty('assignedTo');
+      expect(data[0]).not.toHaveProperty('payload');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still lists the newest when a client has more requests than one read returns', async () => {
+    // The store reads keys in ascending order, at most 1,000 at a time. Keyed
+    // by submission id, a client's oldest 1,000 came back and a new request
+    // never showed.
+    for (let i = 0; i < 1000; i++) {
+      // Shaped like the ids submissions-service gives: sub_<ms>_<random>.
+      const at = Date.UTC(2025, 0, 1, 0, i);
+      const id = `sub_${at}_old${String(i).padStart(3, '0')}`;
+      const submittedAt = new Date(at).toISOString();
+      kvStore.set(`submission:${id}`, {
+        id,
+        type: 'change_request',
+        status: 'completed',
+        submittedAt,
+        updatedAt: submittedAt,
+        payload: { clientId: 'client-a', holdingId: 'p1' },
+      });
+      kvStore.set(`client_change_request:${changeRequestIndexKey('client-a', submittedAt, id)}`, {
+        submissionId: id,
+        submittedAt,
+      });
+    }
+    const latest = await sent('client-a');
+    const { data } = await list('client-a');
+    expect(data).toHaveLength(20);
+    expect(data[0].id).toBe(latest);
+  });
+
+  it("does not show another client's requests", async () => {
+    await sent('client-b', { holdingId: 'pb' });
+    expect((await list('client-a')).data).toEqual([]);
+    expect((await list('client-b')).data).toHaveLength(1);
+  });
+
+  it('drops a request the practice deleted, and an index entry that names a different client', async () => {
+    const gone = await sent('client-a');
+    kvStore.delete(`submission:${gone}`);
+    const other = await sent('client-b', { holdingId: 'pb' });
+    kvStore.set(`client_change_request:client-a:${other}`, {
+      submissionId: other,
+      submittedAt: '2026-12-01T00:00:00Z',
+    });
+    expect((await list('client-a')).data).toEqual([]);
   });
 });
