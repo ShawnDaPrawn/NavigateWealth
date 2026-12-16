@@ -126,6 +126,8 @@ export interface ProductHolding {
   value: number;
   premium: number;
   status: string;
+  /** When the practice last changed the policy record (ISO), if known. */
+  updatedAt?: string;
 }
 
 /** Adviser details resolved from personnel profile */
@@ -255,6 +257,12 @@ const CATEGORY_BUCKET: Record<string, string> = {
   short_term: 'shortTerm',
 };
 
+/** When a policy record last changed: `updatedAt`, else `createdAt`. */
+function recordDate(p: PolicyRecord): string | undefined {
+  const value = p.updatedAt || p.createdAt;
+  return typeof value === 'string' && value ? value : undefined;
+}
+
 /** Build ProductHolding[] from the policies:client:{id} KV entry */
 function extractProductHoldings(policies: PolicyRecord[]): ProductHolding[] {
   if (!policies || !Array.isArray(policies)) return [];
@@ -290,6 +298,7 @@ function extractProductHoldings(policies: PolicyRecord[]): ProductHolding[] {
           value: 0,
           premium: 0,
           status: p.archived ? 'Archived' : 'Active',
+          updatedAt: recordDate(p),
         } satisfies ProductHolding;
       }
 
@@ -466,6 +475,7 @@ function extractProductHoldings(policies: PolicyRecord[]): ProductHolding[] {
         value,
         premium,
         status: p.archived ? 'Archived' : 'Active',
+        updatedAt: recordDate(p),
       } satisfies ProductHolding;
     });
 
