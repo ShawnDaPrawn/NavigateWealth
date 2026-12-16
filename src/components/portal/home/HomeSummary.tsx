@@ -11,6 +11,7 @@ import { format } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import type { ClientOverviewData } from '../../admin/modules/client-management';
 import { useClientEnvelopes } from '../../admin/modules/esign';
+import { signaturesWaiting } from './homeSignatures';
 import { usePortfolioSummary } from '../../pages/portfolio/hooks';
 import {
   changeRequestKeys,
@@ -32,7 +33,6 @@ import { PlanAreasCard, RetirementCard, WaitingCard, type WaitingItem } from './
 /** The adviser the portfolio summary names when none is assigned. */
 const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
 
-const AWAITING_SIGNATURE = new Set(['sent', 'viewed', 'partially_signed']);
 const OPEN_REQUEST = new Set(['new', 'pending']);
 
 function greeting(now: Date): string {
@@ -66,16 +66,14 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
   const adviserFirstName = assigned ? adviser?.name.split(' ')[0] : undefined;
 
   const waiting: WaitingItem[] = [
-    ...envelopes
-      .filter((e) => AWAITING_SIGNATURE.has(e.status))
-      .map((e) => ({
-        id: `sign-${e.id}`,
-        kind: 'Sign' as const,
-        title: e.title,
-        detail: e.created_at ? `Sent ${formatDay(e.created_at)}` : undefined,
-        action: 'Review and sign',
-        href: '/e-signatures',
-      })),
+    ...signaturesWaiting(envelopes, { clientId, email }).map((e) => ({
+      id: `sign-${e.id}`,
+      kind: 'Sign' as const,
+      title: e.title,
+      detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
+      action: 'Review and sign',
+      href: e.href,
+    })),
     ...requests
       .filter((r) => OPEN_REQUEST.has(r.status))
       .map((r) => ({

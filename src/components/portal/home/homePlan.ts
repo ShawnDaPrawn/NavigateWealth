@@ -81,6 +81,11 @@ export interface HomePlanFacts {
   dependantCount: number;
   retirementSaved: number;
   investmentValue: number;
+  /**
+   * Each goal's standing in the published investment (goals) analysis, as
+   * `goalLinksByPolicyId` grades it: short, at risk, or on track.
+   */
+  investmentGoals?: ReadonlyArray<Exclude<PlanAreaStatus, 'not-reviewed'>>;
   retirementResults?: {
     projectedCapital: number;
     requiredCapital: number;
@@ -92,7 +97,7 @@ const AREA_GAPS: Record<PlanAreaId, string[]> = {
   risk: ['Life Cover', 'Disability Cover', 'Severe Illness Cover', 'Income Protection'],
   medical: ['Medical Aid'],
   retirement: ['Retirement Savings'],
-  investment: [],
+  investment: [], // graded by its goals instead: goalsVerdict
   estate: ['Estate Planning'],
 };
 
@@ -103,6 +108,13 @@ function verdict(gaps: HomePlanFacts['gapAnalysis'], labels: string[]): PlanArea
   return 'on-track';
 }
 
+/** The worst goal decides; a published analysis with no goal measured is not "on track". */
+function goalsVerdict(goals: HomePlanFacts['investmentGoals'] = []): PlanAreaStatus {
+  if (goals.includes('shortfall')) return 'shortfall';
+  if (goals.includes('review') || goals.length === 0) return 'review';
+  return 'on-track';
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
@@ -110,8 +122,12 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
     facts.fnaStatuses.filter((f) => f.status === 'published').map((f) => [f.key, f]),
   );
   const isReviewed = (id: PlanAreaId) => published.has(id);
-  const statusOf = (id: PlanAreaId): PlanAreaStatus =>
-    isReviewed(id) ? verdict(facts.gapAnalysis, AREA_GAPS[id]) : 'not-reviewed';
+  const statusOf = (id: PlanAreaId): PlanAreaStatus => {
+    if (!isReviewed(id)) return 'not-reviewed';
+    if (id === 'investment') return goalsVerdict(facts.investmentGoals);
+    return verdict(facts.gapAnalysis, AREA_GAPS[id]);
+  };
+  const goals = facts.investmentGoals ?? [];
 
   const retirementResults = isReviewed('retirement') ? facts.retirementResults : null;
   const dependants =
@@ -179,9 +195,11 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
         'investment',
         'investments',
       )}`,
-      note: isReviewed('investment')
-        ? undefined
-        : 'Not yet checked against your goals and risk profile',
+      note: !isReviewed('investment')
+        ? 'Not yet checked against your goals and risk profile'
+        : goals.length === 0
+          ? 'No goal measured yet'
+          : `${goals.filter((g) => g === 'on-track').length} of ${plural(goals.length, 'goal', 'goals')} on track`,
       monthly: facts.premiums.investment,
       href: '/dashboard/investment-management',
     },

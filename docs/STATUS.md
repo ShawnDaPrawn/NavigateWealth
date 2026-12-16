@@ -876,6 +876,10 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   The client "Download my report" button is hidden: it called an admin-only
   endpoint and failed for every client. It returns with the client report.
   "Ask for a review" opens the meeting request until a review request exists.
+  Investments are graded by the published goals analysis's goal results (the
+  worst goal decides; none measured reads "Review"). A signature is listed
+  only while the client's own signer record is unsigned, and "Review and
+  sign" opens `/sign` with the client's own token.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
@@ -993,6 +997,17 @@ Larger or operator work:
 
 Not from the June audit — found by re-reading the app against a
 launch-readiness checklist, and fixed in the same change:
+
+- **Any signed-in client could read another person's envelopes and signing
+  tokens** (closed 2026-12-16, portal Home slice). `GET
+/esign/clients/:clientId/envelopes` looked envelopes up by the `email`
+  query whoever asked, and returned every signer whole: `access_token`,
+  `access_code`, `otp_hash`. A client could pass their own id with someone
+  else's address and sign as them. A client is now looked up by their own
+  account address only, and no signer secret leaves the server except the
+  caller's own signing token (`esign-client-envelope-view.ts`,
+  `esign-client-envelopes.test.ts`). Still open: staff may still name the
+  address; an adviser's lookup is not tied to their client's address.
 
 - **A password change did not end other sessions.** Neither
   `updateUser({ password })` nor `admin.updateUserById` revokes an issued

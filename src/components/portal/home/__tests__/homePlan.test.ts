@@ -2,6 +2,7 @@
  * Home's plan: a verdict only where the practice published a needs analysis.
  */
 import { describe, it, expect } from 'vitest';
+import { deriveHomeFacts } from '../homeFacts';
 import { deriveHomePlan, planSummary, type HomePlanFacts } from '../homePlan';
 
 const facts = (over: Partial<HomePlanFacts> = {}): HomePlanFacts => ({
@@ -15,6 +16,7 @@ const facts = (over: Partial<HomePlanFacts> = {}): HomePlanFacts => ({
   dependantCount: 2,
   retirementSaved: 1_670_000,
   investmentValue: 640_000,
+  investmentGoals: ['on-track'],
   retirementResults: {
     projectedCapital: 8_400_000,
     requiredCapital: 11_200_000,
@@ -97,6 +99,21 @@ describe('deriveHomePlan', () => {
     expect(plan.areas.every((a) => a.status === 'on-track')).toBe(true);
   });
 
+  // Codex review on #795: Investments said "On track" whatever the goals said.
+  it('takes the investment verdict from the published goals, never from their absence', () => {
+    const investment = (goals: HomePlanFacts['investmentGoals']) =>
+      deriveHomePlan(
+        facts({ fnaStatuses: [published('investment')], investmentGoals: goals }),
+      ).areas.find((a) => a.id === 'investment')!;
+
+    expect(investment(['on-track', 'shortfall', 'review']).status).toBe('shortfall');
+    expect(investment(['on-track', 'shortfall', 'review']).note).toBe('1 of 3 goals on track');
+    expect(investment(['on-track', 'review']).status).toBe('review');
+    expect(investment(['on-track']).status).toBe('on-track');
+    expect(investment([]).status).toBe('review');
+    expect(investment([]).note).toBe('No goal measured yet');
+  });
+
   it('names a medical plan with the people on it', () => {
     expect(deriveHomePlan(facts()).areas[1].headline).toBe('Classic Saver, you and 2 dependants');
     expect(deriveHomePlan(facts({ dependantCount: 0 })).areas[1].headline).toBe(
@@ -118,5 +135,33 @@ describe('planSummary', () => {
     expect(planSummary(partial, undefined)).toBe(
       'Your adviser has reviewed 1 of your five plan areas.',
     );
+  });
+});
+
+describe('deriveHomeFacts: investment goals', () => {
+  const view = (status: string, goalResults: unknown[]) => ({
+    fnaStatuses: [{ key: 'investment', status }],
+    gapAnalysis: [],
+    fnaResultsMap: { investment: { results: { goalResults } } },
+    policiesByCategory: {},
+    pillars: [],
+    retirementCurrentValue: 0,
+    investmentCurrentValue: 0,
+  });
+
+  it('reads each goal of a published analysis, and nothing from a draft', () => {
+    const goals = [
+      { goalStatus: 'overfunded' },
+      { goalStatus: 'moderate-shortfall' },
+      { goalStatus: 'significant-shortfall' },
+      { goalStatus: 'something-new' },
+    ];
+    expect(deriveHomeFacts(view('published', goals)).investmentGoals).toEqual([
+      'on-track',
+      'review',
+      'shortfall',
+      'review',
+    ]);
+    expect(deriveHomeFacts(view('draft', goals)).investmentGoals).toEqual([]);
   });
 });

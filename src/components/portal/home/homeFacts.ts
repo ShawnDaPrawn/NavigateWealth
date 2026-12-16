@@ -10,6 +10,25 @@ import {
 } from '../../admin/modules/client-management';
 import type { HomePlanFacts, PlanAreaId } from './homePlan';
 
+/** A goal's standing as the goals analysis grades it, in Home's verdict words. */
+const GOAL_VERDICT: Record<string, 'on-track' | 'review' | 'shortfall'> = {
+  'on-track': 'on-track',
+  overfunded: 'on-track',
+  'slight-shortfall': 'review',
+  'moderate-shortfall': 'review',
+  'significant-shortfall': 'shortfall',
+};
+
+/** Each goal's verdict in a published investment analysis (`results.goalResults`). */
+function investmentGoals(raw: Record<string, unknown> | null | undefined) {
+  const results = (raw?.results ?? raw?.calculations) as { goalResults?: unknown } | undefined;
+  const list = Array.isArray(results?.goalResults) ? results.goalResults : [];
+  // An unknown grade counts as at risk, as goalLinksByPolicyId reads it.
+  return list.map(
+    (r) => GOAL_VERDICT[(r as { goalStatus?: string })?.goalStatus ?? ''] ?? 'review',
+  );
+}
+
 /** The part of `useClientOverviewData`'s result this reads. */
 export interface OverviewForHome {
   fnaStatuses: HomePlanFacts['fnaStatuses'];
@@ -61,6 +80,7 @@ export function deriveHomeFacts(view: OverviewForHome): HomePlanFacts {
       .length,
     retirementSaved: view.retirementCurrentValue,
     investmentValue: view.investmentCurrentValue,
+    investmentGoals: published('investment') ? investmentGoals(view.fnaResultsMap.investment) : [],
     retirementResults: published('retirement')
       ? extractRetirementResults(view.fnaResultsMap.retirement)
       : null,

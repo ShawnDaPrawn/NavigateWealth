@@ -15,8 +15,25 @@ vi.mock('../../../pages/productsServices/changeRequestApi', async (importActual)
 vi.mock('../../../admin/modules/esign/hooks', () => ({
   useClientEnvelopes: () => ({
     data: [
-      { id: 'e1', title: 'Allan Gray debit order form', status: 'sent', created_at: '2026-12-14' },
+      {
+        id: 'e1',
+        title: 'Allan Gray debit order form',
+        status: 'sent',
+        created_at: '2026-12-14',
+        signers: [{ email: 'thandi@example.com', status: 'sent', access_token: 'tok-thandi-e1' }],
+      },
       { id: 'e2', title: 'Old form', status: 'completed', created_at: '2026-01-01' },
+      // Thandi has signed; only her spouse has not.
+      {
+        id: 'e3',
+        title: 'Joint record of advice',
+        status: 'partially_signed',
+        created_at: '2026-12-10',
+        signers: [
+          { client_id: 'c1', email: 'other@example.com', status: 'signed' },
+          { email: 'sipho@example.com', status: 'sent' },
+        ],
+      },
     ],
   }),
 }));
@@ -85,7 +102,12 @@ function renderHome(published: string[]) {
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
-        <HomeSummary overview={overview(published)} clientId="c1" firstName="Thandi" />
+        <HomeSummary
+          overview={overview(published)}
+          clientId="c1"
+          firstName="Thandi"
+          email="Thandi@Example.com"
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -115,10 +137,16 @@ describe('HomeSummary', () => {
     expect(screen.getByText('R3,180,000')).toBeTruthy();
   });
 
-  it('lists only signatures still waiting', () => {
+  it('lists only signatures still waiting for this client, linked to their own signing page', () => {
     renderHome([]);
     expect(screen.getByText('Allan Gray debit order form')).toBeTruthy();
     expect(screen.queryByText('Old form')).toBeNull();
+    // Codex review on #795: signed by the client, still waiting on someone else.
+    expect(screen.queryByText('Joint record of advice')).toBeNull();
+    // Codex review on #795: the history page is read-only, so the action opens /sign.
+    expect(screen.getByRole('link', { name: /Review and sign/ }).getAttribute('href')).toBe(
+      '/sign?token=tok-thandi-e1',
+    );
   });
 
   // Found opening Home at 360px: the page scrolled sideways, and buttons and
