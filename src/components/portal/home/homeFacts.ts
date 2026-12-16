@@ -5,11 +5,9 @@
 import {
   extractRetirementResults,
   extractRiskFinalNeeds,
-} from '../../admin/modules/client-management/components/clientOverview/fnaExtract';
-import {
   ownCover,
-  type Policy,
-} from '../../admin/modules/client-management/components/clientOverview/policyFields';
+  type OverviewPolicy as Policy,
+} from '../../admin/modules/client-management';
 import type { HomePlanFacts, PlanAreaId } from './homePlan';
 
 /** The part of `useClientOverviewData`'s result this reads. */

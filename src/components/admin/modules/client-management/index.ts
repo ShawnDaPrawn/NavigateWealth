@@ -12,6 +12,13 @@ export { clientApi } from './api';
 export { ClientManagementSkeleton } from './components/ClientManagementSkeleton';
 export { ClientOverviewTab } from './components/ClientOverviewTab';
 export type { ClientOverviewData } from './components/clientOverview/useClientOverviewData';
+// Portal Home reads the overview's facts the way the overview does.
+export {
+  extractRetirementResults,
+  extractRiskFinalNeeds,
+} from './components/clientOverview/fnaExtract';
+export { ownCover } from './components/clientOverview/policyFields';
+export type { Policy as OverviewPolicy } from './components/clientOverview/policyFields';
 export { fetchClientList } from './hooks/useClientList';
 export { normalizeClientProfileKv } from './normalizeClientProfileKv';
 export type { ApiUser, Client } from './types';

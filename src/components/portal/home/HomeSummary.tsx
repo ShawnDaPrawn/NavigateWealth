@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import type { ClientOverviewData } from '../../admin/modules/client-management';
-import { useClientEnvelopes } from '../../admin/modules/esign/hooks';
+import { useClientEnvelopes } from '../../admin/modules/esign';
 import { usePortfolioSummary } from '../../pages/portfolio/hooks';
 import {
   changeRequestKeys,
