@@ -2,16 +2,18 @@
  * How much smaller to draw an A4 page so it fits the builder's page column
  * without sideways scrolling: 1 when it fits, less on a phone or a narrow
  * column. Measures the scroll container the ref is put on, less its padding.
+ *
+ * The ref is a callback ref: the Fill view replaces the page column, and a
+ * new column must be observed when it comes back, not the removed one.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const A4_WIDTH_PX = (210 / 25.4) * 96;
 
 export function usePageFit<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  const [el, setEl] = useState<T | null>(null);
   const [fit, setFit] = useState(1);
   useEffect(() => {
-    const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       const style = getComputedStyle(el);
@@ -22,6 +24,7 @@ export function usePageFit<T extends HTMLElement>() {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [el]);
+  const ref: (node: T | null) => void = setEl;
   return [ref, fit] as const;
 }
