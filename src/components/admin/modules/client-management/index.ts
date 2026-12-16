@@ -11,6 +11,7 @@ export { ClientManagementModule } from './ClientManagementModule';
 export { clientApi } from './api';
 export { ClientManagementSkeleton } from './components/ClientManagementSkeleton';
 export { ClientOverviewTab } from './components/ClientOverviewTab';
+export { useClientOverviewData } from './components/clientOverview/useClientOverviewData';
 export type { ClientOverviewData } from './components/clientOverview/useClientOverviewData';
 // Portal Home reads the overview's facts the way the overview does.
 export {
