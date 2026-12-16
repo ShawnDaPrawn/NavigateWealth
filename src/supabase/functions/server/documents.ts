@@ -548,12 +548,21 @@ app.delete('/:userId/:documentId', requireAdmin, async (c) => {
         .storage.from(BUCKET_NAME)
         .remove([docData.filePath]);
 
+      // Keep the record when the file stays: deleting it anyway left the
+      // client's file stored with nothing pointing at it, while the admin was
+      // told it was gone. A file that is already missing is no error here.
       if (deleteError) {
-        log.warn('⚠️ Error deleting file from storage:', { error: String(deleteError) });
-        // Continue anyway to delete metadata
-      } else {
-        log.info('✅ File deleted from storage');
+        log.error('Error deleting file from storage', { error: String(deleteError) });
+        return c.json(
+          {
+            success: false,
+            error:
+              'The file could not be removed from storage, so the document is still there. Please try again.',
+          },
+          502,
+        );
       }
+      log.info('✅ File deleted from storage');
     }
 
     // Delete metadata from KV

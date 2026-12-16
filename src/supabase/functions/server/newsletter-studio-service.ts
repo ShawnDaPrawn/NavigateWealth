@@ -8,7 +8,7 @@
  * handlers in newsletter-studio-routes.ts stay thin dispatchers (§4.2).
  */
 
-import { NotFoundError, ValidationError } from './error.middleware.ts';
+import { APIError, NotFoundError, ValidationError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getStats as getSubscriberStats } from './newsletter-service.ts';
 import {
@@ -451,8 +451,20 @@ export async function deleteCampaign(id: string): Promise<void> {
     await newsletterAudiences.remove(id);
   }
   await unpublishCampaignFromWebsite(campaign);
+  // The PDFs go before the campaign, and a failure keeps it so the delete can
+  // be tried again. Its whole folder, so a PDF that a replace could not remove
+  // or an upload that was never recorded goes too.
+  try {
+    await removeNewsletterPdfs(id);
+  } catch {
+    // removeNewsletterPdfs has logged Storage's own error.
+    throw new APIError(
+      "The newsletter's PDF could not be removed from storage, so the newsletter was not deleted. Please try again.",
+      502,
+      'NEWSLETTER_PDF_REMOVE_FAILED',
+    );
+  }
   await newsletterCampaigns.remove(id);
-  if (campaign.pdf) await removeNewsletterPdfs(id);
   log.info('Campaign deleted', { campaignId: id });
 }
 

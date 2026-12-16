@@ -1,9 +1,11 @@
 /**
- * newsletter-studio-storage.ts / -attachment.ts — the pure parts.
+ * newsletter-studio-storage.ts / -attachment.ts — the pure parts, and the
+ * folder sweep a campaign delete relies on.
  *
  * What counts as a PDF is decided by bytes, the cap is 5 MB, file names are
  * made safe, base64 round-trips, and the delivery batch shrinks with the
- * attachment so a tick cannot exhaust the isolate's memory.
+ * attachment so a tick cannot exhaust the isolate's memory. A sweep Storage
+ * refuses throws, so the campaign is kept rather than its PDFs left behind.
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -13,6 +15,13 @@ vi.hoisted(() => {
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+const bucket = vi.hoisted(() => ({
+  list: vi.fn(async () => ({ data: [{ name: 'a.pdf' }] as { name: string }[], error: null })),
+  remove: vi.fn(async () => ({ data: [], error: null as { message: string } | null })),
+}));
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+  createClient: () => ({ storage: { from: () => bucket } }),
+}));
 
 import {
   assertValidPdf,
@@ -20,6 +29,7 @@ import {
   encodePdfBase64,
   isPdfBytes,
   MAX_NEWSLETTER_PDF_BYTES,
+  removeNewsletterPdfs,
   safePdfFileName,
 } from '../newsletter-studio-storage.ts';
 import {
@@ -88,5 +98,20 @@ describe('deliveryBatchSize', () => {
 
   it('never drops below the floor, however large the attachment', () => {
     expect(deliveryBatchSize(ATTACHMENT_BATCH_BUDGET_BYTES * 10)).toBe(MIN_DELIVERY_BATCH_SIZE);
+  });
+});
+
+describe('removeNewsletterPdfs', () => {
+  it("removes everything in the campaign's folder", async () => {
+    await removeNewsletterPdfs('camp-1');
+    expect(bucket.list).toHaveBeenCalledWith('camp-1', { limit: 100 });
+    expect(bucket.remove).toHaveBeenCalledWith(['camp-1/a.pdf']);
+  });
+
+  it('throws when Storage will not list or remove them', async () => {
+    bucket.remove.mockResolvedValueOnce({ data: [], error: { message: 'Storage refused' } });
+    await expect(removeNewsletterPdfs('camp-1')).rejects.toThrow(/Storage refused/);
+    bucket.list.mockResolvedValueOnce({ data: [], error: { message: 'down' } } as never);
+    await expect(removeNewsletterPdfs('camp-1')).rejects.toThrow(/down/);
   });
 });

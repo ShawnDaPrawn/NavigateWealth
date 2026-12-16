@@ -682,14 +682,18 @@ describe('remove signed document', () => {
     expect(data.signedAt).toBeNull();
   });
 
-  it('still clears the record when storage deletion fails', async () => {
-    // Deliberate: a storage error is logged and swallowed so the KV record
-    // does not keep pointing at a document the user asked to remove.
+  it('keeps the will signed, with its document, when storage will not remove the file', async () => {
+    // Clearing it anyway left the signed will stored with nothing pointing at
+    // it, while the user was told it was removed.
     seedWill(CLIENT_A, WILL_A, { status: 'signed', signedDocumentPath: 'p' });
-    storage.remove.mockResolvedValueOnce({ data: null, error: { message: 'gone' } });
+    storage.remove.mockResolvedValueOnce({ data: null, error: { message: 'Storage refused' } });
     const res = await req(`/wills/${WILL_A}/signed-document`, { method: 'DELETE', as: 'admin' });
-    expect(res.status).toBe(200);
-    expect((await res.json()).data.signedDocumentPath).toBeNull();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/still attached/) });
+    expect(kvStore.get(`will:${CLIENT_A}:last_will:${WILL_A}`)).toMatchObject({
+      status: 'signed',
+      signedDocumentPath: 'p',
+    });
   });
 
   it('404s when there is nothing attached', async () => {
