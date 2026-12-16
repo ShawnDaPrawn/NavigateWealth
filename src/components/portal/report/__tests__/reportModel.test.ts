@@ -282,6 +282,27 @@ describe('client report', () => {
     expect(g.about[1]).toContain('Nothing in it is new advice');
   });
 
+  // Found looking at a downloaded report: "1 of the 1 plan areas ... is on track".
+  it('words the count of areas on track naturally for one area, all of them and none', () => {
+    const only = (status: PlanArea['status'], count: number): HomePlan => ({
+      ...notReviewed,
+      areas: notReviewed.areas.map((a, i) =>
+        i < count ? { ...a, status, against: 'of R1 needed', note: undefined } : a,
+      ),
+    });
+    const lead = (plan: HomePlan) => build(overview(), plan).glance.points[1].lead;
+    expect(lead(only('on-track', 1))).toBe('The plan area your adviser has reviewed is on track:');
+    expect(lead(only('on-track', 3))).toBe(
+      'All 3 plan areas your adviser has reviewed are on track:',
+    );
+    expect(lead(only('shortfall', 1))).toBe(
+      'The plan area your adviser has reviewed is not on track yet.',
+    );
+    expect(lead(only('review', 2))).toBe(
+      'None of the 2 plan areas your adviser has reviewed is on track yet.',
+    );
+  });
+
   it('says plainly when the adviser has reviewed nothing yet', () => {
     const r = build(overview(), notReviewed);
     expect(r.glance.points[1].lead).toBe('Your adviser has not reviewed your plan yet.');

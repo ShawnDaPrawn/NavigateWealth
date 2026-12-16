@@ -52,6 +52,22 @@ function list(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
+/** "2 of the 3 plan areas your adviser has reviewed are on track:", worded for one, all and none. */
+function onTrackLead(onTrack: number, reviewed: number): string {
+  const one = reviewed === 1;
+  if (onTrack === 0) {
+    return one
+      ? 'The plan area your adviser has reviewed is not on track yet.'
+      : `None of the ${reviewed} plan areas your adviser has reviewed is on track yet.`;
+  }
+  if (onTrack === reviewed) {
+    return one
+      ? 'The plan area your adviser has reviewed is on track:'
+      : `All ${reviewed} plan areas your adviser has reviewed are on track:`;
+  }
+  return `${onTrack} of the ${reviewed} plan areas your adviser has reviewed ${onTrack === 1 ? 'is' : 'are'} on track:`;
+}
+
 function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glance {
   const { overview, plan } = input;
   const points: Glance['points'] = [];
@@ -71,7 +87,7 @@ function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glanc
     });
   } else {
     points.push({
-      lead: `${onTrack.length} of the ${reviewed.length} plan areas your adviser has reviewed ${onTrack.length === 1 ? 'is' : 'are'} on track${onTrack.length ? ':' : '.'}`,
+      lead: onTrackLead(onTrack.length, reviewed.length),
       text: onTrack.length ? `${list(onTrack.map((a) => a.title.toLowerCase()))}.` : '',
     });
   }
