@@ -2,8 +2,8 @@
  * FormBuilder — Render / Characterization Test (Phase 4)
  * =======================================================
  *
- * Locks the mount contract and the always-visible "Save Letter" / "Save
- * Template" toolbar button for this 1,061-line Phase 6 decomposition target.
+ * Locks the mount contract and the top bar: Save, the Design / Fill switch
+ * and the keyboard shortcuts list.
  *
  * mode='letter' bypasses the TemplateGallery overlay (which shows for new
  * forms). Heavy sub-components (Toolbox, FormCanvas, PropertiesPanel,
@@ -11,7 +11,7 @@
  * api is mocked to prevent real HTTP calls on autosave.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@/test/utils';
+import { fireEvent, render, screen } from '@/test/utils';
 
 const { mockApiPost, mockApiPut } = vi.hoisted(() => ({
   mockApiPost: vi.fn(),
@@ -25,10 +25,6 @@ vi.mock('@/utils/api', () => ({
     put: mockApiPut,
     delete: vi.fn(),
   },
-}));
-
-vi.mock('@/components/admin/modules/resources/builder/Toolbox', () => ({
-  Toolbox: () => null,
 }));
 
 vi.mock('@/components/admin/modules/resources/builder/FormCanvas', () => ({
@@ -65,13 +61,43 @@ describe('FormBuilder', () => {
     expect(container).toBeTruthy();
   });
 
-  it('shows the Save Letter button in letter mode', () => {
+  it('shows Save in letter mode', () => {
     render(<FormBuilder onBack={noop} mode="letter" />);
-    expect(screen.getByRole('button', { name: /save letter/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Letter name' })).toBeTruthy();
   });
 
-  it('shows the Save Template button for a new form (with initialData)', () => {
+  it('shows Save and the form name for a form being edited', () => {
     render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    expect(screen.getByRole('button', { name: /save template/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty('value', 'Test Form');
+  });
+
+  it('switches between Design and Fill', () => {
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    const design = screen.getByRole('button', { name: 'Design' });
+    const fill = screen.getByRole('button', { name: 'Fill' });
+    expect(design.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(fill);
+    expect(fill.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/answers are not saved/i)).toBeTruthy();
+    fireEvent.click(design);
+    expect(screen.queryByText(/answers are not saved/i)).toBeNull();
+  });
+
+  it('lists the keyboard shortcuts from the top bar and with "?"', () => {
+    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: '?' });
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it('goes back from the top bar', () => {
+    const back = vi.fn();
+    render(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+    expect(back).toHaveBeenCalled();
   });
 });
