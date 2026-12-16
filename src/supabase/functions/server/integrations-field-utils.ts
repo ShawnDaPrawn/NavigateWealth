@@ -150,21 +150,52 @@ export function coerceFieldValue(
 
   if (fieldType === 'dropdown' && Array.isArray(field.options) && field.options.length > 0) {
     const simplifiedRaw = normaliseDropdownValue(raw);
-    const option = field.options.find((candidate) => {
-      const simplifiedCandidate = normaliseDropdownValue(candidate);
-      return (
-        simplifiedCandidate === simplifiedRaw ||
-        simplifiedRaw.includes(simplifiedCandidate) ||
-        simplifiedCandidate.includes(simplifiedRaw)
-      );
-    });
-    if (!option) {
-      return { value, error: `${field.name} must be one of: ${field.options.join(', ')}` };
-    }
-    return { value: option };
+    const notAnOption = {
+      value,
+      error: `${field.name} must be one of: ${field.options.join(', ')}`,
+    };
+    // "-" or "Fund" normalise to "" because punctuation is stripped and the
+    // word "fund" is removed. `includes("")` is true for every option, so the
+    // first option would be written. Refuse instead of guessing.
+    if (!simplifiedRaw) return notAnOption;
+
+    const normalised = field.options.map((candidate) => ({
+      candidate,
+      simplified: normaliseDropdownValue(candidate),
+    }));
+    // An exact option wins before any partial one. Checking partials first in
+    // option order stored "50%" as 0% and "25%" as 5% on Medical Aid's LJP,
+    // because "50" contains "0" and "25" contains "5".
+    const exact = normalised.find((option) => option.simplified === simplifiedRaw);
+    if (exact) return { value: exact.candidate };
+
+    // A unique partial match still resolves ("Group Life Cover" → Group Life).
+    // Two matches do not: "Life" is both Single Life and Joint Life, and taking
+    // the first option would rewrite a joint annuity as a single one.
+    const partial = normalised.filter(
+      (option) =>
+        option.simplified.length > 0 &&
+        (simplifiedRaw.includes(option.simplified) || option.simplified.includes(simplifiedRaw)),
+    );
+    if (partial.length === 1) return { value: partial[0].candidate };
+
+    // Of several partial matches, one that matches on whole words is still
+    // unambiguous: "LJP 25%" holds 25 as a word and 5 only inside it.
+    const wholeWord = partial.filter(
+      (option) =>
+        containsWords(simplifiedRaw, option.simplified) ||
+        containsWords(option.simplified, simplifiedRaw),
+    );
+    if (wholeWord.length === 1) return { value: wholeWord[0].candidate };
+    return notAnOption;
   }
 
   return { value: raw };
+}
+
+/** Whether normalised `text` holds `words` as whole words (both are space-separated). */
+function containsWords(text: string, words: string): boolean {
+  return ` ${text} `.includes(` ${words} `);
 }
 
 export function normaliseDropdownValue(value: unknown): string {

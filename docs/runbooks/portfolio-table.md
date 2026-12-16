@@ -73,7 +73,15 @@ Other rules:
   blank_ (then the row is invalid). Same rules as a template upload.
 - **Values are coerced by field type** exactly as a spreadsheet upload's are:
   `R 125,000` becomes `125000`, an Excel date serial becomes `YYYY-MM-DD`,
-  `group life` resolves to the dropdown option `Group Life`.
+  `group life` resolves to the dropdown option `Group Life`. A dropdown value
+  matches an option exactly first (`50%` is `50%`, never the `0%` inside it),
+  then a single option it contains or is contained in (`Retirement Annuity
+Fund` is `Retirement Annuity`), then a single option that fits on whole
+  words (`LJP 25%` is `25%`). A value that still fits more than one option
+  (`Preservation Fund`), or that normalises to nothing (`-`, `Fund`), is
+  invalid and the row is not written — it is not guessed as the first option.
+  A spreadsheet or portal sync holds just that field back, with the same
+  error on the row.
 - **Unknown columns are ignored** with a warning; `Last Updated` and
   `Policy Print` are read-only.
 - **Provenance.** An applied row appends `{ source: 'portfolio_table', fieldsApplied }`
