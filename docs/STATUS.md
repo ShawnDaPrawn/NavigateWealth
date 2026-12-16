@@ -820,6 +820,22 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 - **Ownership:** policy documents (signed URL, replace, delete) take the
   caller's `clientId` through `requireClientAccess`, like the sibling
   `/policies` routes.
+- **Clients read their policies; only staff change them** (2026-12-16). The
+  `/integrations/policies` writes (create, update, delete, archive,
+  reinstate, recalculate totals) and the policy-document upload and delete
+  passed `requireClientAccess`, which admits the client themself, so a
+  signed-in client could rewrite or delete their own policy record. They now
+  use `requireStaffClientAccess` (platform admin or the assigned adviser);
+  reads and the document download are unchanged. No portal screen called
+  them.
+- **"Make a Change" needs the client's session** (2026-12-16). The portal
+  posted it to the public `POST /submissions` with the anon key and a
+  client id the browser chose, so anyone could file a change request against
+  any client. It now goes to `POST /client-portal/change-requests`, which
+  takes the client from the session, accepts only one of their own active
+  policies and allows 10 an hour; the public route refuses a
+  `change_request` or a `client_portal` channel. The admin Submissions inbox
+  shows it as before.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

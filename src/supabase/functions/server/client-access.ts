@@ -69,6 +69,30 @@ export async function requireClientAccess(c: Context, clientId: string): Promise
 }
 
 /**
+ * Authorize a CHANGE to a client's record that only the practice may make:
+ * a platform admin, or the adviser assigned to the client. The client is
+ * refused even for their own record.
+ *
+ * Policy records and their documents are what the practice holds on file.
+ * A client reads them and asks for a change through the portal; they do not
+ * write them. Reads keep {@link requireClientAccess}.
+ */
+export async function requireStaffClientAccess(
+  c: Context,
+  clientId: string,
+): Promise<Response | null> {
+  const role = c.get('userRole') as string | undefined;
+  if (canHoldClientBook(role) && (await canAccessClient(c, clientId))) return null;
+  return c.json(
+    {
+      error: 'Forbidden: only the practice can change this record',
+      code: 'FORBIDDEN_STAFF_ONLY',
+    },
+    403,
+  );
+}
+
+/**
  * Thrown when a caller is not authorized for a client-scoped record.
  *
  * The FNA route files are uniformly `try { ... } catch (error) { return

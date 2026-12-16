@@ -14,7 +14,9 @@
  * service, and return responses. Validation schemas live in
  * submissions-validation.ts.
  *
- * ACCESS: `POST /` is public (website forms). Every other route is
+ * ACCESS: `POST /` is public (website forms), except a change request or
+ * anything claiming the client portal as its channel: those come only from
+ * the signed-in `POST /client-portal/change-requests`. Every other route is
  * `requireAdmin`. They used to be `requireAuth`, which any self-registered
  * client passes — enough to read every lead the website had collected (names,
  * emails, phone numbers, messages, IP addresses), edit or delete them, and send
@@ -35,6 +37,8 @@ import {
   UpdateSubmissionSchema,
   InviteEmailSchema,
   SubmissionListQuerySchema,
+  SIGNED_IN_ONLY_TYPES,
+  SIGNED_IN_ONLY_CHANNELS,
 } from './submissions-validation.ts';
 import type { SubmissionType, SubmissionStatus } from './submissions-service.ts';
 import {
@@ -223,6 +227,20 @@ app.post(
     }
 
     const { type, sourceChannel, payload, submitterName, submitterEmail, website } = parsed.data;
+
+    // A change request names a client and their policy. It comes from the
+    // signed-in portal (POST /client-portal/change-requests), which takes the
+    // client from the session. Anonymously it could be filed against anyone.
+    if (SIGNED_IN_ONLY_TYPES.includes(type) || SIGNED_IN_ONLY_CHANNELS.includes(sourceChannel)) {
+      return c.json(
+        {
+          success: false,
+          error: 'Sign in to the client portal to ask for a change to your policy.',
+          code: 'SIGN_IN_REQUIRED',
+        },
+        401,
+      );
+    }
 
     // --- Honeypot check (silent rejection — looks like success to bots) ------------
     if (website && website.length > 0) {
