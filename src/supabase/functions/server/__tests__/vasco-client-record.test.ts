@@ -151,32 +151,48 @@ describe('sections', () => {
     expect(JSON.stringify(profile)).not.toContain('8806010123081');
   });
 
-  it('gives the latest needs analysis per area and counts the rest', async () => {
-    kvStore.set(`risk-planning-fna:client:${CLIENT}:a`, {
-      id: 'a',
-      updatedAt: '2026-01-01',
-      status: 'draft',
-    });
-    kvStore.set(`risk-planning-fna:client:${CLIENT}:b`, {
+  it('gives the published needs analysis per area, from where each area keeps it', async () => {
+    // Risk and retirement: records by id, a per-client id list and a pointer
+    // to the last published one. These were read from namespaces that never
+    // held them, so Vasco said a client with a published risk analysis had none.
+    kvStore.set(`risk_planning_fna:${CLIENT}:list`, ['a', 'b']);
+    kvStore.set(`risk_planning_fna:${CLIENT}:latest`, {
       id: 'b',
-      updatedAt: '2026-06-01',
+      publishedAt: '2026-06-01',
       status: 'published',
     });
-    kvStore.set(`retirement-fna:client:${CLIENT}:c`, {
-      id: 'c',
-      notes: 'x'.repeat(20_000).replace(/x{500}/g, (m) => `${m} `),
+    kvStore.set(`retirement_fna:${CLIENT}:list`, ['c']);
+    // New-style medical keys were missed too.
+    kvStore.set(`medical-fna:client_${CLIENT}_v1`, {
+      id: 'm1',
+      status: 'published',
+      publishedAt: '2026-03-01',
     });
-    kvStore.set('risk-planning-fna:client:someone-else:z', { id: 'z' });
+    kvStore.set(`tax-planning-fna:client:${CLIENT}:t1`, {
+      id: 't1',
+      status: 'draft',
+      secret: 'wip',
+    });
+    kvStore.set('tax-planning-fna:client:someone-else:z', { id: 'z', status: 'published' });
 
     const { needs_analyses } = (await loadClientRecord(CLIENT, ['needs_analyses'])) as {
-      needs_analyses: { analyses: Array<{ area: string; saved: number; latest: { id?: string } }> };
+      needs_analyses: {
+        analyses: Array<{ area: string; saved: number; published: boolean; latest?: unknown }>;
+      };
     };
 
-    expect(needs_analyses.analyses.map((entry) => [entry.area, entry.saved])).toEqual([
-      ['risk', 2],
-      ['retirement', 1],
+    expect(
+      needs_analyses.analyses.map((entry) => [entry.area, entry.saved, entry.published]),
+    ).toEqual([
+      ['risk', 2, true],
+      ['medical', 1, true],
+      ['retirement', 1, false],
+      ['tax', 1, false],
     ]);
-    expect(needs_analyses.analyses[0].latest.id).toBe('b');
+    expect((needs_analyses.analyses[0].latest as { id: string }).id).toBe('b');
+    expect((needs_analyses.analyses[1].latest as { id: string }).id).toBe('m1');
+    // A draft is counted, never quoted.
+    expect(JSON.stringify(needs_analyses)).not.toContain('wip');
 
     const none = await loadClientRecord('nobody', ['needs_analyses']);
     expect(none.needs_analyses).toMatchObject({ analyses: [], note: expect.any(String) });
