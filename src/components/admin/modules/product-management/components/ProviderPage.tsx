@@ -3,21 +3,25 @@
  * Providers list (`?tab=providers&provider=…`): its products, how many
  * policies the firm holds for each, and how their data arrives.
  *
- * The portal agent's sign-in and runs, and the provider's own wording for
- * our fields, join this page in later slices; until then they stay on the
- * Integrations tab, which "Upload statements" and "Policy book" open.
+ * Below the products, the portal agent's sign-in and runs
+ * (`ProviderPortalCard`). The provider's own wording for our fields joins the
+ * page in a later slice. Uploading, the policy book, changing the sign-in and
+ * starting a run still happen on the provider's integration page, which the
+ * page's buttons open.
  */
 import { ChevronLeft } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 
 import { DsButton, PageHeader } from '../../../layout/page';
 import { useProviderProducts } from '../hooks/useProviderProducts';
+import { ProviderPortalCard } from './ProviderPortalCard';
 import {
   SOURCE_LABELS,
   arrivedText,
   providerSummary,
   type ProviderProductRow,
 } from '../providerPage';
+import type { IntegrationSection } from '../integrations/integrationSections';
 import type { Provider } from '../types';
 
 function DataFrom({ row }: { row: ProviderProductRow }) {
@@ -90,7 +94,7 @@ export function ProviderPage({
   const { rows, historyFailed, catalogueFailed } = useProviderProducts(provider);
 
   // The provider's integration page, until its sections move onto this page.
-  const openIntegration = (section: 'review' | 'portfolio', categoryId?: string) =>
+  const openIntegration = (section: IntegrationSection, categoryId?: string) =>
     setSearchParams(() => {
       const params = new URLSearchParams({
         tab: 'integrations',
@@ -178,6 +182,10 @@ export function ProviderPage({
           </table>
         )}
       </section>
+
+      {rows.length > 0 && (
+        <ProviderPortalCard providerId={provider.id} rows={rows} onOpen={openIntegration} />
+      )}
     </div>
   );
 }

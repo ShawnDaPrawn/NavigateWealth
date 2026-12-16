@@ -48,7 +48,7 @@ export const terminalPortalJobStatuses: PortalSyncJob['status'][] = [
   'dry_run_ready',
 ];
 
-export const isActivePortalJob = (job?: PortalSyncJob | null) =>
+export const isActivePortalJob = (job?: Pick<PortalSyncJob, 'status'> | null) =>
   Boolean(job && !terminalPortalJobStatuses.includes(job.status));
 
 export interface PortalSetupStep {
