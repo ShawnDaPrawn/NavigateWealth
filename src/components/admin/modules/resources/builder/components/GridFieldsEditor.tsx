@@ -4,10 +4,12 @@
  * required, and its place in the grid.
  *
  * An answer is either typed on the form and saved under the field's key, or
- * filled from the client record (a key from `@/shared/product-keys`). A typed
- * answer's key is made from the label when the label is first left, never as
- * it is typed, and never changed by editing the label later: a form already
- * sent out keeps its answers where they are.
+ * filled from the client record (a key from `@/shared/product-keys`). A
+ * question added here gets a key made from its label when the label is first
+ * left, never as it is typed. A key is never changed by editing a label: a
+ * form already sent out keeps its answers where they are. A saved question
+ * without a key keeps answering under `field_<block>_<position>`, which its
+ * answers, and any show when rule about it, already use.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
@@ -47,6 +49,8 @@ export function GridFieldsEditor({ block, onChange }: GridFieldsEditorProps) {
    * reaches the top or bottom.
    */
   const focusNext = useRef<string[]>([]);
+  /** Positions of questions added here that have no key yet. */
+  const fresh = useRef(new Set<number>());
 
   useEffect(() => {
     if (focusNext.current.length === 0) return;
@@ -65,14 +69,22 @@ export function GridFieldsEditor({ block, onChange }: GridFieldsEditorProps) {
 
   const move = (index: number, to: number, pressed: 'up' | 'down') => {
     focusNext.current = [control(to, pressed), control(to, pressed === 'up' ? 'down' : 'up')];
-    save(moveField(pinKeys(fields, block.id), index, to));
+    const pinned = pinKeys(fields, block.id, fresh.current);
+    fresh.current = new Set(
+      [...fresh.current].map((i) => (i === index ? to : i === to ? index : i)),
+    );
+    save(moveField(pinned, index, to));
   };
   const remove = (index: number) => {
-    const next = pinKeys(fields, block.id).filter((_, i) => i !== index);
+    const next = pinKeys(fields, block.id, fresh.current).filter((_, i) => i !== index);
+    fresh.current = new Set(
+      [...fresh.current].filter((i) => i !== index).map((i) => (i > index ? i - 1 : i)),
+    );
     focusNext.current = next.length ? [control(Math.min(index, next.length - 1), 'label')] : [];
     save(next);
   };
   const add = () => {
+    fresh.current.add(fields.length);
     focusNext.current = [control(fields.length, 'label')];
     save([...fields, { label: '' }]);
   };
@@ -107,10 +119,13 @@ export function GridFieldsEditor({ block, onChange }: GridFieldsEditorProps) {
               field={field}
               last={index === fields.length - 1}
               onLabel={(label) => patch(index, { label })}
+              fallbackKey={fresh.current.has(index) ? undefined : `field_${block.id}_${index}`}
               onLeaveLabel={() => {
-                if (field.key?.trim()) return;
+                if (!fresh.current.has(index) || field.key?.trim()) return;
                 const key = keyForLabel(fields, index);
-                if (key) patch(index, { key });
+                if (!key) return;
+                fresh.current.delete(index);
+                patch(index, { key });
               }}
               onKey={(key) => patch(index, { key: key || undefined })}
               onRecordKey={(key) =>
@@ -138,6 +153,8 @@ export function GridFieldsEditor({ block, onChange }: GridFieldsEditorProps) {
 interface FieldRowProps {
   index: number;
   field: FieldGridItem;
+  /** The key a saved question without one answers under. */
+  fallbackKey?: string;
   last: boolean;
   onLabel: (label: string) => void;
   onLeaveLabel: () => void;
@@ -152,6 +169,7 @@ interface FieldRowProps {
 function FieldRow({
   index,
   field,
+  fallbackKey,
   last,
   onLabel,
   onLeaveLabel,
@@ -206,7 +224,7 @@ function FieldRow({
               <Input
                 aria-label={`Answer key for question ${n}`}
                 value={field.key ?? ''}
-                placeholder="Made from the question"
+                placeholder={fallbackKey ?? 'Made from the question'}
                 onChange={(event) => onKey(cleanKey(event.target.value))}
                 className="h-7 min-w-0 flex-1 font-mono text-xs"
               />

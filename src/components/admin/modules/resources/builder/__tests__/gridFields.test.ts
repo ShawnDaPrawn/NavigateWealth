@@ -56,6 +56,13 @@ describe('pinKeys and moveField', () => {
     ]);
   });
 
+  it('leaves alone a new question that will take its key from its label', () => {
+    expect(pinKeys([{ label: 'A' }, { label: '' }], 'g1', new Set([1]))).toEqual([
+      { label: 'A', key: 'field_g1_0' },
+      { label: '' },
+    ]);
+  });
+
   it('moves a field and ignores a move past either end', () => {
     const fields = [{ label: 'A' }, { label: 'B' }, { label: 'C' }];
     expect(moveField(fields, 2, 0).map((f) => f.label)).toEqual(['C', 'A', 'B']);

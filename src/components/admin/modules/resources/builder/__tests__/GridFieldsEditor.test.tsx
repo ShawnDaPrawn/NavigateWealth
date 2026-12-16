@@ -38,15 +38,39 @@ const keyBox = (n: number) =>
   screen.getByRole('textbox', { name: `Answer key for question ${n}` }) as HTMLInputElement;
 
 describe('GridFieldsEditor', () => {
-  it('makes the answer key from the whole label when the label is left', () => {
-    const saved = renderEditor([{ label: '' }]);
-    const label = screen.getByRole('textbox', { name: 'Question 1' });
+  it('makes the key of a new question from the whole label when the label is left', () => {
+    const saved = renderEditor([{ label: 'Name', key: 'name' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
+    const label = screen.getByRole('textbox', { name: 'Question 2' });
     for (const typed of ['O', 'Oc', 'Occupation'])
       fireEvent.change(label, { target: { value: typed } });
-    expect(keyBox(1).value).toBe('');
+    expect(keyBox(2).value).toBe('');
     fireEvent.blur(label);
-    expect(keyBox(1).value).toBe('occupation');
-    expect(saved.data.fields[0]).toEqual({ label: 'Occupation', key: 'occupation' });
+    expect(keyBox(2).value).toBe('occupation');
+    expect(saved.data.fields[1]).toEqual({ label: 'Occupation', key: 'occupation' });
+  });
+
+  it('follows a new question through a move before its label is typed', () => {
+    const saved = renderEditor([{ label: 'Name', key: 'name' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move question 2 up' }));
+    const label = screen.getByRole('textbox', { name: 'Question 1' });
+    fireEvent.change(label, { target: { value: 'Title' } });
+    fireEvent.blur(label);
+    expect(saved.data.fields.map((f) => f.key)).toEqual(['title', 'name']);
+  });
+
+  it('keeps the key a saved question without one answers under', () => {
+    // Its answers, and any show when rule, use field_<block>_<position>.
+    const saved = renderEditor([{ label: 'Brand' }, { label: '' }]);
+    expect(keyBox(1).placeholder).toBe('field_g1_0');
+    for (const n of [1, 2]) {
+      const label = screen.getByRole('textbox', { name: `Question ${n}` });
+      fireEvent.focus(label);
+      fireEvent.change(label, { target: { value: n === 1 ? 'Brand name' : 'Since' } });
+      fireEvent.blur(label);
+    }
+    expect(saved.data.fields).toEqual([{ label: 'Brand name' }, { label: 'Since' }]);
   });
 
   it('keeps a key when the label changes later', () => {

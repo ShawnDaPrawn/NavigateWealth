@@ -42,10 +42,18 @@ export function uniqueKey(base: string, taken: ReadonlySet<string>): string {
 /** Letters, digits and underscores only, as a key is typed. */
 export const cleanKey = (value: string) => value.replace(/[^A-Za-z0-9_]/g, '');
 
-/** Every field keeps the answer it has now: a field without a key gets its fallback key. */
-export function pinKeys(fields: FieldGridItem[], blockId: string): FieldGridItem[] {
+/**
+ * Every field keeps the answer it has now: a field without a key gets its
+ * fallback key. `except` lists positions to leave alone: questions added in
+ * the editor that have no answers yet and will take their key from the label.
+ */
+export function pinKeys(
+  fields: FieldGridItem[],
+  blockId: string,
+  except: ReadonlySet<number> = new Set(),
+): FieldGridItem[] {
   return fields.map((field, i) =>
-    field.key?.trim() ? field : { ...field, key: `field_${blockId}_${i}` },
+    field.key?.trim() || except.has(i) ? field : { ...field, key: `field_${blockId}_${i}` },
   );
 }
 

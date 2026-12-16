@@ -245,10 +245,13 @@ would hand its answer to another question. The grid editor
 (`components/GridFieldsEditor.tsx`, helpers in `gridFields.ts`) gives every
 field without a key the key it has now before it moves or removes one.
 
-- A typed answer's key is made from the label when the label is first left
-  ("Source of wealth" saves as `sourceOfWealth`), never as it is typed, and
-  editing the label later does not change it: answers already collected stay
-  where they are. The key is shown and can be edited.
+- A question added in the editor gets a key made from its label when the
+  label is first left ("Source of wealth" saves as `sourceOfWealth`), never
+  as it is typed. Editing a label never changes a key: answers already
+  collected stay where they are. A saved question without a key keeps
+  answering under its fallback key, which the key box shows, because its
+  answers and any show when rule about it already use it. The key is shown
+  and can be edited.
 - An answer can fill from the client record instead (a key from
   `@/shared/product-keys`).
 - A grid has one to four questions per row on the printed form.
