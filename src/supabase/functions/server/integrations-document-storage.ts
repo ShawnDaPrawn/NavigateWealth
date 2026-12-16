@@ -423,8 +423,9 @@ async function attachDocumentToCurrentPolicies(params: {
  *
  * - The document from before our write is back: an older read wrote it.
  * - No document: the delete route removes the file before it clears the
- *   record, so if our file is still stored nobody deleted it, and an older
- *   read (taken when the policy had no document) dropped it.
+ *   record, and refuses to clear it when the removal fails, so if our file is
+ *   still stored nobody deleted it, and an older read (taken when the policy
+ *   had no document) dropped it.
  * - Any other document is a newer upload.
  */
 async function droppedByOlderWrite(
