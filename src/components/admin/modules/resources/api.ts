@@ -21,6 +21,31 @@ import {
 } from './types';
 
 // ============================================================================
+// FORM REQUESTS
+// ============================================================================
+
+/** Who a form is sent to: a client, or someone named. */
+export interface FormRequestRecipient {
+  clientId?: string;
+  recipientName: string;
+  recipientEmail?: string;
+}
+
+export const formRequestsApi = {
+  /** Make a link that sends the form, as saved now, to one person to fill in. */
+  async create(
+    resourceId: string,
+    recipient: FormRequestRecipient,
+  ): Promise<{ id: string; expiresAt: string }> {
+    const response = await api.post<{ request: { id: string; expiresAt: string } }>(
+      '/form-requests',
+      { resourceId, ...recipient },
+    );
+    return response.request;
+  },
+};
+
+// ============================================================================
 // CALCULATOR SCENARIOS
 // ============================================================================
 

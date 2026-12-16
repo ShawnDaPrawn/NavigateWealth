@@ -12,7 +12,8 @@ import { REQUEST_PHONE } from './RequestCompletionStates';
 
 interface DocumentProps {
   title: string;
-  recipientEmail: string;
+  /** Who the form was sent to: their name. */
+  recipient: string;
   /** Required answers given, and required answers in all. */
   done: number;
   required: number;
@@ -25,7 +26,7 @@ interface DocumentProps {
 
 export function RequestCompletionDocument({
   title,
-  recipientEmail,
+  recipient,
   done,
   required,
   alert,
@@ -63,7 +64,7 @@ export function RequestCompletionDocument({
       <div className="nwrc-intro">
         <h1 className="nwrc-title">{title}</h1>
         <p className="nwrc-for">
-          Requested for: <span className="nwrc-for-email">{recipientEmail}</span>
+          Requested for: <span className="nwrc-for-email">{recipient}</span>
         </p>
         <p className="nwrc-date nw-mono">
           <RequestCompletionIcon name="calendar" size={12} />
