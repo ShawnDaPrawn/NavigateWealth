@@ -3,7 +3,8 @@
  * client asks for it. The PDF code loads only on the click.
  */
 import type { HomePlan } from '@/components/portal/home/homePlan';
-import { DownloadPdfButton, planReadiness } from '@/components/portal/DownloadPdfButton';
+import { DownloadPdfButton } from '@/components/portal/DownloadPdfButton';
+import { planReadiness } from '@/components/portal/planReadiness';
 import type { ProductHolding } from '../../portfolio/api';
 import { buildSchedule, type OverviewForSchedule } from './scheduleModel';
 

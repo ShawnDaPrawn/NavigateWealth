@@ -81,7 +81,15 @@ export interface Report {
 export interface OverviewForReport {
   policiesByCategory: Record<string, Policy[] | undefined>;
   fnaResultsMap: Record<string, Record<string, unknown> | null>;
-  fnaStatuses: ReadonlyArray<{ key: string; status?: string; publishedAt?: string }>;
+  fnaStatuses: ReadonlyArray<{
+    key: string;
+    status?: string;
+    publishedAt?: string;
+    /** True until the needs analyses have loaded. */
+    loading?: boolean;
+  }>;
+  /** The needs analyses could not be loaded. */
+  fnaFailed?: boolean;
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;
