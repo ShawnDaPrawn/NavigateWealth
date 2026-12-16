@@ -8,6 +8,7 @@ import type {
   PortfolioTable,
 } from '../../../../shared/integrations/portfolio-table';
 import type { ProviderHistoryEntry } from './providerPage';
+import type { ProviderTerms, ProviderTermsToSave } from './providerTerms';
 import {
   Provider,
   ProviderDTO,
@@ -391,6 +392,18 @@ export const productManagementApi = {
       ...config,
     };
     await api.post('integrations/config', payload);
+  },
+
+  /** The benefit names a provider uses in its documents (null when none are kept). */
+  fetchProviderTerms: async (providerId: string): Promise<ProviderTerms | null> => {
+    const response = await api.get<{ terminology: ProviderTerms | null }>(
+      `integrations/provider-terminology?providerId=${encodeURIComponent(providerId)}`,
+    );
+    return response.terminology ?? null;
+  },
+
+  saveProviderTerms: async (terms: ProviderTermsToSave): Promise<void> => {
+    await api.post('integrations/provider-terminology', terms);
   },
 
   uploadIntegrationFile: async (

@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   fetchPortalJobHistory: vi.fn(),
   fetchSchema: vi.fn(),
   fetchIntegrationConfig: vi.fn(),
+  fetchProviderTerms: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -82,6 +83,8 @@ beforeEach(() => {
     fieldBindings: [],
     settings: {},
   });
+  // And the benefit names card (ProviderTermsCard.test.tsx).
+  api.fetchProviderTerms.mockResolvedValue(null);
   api.fetchPortfolioCatalogue.mockResolvedValue([
     {
       providerId: 'ag',

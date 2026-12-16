@@ -50,7 +50,6 @@
   "src/components/admin/modules/notes/components/NoteEditorModal.tsx": 881,
   "src/components/admin/modules/personnel/components/InviteUserDialog.tsx": 824,
   "src/components/admin/modules/product-management/IntegrationsTab.tsx": 808,
-  "src/components/admin/modules/product-management/components/DocumentMappingTab.tsx": 649,
   "src/components/admin/modules/product-management/integrations/ProviderSetupTab.tsx": 728,
   "src/components/admin/modules/product-management/integrations/UploadTab.tsx": 692,
   "src/components/admin/modules/product-management/integrations/portal-automation/PortalJobCard.tsx": 832,
