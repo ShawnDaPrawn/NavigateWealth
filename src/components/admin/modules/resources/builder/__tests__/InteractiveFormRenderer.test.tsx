@@ -78,4 +78,28 @@ describe('InteractiveFormRenderer', () => {
     );
     expect(container.innerHTML.length).toBeGreaterThanOrEqual(0);
   });
+
+  it('leaves out a block whose show when rule does not hold', () => {
+    const blocks = [
+      { id: 'a', type: 'text', data: { content: 'Always here' } },
+      {
+        id: 'b',
+        type: 'text',
+        data: { content: 'Only for smokers' },
+        visibilityRule: {
+          matchAny: false,
+          conditions: [{ fieldKey: 'smoker', operator: 'equals', value: 'Yes' }],
+        },
+      },
+    ] as unknown as import('../types').FormBlock[];
+    const { container, rerender } = render(
+      <InteractiveFormRenderer blocks={blocks} responses={{}} onChange={() => {}} />,
+    );
+    expect(container.innerHTML).toContain('Always here');
+    expect(container.innerHTML).not.toContain('Only for smokers');
+    rerender(
+      <InteractiveFormRenderer blocks={blocks} responses={{ smoker: 'Yes' }} onChange={() => {}} />,
+    );
+    expect(container.innerHTML).toContain('Only for smokers');
+  });
 });

@@ -66,4 +66,42 @@ describe('FormCanvas page', () => {
     expect(container.querySelector('td .nwf-chip')?.textContent).toBe('fullName');
     expect(container.querySelector('.footer-text')?.textContent).toContain('FSP 54606');
   });
+
+  it('puts move, duplicate and delete on the selected block only', () => {
+    const blocks = ['a', 'b', 'c'].map((id, i) => ({
+      id,
+      type: 'section_header',
+      data: { number: `${i + 1}.`, title: id },
+    }));
+    const { container, rerender } = render(
+      <FormCanvas blocks={blocks as never} selectedBlockId="b" onSelectBlock={noop} />,
+    );
+    const buttons = container.querySelectorAll('button[aria-label="Duplicate"]');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('[data-block-id]')?.getAttribute('data-block-id')).toBe('b');
+    rerender(<FormCanvas blocks={blocks as never} selectedBlockId={null} onSelectBlock={noop} />);
+    expect(container.querySelectorAll('button[aria-label="Delete"]')).toHaveLength(0);
+  });
+
+  it('gives a hidden drag handle no pointer events, so it cannot cover the next one', () => {
+    const blocks = [
+      { id: 'a', type: 'section_header', data: { number: '1.', title: 'One' } },
+      { id: 'b', type: 'section_header', data: { number: '2.', title: 'Two' } },
+    ];
+    const { container } = render(
+      <FormCanvas blocks={blocks as never} selectedBlockId={null} onSelectBlock={noop} />,
+    );
+    const handles = container.querySelectorAll('[title="Drag to reorder"]');
+    expect(handles).toHaveLength(2);
+    for (const handle of handles) {
+      expect(handle.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          'pointer-events-none',
+          'group-hover:pointer-events-auto',
+          'group-hover:z-30',
+          'pr-2',
+        ]),
+      );
+    }
+  });
 });

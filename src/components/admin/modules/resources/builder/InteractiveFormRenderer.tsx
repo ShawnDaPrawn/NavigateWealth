@@ -31,6 +31,7 @@ import {
 import { cn } from '../../../../ui/utils';
 import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { isBlockVisible } from '@/shared/forms/blockVisibility';
 
 interface InteractiveFormRendererProps {
   blocks: FormBlock[];
@@ -338,11 +339,13 @@ export const InteractiveFormRenderer = ({
 
         return (
           <div className="space-y-2">
-            {containerBlocks.map((child) => (
-              <div key={child.id} id={`block-${child.id}`}>
-                {renderBlock(child)}
-              </div>
-            ))}
+            {containerBlocks
+              .filter((child) => isBlockVisible(child, responses))
+              .map((child) => (
+                <div key={child.id} id={`block-${child.id}`}>
+                  {renderBlock(child)}
+                </div>
+              ))}
           </div>
         );
       }
@@ -496,11 +499,14 @@ export const InteractiveFormRenderer = ({
 
   return (
     <div className="space-y-2">
-      {blocks.map((block) => (
-        <div key={block.id} id={`block-${block.id}`}>
-          {renderBlock(block)}
-        </div>
-      ))}
+      {/* A block whose "show when" rule does not hold is not asked. */}
+      {blocks
+        .filter((block) => isBlockVisible(block, responses))
+        .map((block) => (
+          <div key={block.id} id={`block-${block.id}`}>
+            {renderBlock(block)}
+          </div>
+        ))}
     </div>
   );
 };

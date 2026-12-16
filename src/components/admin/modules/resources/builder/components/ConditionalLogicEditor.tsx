@@ -1,18 +1,12 @@
-/* eslint-disable react-refresh/only-export-components */
 /**
- * ConditionalLogicEditor — Phase 2 block visibility rules.
- *
- * Allows admins to configure show/hide rules for blocks based on
- * field values in the form. Renders in the PropertiesPanel.
- *
- * Guidelines §7.1 — Pure utility for condition evaluation.
- * Guidelines §8.3 — Consistent form patterns.
+ * The inspector's "Show when" tab: a block shown only when answers match.
+ * Conditions pick a question from this form, an operator in plain words and,
+ * for a question with fixed choices, one of its choices. The rule logic lives
+ * in src/shared/forms/blockVisibility.ts so the fill views read it the same way.
  */
-
-import { Label } from '../../../../../ui/label';
+import { Plus, X } from 'lucide-react';
+import { DsButton } from '../../../../layout/page';
 import { Input } from '../../../../../ui/input';
-import { Button } from '../../../../../ui/button';
-import { Switch } from '../../../../../ui/switch';
 import {
   Select,
   SelectContent,
@@ -20,212 +14,213 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../../ui/select';
-import { Plus, Trash2, Eye, EyeOff } from 'lucide-react';
-import type { BlockVisibilityRule, VisibilityCondition, ConditionOperator } from '../constants';
+import {
+  VISIBILITY_OPERATORS,
+  operatorNeedsValue,
+  ruleText,
+  type AnswerField,
+  type VisibilityCondition,
+  type VisibilityOperator,
+  type VisibilityRule,
+} from '@/shared/forms/blockVisibility';
 
 interface ConditionalLogicEditorProps {
-  rule: BlockVisibilityRule | undefined;
-  onChange: (rule: BlockVisibilityRule | undefined) => void;
+  rule: VisibilityRule | undefined;
+  onChange: (rule: VisibilityRule | undefined) => void;
+  /** The answers on this form a condition can read. */
+  fields: AnswerField[];
 }
 
-const OPERATOR_OPTIONS: { value: ConditionOperator; label: string }[] = [
-  { value: 'equals', label: 'Equals' },
-  { value: 'not_equals', label: 'Does not equal' },
-  { value: 'contains', label: 'Contains' },
-  { value: 'not_empty', label: 'Is not empty' },
-  { value: 'is_empty', label: 'Is empty' },
-  { value: 'greater_than', label: 'Greater than' },
-  { value: 'less_than', label: 'Less than' },
-];
+const NEW_CONDITION: VisibilityCondition = { fieldKey: '', operator: 'equals', value: '' };
 
-/** Does this operator need a comparison value? */
-function operatorNeedsValue(op: ConditionOperator): boolean {
-  return !['not_empty', 'is_empty'].includes(op);
-}
+export function ConditionalLogicEditor({ rule, onChange, fields }: ConditionalLogicEditorProps) {
+  if (!rule) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-nw-text-2">Always shown.</p>
+        {fields.length === 0 ? (
+          <p className="text-sm text-nw-text-3">This form has no questions to depend on yet.</p>
+        ) : (
+          <DsButton
+            size="sm"
+            onClick={() => onChange({ matchAny: false, conditions: [{ ...NEW_CONDITION }] })}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add a rule
+          </DsButton>
+        )}
+      </div>
+    );
+  }
 
-export function ConditionalLogicEditor({ rule, onChange }: ConditionalLogicEditorProps) {
-  const isEnabled = !!rule;
-  const conditions = rule?.conditions ?? [];
-
-  const handleToggle = (enabled: boolean) => {
-    if (enabled) {
-      onChange({
-        matchAny: false,
-        conditions: [{ fieldKey: '', operator: 'not_empty' }],
-      });
-    } else {
-      onChange(undefined);
-    }
-  };
-
-  const handleUpdateCondition = (index: number, updates: Partial<VisibilityCondition>) => {
-    if (!rule) return;
-    const updated = rule.conditions.map((c, i) => (i === index ? { ...c, ...updates } : c));
-    onChange({ ...rule, conditions: updated });
-  };
-
-  const handleAddCondition = () => {
-    if (!rule) return;
+  const update = (index: number, patch: Partial<VisibilityCondition>) =>
     onChange({
       ...rule,
-      conditions: [...rule.conditions, { fieldKey: '', operator: 'not_empty' }],
+      conditions: rule.conditions.map((c, i) => (i === index ? { ...c, ...patch } : c)),
     });
+  const remove = (index: number) => {
+    const conditions = rule.conditions.filter((_, i) => i !== index);
+    onChange(conditions.length > 0 ? { ...rule, conditions } : undefined);
   };
-
-  const handleRemoveCondition = (index: number) => {
-    if (!rule) return;
-    const updated = rule.conditions.filter((_, i) => i !== index);
-    if (updated.length === 0) {
-      onChange(undefined);
-    } else {
-      onChange({ ...rule, conditions: updated });
-    }
-  };
+  const complete = rule.conditions.filter((c) => c.fieldKey);
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          {isEnabled ? (
-            <Eye className="h-3.5 w-3.5 text-blue-500" />
-          ) : (
-            <EyeOff className="h-3.5 w-3.5 text-gray-400" />
-          )}
-          <Label className="text-xs font-semibold text-gray-700">Conditional Visibility</Label>
-        </div>
-        <Switch
-          checked={isEnabled}
-          onCheckedChange={handleToggle}
-          className="data-[state=checked]:bg-blue-600"
-        />
+      <div className="flex flex-wrap items-center gap-2 text-sm text-nw-text">
+        <span>Show this block when</span>
+        {rule.conditions.length > 1 && (
+          <Select
+            value={rule.matchAny ? 'any' : 'all'}
+            onValueChange={(v) => onChange({ ...rule, matchAny: v === 'any' })}
+          >
+            <SelectTrigger aria-label="Match" className="h-8 w-auto gap-1.5 text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">all of these hold</SelectItem>
+              <SelectItem value="any">any of these holds</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
-      {isEnabled && rule && (
-        <div className="space-y-2">
-          {/* Match mode */}
-          <div className="flex items-center gap-2 text-[10px]">
-            <span className="text-gray-500">Show block when</span>
-            <button
-              onClick={() => onChange({ ...rule, matchAny: !rule.matchAny })}
-              className="font-semibold text-blue-600 underline underline-offset-2 hover:text-blue-700"
-            >
-              {rule.matchAny ? 'ANY' : 'ALL'}
-            </button>
-            <span className="text-gray-500">
-              condition{conditions.length !== 1 ? 's' : ''} match
-            </span>
-          </div>
+      <ul className="space-y-2">
+        {rule.conditions.map((condition, index) => (
+          <ConditionRow
+            key={index}
+            index={index}
+            condition={condition}
+            fields={fields}
+            onChange={(patch) => update(index, patch)}
+            onRemove={() => remove(index)}
+          />
+        ))}
+      </ul>
 
-          {/* Conditions */}
-          {conditions.map((condition, index) => (
-            <div
-              key={index}
-              className="bg-blue-50/50 border border-blue-100 rounded-md p-2 space-y-1.5"
-            >
-              <div className="flex items-center gap-1.5">
-                <Input
-                  value={condition.fieldKey}
-                  onChange={(e) => handleUpdateCondition(index, { fieldKey: e.target.value })}
-                  placeholder="Field key (e.g. smoker)"
-                  className="h-7 text-[11px] flex-1 bg-white border-gray-200"
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 w-6 p-0 text-gray-400 hover:text-red-500"
-                  onClick={() => handleRemoveCondition(index)}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </Button>
-              </div>
+      <div className="flex flex-wrap gap-2">
+        <DsButton
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            onChange({ ...rule, conditions: [...rule.conditions, { ...NEW_CONDITION }] })
+          }
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add condition
+        </DsButton>
+        <DsButton size="sm" variant="ghost" onClick={() => onChange(undefined)}>
+          Remove rule
+        </DsButton>
+      </div>
 
-              <div className="flex items-center gap-1.5">
-                <Select
-                  value={condition.operator}
-                  onValueChange={(val: ConditionOperator) =>
-                    handleUpdateCondition(index, {
-                      operator: val,
-                      // Clear value if switching to operator that doesn't need it
-                      ...(operatorNeedsValue(val) ? {} : { value: undefined }),
-                    })
-                  }
-                >
-                  <SelectTrigger className="h-7 text-[11px] flex-1 bg-white border-gray-200">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {OPERATOR_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                {operatorNeedsValue(condition.operator) && (
-                  <Input
-                    value={condition.value ?? ''}
-                    onChange={(e) => handleUpdateCondition(index, { value: e.target.value })}
-                    placeholder="Value"
-                    className="h-7 text-[11px] flex-1 bg-white border-gray-200"
-                  />
-                )}
-              </div>
-            </div>
-          ))}
-
-          {/* Add condition button */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full h-7 text-[10px] text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-dashed border-blue-200"
-            onClick={handleAddCondition}
-          >
-            <Plus className="h-3 w-3 mr-1" />
-            Add Condition
-          </Button>
-        </div>
+      {complete.length > 0 && (
+        <p className="rounded-md border border-nw-line bg-nw-paper px-3 py-2 text-[13px] text-nw-text-2">
+          {ruleText({ ...rule, conditions: complete }, fields)}.
+        </p>
       )}
     </div>
   );
 }
 
-// ============================================================================
-// Utility — Evaluate visibility conditions against form responses
-// Guidelines §7.1 — Pure utility function, no UI dependencies
-// ============================================================================
+function ConditionRow({
+  index,
+  condition,
+  fields,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  condition: VisibilityCondition;
+  fields: AnswerField[];
+  onChange: (patch: Partial<VisibilityCondition>) => void;
+  onRemove: () => void;
+}) {
+  const field = fields.find((f) => f.key === condition.fieldKey);
+  // A saved condition can name an answer this form no longer asks; keep it listed.
+  const listed =
+    condition.fieldKey && !field
+      ? [...fields, { key: condition.fieldKey, label: condition.fieldKey, blockId: '' }]
+      : fields;
+  const n = index + 1;
 
-export function evaluateVisibility(
-  rule: BlockVisibilityRule | undefined,
-  responses: Record<string, unknown>,
-): boolean {
-  if (!rule || rule.conditions.length === 0) return true;
-
-  const evaluateCondition = (condition: VisibilityCondition): boolean => {
-    const fieldValue = responses[condition.fieldKey];
-    const stringValue = fieldValue != null ? String(fieldValue) : '';
-
-    switch (condition.operator) {
-      case 'equals':
-        return stringValue === String(condition.value ?? '');
-      case 'not_equals':
-        return stringValue !== String(condition.value ?? '');
-      case 'contains':
-        return stringValue.toLowerCase().includes(String(condition.value ?? '').toLowerCase());
-      case 'not_empty':
-        return stringValue.trim().length > 0;
-      case 'is_empty':
-        return stringValue.trim().length === 0;
-      case 'greater_than':
-        return Number(fieldValue) > Number(condition.value ?? 0);
-      case 'less_than':
-        return Number(fieldValue) < Number(condition.value ?? 0);
-      default:
-        return true;
-    }
-  };
-
-  return rule.matchAny
-    ? rule.conditions.some(evaluateCondition)
-    : rule.conditions.every(evaluateCondition);
+  return (
+    <li className="space-y-2 rounded-md border border-nw-line bg-white p-2.5">
+      <div className="flex items-start gap-2">
+        <Select
+          value={condition.fieldKey || undefined}
+          onValueChange={(key) => onChange({ fieldKey: key, value: '' })}
+        >
+          <SelectTrigger
+            aria-label={`Question ${n}`}
+            className="h-auto min-h-8 flex-1 whitespace-normal py-1.5 text-left text-sm"
+          >
+            <SelectValue placeholder="Choose a question" />
+          </SelectTrigger>
+          <SelectContent>
+            {listed.map((f) => (
+              <SelectItem key={f.key} value={f.key}>
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <DsButton
+          size="sm"
+          variant="ghost"
+          aria-label={`Remove condition ${n}`}
+          onClick={onRemove}
+          className="w-8 shrink-0 px-0"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </DsButton>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Select
+          value={condition.operator}
+          onValueChange={(op: VisibilityOperator) =>
+            onChange({ operator: op, ...(operatorNeedsValue(op) ? {} : { value: undefined }) })
+          }
+        >
+          <SelectTrigger aria-label={`Condition ${n}`} className="h-8 w-[140px] text-sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VISIBILITY_OPERATORS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {operatorNeedsValue(condition.operator) &&
+          (field?.options?.length ? (
+            <Select
+              value={condition.value ? String(condition.value) : undefined}
+              onValueChange={(value) => onChange({ value })}
+            >
+              <SelectTrigger
+                aria-label={`Answer ${n}`}
+                className="h-8 min-w-[120px] flex-1 text-sm"
+              >
+                <SelectValue placeholder="Choose an answer" />
+              </SelectTrigger>
+              <SelectContent>
+                {field.options.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              aria-label={`Answer ${n}`}
+              value={condition.value ?? ''}
+              onChange={(e) => onChange({ value: e.target.value })}
+              className="h-8 min-w-[120px] flex-1 text-sm"
+            />
+          ))}
+      </div>
+    </li>
+  );
 }
