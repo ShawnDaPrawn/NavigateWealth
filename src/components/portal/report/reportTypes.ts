@@ -94,6 +94,41 @@ export interface OverviewForReport {
   totalAssets: number;
   totalLiabilities: number;
   totalAllPremiums: number;
+  /** The client's profile as last saved; null while it loads or if it failed. */
+  profile?: ReportProfile | null;
+}
+
+/** The part of the client's profile the report reads. */
+export interface ReportProfile {
+  assets?: ReadonlyArray<{
+    name?: string;
+    description?: string;
+    type?: string;
+    customType?: string;
+    value?: number;
+  }>;
+  liabilities?: ReadonlyArray<{
+    name?: string;
+    type?: string;
+    customType?: string;
+    provider?: string;
+    outstandingBalance?: number;
+    monthlyPayment?: number;
+    interestRate?: number;
+  }>;
+  budgetExpenses?: ReadonlyArray<{ amount?: number; category?: string }>;
+  familyMembers?: ReadonlyArray<{
+    fullName?: string;
+    relationship?: string;
+    dateOfBirth?: string;
+    isFinanciallyDependent?: boolean;
+  }>;
+  grossMonthlyIncome?: number;
+  grossIncome?: number;
+  netMonthlyIncome?: number;
+  netIncome?: number;
+  maritalStatus?: string;
+  maritalRegime?: string;
 }
 
 export interface ReportInput {
