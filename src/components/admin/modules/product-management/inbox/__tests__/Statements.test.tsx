@@ -205,8 +205,10 @@ describe('Statements in the Inbox', () => {
   });
 
   it('reviews a statement: page found on, held back readings and the statement itself', async () => {
-    inbox.statementLink.mockResolvedValue('https://storage.test/s1');
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    let giveLink: (url: string) => void = () => undefined;
+    inbox.statementLink.mockReturnValue(new Promise<string>((resolve) => (giveLink = resolve)));
+    const tab = { opener: {}, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
     renderAt('/?tab=inbox&run=s1');
     expect(
       await screen.findByRole('heading', { name: 'Statement for Pre-retirement AGRA678002' }),
@@ -220,11 +222,31 @@ describe('Statements in the Inbox', () => {
     expect(within(held).getByText('Page 2')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Accept changes to 1 policy' })).toBeTruthy();
 
+    // The tab opens on the click, before the link arrives, so Safari does not block it.
     fireEvent.click(screen.getByRole('button', { name: 'Open statement' }));
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(tab.opener).toBeNull();
+    giveLink('https://storage.test/s1');
     await waitFor(() =>
-      expect(open).toHaveBeenCalledWith('https://storage.test/s1', '_blank', 'noopener'),
+      expect(tab.location.replace).toHaveBeenCalledWith('https://storage.test/s1'),
     );
     open.mockRestore();
+  });
+
+  it('keeps a matched statement with only held back readings waiting, to reject once checked', async () => {
+    api.fetchIntegrationSyncRun.mockResolvedValue(run({ rows: [row({ diffs: [] })] }));
+    renderAt('/?tab=inbox&run=s1');
+    expect(
+      await screen.findByRole('heading', { name: 'Statement for Pre-retirement AGRA678002' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Read with low confidence: 1' })).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Nothing read with confidence differs from the policy. Check what was held back, then reject it to close it.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Accept changes/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy();
   });
 
   it('offers only Reject for a statement whose policy was not found', async () => {

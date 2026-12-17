@@ -44,7 +44,7 @@ vi.mock('../auth-mw.ts', () => {
   return { requireAuth: pass, requireAdmin: pass };
 });
 
-const { default: inboxRoutes } = await import('../integrations-inbox-routes.ts');
+const { default: inboxRoutes, inboxItem } = await import('../integrations-inbox-routes.ts');
 const { default: uploadRoutes } = await import('../integrations-upload-routes.ts');
 
 type Row = Record<string, unknown>;
@@ -229,5 +229,38 @@ describe('POST /inbox/:runId/reject', () => {
     });
     expect(res.status).toBe(409);
     expect((kvStore.get('sync-run:newer') as Record<string, unknown>).status).toBe('rejected');
+  });
+});
+
+describe('inboxItem for a statement', () => {
+  const statementRun = (held: unknown[], rows: Row[]) =>
+    ({
+      id: 's1',
+      providerId: 'ag',
+      providerName: 'Allan Gray',
+      categoryId: 'retirement_pre',
+      fileName: 'Nov statement.pdf',
+      source: 'statement',
+      status: 'staged',
+      createdAt: '2026-12-03T12:20:00.000Z',
+      updatedAt: '2026-12-03T12:20:00.000Z',
+      rows,
+      statement: { storageKey: 'k', statementDate: null, model: 'm', readings: {}, held },
+    }) as unknown as Parameters<typeof inboxItem>[0];
+  const heldReading = {
+    fieldId: 'ra',
+    fieldName: 'Retirement Age',
+    value: '55',
+    page: 2,
+    confidence: 0.4,
+  };
+
+  it('waits while a reading held back has not been checked, though nothing else changed', () => {
+    const item = inboxItem(statementRun([heldReading], [row('AG1', { diffs: [] })]));
+    expect(item).toMatchObject({ state: 'waiting', ready: 0, toCheck: 0 });
+  });
+
+  it('changes nothing, and waits for no one, when nothing was held back', () => {
+    expect(inboxItem(statementRun([], [row('AG1', { diffs: [] })])).state).toBe('no_changes');
   });
 });

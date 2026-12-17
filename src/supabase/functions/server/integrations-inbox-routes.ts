@@ -64,9 +64,11 @@ export function inboxItem(run: IntegrationSyncRun): InboxItem {
   const ready = rows.filter(isReady).length;
   const accepted = rows.filter((row) => row.publishStatus === 'published').length;
   const toCheck = rows.filter(needsCheck).length;
-  // A statement nobody has decided on waits even when nothing in it is ready
-  // (its policy was not found): someone has to look at it.
-  const undecidedStatement = run.source === 'statement' && accepted === 0 && toCheck > 0;
+  // A statement nobody has decided on waits even when nothing in it is ready:
+  // its policy was not found, or readings were held back for checking.
+  const heldBack = run.source === 'statement' && (run.statement?.held?.length ?? 0) > 0;
+  const undecidedStatement =
+    run.source === 'statement' && accepted === 0 && (toCheck > 0 || heldBack);
   const state: InboxState =
     run.status === 'rejected'
       ? 'rejected'

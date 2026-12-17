@@ -21,6 +21,7 @@ import { arrivedText } from '../providerPage';
 import type { IntegrationSyncRow } from '../types';
 import { toast } from 'sonner';
 import { inboxApi } from './inboxApi';
+import { openDocument } from '../../../../../utils/platform/openDocument';
 import {
   checkReason,
   dayText,
@@ -87,9 +88,10 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
       ? runTitle(run)
       : `${runTitle(run)} from ${run.providerName}`
     : 'Review';
+  // The tab opens on the click, before the link arrives, or browsers block it.
   const openStatement = async () => {
     try {
-      window.open(await inboxApi.statementLink(runId), '_blank', 'noopener');
+      await openDocument(() => inboxApi.statementLink(runId), 'statement.pdf');
     } catch {
       toast.error('The statement could not be opened');
     }
@@ -135,9 +137,11 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
   const ticked = rows.ready.filter((row) => !unticked.has(row.id));
   const rejected = run.status === 'rejected';
   const statement = run.source === 'statement' ? run.statement : undefined;
-  // A statement nobody has decided on can still be rejected when nothing in it is ready.
+  // A statement nobody has decided on can still be rejected when nothing in it
+  // is ready: its policy was not found, or readings were held back.
+  const heldBack = (statement?.held.length ?? 0) > 0;
   const undecidedStatement =
-    run.source === 'statement' && rows.accepted === 0 && rows.toCheck.length > 0;
+    run.source === 'statement' && rows.accepted === 0 && (rows.toCheck.length > 0 || heldBack);
   const decided = rejected || (rows.ready.length === 0 && !undecidedStatement);
   const description = statement
     ? `${run.providerName}, ${
@@ -299,9 +303,11 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
               <p className="ds-meta mr-auto">
                 {rows.ready.length > 0
                   ? `${policies(ticked.length)} ticked.`
-                  : rows.toCheck[0]?.policyNumber
-                    ? 'No policy has this number. Add the policy and upload the statement again, or reject it.'
-                    : 'No policy number was found on it. Upload a clearer copy, or reject it.'}
+                  : rows.toCheck.length === 0
+                    ? 'Nothing read with confidence differs from the policy. Check what was held back, then reject it to close it.'
+                    : rows.toCheck[0]?.policyNumber
+                      ? 'No policy has this number. Add the policy and upload the statement again, or reject it.'
+                      : 'No policy number was found on it. Upload a clearer copy, or reject it.'}
               </p>
               <DsButton onClick={() => setConfirmReject(true)} disabled={accepting}>
                 Reject
