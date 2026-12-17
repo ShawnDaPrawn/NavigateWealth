@@ -140,6 +140,23 @@ describe('Messages', () => {
     expect(hidden(list)).toBe(false);
   });
 
+  it('takes focus to the message it opens, and back to its row after', () => {
+    open();
+    const list = screen.getByRole('list', { name: 'Messages' });
+    const row = within(list).getByRole('button', { name: /tax certificates/ });
+    row.focus();
+    fireEvent.click(row);
+    // The list is hidden on a phone, so focus cannot stay on the row.
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 2, name: 'Your 2026 tax certificates are in' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to messages' }));
+    expect(document.activeElement).toBe(
+      within(list).getByRole('button', { name: /tax certificates/ }),
+    );
+  });
+
   it('books a meeting from the page', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Book a meeting' }));

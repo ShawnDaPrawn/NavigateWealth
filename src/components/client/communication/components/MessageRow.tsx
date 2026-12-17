@@ -25,6 +25,7 @@ export function MessageRow({ communication: comm, selected, onSelect }: MessageR
     <button
       type="button"
       onClick={() => onSelect(comm)}
+      data-message-id={comm.id}
       aria-current={selected ? 'true' : undefined}
       className={`flex min-h-[44px] w-full gap-3 px-4 py-3 text-left transition-colors ${
         selected ? 'bg-[#f5f3ff]' : 'hover:bg-gray-50'

@@ -5,7 +5,7 @@
  *
  * Guidelines refs: §8.7, §8.8 (44px)
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, Mail, Phone } from 'lucide-react';
 import { CATEGORY_CONFIG, CONTACT } from '../constants';
 import { formatFullDate, isHtmlContent, sanitizeHtml } from '../utils';
@@ -113,6 +113,13 @@ export function MessageReader({ communication: comm, onBack }: MessageReaderProp
   const html = useMemo(() => (isHtml ? sanitizeHtml(comm.message) : ''), [isHtml, comm.message]);
   const cfg = CATEGORY_CONFIG[comm.category as CommunicationCategory] ?? CATEGORY_CONFIG.General;
   const titleId = `message-${comm.id}-title`;
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  // Opening a message moves focus to its title: on a phone the list (and the
+  // row that was pressed) is hidden, so focus would otherwise be lost.
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [comm.id]);
 
   return (
     <article
@@ -129,7 +136,12 @@ export function MessageReader({ communication: comm, onBack }: MessageReaderProp
       </button>
       <header className="flex flex-col gap-1.5 border-b border-gray-100 pb-4">
         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{cfg.label}</p>
-        <h2 id={titleId} className="text-xl font-semibold text-gray-900 wrap-anywhere">
+        <h2
+          id={titleId}
+          ref={titleRef}
+          tabIndex={-1}
+          className="text-xl font-semibold text-gray-900 outline-none wrap-anywhere"
+        >
           {comm.subject}
         </h2>
         <p className="text-sm text-gray-600">

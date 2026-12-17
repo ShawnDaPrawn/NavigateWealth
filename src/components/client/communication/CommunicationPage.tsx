@@ -8,7 +8,7 @@
  * Guidelines refs: §4.1 (module entry), §7 (presentation layer), §8.7, §8.8
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { BrandInlineLoader } from '../../ui/brand-loader';
@@ -41,6 +41,24 @@ export function CommunicationPage() {
   );
   const selected = communications.find((c) => c.id === selectedId) ?? null;
   const unread = communications.filter((c) => !c.read).length;
+
+  // "Back to messages" hides the reader (and its focused button) on a phone,
+  // so focus returns to the row of the message that was open.
+  const inboxRef = useRef<HTMLDivElement>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!returnTo) return;
+    const rows = inboxRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [];
+    Array.from(rows)
+      .find((row) => row.dataset.messageId === returnTo)
+      ?.focus();
+    setReturnTo(null);
+  }, [returnTo]);
+
+  const handleBack = () => {
+    setReturnTo(selectedId);
+    setSelectedId(null);
+  };
 
   const handleSelect = (comm: Communication) => {
     setSelectedId(comm.id);
@@ -78,7 +96,10 @@ export function CommunicationPage() {
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-          <div className={`${selected ? 'hidden' : 'flex'} min-w-0 flex-col gap-4 lg:flex`}>
+          <div
+            ref={inboxRef}
+            className={`${selected ? 'hidden' : 'flex'} min-w-0 flex-col gap-4 lg:flex`}
+          >
             <CommunicationFilters
               filters={filters}
               onSearchChange={(search) => setFilter({ search })}
@@ -143,7 +164,7 @@ export function CommunicationPage() {
 
           <div className={`${selected ? 'block' : 'hidden'} min-w-0 lg:block`}>
             {selected ? (
-              <MessageReader communication={selected} onBack={() => setSelectedId(null)} />
+              <MessageReader communication={selected} onBack={handleBack} />
             ) : (
               <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-gray-300 px-6 text-center text-sm text-gray-600">
                 Choose a message to read it here.
