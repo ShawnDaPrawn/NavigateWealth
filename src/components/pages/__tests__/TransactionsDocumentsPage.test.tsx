@@ -1,10 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TransactionsDocumentsPage } from '../TransactionsDocumentsPage';
 
 const user = vi.hoisted(() => ({ id: 'client-1' }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user }) }));
+const envelopes = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock('../../admin/modules/esign', () => ({
+  useClientEnvelopes: () => ({ data: envelopes.list }),
+}));
 vi.mock('../../../utils/supabase/client', () => ({
   createClient: () => ({
     auth: { getSession: async () => ({ data: { session: { access_token: 'client-session' } } }) },
@@ -13,19 +18,22 @@ vi.mock('../../../utils/supabase/client', () => ({
 
 afterEach(() => {
   user.id = 'client-1';
+  envelopes.list = [];
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 function openVault() {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <TransactionsDocumentsPage />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <TransactionsDocumentsPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
-it('opens Documents directly and uses the client session for the list and the selected pack file', async () => {
+it('opens on the documents, with no empty Transactions tab, and uses the client session for the list and the selected pack file', async () => {
   const doc = {
     userId: 'client-1',
     uploadDate: '2026-12-10',
@@ -47,7 +55,8 @@ it('opens Documents directly and uses the client session for the list and the se
   const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
   const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
   openVault();
-  expect(screen.getByRole('tab', { name: 'Documents' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toBeTruthy();
+  expect(screen.queryByRole('tab')).toBeNull();
   const toggle = await screen.findByRole('button', { name: /Investment reports/, expanded: false });
   expect(toggle.tagName).toBe('BUTTON');
   expect(screen.getByRole('button', { name: 'Download Tax certificate' })).toBeTruthy();
@@ -86,34 +95,70 @@ it('distinguishes a failed request from a genuinely empty vault and allows a ret
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('finds a single file inside a pack by filename or category without another request', async () => {
-  const pack = {
-    type: 'document',
-    packId: 'p',
-    packTitle: 'Annual review',
-    uploadDate: '2026-11-12',
-  };
-  const documents = [
-    { ...pack, id: '1', title: 'Benefits', fileName: 'cover.pdf', productCategory: 'Life' },
-    { ...pack, id: '2', title: 'Fees', fileName: 'costs.xlsx', productCategory: 'Investment' },
-  ];
-  const network = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ documents }));
-  vi.stubGlobal('fetch', network);
-  openVault();
-  const search = await screen.findByRole('searchbox', { name: 'Search documents' });
-  expect(screen.getByText('2 documents')).toBeTruthy();
-  fireEvent.focus(search);
-  fireEvent.change(search, { target: { value: ' COSTS.XL' } });
-  expect(screen.getByText('1 of 2 documents')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Download Fees' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Download Benefits' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Life (1)' }));
-  expect(screen.getByText('No matching documents')).toBeTruthy();
-  fireEvent.change(search, { target: { value: '' } });
-  expect(screen.getByRole('button', { name: 'Download Benefits' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
-  expect(screen.getByRole('button', { name: /Annual review/, expanded: false })).toBeTruthy();
-  expect(network).toHaveBeenCalledTimes(1);
+it('filters like Document History: search, category and date range, and clears them', async () => {
+  // Radix scrolls the focused option into view. jsdom has no layout.
+  const scroll = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T12:00:00Z') });
+  try {
+    const pack = {
+      type: 'document',
+      packId: 'p',
+      packTitle: 'Annual review',
+      uploadDate: '2026-12-12',
+    };
+    const documents = [
+      { ...pack, id: '1', title: 'Benefits', fileName: 'cover.pdf', productCategory: 'Life' },
+      { ...pack, id: '2', title: 'Fees', fileName: 'costs.xlsx', productCategory: 'Investment' },
+      {
+        id: '3',
+        type: 'document',
+        title: 'Old schedule',
+        productCategory: '',
+        uploadDate: '2025-01-10',
+      },
+    ];
+    const network = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ documents }));
+    vi.stubGlobal('fetch', network);
+    openVault();
+    const search = await screen.findByRole('searchbox', { name: 'Search documents' });
+    expect(screen.getByText('Showing 3 of 3 items')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: ' COSTS.XL' } });
+    expect(screen.getByText('Showing 1 of 3 items')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download Fees' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Download Benefits' })).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+
+    const category = screen.getByRole('combobox', { name: 'Category' });
+    fireEvent.keyDown(category, { key: 'Enter' });
+    expect(screen.getByRole('option', { name: 'All Categories' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'General' }));
+    expect(screen.getByText('Showing 1 of 3 items')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download Old schedule' })).toBeTruthy();
+
+    const range = screen.getByRole('combobox', { name: 'Date range' });
+    fireEvent.keyDown(range, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All Time',
+      'Last 7 Days',
+      'Last 30 Days',
+      'Last 3 Months',
+      'Last Year',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Last 30 Days' }));
+    expect(screen.getByText('Showing 0 of 3 items')).toBeTruthy();
+    expect(screen.getByText('No matching documents')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+    expect(screen.getByText('Showing 3 of 3 items')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Annual review/, expanded: false })).toBeTruthy();
+    expect(network).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    Element.prototype.scrollIntoView = scroll;
+  }
 });
 
 it('clears the previous search and results when the signed-in client changes', async () => {
@@ -144,4 +189,103 @@ it('clears the previous search and results when the signed-in client changes', a
   expect(screen.queryByText('Policy A')).toBeNull();
   expect(await screen.findByText('Policy B')).toBeTruthy();
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
+});
+
+it('lists only the signatures waiting on this client, with where to sign', async () => {
+  envelopes.list = [
+    {
+      id: 'env-1',
+      title: 'Debit order form',
+      status: 'sent',
+      created_at: '2026-12-14T08:00:00Z',
+      signers: [{ client_id: 'client-1', status: 'pending', access_token: 'tok' }],
+    },
+    {
+      id: 'env-2',
+      title: 'Already signed',
+      status: 'partially_signed',
+      signers: [{ client_id: 'client-1', status: 'signed' }],
+    },
+  ];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents: [] })));
+  openVault();
+  const card = screen.getByRole('region', { name: /Waiting for you/ });
+  expect(card.textContent).toContain('Debit order form');
+  expect(card.textContent).toContain('Sent 14 Dec 2026');
+  expect(card.textContent).not.toContain('Already signed');
+  expect(screen.getByRole('link', { name: 'Review and sign' }).getAttribute('href')).toBe(
+    '/sign?token=tok',
+  );
+});
+
+it('shows no Waiting card when nothing needs signing', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents: [] })));
+  openVault();
+  expect(await screen.findByText('No documents found')).toBeTruthy();
+  expect(screen.queryByText('Waiting for you')).toBeNull();
+});
+
+it('stars a document and marks a new one viewed once opened', async () => {
+  const base = { type: 'document', uploadDate: '2026-12-10', productCategory: 'Tax' };
+  const documents = [
+    { ...base, id: 'cert', title: 'Tax certificate', status: 'new', policyNumber: 'AG-1' },
+    { ...base, id: 'sched', title: 'Schedule', productCategory: 'Life' },
+  ];
+  const calls: { url: string; method: string; body?: string }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input).split('/documents/')[1];
+      calls.push({ url, method: init?.method ?? 'GET', body: init?.body as string | undefined });
+      if (url === 'client-1') return Response.json({ documents });
+      if (url.endsWith('/download')) return Response.json({ url: 'https://example.com/f' });
+      return Response.json({ success: true });
+    }),
+  );
+  const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  openVault();
+  expect(await screen.findByText('New')).toBeTruthy();
+  expect(screen.getByText('AG-1')).toBeTruthy();
+  const star = screen.getByRole('button', { name: 'Favourite Schedule' });
+  expect(star.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(star);
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Favourite Schedule' }).getAttribute('aria-pressed'),
+    ).toBe('true'),
+  );
+  expect(calls).toContainEqual({
+    url: 'client-1/sched',
+    method: 'PATCH',
+    body: JSON.stringify({ isFavourite: true }),
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Download Tax certificate' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      url: 'client-1/cert',
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'viewed' }),
+    }),
+  );
+  await waitFor(() => expect(screen.queryByText('New')).toBeNull());
+});
+
+it('gives every button on a document row a 44px tap target', async () => {
+  // The root font is 14px, so size-11 drew these at 38.5px in the browser.
+  const documents = [
+    {
+      id: 'a',
+      type: 'document',
+      title: 'Schedule',
+      productCategory: 'Life',
+      uploadDate: '2026-12-10',
+    },
+  ];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents })));
+  openVault();
+  for (const name of ['Favourite Schedule', 'Download Schedule']) {
+    const button = await screen.findByRole('button', { name });
+    expect(button.className, name).toContain('size-[44px]');
+  }
 });
