@@ -354,8 +354,8 @@ export function sourcesPage(
     ]);
   }
   rows.push([
-    { text: 'Net worth' },
-    { text: 'The assets and debts in your profile' },
+    { text: 'Net worth, budget and family' },
+    { text: 'Your profile' },
     { text: 'As you or your adviser last entered them' },
   ]);
   return {
