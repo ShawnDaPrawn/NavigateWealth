@@ -908,8 +908,15 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   on record. A policy with a change request the practice has not closed is
   marked "Change in progress". "Give an instruction" works on any policy in an
   area. Each area keeps the client's needs discovery and a quote, and so do
-  the areas the client holds nothing in. The portfolio schedule download is not
-  on the page yet; it comes with the schedule. "Life cover" is the client's
+  the areas the client holds nothing in. "Download schedule" saves the
+  portfolio schedule as at that moment: a landscape A4 PDF drawn in the
+  browser (`productsServices/schedule/`), with a summary page, then risk cover
+  and medical aid, retirement, and investments with other policies, each kind
+  in its own table. It reads the same policies, analyses and plan as Home, so
+  its totals leave out business cover and cover through an employer (shown,
+  marked "not counted"), and a "Your plan needs" row or verdict appears only
+  against a published analysis. The funds inside each policy are not on it
+  yet; they come with the fund library. "Life cover" is the client's
   own life cover as Home counts it, not every risk benefit; and a living
   annuity's income is no longer read as a premium in the portal's holdings
   (`client-portal-holdings.ts`), so "Premiums a month" counts only money the

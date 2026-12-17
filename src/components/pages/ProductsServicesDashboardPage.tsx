@@ -5,7 +5,8 @@
  * Each area carries the adviser's verdict from a published needs analysis, the
  * same one Home shows (`portal/home/useClientPlan.ts`). A policy opens on its
  * area's page, which shows every field the practice holds. The client gives an
- * instruction on any policy; it is filed as a change request.
+ * instruction on any policy; it is filed as a change request. "Download
+ * schedule" gives them every policy as a landscape PDF, as at that moment.
  *
  * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal)
  */
@@ -22,11 +23,12 @@ import {
 import { EmptyPolicyState } from '../portal/EmptyPolicyState';
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { ServiceFnaModal } from '../portal/ServiceFnaModal';
-import { clientFromUser, useClientPlan } from '../portal/home/useClientPlan';
+import { clientFromUser, useClientPlanAndOverview } from '../portal/home/useClientPlan';
 import { usePortfolioSummary } from './portfolio/hooks';
 import { ChangeRequestDialog } from './productsServices/ChangeRequestDialog';
 import { NotHeldCard, PolicyAreaSection } from './productsServices/PolicyAreaSection';
 import { YourRequests } from './productsServices/YourRequests';
+import { ScheduleDownload } from './productsServices/schedule/ScheduleDownload';
 import { changeRequestKeys, listChangeRequests } from './productsServices/changeRequestApi';
 import {
   PLAN_AREA_FOR_SERVICE,
@@ -52,7 +54,7 @@ function Total({ label, value, meta }: { label: string; value: number | null; me
 
 function PoliciesPage({ user }: { user: AppUser }) {
   const client = useMemo(() => clientFromUser(user), [user]);
-  const plan = useClientPlan(client);
+  const { plan, overview } = useClientPlanAndOverview(client);
   const { data: portfolio, isLoading, isError, refetch } = usePortfolioSummary(user.id);
   const { data: requests } = useQuery({
     queryKey: changeRequestKeys.mine,
@@ -97,15 +99,25 @@ function PoliciesPage({ user }: { user: AppUser }) {
               Everything you hold through Navigate Wealth, and anything you have asked us to change.
             </p>
           </div>
-          {view.sections.some((section) => section.module) && (
-            <button
-              type="button"
-              onClick={() => setInstructionOpen(true)}
-              className="inline-flex min-h-[44px] items-center rounded bg-[#6d28d9] px-4 text-sm font-medium text-white hover:bg-[#5b21b6]"
-            >
-              Give an instruction
-            </button>
-          )}
+          <div className="flex flex-wrap items-start gap-3">
+            {totals.count > 0 && (
+              <ScheduleDownload
+                clientName={clientName}
+                holdings={holdings}
+                plan={plan}
+                overview={overview}
+              />
+            )}
+            {view.sections.some((section) => section.module) && (
+              <button
+                type="button"
+                onClick={() => setInstructionOpen(true)}
+                className="inline-flex min-h-[44px] items-center rounded bg-[#6d28d9] px-4 text-sm font-medium text-white hover:bg-[#5b21b6]"
+              >
+                Give an instruction
+              </button>
+            )}
+          </div>
         </header>
 
         <YourRequests />
