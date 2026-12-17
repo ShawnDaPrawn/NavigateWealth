@@ -155,11 +155,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   // ── Phase 2 state ───────────────────────────────────────────────────
   // FNA statuses via React Query hook — replaces manual useState/useCallback/useEffect
-  const {
-    data: batchFnaData,
-    refetch: refetchFna,
-    isError: fnaFailed,
-  } = useFnaBatchStatus(client.id);
+  const { data: batchFnaData, refetch: refetchFna } = useFnaBatchStatus(client.id);
 
   /** Raw FNA result data keyed by module key — only populated for published FNAs */
   const fnaResultsMap = useMemo<Record<string, Record<string, unknown> | null>>(() => {
@@ -898,8 +894,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   return {
     loadError,
-    /** The needs analyses could not be loaded; `fnaStatuses` stay `loading`. */
-    fnaFailed,
     actionDistribution,
     actionItems,
     activityExpanded,
