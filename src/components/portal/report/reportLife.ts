@@ -241,10 +241,15 @@ const REGIME: Record<string, string> = {
 
 interface EstateRecord {
   results?: {
+    /** Older records only; the estate wizard stores the summary below. */
     estateValue?: unknown;
     estateDuty?: unknown;
     liquidityNeeds?: unknown;
-    deathBalanceSheet?: { estateDuty?: { estimatedEstateDuty?: unknown } };
+    executiveSummary?: { grossEstateValue?: unknown };
+    deathBalanceSheet?: {
+      grossEstateAssets?: { total?: unknown };
+      estateDuty?: { estimatedEstateDuty?: unknown };
+    };
     liquidityAnalysis?: { liquidityRequired?: { total?: unknown }; liquidityAvailable?: unknown };
   };
   inputs?: {
@@ -262,7 +267,13 @@ interface EstateRecord {
 /** The figures the published estate analysis stored, each only if it stored it. */
 function estateStats(record: EstateRecord): Stat[] {
   const r = record.results ?? {};
-  const value = figure(r.estateValue);
+  // The gross estate as `EstatePlanningResults` stores it: the summary, then
+  // the balance sheet's total, then the field older records used.
+  const value = figure(
+    r.executiveSummary?.grossEstateValue ??
+      r.deathBalanceSheet?.grossEstateAssets?.total ??
+      r.estateValue,
+  );
   const duty = figure(r.deathBalanceSheet?.estateDuty?.estimatedEstateDuty ?? r.estateDuty);
   const needed = figure(r.liquidityAnalysis?.liquidityRequired?.total ?? r.liquidityNeeds);
   const available = figure(r.liquidityAnalysis?.liquidityAvailable);

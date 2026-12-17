@@ -168,8 +168,13 @@ describe('Your family and estate', () => {
       fnaResultsMap: {
         estate: {
           results: {
-            estateValue: 6_200_000,
-            deathBalanceSheet: { estateDuty: { estimatedEstateDuty: 540_000 } },
+            // As the estate wizard saves it (EstatePlanningResults): no
+            // top-level estateValue.
+            executiveSummary: { grossEstateValue: 6_200_000, netEstateValue: 5_100_000 },
+            deathBalanceSheet: {
+              grossEstateAssets: { total: 6_200_000 },
+              estateDuty: { estimatedEstateDuty: 540_000 },
+            },
             liquidityAnalysis: {
               liquidityRequired: { total: 980_000 },
               liquidityAvailable: 700_000,
@@ -202,6 +207,17 @@ describe('Your family and estate', () => {
     expect(words).toContain('Your will needs updating. It does not name your second child.');
     expect(words).toContain('You have named an executor.');
     expect(words).toContain('You have not named a guardian for your children.');
+  });
+
+  it('reads the estate from the balance sheet when the summary is missing', () => {
+    const o = overview({
+      fnaStatuses: [{ key: 'estate', status: 'published', publishedAt: '2026-10-01T09:00:00Z' }],
+      fnaResultsMap: {
+        estate: { results: { deathBalanceSheet: { grossEstateAssets: { total: 4_000_000 } } } },
+      },
+    });
+    const estate = tables(familyPage(input(o))!.blocks).find((t) => t.title === 'Your estate');
+    expect(cells(estate)).toEqual([['Your estate', 'R4,000,000']]);
   });
 
   it('leaves out an estate figure the analysis did not store', () => {
