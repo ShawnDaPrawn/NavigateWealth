@@ -58,6 +58,10 @@ vi.mock('../../../pages/portfolio/hooks', () => ({
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
 const pdf = vi.hoisted(() => ({ save: vi.fn(), build: vi.fn() }));
+const fnaQuery = vi.hoisted(() => ({ isError: false }));
+vi.mock('@/shared/fna-intake/hooks/useFnaBatchStatus', () => ({
+  useFnaBatchStatus: () => fnaQuery,
+}));
 vi.mock('../../report/reportPdf', () => ({
   buildReportPdf: async (report: unknown) => {
     pdf.build(report);
@@ -123,6 +127,7 @@ function renderHome(published: string[]) {
 }
 
 beforeEach(() => {
+  fnaQuery.isError = false;
   vi.useFakeTimers({ now: new Date('2026-12-16T08:00:00'), toFake: ['Date'] });
 });
 
@@ -177,6 +182,16 @@ describe('HomeSummary', () => {
 
   // Found opening Home at 360px: the page scrolled sideways, and buttons and
   // links were 38.5px tall (the root font is 14px, so min-h-11 is not 44px).
+  it('says the report cannot be made yet when the needs analyses could not be loaded', () => {
+    fnaQuery.isError = true;
+    renderHome(['risk']);
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: /report|plan/i });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your plan could not be loaded, so your report cannot be made yet. Try again later.',
+    );
+  });
+
   it('keeps to a phone screen: one shrinkable column', () => {
     const { container } = renderHome(['risk']);
     const grid = container.querySelector('.grid.gap-5');

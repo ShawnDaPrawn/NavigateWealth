@@ -13,6 +13,7 @@ import type { ClientOverviewData } from '../../admin/modules/client-management';
 import { useClientEnvelopes } from '../../admin/modules/esign';
 import { signaturesWaiting } from './homeSignatures';
 import { usePortfolioSummary } from '../../pages/portfolio/hooks';
+import { useFnaBatchStatus } from '@/shared/fna-intake/hooks/useFnaBatchStatus';
 import {
   changeRequestKeys,
   listChangeRequests,
@@ -53,6 +54,9 @@ export interface HomeSummaryProps {
 export function HomeSummary({ overview, clientId, firstName, email }: HomeSummaryProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const { data: portfolio } = usePortfolioSummary(clientId);
+  // The overview's own needs-analysis query (same key): whether it failed, so
+  // the report can say why it cannot be made.
+  const fnaFailed = useFnaBatchStatus(clientId).isError;
   const { data: envelopes = [] } = useClientEnvelopes(clientId, !!clientId, email);
   const { data: requests = [] } = useQuery({
     queryKey: changeRequestKeys.mine,
@@ -134,7 +138,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           clientName={clientName}
           holdings={portfolio?.productHoldings ?? []}
           plan={plan}
-          overview={overview}
+          overview={{ ...overview, fnaFailed }}
           adviser={assigned ? adviser?.name : undefined}
           ready={!!portfolio}
         />
