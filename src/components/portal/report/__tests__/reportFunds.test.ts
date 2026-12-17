@@ -195,4 +195,17 @@ describe('in the report', () => {
     });
     expect(build().glance.points.some((p) => p.lead.includes('waiting'))).toBe(false);
   });
+
+  it('names at most three waiting items on the summary, so a long list cannot run off the page', () => {
+    // The summary page is drawn without page breaks; Home can pass 20+ items.
+    const waiting = Array.from({ length: 23 }, (_, i) => ({
+      kind: 'In progress' as const,
+      title: `Request ${i + 1}`,
+    }));
+    const point = build({ waiting }).glance.points.find((p) => p.lead.includes('waiting'));
+    expect(point).toEqual({
+      lead: '23 things are waiting for you:',
+      text: 'Request 1 (in progress), Request 2 (in progress), Request 3 (in progress) and 20 more, listed on your Home page.',
+    });
+  });
 });

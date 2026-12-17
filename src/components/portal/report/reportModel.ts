@@ -51,6 +51,9 @@ const STATUS_TONE: Record<PlanArea['status'], Tone> = {
   'not-reviewed': 'muted',
 };
 
+/** How many waiting items the summary names before it counts the rest. */
+const WAITING_NAMED = 3;
+
 function list(items: string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
@@ -113,11 +116,20 @@ function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glanc
     }
   }
 
+  // The summary page is drawn without page breaks, so it names at most
+  // WAITING_NAMED items and counts the rest; Home lists them all.
   const waiting = input.waiting ?? [];
   if (waiting.length > 0) {
+    const named = waiting
+      .slice(0, WAITING_NAMED)
+      .map((w) => `${w.title} (${w.kind === 'Sign' ? 'to sign' : 'in progress'})`);
+    const rest = waiting.length - named.length;
     points.push({
       lead: `${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you:`,
-      text: `${list(waiting.map((w) => `${w.title} (${w.kind === 'Sign' ? 'to sign' : 'in progress'})`))}.`,
+      text:
+        rest > 0
+          ? `${list([...named, `${rest} more, listed on your Home page`])}.`
+          : `${list(named)}.`,
     });
   }
 
