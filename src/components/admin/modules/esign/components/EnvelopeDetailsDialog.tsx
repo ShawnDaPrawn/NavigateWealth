@@ -562,10 +562,7 @@ export function EnvelopeDetailsDialog({
                       currentMode={envelope.signing_mode || 'sequential'}
                       envelopeStatus={envelope.status}
                     />
-                    <ReminderConfigPanel
-                      envelopeId={envelope.id}
-                      envelopeStatus={envelope.status}
-                    />
+                    <ReminderConfigPanel envelope={envelope} frame="card" />
                   </div>
                 )}
               </TabsContent>

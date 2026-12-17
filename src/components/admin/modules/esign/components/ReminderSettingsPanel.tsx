@@ -1,293 +1,338 @@
 /**
- * ReminderSettingsPanel
- * Admin panel for configuring auto-reminder settings per envelope.
- * Includes auto-remind toggle, interval, max count, and expiry warning threshold.
+ * ReminderConfigPanel — an envelope's automatic reminders: on or off, the
+ * schedule (set days after the invitation, or a fixed interval), the most
+ * any signer gets, and a last reminder before the envelope expires. A
+ * sentence above the settings says what they will do, and follows the
+ * edits as they are typed.
+ *
+ * Changes are kept on screen until Save, and saved in one request. The panel
+ * used to save on every keystroke: each digit disabled the box (losing the
+ * cursor), showed a toast, and an emptied box snapped back to its default.
+ * Sending a reminder now is the page's own "Send reminder" button.
+ *
+ * SigningModeSelector, below, sets the order signers sign in.
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import {
-  Bell,
-  BellOff,
-  Clock,
-  RefreshCw,
-  AlertTriangle,
-  Loader2,
-  Settings,
-  ListOrdered,
-  Shuffle,
-  CheckCircle2,
-} from 'lucide-react';
-import { Button } from '../../../../ui/button';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { ListOrdered, Shuffle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
-import { Label } from '../../../../ui/label';
-import { Switch } from '../../../../ui/switch';
+import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { NumberInputField } from '../../../../ui/number-input';
+import { Skeleton } from '../../../../ui/skeleton';
+import { Switch } from '../../../../ui/switch';
+import { cn } from '../../../../ui/utils';
+import { DsButton, DsSegmented } from '../../../layout/page/ds';
+import { ErrorState } from '../../../layout/page/ErrorState';
 import { esignApi } from '../api';
+import { useReminderConfig, useSaveReminderConfig } from '../hooks/useReminderConfig';
 import type { ReminderConfig, SigningMode } from '../types';
+import {
+  describeReminders,
+  readReminderDraft,
+  reminderDraft,
+  type ReminderDraft,
+  type ReminderDraftErrors,
+} from '../utils/reminderSchedule';
 import { toast } from 'sonner';
 
 // ==================== REMINDER CONFIG PANEL ====================
 
+/** Envelopes still waiting for signatures; reminders are settled for the rest. */
+const EDITABLE_STATUSES = ['sent', 'viewed', 'partially_signed', 'in_progress'];
+
 interface ReminderConfigPanelProps {
-  envelopeId: string;
-  envelopeStatus: string;
+  envelope: { id: string; status: string; expires_at?: string | null };
+  /** How it sits in its host: under a rule, or in a box of its own. */
+  frame?: 'divider' | 'card';
 }
 
-export function ReminderConfigPanel({ envelopeId, envelopeStatus }: ReminderConfigPanelProps) {
-  const [config, setConfig] = useState<ReminderConfig | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [sendingReminder, setSendingReminder] = useState(false);
-  const [reminderResult, setReminderResult] = useState<string | null>(null);
+export function ReminderConfigPanel({ envelope, frame }: ReminderConfigPanelProps) {
+  const { id: envelopeId, status: envelopeStatus, expires_at: expiresAt } = envelope;
+  const { data: config, isLoading, isError, refetch } = useReminderConfig(envelopeId);
+  const headingId = useId();
+  const heading = (
+    <h3 id={headingId} className="text-[15px] font-semibold text-nw-ink">
+      Reminders
+    </h3>
+  );
 
-  const isActive = ['sent', 'viewed', 'partially_signed', 'in_progress'].includes(envelopeStatus);
-
-  const fetchConfig = useCallback(async () => {
-    try {
-      setLoading(true);
-      const { config: fetchedConfig } = await esignApi.getReminderConfig(envelopeId);
-      setConfig(fetchedConfig);
-    } catch (err) {
-      console.error('Failed to load reminder config:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [envelopeId]);
-
-  useEffect(() => {
-    fetchConfig();
-  }, [fetchConfig]);
-
-  const handleUpdate = async (updates: Partial<ReminderConfig>) => {
-    if (!config) return;
-    try {
-      setSaving(true);
-      const { config: updated } = await esignApi.updateReminderConfig(envelopeId, updates);
-      setConfig(updated);
-      toast.success('Reminder settings saved successfully');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save reminder settings');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSendReminder = async () => {
-    try {
-      setSendingReminder(true);
-      setReminderResult(null);
-      const result = await esignApi.sendReminder(envelopeId);
-      setReminderResult(`Sent ${result.totalReminders} reminder(s)`);
-      setTimeout(() => setReminderResult(null), 5000);
-    } catch (err: unknown) {
-      setReminderResult(err instanceof Error ? err.message : 'Failed to send reminders');
-      setTimeout(() => setReminderResult(null), 5000);
-    } finally {
-      setSendingReminder(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="py-8 flex items-center justify-center">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-sm text-muted-foreground">Loading reminder settings...</span>
-        </CardContent>
-      </Card>
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="flex flex-col gap-3" aria-busy="true">
+        {heading}
+        <Skeleton className="h-4 w-full max-w-[520px]" />
+        <Skeleton className="h-4 w-2/3 max-w-[360px]" />
+      </div>
+    );
+  } else if (isError || !config) {
+    body = (
+      <div className="flex flex-col gap-3">
+        {heading}
+        <ErrorState
+          title="Reminder settings could not load"
+          description="Nothing was changed. Try again in a moment."
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
+  } else if (!EDITABLE_STATUSES.includes(envelopeStatus)) {
+    body = (
+      <div className="flex flex-col gap-1">
+        {heading}
+        <p className="ds-meta">{describeReminders(config, expiresAt)}</p>
+      </div>
+    );
+  } else {
+    // A fresh form for each saved version, so saving starts it clean.
+    body = (
+      <ReminderForm
+        key={JSON.stringify(config)}
+        envelopeId={envelopeId}
+        config={config}
+        expiresAt={expiresAt}
+        heading={heading}
+      />
     );
   }
 
-  if (!config) return null;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(
+        frame === 'divider' && 'border-t border-nw-line-2 pt-5',
+        frame === 'card' && 'rounded-lg border border-nw-line bg-white p-5',
+      )}
+    >
+      {body}
+    </section>
+  );
+}
+
+type ErrorKey = keyof ReminderDraftErrors;
+const ERROR_FOR: Partial<Record<keyof ReminderDraft, ErrorKey>> = {
+  days: 'days',
+  intervalDays: 'intervalDays',
+  maxReminders: 'maxReminders',
+  daysBeforeExpiry: 'daysBeforeExpiry',
+};
+
+function ReminderForm({
+  envelopeId,
+  config,
+  expiresAt,
+  heading,
+}: {
+  envelopeId: string;
+  config: ReminderConfig;
+  expiresAt?: string | null;
+  heading: ReactNode;
+}) {
+  const saved = useMemo(() => reminderDraft(config), [config]);
+  const [draft, setDraft] = useState(saved);
+  const [errors, setErrors] = useState<ReminderDraftErrors>({});
+  const save = useSaveReminderConfig(envelopeId);
+  const ids = {
+    days: useId(),
+    interval: useId(),
+    max: useId(),
+    lastChance: useId(),
+    before: useId(),
+  };
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const reading = readReminderDraft(draft);
+  // The sentence follows the edits while they make sense, else the saved settings.
+  const summary = describeReminders(
+    'updates' in reading ? { ...config, ...reading.updates } : config,
+    expiresAt,
+  );
+
+  const set = <K extends keyof ReminderDraft>(key: K, value: ReminderDraft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    const errorKey = ERROR_FOR[key];
+    if (errorKey) setErrors((e) => ({ ...e, [errorKey]: undefined }));
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if ('errors' in reading) {
+      setErrors(reading.errors);
+      return;
+    }
+    save.mutate(reading.updates);
+  };
+
+  const discard = () => {
+    setDraft(saved);
+    setErrors({});
+    save.reset();
+  };
+
+  const errorProps = (key: ErrorKey, id: string) =>
+    errors[key]
+      ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` }
+      : { 'aria-invalid': false as const };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Settings className="h-4 w-4 text-purple-600" />
-            Reminder Settings
-          </CardTitle>
-          {isActive && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleSendReminder}
-              disabled={sendingReminder}
-              className="text-xs"
-            >
-              {sendingReminder ? (
-                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-              ) : (
-                <Bell className="h-3 w-3 mr-1" />
-              )}
-              Send Reminder Now
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Auto-remind toggle */}
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <Label className="text-sm font-medium flex items-center gap-2">
-              {config.auto_remind ? (
-                <Bell className="h-4 w-4 text-purple-600" />
-              ) : (
-                <BellOff className="h-4 w-4 text-muted-foreground" />
-              )}
-              Auto-Reminders
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              Automatically send reminders to pending signers
-            </p>
-          </div>
-          <Switch
-            checked={config.auto_remind}
-            onCheckedChange={(checked) => handleUpdate({ auto_remind: checked })}
-            disabled={saving || !isActive}
-          />
-        </div>
-
-        {config.auto_remind && (
-          <div className="contents">
-            {/* P5.3 — cadence strategy */}
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Cadence</Label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={saving || !isActive}
-                  onClick={() => handleUpdate({ schedule: 'escalating' })}
-                  className={`p-2.5 rounded-md border text-left transition-colors ${
-                    (config.schedule ?? 'escalating') === 'escalating'
-                      ? 'border-purple-400 bg-purple-50'
-                      : 'border-gray-200 hover:border-gray-300'
-                  } disabled:opacity-60`}
-                >
-                  <div className="text-xs font-medium text-gray-800">Escalating (recommended)</div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">
-                    Reminders at {(config.escalation_offsets_days ?? [3, 7, 10, 13]).join(', ')}{' '}
-                    days after invite.
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving || !isActive}
-                  onClick={() => handleUpdate({ schedule: 'fixed' })}
-                  className={`p-2.5 rounded-md border text-left transition-colors ${
-                    config.schedule === 'fixed'
-                      ? 'border-purple-400 bg-purple-50'
-                      : 'border-gray-200 hover:border-gray-300'
-                  } disabled:opacity-60`}
-                >
-                  <div className="text-xs font-medium text-gray-800">Fixed interval</div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">
-                    Every {config.remind_interval_days} day(s) until signed.
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Interval (fixed mode) + Max reminders */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {config.schedule === 'fixed' ? (
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    Interval (days)
-                  </Label>
-                  <NumberInputField
-                    value={config.remind_interval_days}
-                    onValueChange={(v) => handleUpdate({ remind_interval_days: v || 3 })}
-                    disabled={saving || !isActive}
-                    className="h-8 text-sm"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    Offsets (days, comma-separated)
-                  </Label>
-                  <Input
-                    type="text"
-                    defaultValue={(config.escalation_offsets_days ?? [3, 7, 10, 13]).join(',')}
-                    onBlur={(e) => {
-                      const parsed = e.target.value
-                        .split(',')
-                        .map((s) => parseInt(s.trim(), 10))
-                        .filter((n) => Number.isFinite(n) && n > 0);
-                      if (parsed.length > 0) {
-                        handleUpdate({ escalation_offsets_days: parsed });
-                      }
-                    }}
-                    disabled={saving || !isActive}
-                    className="h-8 text-sm"
-                    placeholder="3,7,10,13"
-                  />
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                  <RefreshCw className="h-3 w-3" />
-                  Max Reminders
-                </Label>
-                <NumberInputField
-                  value={config.max_reminders}
-                  onValueChange={(v) => handleUpdate({ max_reminders: v || 5 })}
-                  disabled={saving || !isActive}
-                  className="h-8 text-sm"
-                />
-              </div>
-            </div>
-
-            {/* Expiry warning */}
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" />
-                Urgent reminder (days before expiry)
-              </Label>
-              <NumberInputField
-                value={config.remind_before_expiry_days}
-                onValueChange={(v) => handleUpdate({ remind_before_expiry_days: v || 2 })}
-                disabled={saving || !isActive}
-                className="h-8 text-sm"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Send an urgent reminder when the envelope is about to expire
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Manual reminder result */}
-        {reminderResult && (
-          <div
-            className={`flex items-center gap-2 text-xs px-3 py-2 rounded-md ${
-              reminderResult.startsWith('Sent')
-                ? 'bg-green-50 text-green-700'
-                : 'bg-red-50 text-red-700'
-            }`}
-          >
-            {reminderResult.startsWith('Sent') ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <AlertTriangle className="h-3.5 w-3.5" />
-            )}
-            {reminderResult}
-          </div>
-        )}
-
-        {saving && (
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Saving...
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          {heading}
+          <p className="ds-meta mt-1" aria-live="polite">
+            {summary}
           </p>
-        )}
-      </CardContent>
-    </Card>
+        </div>
+        <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-sm font-medium text-nw-ink">
+          <Switch
+            checked={draft.autoRemind}
+            onCheckedChange={(on) => set('autoRemind', on)}
+            disabled={save.isPending}
+          />
+          Automatic
+        </label>
+      </div>
+
+      {draft.autoRemind && (
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-1.5">
+            <span className="ds-lbl">Schedule</span>
+            <DsSegmented
+              label="Schedule"
+              value={draft.schedule}
+              onChange={(schedule) => set('schedule', schedule)}
+              options={[
+                { value: 'escalating', label: 'Set days' },
+                { value: 'fixed', label: 'Fixed interval' },
+              ]}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
+            {draft.schedule === 'escalating' ? (
+              <Field id={ids.days} label="Days after the invitation" error={errors.days}>
+                <Input
+                  id={ids.days}
+                  value={draft.days}
+                  onChange={(e) => set('days', e.target.value)}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="w-48"
+                  {...errorProps('days', ids.days)}
+                />
+              </Field>
+            ) : (
+              <Field id={ids.interval} label="Every" suffix="days" error={errors.intervalDays}>
+                <NumberInputField
+                  id={ids.interval}
+                  value={draft.intervalDays ?? ''}
+                  onValueChange={(v) => set('intervalDays', v)}
+                  className="w-20"
+                  {...errorProps('intervalDays', ids.interval)}
+                />
+              </Field>
+            )}
+
+            <Field
+              id={ids.max}
+              label="No more than"
+              suffix="per signer"
+              error={errors.maxReminders}
+            >
+              <NumberInputField
+                id={ids.max}
+                value={draft.maxReminders ?? ''}
+                onValueChange={(v) => set('maxReminders', v)}
+                className="w-20"
+                {...errorProps('maxReminders', ids.max)}
+              />
+            </Field>
+
+            {/* With no expiry date there is nothing to warn about. */}
+            {expiresAt && (
+              <Field
+                id={ids.before}
+                label="Last reminder"
+                error={errors.daysBeforeExpiry}
+                lead={
+                  <Checkbox
+                    id={ids.lastChance}
+                    checked={draft.lastChance}
+                    onCheckedChange={(on) => set('lastChance', on === true)}
+                    aria-label="Send a last reminder before the envelope expires"
+                  />
+                }
+                suffix="days before it expires"
+              >
+                <NumberInputField
+                  id={ids.before}
+                  value={draft.daysBeforeExpiry ?? ''}
+                  onValueChange={(v) => set('daysBeforeExpiry', v)}
+                  disabled={!draft.lastChance}
+                  aria-label="Days before it expires"
+                  className="w-20"
+                  {...errorProps('daysBeforeExpiry', ids.before)}
+                />
+              </Field>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(dirty || save.isError) && (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-nw-line-2 pt-4">
+          {save.isError && (
+            <p role="alert" className="mr-auto text-sm text-red-700">
+              {save.error instanceof Error && save.error.message
+                ? `Not saved: ${save.error.message}`
+                : 'Not saved. Try again.'}
+            </p>
+          )}
+          <DsButton onClick={discard} disabled={save.isPending}>
+            Discard
+          </DsButton>
+          <DsButton type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving' : 'Save'}
+          </DsButton>
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** A label over its control, an optional word after it, and its error under it. */
+function Field({
+  id,
+  label,
+  lead,
+  suffix,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  lead?: ReactNode;
+  suffix?: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="ds-lbl">
+        {label}
+      </label>
+      <div className="flex items-center gap-2.5">
+        {lead}
+        {children}
+        {suffix && <span className="text-sm text-nw-text-2">{suffix}</span>}
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
