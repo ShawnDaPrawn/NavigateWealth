@@ -22,6 +22,7 @@ import {
   sourcesPage,
 } from './reportSections';
 import { ESTATE_TABLE, LIFE_SECTION, balancePage, familyPage, moneyPage } from './reportLife';
+import { factSheetRange, fundsPage, heldFundIds } from './reportFunds';
 import type { AreaRow, Glance, Report, ReportInput, ReportPage, Stat, Tone } from './reportTypes';
 
 export type * from './reportTypes';
@@ -110,6 +111,14 @@ function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glanc
         text: 'your risk needs analysis sets.',
       });
     }
+  }
+
+  const waiting = input.waiting ?? [];
+  if (waiting.length > 0) {
+    points.push({
+      lead: `${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you:`,
+      text: `${list(waiting.map((w) => `${w.title} (${w.kind === 'Sign' ? 'to sign' : 'in progress'})`))}.`,
+    });
   }
 
   const share = retirementShare(plan.retirement);
@@ -201,8 +210,27 @@ export function buildReport(input: ReportInput): Report {
     moneyPage(overview.profile, overview.totalAllPremiums),
     familyPage(input),
     holdingsPage(schedule),
+    fundsPage(overview, input.holdings, input.funds ?? null),
   ].filter((p): p is ReportPage => p !== null);
-  sections.push(sourcesPage(overview, input.holdings, asAt));
+  const fundIds = heldFundIds(overview);
+  sections.push(
+    sourcesPage(
+      overview,
+      input.holdings,
+      asAt,
+      fundIds.length > 0
+        ? [
+            [
+              { text: 'Fund returns and asset mix' },
+              { text: 'Each fund’s latest fact sheet, in the fund library' },
+              input.funds
+                ? { text: factSheetRange(fundIds, input.funds) }
+                : { text: 'Could not be reached', tone: 'muted' },
+            ],
+          ]
+        : [],
+    ),
+  );
 
   return {
     clientName: input.clientName,

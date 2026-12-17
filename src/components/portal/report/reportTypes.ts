@@ -2,6 +2,7 @@
  * The client report's shape: what `reportModel.ts` builds and `reportPdf.ts`
  * draws. A page is a list of blocks, so a new page needs no new drawing code.
  */
+import type { Fund } from '@/shared/funds/fund';
 import type { OverviewPolicy as Policy } from '../../admin/modules/client-management';
 import type { ProductHolding } from '../../pages/portfolio/api';
 import type { Cell, Table, Tone } from '@/utils/pdf/brandPdf';
@@ -139,4 +140,11 @@ export interface ReportInput {
   plan: HomePlan;
   /** The adviser's name, when one is assigned. */
   adviser?: string;
+  /**
+   * The funds the policies hold, fetched from the fund library at the moment
+   * of download; null when the library could not be reached.
+   */
+  funds?: ReadonlyMap<string, Fund> | null;
+  /** What is waiting for the client: documents to sign, requests in progress. */
+  waiting?: ReadonlyArray<{ kind: 'Sign' | 'In progress'; title: string }>;
 }

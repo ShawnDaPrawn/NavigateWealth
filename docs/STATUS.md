@@ -900,8 +900,12 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   need and the extra a month that closes the gap), what you own and owe and
   your money each month (the profile's assets, debts, income and 50/30/20
   budget), your family and estate (the published estate analysis's stored
-  figures and will status, never re-estimated), everything you hold, and
-  where the figures come from. A page with nothing to show is left out. It builds the portfolio schedule first and
+  figures and will status, never re-estimated), everything you hold, your
+  funds (each policy's fund table with 1, 3 and 5-year returns, and the asset
+  mix looking through the funds, from the fund library fetched at the click;
+  if the library cannot be reached the report is still made and says so), and
+  where the figures come from. Page 2 also lists what is waiting for the
+  client. A page with nothing to show is left out. It builds the portfolio schedule first and
   reads its tables and totals, narrowed to four columns for a portrait page,
   so the report and the schedule cannot disagree. It works out no figure the
   adviser has not: a need, gap or verdict appears only from a published
