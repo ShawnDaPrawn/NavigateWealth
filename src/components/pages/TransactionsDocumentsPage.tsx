@@ -1,459 +1,208 @@
+/**
+ * Documents — what the client has to sign, then every document the practice
+ * holds for them: policy schedules, tax certificates, advice and signed forms.
+ *
+ * The page lives at `/transactions-documents` (the route and links predate
+ * it). Its Transactions tab never had provider data behind it and is gone.
+ * Signature requests come from the same envelopes Home reads
+ * (`portal/home/homeSignatures.ts`). The filters are the Document History
+ * page's (`HistoryPage.tsx`): search, category and date range. A client can
+ * star a document; opening a new one marks it viewed. Both are the only
+ * fields the documents endpoint lets a client change.
+ *
+ * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal)
+ */
 import { useMemo, useState } from 'react';
-import { Input } from '../ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
-import { BrandInlineLoader, BrandSectionLoader } from '../ui/brand-loader';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { BrandSectionLoader } from '../ui/brand-loader';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { useClientEnvelopes } from '../admin/modules/esign';
 import { usePortalDocuments, type DocumentItem } from '../portal/usePortalDocuments';
+import { signaturesWaiting } from '../portal/home/homeSignatures';
+import { formatDay } from '../portal/home/homePlan';
+import { WaitingCard, type WaitingItem } from '../portal/home/PlanCards';
+import { DocumentRows } from '../portal/documents/DocumentRows';
 import {
-  FileText,
-  Download,
-  ArrowUpRight,
-  CreditCard,
-  Search,
-  ChevronRight,
-  Files,
-  ChevronDown,
-} from 'lucide-react';
+  DATE_RANGES,
+  NO_FILTERS,
+  documentCategories,
+  visibleDocuments,
+  type DateRange,
+  type DocumentFilters,
+} from '../portal/documents/documentsView';
 
 const EMPTY_DOCUMENTS: DocumentItem[] = [];
 
-interface DocumentPack {
-  id: string;
-  title: string;
-  documents: DocumentItem[];
-  category: string;
-  date: string;
-}
-
-// The shared endpoint returns the newest document first. Keep each pack at
-// its most recent upload and sort its contents without mutating the query.
-function groupDocuments(documents: DocumentItem[]): (DocumentItem | DocumentPack)[] {
-  const packs = new Map<string, DocumentItem[]>();
-  for (const doc of documents) {
-    if (!doc.packId) continue;
-    const pack = packs.get(doc.packId);
-    if (pack) pack.push(doc);
-    else packs.set(doc.packId, [doc]);
-  }
-  const groups: (DocumentItem | DocumentPack)[] = [];
-  for (const doc of documents) {
-    const pack = doc.packId && packs.get(doc.packId);
-    if (!pack || pack.length < 2) {
-      groups.push(doc);
-    } else if (pack[0] === doc && doc.packId) {
-      groups.push({
-        id: doc.packId,
-        title: doc.packTitle || doc.title.replace(/\s\(\d+\)$/, ''),
-        documents: [...pack].sort((a, b) =>
-          a.title.localeCompare(b.title, undefined, { numeric: true }),
-        ),
-        category: doc.productCategory,
-        date: doc.uploadDate,
-      });
-    }
-  }
-  return groups;
-}
+// Keep even a category named "all" distinct from the filter reset.
+const ALL = 'all';
+const categoryValue = (name: string) => `category:${name}`;
+const TRIGGER =
+  'min-h-[44px] w-full border border-[#8c8577] bg-white data-[size=default]:h-auto whitespace-normal text-left wrap-anywhere sm:w-56 [&>[data-slot=select-value]]:line-clamp-none';
+const BUTTON =
+  'inline-flex min-h-[44px] items-center justify-center rounded border border-gray-300 bg-white px-4 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-60';
 
 export function TransactionsDocumentsPage() {
   const { user } = useAuth();
-  return <DocumentVault key={user?.id} userId={user?.id ?? ''} />;
+  return <DocumentVault key={user?.id} userId={user?.id ?? ''} email={user?.email} />;
 }
 
-function DocumentVault({ userId }: { userId: string }) {
-  const [activeTab, setActiveTab] = useState('documents');
-  const { query, handleDownload } = usePortalDocuments(userId, activeTab === 'documents');
-  const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
-  const [expandedPacks, setExpandedPacks] = useState<Set<string>>(new Set());
-  const [selectedFilter, setSelectedFilter] = useState('all');
-
-  const documentAction = (doc: DocumentItem) => (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-13 text-primary"
-      aria-label={`${doc.type === 'link' ? 'Open' : 'Download'} ${doc.title}`}
-      onClick={() => handleDownload(doc)}
-    >
-      {doc.type === 'link' ? <ArrowUpRight /> : <Download />}
-    </Button>
+function SignaturesWaiting({ userId, email }: { userId: string; email?: string }) {
+  const { data: envelopes = [] } = useClientEnvelopes(userId, !!userId, email);
+  const items: WaitingItem[] = signaturesWaiting(envelopes, { clientId: userId, email }).map(
+    (e) => ({
+      id: `sign-${e.id}`,
+      kind: 'Sign',
+      title: e.title,
+      detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
+      action: 'Review and sign',
+      href: e.href,
+    }),
   );
+  return items.length > 0 ? <WaitingCard items={items} /> : null;
+}
 
-  const togglePack = (packId: string) => {
-    const newSet = new Set(expandedPacks);
-    if (newSet.has(packId)) newSet.delete(packId);
-    else newSet.add(packId);
-    setExpandedPacks(newSet);
-  };
+function DocumentVault({ userId, email }: { userId: string; email?: string }) {
+  const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
+  const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
+  const [filters, setFilters] = useState<DocumentFilters>(NO_FILTERS);
+  const set = (patch: Partial<DocumentFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const doc of documents) {
-      const key = doc.productCategory || 'General';
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    const items: [string | null, number][] = [[null, documents.length]];
-    return items.concat(Array.from(counts).sort(([a], [b]) => a.localeCompare(b)));
-  }, [documents]);
+  const categories = useMemo(() => documentCategories(documents), [documents]);
+  const { rows, filtering } = useMemo(
+    () => visibleDocuments(documents, filters),
+    [documents, filters],
+  );
+  const shown = filtering ? rows.length : documents.length;
 
-  const term = search.trim().toLowerCase();
-  const filtering = !!term || category !== null;
-  const groupedDocuments = useMemo(() => {
-    if (!filtering) return groupDocuments(documents);
-    // Show the matching files directly, even inside a collapsed or mixed pack.
-    return documents.filter(
-      (doc) =>
-        (!category || (doc.productCategory || 'General') === category) &&
-        (!term ||
-          [doc.title, doc.fileName, doc.packTitle, doc.productCategory].some((value) =>
-            value?.toLowerCase().includes(term),
-          )),
-    );
-  }, [category, documents, filtering, term]);
-
-  // Formatting helpers
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  };
-
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return '';
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  const getCategoryColor = (category: string) => {
-    switch (category) {
-      case 'Life':
-        return 'bg-red-50 text-red-700';
-      case 'Short-Term':
-        return 'bg-blue-50 text-blue-700';
-      case 'Investment':
-        return 'bg-green-50 text-green-700';
-      case 'Medical Aid':
-        return 'bg-purple-50 text-purple-700';
-      case 'Retirement':
-        return 'bg-orange-50 text-orange-700';
-      case 'Estate':
-        return 'bg-amber-50 text-amber-700';
-      default:
-        return 'bg-gray-50 text-gray-700';
-    }
+  const actions = {
+    open: async (doc: DocumentItem) => {
+      const opened = await handleDownload(doc);
+      if (opened && doc.status === 'new') void updateDocument(doc.id, { status: 'viewed' });
+    },
+    favourite: (doc: DocumentItem) =>
+      void updateDocument(doc.id, { isFavourite: !doc.isFavourite }),
   };
 
   return (
-    <div className="min-h-dvh bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-black">Transactions & Documents</h1>
-          <p className="text-gray-600 mt-2">
-            View your transaction history and access important documents
+    <div className="min-h-dvh bg-[#f8f9fb]">
+      <div className="mx-auto flex max-w-screen-xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <header className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
+            Documents
+          </h1>
+          <p className="text-sm text-gray-600 sm:text-base">
+            Your policy schedules, tax certificates, signed forms and anything we have shared with
+            you.
           </p>
-        </div>
+        </header>
 
-        <Tabs value={activeTab} className="space-y-6" onValueChange={setActiveTab}>
-          <TabsList className="w-full h-15 bg-gray-100">
-            <TabsTrigger
-              value="transactions"
-              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white"
+        <SignaturesWaiting userId={userId} email={email} />
+
+        <section aria-labelledby="documents-list-title" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 id="documents-list-title" className="text-base font-semibold text-gray-900">
+                Your documents
+              </h2>
+              <p className="text-sm text-gray-600" aria-live="polite">
+                {loading
+                  ? 'Loading your documents'
+                  : isError
+                    ? null
+                    : `Showing ${shown} of ${documents.length} items`}
+              </p>
+            </div>
+            {filtering && (
+              <button type="button" className={BUTTON} onClick={() => setFilters(NO_FILTERS)}>
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {!loading && !isError && documents.length > 0 && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <label className="flex min-h-[44px] w-full items-center gap-2 rounded border border-[#8c8577] bg-white px-3 sm:max-w-sm sm:flex-1">
+                <Search aria-hidden="true" className="size-5 shrink-0 text-gray-500" />
+                <input
+                  type="search"
+                  value={filters.search}
+                  onChange={(event) => set({ search: event.target.value })}
+                  aria-label="Search documents"
+                  placeholder="Search documents..."
+                  className="min-w-0 flex-1 bg-transparent text-base outline-none"
+                />
+              </label>
+              <Select
+                value={filters.category === null ? ALL : categoryValue(filters.category)}
+                onValueChange={(value) =>
+                  set({
+                    category:
+                      value === ALL
+                        ? null
+                        : (categories.find((c) => categoryValue(c) === value) ?? null),
+                  })
+                }
+              >
+                <SelectTrigger aria-label="Category" className={TRIGGER}>
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent className="w-[var(--radix-select-trigger-width)] [&_[role=option]]:min-h-[44px] wrap-anywhere">
+                  <SelectItem value={ALL}>All Categories</SelectItem>
+                  {categories.map((category) => (
+                    <SelectItem key={category} value={categoryValue(category)}>
+                      {category}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={filters.range}
+                onValueChange={(value) => set({ range: value as DateRange })}
+              >
+                <SelectTrigger aria-label="Date range" className={TRIGGER}>
+                  <SelectValue placeholder="All Time" />
+                </SelectTrigger>
+                <SelectContent className="[&_[role=option]]:min-h-[44px]">
+                  {DATE_RANGES.map((range) => (
+                    <SelectItem key={range.value} value={range.value}>
+                      {range.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {loading ? (
+            <BrandSectionLoader
+              title="Loading your documents"
+              message="Collecting statements, shared files and document packs."
+              containerClassName="py-4"
+            />
+          ) : isError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-3 rounded-lg border border-gray-200 bg-white p-6 text-center text-sm text-gray-800"
             >
-              <CreditCard className="h-4 w-4 mr-2" />
-              Transactions
-            </TabsTrigger>
-            <TabsTrigger
-              value="documents"
-              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white"
-            >
-              <FileText className="h-4 w-4 mr-2" />
-              Documents
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Transactions Tab */}
-          <TabsContent value="transactions" className="space-y-6">
-            {/* Filters */}
-            <Card className="bg-white border-gray-200">
-              <CardHeader>
-                <CardTitle className="text-black">Filter Transactions</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-4 [&>button]:min-h-13">
-                  <Button
-                    variant={selectedFilter === 'all' ? 'default' : 'outline'}
-                    onClick={() => setSelectedFilter('all')}
-                    className={
-                      selectedFilter === 'all'
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                    }
-                  >
-                    All Transactions
-                  </Button>
-                  <Button
-                    variant={selectedFilter === 'deposits' ? 'default' : 'outline'}
-                    onClick={() => setSelectedFilter('deposits')}
-                    className={
-                      selectedFilter === 'deposits'
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                    }
-                  >
-                    Deposits
-                  </Button>
-                  <Button
-                    variant={selectedFilter === 'withdrawals' ? 'default' : 'outline'}
-                    onClick={() => setSelectedFilter('withdrawals')}
-                    className={
-                      selectedFilter === 'withdrawals'
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                    }
-                  >
-                    Withdrawals
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Transactions List */}
-            <Card className="bg-white border-gray-200">
-              <CardHeader>
-                <CardTitle className="text-black">Recent Transactions</CardTitle>
-                <CardDescription>Last 30 days of account activity</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {/* Transaction history is not connected to provider data yet. This list
-                      used to show hard-coded example transactions to every client. */}
-                  <div className="text-center py-10 text-sm text-gray-500">
-                    <p className="font-medium text-gray-700 mb-1">No transactions to show yet</p>
-                    <p>
-                      Transaction history from your product providers will appear here. For a
-                      statement now, see the Documents tab or contact us.
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Documents Tab */}
-          <TabsContent
-            value="documents"
-            className="grid grid-cols-1 gap-6 data-[state=inactive]:hidden"
-          >
-            {/* All Documents */}
-            <Card className="bg-white border-gray-200">
-              <CardHeader>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <CardTitle className="text-black">All Documents</CardTitle>
-                    <CardDescription aria-live="polite">
-                      {loading ? (
-                        <BrandInlineLoader label="Loading documents..." />
-                      ) : isError ? null : (
-                        `${filtering ? groupedDocuments.length + ' of ' : ''}${documents.length} ${documents.length === 1 ? 'document' : 'documents'}`
-                      )}
-                    </CardDescription>
-                  </div>
-                  {!loading && !isError && documents.length > 0 && (
-                    <div className="relative w-full sm:max-w-sm">
-                      <Search
-                        className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        aria-label="Search documents"
-                        placeholder="Search by name or pack"
-                        className="h-13 pl-10"
-                      />
-                    </div>
-                  )}
-                </div>
-                {!loading && !isError && (categories.length > 2 || category !== null) && (
-                  <div
-                    className="mt-3 flex flex-wrap gap-2"
-                    role="group"
-                    aria-label="Filter documents by category"
-                  >
-                    {categories.map(([name, count]) => (
-                      <Button
-                        key={name ?? '__all__'}
-                        variant={category === name ? 'default' : 'outline'}
-                        aria-pressed={category === name}
-                        className="min-h-13 h-auto max-w-full whitespace-normal wrap-anywhere"
-                        onClick={() => setCategory(name)}
-                      >
-                        {name || 'All'} ({count})
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </CardHeader>
-              <CardContent>
-                {loading ? (
-                  <BrandSectionLoader
-                    title="Loading your documents"
-                    message="Collecting statements, shared files, and document packs for this view."
-                    containerClassName="py-4"
-                  />
-                ) : isError ? (
-                  <div role="alert" className="space-y-3 text-center">
-                    <p>We couldn’t load your documents.</p>
-                    <Button
-                      className="min-h-13"
-                      disabled={query.isFetching}
-                      onClick={() => query.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  </div>
-                ) : groupedDocuments.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    {filtering ? (
-                      <>
-                        <p>No matching documents</p>
-                        <Button
-                          className="mt-3 min-h-13"
-                          variant="outline"
-                          onClick={() => {
-                            setSearch('');
-                            setCategory(null);
-                          }}
-                        >
-                          Clear filters
-                        </Button>
-                      </>
-                    ) : (
-                      'No documents found'
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {groupedDocuments.map((item) => {
-                      if ('documents' in item) {
-                        // PACK RENDER
-                        const isExpanded = expandedPacks.has(item.id);
-                        return (
-                          <div
-                            key={item.id}
-                            className="border border-gray-200 rounded-lg overflow-hidden"
-                          >
-                            <Button
-                              variant="ghost"
-                              aria-expanded={isExpanded}
-                              className="w-full h-auto min-h-13 gap-3 p-3 sm:p-4 text-left whitespace-normal bg-gray-50/50 focus-visible:ring-inset"
-                              onClick={() => togglePack(item.id)}
-                            >
-                              <span className="w-10 h-10 shrink-0 bg-blue-100 rounded-lg flex items-center justify-center">
-                                <Files className="h-5 w-5 text-blue-600" />
-                              </span>
-                              <span className="flex-1 min-w-0 wrap-anywhere">
-                                <span className="font-medium text-black">{item.title}</span>
-                                <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
-                                  <Badge variant="secondary">{item.documents.length} files</Badge>
-                                  <span>{formatDate(item.date)}</span>
-                                  <Badge
-                                    className={`${getCategoryColor(item.category)} max-w-full whitespace-normal border border-transparent`}
-                                  >
-                                    {item.category}
-                                  </Badge>
-                                </span>
-                              </span>
-                              <span>
-                                {isExpanded ? (
-                                  <ChevronDown className="h-5 w-5 text-gray-400" />
-                                ) : (
-                                  <ChevronRight className="h-5 w-5 text-gray-400" />
-                                )}
-                              </span>
-                            </Button>
-                            {isExpanded && (
-                              <div className="bg-gray-50 border-t border-gray-200 p-2 sm:p-3 sm:pl-8 space-y-2">
-                                {item.documents.map((doc) => (
-                                  <div
-                                    key={doc.id}
-                                    className="flex items-center justify-between p-3 bg-white rounded border border-gray-200"
-                                  >
-                                    <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
-                                      <FileText className="h-4 w-4 shrink-0 text-gray-500" />
-                                      <div>
-                                        <p className="text-sm font-medium text-black">
-                                          {doc.title}
-                                        </p>
-                                        <p className="text-xs text-gray-500">
-                                          {[doc.fileName, formatFileSize(doc.fileSize)]
-                                            .filter(Boolean)
-                                            .join(' • ')}
-                                        </p>
-                                      </div>
-                                    </div>
-                                    {documentAction(doc)}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      } else {
-                        // SINGLE DOC RENDER
-                        const doc = item;
-                        return (
-                          <div
-                            key={doc.id}
-                            className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-sm transition-shadow"
-                          >
-                            <div className="flex min-w-0 items-center gap-3 wrap-anywhere">
-                              <div
-                                className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${doc.type === 'link' ? 'bg-purple-100' : 'bg-red-100'}`}
-                              >
-                                {doc.type === 'link' ? (
-                                  <CreditCard className="h-5 w-5 text-purple-600" />
-                                ) : (
-                                  <FileText className="h-5 w-5 text-red-600" />
-                                )}
-                              </div>
-                              <div>
-                                <div className="font-medium text-black text-sm">{doc.title}</div>
-                                {filtering && doc.packTitle && (
-                                  <p className="text-xs text-muted-foreground">{doc.packTitle}</p>
-                                )}
-                                <div className="flex items-center flex-wrap gap-2 text-xs text-gray-600">
-                                  <Badge
-                                    className={`${getCategoryColor(doc.productCategory)} max-w-full whitespace-normal border border-transparent`}
-                                  >
-                                    {doc.productCategory}
-                                  </Badge>
-                                  {doc.type === 'document' && !!doc.fileSize && (
-                                    <span>• {formatFileSize(doc.fileSize)}</span>
-                                  )}
-                                  <span>• {formatDate(doc.uploadDate)}</span>
-                                </div>
-                              </div>
-                            </div>
-                            {documentAction(doc)}
-                          </div>
-                        );
-                      }
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+              <p>We couldn’t load your documents.</p>
+              <button
+                type="button"
+                className={BUTTON}
+                disabled={query.isFetching}
+                onClick={() => query.refetch()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-gray-200 bg-white p-6 text-center text-sm text-gray-600">
+              <p>{filtering ? 'No matching documents' : 'No documents found'}</p>
+            </div>
+          ) : (
+            <DocumentRows rows={rows} actions={actions} filtering={filtering} />
+          )}
+        </section>
       </div>
     </div>
   );
