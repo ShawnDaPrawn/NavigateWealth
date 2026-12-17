@@ -154,6 +154,19 @@ export async function createPolicyDocumentSignedUrl(
   return data.signedUrl;
 }
 
+/** Keep an uploaded statement (`statements/{providerId}/{runId}.pdf`) for "Open statement". */
+export async function storeStatementPdf(storageKey: string, bytes: ArrayBuffer): Promise<void> {
+  await ensurePolicyDocBucket();
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+  const { error } = await supabase.storage
+    .from(POLICY_DOC_BUCKET)
+    .upload(storageKey, bytes, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error(`Statement upload failed: ${error.message}`);
+}
+
 function safeStorageFileName(fileName: string, fallback = 'policy_schedule.pdf'): string {
   const cleaned = fileName.replace(/[^a-zA-Z0-9.-]/g, '_').replace(/^_+|_+$/g, '');
   return cleaned || fallback;

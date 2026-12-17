@@ -1,6 +1,6 @@
 /**
  * The product-management Inbox (design PM-Inbox): what arrived from portal
- * runs, spreadsheets and policy-book uploads, read from the stored sync runs
+ * runs, spreadsheets, statements read by AI and policy-book uploads, read from the stored sync runs
  * (`sync-run:{id}`), and the decision on one.
  *
  *   GET  /inbox?view=waiting|accepted|rejected — arrivals, newest first, without their rows
@@ -43,6 +43,9 @@ export interface InboxItem {
   /** Changes already written to policies. */
   accepted: number;
   rejectedAt?: string;
+  /** A statement's policy number as read, and the date it is at. */
+  policyNumber?: string;
+  statementDate?: string | null;
 }
 
 /** The rule the Review panel publishes by: a matched policy with changes, not yet decided. */
@@ -60,10 +63,16 @@ export function inboxItem(run: IntegrationSyncRun): InboxItem {
   const rows = run.rows ?? [];
   const ready = rows.filter(isReady).length;
   const accepted = rows.filter((row) => row.publishStatus === 'published').length;
+  const toCheck = rows.filter(needsCheck).length;
+  // A statement nobody has decided on waits even when nothing in it is ready:
+  // its policy was not found, or readings were held back for checking.
+  const heldBack = run.source === 'statement' && (run.statement?.held?.length ?? 0) > 0;
+  const undecidedStatement =
+    run.source === 'statement' && accepted === 0 && (toCheck > 0 || heldBack);
   const state: InboxState =
     run.status === 'rejected'
       ? 'rejected'
-      : ready > 0 && run.source !== 'portfolio_table'
+      : (ready > 0 || undecidedStatement) && run.source !== 'portfolio_table'
         ? 'waiting'
         : accepted > 0
           ? 'accepted'
@@ -80,9 +89,15 @@ export function inboxItem(run: IntegrationSyncRun): InboxItem {
     updatedAt: run.updatedAt,
     totalRows: rows.length,
     ready,
-    toCheck: rows.filter(needsCheck).length,
+    toCheck,
     accepted,
     ...(run.rejectedAt ? { rejectedAt: run.rejectedAt } : {}),
+    ...(run.source === 'statement'
+      ? {
+          policyNumber: rows[0]?.policyNumber || undefined,
+          statementDate: run.statement?.statementDate ?? null,
+        }
+      : {}),
   };
 }
 

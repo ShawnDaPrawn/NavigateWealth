@@ -97,3 +97,15 @@ export function useInboxRun(runId: string | null) {
     rejecting: reject.isPending,
   };
 }
+
+/** Upload a statement for AI to read. On success the Inbox lists it. */
+export function useUploadStatement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { file: File; providerId: string; categoryId: string }) =>
+      inboxApi.uploadStatement(input.file, input.providerId, input.categoryId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxRoot });
+    },
+  });
+}
