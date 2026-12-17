@@ -1,0 +1,190 @@
+/**
+ * Reading a fund's fact sheet: what the model is asked to return, and the
+ * checks a reading passes before its figures may replace the library's.
+ *
+ * The `funds` function reads the fact sheet (`funds/fact-sheet-reader.ts`)
+ * and runs `checkReading`; the admin's form shows what it found. Shared, so it
+ * imports only the fund model. See docs/architecture/fund-library.md.
+ */
+import {
+  ASSET_CLASSES,
+  ASSET_CLASS_LABEL,
+  RETURN_PERIODS,
+  RETURN_PERIOD_LABEL,
+  fundNameKey,
+  parseFundInput,
+  type AssetMix,
+  type Fund,
+  type FundInput,
+  type FundInputErrors,
+  type FundReturns,
+} from './fund.ts';
+
+/** What the model reads off a fact sheet. Null wherever the sheet does not say. */
+export interface FactSheetReading {
+  fundName: string | null;
+  /** The date the figures are at (YYYY-MM-DD). */
+  factSheetDate: string | null;
+  mix: AssetMix;
+  offshore: number | null;
+  annualCost: number | null;
+  returns: FundReturns;
+}
+
+const NUMBER_OR_NULL = { type: ['number', 'null'] };
+
+function numbersFor(keys: readonly string[], description: string) {
+  return {
+    type: 'object',
+    description,
+    additionalProperties: false,
+    required: [...keys],
+    properties: Object.fromEntries(keys.map((key) => [key, NUMBER_OR_NULL])),
+  };
+}
+
+/** The structured output the model must return (OpenAI strict JSON schema). */
+export const FACT_SHEET_SCHEMA = {
+  name: 'fund_fact_sheet',
+  strict: true,
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['fundName', 'factSheetDate', 'mix', 'offshore', 'annualCost', 'returns'],
+    properties: {
+      fundName: { type: ['string', 'null'], description: 'The fund’s name as the sheet gives it.' },
+      factSheetDate: {
+        type: ['string', 'null'],
+        description: 'The date the figures are at, as YYYY-MM-DD.',
+      },
+      mix: numbersFor(
+        ASSET_CLASSES,
+        'Asset allocation in percent. Offshore holdings go in their class; listed property in property.',
+      ),
+      offshore: {
+        ...NUMBER_OR_NULL,
+        description: 'Share held outside South Africa, in percent, across all classes.',
+      },
+      annualCost: {
+        ...NUMBER_OR_NULL,
+        description: 'Total investment charge (TIC) in percent a year; the TER if no TIC is given.',
+      },
+      returns: numbersFor(
+        RETURN_PERIODS,
+        'Returns after fees in percent: y1 over one year, y3, y5 and y10 a year on average.',
+      ),
+    },
+  },
+};
+
+/**
+ * Words that say what kind of vehicle or share class a fund is, not which fund
+ * it is: "Fund", "Index", "(RF)", "Class A1".
+ */
+const FILLER = new Set(['fund', 'the', 'class', 'unit', 'trust', 'of', 'and', 'index', 'rf']);
+/** A share class letter, with or without its number: "A", "B2", "R". */
+const CLASS_MARK = /^[a-z][0-9]?$/;
+
+function nameWords(name: string): Set<string> {
+  return new Set(
+    fundNameKey(name)
+      .split(' ')
+      .filter((word) => word && !FILLER.has(word) && !CLASS_MARK.test(word)),
+  );
+}
+
+/**
+ * Whether a fact sheet's fund name is this fund: the same telling words, in
+ * any order. "Allan Gray Balanced" is "Allan Gray Balanced Fund (RF) Class
+ * A1"; "Coronation Balanced" is not "Coronation Balanced Plus", because a word
+ * one name has and the other lacks names a different strategy.
+ */
+export function namesAgree(ours: string, theirs: string): boolean {
+  const a = nameWords(ours);
+  const b = nameWords(theirs);
+  if (a.size === 0 || a.size !== b.size) return false;
+  return [...a].every((word) => b.has(word));
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "30 Nov 2026" from "2026-11-30". */
+export function dayLabel(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  return `${Number(day)} ${MONTHS[Number(month) - 1] ?? ''} ${year}`;
+}
+
+const FIELD_LABEL: Partial<Record<keyof FundInputErrors, string>> = {
+  ...ASSET_CLASS_LABEL,
+  offshore: 'Offshore',
+  annualCost: 'Annual cost',
+  factSheetDate: 'Fact sheet date',
+  ...Object.fromEntries(RETURN_PERIODS.map((k) => [k, `${RETURN_PERIOD_LABEL[k]} return`])),
+};
+
+function problemText(key: string, message: string): string {
+  const label = FIELD_LABEL[key as keyof FundInputErrors];
+  if (!label) return `${message}.`;
+  return `${label}: ${message.charAt(0).toLowerCase()}${message.slice(1)}.`;
+}
+
+/** What POST /funds/library/:id/read-fact-sheet answers. */
+export interface FactSheetAnswer extends CheckedReading {
+  reading: FactSheetReading;
+  /** Where the sheet was finally served from. */
+  sourceUrl: string;
+}
+
+export interface CheckedReading {
+  /** The fund as it would be saved; null when any problem stands. */
+  input: FundInput | null;
+  problems: string[];
+}
+
+/**
+ * The checks a reading passes before its figures replace the fund's: it is
+ * this fund's sheet, it is dated, the date is not after `today` and is newer
+ * than the library's, and the figures pass the library's own rules. The
+ * fund's name, manager, category and link are kept as the library has them.
+ */
+export function checkReading(fund: Fund, reading: FactSheetReading, today: Date): CheckedReading {
+  const problems: string[] = [];
+
+  if (!reading.fundName?.trim()) problems.push('The fact sheet does not name the fund.');
+  else if (!namesAgree(fund.name, reading.fundName)) {
+    problems.push(`The fact sheet is for “${reading.fundName.trim()}”, not this fund.`);
+  }
+
+  const date = reading.factSheetDate;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    problems.push('The fact sheet’s date could not be read.');
+  } else if (date > today.toISOString().slice(0, 10)) {
+    problems.push(`The fact sheet is dated ${dayLabel(date)}, after today.`);
+  } else if (fund.factSheetDate && date === fund.factSheetDate) {
+    problems.push(`The library already has the fact sheet dated ${dayLabel(date)}.`);
+  } else if (fund.factSheetDate && date < fund.factSheetDate) {
+    problems.push(
+      `The fact sheet is dated ${dayLabel(date)}, older than the library’s ${dayLabel(fund.factSheetDate)}.`,
+    );
+  }
+
+  const parsed = parseFundInput({
+    name: fund.name,
+    manager: fund.manager,
+    asisaCategory: fund.asisaCategory,
+    mix: reading.mix,
+    offshore: reading.offshore,
+    annualCost: reading.annualCost,
+    factSheetDate: date,
+    factSheetUrl: fund.factSheetUrl,
+    returns: reading.returns,
+  });
+  if (!parsed.ok) {
+    for (const [key, message] of Object.entries(parsed.errors)) {
+      // The date's own problem is named above, in words that say more.
+      if (key !== 'factSheetDate' && message) problems.push(problemText(key, message));
+    }
+  }
+
+  return { input: problems.length === 0 && parsed.ok ? parsed.value : null, problems };
+}

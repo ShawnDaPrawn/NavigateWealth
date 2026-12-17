@@ -10,6 +10,7 @@
 import { api } from '../api/client';
 import { supabaseUrl } from '../supabase/info';
 import type { Fund, FundInput, FundInputErrors } from '../../shared/funds/fund';
+import type { FactSheetAnswer } from '../../shared/funds/factSheet';
 
 export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
 
@@ -88,4 +89,11 @@ export const fundsApi = {
   /** Admin only. `archived` takes the fund out of the list, or brings it back. */
   update: (id: string, input: FundInput, archived = false) =>
     call<{ fund: Fund }>('PUT', `/library/${encodeURIComponent(id)}`, { ...input, archived }),
+  /**
+   * Admin only. Reads the fund's saved fact sheet link and checks the figures;
+   * saves nothing. `input` is the fund as it would be saved, or null with
+   * `problems` saying why not.
+   */
+  readFactSheet: (id: string) =>
+    call<FactSheetAnswer>('POST', `/library/${encodeURIComponent(id)}/read-fact-sheet`),
 };
