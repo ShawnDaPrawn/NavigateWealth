@@ -4,7 +4,7 @@
  * they come from and where that sheet is published. The same checks run here and in the `funds` function
  * (`parseFundInput`), so what the form accepts the server accepts.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../../ui/button';
 import {
@@ -143,8 +143,14 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
   const [errors, setErrors] = useState<FundInputErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState>({ kind: 'idle' });
+  /**
+   * Counts the form's lives: it moves on when the dialog closes or opens on
+   * another fund, so a fact sheet answer for the fund it was showing is dropped.
+   */
+  const generation = useRef(0);
 
   useEffect(() => {
+    generation.current += 1;
     if (!open) return;
     setState(stateFromFund(fund));
     setErrors({});
@@ -155,9 +161,11 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
   /** Reads the saved link's fact sheet and fills the figures; the admin still saves. */
   const readSheet = async () => {
     if (!fund) return;
+    const asked = ++generation.current;
     setSheet({ kind: 'reading' });
     try {
       const answer = await fundsApi.readFactSheet(fund.id);
+      if (asked !== generation.current) return;
       if (!answer.input) {
         setSheet({ kind: 'refused', problems: answer.problems });
         return;
@@ -167,6 +175,7 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
       setErrors({});
       setSheet({ kind: 'filled', date: input.factSheetDate ?? '' });
     } catch (error) {
+      if (asked !== generation.current) return;
       setSheet({
         kind: 'failed',
         message: error instanceof Error ? error.message : 'The fact sheet could not be read',

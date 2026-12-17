@@ -169,6 +169,30 @@ describe('FundLibraryTab', () => {
     });
   });
 
+  it('drops a fact sheet reading that comes back after the form moved to another fund', async () => {
+    let answer: (value: unknown) => void = () => {};
+    readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Satrix Top 40' }));
+    dialog = await screen.findByRole('dialog');
+    answer({
+      reading: {},
+      sourceUrl: fund({}).factSheetUrl,
+      problems: [],
+      input: { ...fund({}), mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((within(dialog).getByLabelText('Equity') as HTMLInputElement).value).toBe('62');
+    expect(within(dialog).queryByText(/Filled from the fact sheet/)).toBeNull();
+  });
+
   it('says why a fact sheet’s figures were not used, and changes nothing', async () => {
     readFactSheet.mockResolvedValue({
       reading: {},

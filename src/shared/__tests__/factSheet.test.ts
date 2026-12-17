@@ -111,6 +111,12 @@ describe('namesAgree', () => {
     ['Ninety One Opportunity Fund', 'NINETY ONE OPPORTUNITY', true],
     ['Coronation Balanced Plus', 'Coronation Balanced Defensive', false],
     ['Allan Gray Equity', 'Allan Gray Balanced', false],
+    // A word one name has and the other lacks tells the funds apart.
+    ['Example Balanced Fund', 'Example Balanced Defensive Fund', false],
+    ['Coronation Balanced', 'Coronation Balanced Plus Fund', false],
+    // Registration and class markers do not.
+    ['Allan Gray Balanced Fund', 'Allan Gray Balanced Fund (RF) Class A1', true],
+    ['Satrix Top 40 Index Fund', 'SATRIX TOP 40 INDEX FUND (RF)', true],
   ])('%s and %s agree: %s', (ours, theirs, agree) => {
     expect(namesAgree(ours, theirs)).toBe(agree);
   });

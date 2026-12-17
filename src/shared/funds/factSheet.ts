@@ -77,29 +77,33 @@ export const FACT_SHEET_SCHEMA = {
   },
 };
 
-/** Words that do not tell one fund from another. */
-const FILLER = new Set(['fund', 'the', 'class', 'unit', 'trust', 'a', 'b', 'c', 'r', 'of']);
+/**
+ * Words that say what kind of vehicle or share class a fund is, not which fund
+ * it is: "Fund", "Index", "(RF)", "Class A1".
+ */
+const FILLER = new Set(['fund', 'the', 'class', 'unit', 'trust', 'of', 'and', 'index', 'rf']);
+/** A share class letter, with or without its number: "A", "B2", "R". */
+const CLASS_MARK = /^[a-z][0-9]?$/;
 
 function nameWords(name: string): Set<string> {
   return new Set(
     fundNameKey(name)
       .split(' ')
-      .filter((word) => word && !FILLER.has(word)),
+      .filter((word) => word && !FILLER.has(word) && !CLASS_MARK.test(word)),
   );
 }
 
 /**
- * Whether a fact sheet's fund name is this fund: every telling word of the
- * shorter name is in the longer. "Allan Gray Balanced" is "Allan Gray Balanced
- * Fund (Class A)"; "Coronation Balanced Plus" is not "Coronation Balanced
- * Defensive".
+ * Whether a fact sheet's fund name is this fund: the same telling words, in
+ * any order. "Allan Gray Balanced" is "Allan Gray Balanced Fund (RF) Class
+ * A1"; "Coronation Balanced" is not "Coronation Balanced Plus", because a word
+ * one name has and the other lacks names a different strategy.
  */
 export function namesAgree(ours: string, theirs: string): boolean {
   const a = nameWords(ours);
   const b = nameWords(theirs);
-  if (a.size === 0 || b.size === 0) return false;
-  const [shorter, longer] = a.size <= b.size ? [a, b] : [b, a];
-  return [...shorter].every((word) => longer.has(word));
+  if (a.size === 0 || a.size !== b.size) return false;
+  return [...a].every((word) => b.has(word));
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
