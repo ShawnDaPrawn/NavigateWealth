@@ -12,6 +12,7 @@
  */
 import { ChevronLeft } from 'lucide-react';
 import { useSearchParams } from 'react-router';
+import { productManagementAddress } from '../productManagementAddress';
 
 import { DsButton, PageHeader } from '../../../layout/page';
 import { useProviderProducts } from '../hooks/useProviderProducts';
@@ -98,15 +99,14 @@ export function ProviderPage({
 
   // The provider's integration page, until its sections move onto this page.
   const openIntegration = (section: IntegrationSection, categoryId?: string) =>
-    setSearchParams(() => {
-      const params = new URLSearchParams({
+    setSearchParams(() =>
+      productManagementAddress({
         tab: 'integrations',
         integration: provider.id,
         section,
-      });
-      if (categoryId) params.set('category', categoryId);
-      return params;
-    });
+        category: categoryId,
+      }),
+    );
 
   return (
     <div className="flex flex-col gap-4">

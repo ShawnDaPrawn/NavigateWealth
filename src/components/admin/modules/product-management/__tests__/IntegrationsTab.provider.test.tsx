@@ -58,15 +58,21 @@ beforeEach(() => {
 describe('IntegrationsTab', () => {
   it('opens the Providers list from an old link to the connections list', async () => {
     api.fetchIntegrationProviders.mockResolvedValue([]);
-    renderAt('/?tab=integrations');
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?tab=providers'));
+    renderAt('/?module=product-management&tab=integrations');
+    await waitFor(() =>
+      expect(screen.getByTestId('where').textContent).toBe(
+        '?module=product-management&tab=providers',
+      ),
+    );
   });
 
   it('goes back to the provider’s page, not to a list of integrations', async () => {
     api.fetchIntegrationProviders.mockRejectedValue(new Error('Request failed (400)'));
-    renderAt('/?tab=integrations&integration=ag&section=review');
+    renderAt('/?module=product-management&tab=integrations&integration=ag&section=review');
     expect(await screen.findByText('Unable to load this integration')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
-    expect(screen.getByTestId('where').textContent).toBe('?tab=providers&provider=ag');
+    expect(screen.getByTestId('where').textContent).toBe(
+      '?module=product-management&tab=providers&provider=ag',
+    );
   });
 });

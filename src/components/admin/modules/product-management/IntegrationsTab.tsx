@@ -22,6 +22,7 @@ import {
 } from './integrations/integrationSections';
 import { describeConnection } from './integrations/connections/connectionPresentation';
 import { useSearchParams } from 'react-router';
+import { productManagementAddress } from './productManagementAddress';
 import { ErrorState, useBreadcrumbTrail, useUrlState } from '../../layout/page';
 import { UploadTab } from './integrations/UploadTab';
 import { MappingTab } from './integrations/MappingTab';
@@ -108,18 +109,14 @@ export function IntegrationsTab() {
   // become four"): its back link opens the provider's page, and the old
   // connections list is the Providers list's "Portal sign-in" column.
   const closeIntegration = () => {
-    setSearchParams(
-      openProviderId
-        ? new URLSearchParams({ tab: 'providers', provider: openProviderId })
-        : new URLSearchParams({ tab: 'providers' }),
-    );
+    setSearchParams(productManagementAddress({ tab: 'providers', provider: openProviderId }));
   };
-  const openProvidersList = () => setSearchParams(new URLSearchParams({ tab: 'providers' }));
+  const openProvidersList = () => setSearchParams(productManagementAddress({ tab: 'providers' }));
   // An old link to the connections list opens the Providers list.
   const onOldList = !openProviderId && searchParams.get('tab') === 'integrations';
   useEffect(() => {
     if (!onOldList) return;
-    setSearchParams(new URLSearchParams({ tab: 'providers' }), { replace: true });
+    setSearchParams(productManagementAddress({ tab: 'providers' }), { replace: true });
   }, [onOldList, setSearchParams]);
 
   const setAdvancedOpen = (open: boolean) => {

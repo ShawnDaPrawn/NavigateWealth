@@ -10,6 +10,7 @@
 import { lazy, Suspense } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router';
+import { productManagementAddress } from '../productManagementAddress';
 
 import { DsButton, ErrorState, useBreadcrumbTrail, useUrlState } from '../../../layout/page';
 import { arrivedText } from '../providerPage';
@@ -93,7 +94,7 @@ function InboxList() {
   const { items, truncated, waitingCount, failed, error, refetch } = useInboxList(view);
 
   const open = (runId: string) =>
-    setSearchParams(() => new URLSearchParams({ tab: 'inbox', view, run: runId }));
+    setSearchParams(() => productManagementAddress({ tab: 'inbox', view, run: runId }));
 
   return (
     <div className="flex flex-col gap-4">
@@ -172,12 +173,9 @@ export function InboxTab() {
   const runId = openRunId(searchParams);
   if (runId) {
     const back = () =>
-      setSearchParams(() => {
-        const params = new URLSearchParams({ tab: 'inbox' });
-        const view = searchParams.get('view');
-        if (view) params.set('view', view);
-        return params;
-      });
+      setSearchParams(() =>
+        productManagementAddress({ tab: 'inbox', view: searchParams.get('view') }),
+      );
     return <InboxReview runId={runId} onBack={back} />;
   }
   return <InboxList />;

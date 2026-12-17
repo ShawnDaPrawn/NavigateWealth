@@ -161,10 +161,11 @@ describe('ProviderPage', () => {
   });
 
   it('opens the policy book for a product, on that product', async () => {
-    renderAt('/?tab=providers&provider=ag');
+    renderAt('/?module=product-management&tab=providers&provider=ag');
     fireEvent.click(await screen.findByRole('button', { name: /Policy book for Pre-retirement/ }));
     const where = new URLSearchParams(screen.getByTestId('where').textContent ?? '');
     expect(Object.fromEntries(where)).toEqual({
+      module: 'product-management',
       tab: 'integrations',
       integration: 'ag',
       section: 'portfolio',
