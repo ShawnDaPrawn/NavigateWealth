@@ -691,8 +691,10 @@
   text-align: left;
   color: var(--nw-text);
 }
-.nw-site .nwrc-th--item {
-  width: 40%;
+/* A tick list: each tick column as narrow as its heading, the items the rest. */
+.nw-site .nwrc-th.nwrc-th--center {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .nw-site .nwrc-th--num {

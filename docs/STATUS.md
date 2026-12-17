@@ -504,7 +504,17 @@ stated prerequisite has already caused a production outage once.
   size the form can hold (`src/shared/forms/formAnswers.ts`). The table
   refuses any change to a submitted row and has no delete grant, so the
   answers stay against the form the client saw (§25.4). The admin copies the
-  link and sends it; nothing emails it yet.
+  link and sends it; nothing emails it yet. A table of fixed text shows on the
+  link and in the Fill view to read (`src/shared/forms/shownTable.ts`); its
+  cells are never asked, and no answer to one is kept.
+- **The practice's five compliance forms are in the form builder
+  (2026-12-17):** Client Consent Form, Legislated Disclosure Notice, POPIA
+  Notice and Consent Form, Financial Needs Analysis Waiver and Financial
+  Services Required, category Forms, built from the owner's PDFs with their
+  wording carried over unchanged (§23.1). Wording the owner may want to
+  change is listed in the PR that added them (ShawnDaPrawn/NavigateWealth
+  "compliance forms' tick lists and tables"); among it, three still name
+  "Direct Financial Planning".
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

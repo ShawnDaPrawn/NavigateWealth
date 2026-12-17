@@ -120,6 +120,8 @@ export interface TableData extends BlockData {
 export interface CheckboxTableData extends BlockData {
   columns: string[];
   rows: string[];
+  /** Heading over the items ("Personal Risk"); the column is left unheaded without one. */
+  itemHeader?: string;
 }
 
 export interface RadioOptionsData extends BlockData {
