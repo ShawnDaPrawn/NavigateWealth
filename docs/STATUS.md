@@ -942,6 +942,19 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   annuity's income is no longer read as a premium in the portal's holdings
   (`client-portal-holdings.ts`), so "Premiums a month" counts only money the
   client pays.
+- **Portal Documents** (2026-12-17). The page at `/transactions-documents`
+  (nav "Documents", after Policies) lists what is waiting for the client's
+  signature (the same envelopes Home reads), then every document the
+  practice holds for them as one table: name, kind, policy number, date and
+  download, folding to name over "kind · policy · date" on a phone. Packs of
+  several files open in place. The filters are Document History's (`/history`):
+  search (title, file name, link, description or policy number), category
+  and date range. A client can star a document, and opening a new one marks
+  it viewed. Those two fields are all a client can
+  change (`documents-validation.ts`). The empty Transactions tab is gone:
+  no provider transaction data exists. A client cannot upload a document
+  yet, and "What we hold for you" (the identity and compliance checklist in
+  the design) needs a source the practice does not record yet.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

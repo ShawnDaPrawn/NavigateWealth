@@ -296,9 +296,9 @@ export const sitemapSections: SitemapSection[] = [
         status: 'auth-required',
       },
       {
-        title: 'Transactions & Documents',
+        title: 'Documents',
         path: '/transactions-documents',
-        description: 'View transaction history and download important documents.',
+        description: 'Your policy schedules, tax certificates and signed forms.',
         status: 'auth-required',
       },
       {
