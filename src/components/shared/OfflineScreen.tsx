@@ -87,7 +87,7 @@ function SignalPlot() {
               transform={`rotate(${angle} 66 66)`}
             />
           ))}
-        {/* North: the loader's violet lubber head. */}
+        {/* North: a violet marker on the outer ring. */}
         <path className="nwo-lubber" d="M61.5 -1.5h9L66 5.5z" />
       </svg>
       <span className="nwo-ping" />

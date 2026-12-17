@@ -230,7 +230,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
 export function ProductsServicesDashboardPage() {
   const { user } = useAuth();
   if (!user) {
-    return <BrandPageLoader title="Loading your policies" message="One moment." />;
+    return <BrandPageLoader title="Loading your policies" />;
   }
   return <PoliciesPage user={user} />;
 }

@@ -23,12 +23,7 @@ export function HomeDashboardPage() {
   const clientForOverview = useMemo(() => (user ? clientFromUser(user) : null), [user]);
 
   if (!user || !clientForOverview) {
-    return (
-      <BrandPageLoader
-        title="Loading your dashboard"
-        message="Pulling together your latest Navigate Wealth overview."
-      />
-    );
+    return <BrandPageLoader title="Loading your dashboard" />;
   }
 
   return (

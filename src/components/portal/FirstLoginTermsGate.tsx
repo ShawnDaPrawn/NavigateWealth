@@ -122,12 +122,7 @@ export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
 
   // Still checking
   if (mustAcceptTerms === null) {
-    return (
-      <BrandPageLoader
-        title="Loading your account"
-        message="Confirming whether any first-login steps still need your attention."
-      />
-    );
+    return <BrandPageLoader title="Loading your account" />;
   }
 
   // No gate needed

@@ -260,12 +260,7 @@ export function DynamicServicePageWrapper({
   // ── Loading State ──
 
   if (loading) {
-    return (
-      <BrandPageLoader
-        title={`Loading ${title}`}
-        message={`Preparing your ${title.toLowerCase()} overview, policy data, and latest service details.`}
-      />
-    );
+    return <BrandPageLoader title={`Loading ${title}`} />;
   }
 
   // ── Build table sections ──
