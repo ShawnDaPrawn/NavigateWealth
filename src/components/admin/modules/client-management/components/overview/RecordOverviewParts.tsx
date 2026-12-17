@@ -1,6 +1,6 @@
 /**
- * CM-Overview parts for the adviser's client record page: the compact pillar
- * tiles, the "What needs doing" card and the "Financial health" card.
+ * CM-Overview parts for the adviser's client record page: the key figures,
+ * the compact pillar tiles, "What needs doing" and "At a glance".
  *
  * The client portal keeps its own overview (PillarCard, UnifiedActionItems);
  * these are only used when the overview sits inside the admin record page.
@@ -12,6 +12,13 @@ import type { HealthSubScores } from '../../utils';
 import type { PillarData } from '../clientOverview/pillars';
 import type { ActionItem } from '../clientOverview/actionItems';
 import type { ActionItemAction } from './ActionItems';
+import {
+  glanceFacts,
+  overviewFigures,
+  type GlanceFact,
+  type OverviewFigure,
+} from '../clientOverview/recordSummary';
+import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
 import { DsButton } from '../../../../layout/page';
 import { cn } from '../../../../../ui/utils';
 
@@ -138,7 +145,7 @@ export function NeedsDoingCard({
             <span className={cn('ds-pill w-[104px] shrink-0 justify-center', pill.tone)}>
               {pill.label}
             </span>
-            <div className="grow min-w-0">
+            <div className="min-w-0 grow basis-[240px]">
               <b className="block text-[13.5px] font-medium text-nw-ink">{item.title}</b>
               <span className="ds-meta">{item.detail || CATEGORY_LINE[item.category]}</span>
             </div>
@@ -161,44 +168,109 @@ export function NeedsDoingCard({
   );
 }
 
-const SUB_SCORE_ORDER: Array<keyof typeof HEALTH_SUB_SCORE_CONFIG> = [
-  'risk',
-  'medicalAid',
-  'retirement',
-  'investments',
-  'estatePlanning',
-];
+/**
+ * The five figures across the top. Cells are bordered on their left and top
+ * and the grid is pulled up and left by a pixel, so only inner rules show
+ * however many columns fit.
+ */
+export function OverviewFiguresStrip({ figures }: { figures: OverviewFigure[] }) {
+  return (
+    <section className="ds-card overflow-hidden" aria-label="Key figures">
+      <dl className="-ml-px -mt-px grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        {figures.map((figure) => (
+          <div
+            key={figure.label}
+            className="flex min-w-0 flex-col gap-1 border-l border-t border-nw-line-soft px-5 py-4"
+          >
+            <dt className="text-[11px] font-semibold uppercase leading-4 tracking-[0.12em] text-nw-muted">
+              {figure.label}
+            </dt>
+            <dd className="whitespace-nowrap text-[22px] leading-8 tracking-[-0.01em] text-nw-ink tabular-nums sm:text-[24px]">
+              {figure.value}
+            </dd>
+            <dd className="ds-meta">
+              {figure.tone ? (
+                <span className={cn('ds-pill', figure.tone)}>{figure.meta}</span>
+              ) : (
+                figure.meta
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
-export function FinancialHealthCard({
-  score,
-  subScores,
+export function AtAGlanceCard({
+  facts,
+  onOpenDetails,
 }: {
-  score: number;
-  subScores: HealthSubScores;
+  facts: GlanceFact[];
+  onOpenDetails?: () => void;
 }) {
   return (
-    <section className="ds-card overflow-hidden" aria-label="Financial health">
+    <section className="ds-card min-w-0 overflow-hidden" aria-label="At a glance">
       <div className="ds-card-h">
-        <h2 className="ds-h2 !text-[15px]">Financial health</h2>
-        <span className={cn('ds-pill', meterTone(score))}>Score {score}</span>
+        <h2 className="ds-h2 !text-[15px]">At a glance</h2>
+        {onOpenDetails && (
+          <DsButton size="sm" variant="ghost" className="print:hidden" onClick={onOpenDetails}>
+            Open personal details
+          </DsButton>
+        )}
       </div>
-      <div className="ds-card-b flex flex-col gap-3">
-        {SUB_SCORE_ORDER.map((key) => {
-          const value = subScores[key];
-          const hasData = subScores.hasData[key];
-          return (
-            <div key={key} className="flex flex-col gap-1.5">
-              <div className="flex justify-between text-[13.5px]">
-                <span className="text-nw-text-2">{HEALTH_SUB_SCORE_CONFIG[key].label}</span>
-                <b className="font-semibold text-nw-ink">{hasData ? `${value}%` : '—'}</b>
-              </div>
-              <div className={cn('ds-meter', hasData && meterTone(value))}>
-                <i style={{ width: `${hasData ? Math.max(value, 2) : 0}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <dl className="ds-card-b grid grid-cols-2 gap-x-4 gap-y-4">
+        {facts.map((fact) => (
+          <div key={fact.label} className="flex min-w-0 flex-col">
+            <dt className="ds-lbl">{fact.label}</dt>
+            <dd className="break-words text-[13.5px] font-medium text-nw-ink">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
+  );
+}
+
+/**
+ * The top of the Overview on the adviser's client page: the key figures, the
+ * pillar tiles, then "What needs doing" beside "At a glance".
+ */
+export function RecordOverviewTop({
+  overview,
+  actionFor,
+  onOpenTab,
+}: {
+  overview: ClientOverviewData;
+  actionFor?: (item: ActionItem) => ActionItemAction | undefined;
+  onOpenTab?: (tab: 'personal' | 'policies') => void;
+}) {
+  const figures = overviewFigures({
+    netWorth: overview.netWorth,
+    totalAssets: overview.totalAssets,
+    totalLiabilities: overview.totalLiabilities,
+    portfolioValue: overview.retirementCurrentValue + overview.investmentCurrentValue,
+    monthlyPremiums: overview.totalAllPremiums,
+    policyCount: overview.allPolicies.length,
+    grossMonthly: overview.grossMonthly,
+    premiumToIncomeRatio: overview.premiumToIncomeRatio,
+    healthScore: overview.healthScore,
+    healthLabel: overview.healthLabel,
+  });
+  return (
+    <>
+      <OverviewFiguresStrip figures={figures} />
+      <PillarTiles
+        pillars={overview.pillars}
+        subScores={overview.subScores}
+        onOpen={onOpenTab ? () => onOpenTab('policies') : undefined}
+      />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+        <NeedsDoingCard items={overview.actionItems} actionFor={actionFor} />
+        <AtAGlanceCard
+          facts={glanceFacts(overview.p, overview.age)}
+          onOpenDetails={onOpenTab ? () => onOpenTab('personal') : undefined}
+        />
+      </div>
+    </>
   );
 }
