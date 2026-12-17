@@ -62,6 +62,10 @@ describe('date formatting', () => {
   it('formatRelativeDate falls back to an absolute date past a week', () => {
     expect(formatRelativeDate(hoursAgo(240))).not.toMatch(/ago|yesterday|just now/i);
   });
+  it('formatRelativeDate writes an older date as "8 Sep 2026"', () => {
+    // en-ZA in Chromium gave "08 Sept 2026"; Documents reads "8 Sep 2026".
+    expect(formatRelativeDate(new Date(2026, 8, 8, 12))).toBe('8 Sep 2026');
+  });
   it('formatFullDate includes the year', () => {
     expect(formatFullDate(new Date('2026-05-07T10:30:00Z'))).toContain('2026');
   });
