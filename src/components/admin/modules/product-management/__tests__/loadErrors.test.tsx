@@ -27,6 +27,11 @@ vi.mock('../api', async (importOriginal) => {
   };
 });
 
+// The Providers list's Inbox column.
+vi.mock('../inbox/useInbox', () => ({
+  useInboxList: () => ({ waitingByProvider: null }),
+}));
+
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
     success: vi.fn(),
@@ -51,6 +56,8 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The Providers list's sign-in column.
+  api.fetchPortalConnections.mockResolvedValue([]);
 });
 
 describe('Product Management — failed loads', () => {
@@ -87,12 +94,20 @@ describe('Product Management — failed loads', () => {
     expect(result.current.currentFields.length).toBeGreaterThan(0);
   });
 
-  it('Integrations: shows the error state, not "No providers configured"', async () => {
+  it('Integration page: shows the error state, not "Integration not found"', async () => {
     api.fetchIntegrationProviders.mockRejectedValue(new Error('Request failed (400)'));
     api.fetchPortalConnections.mockResolvedValue([]);
-    render(<IntegrationsTab />, { wrapper });
+    render(
+      <MemoryRouter initialEntries={['/?tab=integrations&integration=p1']}>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <IntegrationsTab />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
 
-    expect(await screen.findByText('Unable to load integrations')).toBeTruthy();
-    expect(screen.queryByText('No providers configured')).toBeNull();
+    expect(await screen.findByText('Unable to load this integration')).toBeTruthy();
+    expect(screen.queryByText('Integration not found')).toBeNull();
   });
 });

@@ -135,11 +135,11 @@ describe('Inbox list', () => {
   });
 
   it('opens a run for review from its row', async () => {
-    renderAt('/?tab=inbox');
+    renderAt('/?module=product-management&tab=inbox');
     fireEvent.click(
       await screen.findByRole('button', { name: /^Review Portal run from Allan Gray/ }),
     );
-    expect(where()).toBe('?tab=inbox&view=waiting&run=r1');
+    expect(where()).toBe('?module=product-management&tab=inbox&view=waiting&run=r1');
     expect(await screen.findByRole('heading', { name: 'Portal run from Allan Gray' })).toBeTruthy();
   });
 
@@ -202,7 +202,7 @@ describe('Inbox review', () => {
 
   it('rejects after a second click, then returns to the list', async () => {
     inbox.reject.mockResolvedValue(item({ state: 'rejected' }));
-    renderAt('/?tab=inbox&view=waiting&run=r1');
+    renderAt('/?module=product-management&tab=inbox&view=waiting&run=r1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
     expect(
       screen.getByText('Reject all of it? Nothing in it will be written to a policy.'),
@@ -210,7 +210,7 @@ describe('Inbox review', () => {
     expect(inbox.reject).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(inbox.reject).toHaveBeenCalledWith('r1'));
-    await waitFor(() => expect(where()).toBe('?tab=inbox&view=waiting'));
+    await waitFor(() => expect(where()).toBe('?module=product-management&tab=inbox&view=waiting'));
   });
 
   it('shows a rejected run without the decisions', async () => {

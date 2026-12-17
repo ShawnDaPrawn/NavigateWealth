@@ -93,6 +93,7 @@ async function inbox(view: 'waiting' | 'accepted' | 'rejected') {
   return (await res.json()) as {
     items: Array<Record<string, unknown>>;
     waitingCount: number;
+    waitingByProvider: Record<string, number>;
   };
 }
 
@@ -121,6 +122,7 @@ describe('GET /inbox', () => {
   it('lists what is waiting, newest first, with what is ready and what to check', async () => {
     const body = await inbox('waiting');
     expect(body.waitingCount).toBe(2);
+    expect(body.waitingByProvider).toEqual({ p1: 2 });
     expect(body.items.map((item) => item.id)).toEqual(['newer', 'older']);
     expect(body.items[1]).toMatchObject({
       state: 'waiting',

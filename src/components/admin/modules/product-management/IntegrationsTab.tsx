@@ -12,7 +12,6 @@ import {
   DEFAULT_MAPPING_SETTINGS,
 } from './types';
 import { productManagementApi } from './api';
-import { ProviderConnectionList } from './integrations/connections/ProviderConnectionList';
 import { GuidedSignInDialog } from './integrations/connections/GuidedSignInDialog';
 import { IntegrationHeader } from './integrations/IntegrationHeader';
 import {
@@ -23,6 +22,7 @@ import {
 } from './integrations/integrationSections';
 import { describeConnection } from './integrations/connections/connectionPresentation';
 import { useSearchParams } from 'react-router';
+import { productManagementAddress } from './productManagementAddress';
 import { ErrorState, useBreadcrumbTrail, useUrlState } from '../../layout/page';
 import { UploadTab } from './integrations/UploadTab';
 import { MappingTab } from './integrations/MappingTab';
@@ -32,7 +32,7 @@ import { PortfolioTableTab } from './integrations/PortfolioTableTab';
 import { isActivePortalJob } from './integrations/portal-automation/portalHelpers';
 import { usePortalFieldSelectors } from './integrations/portal-automation/usePortalFieldSelectors';
 import { toast } from 'sonner';
-import { ChevronLeft, Inbox, Loader2 } from 'lucide-react';
+import { ChevronLeft, Loader2 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { integrationsKeys } from '../../../../utils/queryKeys';
 import { useProductSchema } from './hooks/useProductSchema';
@@ -90,9 +90,8 @@ export function IntegrationsTab() {
     queryFn: () => productManagementApi.fetchIntegrationProviders(),
   });
 
-  // 1b. Sign-in state for every provider at once. This is the first thing an
-  // adviser looks at ("which of these actually work?"), so it is one request
-  // for the whole list rather than N requests assembled in the client.
+  // 1b. Sign-in state for every provider at once: the same request the
+  // Providers list's "Portal sign-in" column makes, so the two share a cache.
   const {
     data: portalConnections = [],
     error: connectionsError,
@@ -103,29 +102,22 @@ export function IntegrationsTab() {
   });
 
   // Every query and mutation below is bound to one provider: the open
-  // integration page, or — on the list — the provider whose guided sign-in is
-  // open (the dialog stays over the list).
+  // integration page's.
   const selectedProviderId = openProviderId ?? guidedSignInProviderId;
 
-  const openIntegration = (providerId: string) => {
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      params.set('integration', providerId);
-      params.delete('section');
-      params.delete('advanced');
-      return params;
-    });
-  };
-
+  // An integration page belongs to its provider (design PM-Map, "five tabs
+  // become four"): its back link opens the provider's page, and the old
+  // connections list is the Providers list's "Portal sign-in" column.
   const closeIntegration = () => {
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      params.delete('integration');
-      params.delete('section');
-      params.delete('advanced');
-      return params;
-    });
+    setSearchParams(productManagementAddress({ tab: 'providers', provider: openProviderId }));
   };
+  const openProvidersList = () => setSearchParams(productManagementAddress({ tab: 'providers' }));
+  // An old link to the connections list opens the Providers list.
+  const onOldList = !openProviderId && searchParams.get('tab') === 'integrations';
+  useEffect(() => {
+    if (!onOldList) return;
+    setSearchParams(productManagementAddress({ tab: 'providers' }), { replace: true });
+  }, [onOldList, setSearchParams]);
 
   const setAdvancedOpen = (open: boolean) => {
     setSearchParams(
@@ -146,16 +138,17 @@ export function IntegrationsTab() {
     : null;
   useBreadcrumbTrail(
     !openProviderName
-      ? [{ label: 'Integrations' }]
+      ? [{ label: 'Providers' }]
       : advancedOpen
         ? [
-            { label: 'Integrations', onClick: () => closeIntegration() },
-            { label: openProviderName, onClick: () => setAdvancedOpen(false) },
+            { label: 'Providers', onClick: openProvidersList },
+            { label: openProviderName, onClick: () => closeIntegration() },
+            { label: 'Integration', onClick: () => setAdvancedOpen(false) },
             { label: 'Advanced & diagnostics' },
           ]
         : [
-            { label: 'Integrations', onClick: () => closeIntegration() },
-            { label: openProviderName },
+            { label: 'Providers', onClick: openProvidersList },
+            { label: openProviderName, onClick: () => closeIntegration() },
             { label: INTEGRATION_SECTION_LABELS[activeTab] },
           ],
   );
@@ -640,7 +633,7 @@ export function IntegrationsTab() {
   if (loadError) {
     return (
       <div className="flex flex-col gap-4">
-        {openProviderId && <BackToIntegrations onClick={closeIntegration} />}
+        <BackToProvider label={selectedProvider?.name ?? 'Providers'} onClick={closeIntegration} />
         <ErrorState
           title={openProviderId ? 'Unable to load this integration' : 'Unable to load integrations'}
           onRetry={() => {
@@ -658,7 +651,7 @@ export function IntegrationsTab() {
     if (!selectedProvider) {
       return (
         <div className="flex flex-col gap-4">
-          <BackToIntegrations onClick={closeIntegration} />
+          <BackToProvider label="Providers" onClick={openProvidersList} />
           <div className="flex flex-col items-center gap-2 rounded-xl border border-nw-line bg-white p-10 text-center">
             {isLoadingProviders ? (
               <>
@@ -669,7 +662,7 @@ export function IntegrationsTab() {
               <>
                 <h2 className="text-base font-semibold text-nw-ink">Integration not found</h2>
                 <p className="text-sm text-nw-text-3">
-                  This provider may have been removed. Go back to the connections list.
+                  This provider may have been removed. Go back to the Providers list.
                 </p>
               </>
             )}
@@ -731,6 +724,7 @@ export function IntegrationsTab() {
           onCategoryChange={handleCategoryChange}
           pendingReviewCount={pendingReviewCount}
           onBack={closeIntegration}
+          backLabel={selectedProvider.name}
           onOpenAdvanced={() => setAdvancedOpen(true)}
           statusLabel={openConnection ? describeConnection(openConnection.state).label : undefined}
           connectAction={
@@ -878,44 +872,11 @@ export function IntegrationsTab() {
     );
   }
 
-  // --- Connections list ---
-  return (
-    <>
-      {providers.length > 0 ? (
-        <ProviderConnectionList
-          providers={providers}
-          connections={portalConnections}
-          onSelect={openIntegration}
-          onConnect={handleOpenGuidedSignIn}
-        />
-      ) : (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-nw-line bg-white py-16 text-gray-400">
-          {isLoadingProviders ? (
-            <div className="flex flex-col items-center gap-2">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-400"></div>
-              <p className="text-sm text-gray-500">Loading providers...</p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3 max-w-md text-center p-8">
-              <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-2">
-                <Inbox className="h-6 w-6 text-gray-400" />
-              </div>
-              <h3 className="text-lg font-medium text-gray-900">No providers configured</h3>
-              <p className="text-sm text-gray-500">
-                You haven't set up any product providers yet. Go to the{' '}
-                <span className="font-medium text-gray-700">Providers</span> tab to add your first
-                provider.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-      {guidedSignIn}
-    </>
-  );
+  // No integration open: the effect above is opening the Providers list.
+  return guidedSignIn;
 }
 
-function BackToIntegrations({ onClick }: { onClick: () => void }) {
+function BackToProvider({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -923,7 +884,7 @@ function BackToIntegrations({ onClick }: { onClick: () => void }) {
       className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
     >
       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-      Integrations
+      {label}
     </button>
   );
 }

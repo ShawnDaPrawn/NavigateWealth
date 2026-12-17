@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 
 import {
@@ -15,6 +16,9 @@ import { ProviderFormDialog } from './components/ProviderFormDialog';
 import { ProviderDeleteDialog } from './components/ProviderDeleteDialog';
 import { ProviderPage } from './components/ProviderPage';
 import { openProviderId } from './providerPage';
+import { productManagementApi } from './api';
+import { integrationsKeys } from '../../../../utils/queryKeys';
+import { useInboxList } from './inbox/useInbox';
 
 /**
  * Providers: the list, and one provider on a page of its own when one is open
@@ -31,6 +35,20 @@ export function ProviderManagementTab() {
     deleteProvider,
   } = useProviders();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The list's sign-in and Inbox columns (PM-Providers): what the Integrations
+  // tab's connections list showed, on the list that replaced it.
+  const connections = useQuery({
+    queryKey: integrationsKeys.portalConnections(),
+    queryFn: () => productManagementApi.fetchPortalConnections(),
+  });
+  const signIn = useMemo(
+    () =>
+      connections.data
+        ? Object.fromEntries(connections.data.map((entry) => [entry.providerId, entry.state]))
+        : null,
+    [connections.data],
+  );
+  const { waitingByProvider } = useInboxList('waiting');
   const openId = openProviderId(searchParams);
   const openProvider = openId ? providers.find((p) => p.id === openId) : undefined;
   const setOpen = (id: string | null) =>
@@ -176,6 +194,8 @@ export function ProviderManagementTab() {
             onDelete={handleDeleteClick}
             isFiltered={searchQuery.trim().length > 0}
             onAdd={() => handleOpenModal()}
+            signIn={signIn}
+            waiting={waitingByProvider}
           />
         </section>
       )}

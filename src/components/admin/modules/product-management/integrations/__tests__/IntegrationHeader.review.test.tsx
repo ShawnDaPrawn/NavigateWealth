@@ -67,7 +67,7 @@ describe('IntegrationHeader — the Review tab', () => {
     expect(screen.getByText('Portal automation')).toBeDefined();
   });
 
-  it('is a page: provider title, back link and Advanced & diagnostics in the header', () => {
+  it('is a page: provider title, back link to the provider and Advanced & diagnostics in the header', () => {
     const onBack = vi.fn();
     const onOpenAdvanced = vi.fn();
     render(
@@ -77,12 +77,13 @@ describe('IntegrationHeader — the Review tab', () => {
           selectedCategoryId="retirement_pre"
           onCategoryChange={vi.fn()}
           onBack={onBack}
+          backLabel="Allan Gray"
           onOpenAdvanced={onOpenAdvanced}
         />
       </Tabs>,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Allan Gray integration' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Integrations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allan Gray' }));
     expect(onBack).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Advanced & diagnostics/ }));
     expect(onOpenAdvanced).toHaveBeenCalled();
