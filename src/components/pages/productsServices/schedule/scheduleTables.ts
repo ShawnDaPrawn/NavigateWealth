@@ -122,12 +122,16 @@ export function riskTable(
     ],
   ];
   if (needs) {
+    // Every need of these types, added together: income protection has a
+    // temporary and a permanent need, as the overview's gap analysis adds them.
     const need = (...types: string[]): Cell => {
-      const n = needs.find((x) => types.includes(x.riskType));
-      if (!n || n.grossNeed <= 0) return DASH;
-      return n.netShortfall > 0
-        ? { text: money(n.grossNeed), sub: `${money(n.netShortfall)} short`, tone: 'short' }
-        : { text: money(n.grossNeed), sub: 'Covered', tone: 'covered' };
+      const matched = needs.filter((x) => types.includes(x.riskType));
+      const gross = matched.reduce((s, x) => s + Math.max(0, x.grossNeed), 0);
+      const short = matched.reduce((s, x) => s + Math.max(0, x.netShortfall), 0);
+      if (gross <= 0) return DASH;
+      return short > 0
+        ? { text: money(gross), sub: `${money(short)} short`, tone: 'short' }
+        : { text: money(gross), sub: 'Covered', tone: 'covered' };
     };
     foot.push([
       { text: 'Your plan needs', sub: 'Your risk needs analysis' },

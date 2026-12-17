@@ -49,16 +49,20 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     isBusinessPurpose(p.data?.[RISK_POLICY_PURPOSE_KEY] ?? p.data?.rp_purpose);
   const riskAll = pols('risk');
   const employee = pols('employee');
-  const groupRisk = employee.filter(
-    (p) =>
-      amount(p, 'eb_group_life_cover') +
-        amount(p, 'eb_group_disability') +
-        amount(p, 'eb_group_ip_monthly') >
-      0,
-  );
-  const groupRetirement = employee.filter(
-    (p) => amount(p, 'eb_pension_fund_value') + amount(p, 'eb_provident_fund_value') > 0,
-  );
+  const hasGroupRisk = (p: Policy) =>
+    amount(p, 'eb_group_life_cover', 'eb_group_disability', 'eb_group_ip_monthly') > 0;
+  const hasGroupRetirement = (p: Policy) =>
+    amount(
+      p,
+      'eb_pension_fund_value',
+      'eb_provident_fund_value',
+      'eb_retirement_contribution_employee',
+      'eb_retirement_contribution_employer',
+    ) > 0;
+  const groupRisk = employee.filter(hasGroupRisk);
+  // Every policy through an employer is listed somewhere: one with no figures
+  // recorded yet goes with the employer's retirement fund, as Policies lists it.
+  const groupRetirement = employee.filter((p) => hasGroupRetirement(p) || !hasGroupRisk(p));
   const others = input.holdings.filter((h) => OTHER_BUCKETS.has(h.category));
 
   const sections: Section[] = [];

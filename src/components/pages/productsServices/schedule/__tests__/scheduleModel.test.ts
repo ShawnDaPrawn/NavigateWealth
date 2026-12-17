@@ -242,6 +242,51 @@ describe('portfolio schedule', () => {
     expect(table(draft, 'Risk cover').foot).toHaveLength(1);
   });
 
+  it('weighs income protection against both the temporary and the permanent need', () => {
+    const s = build({
+      overview: overview({
+        fnaStatuses: [{ key: 'risk', status: 'published' }],
+        fnaResultsMap: {
+          risk: {
+            finalNeeds: [
+              { riskType: 'incomeProtectionTemporary', grossNeed: 35_000, netShortfall: 0 },
+              { riskType: 'incomeProtectionPermanent', grossNeed: 30_000, netShortfall: 12_000 },
+            ],
+          },
+        },
+      }),
+    });
+    const risk = table(s, 'Risk cover');
+    expect(risk.foot[1][column(risk, 'Income protection')]).toMatchObject({
+      text: 'R65,000',
+      sub: 'R12,000 short',
+      tone: 'short',
+    });
+  });
+
+  it('lists every policy through an employer, even one with no fund value recorded yet', () => {
+    const s = build({
+      overview: overview({
+        policiesByCategory: {
+          employee: [
+            policy(
+              'paying',
+              'employee_benefits',
+              { eb_retirement_contribution_employee: 1_200 },
+              'Old Mutual',
+            ),
+            policy('bare', 'employee_benefits', {}, 'Momentum'),
+          ],
+        },
+      }),
+    });
+    const ret = table(s, 'Retirement policies');
+    expect(ret.rows.map((r) => [r[0].text, r[0].sub])).toEqual([
+      ['Old Mutual', 'Through your employer'],
+      ['Momentum', 'Through your employer'],
+    ]);
+  });
+
   it('never calls an annuity’s income, or a lump sum, something the client pays each month', () => {
     const s = build();
     const ret = table(s, 'Retirement policies');
