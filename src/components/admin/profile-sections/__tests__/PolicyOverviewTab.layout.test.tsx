@@ -118,4 +118,27 @@ describe('PolicyOverviewTab layout', () => {
     // One violet button at most on the overview: none of the category actions.
     expect(document.querySelectorAll('.ds-btn-primary')).toHaveLength(0);
   });
+
+  // "Download report" is Policy details' (it makes the policy summary PDF);
+  // the overview only places it beside the title and no longer prints.
+  it('shows the header action it is given, and no print button of its own', async () => {
+    const { rerender } = render(
+      <QueryClientProvider client={makeTestQueryClient()}>
+        <PolicyOverviewTab clientId="client-1" showComparison={false} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('region', { name: 'Risk Planning' });
+    expect(screen.queryByRole('button', { name: 'Download report' })).toBeNull();
+
+    rerender(
+      <QueryClientProvider client={makeTestQueryClient()}>
+        <PolicyOverviewTab
+          clientId="client-1"
+          showComparison={false}
+          headerAction={<button type="button">Download report</button>}
+        />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Download report' })).toBeTruthy();
+  });
 });

@@ -420,13 +420,7 @@ export function ClientOverviewTab({
                 }
               />
             ) : (
-              <PolicyOverviewTab
-                clientId={client.id}
-                clientDisplayName={
-                  [client.firstName, client.lastName].filter(Boolean).join(' ').trim() || undefined
-                }
-                variant="embedded"
-              />
+              <PolicyOverviewTab clientId={client.id} variant="embedded" />
             )}
           </div>
         </OverviewPanel>
