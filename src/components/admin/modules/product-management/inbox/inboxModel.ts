@@ -11,10 +11,15 @@ import type { IntegrationSyncRow, IntegrationSyncRun } from '../types';
 export const INBOX_VIEWS = ['waiting', 'accepted', 'rejected'] as const;
 export type InboxView = (typeof INBOX_VIEWS)[number];
 
-export const INBOX_VIEW_LABELS: Record<InboxView, string> = {
+/** The Inbox's pages: the three lists, then how well AI reads documents. */
+export const INBOX_PAGES = [...INBOX_VIEWS, 'accuracy'] as const;
+export type InboxPage = (typeof INBOX_PAGES)[number];
+
+export const INBOX_PAGE_LABELS: Record<InboxPage, string> = {
   waiting: 'Waiting',
   accepted: 'Accepted',
   rejected: 'Rejected',
+  accuracy: 'Reading accuracy',
 };
 
 export type InboxState = 'waiting' | 'accepted' | 'rejected' | 'no_changes';

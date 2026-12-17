@@ -203,3 +203,30 @@ Waiting pauses Start and prevents agent pickup or completion. Resuming does
 not renew an old agent's permission. Check the run before delegating again.
 The rollback check in `scripts/ops/check-start-task-work.sql` covers all
 four waiting states with an existing agent run.
+
+## Renewals
+
+To-Do › Renewals (`?tab=renewals`, `components/RenewalAlertScanner.tsx`) turns
+policy anniversaries into tasks. It moved here from Product management's
+Document AI tab, whose scan called a route that did not exist; the route is
+`POST /tasks/renewal-alerts/scan` (`tasks-renewal-alerts-routes.ts`).
+
+- **What is due.** Every active policy with an inception date, read the same
+  way as the calendar's renewals (`collectPolicyRenewals` in
+  `integrations-policy-renewals.ts`). Its next anniversary is on or after
+  today; 29 February falls on 28 February in other years.
+- **Preview, then create** (Guidelines §14.1). A dry run lists the policies
+  in the window, soonest first, with the client's name. Creating makes one
+  task per policy: "Policy renewal: <provider> <product>", due on the
+  anniversary, tagged `renewal`, unassigned, priority by how close it is (a
+  week or less critical, two weeks high, a month medium), and linked to the
+  client. The title and description leave out the client and the policy
+  number (see Client links); a task whose link cannot be made is withdrawn,
+  and the next scan makes it again.
+- **Never twice.** A marker per policy and anniversary
+  (`renewal-alert:<policyId>:<YYYY-MM-DD>`, `renewal-alert-repository.ts`) is
+  claimed before the task is written, so a second scan, or two at once, makes
+  no second task. Deleting the task does not clear the marker.
+- **Who.** The tab and the route need the To-Do create permission and Clients
+  access, because the scan lists clients by name. It reads every client's
+  policies, so it runs when someone starts it, never on a timer.

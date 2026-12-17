@@ -7,6 +7,7 @@
  * its own. Uploading statements for AI to read (slice 7b) and reading
  * accuracy (slice 7a-2) join this tab later.
  */
+import { lazy, Suspense } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 
@@ -14,8 +15,8 @@ import { DsButton, ErrorState, useBreadcrumbTrail, useUrlState } from '../../../
 import { arrivedText } from '../providerPage';
 import { InboxReview } from './InboxReview';
 import {
-  INBOX_VIEWS,
-  INBOX_VIEW_LABELS,
+  INBOX_PAGES,
+  INBOX_PAGE_LABELS,
   howText,
   openRunId,
   resultText,
@@ -24,6 +25,11 @@ import {
   type InboxView,
 } from './inboxModel';
 import { useInboxList } from './useInbox';
+
+// The quality figures are read rarely next to the lists, so they load on open.
+const ReadingAccuracy = lazy(() =>
+  import('./ReadingAccuracy').then((m) => ({ default: m.ReadingAccuracy })),
+);
 
 const EMPTY: Record<InboxView, string> = {
   waiting:
@@ -75,9 +81,15 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: (id: string) => v
 }
 
 function InboxList() {
-  useBreadcrumbTrail([{ label: 'Inbox' }]);
-  const [view, setView] = useUrlState('view', 'waiting', INBOX_VIEWS);
+  const [page, setPage] = useUrlState('view', 'waiting', INBOX_PAGES);
+  useBreadcrumbTrail(
+    page === 'accuracy'
+      ? [{ label: 'Inbox', onClick: () => setPage('waiting') }, { label: 'Reading accuracy' }]
+      : [{ label: 'Inbox' }],
+  );
   const [, setSearchParams] = useSearchParams();
+  // Reading accuracy still shows the waiting count, so it reads the Waiting list.
+  const view: InboxView = page === 'accuracy' ? 'waiting' : page;
   const { items, truncated, waitingCount, failed, error, refetch } = useInboxList(view);
 
   const open = (runId: string) =>
@@ -86,17 +98,17 @@ function InboxList() {
   return (
     <div className="flex flex-col gap-4">
       <div role="group" aria-label="Inbox views" className="flex flex-wrap gap-1">
-        {INBOX_VIEWS.map((v) => (
+        {INBOX_PAGES.map((v) => (
           <button
             key={v}
             type="button"
-            aria-pressed={view === v}
-            onClick={() => setView(v)}
+            aria-pressed={page === v}
+            onClick={() => setPage(v)}
             className={`rounded-full px-3 py-1 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 ${
-              view === v ? 'bg-nw-ink text-white' : 'text-nw-text-2 hover:text-nw-ink'
+              page === v ? 'bg-nw-ink text-white' : 'text-nw-text-2 hover:text-nw-ink'
             }`}
           >
-            {INBOX_VIEW_LABELS[v]}
+            {INBOX_PAGE_LABELS[v]}
             {v === 'waiting' && waitingCount !== null && (
               <span className="ml-1.5 tabular-nums">{waitingCount}</span>
             )}
@@ -104,14 +116,18 @@ function InboxList() {
         ))}
       </div>
 
-      {failed ? (
+      {page === 'accuracy' ? (
+        <Suspense fallback={<p className="ds-meta">Loading</p>}>
+          <ReadingAccuracy />
+        </Suspense>
+      ) : failed ? (
         <ErrorState
           title="Unable to load the inbox"
           onRetry={() => void refetch()}
           details={(error as Error | null)?.message}
         />
       ) : (
-        <section className="ds-card overflow-hidden" aria-label={INBOX_VIEW_LABELS[view]}>
+        <section className="ds-card overflow-hidden" aria-label={INBOX_PAGE_LABELS[view]}>
           {items === null ? (
             <p className="ds-meta px-4 py-6">Loading</p>
           ) : items.length === 0 ? (
@@ -144,7 +160,9 @@ function InboxList() {
           )}
         </section>
       )}
-      {truncated && <p className="ds-meta">Showing the newest {items?.length}.</p>}
+      {page !== 'accuracy' && truncated && (
+        <p className="ds-meta">Showing the newest {items?.length}.</p>
+      )}
     </div>
   );
 }

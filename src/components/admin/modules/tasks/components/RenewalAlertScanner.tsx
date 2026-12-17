@@ -1,9 +1,12 @@
 /**
- * RENEWAL ALERT SCANNER
+ * RENEWAL ALERT SCANNER — To-Do › Renewals
  *
- * Admin UI for scanning policies for upcoming renewal anniversaries
- * and generating tasks. Follows the dry-run-first pattern (Guidelines §14.1):
- * preview results first, then confirm to create tasks.
+ * Scans policies for inception anniversaries in the next N days and makes a
+ * To-Do task for each, linked to the client (`POST /tasks/renewal-alerts/scan`).
+ * Follows the dry-run-first pattern (Guidelines §14.1): preview the results,
+ * then confirm to create tasks. A policy's anniversary gets one task, however
+ * often it is scanned. Moved here from Product management's Document AI tab
+ * (design PM-Map: it creates tasks, so it belongs with them).
  *
  * @module RenewalAlertScanner
  */
@@ -68,6 +71,8 @@ interface ScanResult {
   candidates: AlertCandidate[];
 }
 
+const taskCount = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+
 function UrgencyBadge({ daysUntil }: { daysUntil: number }) {
   if (daysUntil <= 7) {
     return (
@@ -112,7 +117,7 @@ export function RenewalAlertScanner() {
       }
 
       try {
-        const data = await api.post<ScanResult>('/integrations/policy-renewal-alerts/scan', {
+        const data = await api.post<ScanResult>('/tasks/renewal-alerts/scan', {
           daysAhead,
           dryRun,
         });
@@ -212,7 +217,7 @@ export function RenewalAlertScanner() {
                 ) : (
                   <div className="contents">
                     <ListTodo className="h-3.5 w-3.5 mr-1.5" />
-                    Create {scanResult.summary.tasksToCreate} tasks
+                    Create {taskCount(scanResult.summary.tasksToCreate)}
                   </div>
                 )}
               </Button>
@@ -297,7 +302,7 @@ export function RenewalAlertScanner() {
             <div className="flex items-center gap-2 px-3 py-2 bg-green-50 border border-green-200 rounded-lg">
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               <span className="text-sm text-green-800 font-medium">
-                {scanResult.summary.tasksCreated} renewal tasks created successfully
+                {taskCount(scanResult.summary.tasksCreated)} created
               </span>
               <Badge className="bg-green-600 text-white hover:bg-green-600 text-[10px] ml-auto">
                 Applied
@@ -418,12 +423,13 @@ export function RenewalAlertScanner() {
           <AlertDialogHeader>
             <AlertDialogTitle>Create renewal alert tasks</AlertDialogTitle>
             <AlertDialogDescription>
-              This creates <strong>{scanResult?.summary.tasksToCreate || 0}</strong> new tasks on
+              This creates <strong>{taskCount(scanResult?.summary.tasksToCreate || 0)}</strong> on
               the To-Do board for upcoming policy renewals.
               {scanResult?.summary.skippedExisting ? (
                 <span className="block mt-1">
-                  {scanResult.summary.skippedExisting} renewals already have tasks and will be
-                  skipped.
+                  {scanResult.summary.skippedExisting === 1
+                    ? '1 renewal already has a task and is skipped.'
+                    : `${scanResult.summary.skippedExisting} renewals already have tasks and are skipped.`}
                 </span>
               ) : null}
             </AlertDialogDescription>
@@ -434,7 +440,7 @@ export function RenewalAlertScanner() {
               onClick={handleConfirmCreate}
               className="bg-amber-600 hover:bg-amber-700"
             >
-              Create {scanResult?.summary.tasksToCreate || 0} tasks
+              Create {taskCount(scanResult?.summary.tasksToCreate || 0)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

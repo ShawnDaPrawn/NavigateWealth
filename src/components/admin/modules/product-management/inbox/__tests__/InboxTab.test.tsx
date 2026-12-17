@@ -25,6 +25,7 @@ vi.mock('../../api', async (importOriginal) => {
   };
 });
 vi.mock('../inboxApi', () => ({ inboxApi: inbox }));
+vi.mock('../ReadingAccuracy', () => ({ ReadingAccuracy: () => <p>reading accuracy body</p> }));
 
 import { InboxTab } from '../InboxTab';
 import { checkReason, resultText, valueText, type InboxItem } from '../inboxModel';
@@ -149,6 +150,15 @@ describe('Inbox list', () => {
     expect(await screen.findByText('Nothing has been rejected.')).toBeTruthy();
     expect(inbox.list).toHaveBeenCalledWith('rejected');
     expect(where()).toBe('?tab=inbox&view=rejected');
+  });
+
+  it('shows reading accuracy as the last view, keeping the waiting count', async () => {
+    renderAt('/?tab=inbox');
+    await screen.findByText('35 ready, 3 to check');
+    fireEvent.click(screen.getByRole('button', { name: 'Reading accuracy' }));
+    expect(await screen.findByText('reading accuracy body')).toBeTruthy();
+    expect(where()).toBe('?tab=inbox&view=accuracy');
+    expect(screen.getByRole('button', { name: /^Waiting/ }).textContent).toBe('Waiting1');
   });
 
   it('offers a retry when the inbox cannot load', async () => {
