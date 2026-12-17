@@ -80,6 +80,7 @@ const SOURCE_LABEL: Record<string, string> = {
   portal: 'Provider portal',
   document: 'Policy document',
   portfolio_table: 'Portfolio table',
+  statement: 'Statement',
 };
 
 /** Where this policy's values last came from, and when, in a few words. */

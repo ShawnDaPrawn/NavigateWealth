@@ -82,7 +82,7 @@ export interface KvPolicy {
     providerId: string;
     categoryId: string;
     publishedAt: string;
-    source: 'spreadsheet' | 'portal' | 'document' | 'portfolio_table';
+    source: 'spreadsheet' | 'portal' | 'document' | 'portfolio_table' | 'statement';
     fieldsApplied: string[];
   }>;
 }

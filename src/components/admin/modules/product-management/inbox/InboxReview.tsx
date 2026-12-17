@@ -5,6 +5,11 @@
  * the two decisions. Accepting writes the ticked policies' changes (the
  * sync-run publish call); rejecting sets the whole run aside and writes
  * nothing.
+ *
+ * A statement read by AI says where each value was found ("Page 1"), lists
+ * what was read with low confidence and held back, and opens the statement
+ * itself. A statement whose policy was not found can only be rejected: add
+ * the policy and upload it again.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
@@ -14,7 +19,18 @@ import { DsButton, ErrorState, PageHeader, useBreadcrumbTrail } from '../../../l
 import { structureName } from '../productStructures';
 import { arrivedText } from '../providerPage';
 import type { IntegrationSyncRow } from '../types';
-import { checkReason, howText, reviewRows, valueText } from './inboxModel';
+import { toast } from 'sonner';
+import { inboxApi } from './inboxApi';
+import { openDocument } from '../../../../../utils/platform/openDocument';
+import {
+  checkReason,
+  dayText,
+  foundOn,
+  howText,
+  reviewRows,
+  runTitle,
+  valueText,
+} from './inboxModel';
 import { useInboxRun } from './useInbox';
 
 const policies = (n: number) => `${n} ${n === 1 ? 'policy' : 'policies'}`;
@@ -24,11 +40,14 @@ function ChangeRow({
   ticked,
   disabled,
   onTick,
+  pageOf,
 }: {
   row: IntegrationSyncRow;
   ticked: boolean;
   disabled: boolean;
   onTick: (on: boolean) => void;
+  /** Where a statement's value was found, for each field. */
+  pageOf?: (fieldId: string) => string | null;
 }) {
   return (
     <tr className="border-b border-nw-line-soft align-top last:border-b-0">
@@ -50,6 +69,7 @@ function ChangeRow({
                 {valueText(diff.oldValue)}
               </span>
               <span className="tabular-nums text-nw-ink">{valueText(diff.newValue)}</span>
+              {pageOf?.(diff.fieldId) && <span className="ds-meta">{pageOf(diff.fieldId)}</span>}
             </li>
           ))}
         </ul>
@@ -64,8 +84,18 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [confirmReject, setConfirmReject] = useState(false);
   const title = run
-    ? `${run.source === 'portal' ? 'Portal run' : run.fileName} from ${run.providerName}`
+    ? run.source === 'statement'
+      ? runTitle(run)
+      : `${runTitle(run)} from ${run.providerName}`
     : 'Review';
+  // The tab opens on the click, before the link arrives, or browsers block it.
+  const openStatement = async () => {
+    try {
+      await openDocument(() => inboxApi.statementLink(runId), 'statement.pdf');
+    } catch {
+      toast.error('The statement could not be opened');
+    }
+  };
   useBreadcrumbTrail([{ label: 'Inbox', onClick: onBack }, { label: title }]);
 
   // A fresh run starts with every change ticked.
@@ -106,7 +136,18 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
 
   const ticked = rows.ready.filter((row) => !unticked.has(row.id));
   const rejected = run.status === 'rejected';
-  const decided = rejected || rows.ready.length === 0;
+  const statement = run.source === 'statement' ? run.statement : undefined;
+  // A statement nobody has decided on can still be rejected when nothing in it
+  // is ready: its policy was not found, or readings were held back.
+  const heldBack = (statement?.held.length ?? 0) > 0;
+  const undecidedStatement =
+    run.source === 'statement' && rows.accepted === 0 && (rows.toCheck.length > 0 || heldBack);
+  const decided = rejected || (rows.ready.length === 0 && !undecidedStatement);
+  const description = statement
+    ? `${run.providerName}, ${
+        statement.statementDate ? `dated ${dayText(statement.statementDate)}` : 'no date on it'
+      }, uploaded ${arrivedText(run.createdAt)} and read by AI`
+    : `${structureName(run.categoryId)} · ${howText(run.source)} · arrived ${arrivedText(run.createdAt)}`;
   const tick = (id: string, on: boolean) =>
     setUnticked((current) => {
       const next = new Set(current);
@@ -120,7 +161,12 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
       {back}
       <PageHeader
         title={title}
-        description={`${structureName(run.categoryId)} · ${howText(run.source)} · arrived ${arrivedText(run.createdAt)}`}
+        description={description}
+        actions={
+          statement ? (
+            <DsButton onClick={() => void openStatement()}>Open statement</DsButton>
+          ) : undefined
+        }
       />
 
       {rejected && (
@@ -167,6 +213,7 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
                   ticked={!rejected && !unticked.has(row.id)}
                   disabled={rejected || accepting}
                   onTick={(on) => tick(row.id, on)}
+                  pageOf={statement ? (fieldId) => foundOn(run, fieldId) : undefined}
                 />
               ))}
             </tbody>
@@ -181,7 +228,9 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
               To check: {rows.toCheck.length}
             </h2>
             <p className="ds-meta mt-0.5">
-              These were not matched to a policy, so accepting leaves them out.
+              {statement
+                ? 'The statement was not matched to a policy.'
+                : 'These were not matched to a policy, so accepting leaves them out.'}
             </p>
           </div>
           <ul>
@@ -191,9 +240,34 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
                 className="flex flex-wrap gap-x-3 border-b border-nw-line-soft px-4 py-3 text-sm last:border-b-0"
               >
                 <span className="font-medium text-nw-ink">
-                  {row.policyNumber || `Row ${row.rowNumber}`}
+                  {row.policyNumber || (statement ? 'The statement' : `Row ${row.rowNumber}`)}
                 </span>
                 <span className="text-amber-800">{checkReason(row)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {statement && statement.held.length > 0 && (
+        <section className="ds-card overflow-hidden" aria-labelledby="inbox-held">
+          <div className="border-b border-nw-line px-4 py-3">
+            <h2 id="inbox-held" className="text-sm font-semibold text-nw-ink">
+              Read with low confidence: {statement.held.length}
+            </h2>
+            <p className="ds-meta mt-0.5">
+              Not proposed. Check the statement, and change the policy by hand if it is right.
+            </p>
+          </div>
+          <ul>
+            {statement.held.map((reading) => (
+              <li
+                key={reading.fieldId}
+                className="flex flex-wrap gap-x-3 border-b border-nw-line-soft px-4 py-3 text-sm last:border-b-0"
+              >
+                <span className="text-nw-text-2">{reading.fieldName}</span>
+                <span className="tabular-nums text-nw-ink">{reading.value}</span>
+                {reading.page && <span className="ds-meta">Page {reading.page}</span>}
               </li>
             ))}
           </ul>
@@ -226,17 +300,27 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
             </>
           ) : (
             <>
-              <p className="ds-meta mr-auto">{policies(ticked.length)} ticked.</p>
+              <p className="ds-meta mr-auto">
+                {rows.ready.length > 0
+                  ? `${policies(ticked.length)} ticked.`
+                  : rows.toCheck.length === 0
+                    ? 'Nothing read with confidence differs from the policy. Check what was held back, then reject it to close it.'
+                    : rows.toCheck[0]?.policyNumber
+                      ? 'No policy has this number. Add the policy and upload the statement again, or reject it.'
+                      : 'No policy number was found on it. Upload a clearer copy, or reject it.'}
+              </p>
               <DsButton onClick={() => setConfirmReject(true)} disabled={accepting}>
                 Reject
               </DsButton>
-              <DsButton
-                variant="primary"
-                disabled={ticked.length === 0 || accepting}
-                onClick={() => void accept(ticked.map((row) => row.id)).catch(() => undefined)}
-              >
-                {accepting ? 'Accepting' : `Accept changes to ${policies(ticked.length)}`}
-              </DsButton>
+              {rows.ready.length > 0 && (
+                <DsButton
+                  variant="primary"
+                  disabled={ticked.length === 0 || accepting}
+                  onClick={() => void accept(ticked.map((row) => row.id)).catch(() => undefined)}
+                >
+                  {accepting ? 'Accepting' : `Accept changes to ${policies(ticked.length)}`}
+                </DsButton>
+              )}
             </>
           )}
         </div>

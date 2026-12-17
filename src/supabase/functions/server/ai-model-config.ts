@@ -360,6 +360,12 @@ export interface CallResponsesOptions {
   reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   model?: string;
   fallbackModel?: string;
+  /**
+   * `false` asks OpenAI not to keep the request (Responses API `store`), for
+   * calls that carry a client's document (GUIDELINES §24.2). Chat Completions,
+   * the fallback, stores nothing unless asked.
+   */
+  store?: boolean;
 }
 
 export interface CallResponsesResult {
@@ -544,6 +550,7 @@ async function tryOpenAIResponses(
       input: options.messages.map(toResponsesMessage),
     };
     if (options.maxOutputTokens) body.max_output_tokens = options.maxOutputTokens;
+    if (options.store === false) body.store = false;
     if (options.temperature != null && !isResponsesOnlyModel(model)) {
       body.temperature = options.temperature;
     }

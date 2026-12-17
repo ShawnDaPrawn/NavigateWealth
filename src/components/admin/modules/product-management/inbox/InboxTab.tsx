@@ -1,13 +1,14 @@
 /**
  * Product management → Inbox (design PM-Inbox): what arrived from the portal
- * agent and from spreadsheets, waiting for someone to accept or reject it.
- * Accepted and Rejected keep what has had a decision.
+ * agent, from spreadsheets and from statements read by AI, waiting for
+ * someone to accept or reject it. Accepted and Rejected keep what has had a
+ * decision; Reading accuracy shows how well AI reads documents.
  *
  * A run opens for review at `?tab=inbox&run=…` (`InboxReview`), a page of
- * its own. Uploading statements for AI to read (slice 7b) and reading
- * accuracy (slice 7a-2) join this tab later.
+ * its own. "Upload statements" (`StatementUpload`) opens the review of what
+ * was read as soon as it is read.
  */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { productManagementAddress } from '../productManagementAddress';
@@ -15,6 +16,7 @@ import { productManagementAddress } from '../productManagementAddress';
 import { DsButton, ErrorState, useBreadcrumbTrail, useUrlState } from '../../../layout/page';
 import { arrivedText } from '../providerPage';
 import { InboxReview } from './InboxReview';
+import { StatementUpload } from './StatementUpload';
 import {
   INBOX_PAGES,
   INBOX_PAGE_LABELS,
@@ -34,7 +36,7 @@ const ReadingAccuracy = lazy(() =>
 
 const EMPTY: Record<InboxView, string> = {
   waiting:
-    'Nothing is waiting. When a portal run or an uploaded spreadsheet changes a policy, it arrives here to be accepted.',
+    'Nothing is waiting. When a portal run, a spreadsheet or a statement changes a policy, it arrives here to be accepted.',
   accepted: 'Nothing has been accepted yet.',
   rejected: 'Nothing has been rejected.',
 };
@@ -95,27 +97,40 @@ function InboxList() {
 
   const open = (runId: string) =>
     setSearchParams(() => productManagementAddress({ tab: 'inbox', view, run: runId }));
+  const [uploading, setUploading] = useState(false);
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Inbox views" className="flex flex-wrap gap-1">
-        {INBOX_PAGES.map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={page === v}
-            onClick={() => setPage(v)}
-            className={`rounded-full px-3 py-1 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 ${
-              page === v ? 'bg-nw-ink text-white' : 'text-nw-text-2 hover:text-nw-ink'
-            }`}
-          >
-            {INBOX_PAGE_LABELS[v]}
-            {v === 'waiting' && waitingCount !== null && (
-              <span className="ml-1.5 tabular-nums">{waitingCount}</span>
-            )}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Inbox views" className="flex flex-wrap gap-1">
+          {INBOX_PAGES.map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={page === v}
+              onClick={() => setPage(v)}
+              className={`rounded-full px-3 py-1 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 ${
+                page === v ? 'bg-nw-ink text-white' : 'text-nw-text-2 hover:text-nw-ink'
+              }`}
+            >
+              {INBOX_PAGE_LABELS[v]}
+              {v === 'waiting' && waitingCount !== null && (
+                <span className="ml-1.5 tabular-nums">{waitingCount}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        <DsButton onClick={() => setUploading(true)}>Upload statements</DsButton>
       </div>
+      <StatementUpload
+        open={uploading}
+        onOpenChange={setUploading}
+        onRead={(runId) =>
+          setSearchParams(() =>
+            productManagementAddress({ tab: 'inbox', view: 'waiting', run: runId }),
+          )
+        }
+      />
 
       {page === 'accuracy' ? (
         <Suspense fallback={<p className="ds-meta">Loading</p>}>

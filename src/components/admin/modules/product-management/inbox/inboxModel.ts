@@ -1,6 +1,6 @@
 /**
- * The Inbox (design PM-Inbox, PM-Review): what arrived from portal runs and
- * spreadsheets, and the words the list and the review put on it.
+ * The Inbox (design PM-Inbox, PM-Review): what arrived from portal runs,
+ * spreadsheets and statements read by AI, and the words the list and the review put on it.
  *
  * The server sums each stored sync run into an `InboxItem`
  * (`integrations-inbox-routes.ts`); the review reads the run itself.
@@ -42,6 +42,9 @@ export interface InboxItem {
   /** Changes already written to policies. */
   accepted: number;
   rejectedAt?: string;
+  /** A statement's policy number as read, and the date it is at. */
+  policyNumber?: string;
+  statementDate?: string | null;
 }
 
 export interface InboxList {
@@ -57,24 +60,71 @@ const HOW: Record<IntegrationSyncRun['source'], string> = {
   portal: 'Portal agent',
   spreadsheet: 'Spreadsheet',
   portfolio_table: 'Policy book',
+  statement: 'Statement upload',
 };
 
 export const howText = (source: IntegrationSyncRun['source']) => HOW[source] ?? 'Upload';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "Portal run" or the file's name, then "38 policies, Living annuity". */
+/** "30 Nov 2026" from a YYYY-MM-DD date. */
+export const dayText = (date: string) =>
+  new Date(`${date}T00:00:00`).toLocaleDateString('en-ZA', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+/**
+ * "Portal run" or the file's name, then "38 policies, Living annuity". A
+ * statement says which policy it is for, or that none was found.
+ */
 export function whatArrived(item: InboxItem): { title: string; detail: string } {
+  if (item.source === 'statement') {
+    const dated = item.statementDate ? `dated ${dayText(item.statementDate)}` : 'no date on it';
+    const found = item.ready > 0 || item.accepted > 0 || item.toCheck === 0;
+    return found && item.policyNumber
+      ? {
+          title: `Statement for ${structureName(item.categoryId)} ${item.policyNumber}`,
+          detail: `${item.fileName}, ${dated}`,
+        }
+      : {
+          title: `Statement “${item.fileName}”`,
+          detail: item.policyNumber
+            ? `No ${item.providerName} policy with number ${item.policyNumber}`
+            : 'No policy number found on it',
+        };
+  }
   return {
     title: item.source === 'portal' ? 'Portal run' : item.fileName || 'Spreadsheet',
     detail: `${plural(item.totalRows, 'policy', 'policies')}, ${structureName(item.categoryId)}`,
   };
 }
 
+/** The review's title for a run: "Portal run", the file's name, or what a statement is for. */
+export function runTitle(run: IntegrationSyncRun): string {
+  if (run.source === 'statement') {
+    const number = run.rows[0]?.policyNumber;
+    return run.rows[0]?.matchStatus === 'matched' && number
+      ? `Statement for ${structureName(run.categoryId)} ${number}`
+      : `Statement “${run.fileName}”`;
+  }
+  return run.source === 'portal' ? 'Portal run' : run.fileName;
+}
+
+/** "Page 2" where a statement's value was found, or null. */
+export function foundOn(run: IntegrationSyncRun, fieldId: string): string | null {
+  const page = run.statement?.readings[fieldId]?.page;
+  return page ? `Page ${page}` : null;
+}
+
 /** "35 ready, 3 to check" — the Result column. */
 export function resultText(item: InboxItem): string {
   if (item.state === 'rejected') return 'Rejected';
   const check = item.toCheck > 0 ? `${item.toCheck} to check` : '';
+  if (item.state === 'waiting' && item.source === 'statement' && item.ready === 0) {
+    return 'Needs a policy';
+  }
   if (item.state === 'waiting') return [`${item.ready} ready`, check].filter(Boolean).join(', ');
   if (item.state === 'accepted') {
     return [plural(item.accepted, 'change accepted', 'changes accepted'), check]
