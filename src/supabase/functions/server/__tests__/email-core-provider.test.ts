@@ -40,6 +40,10 @@ const SES_CONFIG = { region: 'eu-west-1', accessKeyId: 'AKID', secretAccessKey: 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks keeps implementations: the failure test's rejecting
+  // transport must not carry into the next test.
+  ses.sendViaSes.mockReset();
+  ses.sendViaSes.mockResolvedValue(undefined);
   envMap.clear();
   envMap.set('SENDGRID_API_KEY', 'sg-test-key');
 });
