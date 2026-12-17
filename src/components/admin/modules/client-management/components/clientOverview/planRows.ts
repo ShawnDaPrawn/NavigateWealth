@@ -168,6 +168,11 @@ function riskRows(input: PlanInputs): PlanRow[] {
     const inPlace = matched.reduce((s, n) => s + n.existingCoverTotal, 0);
     const need = matched.reduce((s, n) => s + n.grossNeed, 0);
     const shortfall = matched.reduce((s, n) => s + Math.max(0, n.netShortfall), 0);
+    // An adviser override is published as the final recommendation. The row
+    // keeps the calculated need and gap, which its status is read from, and
+    // says the adviser's figure beside the gap.
+    const overridden = matched.some((n) => n.finalRecommendedCover !== n.netShortfall);
+    const advised = matched.reduce((s, n) => s + Math.max(0, n.finalRecommendedCover), 0);
     return {
       need: def.need,
       ...measured(gapStatus(input.gapAnalysis, def.gapLabel)),
@@ -175,6 +180,11 @@ function riskRows(input: PlanInputs): PlanRow[] {
       coverRatio: ratio(inPlace, need),
       recommended: money(need),
       gap: shortfall > 0 ? money(shortfall) : NONE,
+      gapNote: overridden
+        ? advised > 0
+          ? `Adviser recommends ${money(advised)} more`
+          : 'Adviser recommends no more cover'
+        : undefined,
       analysis,
     };
   });

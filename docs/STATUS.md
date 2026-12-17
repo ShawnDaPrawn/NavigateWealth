@@ -1011,9 +1011,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   `clientOverview/planRows.ts`): one row per need with what is in place,
   what the published needs analysis recommends, the gap and where that
   analysis stands. Its amounts come from the published analyses and its
-  statuses from the gap analysis, so it agrees with "What needs doing". An
-  area with no published analysis shows what the policies hold and "No
-  analysis", and recommends nothing. It replaces the pillar tiles and the
+  statuses from the gap analysis, so it agrees with "What needs doing". When
+  the adviser overrode a risk recommendation before publishing, the row says
+  "Adviser recommends R x more" beside the calculated gap. An area with no
+  published analysis shows what the policies hold and "No analysis", and
+  recommends nothing. It replaces the pillar tiles and the
   "Financial health" card on this page. The portal Home is unchanged.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got

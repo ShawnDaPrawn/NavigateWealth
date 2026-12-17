@@ -153,6 +153,49 @@ describe('planRows', () => {
       inPlace: R(35_000),
       recommended: R(35_000),
     });
+    // A payload that carries no adviser recommendation is not read as one.
+    expect(row(rows, 'Life cover').gapNote).toBeUndefined();
+  });
+
+  it('shows the adviser’s published recommendation when it differs from the calculation', () => {
+    const fnaResultsMap = {
+      risk: {
+        finalNeeds: [
+          {
+            riskType: 'life',
+            grossNeed: 6_000_000,
+            existingCoverTotal: 4_000_000,
+            netShortfall: 2_000_000,
+            finalRecommendedCover: 1_000_000,
+          },
+          {
+            riskType: 'disability',
+            grossNeed: 2_400_000,
+            existingCoverTotal: 2_000_000,
+            netShortfall: 400_000,
+            finalRecommendedCover: 0,
+          },
+          {
+            riskType: 'severeIllness',
+            grossNeed: 1_000_000,
+            existingCoverTotal: 800_000,
+            netShortfall: 200_000,
+            finalRecommendedCover: 200_000,
+          },
+        ],
+      },
+    };
+    const rows = planRows(inputs({ published: ['risk'], fnaResultsMap }));
+    // The calculated need and gap stay, so they agree with the row's status;
+    // the adviser's override is said beside the gap.
+    expect(row(rows, 'Life cover')).toMatchObject({
+      recommended: R(6_000_000),
+      gap: R(2_000_000),
+      gapNote: `Adviser recommends ${R(1_000_000)} more`,
+    });
+    expect(row(rows, 'Disability').gapNote).toBe('Adviser recommends no more cover');
+    // No override: the adviser's recommendation is the calculated gap.
+    expect(row(rows, 'Severe illness').gapNote).toBeUndefined();
   });
 
   it('shows the monthly saving that closes a retirement shortfall', () => {
