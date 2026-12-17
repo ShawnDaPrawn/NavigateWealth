@@ -277,6 +277,13 @@ async function performAction(input: ActionInput): Promise<ActionResult> {
 - Supabase Storage: files (PDFs, images, uploads). The owning service and its
   module README document each bucket and path scheme, in the change that adds
   it.
+- Deleting a stored file: remove the file first, and drop the record that
+  points at it only once Storage confirms. If Storage refuses, answer an error
+  and keep the record, so the delete can be tried again. Dropping it anyway
+  leaves the file stored with nothing pointing at it, while the user is told it
+  is gone. Storage treats a path that is already missing as success, so a
+  missing file never blocks a delete. Storage reports a refusal in `error`
+  rather than by throwing, so check it.
 - Browser `localStorage` and `sessionStorage`: non-sensitive UX state only.
   Never secrets, tokens or durable personal information.
 

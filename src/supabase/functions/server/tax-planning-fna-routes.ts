@@ -411,10 +411,18 @@ taxPlanningRoutes.delete('/tax-docs/:clientId/:docId', async (c) => {
       .from(TAX_DOCS_BUCKET)
       .remove([doc.filePath]);
 
+    // Keep the record when the file stays, or the client's document would sit
+    // in storage with nothing pointing at it. A missing file is no error here.
     if (deleteError) {
-      log.warn('Failed to delete tax document from storage (non-critical):', {
-        error: String(deleteError),
-      });
+      log.error('Failed to delete tax document from storage', { error: String(deleteError) });
+      return c.json(
+        {
+          success: false,
+          error:
+            'The file could not be removed from storage, so the document is still there. Please try again.',
+        },
+        502,
+      );
     }
 
     // Remove from KV

@@ -14,6 +14,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { APIError } from './error.middleware.ts';
 
 const log = createModuleLogger('brand-service');
 
@@ -26,6 +27,27 @@ const BUCKET_NAME = 'make-91ed8379-brand-assets';
 /** Lazy Supabase admin client */
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '');
+
+/**
+ * Remove stored brand files before their entry goes, and refuse when Storage
+ * does: dropping the entry anyway left the files stored with nothing pointing
+ * at them. A file that is already missing is no error here.
+ */
+async function removeBrandFiles(
+  supabase: ReturnType<typeof getSupabase>,
+  paths: string[],
+  noun: 'logo' | 'file',
+): Promise<void> {
+  const { error } = await supabase.storage.from(BUCKET_NAME).remove(paths);
+  if (error) {
+    log.error('Brand asset removal failed', error);
+    throw new APIError(
+      `The ${noun} could not be removed from storage, so it is still there. Please try again.`,
+      502,
+      'BRAND_ASSET_REMOVE_FAILED',
+    );
+  }
+}
 
 // ============================================================================
 // KV KEYS
@@ -331,7 +353,7 @@ export class BrandService {
       if (target.previousVersions) {
         pathsToDelete.push(...target.previousVersions.map((v) => v.storagePath));
       }
-      await supabase.storage.from(BUCKET_NAME).remove(pathsToDelete);
+      await removeBrandFiles(supabase, pathsToDelete, 'logo');
     }
     logos = logos.filter((l) => l.variant !== variant);
     await Promise.all([kv.set(KEYS.logosMetadata, logos), this.touchLastUpdated()]);
@@ -419,8 +441,7 @@ export class BrandService {
     let items = await this.getCollateral();
     const target = items.find((c) => c.id === id);
     if (target) {
-      const supabase = getSupabase();
-      await supabase.storage.from(BUCKET_NAME).remove([target.storagePath]);
+      await removeBrandFiles(getSupabase(), [target.storagePath], 'file');
     }
     items = items.filter((c) => c.id !== id);
     await Promise.all([kv.set(KEYS.collateralIndex, items), this.touchLastUpdated()]);

@@ -586,10 +586,19 @@ app.delete('/wills/:willId/signed-document', async (c) => {
       .from(LEGAL_DOCS_BUCKET)
       .remove([will.signedDocumentPath]);
 
+    // Keep the will signed, with its document, when the file stays: clearing
+    // it anyway left the signed will in storage with nothing pointing at it.
+    // A missing file is no error here.
     if (deleteError) {
-      log.warn('Failed to delete signed document from storage (non-critical):', {
-        error: String(deleteError),
-      });
+      log.error('Failed to delete signed document from storage', { error: String(deleteError) });
+      return c.json(
+        {
+          success: false,
+          error:
+            'The signed document could not be removed from storage, so it is still attached. Please try again.',
+        },
+        502,
+      );
     }
 
     const updatedWill = {

@@ -405,22 +405,35 @@ app.delete('/policies', requireAuth, async (c) => {
       return c.json({ error: 'Policy not found' }, 404);
     }
 
-    // Clean up attached document from storage if present
+    // Remove the attached document first, and keep the policy when that fails:
+    // deleting it anyway left the client's PDF stored with nothing pointing at
+    // it. Storage answers a refusal as `error` rather than by throwing, so
+    // both are checked. A file that is already missing is no error here.
     if (policyToDelete?.document?.storageKey) {
+      const storageKey = policyToDelete.document.storageKey;
+      let removeError: unknown = null;
       try {
         const supabase = createClient(
           Deno.env.get('SUPABASE_URL')!,
           Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
         );
-        await supabase.storage.from(POLICY_DOC_BUCKET).remove([policyToDelete.document.storageKey]);
-        log.info('Deleted attached document during policy deletion', {
-          policyId: id,
-          storageKey: policyToDelete.document.storageKey,
-        });
+        ({ error: removeError } = await supabase.storage
+          .from(POLICY_DOC_BUCKET)
+          .remove([storageKey]));
       } catch (docErr) {
-        // Non-fatal: log and continue
-        log.error('Failed to delete attached document during policy deletion (non-fatal):', docErr);
+        removeError = docErr;
       }
+      if (removeError) {
+        log.error('Failed to delete attached document during policy deletion', removeError);
+        return c.json(
+          {
+            error:
+              "The policy's document could not be removed from storage, so the policy was not deleted. Please try again.",
+          },
+          502,
+        );
+      }
+      log.info('Deleted attached document during policy deletion', { policyId: id, storageKey });
     }
 
     await kv.set(policiesKey, policies);
