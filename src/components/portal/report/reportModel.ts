@@ -21,6 +21,7 @@ import {
   retirementShare,
   sourcesPage,
 } from './reportSections';
+import { ESTATE_TABLE, LIFE_SECTION, balancePage, familyPage, moneyPage } from './reportLife';
 import type { AreaRow, Glance, Report, ReportInput, ReportPage, Stat, Tone } from './reportTypes';
 
 export type * from './reportTypes';
@@ -33,6 +34,7 @@ const AREA_SECTION: Partial<Record<PlanAreaId, [string, string]>> = {
   medical: [SECTION.protection, 'Medical aid'],
   retirement: [SECTION.retirement, 'Retirement policies'],
   investment: [SECTION.holdings, 'Investment policies'],
+  estate: [LIFE_SECTION.family, ESTATE_TABLE],
 };
 
 /** Whether `page` shows the table titled `table`, or (for a reviewed area) anything at all. */
@@ -195,6 +197,9 @@ export function buildReport(input: ReportInput): Report {
   const sections = [
     protectionPage(overview, schedule, plan),
     retirementPage(overview, schedule, plan),
+    balancePage(overview.profile),
+    moneyPage(overview.profile, overview.totalAllPremiums),
+    familyPage(input),
     holdingsPage(schedule),
   ].filter((p): p is ReportPage => p !== null);
   sections.push(sourcesPage(overview, input.holdings, asAt));
