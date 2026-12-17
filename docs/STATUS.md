@@ -995,6 +995,13 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   messages". The adviser's HTML is sanitised as before. A client replies by
   email or phone: the portal has no reply channel, so the design's "Reply"
   box is not built. "Book a meeting" opens the same request Home does.
+- **Ask Vasco from any portal page** (2026-12-17). The portal nav has an
+  "Ask Vasco anything" button, also opened with "/" when the client is not
+  typing (`portal/vasco/AskVascoBar.tsx`). Enter takes the question to
+  `/ai-advisor?ask=`, which puts it in Vasco's box for the client to send;
+  nothing is sent to the model from the bar. A few words also find the
+  portal page they name (`askVasco.ts`), and each page offers a few
+  questions to ask. It is not shown on Vasco's own page.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
