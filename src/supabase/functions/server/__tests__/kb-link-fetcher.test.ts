@@ -9,7 +9,7 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const { validateLinkUrl, htmlToText, fetchLinkedSource, LinkFetchError } =
+const { validateLinkUrl, htmlToText, fetchLinkedSource, fetchLinkedBytes, LinkFetchError } =
   await import('../kb-link-fetcher.ts');
 
 const fetchMock = vi.fn();
@@ -145,5 +145,36 @@ describe('fetchLinkedSource', () => {
     expect(calls).toBe(1);
     expect(err).toBeInstanceOf(LinkFetchError);
     expect(err.message).toBe('The site could not be reached.');
+  });
+});
+
+describe('fetchLinkedBytes — the checked download, for a caller that reads the file itself', () => {
+  it('returns a PDF as it was served, after following a redirect', async () => {
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://cdn.example.com/s.pdf' } }),
+      )
+      .mockResolvedValueOnce(new Response(pdf, { headers: { 'content-type': 'application/pdf' } }));
+    const fetched = await fetchLinkedBytes('https://example.com/sheet');
+    expect(fetched).toMatchObject({
+      contentType: 'application/pdf',
+      isPdf: true,
+      finalUrl: 'https://cdn.example.com/s.pdf',
+    });
+    expect([...fetched.bytes]).toEqual([...pdf]);
+  });
+
+  it('applies the same checks as a linked page', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/s.pdf' } }),
+    );
+    await expect(fetchLinkedBytes('https://example.com/sheet')).rejects.toBeInstanceOf(
+      LinkFetchError,
+    );
+    fetchMock.mockResolvedValueOnce(
+      page('x', { headers: { 'content-length': String(6 * 1024 * 1024) } }),
+    );
+    await expect(fetchLinkedBytes('https://example.com/huge')).rejects.toThrow('too large');
   });
 });

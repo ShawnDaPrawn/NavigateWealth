@@ -10,6 +10,7 @@ const list = vi.fn();
 const create = vi.fn();
 const update = vi.fn();
 const usage = vi.fn();
+const readFactSheet = vi.fn();
 
 vi.mock('@/utils/funds/fundsApi', async () => {
   const actual =
@@ -21,6 +22,7 @@ vi.mock('@/utils/funds/fundsApi', async () => {
       create: (...args: unknown[]) => create(...args),
       update: (...args: unknown[]) => update(...args),
       usage: () => usage(),
+      readFactSheet: (...args: unknown[]) => readFactSheet(...args),
     },
   };
 });
@@ -71,6 +73,7 @@ beforeEach(() => {
   create.mockReset();
   update.mockReset();
   usage.mockReset().mockResolvedValue({ counts: { f1: 14 } });
+  readFactSheet.mockReset();
 });
 
 describe('FundLibraryTab', () => {
@@ -124,6 +127,127 @@ describe('FundLibraryTab', () => {
       factSheetUrl: 'https://example.com/sheet.pdf',
       returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8 },
     });
+  });
+
+  it('fills the form from the fund’s fact sheet, for the admin to check and save', async () => {
+    const sheetFund = fund({});
+    readFactSheet.mockResolvedValue({
+      reading: {},
+      sourceUrl: sheetFund.factSheetUrl,
+      problems: [],
+      input: {
+        ...sheetFund,
+        mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 },
+        annualCost: 1.38,
+        factSheetDate: '2026-11-30',
+        returns: { y1: 15.1, y3: 12, y5: 9.9, y10: 10.4 },
+      },
+    });
+    update.mockResolvedValue({ fund: sheetFund });
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    expect(
+      await within(dialog).findByText(
+        'Filled from the fact sheet dated 30 Nov 2026. Check the figures, then save.',
+      ),
+    ).toBeTruthy();
+    expect(readFactSheet).toHaveBeenCalledWith('f1');
+    expect((within(dialog).getByLabelText('Equity') as HTMLInputElement).value).toBe('64');
+    expect((within(dialog).getByLabelText('10 years') as HTMLInputElement).value).toBe('10.4');
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save fund' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1]).toMatchObject({
+      annualCost: 1.38,
+      factSheetDate: '2026-11-30',
+      returns: { y1: 15.1, y10: 10.4 },
+    });
+  });
+
+  it('drops a fact sheet reading that comes back after the form moved to another fund', async () => {
+    let answer: (value: unknown) => void = () => {};
+    readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Satrix Top 40' }));
+    dialog = await screen.findByRole('dialog');
+    answer({
+      reading: {},
+      sourceUrl: fund({}).factSheetUrl,
+      problems: [],
+      input: { ...fund({}), mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((within(dialog).getByLabelText('Equity') as HTMLInputElement).value).toBe('62');
+    expect(within(dialog).queryByText(/Filled from the fact sheet/)).toBeNull();
+  });
+
+  it('says why a fact sheet’s figures were not used, and changes nothing', async () => {
+    readFactSheet.mockResolvedValue({
+      reading: {},
+      sourceUrl: 'x',
+      input: null,
+      problems: ['The fact sheet is for “Allan Gray Equity Fund”, not this fund.'],
+    });
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    expect(
+      await within(dialog).findByText(
+        'The fact sheet is for “Allan Gray Equity Fund”, not this fund.',
+      ),
+    ).toBeTruthy();
+    expect((within(dialog).getByLabelText('Equity') as HTMLInputElement).value).toBe('62');
+    // A global paragraph style outranks a size inherited from the note, so the
+    // lead-in sets its own size like the form's other notes (browser check).
+    const leadIn = within(dialog).getByText(
+      'The fact sheet was read, but its figures were not used:',
+    );
+    expect(leadIn.className).toContain('text-xs');
+  });
+
+  it('shows why a fact sheet could not be read', async () => {
+    readFactSheet.mockRejectedValue(
+      new FundsApiError('The site answered 404 Not Found.', 422, 'FACT_SHEET_UNREADABLE'),
+    );
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    expect(await within(dialog).findByText('The site answered 404 Not Found.')).toBeTruthy();
+  });
+
+  it('reads only a saved link, and offers nothing for a fund without one', async () => {
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Fact sheet link'), {
+      target: { value: 'https://example.com/new.pdf' },
+    });
+    const button = within(dialog).getByRole('button', { name: 'Read from fact sheet' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(within(dialog).getByText('Save the new link first.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Satrix Top 40' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Read from fact sheet' })).toBeNull();
   });
 
   it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {

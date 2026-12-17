@@ -265,11 +265,22 @@ async function readCapped(response: Response): Promise<Uint8Array> {
   return out;
 }
 
+export interface FetchedBytes {
+  bytes: Uint8Array;
+  /** The served type without parameters, lower case; '' when none was sent. */
+  contentType: string;
+  /** Served as a PDF, or from an address ending in .pdf. */
+  isPdf: boolean;
+  /** Where the content was finally served from, after redirects. */
+  finalUrl: string;
+}
+
 /**
- * Fetch a linked page and return its text. Throws LinkFetchError with a
- * message fit for the admin when the page cannot be used.
+ * The checked download on its own: the address and every redirect checked,
+ * a timeout, and the size cap. For a caller that reads the file itself, such
+ * as the fund library's fact sheet reader.
  */
-export async function fetchLinkedSource(rawUrl: string): Promise<FetchedLink> {
+export async function fetchLinkedBytes(rawUrl: string): Promise<FetchedBytes> {
   let url = validateLinkUrl(rawUrl);
   let response: Response | null = null;
 
@@ -317,6 +328,15 @@ export async function fetchLinkedSource(rawUrl: string): Promise<FetchedLink> {
   const bytes = await readCapped(response);
   const isPdf =
     contentType === 'application/pdf' || new URL(url).pathname.toLowerCase().endsWith('.pdf');
+  return { bytes, contentType, isPdf, finalUrl: url };
+}
+
+/**
+ * Fetch a linked page and return its text. Throws LinkFetchError with a
+ * message fit for the admin when the page cannot be used.
+ */
+export async function fetchLinkedSource(rawUrl: string): Promise<FetchedLink> {
+  const { bytes, contentType, isPdf, finalUrl: url } = await fetchLinkedBytes(rawUrl);
 
   let text: string;
   let title: string | null = null;
