@@ -1000,6 +1000,17 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   nothing is sent to the model from the bar. A few words also find the
   portal page they name (`askVasco.ts`), and each page offers a few
   questions to ask. It is not shown on Vasco's own page.
+- **Admin client Overview leads with the figures** (2026-12-17). On the
+  adviser's client page the Overview opens with five figures (net worth,
+  portfolio value, monthly premiums, premiums against gross income and the
+  financial health score), then the pillar tiles, then "What needs doing"
+  beside "At a glance": age, marital status, occupation, dependants, income,
+  risk profile and smoker (`overview/RecordOverviewParts.tsx`,
+  `clientOverview/recordSummary.ts`). A figure the record does not hold
+  reads "Not recorded" or "—", not R 0. The separate "Financial health" card
+  is gone: the score is a figure and each tile carries its area's score.
+  The portal Home is unchanged. "The plan" table and open cards for the
+  detail below are the next slices.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
