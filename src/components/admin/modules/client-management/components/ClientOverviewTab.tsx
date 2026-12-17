@@ -85,7 +85,7 @@ import { FNA_MODULES } from './clientOverviewConstants';
 import { WelcomeBanner } from './overview/WelcomeBanner';
 import { PillarGrid } from './overview/PillarCard';
 import { UnifiedActionItems } from './overview/ActionItems';
-import { FinancialHealthCard, NeedsDoingCard, PillarTiles } from './overview/RecordOverviewParts';
+import { RecordOverviewTop } from './overview/RecordOverviewParts';
 import { FNAStatusCard } from './overview/FNAStatusCard';
 import { TimelineEvent, EmptyBox, StatusDot } from './overview/TimelineHelpers';
 import { OverviewSkeleton } from './overview/OverviewSkeleton';
@@ -281,15 +281,7 @@ export function ClientOverviewTab({
         // CM-Overview: compact pillar tiles, then "What needs doing" beside
         // "Financial health".
         <>
-          <PillarTiles
-            pillars={pillars}
-            subScores={subScores}
-            onOpen={onOpenTab ? () => onOpenTab('policies') : undefined}
-          />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-            <NeedsDoingCard items={actionItems} actionFor={actionFor} />
-            <FinancialHealthCard score={healthScore} subScores={subScores} />
-          </div>
+          <RecordOverviewTop overview={overview} actionFor={actionFor} onOpenTab={onOpenTab} />
         </>
       ) : (
         <>
@@ -351,27 +343,6 @@ export function ClientOverviewTab({
                     &amp; debt from profile + policies.
                   </span>
                 </div>
-              </div>
-            )}
-            {inRecordPage && (
-              <div>
-                {/* The score and its breakdown sit in the Financial health card above. */}
-                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {[
-                    ['Net worth', fmt(netWorth)],
-                    ['Monthly premiums', fmt(totalAllPremiums)],
-                    ['Portfolio value', fmt(retirementCurrentValue + investmentCurrentValue)],
-                    [
-                      'Premiums / income',
-                      grossMonthly > 0 ? `${premiumToIncomeRatio.toFixed(1)}%` : '—',
-                    ],
-                  ].map(([k, v]) => (
-                    <div key={k} className="rounded-lg bg-gray-50 px-3 py-2">
-                      <dt className="text-xs text-nw-text-3">{k}</dt>
-                      <dd className="mt-0.5 text-[15px] font-semibold text-nw-ink">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
               </div>
             )}
             <KPISummaryTable kpis={kpiValues} mode={mode} />
