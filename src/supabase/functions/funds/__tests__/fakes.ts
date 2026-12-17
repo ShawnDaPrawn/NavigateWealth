@@ -16,6 +16,9 @@ export function createFakeFundStore() {
   /** What `policyCounts` answers; tests set it. */
   const counts: Record<string, number> = {};
   let next = 1;
+  /** Update times one millisecond apart, so two writes never share one. */
+  let tick = 0;
+  const stamp = () => new Date(Date.UTC(2026, 11, 1) + tick++).toISOString();
 
   const clash = (input: FundInput, exceptId?: string) =>
     rows.some((r) => !r.archived && r.id !== exceptId && r.nameKey === fundNameKey(input.name));
@@ -53,10 +56,11 @@ export function createFakeFundStore() {
         id,
         ...input,
         archived: false,
-        updatedAt: new Date().toISOString(),
+        updatedAt: stamp(),
+        factSheetCheck: null,
         nameKey: fundNameKey(input.name),
         createdBy: userId,
-        updatedBy: userId,
+        updatedBy: userId ?? '',
       };
       rows.push(row);
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
@@ -69,11 +73,36 @@ export function createFakeFundStore() {
       Object.assign(row, input, {
         archived,
         nameKey: fundNameKey(input.name),
-        updatedBy: userId,
-        updatedAt: new Date().toISOString(),
+        updatedBy: userId ?? '',
+        updatedAt: stamp(),
       });
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
       return fund;
+    },
+    async saveReading(id, input, seenUpdatedAt) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || row.archived || row.updatedAt !== seenUpdatedAt) return null;
+      if (clash(input, id)) throw new DuplicateFundError();
+      Object.assign(row, input, {
+        nameKey: fundNameKey(input.name),
+        updatedBy: '',
+        updatedAt: stamp(),
+      });
+      const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
+      return fund;
+    },
+    async dueForCheck({ sheetBefore, checkedBefore, limit }) {
+      return rows
+        .filter((r) => !r.archived && r.factSheetUrl)
+        .filter((r) => !r.factSheetDate || r.factSheetDate < sheetBefore)
+        .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
+        .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
+        .slice(0, limit)
+        .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
+    },
+    async recordCheck(id, check) {
+      const row = rows.find((r) => r.id === id);
+      if (row) row.factSheetCheck = { ...check };
     },
     async policyCounts() {
       return { ...counts };

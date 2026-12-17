@@ -113,6 +113,49 @@ same as typing them.
 
    The fund's name, manager, category and link stay as the library has them.
 
+## The monthly refresh
+
+pg_cron job `fund-fact-sheet-refresh` (migration
+`20261217002941_fund_fact_sheet_refresh`) calls `POST /funds/jobs/refresh-fact-sheets`
+at 01:47, 02:47 … 06:47 UTC with the Vault cron token (`requireCronAuth`).
+It is the one route above the session guard. Each call
+(`funds/fact-sheet-refresh.ts`) reads at most three funds that are due:
+not archived, with a link, a sheet dated before a month ago or none, and not
+looked at in the last three days, the longest-unlooked first. So each fund is
+read about once a month, soon after its manager publishes the new sheet.
+
+Each fund is read and checked as in the form, then:
+
+| result    | when                                                                                                                         | what changes                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `updated` | the sheet is newer, `checkReading` passes, and `unattendedProblems` finds nothing                                            | the figures are saved          |
+| `current` | the sheet at the link is not newer than the library's                                                                        | nothing; looked for in 3 days  |
+| `held`    | a check fails, or the reading drops a figure the library has, moves the annual cost by over 0.5 points or a class by over 25 | nothing; an admin reads it     |
+| `failed`  | the sheet could not be fetched or read, or saving failed                                                                     | nothing; tried again in 3 days |
+
+The save is conditional (`FundStore.saveReading`): it writes only if the
+fund's `updated_at` is still the one the run selected and the fund is not
+archived, and it never touches `archived_at`. A read takes up to half a
+minute, so an admin can edit or archive the fund meanwhile; then nothing is
+saved or recorded, the run's answer lists the fund as `skipped`, and a fund
+still due is read again on the next hourly run against what the admin saved.
+
+Every other look is recorded on the fund (`fact_sheet_checked_at`,
+`fact_sheet_check`, `fact_sheet_check_note`), so the job proves it worked by
+what it wrote (GUIDELINES §21.6). The library shows the result under each
+fact sheet, amber for `held` and `failed`, counts those in the toolbar
+("1 to check"), and the fund's form gives the note. The owner asked for the
+figures to update unattended (GUIDELINES §24.5); the jump checks are what
+keeps a misread sheet from reaching a client's schedule.
+
+To see it work:
+
+```sql
+select name, fact_sheet_date, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note
+  from public.funds where fact_sheet_checked_at is not null
+  order by fact_sheet_checked_at desc limit 10;
+```
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -179,10 +222,6 @@ fund library".
 
 ## Still to come
 
-- **Portal redesign, slice 6b-2:** a monthly job reads each fund's fact
-  sheet the same way and saves the figures when `checkReading` passes,
-  recording on the fund what it found when it does not. Until then an admin
-  reads each sheet from the fund's form.
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.

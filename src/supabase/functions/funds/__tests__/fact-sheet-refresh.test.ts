@@ -1,0 +1,282 @@
+/**
+ * The monthly fact sheet refresh: which funds it reads, what it saves on its
+ * own, what it leaves for an admin, and who may run it. The reader is
+ * injected; the checks are real.
+ *
+ * Run: npx vitest run src/supabase/functions/funds
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { MiddlewareHandler } from 'hono';
+
+beforeAll(() => {
+  vi.stubGlobal('Deno', { env: { get: () => undefined } });
+});
+
+vi.mock('../../server/stderr-logger.ts', () => {
+  const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() };
+  return { logger: quiet, createModuleLogger: () => quiet };
+});
+
+vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
+  scheduleRuntimeServerIssue: vi.fn(async () => undefined),
+  readErrorBody: vi.fn(async (response: Response) => response.text()),
+}));
+
+vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
+
+import type { FactSheetReading } from '../../../../shared/funds/factSheet';
+import type { FundInput } from '../../../../shared/funds/fund';
+import { createFundsApp } from '../app';
+import { FactSheetError } from '../fact-sheet-reader';
+import { REFRESH_BATCH, refreshWindow, runRefresh } from '../fact-sheet-refresh';
+import { createFakeFundStore } from './fakes';
+
+const NOW = new Date('2026-12-16T01:47:00Z');
+
+const FUND: FundInput = {
+  name: 'Allan Gray Balanced Fund',
+  manager: 'Allan Gray',
+  asisaCategory: 'SA Multi-Asset High Equity',
+  mix: { equity: 60, bonds: 20, property: 3, cash: 9, other: 8 },
+  offshore: 28,
+  annualCost: 1.4,
+  factSheetDate: '2026-10-31',
+  factSheetUrl: 'https://example.com/balanced.pdf',
+  returns: { y1: 12, y3: 10, y5: 9, y10: null },
+};
+
+const READING: FactSheetReading = {
+  fundName: 'Allan Gray Balanced Fund',
+  factSheetDate: '2026-11-30',
+  mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
+  offshore: 29,
+  annualCost: 1.42,
+  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+};
+
+async function setup(reading: Partial<FactSheetReading> | Error = {}, funds: FundInput[] = [FUND]) {
+  const fake = createFakeFundStore();
+  for (const f of funds) await fake.store.create(f, 'admin-1');
+  const read = vi.fn(async (url: string) => {
+    if (reading instanceof Error) throw reading;
+    return { reading: { ...READING, ...reading }, sourceUrl: url, model: 'model-under-test' };
+  });
+  const deps = { store: () => fake.store, read, now: () => NOW };
+  return { fake, read, deps };
+}
+
+describe('refreshWindow', () => {
+  it('is due when the sheet is from before a month ago and the last look was over three days ago', () => {
+    expect(refreshWindow(NOW)).toEqual({
+      sheetBefore: '2026-11-16',
+      checkedBefore: '2026-12-13T01:47:00.000Z',
+    });
+  });
+});
+
+describe('runRefresh', () => {
+  it('saves a newer sheet that passes every check, and says so on the fund', async () => {
+    const { fake, deps } = await setup();
+    const run = await runRefresh(deps);
+
+    expect(run).toEqual({ checked: 1, outcomes: [{ id: fake.rows[0].id, result: 'updated' }] });
+    const row = fake.rows[0];
+    expect(row.factSheetDate).toBe('2026-11-30');
+    expect(row.returns).toEqual({ y1: 14.2, y3: 11.8, y5: 9.6, y10: null });
+    expect(row.annualCost).toBe(1.42);
+    expect(row.factSheetCheck).toEqual({
+      at: NOW.toISOString(),
+      result: 'updated',
+      note: 'Saved the figures from the fact sheet dated 30 Nov 2026.',
+    });
+  });
+
+  it('records "current" and saves nothing when the sheet at the link is not newer', async () => {
+    const { fake, deps } = await setup({ factSheetDate: '2026-10-31' });
+    const save = vi.spyOn(fake.store, 'saveReading');
+    await runRefresh(deps);
+
+    expect(save).not.toHaveBeenCalled();
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'current',
+      note: 'The sheet at the link is still the one dated 31 Oct 2026.',
+    });
+  });
+
+  it('holds a reading of another fund for an admin', async () => {
+    const { fake, deps } = await setup({ fundName: 'Coronation Top 20 Fund' });
+    const save = vi.spyOn(fake.store, 'saveReading');
+    await runRefresh(deps);
+
+    expect(save).not.toHaveBeenCalled();
+    expect(fake.rows[0].factSheetCheck?.result).toBe('held');
+    expect(fake.rows[0].factSheetCheck?.note).toMatch(/Coronation Top 20/);
+  });
+
+  it('holds a reading whose cost jumps, and keeps the library figures', async () => {
+    const { fake, deps } = await setup({ annualCost: 2.1 });
+    await runRefresh(deps);
+
+    expect(fake.rows[0].annualCost).toBe(1.4);
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'held',
+      note: 'Left for an admin to check: The annual cost moved from 1.4% to 2.1%.',
+    });
+  });
+
+  it('holds a reading that drops a return the library has', async () => {
+    const { fake, deps } = await setup({ returns: { y1: 14.2, y3: null, y5: 9.6, y10: null } });
+    await runRefresh(deps);
+
+    expect(fake.rows[0].returns.y3).toBe(10);
+    expect(fake.rows[0].factSheetCheck?.result).toBe('held');
+  });
+
+  it("records the reader's own words when the sheet cannot be read", async () => {
+    const { fake, deps } = await setup(new FactSheetError('The fact sheet link did not answer.'));
+    await runRefresh(deps);
+
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'failed',
+      note: 'The fact sheet link did not answer.',
+    });
+  });
+
+  it('does not repeat an unexpected error to the admin', async () => {
+    const { fake, deps } = await setup(new Error('socket hang up at 10.0.0.1'));
+    await runRefresh(deps);
+
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'failed',
+      note: 'The fact sheet could not be read. It will be tried again.',
+    });
+  });
+
+  it('records a failure when saving throws, and goes on to the next fund', async () => {
+    const second = {
+      ...FUND,
+      name: 'Coronation Balanced Plus Fund',
+      factSheetUrl: 'https://example.com/cbp.pdf',
+    };
+    const { fake, deps, read } = await setup({}, [FUND, second]);
+    read.mockImplementation(async (url: string) => ({
+      reading: {
+        ...READING,
+        fundName: url.includes('cbp') ? second.name : FUND.name,
+      },
+      sourceUrl: url,
+      model: 'model-under-test',
+    }));
+    vi.spyOn(fake.store, 'saveReading').mockRejectedValueOnce(new Error('connection reset'));
+    const run = await runRefresh(deps);
+
+    expect(run.outcomes.map((o) => o.result)).toEqual(['failed', 'updated']);
+    expect(fake.rows[0].factSheetCheck?.note).toBe(
+      'The figures could not be saved. It will be tried again.',
+    );
+  });
+
+  it('leaves a fund archived while its sheet was being read archived and unchanged', async () => {
+    const { fake, deps, read } = await setup();
+    read.mockImplementation(async (url: string) => {
+      // An admin archives the fund while the sheet is being read.
+      await fake.store.update(fake.rows[0].id, FUND, true, 'admin-2');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
+    });
+    const run = await runRefresh(deps);
+
+    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
+    expect(fake.rows[0].archived).toBe(true);
+    expect(fake.rows[0].factSheetDate).toBe('2026-10-31');
+    expect(fake.rows[0].returns.y1).toBe(12);
+  });
+
+  it("keeps an admin's edit made while the sheet was being read, and looks again on the next run", async () => {
+    const { fake, deps, read } = await setup();
+    const edited: FundInput = {
+      ...FUND,
+      factSheetUrl: 'https://example.com/balanced-new.pdf',
+      factSheetDate: '2026-12-10',
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+    };
+    read.mockImplementation(async (url: string) => {
+      await fake.store.update(fake.rows[0].id, edited, false, 'admin-2');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
+    });
+    const run = await runRefresh(deps);
+
+    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
+    expect(fake.rows[0]).toMatchObject({
+      factSheetUrl: 'https://example.com/balanced-new.pdf',
+      factSheetDate: '2026-12-10',
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+      archived: false,
+      // Nothing recorded, so the fund is not put off for three days.
+      factSheetCheck: null,
+    });
+  });
+
+  it('skips funds with no link, archived funds, recent sheets and recent looks', async () => {
+    const { fake, deps, read } = await setup({}, [
+      { ...FUND, name: 'No Link Fund', factSheetUrl: null },
+      { ...FUND, name: 'Recent Sheet Fund', factSheetDate: '2026-11-30' },
+      { ...FUND, name: 'Archived Fund' },
+      { ...FUND, name: 'Looked At Fund' },
+    ]);
+    fake.rows[2].archived = true;
+    fake.rows[3].factSheetCheck = { at: '2026-12-14T01:47:00.000Z', result: 'current', note: '' };
+
+    expect(await runRefresh(deps)).toEqual({ checked: 0, outcomes: [] });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it(`reads at most ${REFRESH_BATCH} funds a call, never-looked-at first`, async () => {
+    const funds = ['A', 'B', 'C', 'D', 'E'].map((n) => ({ ...FUND, name: `Fund ${n} Balanced` }));
+    const { fake, deps } = await setup(new FactSheetError('Not yet.'), funds);
+    fake.rows[0].factSheetCheck = { at: '2026-11-01T01:47:00.000Z', result: 'failed', note: '' };
+
+    const run = await runRefresh(deps);
+    expect(run.checked).toBe(REFRESH_BATCH);
+    expect(run.outcomes.map((o) => o.id)).not.toContain(fake.rows[0].id);
+  });
+});
+
+describe('POST /funds/jobs/refresh-fact-sheets', () => {
+  const refuse: MiddlewareHandler = async (c) => c.json({ error: 'Unauthorized' }, 401);
+  const allow: MiddlewareHandler = async (_c, next) => next();
+  const noSession: MiddlewareHandler = async (c) => c.json({ error: 'Sign in' }, 401);
+
+  it('runs with the cron token and no session', async () => {
+    const { fake, read } = await setup();
+    const app = createFundsApp({
+      guard: noSession,
+      cronGuard: allow,
+      store: () => fake.store,
+      readFactSheet: read,
+      now: () => NOW,
+    });
+    const res = await app.request('/funds/jobs/refresh-fact-sheets', { method: 'POST' });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      checked: 1,
+      outcomes: [{ id: fake.rows[0].id, result: 'updated' }],
+    });
+  });
+
+  it('refuses a caller without the cron token, signed in or not', async () => {
+    const { fake, read } = await setup();
+    const app = createFundsApp({
+      guard: allow,
+      adminGuard: allow,
+      cronGuard: refuse,
+      store: () => fake.store,
+      readFactSheet: read,
+    });
+    const res = await app.request('/funds/jobs/refresh-fact-sheets', { method: 'POST' });
+
+    expect(res.status).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+    expect(fake.rows[0].factSheetCheck).toBeNull();
+  });
+});

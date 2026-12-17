@@ -13,8 +13,11 @@
  *
  * WHO MAY CALL IT
  * ---------------
- * The health probe is the only route that answers without a session. Every
- * other route passes `guard` first: by default the main function's
+ * The health probe and the monthly refresh's job route are the only routes
+ * registered above the session guard. The job route is called by pg_cron with
+ * the cron token and no session, and its own `cronGuard` (by default
+ * `requireCronAuth`) refuses everything else. Every other route passes
+ * `guard` first: by default the main function's
  * `requireAuth`, which also applies the account-state checks. Writes then pass
  * `adminGuard` (by default `requireAdmin`). `supabase/config.toml` leaves the
  * gateway's own JWT check off for this function, as for the others, so these
@@ -27,8 +30,11 @@ import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { aiUsageLimit } from '../server/ai-usage-limit.ts';
 import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
+import { requireCronAuth } from '../server/cron-auth.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
+import { createModuleLogger } from '../server/stderr-logger.ts';
 import { readFactSheet, type FactSheetRead } from './fact-sheet-reader.ts';
+import { registerRefreshJob } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, type FundStore } from './fund-store.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
@@ -52,6 +58,10 @@ export interface FundsAppOptions {
   readFactSheet?: (url: string) => Promise<FactSheetRead>;
   /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
   aiLimit?: MiddlewareHandler;
+  /** Who may run the monthly refresh. Defaults to the scheduled jobs' cron token. */
+  cronGuard?: MiddlewareHandler;
+  /** The refresh's clock. Defaults to the real one. */
+  now?: () => Date;
 }
 
 function defaultStore(): () => FundStore {
@@ -69,14 +79,26 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
     logTag: '[FUNDS]',
   });
 
+  const store = options.store ?? defaultStore();
+  const read = options.readFactSheet ?? ((url: string) => readFactSheet(url));
+  const log = createModuleLogger('funds');
+
+  // The one route above the session guard: Postgres calls it, with the cron
+  // token and no session. Its own guard refuses everything else.
+  registerRefreshJob(app, options.cronGuard ?? requireCronAuth, {
+    store,
+    read,
+    now: options.now,
+    warn: (message, detail) => log.warn(message, detail),
+  });
+
   // Everything registered from here on is behind the session guard.
   app.use(`${FUNDS_PREFIX}/*`, options.guard ?? requireAuth);
-  const store = options.store ?? defaultStore();
   const adminGuard = options.adminGuard ?? requireAdmin;
   registerLibraryRoutes(app, adminGuard, { store });
   registerFactSheetRoutes(app, adminGuard, {
     store,
-    read: options.readFactSheet ?? ((url) => readFactSheet(url)),
+    read,
     aiLimit: options.aiLimit ?? aiUsageLimit({ surface: 'fund-fact-sheet' }),
   });
 

@@ -9,8 +9,11 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.4
 
 import {
   ASSET_CLASSES,
+  FACT_SHEET_CHECK_RESULTS,
   fundNameKey,
   type AssetMix,
+  type FactSheetCheck,
+  type FactSheetCheckResult,
   type Fund,
   type FundInput,
 } from '../../../shared/funds/fund.ts';
@@ -36,7 +39,33 @@ export interface FundStore {
   byIds(ids: string[]): Promise<Fund[]>;
   create(input: FundInput, userId: string): Promise<Fund>;
   /** Null when no fund has this id. */
-  update(id: string, input: FundInput, archived: boolean, userId: string): Promise<Fund | null>;
+  update(
+    id: string,
+    input: FundInput,
+    archived: boolean,
+    userId: string | null,
+  ): Promise<Fund | null>;
+  /**
+   * The monthly refresh's save: the figures read off the fund's sheet, saved
+   * with no one signed in, and only over the fund as the refresh selected it.
+   * Null, saving nothing, when the fund has been changed since (its
+   * `updated_at` is not `seenUpdatedAt`), archived, or removed, so a read that
+   * outlasts an admin's edit or archive never undoes it. Never touches
+   * `archived_at`.
+   */
+  saveReading(id: string, input: FundInput, seenUpdatedAt: string): Promise<Fund | null>;
+  /**
+   * Funds the monthly refresh should read, longest unread first: not
+   * archived, with a link, a sheet dated before `sheetBefore` (or none), and
+   * not looked at since `checkedBefore`.
+   */
+  dueForCheck(query: {
+    sheetBefore: string;
+    checkedBefore: string;
+    limit: number;
+  }): Promise<Fund[]>;
+  /** Records the refresh's look at a fund's sheet. */
+  recordCheck(id: string, check: FactSheetCheck): Promise<void>;
   /**
    * How many active policies hold each fund, by fund id
    * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
@@ -63,12 +92,15 @@ export interface FundRow {
   return_3y: number | string | null;
   return_5y: number | string | null;
   return_10y: number | string | null;
+  fact_sheet_checked_at: string | null;
+  fact_sheet_check: string | null;
+  fact_sheet_check_note: string | null;
   archived_at: string | null;
   updated_at: string;
 }
 
 const COLUMNS =
-  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, archived_at, updated_at';
+  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, updated_at';
 
 /** Postgres numerics can come back as strings. */
 function num(value: number | string | null): number | null {
@@ -76,6 +108,12 @@ function num(value: number | string | null): number | null {
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
+
+const isCheckResult = (value: string | null): value is FactSheetCheckResult =>
+  (FACT_SHEET_CHECK_RESULTS as readonly (string | null)[]).includes(value);
+
+/** The longest note the table keeps (migration ..._fund_fact_sheet_refresh). */
+export const CHECK_NOTE_MAX = 600;
 
 export function fundFromRow(row: FundRow): Fund {
   const mix = {} as AssetMix;
@@ -96,6 +134,14 @@ export function fundFromRow(row: FundRow): Fund {
       y5: num(row.return_5y),
       y10: num(row.return_10y),
     },
+    factSheetCheck:
+      row.fact_sheet_checked_at && isCheckResult(row.fact_sheet_check)
+        ? {
+            at: row.fact_sheet_checked_at,
+            result: row.fact_sheet_check,
+            note: row.fact_sheet_check_note ?? '',
+          }
+        : null,
     archived: row.archived_at !== null,
     updatedAt: row.updated_at,
   };
@@ -203,6 +249,48 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
       if (error) throw new Error(`funds write failed: ${error.message}`);
       return data ? fundFromRow(data as FundRow) : null;
+    },
+
+    async saveReading(id, input, seenUpdatedAt) {
+      const { data, error } = await supabase()
+        .from('funds')
+        .update({ ...rowFromInput(input), updated_at: new Date().toISOString(), updated_by: null })
+        .eq('id', id)
+        .eq('updated_at', seenUpdatedAt)
+        .is('archived_at', null)
+        .select(COLUMNS)
+        .maybeSingle();
+      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error) throw new Error(`funds write failed: ${error.message}`);
+      return data ? fundFromRow(data as FundRow) : null;
+    },
+
+    async dueForCheck({ sheetBefore, checkedBefore, limit }) {
+      const { data, error } = await supabase()
+        .from('funds')
+        .select(COLUMNS)
+        .is('archived_at', null)
+        .not('fact_sheet_url', 'is', null)
+        // Both values are dates this module was handed by the job, quoted so
+        // their punctuation cannot be read as filter syntax.
+        .or(`fact_sheet_date.is.null,fact_sheet_date.lt."${sheetBefore}"`)
+        .or(`fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."${checkedBefore}"`)
+        .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
+        .limit(limit);
+      if (error) throw new Error(`funds read failed: ${error.message}`);
+      return ((data ?? []) as FundRow[]).map(fundFromRow);
+    },
+
+    async recordCheck(id, check) {
+      const { error } = await supabase()
+        .from('funds')
+        .update({
+          fact_sheet_checked_at: check.at,
+          fact_sheet_check: check.result,
+          fact_sheet_check_note: check.note.slice(0, CHECK_NOTE_MAX),
+        })
+        .eq('id', id);
+      if (error) throw new Error(`funds write failed: ${error.message}`);
     },
 
     async policyCounts() {

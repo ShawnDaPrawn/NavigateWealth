@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkReading, namesAgree, type FactSheetReading } from '../funds/factSheet';
+import {
+  checkReading,
+  namesAgree,
+  unattendedProblems,
+  type FactSheetReading,
+} from '../funds/factSheet';
 import type { Fund } from '../funds/fund';
 
 const TODAY = new Date('2026-12-16T10:00:00Z');
@@ -16,6 +21,7 @@ const FUND: Fund = {
   factSheetDate: '2026-10-31',
   factSheetUrl: 'https://www.allangray.co.za/balanced.pdf',
   returns: { y1: 12, y3: 10, y5: 9, y10: 9.5 },
+  factSheetCheck: null,
   archived: false,
   updatedAt: '2026-11-01T00:00:00Z',
 };
@@ -119,5 +125,50 @@ describe('namesAgree', () => {
     ['Satrix Top 40 Index Fund', 'SATRIX TOP 40 INDEX FUND (RF)', true],
   ])('%s and %s agree: %s', (ours, theirs, agree) => {
     expect(namesAgree(ours, theirs)).toBe(agree);
+  });
+});
+
+describe('unattendedProblems — what holds a reading for an admin instead of saving it', () => {
+  // A fund whose fact sheet gives no 10-year return, like READING.
+  const fund: Fund = { ...FUND, returns: { ...FUND.returns, y10: null } };
+  const input = checkReading(fund, READING, TODAY).input!;
+
+  it('lets an ordinary month through', () => {
+    expect(unattendedProblems(fund, input)).toEqual([]);
+  });
+
+  it('holds a reading that drops a figure the library has', () => {
+    expect(
+      unattendedProblems(fund, {
+        ...input,
+        annualCost: null,
+        mix: { ...input.mix, property: null },
+        returns: { ...input.returns, y5: null },
+      }),
+    ).toEqual([
+      'The fact sheet gave no property figure; the library has 3%.',
+      'The fact sheet gave no annual cost; the library has 1.4%.',
+      'The fact sheet gave no 5 years return; the library has 9%.',
+    ]);
+  });
+
+  it('does not count a figure the library never had', () => {
+    expect(unattendedProblems({ ...fund, offshore: null }, { ...input, offshore: null })).toEqual(
+      [],
+    );
+  });
+
+  it('holds a reading whose cost or asset mix jumps', () => {
+    expect(
+      unattendedProblems(fund, {
+        ...input,
+        annualCost: 2.1,
+        mix: { equity: 30, bonds: 50, property: 3, cash: 9, other: 8 },
+      }),
+    ).toEqual([
+      'Equity moved from 60% to 30%.',
+      'Bonds moved from 20% to 50%.',
+      'The annual cost moved from 1.4% to 2.1%.',
+    ]);
   });
 });

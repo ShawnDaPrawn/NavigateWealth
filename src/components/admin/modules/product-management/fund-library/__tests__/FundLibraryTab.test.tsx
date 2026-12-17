@@ -34,7 +34,7 @@ vi.mock('../../../../layout/page', async () => {
 
 import { FundsApiError } from '@/utils/funds/fundsApi';
 import { FundLibraryTab } from '../FundLibraryTab';
-import { costPct, factSheetLabel, pct } from '../fundFormat';
+import { checkLabel, costPct, factSheetLabel, pct } from '../fundFormat';
 
 function fund(overrides: Partial<Fund>): Fund {
   return {
@@ -48,6 +48,7 @@ function fund(overrides: Partial<Fund>): Fund {
     factSheetDate: new Date().toISOString().slice(0, 10),
     factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
     returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+    factSheetCheck: null,
     archived: false,
     updatedAt: '2026-12-13T00:00:00Z',
     ...overrides,
@@ -250,6 +251,43 @@ describe('FundLibraryTab', () => {
     expect(within(dialog).queryByRole('button', { name: 'Read from fact sheet' })).toBeNull();
   });
 
+  it('shows what the monthly check last did, and counts the funds it left for an admin', async () => {
+    list.mockResolvedValue({
+      funds: [
+        fund({
+          factSheetCheck: {
+            at: '2026-12-16T01:47:00.000Z',
+            result: 'updated',
+            note: 'Saved the figures from the fact sheet dated 30 Nov 2026.',
+          },
+        }),
+        fund({
+          id: 'f2',
+          name: 'Satrix Top 40',
+          factSheetCheck: {
+            at: '2026-12-16T02:47:00.000Z',
+            result: 'held',
+            note: 'Left for an admin to check: The annual cost moved from 1.4% to 2.1%.',
+          },
+        }),
+      ],
+      truncated: false,
+    });
+    renderWithQueryClient(<FundLibraryTab />);
+    expect(await screen.findByText('Updated 16 Dec 2026')).toBeTruthy();
+    const held = screen.getByText('Held for you, 16 Dec 2026');
+    expect(held.className).toContain('text-amber-800');
+    expect(screen.getByText('2 funds · 1 to check')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Satrix Top 40' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        'Monthly check, 16 Dec 2026: Left for an admin to check: The annual cost moved from 1.4% to 2.1%.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {
     renderWithQueryClient(<FundLibraryTab />);
     const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
@@ -372,6 +410,17 @@ describe('formatting', () => {
     expect(pct(62.56)).toBe('62.6%');
     expect(pct(1.425, 3)).toBe('1.425%');
     expect(pct(null)).toBe('—');
+  });
+
+  it('writes what the monthly check did in a few words', () => {
+    const at = '2026-12-16T01:47:00.000Z';
+    expect(checkLabel({ at, result: 'updated', note: '' })).toBe('Updated 16 Dec 2026');
+    expect(checkLabel({ at, result: 'current', note: '' })).toBe(
+      'Checked 16 Dec 2026, no newer sheet',
+    );
+    expect(checkLabel({ at, result: 'held', note: '' })).toBe('Held for you, 16 Dec 2026');
+    expect(checkLabel({ at, result: 'failed', note: '' })).toBe('Could not read it, 16 Dec 2026');
+    expect(checkLabel(null)).toBe('');
   });
 
   it('writes an annual cost with two decimals, so the column lines up', () => {

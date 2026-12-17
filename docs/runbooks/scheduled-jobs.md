@@ -506,6 +506,7 @@ here so the next audit starts from a complete set.
 | `kv-cleanup-nightly`                    | `30 23 * * *`   | `/kv-cleanup/cron`                                   | `supabase/cron/kv-cleanup-jobs.sql`                  |
 | `compliance-nightly`                    | `30 23 * * *`   | `/compliance/jobs/nightly`                           | migration `compliance_nightly_job` (not applied yet) |
 | `compliance-rescreen-continue`          | `*/5 0-3 * * *` | `/compliance/jobs/rescreen`                          | migration `compliance_nightly_job` (not applied yet) |
+| `fund-fact-sheet-refresh`               | `47 1-6 * * *`  | `funds` function: `/funds/jobs/refresh-fact-sheets`  | migration `fund_fact_sheet_refresh`                  |
 
 Saturday 06:00 SAST. It writes the AI summaries that the client Documents tab
 renders as its activity timeline, for every document batch uploaded in the last

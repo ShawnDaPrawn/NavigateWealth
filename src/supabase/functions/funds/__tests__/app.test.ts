@@ -25,6 +25,7 @@ vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import { createFundsApp, FUNDS_VERSION } from '../app';
 import {
+  CHECK_NOTE_MAX,
   createSupabaseFundStore,
   fundFromRow,
   rowFromInput,
@@ -298,6 +299,101 @@ describe('how many policies hold each fund', () => {
   });
 });
 
+describe("the refresh's queries", () => {
+  /** A query builder that records each call and answers `result`. */
+  function recordingClient(result: { data: unknown; error: unknown }) {
+    const calls: Array<[string, unknown[]]> = [];
+    const builder: Record<string, unknown> = {};
+    for (const name of [
+      'from',
+      'select',
+      'is',
+      'not',
+      'or',
+      'order',
+      'limit',
+      'update',
+      'eq',
+      'maybeSingle',
+    ]) {
+      builder[name] = (...args: unknown[]) => {
+        calls.push([name, args]);
+        return builder;
+      };
+    }
+    builder.then = (resolve: (value: unknown) => void) => resolve(result);
+    return { client: builder as never, calls };
+  }
+
+  it('asks for active funds with a link whose sheet is old and whose last look is old, oldest look first', async () => {
+    const { client, calls } = recordingClient({ data: [], error: null });
+    await createSupabaseFundStore(client).dueForCheck({
+      sheetBefore: '2026-11-16',
+      checkedBefore: '2026-12-13T01:47:00.000Z',
+      limit: 3,
+    });
+    expect(calls.filter(([name]) => name !== 'select')).toEqual([
+      ['from', ['funds']],
+      ['is', ['archived_at', null]],
+      ['not', ['fact_sheet_url', 'is', null]],
+      ['or', ['fact_sheet_date.is.null,fact_sheet_date.lt."2026-11-16"']],
+      ['or', ['fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."2026-12-13T01:47:00.000Z"']],
+      ['order', ['fact_sheet_checked_at', { ascending: true, nullsFirst: true }]],
+      ['limit', [3]],
+    ]);
+  });
+
+  it('records a look, and cuts a long note to what the table keeps', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    await createSupabaseFundStore(client).recordCheck('f1', {
+      at: '2026-12-16T01:47:00.000Z',
+      result: 'failed',
+      note: 'x'.repeat(CHECK_NOTE_MAX + 50),
+    });
+    expect(calls).toEqual([
+      ['from', ['funds']],
+      [
+        'update',
+        [
+          {
+            fact_sheet_checked_at: '2026-12-16T01:47:00.000Z',
+            fact_sheet_check: 'failed',
+            fact_sheet_check_note: 'x'.repeat(CHECK_NOTE_MAX),
+          },
+        ],
+      ],
+      ['eq', ['id', 'f1']],
+    ]);
+  });
+  it('saves a reading only over the fund as it was read: same update time, not archived', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    const saved = await createSupabaseFundStore(client).saveReading(
+      'f1',
+      {
+        name: 'Example Balanced Fund',
+        manager: null,
+        asisaCategory: null,
+        mix: { equity: 60, bonds: 20, property: 5, cash: 10, other: 5 },
+        offshore: null,
+        annualCost: null,
+        factSheetDate: '2026-11-30',
+        factSheetUrl: 'https://example.com/a.pdf',
+        returns: { y1: 1, y3: null, y5: null, y10: null },
+      },
+      '2026-12-01T08:00:00.123456+00:00',
+    );
+    expect(saved).toBeNull();
+    const update = calls.find(([name]) => name === 'update')?.[1][0] as Record<string, unknown>;
+    expect(update).not.toHaveProperty('archived_at');
+    expect(update.updated_by).toBeNull();
+    expect(calls.filter(([name]) => name === 'eq' || name === 'is')).toEqual([
+      ['eq', ['id', 'f1']],
+      ['eq', ['updated_at', '2026-12-01T08:00:00.123456+00:00']],
+      ['is', ['archived_at', null]],
+    ]);
+  });
+});
+
 describe('the store mapping', () => {
   it('reads numerics that Postgres returns as strings', () => {
     const row: FundRow = {
@@ -318,6 +414,9 @@ describe('the store mapping', () => {
       return_3y: '-2.5',
       return_5y: null,
       return_10y: 9,
+      fact_sheet_checked_at: null,
+      fact_sheet_check: null,
+      fact_sheet_check_note: null,
       archived_at: null,
       updated_at: '2026-12-13T00:00:00Z',
     };
@@ -327,8 +426,27 @@ describe('the store mapping', () => {
       annualCost: 1.42,
       factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
       returns: { y1: 14.2, y3: -2.5, y5: null, y10: 9 },
+      factSheetCheck: null,
       archived: false,
     });
+  });
+
+  it("reads the refresh's last look, and ignores a result it does not know", () => {
+    const row = {
+      id: 'f1',
+      name: 'Allan Gray Balanced',
+      fact_sheet_checked_at: '2026-12-16T01:47:00Z',
+      fact_sheet_check: 'held',
+      fact_sheet_check_note: 'Left for an admin to check: Equity moved from 60% to 30%.',
+      archived_at: null,
+      updated_at: '2026-12-13T00:00:00Z',
+    } as FundRow;
+    expect(fundFromRow(row).factSheetCheck).toEqual({
+      at: '2026-12-16T01:47:00Z',
+      result: 'held',
+      note: 'Left for an admin to check: Equity moved from 60% to 30%.',
+    });
+    expect(fundFromRow({ ...row, fact_sheet_check: 'skipped' }).factSheetCheck).toBeNull();
   });
 
   it('writes the name key with the row', () => {
