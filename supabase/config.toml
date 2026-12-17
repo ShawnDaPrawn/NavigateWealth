@@ -50,3 +50,12 @@ verify_jwt = false
 # without a session and holds itself (honeypot, blocked addresses, limits per
 # caller and per inbox), in `src/supabase/functions/calculators/report-route.ts`.
 verify_jwt = false
+
+[functions.reports]
+# Documents made for a client from their records: the policy summary
+# (src/supabase/functions/reports). The gateway's JWT check is off for the same
+# reason as above: `/reports/health` answers without a session, so the deploy
+# can check the function is up. Every other route sits behind the main
+# function's own sign-in and admin checks, installed in
+# `src/supabase/functions/reports/app.ts` before any route.
+verify_jwt = false

@@ -385,6 +385,49 @@ export const CALCULATORS_PROBES = [
 ];
 
 /**
+ * Documents made for a client from their records, deployed and checked after
+ * `calculators` (`node scripts/ops/post-deploy-smoke.mjs --function reports`).
+ */
+export const REPORTS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/reports`;
+
+/**
+ * Did it boot, and does the policy summary refuse a caller without a session
+ * (or with only the anon key) before reading anything.
+ *
+ * @type {Probe[]}
+ */
+export const REPORTS_PROBES = [
+  {
+    name: 'reports liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'reports' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'reports policy summary unauthenticated',
+    surface: 'gated',
+    path: '/policy-summary/smoke-probe',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'reports policy summary anon-key-as-bearer',
+    surface: 'gated',
+    path: '/policy-summary/smoke-probe',
+    method: 'POST',
+    body: {},
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
@@ -405,6 +448,10 @@ export const FUNCTIONS = {
   calculators: {
     probes: CALCULATORS_PROBES,
     baseUrl: process.env.NW_CALCULATORS_FUNCTION_URL ?? CALCULATORS_BASE,
+  },
+  reports: {
+    probes: REPORTS_PROBES,
+    baseUrl: process.env.NW_REPORTS_FUNCTION_URL ?? REPORTS_BASE,
   },
 };
 

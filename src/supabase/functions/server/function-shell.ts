@@ -58,6 +58,12 @@ export interface FunctionShellOptions {
   allowMethods: string[];
   /** Prefix for the few lines the shell itself logs, e.g. `[WILLS]`. */
   logTag: string;
+  /**
+   * Response headers the browser may read besides `x-request-id`, e.g.
+   * `Content-Disposition` on a file download. A cross-origin page sees only
+   * the CORS-safelisted headers otherwise.
+   */
+  exposeHeaders?: string[];
 }
 
 /** The signed-in user a request was made as, when the guard set one. */
@@ -123,7 +129,7 @@ export function createFunctionShell(options: FunctionShellOptions): Hono {
         'x-request-id',
         'x-region',
       ],
-      exposeHeaders: ['x-request-id'],
+      exposeHeaders: ['x-request-id', ...(options.exposeHeaders ?? [])],
       credentials: false,
       maxAge: 86400,
     }),

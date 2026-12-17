@@ -331,6 +331,32 @@ describe('the calculators function probes', () => {
   });
 });
 
+describe('the reports function probes', () => {
+  const probes = callSmoke('smoke.REPORTS_PROBES') as Probe[];
+
+  it('asks whether it booted and whether the policy summary refuses a caller with no session', () => {
+    expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
+      ['/health'],
+    );
+    const gated = probes.filter((probe) => probe.surface === 'gated');
+    for (const probe of gated) expect(probe.expectedStatus, probe.name).toBe(401);
+    expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
+      'AUTH_INVALID',
+      'AUTH_REQUIRED',
+    ]);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/reports/app.ts'), 'utf8');
+    expect(app).toContain("REPORTS_PREFIX = '/reports'");
+    expect(app).toContain("service: 'reports'");
+    expect(app).toContain('`${REPORTS_PREFIX}/policy-summary/:clientId`');
+    expect(callSmoke('smoke.REPORTS_BASE')).toMatch(/\/functions\/v1\/reports$/);
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'reports'])")).toBe('reports');
+    expect(callSmoke('smoke.FUNCTIONS.reports.probes.length')).toBe(probes.length);
+  });
+});
+
 describe('evaluateProbe', () => {
   it('accepts a matching 401 envelope', () => {
     expect(
