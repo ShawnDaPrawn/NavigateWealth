@@ -76,13 +76,36 @@ const rightFrom = (index: number) => ({
 
 /* ---------- page 3: risk policy schedules ---------- */
 
-function scheduleHeight(schedule: RiskSchedule): number {
-  const rows = Math.max(schedule.benefits.length, schedule.beneficiaries.length, 1);
-  return 26 + rows * 5.6;
+const NOTE_LINE = 4;
+
+/** The notes, wrapped to the width they print at. */
+function noteLines(page: Page, schedule: RiskSchedule): string[] {
+  page.doc.setFont('helvetica', 'normal');
+  page.doc.setFontSize(8.5);
+  return page.doc.splitTextToSize(
+    schedule.notes || 'None',
+    page.width - MARGIN * 2 - 16,
+  ) as string[];
 }
 
-function drawSchedule(page: Page, schedule: RiskSchedule, y: number): number {
-  const { doc, width } = page;
+/** The height a schedule needs: its tables, then every line of its notes. */
+function scheduleHeight(page: Page, schedule: RiskSchedule): number {
+  const rows = Math.max(schedule.benefits.length, schedule.beneficiaries.length, 1);
+  return 26 + rows * 5.6 + noteLines(page, schedule).length * NOTE_LINE;
+}
+
+/**
+ * One risk policy's schedule. Notes longer than the page carry on to the next
+ * one (`nextPage` draws its heading and says where to go on), so no term is
+ * ever printed through the footer or left off.
+ */
+function drawSchedule(
+  page: Page,
+  schedule: RiskSchedule,
+  y: number,
+  nextPage: () => number,
+): number {
+  const { doc, width, height } = page;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...INK);
@@ -137,17 +160,26 @@ function drawSchedule(page: Page, schedule: RiskSchedule, y: number): number {
     ...rightFrom(2),
   });
   let end = Math.max(leftEnd, lastTableEnd(doc)) + 3;
+  if (end + 2 > height - BOTTOM) end = nextPage() - 2;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...TEXT_3);
   doc.text('Notes', MARGIN, end + 2);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  const notes = noteLines(page, schedule);
   doc.setTextColor(...INK);
-  const notes = doc.splitTextToSize(schedule.notes || 'None', width - MARGIN * 2 - 16) as string[];
-  doc.text(notes, MARGIN + 16, end + 2);
-  end += 2 + notes.length * 4 + 3;
+  let lineY = end + 2;
+  for (const line of notes) {
+    if (lineY > height - BOTTOM) {
+      lineY = nextPage();
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...INK);
+    }
+    doc.text(line, MARGIN + 16, lineY);
+    lineY += NOTE_LINE;
+  }
+  end = lineY + 1;
   doc.setDrawColor(...LINE);
   doc.line(MARGIN, end, width - MARGIN, end);
   return end + 6;
@@ -162,12 +194,13 @@ function schedulesPages(page: Page, summary: PolicySummary, detail: PolicySummar
     doc.text('No risk policies on record.', MARGIN, y);
     return;
   }
+  const continued = () => {
+    doc.addPage();
+    return heading(page, summary, 'Risk planning', 'Policy schedules, continued') + 4;
+  };
   for (const schedule of detail.schedules) {
-    if (y + scheduleHeight(schedule) > height - BOTTOM && y > 50) {
-      doc.addPage();
-      y = heading(page, summary, 'Risk planning', 'Policy schedules, continued') + 4;
-    }
-    y = drawSchedule(page, schedule, y);
+    if (y + scheduleHeight(page, schedule) > height - BOTTOM && y > 50) y = continued();
+    y = drawSchedule(page, schedule, y, continued);
   }
 }
 
@@ -227,7 +260,9 @@ function savingsBlock(
     shortDay(row.inception),
     row.value === null && row.maturity !== null
       ? `${rand(row.maturity, true)} at maturity`
-      : money(row.value),
+      : row.value === null && row.income !== null
+        ? `${rand(row.income, true)} pm income`
+        : money(row.value),
     monthly(row.contribution),
   ];
   const { totals } = section;

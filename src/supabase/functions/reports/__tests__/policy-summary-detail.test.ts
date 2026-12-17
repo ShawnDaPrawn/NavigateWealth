@@ -22,6 +22,8 @@ vi.mock('../../server/kv_store.tsx', () => ({
 
 import type { PolicySummaryInput, SummaryField } from '../policy-summary-model';
 import { buildPolicySummaryDetail, waitingText } from '../policy-summary-detail';
+import { buildPolicySummary } from '../policy-summary-model';
+import { renderPolicySummaryPdf } from '../policy-summary-pdf';
 import { importantInformation } from '../policy-summary-pdf-detail';
 import { builderWill, goalLinksFrom, olderWill, readWills } from '../policy-summary-sources';
 
@@ -390,5 +392,110 @@ describe('policy summary sources', () => {
       label: 'Signed',
       day: '2025-01-01',
     });
+  });
+});
+
+/** The input with one policy's data changed. */
+const withData = (id: string, data: Record<string, unknown>) => {
+  const base = input();
+  return input({
+    policies: base.policies.map((policy) =>
+      policy.id === id ? { ...policy, data: { ...policy.data, ...data } } : policy,
+    ),
+  });
+};
+
+describe('policy summary, review fixes', () => {
+  it('shows a benefit once, as not captured, when its shares add up to more than the whole', () => {
+    const { estate } = buildPolicySummaryDetail(
+      withData('hollard', {
+        rp_beneficiaries: [
+          { name: 'Ann', relationship: 'Sister', share: 100 },
+          { name: 'Ben', relationship: 'Brother', share: 100 },
+        ],
+      }),
+    );
+    const hollard = estate.proceeds.filter((row) => row.policy.startsWith('Hollard'));
+    expect(hollard).toEqual([
+      expect.objectContaining({
+        paidTo: 'Shares on record add up to 200%',
+        amount: 500000,
+        destination: 'none',
+      }),
+    ]);
+    expect(estate.totals.all).toBe(9241905.18);
+  });
+
+  it('reads a will only from a builder row that holds one, else the older record', () => {
+    expect(
+      builderWill([
+        { status: 'needs_adviser', updated_at: '2026-12-10T08:00:00Z', issued_at: null },
+        { status: 'ready', updated_at: '2026-12-02T08:00:00Z', issued_at: null },
+      ]),
+    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-02' });
+    for (const status of ['needs_adviser', 'drafting', 'failed']) {
+      expect(builderWill([{ status, updated_at: '2026-12-03', issued_at: null }])).toBeNull();
+    }
+    expect(
+      builderWill([{ status: 'held_for_review', updated_at: '2026-12-03', issued_at: null }]),
+    ).toEqual({ state: 'Draft, not signed', label: 'Updated', day: '2026-12-03' });
+  });
+
+  it('lists a fixed annuity under retirement, with its income and never its price as a value', () => {
+    const base = input();
+    const { retirement } = buildPolicySummaryDetail(
+      input({
+        fieldsByCategory: {
+          ...base.fieldsByCategory,
+          retirement_post_fixed: fields(`
+            fx_1|Policy Number|text|
+            fx_2|Annuity Type|dropdown|post_retirement_fixed_annuity_type
+            fx_3|Purchase Price|currency|post_retirement_fixed_annuity_purchase_price
+            fx_4|Monthly Income|currency|post_retirement_fixed_annuity_income
+            fx_8|Beneficiaries|beneficiary_table|
+          `),
+        },
+        policies: [
+          ...base.policies,
+          {
+            id: 'fixed',
+            categoryId: 'retirement_post_fixed',
+            providerName: 'Just',
+            data: {
+              fx_1: 'JA-1',
+              fx_2: 'Life annuity',
+              fx_3: 1500000,
+              fx_4: 9800,
+              fx_8: [{ name: 'Maria Francisco', relationship: 'Spouse', share: 100 }],
+            },
+          },
+        ],
+      }),
+    );
+    const fixed = retirement.rows.find((row) => row.id === 'fixed');
+    expect(fixed).toMatchObject({
+      product: 'Life annuity',
+      value: null,
+      income: 9800,
+      beneficiaries: [expect.objectContaining({ name: 'Maria Francisco' })],
+    });
+    expect(retirement.totals.value).toBe(569366.18);
+  });
+
+  it('carries long notes on to the next page instead of printing them through the footer', () => {
+    const notes = Array.from(
+      { length: 120 },
+      (_, index) => `Clause ${index + 1}: the benefit is paid as the policy wording says.`,
+    ).join(' ');
+    const data = withData('brightrock', { rp_7: notes });
+    const pdf = new TextDecoder('latin1').decode(
+      renderPolicySummaryPdf(buildPolicySummary(data), buildPolicySummaryDetail(data)),
+    );
+    // jsPDF writes each line as "x y Td (text) Tj", y in points from the foot.
+    const lines = [...pdf.matchAll(/([\d.]+) ([\d.-]+) Td\s*\(([^)]*Clause[^)]*)\) Tj/g)];
+    const footerTop = (20 * 72) / 25.4;
+    expect(lines.length).toBeGreaterThan(10);
+    for (const [, , y] of lines) expect(Number(y)).toBeGreaterThan(footerTop);
+    expect(pdf).toContain('Clause 120:');
   });
 });

@@ -77,8 +77,15 @@ export interface OlderWillRecord {
 
 const day = (value: string | null | undefined) => (value ?? '').slice(0, 10);
 
+/**
+ * The will builder's statuses that hold a will (the `wills_will_matches_status`
+ * constraint). A draft still being made, one that failed, and one handed to
+ * an adviser because its readings failed hold none.
+ */
+const HOLDS_A_WILL = ['ready', 'held_for_review', 'issued'];
+
 export function builderWill(rows: BuilderWillRow[]): SummaryWill | null {
-  const row = rows.find((candidate) => candidate.status !== 'failed');
+  const row = rows.find((candidate) => HOLDS_A_WILL.includes(candidate.status));
   if (!row) return null;
   if (row.status === 'issued') {
     return { state: 'Issued for signing', label: 'Issued', day: day(row.issued_at) };

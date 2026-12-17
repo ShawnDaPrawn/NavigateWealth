@@ -143,10 +143,18 @@ export const VALUE_KEYS = [
  */
 export const MATURITY_KEYS = ['invest_guaranteed_maturity_value'];
 
+/**
+ * A fixed annuity's monthly income. It has no current value (its purchase
+ * price is what was paid, not what it is worth), so the income is shown in
+ * its place and never added to the totals.
+ */
+export const ANNUITY_INCOME_KEYS = ['post_retirement_fixed_annuity_income'];
+
 export const PRODUCT_KEYS = [
   'retirement_fund_type',
   'retirement_product_type',
   'invest_product_type',
+  'post_retirement_fixed_annuity_type',
 ];
 
 export const RISK_KEYS = {

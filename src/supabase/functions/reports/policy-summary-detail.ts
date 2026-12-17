@@ -16,6 +16,7 @@
 import { parseBeneficiaries, type BeneficiaryRow } from '../../../shared/beneficiaries.ts';
 import { isBusinessPurpose } from '../../../shared/policyPurpose.ts';
 import {
+  ANNUITY_INCOME_KEYS,
   MATURITY_KEYS,
   PolicyReader,
   PRODUCT_KEYS,
@@ -72,6 +73,11 @@ export interface SavingsRow {
    * current value: printed "at maturity", never added to the totals.
    */
   maturity: number | null;
+  /**
+   * An annuity's monthly income, when it has no current value (a fixed
+   * annuity): printed "pm income", never added to the totals.
+   */
+  income: number | null;
   contribution: number | null;
   /** Retirement only. */
   retirementAge: string;
@@ -185,6 +191,7 @@ function savingsRow(
     inception: reader.inception(),
     value,
     maturity: value === null ? reader.amount(MATURITY_KEYS) : null,
+    income: value === null ? reader.amount(ANNUITY_INCOME_KEYS) : null,
     contribution: premiumOf(reader),
     retirementAge: text(reader.byKey(['retirement_age'])),
     projected: reader.amount(['retirement_estimated_maturity_value']),
@@ -236,6 +243,18 @@ function proceedsOf(
   });
   if (beneficiaries.length === 0) return [none(null, amount)];
 
+  // Shares that add up to more than the whole cannot be paid as recorded:
+  // the benefit is shown once, as not captured, with what the shares say.
+  const recorded = beneficiaries.reduce((sum, row) => sum + (row.share ?? 0), 0);
+  if (recorded > 100.005) {
+    return [
+      {
+        ...none(null, amount),
+        paidTo: `Shares on record add up to ${round2(recorded)}%`,
+      },
+    ];
+  }
+
   // No shares given: equal parts.
   const shares = beneficiaries.every((row) => row.share === null)
     ? beneficiaries.map(() => 100 / beneficiaries.length)
@@ -260,7 +279,12 @@ const policyLabel = (provider: string, product: string, policyNumber: string) =>
     .filter(Boolean)
     .join(' · ');
 
-const RETIREMENT = ['retirement_planning', 'retirement_pre', 'retirement_post'];
+const RETIREMENT = [
+  'retirement_planning',
+  'retirement_pre',
+  'retirement_post',
+  'retirement_post_fixed',
+];
 const INVESTMENT = ['investments', 'investments_voluntary', 'investments_guaranteed'];
 
 export function buildPolicySummaryDetail(input: PolicySummaryInput): PolicySummaryDetail {
