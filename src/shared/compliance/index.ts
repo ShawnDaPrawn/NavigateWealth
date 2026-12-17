@@ -5,6 +5,7 @@
  * seam the self-built compliance engine will plug into: see
  * `clientCompliance.ts` for what moves and how.
  */
+export * from './calendar';
 export * from './clientCompliance';
 export * from './rmcp';
 export * from './rmcpDefaults';
