@@ -307,11 +307,7 @@ function DocumentHistory({ userId }: { userId: string }) {
               {isLoading ? (
                 <Card className="border-gray-200 shadow-sm">
                   <CardContent className="p-6">
-                    <BrandSectionLoader
-                      title="Loading your documents"
-                      message="Organising files, statements, and recent activity for this view."
-                      containerClassName="py-4"
-                    />
+                    <BrandSectionLoader title="Loading your documents" containerClassName="py-4" />
                   </CardContent>
                 </Card>
               ) : isError ? (

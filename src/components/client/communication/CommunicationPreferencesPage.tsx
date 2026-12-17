@@ -111,11 +111,7 @@ export function CommunicationPreferencesPage() {
       {/* Loading overlay */}
       {isFetching && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50/80 backdrop-blur-sm">
-          <BrandLoaderPanel
-            compact
-            title="Loading your preferences"
-            message="Fetching your latest communication settings and consent choices."
-          />
+          <BrandLoaderPanel compact title="Loading your preferences" />
         </div>
       )}
 
