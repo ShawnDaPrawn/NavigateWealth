@@ -955,6 +955,17 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   no provider transaction data exists. A client cannot upload a document
   yet, and "What we hold for you" (the identity and compliance checklist in
   the design) needs a source the practice does not record yet.
+- **Portal Budget sets the month against 50/30/20** (2026-12-17). The
+  profile's budgeting section (`portal/budget/BudgetPlan.tsx`, split by
+  `shared/budget/budgetSplit.ts`) shows take-home pay, needs, wants and
+  savings against the guide, then one table per group. The client edits only
+  their own lines; premiums from their policies and repayments from their
+  debts are listed read-only beside them, and a typed line with the same
+  amount as one of those is flagged as a likely double count. It saves with
+  the profile's Save button, as before. The admin budget screen
+  (`BudgetingPage.tsx`) is unchanged. There is no emergency-fund figure: no
+  record holds one. The client report's budget table still counts only the
+  typed lines, not premiums and repayments.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
