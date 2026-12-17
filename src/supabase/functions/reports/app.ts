@@ -71,7 +71,7 @@ export function createReportsApp(options: ReportsAppOptions = {}): Hono {
     prefix: REPORTS_PREFIX,
     version: REPORTS_VERSION,
     bodyLimitBytes: REPORTS_BODY_LIMIT_BYTES,
-    allowMethods: ['POST'],
+    allowMethods: ['GET', 'POST'],
     logTag: '[REPORTS]',
     // The admin's download names the file and links the stored copy.
     exposeHeaders: ['Content-Disposition', 'X-Document-Id'],
@@ -83,6 +83,24 @@ export function createReportsApp(options: ReportsAppOptions = {}): Hono {
   const clientAccess = options.clientAccess ?? requireClientAccess;
   const readInput = options.readInput ?? readPolicySummaryInput;
   const now = options.now ?? (() => new Date());
+
+  /**
+   * Where each of a client's policies pays on death, as the summary's estate
+   * page prints it, for the admin's Estate planning view. A read: not audited.
+   */
+  app.get(`${REPORTS_PREFIX}/proceeds/:clientId`, options.adminGuard ?? requireAdmin, async (c) => {
+    const clientId = c.req.param('clientId') ?? '';
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(clientId)) {
+      return c.json({ error: 'That is not a client', code: 'VALIDATION_FAILED' }, 400);
+    }
+    const denied = await clientAccess(c, clientId);
+    if (denied) return denied;
+    const input = await readInput(clientId, southAfricanDay(now()));
+    if (!input) return c.json({ error: 'No such client', code: 'NOT_FOUND' }, 404);
+    const { estate } = buildPolicySummaryDetail(input);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ estate });
+  });
 
   app.post(
     `${REPORTS_PREFIX}/policy-summary/:clientId`,

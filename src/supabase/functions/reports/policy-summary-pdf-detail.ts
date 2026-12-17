@@ -414,7 +414,7 @@ function estatePage(page: Page, summary: PolicySummary, detail: PolicySummaryDet
     [
       NO_BENEFICIARY,
       rand(totals.none, true),
-      `${estate.unnamedPolicies} ${estate.unnamedPolicies === 1 ? 'policy' : 'policies'}`,
+      `${estate.policyCounts.none} ${estate.policyCounts.none === 1 ? 'policy' : 'policies'}`,
     ],
   ];
   const tileW = (width - MARGIN * 2 - gap * 3) / 4;

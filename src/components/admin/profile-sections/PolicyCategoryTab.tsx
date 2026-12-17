@@ -54,7 +54,7 @@ import { WillManagementView as WillManagementView } from '../modules/estate-plan
 import { WillDraftingWizard as WillDraftingWizard } from '../modules/estate-planning-fna';
 import { WillPdfView as WillPdfView } from '../modules/estate-planning-fna';
 import { WillChatInterface as WillChatInterface } from '../modules/estate-planning-fna';
-import { EstateDocumentsSection as EstateDocumentsSection } from '../modules/estate-planning-fna';
+import { EstatePlanningSections } from './EstateProceedsCard';
 import { TaxDocumentsSection as TaxDocumentsSection } from '../modules/tax-planning-fna';
 
 interface PolicyCategoryTabProps {
@@ -648,14 +648,13 @@ export function PolicyCategoryTab({
                 )}
               </section>
 
-              {/* Estate Documents Section — ad-hoc legal document uploads for estate planning */}
+              {/* Estate planning: proceeds on death, then ad-hoc legal document uploads */}
               {categorySubtabId === 'estate-planning' && (
-                <div className="mt-8">
-                  <EstateDocumentsSection
-                    clientId={clientId}
-                    clientName={clientDisplayName || categoryName}
-                  />
-                </div>
+                <EstatePlanningSections
+                  clientId={clientId}
+                  clientName={clientDisplayName || categoryName}
+                  onOpenWills={() => setShowWillManagement(true)}
+                />
               )}
 
               {/* Tax Documents Section — ad-hoc tax document uploads for tax planning */}

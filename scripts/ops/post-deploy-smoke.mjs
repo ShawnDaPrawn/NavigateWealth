@@ -425,6 +425,14 @@ export const REPORTS_PROBES = [
     json: { code: 'AUTH_INVALID' },
     auth: 'anon',
   },
+  {
+    name: 'reports proceeds on death unauthenticated',
+    surface: 'gated',
+    path: '/proceeds/smoke-probe',
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
 ];
 
 /**
