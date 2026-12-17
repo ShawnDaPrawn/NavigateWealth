@@ -56,6 +56,7 @@ import {
   type SubjectKind,
 } from '../../../shared/compliance/rmcp.ts';
 import { checkSaIdNumber, type ScreeningSubject } from '../../../shared/compliance/screening.ts';
+import { saDayPlus } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import {
   getMeta,
@@ -757,9 +758,7 @@ export async function markSanctionsMatch(
 export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
   const config = await requireLiveConfig();
   const reports = await listReports();
-  const horizon = new Date(Date.now() + config.automation.draftLeadDays * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  const horizon = saDayPlus(config.automation.draftLeadDays);
   const latest = new Map<string, RiskReport>();
   for (const r of reports) {
     if (r.status !== 'finalised') continue;

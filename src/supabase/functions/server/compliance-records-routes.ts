@@ -10,6 +10,7 @@
 
 import { Hono } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
+import { saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
 import {
   addBusinessDays,
   FIC_DEADLINE_DAYS,
@@ -640,8 +641,7 @@ app.get(
   '/overview',
   can('view'),
   asyncHandler(async (c) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const [today, soon] = [saToday(), saDayPlus(30)];
     const [{ live, draft }, reports, lists, alerts, duties, subjects, approver] = await Promise.all(
       [
         getConfigState(),

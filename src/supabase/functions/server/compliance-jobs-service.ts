@@ -13,6 +13,7 @@
  * most once a day.
  */
 
+import { saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
 import type { NightlyHeartbeat, NightlySummary } from '../../../shared/compliance/stored.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { getConfigState, type Actor } from './compliance-config-service.ts';
@@ -30,10 +31,6 @@ const log = createModuleLogger('compliance-jobs');
 /** Who a scheduled change is recorded against. */
 export const SYSTEM_ACTOR: Actor = { id: 'compliance-automation', name: 'Scheduled review' };
 export const NIGHTLY_HEARTBEAT_ID = 'nightly';
-
-const day = (offsetDays = 0) =>
-  new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
-const sastDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
 
 function emptySummary(): NightlySummary {
   return {
@@ -92,7 +89,9 @@ async function staleLists(): Promise<NightlySummary['staleLists']> {
 }
 
 async function digestFigures(tonight: NightlySummary): Promise<DigestFigures> {
-  const today = day();
+  // The job runs at 01:30 South African time, when the UTC date is still
+  // yesterday's: what is overdue is counted on the South African date.
+  const today = saToday();
   const [reports, alerts, concerns, duties, subjects] = await Promise.all([
     listReports(),
     getAlerts(),
@@ -115,14 +114,15 @@ async function digestFigures(tonight: NightlySummary): Promise<DigestFigures> {
     reviewsOverdue: [...latest.values()].filter((r) => r.nextReviewOn && r.nextReviewOn < today)
       .length,
     obligationsOverdue: duties.filter((o) => o.nextDue && o.nextDue < today).length,
-    obligationsDueSoon: duties.filter((o) => o.nextDue && o.nextDue >= today && o.nextDue <= day(7))
-      .length,
+    obligationsDueSoon: duties.filter(
+      (o) => o.nextDue && o.nextDue >= today && o.nextDue <= saDayPlus(7),
+    ).length,
     tonight,
   };
 }
 
 async function digest(tonight: NightlySummary): Promise<NightlySummary['digest']> {
-  const marker = `digest:${sastDay()}`;
+  const marker = `digest:${saToday()}`;
   if (await complianceNotified.get(marker)) {
     return { sent: false, recipients: 0, note: 'Today’s digest has already been sent.' };
   }
