@@ -543,7 +543,9 @@ describe('extractRiskFinalNeeds', () => {
       grossNeed: 1000000,
       existingCoverTotal: 400000,
       netShortfall: 600000,
-      finalRecommendedCover: 0,
+      // Without an adviser recommendation, the finalised FNA's rule applies:
+      // the override, else the calculated shortfall.
+      finalRecommendedCover: 600000,
     });
     expect(out[1]).toEqual({
       riskType: '',

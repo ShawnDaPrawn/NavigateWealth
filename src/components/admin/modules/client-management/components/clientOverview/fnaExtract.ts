@@ -14,6 +14,10 @@ export interface RiskFinalNeed {
   grossNeed: number;
   existingCoverTotal: number;
   netShortfall: number;
+  /**
+   * The additional cover the adviser published: their override, else the
+   * calculated shortfall. A payload without it reads as the shortfall.
+   */
   finalRecommendedCover: number;
 }
 
@@ -30,7 +34,10 @@ export function extractRiskFinalNeeds(
     grossNeed: Number(n.grossNeed) || 0,
     existingCoverTotal: Number(n.existingCoverTotal) || 0,
     netShortfall: Number(n.netShortfall) || 0,
-    finalRecommendedCover: Number(n.finalRecommendedCover) || 0,
+    finalRecommendedCover:
+      n.finalRecommendedCover == null
+        ? Number(n.netShortfall) || 0
+        : Number(n.finalRecommendedCover) || 0,
   }));
 }
 
