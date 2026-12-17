@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 function openVault() {
-  render(
+  return render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
         <TransactionsDocumentsPage />
@@ -288,4 +288,29 @@ it('gives every button on a document row a 44px tap target', async () => {
     const button = await screen.findByRole('button', { name });
     expect(button.className, name).toContain('size-[44px]');
   }
+});
+
+it('keeps the phone layout until the five columns fit', async () => {
+  // At 640px (sm) the fixed columns took about 515px of a 556px row, so the
+  // name collapsed and Download was clipped. The table starts at lg.
+  const documents = [
+    {
+      id: 'a',
+      type: 'document',
+      title: 'Schedule',
+      productCategory: 'Life',
+      uploadDate: '2026-12-10',
+    },
+  ];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents })));
+  const { container } = openVault();
+  await screen.findByRole('button', { name: 'Download Schedule' });
+  const table = container.querySelector('[class*="grid-cols-[minmax(0,1fr)_9rem"]');
+  expect(table).not.toBeNull();
+  for (const el of table!.closest('.rounded-lg')!.querySelectorAll('[class]')) {
+    expect(el.className.toString(), el.textContent ?? '').not.toMatch(
+      /\bsm:(grid|block|hidden|pl-10|items-center|gap-4)\b/,
+    );
+  }
+  expect(table!.className).toContain('lg:grid-cols-[minmax(0,1fr)_9rem_10rem_7.5rem_auto]');
 });

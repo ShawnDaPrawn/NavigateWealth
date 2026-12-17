@@ -18,7 +18,7 @@ import {
 } from './documentsView';
 
 const COLUMNS =
-  'sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_10rem_7.5rem_auto] sm:items-center sm:gap-4';
+  'lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_10rem_7.5rem_auto] lg:items-center lg:gap-4';
 const ICON_BUTTON =
   'inline-flex size-[44px] shrink-0 items-center justify-center rounded text-gray-700 hover:bg-gray-100 hover:text-[#6d28d9] focus-visible:outline-2 focus-visible:outline-[#6d28d9]';
 
@@ -46,7 +46,7 @@ function DocumentLine({
   const date = formatDocumentDate(doc.uploadDate);
   const verb = doc.type === 'link' ? 'Open' : 'Download';
   return (
-    <li className={`flex items-center gap-3 px-4 py-3 ${COLUMNS} ${inPack ? 'sm:pl-10' : ''}`}>
+    <li className={`flex items-center gap-3 px-4 py-3 ${COLUMNS} ${inPack ? 'lg:pl-10' : ''}`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
         <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-900">
           {doc.title}
@@ -59,20 +59,20 @@ function DocumentLine({
         {showPack && doc.packTitle && (
           <span className="text-xs text-gray-500">{doc.packTitle}</span>
         )}
-        <span className="sm:hidden">
+        <span className="lg:hidden">
           <Meta parts={[inPack ? undefined : kindOf(doc), doc.policyNumber, date]} />
         </span>
         {inPack && (
-          <span className="hidden sm:block">
+          <span className="hidden lg:block">
             <Meta parts={[doc.fileName, formatFileSize(doc.fileSize)]} />
           </span>
         )}
       </div>
-      <span className="hidden text-sm text-gray-700 sm:block">{inPack ? '' : kindOf(doc)}</span>
-      <span className="hidden text-sm text-gray-700 wrap-anywhere sm:block">
+      <span className="hidden text-sm text-gray-700 lg:block">{inPack ? '' : kindOf(doc)}</span>
+      <span className="hidden text-sm text-gray-700 wrap-anywhere lg:block">
         {doc.policyNumber || ''}
       </span>
-      <span className="hidden text-sm text-gray-700 tabular-nums sm:block">{date}</span>
+      <span className="hidden text-sm text-gray-700 tabular-nums lg:block">{date}</span>
       <span className="flex items-center">
         <button
           type="button"
@@ -125,14 +125,14 @@ function PackLine({ pack, actions }: { pack: DocumentPack; actions: DocumentActi
             <span className="text-sm font-medium text-gray-900">{pack.title}</span>
             <span className="text-xs text-gray-500">
               {pack.documents.length} files
-              <span className="sm:hidden"> · {[kind, date].filter(Boolean).join(' · ')}</span>
+              <span className="lg:hidden"> · {[kind, date].filter(Boolean).join(' · ')}</span>
             </span>
           </span>
         </span>
-        <span className="hidden text-sm text-gray-700 sm:block">{kind}</span>
-        <span className="hidden sm:block" />
-        <span className="hidden text-sm text-gray-700 tabular-nums sm:block">{date}</span>
-        <span className="hidden w-[88px] sm:block" />
+        <span className="hidden text-sm text-gray-700 lg:block">{kind}</span>
+        <span className="hidden lg:block" />
+        <span className="hidden text-sm text-gray-700 tabular-nums lg:block">{date}</span>
+        <span className="hidden w-[88px] lg:block" />
       </button>
       {open && (
         <ul className="divide-y divide-gray-100 border-t border-gray-100 bg-gray-50/60">
