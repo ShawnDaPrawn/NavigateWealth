@@ -325,7 +325,7 @@ export function PolicyCategoryTab({
       void invalidateClientPolicies(queryClient, clientId);
     } catch (err: unknown) {
       console.error('Error deleting policy:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to delete policy');
+      toast.error((err as Error)?.message || 'Failed to delete policy', { id: toastId });
     } finally {
       setIsDeleting(false);
     }
@@ -350,7 +350,7 @@ export function PolicyCategoryTab({
       void invalidateClientPolicies(queryClient, clientId);
     } catch (err: unknown) {
       console.error('Error archiving policy:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to archive policy');
+      toast.error((err as Error)?.message || 'Failed to archive policy', { id: toastId });
     } finally {
       setIsArchiving(false);
     }
@@ -369,7 +369,7 @@ export function PolicyCategoryTab({
       void invalidateClientPolicies(queryClient, clientId);
     } catch (err: unknown) {
       console.error('Error reinstating policy:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to reinstate policy');
+      toast.error((err as Error)?.message || 'Failed to reinstate policy', { id: toastId });
     }
   };
 

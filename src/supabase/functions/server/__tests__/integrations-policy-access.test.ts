@@ -216,6 +216,31 @@ describe('policy documents — changes', () => {
   });
 });
 
+describe('policy delete — the document file goes first', () => {
+  const deletePolicy = () =>
+    request(policyRoutes, '/policies?id=p1&clientId=client-a', {
+      as: 'admin',
+      user: 'admin-1',
+      method: 'DELETE',
+    });
+
+  it('removes the policy once its document file is gone', async () => {
+    const res = await deletePolicy();
+    expect(res.status).toBe(200);
+    expect(storage.remove).toHaveBeenCalledWith(['client-a/p1.pdf']);
+    expect(kvStore.get(POLICIES_A)).toEqual([]);
+  });
+
+  // Deleting the policy anyway left its PDF stored with nothing pointing at it.
+  it('keeps the policy when storage will not remove its document', async () => {
+    storage.remove.mockResolvedValueOnce({ error: { message: 'Storage refused' } } as never);
+    const res = await deletePolicy();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/was not deleted/) });
+    expect(kvStore.get(POLICIES_A)).toHaveLength(1);
+  });
+});
+
 describe('policy records — the client reads, only staff change', () => {
   const writes: Array<[string, string, string, Record<string, unknown>]> = [
     [

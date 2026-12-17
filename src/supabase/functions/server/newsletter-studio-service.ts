@@ -8,7 +8,7 @@
  * handlers in newsletter-studio-routes.ts stay thin dispatchers (§4.2).
  */
 
-import { NotFoundError, ValidationError } from './error.middleware.ts';
+import { APIError, NotFoundError, ValidationError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getStats as getSubscriberStats } from './newsletter-service.ts';
 import {
@@ -440,6 +440,22 @@ export async function deleteCampaign(id: string): Promise<void> {
     );
   }
 
+  // The PDFs go first: if Storage refuses, the newsletter is left whole (its
+  // recipients, their engagement and its place on the website) and the delete
+  // can be tried again. Every step after it is safe to repeat. The whole
+  // folder, so a PDF that a replace could not remove or an upload that was
+  // never recorded goes too.
+  try {
+    await removeNewsletterPdfs(id);
+  } catch {
+    // removeNewsletterPdfs has logged Storage's own error.
+    throw new APIError(
+      "The newsletter's PDF could not be removed from storage, so the newsletter was not deleted. Please try again.",
+      502,
+      'NEWSLETTER_PDF_REMOVE_FAILED',
+    );
+  }
+  await unpublishCampaignFromWebsite(campaign);
   const audience = await newsletterAudiences.get(id);
   if (audience) {
     for (let i = 0; i < audience.items.length; i += RECIPIENT_FETCH_CHUNK) {
@@ -450,9 +466,7 @@ export async function deleteCampaign(id: string): Promise<void> {
     }
     await newsletterAudiences.remove(id);
   }
-  await unpublishCampaignFromWebsite(campaign);
   await newsletterCampaigns.remove(id);
-  if (campaign.pdf) await removeNewsletterPdfs(id);
   log.info('Campaign deleted', { campaignId: id });
 }
 
