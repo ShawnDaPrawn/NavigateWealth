@@ -202,7 +202,11 @@ export async function downloadNewsletterPdf(storagePath: string): Promise<Uint8A
   return new Uint8Array(await data.arrayBuffer());
 }
 
-/** Remove one object; a missing object is not an error. */
+/**
+ * Remove one replaced object; a missing object is not an error. A failure only
+ * warns: the new PDF is already in place, and the old one stays in the
+ * campaign's folder, which `removeNewsletterPdfs` clears when it is deleted.
+ */
 export async function removeNewsletterPdf(storagePath: string): Promise<void> {
   const { error } = await getSupabase().storage.from(NEWSLETTER_PDF_BUCKET).remove([storagePath]);
   if (error) {
@@ -210,21 +214,27 @@ export async function removeNewsletterPdf(storagePath: string): Promise<void> {
   }
 }
 
-/** Remove every object a campaign ever stored (its folder). */
+/**
+ * Remove every object a campaign ever stored (its folder). Throws when Storage
+ * will not list or remove them, so the campaign is kept and the delete can be
+ * tried again: dropping it anyway left its PDFs stored with nothing pointing
+ * at them.
+ */
 export async function removeNewsletterPdfs(campaignId: string): Promise<void> {
   const supabase = getSupabase();
   const { data, error } = await supabase.storage
     .from(NEWSLETTER_PDF_BUCKET)
     .list(campaignId, { limit: 100 });
   if (error) {
-    log.warn('Could not list newsletter PDFs for removal', { campaignId, error: error.message });
-    return;
+    log.error('Could not list newsletter PDFs for removal', { campaignId, error: error.message });
+    throw new Error(`Could not list the newsletter's PDFs: ${error.message}`);
   }
   const paths = (data ?? []).map((o: { name: string }) => `${campaignId}/${o.name}`);
   if (paths.length === 0) return;
   const { error: removeError } = await supabase.storage.from(NEWSLETTER_PDF_BUCKET).remove(paths);
   if (removeError) {
-    log.warn('Could not remove newsletter PDFs', { campaignId, error: removeError.message });
+    log.error('Could not remove newsletter PDFs', { campaignId, error: removeError.message });
+    throw new Error(`Could not remove the newsletter's PDFs: ${removeError.message}`);
   }
 }
 

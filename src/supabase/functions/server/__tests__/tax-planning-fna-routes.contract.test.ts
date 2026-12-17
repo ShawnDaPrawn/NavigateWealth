@@ -19,8 +19,8 @@
  *
  * Several behaviours below are pinned as they ARE and flagged at their tests
  * rather than quietly asserted: the bucket-before-authorization order on
- * upload, the extension fallback that never fires, and the storage-delete
- * failure that is swallowed.
+ * upload and the extension fallback that never fires. A storage-delete
+ * failure keeps the record (it used to be swallowed).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -645,19 +645,17 @@ describe('DELETE /tax-docs/:clientId/:docId', () => {
     expect(res.status).toBe(404);
   });
 
-  it('still removes the KV record when the storage delete fails', async () => {
-    // Pinned and flagged: the storage failure is logged at warn and swallowed,
-    // so the metadata goes and the object is orphaned in the bucket. That is a
-    // deliberate trade — a client asking for a document to be deleted should
-    // not be blocked by the bucket — but it means the bucket accumulates files
-    // nothing references.
+  it('keeps the KV record when the storage delete fails', async () => {
+    // This used to drop the record anyway, so a client who asked for a document
+    // to be deleted was told it was gone while the file stayed in the bucket
+    // with nothing pointing at it. The client's api retries a 502 first.
     const up = await req(`/tax-docs/${CLIENT_A}/upload`, { method: 'POST', form: pdfUpload() });
     const { data } = (await json(up)) as unknown as { data: { id: string } };
 
     fnaStorageErrors.remove = 'object locked';
     const res = await req(`/tax-docs/${CLIENT_A}/${data.id}`, { method: 'DELETE' });
-    expect(res.status).toBe(200);
-    expect(kvStore.has(`tax_doc:${CLIENT_A}:${data.id}`)).toBe(false);
+    expect(res.status).toBe(502);
+    expect(kvStore.has(`tax_doc:${CLIENT_A}:${data.id}`)).toBe(true);
   });
 });
 

@@ -160,6 +160,17 @@ describe('staff-only actions', () => {
     const res = await request(app, '/client-a/doc-1', { as: 'admin', method: 'DELETE' });
     expect(res.status).toBe(200);
     expect(storage.remove).toHaveBeenCalledWith(['client-a/1700000000_schedule.pdf']);
+    expect(kvStore.get(DOC_KEY)).toBeUndefined();
+  });
+
+  // Deleting the record anyway left the client's file stored with nothing
+  // pointing at it, while the admin was told it was gone.
+  it('keeps the record when storage will not remove the file', async () => {
+    storage.remove.mockResolvedValueOnce({ error: { message: 'Storage refused' } } as never);
+    const res = await request(app, '/client-a/doc-1', { as: 'admin', method: 'DELETE' });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/still there/) });
+    expect(stored()).toBeDefined();
   });
 
   // A Record of Advice entry's filePath is a KV key, not a storage path, so the
