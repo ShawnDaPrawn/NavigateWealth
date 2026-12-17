@@ -106,6 +106,7 @@ beforeEach(() => {
   kvStore.clear();
   rag.retrieveContext.mockReset();
   rag.retrieveContext.mockResolvedValue([]);
+  manual.searchManual.mockReset();
   record.loadClientRecord.mockClear();
   book.queryBook.mockClear();
   book.getBookOpportunities.mockClear();
