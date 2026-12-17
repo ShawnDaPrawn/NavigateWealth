@@ -64,7 +64,7 @@ export function WillResult({ willId, onChangeAnswers }: WillResultProps) {
   );
 
   if (phase === 'loading') {
-    return <BrandSectionLoader title="Opening your will" message="Fetching it." />;
+    return <BrandSectionLoader title="Opening your will" />;
   }
   if (phase !== 'ready' || !view) {
     return (

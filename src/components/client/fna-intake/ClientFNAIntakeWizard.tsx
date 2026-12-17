@@ -152,12 +152,7 @@ export function ClientFNAIntakeWizard({
   }, [session, pendingInputs, persistDraft, invalidateStatus, onComplete, isReadOnly]);
 
   if (loading) {
-    return (
-      <BrandSectionLoader
-        title="Loading your discovery form"
-        message="Preparing your financial discovery intake."
-      />
-    );
+    return <BrandSectionLoader title="Loading your discovery form" />;
   }
 
   const retirementInitial = pendingInputs as Partial<RetirementFNAInputs>;

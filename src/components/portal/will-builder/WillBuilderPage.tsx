@@ -204,7 +204,7 @@ export function WillQuestionnaireScreen({
       <div className="min-h-[60dvh] bg-[#f8f9fb]">
         {header}
         {phase === 'loading' ? (
-          <BrandSectionLoader title="Opening your will" message="Fetching your answers." />
+          <BrandSectionLoader title="Opening your will" />
         ) : phase === 'unavailable' ? (
           <Notice title="The will builder is not available yet">
             <p>We will let you know when you can draft your will here.</p>

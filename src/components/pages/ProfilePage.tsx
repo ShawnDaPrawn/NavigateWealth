@@ -117,12 +117,7 @@ export function ProfilePage() {
   // ========================================================================
 
   if (pm.initialLoading) {
-    return (
-      <BrandPageLoader
-        title="Loading your profile"
-        message="Fetching your personal details, policy links, and preferences."
-      />
-    );
+    return <BrandPageLoader title="Loading your profile" />;
   }
 
   return (
