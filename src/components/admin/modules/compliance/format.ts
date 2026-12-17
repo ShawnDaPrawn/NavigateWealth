@@ -1,14 +1,15 @@
 /** Dates, tones and wording shared by the Compliance screens. */
 import type { DsTone } from '../../layout/page';
-import type { ReportStatus, RiskBand } from '../../../../shared/compliance';
+import { saToday, type ReportStatus, type RiskBand } from '../../../../shared/compliance';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** Today as YYYY-MM-DD in the person's own time zone. */
+/**
+ * Today as YYYY-MM-DD in South Africa, the day the server counts in, wherever
+ * the browser is (shared/compliance/calendar.ts).
+ */
 export function today(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return saToday();
 }
 
 /** "12 Mar 2026" from a date or timestamp; a dash when there is none. */
