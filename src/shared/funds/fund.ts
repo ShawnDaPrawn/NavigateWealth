@@ -23,6 +23,20 @@ export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
 /** Each class in percent; null where the fact sheet does not give it. */
 export type AssetMix = Record<AssetClass, number | null>;
 
+/** The periods a fact sheet gives returns for, annualised beyond one year. */
+export const RETURN_PERIODS = ['y1', 'y3', 'y5', 'y10'] as const;
+export type ReturnPeriod = (typeof RETURN_PERIODS)[number];
+
+export const RETURN_PERIOD_LABEL: Record<ReturnPeriod, string> = {
+  y1: '1 year',
+  y3: '3 years',
+  y5: '5 years',
+  y10: '10 years',
+};
+
+/** Each period's return in percent, after fees; null where the fact sheet does not give it. */
+export type FundReturns = Record<ReturnPeriod, number | null>;
+
 export interface Fund {
   id: string;
   name: string;
@@ -35,6 +49,10 @@ export interface Fund {
   annualCost: number | null;
   /** The date of the fact sheet these figures come from (YYYY-MM-DD). */
   factSheetDate: string | null;
+  /** Where the fund's fact sheet is published (https). */
+  factSheetUrl: string | null;
+  /** Returns at the fact sheet date. */
+  returns: FundReturns;
   archived: boolean;
   updatedAt: string;
 }
@@ -48,6 +66,8 @@ export interface FundInput {
   offshore: number | null;
   annualCost: number | null;
   factSheetDate: string | null;
+  factSheetUrl: string | null;
+  returns: FundReturns;
 }
 
 export const FUND_NAME_MAX = 160;
@@ -56,10 +76,14 @@ export const FUND_TEXT_MAX = 120;
 export const ANNUAL_COST_MAX = 10;
 /** How far from 100% the asset classes may add up to, for rounding on fact sheets. */
 export const MIX_TOLERANCE = 1;
+export const FACT_SHEET_URL_MAX = 500;
+/** No fund loses more than everything; a gain above this a year is a typing mistake. */
+export const RETURN_MIN = -100;
+export const RETURN_MAX = 200;
 /** A fact sheet older than this many months is out of date. */
 export const FACT_SHEET_STALE_MONTHS = 6;
 
-export type FundInputErrors = Partial<Record<keyof FundInput | AssetClass, string>>;
+export type FundInputErrors = Partial<Record<keyof FundInput | AssetClass | ReturnPeriod, string>>;
 
 function text(value: unknown, max: number): string | null | undefined {
   if (value === null || value === undefined) return null;
@@ -69,11 +93,35 @@ function text(value: unknown, max: number): string | null | undefined {
   return trimmed || null;
 }
 
-function percent(value: unknown, max = 100): number | null | undefined {
+function percent(value: unknown, max = 100, min = 0): number | null | undefined {
   if (value === null || value === undefined || value === '') return null;
   const parsed = typeof value === 'number' ? value : Number(String(value).replace(/[%\s]/g, ''));
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > max) return undefined;
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return undefined;
   return Math.round(parsed * 1000) / 1000;
+}
+
+/**
+ * A public https link: no other scheme, no user name or password in it, and a
+ * host with a dot, so "localhost" and bare names are refused. Where the link
+ * may be fetched from is checked again by whatever fetches it.
+ */
+function webLink(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > FACT_SHEET_URL_MAX) return undefined;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return undefined;
+  if (!url.hostname.includes('.')) return undefined;
+  // Stored as the browser writes it (lower-case scheme and host, spaces
+  // encoded): the database takes only "https://…" and 500 characters.
+  return url.href.length > FACT_SHEET_URL_MAX ? undefined : url.href;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -138,6 +186,18 @@ export function parseFundInput(
   if (annualCost === undefined) errors.annualCost = `A percentage from 0 to ${ANNUAL_COST_MAX}`;
   const factSheetDate = isoDate(body.factSheetDate);
   if (factSheetDate === undefined) errors.factSheetDate = 'A date';
+  const factSheetUrl = webLink(body.factSheetUrl);
+  if (factSheetUrl === undefined) errors.factSheetUrl = 'A secure web link (https://)';
+
+  const rawReturns = (
+    body.returns && typeof body.returns === 'object' ? body.returns : {}
+  ) as Record<string, unknown>;
+  const returns = {} as FundReturns;
+  for (const key of RETURN_PERIODS) {
+    const value = percent(rawReturns[key], RETURN_MAX, RETURN_MIN);
+    if (value === undefined) errors[key] = `A percentage from ${RETURN_MIN} to ${RETURN_MAX}`;
+    returns[key] = value ?? null;
+  }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
@@ -150,6 +210,8 @@ export function parseFundInput(
       offshore: offshore ?? null,
       annualCost: annualCost ?? null,
       factSheetDate: factSheetDate ?? null,
+      factSheetUrl: factSheetUrl ?? null,
+      returns,
     },
   };
 }
