@@ -5,6 +5,7 @@
  * cell, its answer in a white cell beside it, several pairs to a row.
  */
 import DOMPurify from 'dompurify';
+import { Fragment } from 'react';
 import {
   SectionHeaderData,
   TextData,
@@ -114,6 +115,35 @@ function textOf(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 }
 
+/** Every cell is fixed text: nothing to fill in, so the columns can follow the words. */
+const allFixedText = (data: TableData) =>
+  (data.rows ?? []).length > 0 &&
+  (data.rows ?? []).every((row) => (row.cells ?? []).every((cell) => cell.type === 'static'));
+
+/** Each column's heading first, then its cells; the row headings make the first column. */
+function columnTexts(data: TableData): string[][] {
+  const width = Math.max(0, ...(data.rows ?? []).map((row) => (row.cells ?? []).length));
+  const columns: string[][] = Array.from({ length: width }, (_, c) => [
+    data.hasColumnHeaders ? (data.columnHeaders?.[c] ?? '') : '',
+    ...(data.rows ?? []).map((row) => row.cells?.[c]?.value ?? ''),
+  ]);
+  if (!data.hasRowHeaders) return columns;
+  return [['', ...(data.rows ?? []).map((_, r) => data.rowHeaders?.[r] ?? '')], ...columns];
+}
+
+/**
+ * Each column's share of the width, in percent, from the longest words in it.
+ * `columns` holds each column's heading and then its cells. A heading wraps
+ * well enough, so it counts for less than a cell; no column is starved.
+ */
+export function staticColumnShares(columns: readonly string[][]): number[] {
+  const weights = columns.map(([heading = '', ...cells]) =>
+    Math.max(6, Math.min(heading.length, 24), ...cells.map((cell) => Math.min(cell.length, 40))),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.map((weight) => Math.round((weight / total) * 1000) / 10);
+}
+
 /** A table of the author's own: headings shaded, cells white, `{{key}}` filled in. */
 export function renderTable(
   data: TableData,
@@ -133,8 +163,17 @@ export function renderTable(
     });
   };
 
+  const shares = allFixedText(data) ? staticColumnShares(columnTexts(data)) : null;
+
   return (
     <table className="nwf-grid">
+      {shares && (
+        <colgroup>
+          {shares.map((share, i) => (
+            <col key={i} style={{ width: `${share}%` }} />
+          ))}
+        </colgroup>
+      )}
       {data.hasColumnHeaders && (
         <thead>
           <tr>
@@ -167,6 +206,67 @@ export function renderTable(
 const isShortChoice = (columns: readonly string[]) =>
   columns.length > 0 && columns.length <= 3 && columns.every((c) => c.length <= 12);
 
+/** The items' share of the row, in percent: what the tick columns leave, never under a third. */
+export const tickItemShare = (columns: number) => Math.max(34, 100 - 14 * columns);
+
+/** A list with one tick column and at least this many items prints two items to a row. */
+const TWO_UP_FROM = 9;
+
+/** The heading over the items, or an unheaded cell. */
+function itemHeading(heading: string, width: string) {
+  return heading ? (
+    <th scope="col" style={{ width }}>
+      {heading}
+    </th>
+  ) : (
+    <th aria-hidden="true" style={{ width }} />
+  );
+}
+
+/**
+ * A long list with one tick column, two items to a row: the first half down
+ * the left, the rest down the right, so the list still reads top to bottom.
+ */
+function renderTwoUpList(
+  heading: string,
+  column: string,
+  items: readonly string[],
+  isTicked: (row: number, column: number) => boolean,
+) {
+  const half = Math.ceil(items.length / 2);
+  const side = (key: string) => (
+    <Fragment key={key}>
+      {itemHeading(heading, '38%')}
+      <th scope="col" className="nwf-centre" style={{ width: '12%' }}>
+        {column}
+      </th>
+    </Fragment>
+  );
+  const item = (i: number) =>
+    i < items.length ? (
+      <Fragment key={i}>
+        <th scope="row">{items[i]}</th>
+        <td className="nwf-centre">
+          <TickBox ticked={isTicked(i, 0)} />
+        </td>
+      </Fragment>
+    ) : (
+      <td key={i} colSpan={2} />
+    );
+  return (
+    <table className="nwf-grid">
+      <thead>
+        <tr>{[side('left'), side('right')]}</tr>
+      </thead>
+      <tbody>
+        {Array.from({ length: half }, (_, r) => (
+          <tr key={r}>{[item(r), item(r + half)]}</tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Options in columns, ticked where `isTicked` says the box was ticked. */
 export function renderCheckboxTable(
   data: CheckboxTableData,
@@ -175,8 +275,9 @@ export function renderCheckboxTable(
   const columns = data.columns ?? [];
   const items = data.rows ?? [];
   if (items.length === 0) return null;
+  const heading = (data.itemHeader ?? '').trim();
 
-  if (isShortChoice(columns)) {
+  if (!heading && isShortChoice(columns)) {
     const rows: SheetCell[][] = [];
     for (let i = 0; i < items.length; i += 2) {
       const pair = items.slice(i, i + 2);
@@ -194,11 +295,15 @@ export function renderCheckboxTable(
     return <SheetGrid rows={rows} />;
   }
 
+  if (columns.length === 1 && items.length >= TWO_UP_FROM) {
+    return renderTwoUpList(heading, columns[0], items, isTicked);
+  }
+
   return (
     <table className="nwf-grid">
       <thead>
         <tr>
-          <th aria-hidden="true" style={{ width: '34%' }} />
+          {itemHeading(heading, `${tickItemShare(columns.length)}%`)}
           {columns.map((column, i) => (
             <th key={i} scope="col" className="nwf-centre">
               {column}
