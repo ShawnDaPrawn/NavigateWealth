@@ -8,8 +8,9 @@
  * comp_<block> and its _details, sig_<block>_<n>; a repeater's variable),
  * which the printed form reads back, the same values, the same
  * conditions on a conditional container, the same sanitising of rich text,
- * and the same "Type your full name to sign:" prompt. Block types the live
- * renderer does not draw are left out here too.
+ * and the same "Type your full name to sign:" prompt. A table of fixed text
+ * is shown to read, its words from `@/shared/forms/shownTable` as there. Block
+ * types the live renderer does not draw are left out here too.
  */
 import DOMPurify from 'dompurify';
 import { useId, type ReactNode } from 'react';
@@ -17,6 +18,7 @@ import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControl
 import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
 import { isBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
+import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import {
   choiceAnswerKey,
   gridAnswerKey,
@@ -157,7 +159,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
             <thead>
               <tr>
                 <th scope="col" className="nwrc-th nwrc-th--item">
-                  Item
+                  {tickItemHeader(data)}
                 </th>
                 {columns.map((col, idx) => (
                   <th key={idx} scope="col" className="nwrc-th nwrc-th--center">
@@ -186,6 +188,45 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
                       </td>
                     );
                   })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    case 'table': {
+      // A table of fixed text, to read: its cells are not asked here.
+      const table = shownTable(data);
+      if (table.rows.length === 0) return null;
+      return (
+        <div className="nwrc-table-wrap">
+          <table className="nwrc-table">
+            {table.columnHeaders && (
+              <thead>
+                <tr>
+                  {table.columnHeaders.map((header, idx) => (
+                    <th key={idx} scope="col" className="nwrc-th">
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {table.rows.map((row, rowIdx) => (
+                <tr key={rowIdx}>
+                  {row.header !== null && (
+                    <th scope="row" className="nwrc-td nwrc-td--item">
+                      {row.header}
+                    </th>
+                  )}
+                  {row.cells.map((cell, idx) => (
+                    <td key={idx} className="nwrc-td">
+                      {cell}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>

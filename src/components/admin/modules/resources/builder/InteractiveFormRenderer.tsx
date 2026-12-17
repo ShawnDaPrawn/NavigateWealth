@@ -32,6 +32,7 @@ import { cn } from '../../../../ui/utils';
 import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import {
   choiceAnswerKey,
   gridAnswerKey,
@@ -66,7 +67,7 @@ export const InteractiveFormRenderer = ({
       case 'text':
         return (
           <div
-            className="prose max-w-none mb-4 text-sm text-gray-700"
+            className="mb-4 text-sm text-gray-700 [&_li]:text-sm [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_p]:text-sm [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
             dangerouslySetInnerHTML={{
               __html: DOMPurify.sanitize((block.data as TextData).content),
             }}
@@ -155,7 +156,7 @@ export const InteractiveFormRenderer = ({
             <Table>
               <TableHeader className="bg-gray-50">
                 <TableRow>
-                  <TableHead className="w-[40%]">Item</TableHead>
+                  <TableHead className="w-[40%]">{tickItemHeader(block.data)}</TableHead>
                   {(block.data as CheckboxTableData).columns?.map((col: string, idx: number) => (
                     <TableHead key={idx} className="text-center">
                       {col}
@@ -188,6 +189,45 @@ export const InteractiveFormRenderer = ({
             </Table>
           </div>
         );
+
+      case 'table': {
+        // A table of fixed text, to read: its cells are not asked here.
+        const table = shownTable(block.data);
+        if (table.rows.length === 0) return null;
+        return (
+          <div className="mb-6 overflow-hidden rounded-md border border-gray-200">
+            <Table>
+              {table.columnHeaders && (
+                <TableHeader className="bg-gray-50">
+                  <TableRow>
+                    {table.columnHeaders.map((header, idx) => (
+                      <TableHead key={idx} className="whitespace-normal">
+                        {header}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+              )}
+              <TableBody>
+                {table.rows.map((row, rowIdx) => (
+                  <TableRow key={rowIdx}>
+                    {row.header !== null && (
+                      <TableHead scope="row" className="whitespace-normal bg-gray-50">
+                        {row.header}
+                      </TableHead>
+                    )}
+                    {row.cells.map((cell, idx) => (
+                      <TableCell key={idx} className="whitespace-normal">
+                        {cell}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        );
+      }
 
       case 'compliance_question': {
         const compKey = yesNoAnswerKey(block);

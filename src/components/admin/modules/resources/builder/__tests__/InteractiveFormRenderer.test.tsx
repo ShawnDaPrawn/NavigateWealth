@@ -124,4 +124,61 @@ describe('InteractiveFormRenderer', () => {
     );
     expect(container.innerHTML).toContain('Only for smokers');
   });
+
+  it("keeps a text block's bullets, and its paragraphs at the body size", () => {
+    // No typography plugin is loaded, so `prose` styles nothing: the block
+    // styles its own lists and paragraphs.
+    const blocks = [
+      { id: 't', type: 'text', data: { content: '<p>Lead</p><ul><li>One</li></ul>' } },
+    ] as unknown as import('../types').FormBlock[];
+    render(<InteractiveFormRenderer blocks={blocks} responses={{}} onChange={() => {}} />);
+    const text = screen.getByText('Lead').parentElement!;
+    expect(text.className).toContain('[&_ul]:list-disc');
+    expect(text.className).toContain('[&_p]:text-sm');
+    expect(text.className).not.toContain('prose');
+  });
+
+  it("heads a tick list with the list's own heading", () => {
+    const blocks = [
+      {
+        id: 'c',
+        type: 'checkbox_table',
+        data: { itemHeader: 'Personal Risk', columns: ['Mark with (X)'], rows: ['Gap cover'] },
+      },
+    ] as unknown as import('../types').FormBlock[];
+    render(<InteractiveFormRenderer blocks={blocks} responses={{}} onChange={() => {}} />);
+    expect(screen.getByRole('columnheader', { name: 'Personal Risk' })).toBeDefined();
+    expect(screen.queryByRole('columnheader', { name: 'Item' })).toBeNull();
+  });
+
+  it('shows a table of fixed text to read', () => {
+    const blocks = [
+      {
+        id: 't',
+        type: 'table',
+        data: {
+          hasColumnHeaders: true,
+          hasRowHeaders: false,
+          columnHeaders: ['Product supplier', 'FSP number'],
+          rowHeaders: [],
+          rows: [
+            {
+              id: 'r',
+              cells: [
+                { type: 'static', value: 'Allan Gray (Pty) Ltd' },
+                { type: 'static', value: '27146' },
+              ],
+            },
+          ],
+        },
+      },
+    ] as unknown as import('../types').FormBlock[];
+    render(<InteractiveFormRenderer blocks={blocks} responses={{}} onChange={() => {}} />);
+    // Long headings and names wrap, rather than run the table off the side.
+    expect(screen.getByRole('columnheader', { name: 'FSP number' }).className).toContain(
+      'whitespace-normal',
+    );
+    expect(screen.getByRole('cell', { name: 'Allan Gray (Pty) Ltd' })).toBeDefined();
+    expect(screen.getByRole('cell', { name: '27146' })).toBeDefined();
+  });
 });
