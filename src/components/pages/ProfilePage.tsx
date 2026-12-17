@@ -28,51 +28,17 @@ import {
 // UI primitives — only those needed for the page shell
 import { Button } from '../ui/button';
 import { BrandPageLoader } from '../ui/brand-loader';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../shared/unsaved-changes';
-
-// Icons — only those used in the page shell (nav, header, loading)
+import { Save, CheckCircle, Activity, AlertTriangle, ChevronLeft } from 'lucide-react';
+import { ProfileNav } from '../portal/profile/ProfileNav';
 import {
-  User,
-  Mail,
-  MapPin,
-  Briefcase,
-  Heart,
-  Users,
-  CreditCard,
-  Shield,
-  Target,
-  Save,
-  CheckCircle,
-  PieChart,
-  Activity,
-  Wallet,
-  AlertTriangle,
-  Flag,
-  ShieldCheck,
-} from 'lucide-react';
-import { PortalPageHeader } from '../portal/PortalPageHeader';
+  profileSectionFromTab,
+  profileSectionHint,
+  profileSectionLabel,
+  type ProfileSectionId,
+} from '../portal/profile/profileSections';
 
-// ============================================================================
-// Navigation config
-// ============================================================================
-
-const NAV_ITEMS = [
-  { id: 'personal', label: 'Personal Info', icon: User },
-  { id: 'contact', label: 'Contact Details', icon: Mail },
-  { id: 'identity', label: 'Identity', icon: Shield },
-  { id: 'compliance', label: 'Compliance & Consent', icon: ShieldCheck },
-  { id: 'address', label: 'Address', icon: MapPin },
-  { id: 'employment', label: 'Employment', icon: Briefcase },
-  { id: 'health', label: 'Health Info', icon: Heart },
-  { id: 'family', label: 'Family', icon: Users },
-  { id: 'banking', label: 'Banking', icon: CreditCard },
-  { id: 'planning', label: 'Planning', icon: Flag },
-  { id: 'risk', label: 'Risk Profile', icon: Target },
-  { id: 'assets', label: 'Assets & Liabilities', icon: PieChart },
-  { id: 'budgeting', label: 'Budgeting', icon: Wallet },
-] as const;
+const HINTED: ProfileSectionId[] = ['family', 'banking', 'budgeting', 'risk'];
 
 // ============================================================================
 // Component
@@ -81,7 +47,10 @@ const NAV_ITEMS = [
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
   const location = useLocation();
-  const [activeSection, setActiveSection] = useState('personal');
+  const tabSection = profileSectionFromTab(new URLSearchParams(location.search).get('tab'));
+  const [activeSection, setActiveSection] = useState<ProfileSectionId>(tabSection ?? 'personal');
+  // On a phone the section list is the page until a section is chosen.
+  const [phoneList, setPhoneList] = useState(tabSection === null);
 
   // All profile state and handlers via custom hook (Guidelines §6)
   const pm = useProfileManager({
@@ -106,10 +75,10 @@ export function ProfilePage() {
 
   // Handle URL parameters to open specific tab
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const tab = params.get('tab');
+    const tab = profileSectionFromTab(new URLSearchParams(location.search).get('tab'));
     if (tab) {
       setActiveSection(tab);
+      setPhoneList(false);
     }
   }, [location]);
 
@@ -121,11 +90,26 @@ export function ProfilePage() {
   });
 
   const handleSectionChange = useCallback(
-    (sectionId: string) => {
-      if (sectionId === activeSection) return;
-      unsavedChangesGuard.tryAction(() => setActiveSection(sectionId));
+    (sectionId: ProfileSectionId) => {
+      if (sectionId === activeSection) {
+        setPhoneList(false);
+        return;
+      }
+      unsavedChangesGuard.tryAction(() => {
+        setActiveSection(sectionId);
+        setPhoneList(false);
+      });
     },
     [activeSection, unsavedChangesGuard],
+  );
+
+  const policyExpenses = portfolioSummaryQuery.data?.policyBudgetExpenses;
+  const hints = useMemo(
+    () =>
+      Object.fromEntries(
+        HINTED.map((id) => [id, profileSectionHint(id, pm.profileData, policyExpenses)]),
+      ),
+    [pm.profileData, policyExpenses],
   );
 
   // ========================================================================
@@ -143,95 +127,70 @@ export function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-[#f8f9fb]">
-      <PortalPageHeader
-        title="My Profile"
-        subtitle="Manage your personal information and preferences"
-        icon={User}
-        compact
-        actions={
-          <div className="flex items-center gap-3">
+      <div className="mx-auto flex max-w-screen-2xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
+              Profile
+            </h1>
+            <p className="text-sm text-gray-600 sm:text-base">
+              What we know about you. Your plan is only as accurate as this.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
             {pm.isDirty && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-700 rounded-lg border border-amber-200 text-xs font-medium">
-                <AlertTriangle className="h-3.5 w-3.5" />
+              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+                <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
                 Unsaved changes
               </div>
             )}
             {pm.saveSuccess && (
-              <div className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 rounded-lg border border-green-200 animate-in fade-in slide-in-from-top-2 duration-300">
-                <CheckCircle className="h-4 w-4" />
-                <span className="text-sm">Saved successfully</span>
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-green-800"
+              >
+                <CheckCircle aria-hidden="true" className="h-4 w-4" />
+                <span className="text-sm">Saved</span>
               </div>
             )}
             <Button
               onClick={pm.handleSave}
               disabled={pm.isLoading}
-              className="bg-[#6d28d9] hover:bg-[#5b21b6] text-white"
+              className="min-h-[44px] bg-[#6d28d9] text-white hover:bg-[#5b21b6]"
             >
               {pm.isLoading ? (
-                <div className="contents">
-                  <Activity className="h-4 w-4 mr-2 animate-spin" />
+                <>
+                  <Activity aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                   Saving
-                </div>
+                </>
               ) : (
-                <div className="contents">
-                  <Save className="h-4 w-4 mr-2" />
-                  Save Changes
-                </div>
+                <>
+                  <Save aria-hidden="true" className="mr-2 h-4 w-4" />
+                  Save changes
+                </>
               )}
             </Button>
           </div>
-        }
-      />
-      <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Sidebar Navigation */}
-          <div className="lg:col-span-1">
-            <Card className="sticky top-6 hidden lg:block">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-base">Quick Navigation</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <nav className="space-y-1">
-                  {NAV_ITEMS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => handleSectionChange(item.id)}
-                        className={`w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors ${
-                          activeSection === item.id
-                            ? 'bg-[#6d28d9]/10 text-[#6d28d9] border-r-2 border-[#6d28d9]'
-                            : 'text-gray-700 hover:bg-gray-50'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                        <span className="text-[13px]">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-              </CardContent>
-            </Card>
+        </header>
 
-            {/* Mobile Navigation */}
-            <div className="lg:hidden mb-4">
-              <Select value={activeSection} onValueChange={handleSectionChange}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select section" />
-                </SelectTrigger>
-                <SelectContent>
-                  {NAV_ITEMS.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <div className={`${phoneList ? '' : 'hidden'} lg:block`}>
+            <div className="lg:sticky lg:top-6">
+              <ProfileNav active={activeSection} hints={hints} onSelect={handleSectionChange} />
             </div>
           </div>
 
-          {/* Main Content — Decomposed Sections */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className={`${phoneList ? 'hidden' : ''} min-w-0 space-y-6 lg:block`}>
+            <button
+              type="button"
+              onClick={() => setPhoneList(true)}
+              aria-label="Back to all of your profile"
+              className="-ml-2 inline-flex min-h-[44px] items-center gap-1 rounded px-2 text-sm font-medium text-[#6d28d9] hover:bg-[#f5f3ff] lg:hidden"
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+              Profile
+            </button>
+            <h2 className="sr-only lg:hidden">{profileSectionLabel(activeSection)}</h2>
             {activeSection === 'personal' && (
               <PersonalInfoSection
                 profileData={pm.profileData}
@@ -434,7 +393,7 @@ export function ProfilePage() {
               <BudgetPlan
                 netIncome={pm.profileData.netIncome}
                 onEditIncome={() => handleSectionChange('personal')}
-                policyExpenses={portfolioSummaryQuery.data?.policyBudgetExpenses}
+                policyExpenses={policyExpenses}
                 profileData={pm.profileData}
                 handleInputChange={pm.handleInputChange}
               />

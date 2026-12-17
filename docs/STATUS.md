@@ -966,6 +966,14 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   (`BudgetingPage.tsx`) is unchanged. There is no emergency-fund figure: no
   record holds one. The client report's budget table still counts only the
   typed lines, not premiums and repayments.
+- **Portal Profile is grouped** (2026-12-17). `/profile` lists its sections
+  under About you, Your people, Your money, Planning and Account
+  (`portal/profile/profileSections.ts`), beside the open section on a desktop
+  and as the whole page on a phone until one is chosen. Beside a section is
+  only what the profile records (people, accounts, the risk profile's result,
+  needs as a share of take-home pay). The design's "profile complete"
+  percentage is not shown: nothing defines it for a client. Sign-in and
+  security stays its own page. There is no notification settings page yet.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
