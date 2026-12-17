@@ -337,6 +337,8 @@ export function sourcesPage(
   overview: OverviewForReport,
   holdings: ProductHolding[],
   asAt: string,
+  /** More sources, such as the fund library, when the report used them. */
+  extra: Cell[][] = [],
 ): ReportPage {
   const rows: Cell[][] = [
     [
@@ -353,6 +355,7 @@ export function sourcesPage(
       on ? { text: `Published ${on}` } : { text: 'Not published yet', tone: 'muted' },
     ]);
   }
+  rows.push(...extra);
   rows.push([
     { text: 'Net worth, budget and family' },
     { text: 'Your profile' },
