@@ -1,15 +1,12 @@
 /**
  * CM-Overview parts for the adviser's client record page: the key figures,
- * the compact pillar tiles, "What needs doing" and "At a glance".
+ * "What needs doing", "At a glance" and "The plan".
  *
  * The client portal keeps its own overview (PillarCard, UnifiedActionItems);
  * these are only used when the overview sits inside the admin record page.
  */
 
 import { useState } from 'react';
-import { HEALTH_SUB_SCORE_CONFIG } from '../../constants';
-import type { HealthSubScores } from '../../utils';
-import type { PillarData } from '../clientOverview/pillars';
 import type { ActionItem } from '../clientOverview/actionItems';
 import type { ActionItemAction } from './ActionItems';
 import {
@@ -19,88 +16,10 @@ import {
   type OverviewFigure,
 } from '../clientOverview/recordSummary';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
+import { planRows } from '../clientOverview/planRows';
+import { PlanTable } from './PlanTable';
 import { DsButton } from '../../../../layout/page';
 import { cn } from '../../../../../ui/utils';
-
-const HEALTH_PILL: Record<PillarData['health'], { tone: string; label: string }> = {
-  healthy: { tone: 'ok', label: 'Healthy' },
-  attention: { tone: 'warn', label: 'Review' },
-  critical: { tone: 'bad', label: 'Shortfall' },
-  'no-data': { tone: '', label: 'No data' },
-};
-
-const FNA_LINE: Record<string, string> = {
-  published: 'FNA published',
-  draft: 'FNA draft',
-  not_started: 'No FNA',
-  error: 'FNA error',
-  loading: 'FNA …',
-};
-
-/** Which health sub-score belongs to which pillar. */
-const PILLAR_SCORE: Record<string, keyof typeof HEALTH_SUB_SCORE_CONFIG> = {
-  'risk-planning': 'risk',
-  'medical-aid': 'medicalAid',
-  retirement: 'retirement',
-  investment: 'investments',
-  estate: 'estatePlanning',
-};
-
-const meterTone = (score: number) => (score >= 75 ? 'ok' : score >= 40 ? 'warn' : 'bad');
-
-export function PillarTiles({
-  pillars,
-  subScores,
-  onOpen,
-}: {
-  pillars: PillarData[];
-  subScores: HealthSubScores;
-  onOpen?: () => void;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      {pillars.map((pillar) => {
-        const pill = HEALTH_PILL[pillar.health];
-        const key = PILLAR_SCORE[pillar.id];
-        const hasData = key ? subScores.hasData[key] : false;
-        const score = key ? subScores[key] : 0;
-        const line = [
-          `${pillar.policyCount} ${pillar.policyCount === 1 ? 'policy' : 'policies'}`,
-          pillar.fnaStatus ? FNA_LINE[pillar.fnaStatus] : null,
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        const Tag = onOpen ? 'button' : 'div';
-        return (
-          <Tag
-            key={pillar.id}
-            {...(onOpen ? { type: 'button' as const, onClick: onOpen } : {})}
-            className={cn(
-              'ds-card flex flex-col gap-2 p-3.5 text-left',
-              onOpen && 'transition-colors hover:border-[#b9b2a4]',
-            )}
-          >
-            <span className="flex items-center justify-between gap-2">
-              <b className="text-[13.5px] font-semibold text-nw-ink">{pillar.title}</b>
-              <span className={cn('ds-pill', pill.tone)}>{pill.label}</span>
-            </span>
-            <span
-              className={cn('ds-meter', hasData && meterTone(score))}
-              role="img"
-              aria-label={hasData ? `${pillar.title} score ${score}%` : `${pillar.title}: no data`}
-            >
-              <i style={{ width: `${hasData ? Math.max(score, 2) : 0}%` }} />
-            </span>
-            <span className="ds-meta">{line}</span>
-            <span className="ds-meta">
-              {pillar.primaryValue} · {pillar.primaryLabel}
-            </span>
-          </Tag>
-        );
-      })}
-    </div>
-  );
-}
 
 const PRIORITY_PILL: Record<ActionItem['priority'], { tone: string; label: string }> = {
   urgent: { tone: 'bad', label: 'Act now' },
@@ -232,8 +151,8 @@ export function AtAGlanceCard({
 }
 
 /**
- * The top of the Overview on the adviser's client page: the key figures, the
- * pillar tiles, then "What needs doing" beside "At a glance".
+ * The top of the Overview on the adviser's client page: the key figures, then
+ * "What needs doing" beside "At a glance", then "The plan".
  */
 export function RecordOverviewTop({
   overview,
@@ -259,11 +178,6 @@ export function RecordOverviewTop({
   return (
     <>
       <OverviewFiguresStrip figures={figures} />
-      <PillarTiles
-        pillars={overview.pillars}
-        subScores={overview.subScores}
-        onOpen={onOpenTab ? () => onOpenTab('policies') : undefined}
-      />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
         <NeedsDoingCard items={overview.actionItems} actionFor={actionFor} />
         <AtAGlanceCard
@@ -271,6 +185,22 @@ export function RecordOverviewTop({
           onOpenDetails={onOpenTab ? () => onOpenTab('personal') : undefined}
         />
       </div>
+      <PlanTable
+        rows={planRows({
+          fnaResultsMap: overview.fnaResultsMap,
+          fnaStatuses: overview.fnaStatuses,
+          gapAnalysis: overview.gapAnalysis,
+          policies: {
+            risk: overview.policiesByCategory.risk ?? [],
+            medical: overview.policiesByCategory.medical ?? [],
+            estate: overview.policiesByCategory.estate ?? [],
+          },
+          retirementValue: overview.retirementCurrentValue,
+          investmentValue: overview.investmentCurrentValue,
+          hasTaxNumber: !!overview.p?.taxNumber?.trim(),
+        })}
+        onOpen={onOpenTab ? () => onOpenTab('policies') : undefined}
+      />
     </>
   );
 }
