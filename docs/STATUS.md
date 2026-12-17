@@ -974,6 +974,9 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   needs as a share of take-home pay). The design's "profile complete"
   percentage is not shown: nothing defines it for a client. Sign-in and
   security stays its own page. There is no notification settings page yet.
+  Family reads each person as "Spouse · 44 · born 2 Feb 1982" with "Depends
+  on you" and "In your estate plan" (`portal/profile/familyView.ts`); the
+  design's "How your family shapes your plan" panel is not built yet.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
