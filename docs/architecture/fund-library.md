@@ -84,6 +84,35 @@ every schedule that holds the fund.
   The screen reads it from `GET /funds/library/usage`, separately from the
   list, so the library still lists if the count fails.
 
+## Reading a fact sheet
+
+In a fund's form, **Read from fact sheet** reads the sheet at the fund's
+saved link and fills in the asset mix, offshore share, annual cost, returns
+and date. Nothing is saved until the admin checks the figures and saves, the
+same as typing them.
+
+1. **Fetch.** `funds/fact-sheet-reader.ts` downloads the sheet with the
+   knowledge links' checked download (`fetchLinkedBytes` in
+   `server/kb-link-fetcher.ts`): the address and every redirect are checked,
+   private hosts are refused, and there is a timeout and a 5 MB cap. A PDF
+   over 3 MB is not taken for a fact sheet.
+2. **Read.** A PDF goes to the model as the file; a web page as its text.
+   The model fills a strict JSON schema (`FACT_SHEET_SCHEMA` in
+   `src/shared/funds/factSheet.ts`) with numbers, null where the sheet does
+   not say. A sheet is public and names no client, so nothing personal
+   reaches the model (GUIDELINES §24.2). The model is the server's primary
+   model, or the one `OPENAI_FUND_FACT_SHEET_MODEL` names.
+3. **Check.** `checkReading` refuses the reading, with the reasons, when:
+   - the sheet does not name the fund, or names another (every telling word
+     of the shorter name must be in the longer: "Coronation Balanced Plus" is
+     not "Coronation Balanced Defensive");
+   - its date cannot be read, is after today, or is not newer than the
+     library's;
+   - its figures break the library's own rules (the mix adds up to 100%,
+     percentages in range).
+
+   The fund's name, manager, category and link stay as the library has them.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -105,14 +134,15 @@ built the same way as `wills` and `notifications`:
 The table is service-role only: RLS is on, there are no policies, and
 `anon` and `authenticated` hold no grant. The function decides access:
 
-| Route                              | Who                                                           |
-| ---------------------------------- | ------------------------------------------------------------- |
-| `GET /funds/health`                | Anyone (the deploy's liveness probe)                          |
-| `GET /funds/library?q=&archived=1` | Any signed-in user (`requireAuth`, with account-state checks) |
-| `GET /funds/library?ids=`          | Any signed-in user: up to 100 funds by id, archived included  |
-| `GET /funds/library/usage`         | Admins: policies holding each fund, read across all clients   |
-| `POST /funds/library`              | Admins (`requireAdmin`)                                       |
-| `PUT /funds/library/:id`           | Admins; `archived: true` archives, `false` brings back        |
+| Route                                     | Who                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `GET /funds/health`                       | Anyone (the deploy's liveness probe)                                      |
+| `GET /funds/library?q=&archived=1`        | Any signed-in user (`requireAuth`, with account-state checks)             |
+| `GET /funds/library?ids=`                 | Any signed-in user: up to 100 funds by id, archived included              |
+| `GET /funds/library/usage`                | Admins: policies holding each fund, read across all clients               |
+| `POST /funds/library`                     | Admins (`requireAdmin`)                                                   |
+| `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
+| `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
 
 Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
@@ -149,9 +179,10 @@ fund library".
 
 ## Still to come
 
-- **Portal redesign, slice 6b:** a monthly job reads each fund's fact sheet
-  from its link and refreshes the figures and returns when its checks pass.
-  Until then, admins type them in from the fact sheet.
+- **Portal redesign, slice 6b-2:** a monthly job reads each fund's fact
+  sheet the same way and saves the figures when `checkReading` passes,
+  recording on the fund what it found when it does not. Until then an admin
+  reads each sheet from the fund's form.
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.

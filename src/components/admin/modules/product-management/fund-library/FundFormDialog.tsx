@@ -4,7 +4,7 @@
  * they come from and where that sheet is published. The same checks run here and in the `funds` function
  * (`parseFundInput`), so what the form accepts the server accepts.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../../ui/button';
 import {
@@ -32,7 +32,8 @@ import {
   type FundInput,
   type FundInputErrors,
 } from '@/shared/funds/fund';
-import { FundsApiError } from '@/utils/funds/fundsApi';
+import { dayLabel } from '@/shared/funds/factSheet';
+import { FundsApiError, fundsApi } from '@/utils/funds/fundsApi';
 
 type TextField =
   | 'name'
@@ -87,6 +88,25 @@ function stateFromFund(fund: Fund | null): FormState {
   };
 }
 
+/** The form's fields filled from a fund as it would be saved, keeping what the admin typed for the rest. */
+function fillFromInput(state: FormState, input: FundInput): FormState {
+  return {
+    ...state,
+    ...Object.fromEntries(ASSET_CLASSES.map((k) => [k, str(input.mix[k])])),
+    ...Object.fromEntries(RETURN_PERIODS.map((k) => [k, str(input.returns[k])])),
+    offshore: str(input.offshore),
+    annualCost: str(input.annualCost),
+    factSheetDate: input.factSheetDate ?? '',
+  };
+}
+
+type SheetState =
+  | { kind: 'idle' }
+  | { kind: 'reading' }
+  | { kind: 'filled'; date: string }
+  | { kind: 'refused'; problems: string[] }
+  | { kind: 'failed'; message: string };
+
 function rawFromState(state: FormState) {
   const blankToNull = (v: string) => (v.trim() === '' ? null : v);
   return {
@@ -122,13 +142,46 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
   const [state, setState] = useState<FormState>(EMPTY);
   const [errors, setErrors] = useState<FundInputErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<SheetState>({ kind: 'idle' });
+  /**
+   * Counts the form's lives: it moves on when the dialog closes or opens on
+   * another fund, so a fact sheet answer for the fund it was showing is dropped.
+   */
+  const generation = useRef(0);
 
   useEffect(() => {
+    generation.current += 1;
     if (!open) return;
     setState(stateFromFund(fund));
     setErrors({});
     setFailure(null);
+    setSheet({ kind: 'idle' });
   }, [open, fund]);
+
+  /** Reads the saved link's fact sheet and fills the figures; the admin still saves. */
+  const readSheet = async () => {
+    if (!fund) return;
+    const asked = ++generation.current;
+    setSheet({ kind: 'reading' });
+    try {
+      const answer = await fundsApi.readFactSheet(fund.id);
+      if (asked !== generation.current) return;
+      if (!answer.input) {
+        setSheet({ kind: 'refused', problems: answer.problems });
+        return;
+      }
+      const input = answer.input;
+      setState((prev) => fillFromInput(prev, input));
+      setErrors({});
+      setSheet({ kind: 'filled', date: input.factSheetDate ?? '' });
+    } catch (error) {
+      if (asked !== generation.current) return;
+      setSheet({
+        kind: 'failed',
+        message: error instanceof Error ? error.message : 'The fact sheet could not be read',
+      });
+    }
+  };
 
   const set = (key: keyof FormState, value: string) => {
     setState((prev) => ({ ...prev, [key]: value }));
@@ -317,6 +370,51 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
               </p>
             )}
           </div>
+
+          {fund?.factSheetUrl && (
+            <div className="space-y-2 rounded-md border border-nw-line-soft p-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    sheet.kind === 'reading' || isSaving || state.factSheetUrl !== fund.factSheetUrl
+                  }
+                  onClick={() => void readSheet()}
+                >
+                  Read from fact sheet
+                </Button>
+                <span className="text-xs text-nw-text-3" aria-live="polite">
+                  {state.factSheetUrl !== fund.factSheetUrl
+                    ? 'Save the new link first.'
+                    : sheet.kind === 'reading'
+                      ? 'Reading the fact sheet…'
+                      : 'Fills the figures from the saved link. Nothing is saved until you save.'}
+                </span>
+              </div>
+              {sheet.kind === 'filled' && (
+                <p role="status" className="text-xs text-nw-ink">
+                  {`Filled from the fact sheet dated ${sheet.date ? dayLabel(sheet.date) : 'unknown'}. Check the figures, then save.`}
+                </p>
+              )}
+              {sheet.kind === 'refused' && (
+                <div role="alert" className="text-amber-800">
+                  <p className="text-xs">The fact sheet was read, but its figures were not used:</p>
+                  <ul className="mt-1 list-disc pl-4 text-xs">
+                    {sheet.problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {sheet.kind === 'failed' && (
+                <p role="alert" className="text-xs text-red-700">
+                  {sheet.message}
+                </p>
+              )}
+            </div>
+          )}
 
           <DialogFooter className="gap-2 sm:justify-between">
             {editing ? (
