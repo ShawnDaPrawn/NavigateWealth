@@ -2,17 +2,16 @@
  * Calendar: "Calendar" header, Month · Week · Day · Agenda in the address,
  * filter chips beside search, and an event as a page (?event=<id>, ?event=new).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { CalendarEvent } from '../types';
 
-const today = new Date();
-const at = (h: number) => {
-  const d = new Date(today);
-  d.setHours(h, 0, 0, 0);
-  return d.toISOString();
-};
+// The Day view shows today's events, so the clock is pinned. A "today" taken
+// when this file loaded put the review on yesterday in a run that crossed
+// midnight.
+const NOW = new Date(2026, 11, 16, 9, 0);
+const at = (h: number) => new Date(2026, 11, 16, h, 0).toISOString();
 const review = {
   id: 'ev-1',
   title: 'Annual review',
@@ -82,7 +81,13 @@ function renderAt(url = '/admin?module=calendar') {
   );
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   toastError.mockClear();
   ev.loading = false;
