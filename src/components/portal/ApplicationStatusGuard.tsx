@@ -135,12 +135,7 @@ export function ApplicationStatusGuard({
 
   // Loading state
   if (loading) {
-    return (
-      <BrandPageLoader
-        title="Loading your account"
-        message="Checking your application status and portal access."
-      />
-    );
+    return <BrandPageLoader title="Loading your account" />;
   }
 
   // Error state

@@ -29,12 +29,7 @@ function RouteFallback() {
     );
   }
 
-  return (
-    <>
-      <BrandPageLoader />
-      <span className="sr-only">Loading, please wait…</span>
-    </>
-  );
+  return <BrandPageLoader />;
 }
 
 // ==================== CRITICAL-PATH (EAGER) IMPORTS ====================

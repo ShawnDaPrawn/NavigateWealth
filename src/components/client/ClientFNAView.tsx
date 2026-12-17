@@ -133,12 +133,7 @@ export function ClientFNAView({ clientId, fnaType }: ClientFNAViewProps) {
   const Icon = config.icon;
 
   if (loading) {
-    return (
-      <BrandSectionLoader
-        title="Loading your analysis"
-        message="Pulling together the latest published financial needs results for this view."
-      />
-    );
+    return <BrandSectionLoader title="Loading your analysis" />;
   }
 
   if (error) {

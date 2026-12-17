@@ -175,11 +175,7 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
           )}
 
           {loading ? (
-            <BrandSectionLoader
-              title="Loading your documents"
-              message="Collecting statements, shared files and document packs."
-              containerClassName="py-4"
-            />
+            <BrandSectionLoader title="Loading your documents" containerClassName="py-4" />
           ) : isError ? (
             <div
               role="alert"
