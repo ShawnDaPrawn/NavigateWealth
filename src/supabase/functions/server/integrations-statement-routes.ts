@@ -33,10 +33,14 @@ import {
   storeStatementPdf,
 } from './integrations-document-storage.ts';
 import {
+  LOW_CONFIDENCE,
   MAX_STATEMENT_BYTES,
+  fundField,
   readStatement,
   readableFields,
 } from './integrations-statement-reading.ts';
+import { fundHoldingsFrom } from './integrations-statement-funds.ts';
+import { listLibraryFundNames, type LibraryFundName } from './fund-library-names.ts';
 import type { IntegrationSyncRun, StatementRecord } from './integrations-core-types.ts';
 
 const app = new Hono();
@@ -96,6 +100,16 @@ app.post('/statements', requireAdmin, aiUsageLimit({ surface: 'statement-reading
 
   const schema = await getSchemaForCategory(categoryId);
   const fields = readableFields(schema.fields || []);
+  const fundTable = fundField(schema.fields || []);
+  let libraryFunds: LibraryFundName[] = [];
+  if (fundTable) {
+    try {
+      libraryFunds = await listLibraryFundNames();
+    } catch (error) {
+      // The funds are still read, kept by their printed names.
+      log.warn('Fund library not read for a statement', { error: getErrMsg(error) });
+    }
+  }
   const config = await integrationConfigs.get(`${providerId}:${categoryId}`);
   const labelsByField: Record<string, string[]> = {};
   for (const binding of config?.fieldBindings ?? []) {
@@ -111,8 +125,9 @@ app.post('/statements', requireAdmin, aiUsageLimit({ surface: 'statement-reading
       fileName: 'statement.pdf',
       providerName: provider.name,
       productLabel,
-      fields,
+      fields: schema.fields || [],
       labelsByField,
+      libraryFunds,
     });
   } catch (error) {
     log.warn('Statement could not be read', { providerId, categoryId, error: getErrMsg(error) });
@@ -120,14 +135,45 @@ app.post('/statements', requireAdmin, aiUsageLimit({ surface: 'statement-reading
   }
 
   const fieldById = new Map(fields.map((field) => [field.id, field]));
-  const rawRow = Object.fromEntries(read.readings.map((r) => [r.fieldId, r.value]));
+  const rawRow: Record<string, unknown> = Object.fromEntries(
+    read.readings.map((r) => [r.fieldId, r.value]),
+  );
+  const fieldMapping: Record<string, string> = Object.fromEntries(
+    read.readings.map((r) => [r.fieldId, r.fieldId]),
+  );
+  const held = read.held.map((r) => ({
+    fieldId: r.fieldId,
+    fieldName: fieldById.get(r.fieldId)?.name ?? r.fieldId,
+    value: r.value,
+    page: r.page,
+    confidence: r.confidence,
+  }));
+  let fundsHeld = false;
+  if (fundTable && read.funds.length > 0) {
+    // Half a list of funds would misstate the policy: one unsure fund holds
+    // back the whole table.
+    const leastSure = Math.min(...read.funds.map((fund) => fund.confidence));
+    if (leastSure >= LOW_CONFIDENCE) {
+      rawRow[fundTable.id] = fundHoldingsFrom(read.funds, read.statementDate);
+      fieldMapping[fundTable.id] = fundTable.id;
+    } else {
+      fundsHeld = true;
+      held.push({
+        fieldId: fundTable.id,
+        fieldName: fundTable.name ?? fundTable.id,
+        value: `${read.funds.length} ${read.funds.length === 1 ? 'fund' : 'funds'}`,
+        page: read.funds.find((fund) => fund.confidence === leastSure)?.page ?? null,
+        confidence: leastSure,
+      });
+    }
+  }
   const run = await buildSyncRun({
     provider,
     providerId,
     categoryId,
     fileName: file.name,
     rawRows: [rawRow],
-    fieldMapping: Object.fromEntries(read.readings.map((r) => [r.fieldId, r.fieldId])),
+    fieldMapping,
     fieldBindings: [],
     // Never published on its own: AI read it, so a person decides.
     settings: {
@@ -152,13 +198,8 @@ app.post('/statements', requireAdmin, aiUsageLimit({ surface: 'statement-reading
     readings: Object.fromEntries(
       read.readings.map((r) => [r.fieldId, { page: r.page, confidence: r.confidence }]),
     ),
-    held: read.held.map((r) => ({
-      fieldId: r.fieldId,
-      fieldName: fieldById.get(r.fieldId)?.name ?? r.fieldId,
-      value: r.value,
-      page: r.page,
-      confidence: r.confidence,
-    })),
+    held,
+    ...(fundTable ? { funds: read.funds, fundsHeld } : {}),
   };
   const saved: IntegrationSyncRun = { ...run, source: 'statement', statement };
   await syncRuns.put(saved.id, saved);
