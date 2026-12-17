@@ -7,13 +7,6 @@ export function says(audience: Audience, client: string, adviser: string): strin
   return audience === 'client' ? client : adviser;
 }
 
-/** Today as YYYY-MM-DD in the browser's time zone. */
-export function todayIso(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /** A short random id for a new list row. */
 export function newRowId(prefix: string): string {
   const random =

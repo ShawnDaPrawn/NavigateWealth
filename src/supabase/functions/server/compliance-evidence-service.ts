@@ -15,6 +15,7 @@ import {
   type RequirementState,
   type SubjectRecord,
 } from '../../../shared/compliance/riskReport.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import type { SubjectKind } from '../../../shared/compliance/rmcp.ts';
 import { createServiceClient } from './client-management-utils.ts';
 import { requireLiveConfig, type Actor } from './compliance-config-service.ts';
@@ -157,7 +158,7 @@ export async function uploadEvidence(
           status: 'done',
           evidence: attachedEvidenceText(document.name),
           recordedBy: actor.name,
-          recordedAt: now.toISOString().slice(0, 10),
+          recordedAt: saToday(now),
         }
       : current),
     documents: [...(current.documents ?? []), document],

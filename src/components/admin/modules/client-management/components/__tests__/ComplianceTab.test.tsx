@@ -7,7 +7,7 @@
  *   • @/utils/api — captures the save.
  *   • the client-management api — serves the stored profile record.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { UnsavedChangesRegistryProvider } from '@/components/shared/unsaved-changes/UnsavedChangesRegistry';
@@ -138,6 +138,35 @@ describe('ComplianceTab', () => {
     mockProfile.mockRejectedValue(new Error('503'));
     renderCompliance();
     expect(await screen.findByText("Couldn't load compliance", {}, { timeout: 5000 })).toBeTruthy();
+  });
+
+  describe('just after midnight in South Africa', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // 00:30 on 18 December in South Africa; still the 17th in UTC.
+      vi.setSystemTime(new Date('2026-12-17T22:30:00Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('shows a review due yesterday as overdue, as Compliance does', async () => {
+      mockProfile.mockResolvedValue({
+        complianceReview: { schemaVersion: 1, nextKycReviewDate: '2026-12-17' },
+      });
+      renderCompliance();
+      const card = await screen.findByRole('region', { name: 'Compliance overview' });
+      expect(within(card).getByText('KYC review overdue since 2026-12-17.')).toBeTruthy();
+    });
+
+    it('does not show a review due today as overdue', async () => {
+      mockProfile.mockResolvedValue({
+        complianceReview: { schemaVersion: 1, nextKycReviewDate: '2026-12-18' },
+      });
+      renderCompliance();
+      const card = await screen.findByRole('region', { name: 'Compliance overview' });
+      expect(within(card).queryByText(/KYC review overdue/)).toBeNull();
+    });
   });
 
   it('links to the client’s risk rating and reports in Compliance', async () => {

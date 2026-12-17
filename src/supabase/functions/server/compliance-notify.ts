@@ -24,6 +24,7 @@
  *       still assigned to the resolved approvers: a task needs a staff member.
  */
 
+import { saDayPlus } from '../../../shared/compliance/calendar.ts';
 import { RISK_BAND_LABELS } from '../../../shared/compliance/rmcp.ts';
 import type { RiskReport } from '../../../shared/compliance/riskReport.ts';
 import type { NightlySummary } from '../../../shared/compliance/stored.ts';
@@ -229,8 +230,8 @@ interface TaskPlan {
   submittedBy?: string;
 }
 
-const inDays = (days: number) =>
-  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+/** A task's due date: South African, as the Tasks screen counts days. */
+const inDays = (days: number) => saDayPlus(days);
 
 /** Raise one task per approver, unless that approver still has one open for this item. */
 async function raiseTasks(plan: TaskPlan, approvers: Recipient[]): Promise<number> {
