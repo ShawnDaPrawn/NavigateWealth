@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { BudgetingPage } from './BudgetingPage';
+import { BudgetPlan } from '../portal/budget/BudgetPlan';
 
 // Profile hook (Guidelines §6 — all state and handlers in a single hook)
 import { useProfileManager } from './profile/hooks/useProfileManager';
@@ -431,15 +431,12 @@ export function ProfilePage() {
             )}
 
             {activeSection === 'budgeting' && (
-              <BudgetingPage
+              <BudgetPlan
                 netIncome={pm.profileData.netIncome}
-                grossIncome={pm.profileData.grossIncome}
-                onEmptyStateAction={() => handleSectionChange('personal')}
+                onEditIncome={() => handleSectionChange('personal')}
                 policyExpenses={portfolioSummaryQuery.data?.policyBudgetExpenses}
-                profileData={pm.profileData as unknown as Record<string, unknown>}
-                handleInputChange={
-                  pm.handleInputChange as unknown as (field: string, value: unknown) => void
-                }
+                profileData={pm.profileData}
+                handleInputChange={pm.handleInputChange}
               />
             )}
           </div>

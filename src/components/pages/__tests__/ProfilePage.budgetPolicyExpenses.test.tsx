@@ -37,8 +37,8 @@ vi.mock('../portfolio/hooks', () => ({
   usePortfolioSummary: (clientId: string | undefined) => portfolioSummary(clientId),
 }));
 
-vi.mock('../BudgetingPage', () => ({
-  BudgetingPage: (props: Record<string, unknown>) => {
+vi.mock('../../portal/budget/BudgetPlan', () => ({
+  BudgetPlan: (props: Record<string, unknown>) => {
     budgetingProps(props);
     return <div data-testid="budgeting-page" />;
   },
