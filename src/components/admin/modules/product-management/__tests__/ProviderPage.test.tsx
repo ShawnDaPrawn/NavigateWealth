@@ -3,7 +3,7 @@
  * firm holds for each, and where and when their data arrives. A provider's
  * name in the Providers list opens it, in the address (?provider=…).
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -72,10 +72,19 @@ const allanGray = {
   supportedProducts: [],
 };
 
-const today = new Date();
-today.setHours(6, 12, 0, 0);
+// The page writes when data arrived against the clock ("Today, 06:12"), so the
+// clock is pinned. A "today" taken when this file loaded read "Yesterday" in a
+// run that crossed midnight.
+const NOW = new Date(2026, 11, 16, 9, 0);
+const ARRIVED = new Date(2026, 11, 16, 6, 12);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   vi.clearAllMocks();
   inbox.waitingByProvider = null;
   api.fetchProviders.mockResolvedValue([allanGray]);
@@ -119,7 +128,7 @@ beforeEach(() => {
           {
             fileName: 'Provider portal extraction',
             status: 'success',
-            uploadedAt: today.toISOString(),
+            uploadedAt: ARRIVED.toISOString(),
           },
         ]
       : [],
