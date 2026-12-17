@@ -2,7 +2,8 @@
  * useFieldHighlight — what a signer's field on the page is and does: its box
  * on the page (left/top/width/height as percentages of the real page size),
  * the in-place editor for plain text and dates (when it is offered, the draft,
- * commit on Enter or blur, Escape to cancel), the filled-value preview and
+ * commit on Enter, blur or another field opening, Escape to cancel; whether
+ * it is open is the workflow's single open field), the filled-value preview and
  * its text sizing (the signed PDF's own rule), the short label and which
  * field pulses as the next one to fill.
  *
@@ -10,8 +11,8 @@
  * redesign (src/site/sections/ESignField.tsx) place, size, edit and label
  * every field identically and differ only in how the field is drawn.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { fitFieldText, formatFieldDate } from '../../../shared/esign/fieldText';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { FIELD_TEXT, fitFieldText, formatFieldDate } from '../../../shared/esign/fieldText';
 
 export interface FieldHighlightProps {
   field: {
@@ -66,6 +67,15 @@ export interface FieldHighlightProps {
    * failure) and keeps the editor open.
    */
   onInlineCommit?: (fieldId: string, value: string) => boolean | void;
+  /**
+   * Whether this field is the one open for typing. The workflow holds a
+   * single open field for the whole document, so opening one closes the
+   * other. Each field used to keep its own flag, and the next required field
+   * was always drawn open as well, so two could be open at once.
+   */
+  editing?: boolean;
+  /** Asks the workflow to open (true) or close (false) this field. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 export function useFieldHighlight({
@@ -78,6 +88,8 @@ export function useFieldHighlight({
   locked = false,
   filledValue,
   onInlineCommit,
+  editing = false,
+  onEditingChange,
 }: FieldHighlightProps) {
   // ── P2.5 1.9 — inline editor support ──
   // The studio can mark a text field with `format === 'sa_id'` (or any
@@ -104,28 +116,59 @@ export function useFieldHighlight({
     (field.type === 'date' ||
       (field.type === 'text' && isFreeText && !meta.minLength && !meta.pattern));
 
-  const [isEditing, setIsEditing] = useState(false);
+  const isEditing = inlineEligible && editing;
+  const setIsEditing = (next: boolean) => onEditingChange?.(next);
   const [draft, setDraft] = useState<string>(filledValue ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
+  // What has been typed and not yet saved; null once saved or abandoned.
+  const unsaved = useRef<string | null>(null);
 
   useEffect(() => {
     setDraft(filledValue ?? '');
   }, [filledValue]);
 
-  useEffect(() => {
-    if (isEditing) {
-      // microtask deferred so the click that opened editing doesn't blur it
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+  useLayoutEffect(() => {
+    if (!isEditing) return;
+    // Focus inside the tap that opened the field, so a phone shows its
+    // keyboard, and again on the next frame in case the tap's own focus
+    // landed after. preventScroll: the field is already in view, or the
+    // "Complete N required fields" button is scrolling to it smoothly.
+    const focus = () => inputRef.current?.focus({ preventScroll: true });
+    focus();
+    const frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
   }, [isEditing]);
+
+  // Opening another field closes this one. A tap does not always take focus
+  // from the input first (iOS Safari leaves it focused when a button is
+  // tapped), so no blur arrives to save what was typed: save it here.
+  useEffect(() => {
+    if (isEditing || unsaved.current === null) return;
+    const value = unsaved.current;
+    unsaved.current = null;
+    onInlineCommit?.(field.id, value.trim());
+  }, [isEditing, onInlineCommit, field.id]);
+
+  const changeDraft = (value: string) => {
+    unsaved.current = value;
+    setDraft(value);
+  };
 
   const commitInline = () => {
     if (!onInlineCommit) return;
     const trimmed = draft.trim();
     const ok = onInlineCommit(field.id, trimmed);
     if (ok !== false) {
+      unsaved.current = null;
       setIsEditing(false);
     }
+  };
+
+  /** Escape: put the value back as it was and close the field. */
+  const cancelInline = () => {
+    unsaved.current = null;
+    setDraft(filledValue ?? '');
+    setIsEditing(false);
   };
 
   const getFieldLabel = () => {
@@ -176,6 +219,19 @@ export function useFieldHighlight({
       fontFamily: 'Helvetica, Arial, sans-serif',
     };
   };
+  // The editor is drawn at the field's true size, like everything else on
+  // the page, so on a dense form it covers only its own row. It used to grow
+  // to at least 28px and hid the row below. Its text is the size the value
+  // will print at (the same rule, at the box's height), so what is typed
+  // looks as it will on the signed copy.
+  const editorFit = fitFieldText('', field.width, field.height);
+  const editorStyle: CSSProperties = {
+    fontSize: `${(editorFit.size / field.height) * 100}cqh`,
+    paddingLeft: `${(FIELD_TEXT.padX / field.width) * 100}cqw`,
+    paddingRight: `${(FIELD_TEXT.padX / field.width) * 100}cqw`,
+    fontFamily: 'Helvetica, Arial, sans-serif',
+  };
+
   const displayValue =
     filledValue && (field.type === 'date' || field.type === 'auto_date')
       ? formatFieldDate(filledValue)
@@ -209,15 +265,17 @@ export function useFieldHighlight({
     isEditing,
     setIsEditing,
     draft,
-    setDraft,
+    changeDraft,
     inputRef,
     commitInline,
+    cancelInline,
     getFieldLabel,
     leftPercent,
     topPercent,
     widthPercent,
     heightPercent,
     textStyle,
+    editorStyle,
     displayValue,
     isImagePreview,
     isTextPreview,

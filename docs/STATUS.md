@@ -1326,9 +1326,12 @@ is work not yet done, not budget.
   signer is shown, and reads the burned PDF back (see `INCIDENTS.md`,
   2026-11-17). The field editor waits for a successful save before sending
   and offers a discard choice on a failed save when leaving. It serialises
-  writes so that a slow earlier save cannot replace a later edit. Two rules
-  live in shared code; change them there, not in a
-  renderer or route:
+  writes so that a slow earlier save cannot replace a later edit. On the
+  signing screen one field is open at a time (`useOpenField`, run by both
+  designs through `useSigningWorkflow`), and its editor is drawn at the
+  field's own size in the type `fieldText.ts` gives it, so on a dense form the
+  row being typed in stays where it is. Two rules live in shared code; change
+  them there, not in a renderer or route:
   - `shared/esign/fieldText.ts` — how a value sits in its box, on the signing
     screen and in the PDF.
   - `shared/esign/fieldReferences.ts` — re-pointing conditional rules and

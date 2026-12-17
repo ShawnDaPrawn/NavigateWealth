@@ -28,30 +28,24 @@ import {
 import { useFieldHighlight, type FieldHighlightProps } from './hooks/useFieldHighlight';
 
 export function FieldHighlight(props: FieldHighlightProps) {
-  const {
-    field,
-    isFilled,
-    isNextRequired = false,
-    inactive = false,
-    locked = false,
-    filledValue,
-    onClick,
-  } = props;
+  const { field, isFilled, inactive = false, locked = false, filledValue, onClick } = props;
   const {
     meta,
     inlineEligible,
     isEditing,
     setIsEditing,
     draft,
-    setDraft,
+    changeDraft,
     inputRef,
     commitInline,
+    cancelInline,
     getFieldLabel,
     leftPercent,
     topPercent,
     widthPercent,
     heightPercent,
     textStyle,
+    editorStyle,
     displayValue,
     isImagePreview,
     isTextPreview,
@@ -133,21 +127,20 @@ export function FieldHighlight(props: FieldHighlightProps) {
   }
 
   // ── Inline editor render branch (P2.5 1.9) ──
-  // Render an in-place input instead of a button when:
-  //   • the field is eligible (text-without-format / date), and
-  //   • the signer has activated it (single tap), or
-  //   • the field is empty and is the next-required field (auto-focus).
-  if (inlineEligible && (isEditing || (!isFilled && isNextRequired))) {
+  // An in-place input instead of the button, for an eligible field (text
+  // without a format, or a date) while it is the workflow's one open field.
+  // Drawn at the field's true size, so on a dense form it covers its own row
+  // and no other; it used to grow to at least 28px.
+  if (isEditing) {
     return (
       <div
-        className={`absolute border-2 ${field.required ? 'border-amber-500 bg-amber-50' : 'border-gray-400 bg-white'} shadow-sm pointer-events-auto z-20 flex items-center`}
+        className={`absolute border-2 ${field.required ? 'border-amber-500 bg-amber-50' : 'border-gray-400 bg-white'} pointer-events-auto z-20 flex items-center`}
         style={{
           left: `${field.x}%`,
           top: `${field.y}%`,
           width: `${widthPercent}%`,
-          // At least a usable typing height while editing; the field itself
-          // is drawn at its true size the rest of the time.
-          height: `max(${heightPercent}%, 28px)`,
+          height: `${heightPercent}%`,
+          containerType: 'size',
         }}
       >
         <input
@@ -158,21 +151,20 @@ export function FieldHighlight(props: FieldHighlightProps) {
           placeholder={meta.placeholder ?? (field.type === 'date' ? 'YYYY-MM-DD' : 'Type here')}
           maxLength={meta.maxLength}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => changeDraft(e.target.value)}
           onBlur={commitInline}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               commitInline();
             } else if (e.key === 'Escape') {
-              setDraft(filledValue ?? '');
-              setIsEditing(false);
+              cancelInline();
             }
           }}
           // Focus state is the visual signal — no other chrome needed.
-          className="w-full h-full bg-transparent text-xs md:text-sm text-gray-900 outline-none"
+          className="w-full h-full min-w-0 bg-transparent leading-none text-gray-900 outline-none"
+          style={editorStyle}
           aria-label={`${field.type} field${field.required ? ', required' : ''}`}
-          autoFocus={isEditing}
         />
       </div>
     );
