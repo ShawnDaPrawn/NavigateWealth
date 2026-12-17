@@ -8,6 +8,7 @@
  * runtime) — moving them changes no behaviour.
  */
 import type { IntegrationBlankBehavior } from '../../../shared/integrations/binding-utils.ts';
+import type { StatementRecord } from '../../../shared/integrations/statement.ts';
 
 export interface IntegrationFieldBinding {
   targetFieldId: string;
@@ -95,24 +96,7 @@ export interface IntegrationSyncRow {
   providerName?: string;
 }
 
-/** What the AI read from an uploaded statement (`integrations-statement-reading.ts`). */
-export interface StatementRecord {
-  /** The PDF in the policy-documents bucket. */
-  storageKey: string;
-  /** The date the statement is at, when it states one. */
-  statementDate: string | null;
-  model: string;
-  /** Where each proposed value was found, by field id. */
-  readings: Record<string, { page: number | null; confidence: number }>;
-  /** Values read with low confidence: shown for checking, not proposed. */
-  held: Array<{
-    fieldId: string;
-    fieldName: string;
-    value: string;
-    page: number | null;
-    confidence: number;
-  }>;
-}
+export type { StatementRecord };
 
 export interface IntegrationSyncRun {
   id: string;

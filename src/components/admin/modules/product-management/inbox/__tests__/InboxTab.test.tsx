@@ -264,4 +264,21 @@ describe('inboxModel', () => {
     expect(valueText(null)).toBe('–');
     expect(valueText('Active')).toBe('Active');
   });
+
+  it('shows each fund with its value and contribution, so a changed amount is visible', () => {
+    const before = {
+      asAt: '2026-10-31',
+      holdings: [{ fundId: 'f1', name: 'Balanced Fund', value: 120000, contribution: 60 }],
+    };
+    const after = {
+      asAt: '2026-10-31',
+      holdings: [{ fundId: 'f1', name: 'Balanced Fund', value: 95000, contribution: 40 }],
+    };
+    expect(valueText(before)).not.toBe(valueText(after));
+    expect(valueText(after)).toContain('R95,000.00');
+    expect(valueText(after)).toContain('31 Oct 2026');
+    expect(valueText(after)).toContain('40% of contributions');
+    expect(valueText(after)).toContain('Balanced Fund');
+    expect(valueText({ asAt: null, holdings: [] })).toBe('No funds');
+  });
 });

@@ -32,6 +32,8 @@ import {
   valueText,
 } from './inboxModel';
 import { useInboxRun } from './useInbox';
+import { StatementFunds } from './StatementFunds';
+import { isFundHoldings } from '@/shared/funds/holdings';
 
 const policies = (n: number) => `${n} ${n === 1 ? 'policy' : 'policies'}`;
 
@@ -247,6 +249,18 @@ export function InboxReview({ runId, onBack }: { runId: string; onBack: () => vo
             ))}
           </ul>
         </section>
+      )}
+
+      {statement?.funds && statement.funds.length > 0 && (
+        <StatementFunds
+          funds={statement.funds}
+          statementDate={statement.statementDate}
+          onRecord={
+            run.rows.flatMap((row) => row.diffs).find((diff) => isFundHoldings(diff.newValue))
+              ?.oldValue
+          }
+          held={!!statement.fundsHeld}
+        />
       )}
 
       {statement && statement.held.length > 0 && (
