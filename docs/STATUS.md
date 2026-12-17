@@ -148,7 +148,11 @@ stated prerequisite has already caused a production outage once.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
-  `policy_summary_made` (§23.4).
+  `policy_summary_made` (§23.4). Its estate page takes the last will from
+  the will builder (`wills` table) when the client has one, else the older
+  record (`will:<clientId>:last_will:`); the living will is only in the older
+  records. Its "Important information" text is the design's, as the owner
+  approved it (§23.1): change it only when the owner asks.
   `npm run typecheck:deno` checks all seven functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

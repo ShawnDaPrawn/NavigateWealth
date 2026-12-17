@@ -350,6 +350,8 @@ describe('POST /reports/policy-summary/:clientId', () => {
     );
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+    // Overview, risk, schedules, retirement and investments, estate.
+    expect(new TextDecoder('latin1').decode(bytes)).toContain('Page 5 of 5');
 
     expect(uploads).toHaveLength(1);
     expect(uploads[0].path).toBe(

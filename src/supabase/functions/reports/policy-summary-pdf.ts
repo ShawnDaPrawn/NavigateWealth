@@ -1,13 +1,14 @@
 /**
- * The policy summary as an A4 landscape PDF (design Report-1 and Report-2):
+ * The policy summary as an A4 landscape PDF (design Report-1 to Report-5):
  * page 1 is the overview and every policy on record; page 2 is risk
  * planning, personal cover against the needs analysis and business cover
- * apart. Every page carries the firm's line and its page number.
+ * apart; pages 3 to 5 (`policy-summary-pdf-detail.ts`) are the risk
+ * schedules, retirement and investments, and the estate. Every page carries
+ * the firm's line and its page number.
  *
  * @module reports/policy-summary-pdf
  */
 import { jsPDF } from 'npm:jspdf';
-import autoTableMod from 'npm:jspdf-autotable';
 import { BRAND_LOGO_LIGHT_PNG } from '../../../shared/brand/brandLogoPng.ts';
 import {
   RISK_BENEFITS,
@@ -16,70 +17,31 @@ import {
   type RiskRow,
   type RiskTotals,
 } from './policy-summary-model.ts';
+import type { PolicySummaryDetail } from './policy-summary-detail.ts';
+import { detailPages } from './policy-summary-pdf-detail.ts';
+import {
+  FIRM_LINE,
+  INK,
+  LINE,
+  MARGIN,
+  SOFT,
+  TEXT_2,
+  TEXT_3,
+  VIOLET,
+  autoTable,
+  heading,
+  lastTableEnd,
+  longDay,
+  rand,
+  shortDay,
+  tableStyles,
+  type Page,
+} from './policy-summary-pdf-kit.ts';
 
-const autoTable = autoTableMod as unknown as (doc: jsPDF, options: Record<string, unknown>) => void;
+export { FIRM_LINE, longDay, rand, shortDay };
 
-type Rgb = [number, number, number];
-const INK: Rgb = [13, 22, 38];
-const TEXT_2: Rgb = [71, 85, 105];
-const TEXT_3: Rgb = [107, 114, 128];
-const LINE: Rgb = [226, 232, 240];
-const SOFT: Rgb = [248, 250, 252];
-const VIOLET: Rgb = [109, 40, 217];
-
-/** The firm's line, as the design prints it on every page. */
-export const FIRM_LINE =
-  'Navigate Wealth is a trading name of Wealthfront (Pty) Ltd, an authorised financial services provider, FSP 54606.';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTHS_LONG = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const groups = (whole: string) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-
-/** "R 5 488 289", or with cents "R 8 438.00". Negative amounts print without a sign. */
 /** The word after the overview's "Cover / value" amount. */
 const COVER_OR_VALUE_LABEL = { life: 'life', value: 'value', maturity: 'at maturity' } as const;
-
-export function rand(amount: number, cents = false): string {
-  const fixed = Math.abs(amount).toFixed(cents ? 2 : 0);
-  const [whole, part] = fixed.split('.');
-  return `R ${groups(whole)}${part ? `.${part}` : ''}`;
-}
-
-function parseDay(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (match) return new Date(Date.UTC(+match[1], +match[2] - 1, +match[3]));
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-/** "05 Jul 2026"; text that is not a date is printed as it is. */
-export function shortDay(value: string): string {
-  if (!value) return '–';
-  const day = parseDay(value);
-  if (!day) return value;
-  return `${String(day.getUTCDate()).padStart(2, '0')} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
-}
-
-/** "12 December 2026". */
-export function longDay(value: string): string {
-  const day = parseDay(value);
-  if (!day) return value;
-  return `${day.getUTCDate()} ${MONTHS_LONG[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
-}
 
 const BENEFIT_LABELS: Record<RiskBenefit, string> = {
   life: 'Life cover',
@@ -94,49 +56,6 @@ const coverText = (benefit: RiskBenefit, amount: number | null) =>
     : benefit === 'incomeProtection'
       ? `${rand(amount)} pm`
       : rand(amount);
-
-const MARGIN = 14;
-
-interface Page {
-  doc: jsPDF;
-  width: number;
-  height: number;
-}
-
-function heading(page: Page, summary: PolicySummary, title: string, subtitle: string): number {
-  const { doc } = page;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...TEXT_3);
-  const ref = [summary.client.name, summary.client.clientNumber].filter(Boolean).join(' · ');
-  doc.text(`Policy summary · ${ref}`, MARGIN, 12);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18);
-  doc.setTextColor(...INK);
-  doc.text(title, MARGIN, 24);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(...TEXT_2);
-  doc.text(subtitle, MARGIN, 30);
-  return 36;
-}
-
-const tableStyles = {
-  theme: 'plain',
-  styles: {
-    font: 'helvetica',
-    fontSize: 8.5,
-    textColor: INK,
-    cellPadding: { top: 2, bottom: 2, left: 2, right: 2 },
-  },
-  headStyles: { fontStyle: 'bold', textColor: TEXT_3, fontSize: 7.5, fillColor: SOFT },
-  footStyles: { fontStyle: 'bold', textColor: INK, fillColor: SOFT },
-  margin: { left: MARGIN, right: MARGIN },
-};
-
-function lastTableEnd(doc: jsPDF): number {
-  return (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 0;
-}
 
 function overviewPage(page: Page, summary: PolicySummary) {
   const { doc, width } = page;
@@ -395,7 +314,10 @@ function footers(page: Page) {
 }
 
 /** The summary as PDF bytes. */
-export function renderPolicySummaryPdf(summary: PolicySummary): Uint8Array<ArrayBuffer> {
+export function renderPolicySummaryPdf(
+  summary: PolicySummary,
+  detail: PolicySummaryDetail,
+): Uint8Array<ArrayBuffer> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   doc.setProperties({
     title: `Policy summary, ${summary.client.name}`,
@@ -410,6 +332,7 @@ export function renderPolicySummaryPdf(summary: PolicySummary): Uint8Array<Array
   overviewPage(page, summary);
   doc.addPage();
   riskPage(page, summary);
+  detailPages(page, summary, detail);
   footers(page);
   return new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
 }
