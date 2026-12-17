@@ -148,7 +148,11 @@ stated prerequisite has already caused a production outage once.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
-  `policy_summary_made` (§23.4).
+  `policy_summary_made` (§23.4). Its estate page takes the last will from
+  the will builder (`wills` table) when the client has one, else the older
+  record (`will:<clientId>:last_will:`); the living will is only in the older
+  records. Its "Important information" text is the design's, as the owner
+  approved it (§23.1): change it only when the owner asks.
   `npm run typecheck:deno` checks all seven functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**
@@ -311,7 +315,12 @@ stated prerequisite has already caused a production outage once.
     review drafts because the RMCP is not yet approved, screened nobody, and
     flagged the FIC targeted financial sanctions list as empty in the
     digest: until that list is uploaded and the RMCP approved, the job has
-    nothing to do. Limits, stated plainly:
+    nothing to do. Every "today" in Compliance is the South African date
+    (`src/shared/compliance/calendar.ts`): the digest, the overview, review
+    drafts, the due dates of the tasks it raises, evidence dates, the
+    Compliance screens and the client's Compliance tab. The function's clock
+    is UTC and the job runs at 01:30 South African time, while the UTC date
+    is still yesterday's. Limits, stated plainly:
     - Re-screening is bounded per call (`RESCREEN_PAIR_BUDGET`, about 40
       people against a 1,000-entry list, sized from a measured 2.3 to 3 s CPU
       per 200 people × 1,000 entries); a cursor on the run carries it on. A
