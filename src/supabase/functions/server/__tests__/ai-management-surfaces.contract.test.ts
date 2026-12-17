@@ -77,7 +77,9 @@ beforeEach(() => {
   env.key = 'test-key';
   kb.getAllEntries.mockReset();
   kb.getAllEntries.mockResolvedValue([]);
-  models.resolvePreferredModel.mockClear();
+  // mockReset, not mockClear: a test that makes the probe fail must not leave
+  // it failing for the next one.
+  models.resolvePreferredModel.mockReset();
 });
 
 describe('GET /surfaces', () => {

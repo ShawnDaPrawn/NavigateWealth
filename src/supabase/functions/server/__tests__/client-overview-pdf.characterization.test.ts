@@ -190,17 +190,20 @@ const ALL_HEADINGS = [
 ];
 
 let bytes: Uint8Array;
+/** What the full report wrote. A copy: the minimal-data test refills `recorded.texts`. */
+let texts: string[];
 
 beforeAll(async () => {
   recorded.texts.length = 0;
   bytes = await generateClientOverviewPDF(FULL_DATA);
+  texts = [...recorded.texts];
 });
 
 describe('generateClientOverviewPDF', () => {
   it('actually records through the mocked jsPDF (net is watching, not vacuous)', () => {
     expect(recorded.factoryRan).toBe(true);
     expect(recorded.instantiated).toBeGreaterThanOrEqual(1);
-    expect(recorded.texts.length).toBeGreaterThan(50);
+    expect(texts.length).toBeGreaterThan(50);
   });
 
   it('returns real PDF bytes', () => {
@@ -210,18 +213,18 @@ describe('generateClientOverviewPDF', () => {
   });
 
   it('renders every section heading exactly once, in order', () => {
-    const headings = recorded.texts.filter((t) => ALL_HEADINGS.includes(t));
+    const headings = texts.filter((t) => ALL_HEADINGS.includes(t));
     expect(headings).toEqual(ALL_HEADINGS);
   });
 
   it("carries the client's name and the advisor onto the page", () => {
-    const all = recorded.texts.join('\n');
+    const all = texts.join('\n');
     expect(all).toContain('Thandi Mokoena');
     expect(all).toContain('Shawn Francisco');
   });
 
   it('renders the data rows that flow through the sections', () => {
-    const all = recorded.texts.join('\n');
+    const all = texts.join('\n');
     expect(all).toContain('Increase disability cover'); // action item
     expect(all).toContain('Life Cover'); // gap analysis row label
     expect(all).toContain('Risk FNA'); // FNA status name
@@ -229,7 +232,7 @@ describe('generateClientOverviewPDF', () => {
   });
 
   it('numbers the page footers on every page', () => {
-    const footers = recorded.texts.filter((t) =>
+    const footers = texts.filter((t) =>
       /^Navigate Wealth {2}\| {2}Confidential {2}\| {2}Page \d+ of \d+$/.test(t),
     );
     expect(footers.length).toBeGreaterThanOrEqual(2);
