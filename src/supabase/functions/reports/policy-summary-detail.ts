@@ -96,6 +96,7 @@ export interface SavingsSection {
 export type Destination = 'beneficiary' | 'estate' | 'business' | 'none';
 
 export interface ProceedsRow {
+  policyId: string;
   /** "BrightRock life cover · 700056377". */
   policy: string;
   section: string;
@@ -119,8 +120,8 @@ export interface PolicySummaryDetail {
     totals: Record<Destination, number> & { all: number };
     /** The business purposes paid, such as "Buy and sell". */
     businessPurposes: string[];
-    /** Policies with some part not paid to anyone on record. */
-    unnamedPolicies: number;
+    /** How many policies pay (some part) to each destination. */
+    policyCounts: Record<Destination, number>;
   };
 }
 
@@ -271,6 +272,22 @@ function proceedsOf(
   return rows;
 }
 
+function countPolicies(proceeds: ProceedsRow[]): Record<Destination, number> {
+  const seen: Record<Destination, Set<string>> = {
+    beneficiary: new Set(),
+    estate: new Set(),
+    business: new Set(),
+    none: new Set(),
+  };
+  for (const row of proceeds) seen[row.destination].add(row.policyId);
+  return {
+    beneficiary: seen.beneficiary.size,
+    estate: seen.estate.size,
+    business: seen.business.size,
+    none: seen.none.size,
+  };
+}
+
 const lowerFirst = (value: string) =>
   /^[A-Z][a-z]/.test(value) ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 
@@ -315,6 +332,7 @@ export function buildPolicySummaryDetail(input: PolicySummaryInput): PolicySumma
     proceeds.push(
       ...proceedsOf(
         {
+          policyId: schedule.id,
           policy: policyLabel(schedule.provider, 'life cover', schedule.policyNumber),
           section: 'Risk planning',
           purpose: schedule.purpose || 'Personal',
@@ -334,6 +352,7 @@ export function buildPolicySummaryDetail(input: PolicySummaryInput): PolicySumma
       proceeds.push(
         ...proceedsOf(
           {
+            policyId: row.id,
             policy: policyLabel(row.provider, row.product, row.policyNumber),
             section,
             purpose: '',
@@ -354,9 +373,6 @@ export function buildPolicySummaryDetail(input: PolicySummaryInput): PolicySumma
     totals[row.destination] = round2(totals[row.destination] + row.amount);
     totals.all = round2(totals.all + row.amount);
   }
-  const unnamed = new Set(
-    proceeds.filter((row) => row.destination === 'none').map((row) => row.policy),
-  );
 
   return {
     schedules,
@@ -369,7 +385,7 @@ export function buildPolicySummaryDetail(input: PolicySummaryInput): PolicySumma
       businessPurposes: [
         ...new Set(schedules.filter((s) => s.business && s.purpose).map((s) => s.purpose)),
       ],
-      unnamedPolicies: unnamed.size,
+      policyCounts: countPolicies(proceeds),
     },
   };
 }

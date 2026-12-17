@@ -536,6 +536,9 @@ export const clientPolicyKeys = {
   client: (clientId: string) => [...clientPolicyKeys.all, clientId] as const,
   list: (clientId: string, archived: boolean) =>
     [...clientPolicyKeys.client(clientId), { archived }] as const,
+  /** Where each policy pays on death (the reports function): refreshed with the policies. */
+  proceeds: (clientId: string) =>
+    [...clientPolicyKeys.client(clientId), 'proceeds-on-death'] as const,
 } as const;
 
 /** Every category's policy table schema, from `/integrations/schemas/batch`. */

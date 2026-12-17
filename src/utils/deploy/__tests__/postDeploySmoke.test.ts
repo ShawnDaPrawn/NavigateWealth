@@ -343,11 +343,14 @@ describe('the reports function probes', () => {
     expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
       'AUTH_INVALID',
       'AUTH_REQUIRED',
+      'AUTH_REQUIRED',
     ]);
+    expect(gated.map((probe) => probe.path)).toContain('/proceeds/smoke-probe');
   });
 
   it('expects what the function answers, read from its source', () => {
     const app = readFileSync(resolve(repoRoot, 'src/supabase/functions/reports/app.ts'), 'utf8');
+    expect(app).toContain('`${REPORTS_PREFIX}/proceeds/:clientId`');
     expect(app).toContain("REPORTS_PREFIX = '/reports'");
     expect(app).toContain("service: 'reports'");
     expect(app).toContain('`${REPORTS_PREFIX}/policy-summary/:clientId`');

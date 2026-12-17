@@ -418,6 +418,30 @@ describe('POST /reports/policy-summary/:clientId', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 
+  it('answers where each policy pays on death, for the Estate planning view', async () => {
+    const res = await app().request('/reports/proceeds/client-1');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      estate: { totals: { all: number }; proceeds: unknown[]; policyCounts: unknown };
+    };
+    expect(body.estate.proceeds.length).toBeGreaterThan(0);
+    expect(body.estate.totals.all).toBeGreaterThan(0);
+    // A read, not an export: nothing kept, nothing audited.
+    expect(uploads).toHaveLength(0);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses the proceeds to a caller who may not see the client', async () => {
+    const readInput = vi.fn();
+    const denied = app({
+      clientAccess: async () => new Response('no', { status: 403 }),
+      readInput,
+    });
+    expect((await denied.request('/reports/proceeds/client-1')).status).toBe(403);
+    expect(readInput).not.toHaveBeenCalled();
+    expect((await app().request('/reports/proceeds/not%20a%20client')).status).toBe(400);
+  });
+
   it('answers the health probe without a session, and nothing else', async () => {
     const open = createReportsApp();
     expect((await open.request('/reports/health')).status).toBe(200);
