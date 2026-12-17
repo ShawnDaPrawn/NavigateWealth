@@ -8,13 +8,17 @@ import type { InboxItem, InboxList, InboxView } from './inboxModel';
 
 export const inboxApi = {
   list: async (view: InboxView): Promise<InboxList> => {
-    const data = await api.get<{ items?: InboxItem[]; truncated?: boolean; waitingCount?: number }>(
-      `integrations/inbox?view=${view}`,
-    );
+    const data = await api.get<{
+      items?: InboxItem[];
+      truncated?: boolean;
+      waitingCount?: number;
+      waitingByProvider?: Record<string, number>;
+    }>(`integrations/inbox?view=${view}`);
     return {
       items: data.items ?? [],
       truncated: data.truncated === true,
       waitingCount: data.waitingCount ?? 0,
+      waitingByProvider: data.waitingByProvider ?? {},
     };
   },
 

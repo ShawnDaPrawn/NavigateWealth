@@ -17,8 +17,10 @@ interface IntegrationHeaderProps {
   onCategoryChange: (id: string) => void;
   /** Proposed changes waiting for a decision, shown as a count on the section. */
   pendingReviewCount?: number;
-  /** "‹ Integrations": back to the connections list. */
+  /** "‹ {provider}": back to the provider's page. */
   onBack?: () => void;
+  /** The back link's text; the provider's name. */
+  backLabel?: string;
   /** Opens the Advanced & diagnostics page. */
   onOpenAdvanced?: () => void;
   /** The sign-in action for this provider ("Test sign-in", "Reconnect"…), when there is one. */
@@ -50,6 +52,7 @@ export function IntegrationHeader({
   onCategoryChange,
   pendingReviewCount = 0,
   onBack,
+  backLabel = 'Providers',
   onOpenAdvanced,
   connectAction,
   statusLabel = 'Spreadsheet sync',
@@ -66,7 +69,7 @@ export function IntegrationHeader({
           className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Integrations
+          {backLabel}
         </button>
       )}
       <PageHeader

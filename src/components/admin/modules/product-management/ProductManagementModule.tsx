@@ -110,7 +110,6 @@ export function ProductManagementModule() {
             <NavTabsTrigger value="providers">Providers</NavTabsTrigger>
             <NavTabsTrigger value="products">Products</NavTabsTrigger>
             <NavTabsTrigger value="funds">Fund library</NavTabsTrigger>
-            <NavTabsTrigger value="integrations">Integrations</NavTabsTrigger>
           </NavTabsList>
           {/* The key dictionary is reference, not a daily task: a link, not a tab. */}
           <button

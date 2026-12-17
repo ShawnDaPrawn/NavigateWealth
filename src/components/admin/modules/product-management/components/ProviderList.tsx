@@ -9,7 +9,25 @@ import { DsButton } from '../../../layout/page';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../ui/table';
 import { Button } from '../../../../ui/button';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
-import { Provider, getPortalAutomationCategoryOptions, getProductCategoryLabel } from '../types';
+import {
+  Provider,
+  getPortalAutomationCategoryOptions,
+  getProductCategoryLabel,
+  type PortalConnectionState,
+} from '../types';
+import {
+  describeConnection,
+  type ConnectionTone,
+} from '../integrations/connections/connectionPresentation';
+
+/** The badge class for each sign-in tone (`.ds-pill` in admin-ds.css). */
+const PILL: Record<ConnectionTone, string> = {
+  good: 'ds-pill ok',
+  bad: 'ds-pill bad',
+  warn: 'ds-pill warn',
+  busy: 'ds-pill info',
+  neutral: 'ds-pill',
+};
 
 interface ProviderListProps {
   providers: Provider[];
@@ -23,6 +41,10 @@ interface ProviderListProps {
   isFiltered?: boolean;
   /** "Add provider" in the empty state. */
   onAdd?: () => void;
+  /** The portal sign-in state by provider id; null while it loads or when it failed. */
+  signIn?: Record<string, PortalConnectionState> | null;
+  /** Inbox arrivals waiting for a decision, by provider id; null while unknown. */
+  waiting?: Record<string, number> | null;
 }
 
 export function ProviderList({
@@ -33,6 +55,8 @@ export function ProviderList({
   onDelete,
   isFiltered,
   onAdd,
+  signIn,
+  waiting,
 }: ProviderListProps) {
   if (!isLoading && providers.length === 0 && !isFiltered) {
     return (
@@ -61,6 +85,8 @@ export function ProviderList({
           <TableHead>Provider</TableHead>
           <TableHead>Categories</TableHead>
           <TableHead className="w-[90px]">Products</TableHead>
+          <TableHead className="hidden md:table-cell">Portal sign-in</TableHead>
+          <TableHead className="hidden w-[90px] sm:table-cell">Inbox</TableHead>
           <TableHead className="w-[110px]">
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -69,13 +95,13 @@ export function ProviderList({
       <TableBody>
         {isLoading ? (
           <TableRow>
-            <TableCell colSpan={5} className="h-24 text-center text-nw-text-3">
+            <TableCell colSpan={7} className="h-24 text-center text-nw-text-3">
               Loading providers…
             </TableCell>
           </TableRow>
         ) : providers.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={5} className="h-24 text-center text-nw-text-3">
+            <TableCell colSpan={7} className="h-24 text-center text-nw-text-3">
               No providers match your search.
             </TableCell>
           </TableRow>
@@ -121,6 +147,22 @@ export function ProviderList({
                   </span>
                 </TableCell>
                 <TableCell className="tabular-nums">{categories.length}</TableCell>
+                <TableCell className="hidden md:table-cell">
+                  {signIn?.[provider.id] ? (
+                    <span className={PILL[describeConnection(signIn[provider.id]).tone]}>
+                      {describeConnection(signIn[provider.id]).label}
+                    </span>
+                  ) : (
+                    <span className="text-nw-text-3">–</span>
+                  )}
+                </TableCell>
+                <TableCell className="hidden tabular-nums sm:table-cell">
+                  {waiting?.[provider.id] ? (
+                    <span className="text-nw-ink">{waiting[provider.id]} waiting</span>
+                  ) : (
+                    <span className="text-nw-text-3">–</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-1">
                     <DsButton
