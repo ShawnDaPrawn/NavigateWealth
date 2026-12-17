@@ -982,6 +982,13 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   Family reads each person as "Spouse · 44 · born 2 Feb 1982" with "Depends
   on you" and "In your estate plan" (`portal/profile/familyView.ts`); the
   design's "How your family shapes your plan" panel is not built yet.
+- **Portal Messages** (2026-12-17). `/communication` (nav "Messages") keeps
+  the inbox's own filters (search, category, date range, Clear Filters) above
+  a list of messages; each is a button and opens into a reader beside the
+  list on a desktop, or as the whole page on a phone until "Back to
+  messages". The adviser's HTML is sanitised as before. A client replies by
+  email or phone: the portal has no reply channel, so the design's "Reply"
+  box is not built. "Book a meeting" opens the same request Home does.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

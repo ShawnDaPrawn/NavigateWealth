@@ -8,6 +8,7 @@
 import type { Communication, CommunicationFilters } from './types';
 import { DATE_RANGE_DAYS } from './constants';
 import DOMPurify from 'dompurify';
+import { format } from 'date-fns';
 
 // ── HTML Content Helpers ────────────────────────────────────────────────────
 
@@ -110,7 +111,7 @@ export function sanitizeHtml(dirty: string): string {
 
 /**
  * Format a date as a human-readable relative string.
- * Falls back to en-ZA locale format for dates older than 7 days (§8.3).
+ * Older than 7 days it reads "8 Sep 2026", as Documents does (§8.3).
  */
 export function formatRelativeDate(date: Date): string {
   const now = new Date();
@@ -126,11 +127,8 @@ export function formatRelativeDate(date: Date): string {
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;
 
-  return date.toLocaleDateString('en-ZA', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  // date-fns, not toLocaleDateString: browsers disagree on en-ZA ("08 Sept").
+  return format(date, 'd MMM yyyy');
 }
 
 /**
