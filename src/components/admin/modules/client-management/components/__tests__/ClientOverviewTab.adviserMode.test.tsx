@@ -217,5 +217,15 @@ describe('ClientOverviewTab on the client record page', () => {
     // The separate "Financial health" card is gone: the score is a key figure
     // and the pillar tiles carry each area's score.
     expect(screen.queryByRole('region', { name: 'Financial health' })).toBeNull();
+
+    // "The plan" replaces the pillar tiles: one row per need, and with no
+    // analysis published nothing is recommended.
+    const plan = screen.getByRole('region', { name: 'The plan' });
+    const lifeRow = within(plan).getByRole('row', { name: /^Life cover/ });
+    expect(within(lifeRow).getByText('No analysis')).toBeTruthy();
+    expect(within(lifeRow).getByText('Risk, not started')).toBeTruthy();
+    expect(within(plan).getAllByRole('row')).toHaveLength(10);
+    fireEvent.click(within(plan).getByRole('button', { name: 'Open policy details' }));
+    expect(onOpenTab).toHaveBeenCalledWith('policies');
   });
 });
