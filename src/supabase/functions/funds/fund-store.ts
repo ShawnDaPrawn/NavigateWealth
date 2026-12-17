@@ -58,12 +58,17 @@ export interface FundRow {
   offshore: number | string | null;
   annual_cost: number | string | null;
   fact_sheet_date: string | null;
+  fact_sheet_url: string | null;
+  return_1y: number | string | null;
+  return_3y: number | string | null;
+  return_5y: number | string | null;
+  return_10y: number | string | null;
   archived_at: string | null;
   updated_at: string;
 }
 
 const COLUMNS =
-  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, archived_at, updated_at';
+  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, archived_at, updated_at';
 
 /** Postgres numerics can come back as strings. */
 function num(value: number | string | null): number | null {
@@ -84,6 +89,13 @@ export function fundFromRow(row: FundRow): Fund {
     offshore: num(row.offshore),
     annualCost: num(row.annual_cost),
     factSheetDate: row.fact_sheet_date,
+    factSheetUrl: row.fact_sheet_url,
+    returns: {
+      y1: num(row.return_1y),
+      y3: num(row.return_3y),
+      y5: num(row.return_5y),
+      y10: num(row.return_10y),
+    },
     archived: row.archived_at !== null,
     updatedAt: row.updated_at,
   };
@@ -99,6 +111,11 @@ export function rowFromInput(input: FundInput): Record<string, unknown> {
     offshore: input.offshore,
     annual_cost: input.annualCost,
     fact_sheet_date: input.factSheetDate,
+    fact_sheet_url: input.factSheetUrl,
+    return_1y: input.returns.y1,
+    return_3y: input.returns.y3,
+    return_5y: input.returns.y5,
+    return_10y: input.returns.y10,
   };
 }
 
