@@ -2,7 +2,7 @@
  * Corporate identity: with the brand API failing, each section shows the
  * shared error state ("Unable to load …", Try again), never its empty state.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('@/utils/api/client', () => ({
@@ -30,6 +30,11 @@ import { CollateralSection } from '../CollateralSection';
 import { GuidelinesSection } from '../GuidelinesSection';
 
 const failure = () => Promise.reject(new Error('Request failed (400)'));
+
+// The retry test counts calls, so no test may inherit another's.
+beforeEach(() => {
+  for (const loader of Object.values(brand)) loader.mockReset();
+});
 
 describe('Corporate identity sections — failed loads', () => {
   it.each([

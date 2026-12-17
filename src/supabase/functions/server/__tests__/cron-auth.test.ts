@@ -13,11 +13,12 @@
  * does NOT take every job down, and — the one that matters most — an absent
  * env secret can never be matched by an absent credential.
  */
-import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const rpc = vi.hoisted(() => vi.fn());
 
-beforeAll(() => {
+// Before each test, not once: the unset-secrets test replaces the stub.
+beforeEach(() => {
   vi.stubGlobal('Deno', {
     env: {
       get: (name: string) =>
