@@ -363,8 +363,12 @@ describe('Statements in the Inbox', () => {
     expect(within(funds).getByText('R757,224 → R770,580')).toBeTruthy();
     expect(within(funds).getByText('85.7%')).toBeTruthy();
     expect(within(funds).getByText('3 funds')).toBeTruthy();
-    // The change itself reads as a list of funds, not as JSON.
-    expect(screen.getByText('2 funds: Allan Gray Balanced Fund, AG-Orbis Feeder')).toBeTruthy();
+    // The change itself reads as each fund with its amounts, not as JSON.
+    expect(
+      screen.getByText(
+        'Allan Gray Balanced Fund R770,580.00, 60% of contributions; AG-Orbis Feeder R128,430.00, 40% of contributions (at 30 Nov 2026)',
+      ),
+    ).toBeTruthy();
   });
 
   it('says when an unsure fund held the funds back', async () => {
