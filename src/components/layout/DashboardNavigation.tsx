@@ -12,6 +12,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { NAV_STYLES } from '../portal/portal-theme';
+import { AskVascoBar } from '../portal/vasco/AskVascoBar';
 import { useCommunications } from '../client/communication/hooks/useCommunications';
 import { deriveInboxStats } from '../client/communication/utils';
 import { Button } from '../ui/button';
@@ -119,13 +120,15 @@ export function DashboardNavigation() {
             ))}
           </div>
 
+          <AskVascoBar />
+
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={handleLogout}
             disabled={isLoggingOut}
-            className="md:hidden shrink-0 border-white/10 text-white/70 hover:text-white hover:bg-white/10"
+            className="md:hidden min-h-[44px] shrink-0 border-white/10 bg-transparent text-white/70 hover:bg-white/10 hover:text-white"
             aria-label="Sign out"
           >
             <LogOut className="h-4 w-4" />

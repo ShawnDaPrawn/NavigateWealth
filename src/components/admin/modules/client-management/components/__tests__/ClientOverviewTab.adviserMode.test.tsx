@@ -11,7 +11,7 @@
  * Mock setup mirrors ClientOverviewTab.clientMode.test.tsx exactly.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientOverviewTab } from '@/components/admin/modules/client-management/components/ClientOverviewTab';
 import type { Client } from '@/components/admin/modules/client-management/types';
@@ -171,5 +171,51 @@ describe('ClientOverviewTab header actions', () => {
         expect.objectContaining({ downloadPdf: expect.any(Function) }),
       ),
     );
+  });
+});
+
+describe('ClientOverviewTab on the client record page', () => {
+  it('leads with the key figures, then "What needs doing" beside "At a glance"', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ policies: [], logs: [] }),
+    }) as typeof fetch;
+    const onOpenTab = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <ClientOverviewTab
+          client={mockClient}
+          mode="adviser"
+          onRegisterActions={vi.fn()}
+          onOpenTab={onOpenTab}
+        />
+      </QueryClientProvider>,
+    );
+    const figures = await screen.findByRole('region', { name: 'Key figures' });
+    for (const label of [
+      'Net worth',
+      'Portfolio value',
+      'Monthly premiums',
+      'Premiums / income',
+      'Financial health',
+    ]) {
+      expect(within(figures).getByText(label)).toBeTruthy();
+    }
+    // Shown once: the detail cards below do not repeat the key figures.
+    expect(screen.getAllByText('Monthly premiums')).toHaveLength(1);
+    expect(screen.getAllByText('Premiums / income')).toHaveLength(1);
+    // An empty record says so rather than showing R 0 as a net worth.
+    expect(within(figures).getByText('No assets or debt recorded')).toBeTruthy();
+
+    expect(screen.getByRole('region', { name: 'What needs doing' })).toBeTruthy();
+    const glance = screen.getByRole('region', { name: 'At a glance' });
+    expect(within(glance).getByText('Risk profile')).toBeTruthy();
+    fireEvent.click(within(glance).getByRole('button', { name: 'Open personal details' }));
+    expect(onOpenTab).toHaveBeenCalledWith('personal');
+
+    // The separate "Financial health" card is gone: the score is a key figure
+    // and the pillar tiles carry each area's score.
+    expect(screen.queryByRole('region', { name: 'Financial health' })).toBeNull();
   });
 });
