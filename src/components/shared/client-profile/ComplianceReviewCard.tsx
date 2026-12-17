@@ -17,6 +17,7 @@ import {
   KYC_REVIEW_INTERVAL_MONTHS,
   SANCTIONS_RESULT_OPTIONS,
   complianceIndicators,
+  saToday,
   suggestNextKycReviewDate,
   type ClientRiskRating,
   type ComplianceDeclarations,
@@ -25,7 +26,6 @@ import {
   type SanctionsResult,
 } from '../../../shared/compliance';
 import { SectionHeader, SubHeading } from './fields';
-import { todayIso } from './fieldHelpers';
 
 const INDICATOR_STYLE: Record<
   ComplianceIndicator['level'],
@@ -67,7 +67,7 @@ export function ComplianceReviewCard({
 }) {
   const update = (patch: Partial<ComplianceReview>) => onChange({ ...value, ...patch });
   const suggestedNext = suggestNextKycReviewDate(value.lastKycReviewDate, value.riskRating);
-  const indicators = complianceIndicators(declarations, value, todayIso());
+  const indicators = complianceIndicators(declarations, value, saToday());
 
   return (
     <Card>
@@ -89,7 +89,7 @@ export function ComplianceReviewCard({
               <Select
                 value={value.riskRating}
                 onValueChange={(v) =>
-                  update({ riskRating: v as ClientRiskRating, riskRatedAt: todayIso() })
+                  update({ riskRating: v as ClientRiskRating, riskRatedAt: saToday() })
                 }
               >
                 <SelectTrigger id="riskRating" className="mt-1.5">

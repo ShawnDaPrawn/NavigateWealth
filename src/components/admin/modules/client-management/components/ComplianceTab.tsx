@@ -47,6 +47,7 @@ import {
   normalizeComplianceDeclarations,
   normalizeComplianceReview,
   outstandingDeclarations,
+  saToday,
   type ComplianceDeclarations,
   type ComplianceReview,
 } from '../../../../../shared/compliance';
@@ -95,10 +96,6 @@ function RiskReportsCard({ clientId }: { clientId: string }) {
       <ChevronRight className="h-4 w-4 shrink-0 text-nw-text-3" aria-hidden="true" />
     </Link>
   );
-}
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function formatDate(value: string): string {
@@ -216,7 +213,7 @@ export function ComplianceTab({ selectedClient }: ComplianceTabProps) {
     );
   }
 
-  const indicators = complianceIndicators(stored.declarations, stored.review, todayIso());
+  const indicators = complianceIndicators(stored.declarations, stored.review, saToday());
   const outstanding = outstandingDeclarations(stored.declarations);
   const fromApplication = applicationHints(record);
 
