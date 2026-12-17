@@ -897,8 +897,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   (headline figures and contents), the plan at a glance, protecting your
   family (cover against the published risk analysis, and how the life cover
   need was worked out), your retirement (the published analysis's projection,
-  need and the extra a month that closes the gap), everything you hold, and
-  where the figures come from. It builds the portfolio schedule first and
+  need and the extra a month that closes the gap), what you own and owe and
+  your money each month (the profile's assets, debts, income and 50/30/20
+  budget), your family and estate (the published estate analysis's stored
+  figures and will status, never re-estimated), everything you hold, and
+  where the figures come from. A page with nothing to show is left out. It builds the portfolio schedule first and
   reads its tables and totals, narrowed to four columns for a portrait page,
   so the report and the schedule cannot disagree. It works out no figure the
   adviser has not: a need, gap or verdict appears only from a published
