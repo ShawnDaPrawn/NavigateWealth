@@ -50,7 +50,7 @@ export function DashboardNavigation() {
     },
     {
       path: '/communication',
-      label: 'Communication',
+      label: 'Messages',
       icon: MessageSquare,
     },
     {
