@@ -4,7 +4,8 @@
  * one for the next field, green once done, a quiet paper box for what an
  * earlier signer completed.
  *
- * Where a field sits, its size, the in-place editor for plain text and dates,
+ * Where a field sits, its size, the in-place editor for plain text and dates
+ * (drawn at the field's true size, one open at a time across the document),
  * the filled preview, its text sizing and its short label all come from the
  * live field (useFieldHighlight, priorEntryLayout), so a field lands exactly
  * where the live page — and the signed PDF — put it.
@@ -30,30 +31,24 @@ const EMPTY_ICON: Partial<Record<FieldHighlightProps['field']['type'], ESignIcon
 };
 
 export function ESignField(props: FieldHighlightProps) {
-  const {
-    field,
-    isFilled,
-    isNextRequired = false,
-    inactive = false,
-    locked = false,
-    filledValue,
-    onClick,
-  } = props;
+  const { field, isFilled, inactive = false, locked = false, filledValue, onClick } = props;
   const {
     meta,
     inlineEligible,
     isEditing,
     setIsEditing,
     draft,
-    setDraft,
+    changeDraft,
     inputRef,
     commitInline,
+    cancelInline,
     getFieldLabel,
     leftPercent,
     topPercent,
     widthPercent,
     heightPercent,
     textStyle,
+    editorStyle,
     displayValue,
     isImagePreview,
     isTextPreview,
@@ -83,12 +78,14 @@ export function ESignField(props: FieldHighlightProps) {
     );
   }
 
-  if (inlineEligible && (isEditing || (!isFilled && isNextRequired))) {
+  // The one field open for typing, at its true size: on a dense form it
+  // covers its own row and no other.
+  if (isEditing) {
     return (
       <div
         id={`field-${field.id}`}
         className={`nwes-inline${field.required ? ' nwes-inline--required' : ''}`}
-        style={{ ...box, height: `max(${heightPercent}%, 28px)` }}
+        style={box}
       >
         <input
           ref={inputRef}
@@ -97,19 +94,18 @@ export function ESignField(props: FieldHighlightProps) {
           placeholder={meta.placeholder ?? (field.type === 'date' ? 'YYYY-MM-DD' : 'Type here')}
           maxLength={meta.maxLength}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          style={editorStyle}
+          onChange={(e) => changeDraft(e.target.value)}
           onBlur={commitInline}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               commitInline();
             } else if (e.key === 'Escape') {
-              setDraft(filledValue ?? '');
-              setIsEditing(false);
+              cancelInline();
             }
           }}
           aria-label={`${field.type} field${field.required ? ', required' : ''}`}
-          autoFocus={isEditing}
         />
       </div>
     );

@@ -1315,17 +1315,21 @@
   background: var(--nw-muted);
   color: var(--nw-white);
 }
-/* The in-place editor for plain text and dates. */
+/* The in-place editor for plain text and dates: the one field open for
+   typing, drawn at the field's true size with its ring inside the box, so on
+   a dense form it covers its own row and no other. Its text size comes from
+   the field (useFieldHighlight's editorStyle), in units of this box. */
 .nw-site .nwes-inline {
   position: absolute;
   z-index: 20;
   pointer-events: auto;
+  container-type: size;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
   border-radius: var(--nw-r-sm);
   border: 1.5px solid var(--nw-line-heavy);
   background: var(--nw-white);
-  box-shadow: 0 1px 2px rgba(13, 22, 38, 0.08);
 }
 .nw-site .nwes-inline--required {
   border-color: var(--nw-ink);
@@ -1333,22 +1337,18 @@
 .nw-site .nwes-inline input {
   width: 100%;
   height: 100%;
-  padding: 0 6px;
+  min-width: 0;
+  padding: 0;
   border: 0;
   background: transparent;
-  font-family: inherit;
-  font-size: 12px;
   color: var(--nw-ink);
+  line-height: 1;
   outline: none;
 }
 .nw-site .nwes-inline:focus-within {
-  outline: 2px solid var(--nw-violet);
-  outline-offset: 1px;
-}
-@media (min-width: 768px) {
-  .nw-site .nwes-inline input {
-    font-size: 14px;
-  }
+  border-color: var(--nw-violet);
+  box-shadow: inset 0 0 0 1px var(--nw-violet);
+  background: var(--nw-violet-tint);
 }
 /* The sender's note, as the board's "Note from the sender". */
 .nw-site .nwes-note-field {

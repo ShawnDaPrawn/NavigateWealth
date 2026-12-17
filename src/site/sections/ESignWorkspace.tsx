@@ -82,6 +82,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
     pageView,
     fieldView,
     makeInlineCommit,
+    makeOpenChange,
     handleAttachmentChange,
     handleDownloadOriginal,
     attachmentInputRef,
@@ -243,6 +244,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
                         effectiveSignatureValue,
                         isFilledEffective,
                         isNext,
+                        isOpen,
                       } = fieldView(field);
                       return (
                         <ESignField
@@ -258,6 +260,8 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
                           locked={isFieldsLocked || prefillLocked || isCalculated}
                           onClick={() => handleFieldClick(field)}
                           onInlineCommit={makeInlineCommit(field)}
+                          editing={isOpen}
+                          onEditingChange={makeOpenChange(field.id)}
                         />
                       );
                     })}

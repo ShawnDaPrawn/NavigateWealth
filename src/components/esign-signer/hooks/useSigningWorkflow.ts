@@ -18,6 +18,7 @@ import { evaluateRuleState } from '../services/ruleEngine';
 import { esignSignerService, uploadAttachmentForSigner } from '../services/esignSignerService';
 import { isValidSaId, maskSaId, inProgressKey } from '../signingIdentity';
 import { useInProgressSignatures } from '../useInProgressSignatures';
+import { useOpenField } from './useOpenField';
 import { sastIsoDate } from '../../../shared/esign/fieldText';
 
 export interface SigningWorkflowProps {
@@ -233,6 +234,10 @@ export function useSigningWorkflow({
     return requiredFields.find((f) => !isFieldFilledByPrefillOrSig(f));
   }, [requiredFields, isFieldFilledByPrefillOrSig]);
 
+  // The one field open for typing in place, across the whole document.
+  const { openFieldId, goToNextField, closeOpenField, makeOpenChange } =
+    useOpenField(nextIncompleteField);
+
   // ==================== FIELD CLICK HANDLERS ====================
 
   const handleCheckboxToggle = useCallback((field: SignerField) => {
@@ -260,6 +265,9 @@ export function useSigningWorkflow({
       const meta = (field.metadata ?? {}) as { prefill?: { locked?: boolean } };
       if (meta.prefill?.locked) return;
 
+      // A field typed in place closes (keeping what was typed) when another
+      // field is tapped, dialog or not: one field in hand at a time.
+      closeOpenField();
       setCurrentField(field);
       setError(null);
 
@@ -313,7 +321,7 @@ export function useSigningWorkflow({
         }
       }
     },
-    [phase, signatures, handleCheckboxToggle],
+    [phase, signatures, handleCheckboxToggle, closeOpenField],
   );
 
   /**
@@ -499,19 +507,6 @@ export function useSigningWorkflow({
     setDropdownValue('');
   }, [currentField, dropdownValue]);
 
-  // ==================== NAVIGATION ====================
-
-  const scrollToNextField = useCallback(() => {
-    if (nextIncompleteField) {
-      const el = document.getElementById(`field-${nextIncompleteField.id}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    } else {
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-    }
-  }, [nextIncompleteField]);
-
   // ==================== PRIMARY CTA ====================
 
   /** The single bottom-bar CTA. Its label, behaviour, and styling all
@@ -521,24 +516,19 @@ export function useSigningWorkflow({
 
     if (phase === 'reading') {
       setPhase('signing');
-      // After entering signing mode, scroll to the first required field
-      // so the signer immediately sees what they need to do.
-      requestAnimationFrame(() => {
-        if (nextIncompleteField) {
-          const el = document.getElementById(`field-${nextIncompleteField.id}`);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      });
+      // After entering signing mode, go to the first required field so the
+      // signer immediately sees what they need to do.
+      if (nextIncompleteField) goToNextField();
       return;
     }
 
     if (!allRequiredFieldsCompleted) {
-      scrollToNextField();
+      goToNextField();
       return;
     }
 
     setShowConsentDialog(true);
-  }, [phase, isFieldsLocked, allRequiredFieldsCompleted, nextIncompleteField, scrollToNextField]);
+  }, [phase, isFieldsLocked, allRequiredFieldsCompleted, nextIncompleteField, goToNextField]);
 
   const primaryCtaLabel = useMemo(() => {
     if (isFieldsLocked) return 'Locked';
@@ -698,6 +688,7 @@ export function useSigningWorkflow({
       effectiveSignatureValue,
       isFilledEffective,
       isNext,
+      isOpen: openFieldId === field.id,
     };
   };
 
@@ -830,6 +821,7 @@ export function useSigningWorkflow({
     pageView,
     fieldView,
     makeInlineCommit,
+    makeOpenChange,
     handleAttachmentChange,
   };
 }

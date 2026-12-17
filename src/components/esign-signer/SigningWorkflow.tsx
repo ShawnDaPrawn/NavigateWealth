@@ -141,6 +141,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
     pageView,
     fieldView,
     makeInlineCommit,
+    makeOpenChange,
     handleAttachmentChange,
     handleDownloadOriginal,
   } = workflow;
@@ -287,6 +288,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
                           effectiveSignatureValue,
                           isFilledEffective,
                           isNext,
+                          isOpen,
                         } = fieldView(field);
                         return (
                           <div
@@ -313,6 +315,9 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
                               // formats still go through the modal (handled
                               // inside FieldHighlight via metadata.format).
                               onInlineCommit={makeInlineCommit(field)}
+                              // One field open for typing across the document.
+                              editing={isOpen}
+                              onEditingChange={makeOpenChange(field.id)}
                             />
                           </div>
                         );
