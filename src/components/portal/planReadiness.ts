@@ -5,7 +5,7 @@
 
 /** What `planReadiness` reads: the overview's needs analyses. */
 export interface PlanLoadState {
-  fnaStatuses: ReadonlyArray<{ loading?: boolean }>;
+  fnaStatuses: ReadonlyArray<{ loading?: boolean; status?: string }>;
   fnaFailed?: boolean;
 }
 
@@ -15,6 +15,10 @@ export interface PlanLoadState {
  * reviewed" for a reviewed client.
  */
 export function planReadiness(overview: PlanLoadState): 'ready' | 'loading' | 'failed' {
-  if (overview.fnaFailed) return 'failed';
+  // The batch answers one analysis it could not read as `status: 'error'`
+  // inside a successful response, so the query itself does not fail.
+  if (overview.fnaFailed || overview.fnaStatuses.some((f) => f.status === 'error')) {
+    return 'failed';
+  }
   return overview.fnaStatuses.some((f) => f.loading) ? 'loading' : 'ready';
 }

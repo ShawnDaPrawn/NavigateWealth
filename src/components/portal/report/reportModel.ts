@@ -18,6 +18,7 @@ import {
   protectionPage,
   publishedOn,
   retirementPage,
+  retirementShare,
   sourcesPage,
 } from './reportSections';
 import type { AreaRow, Glance, Report, ReportInput, ReportPage, Stat, Tone } from './reportTypes';
@@ -109,10 +110,10 @@ function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glanc
     }
   }
 
-  const r = plan.retirement;
-  if (r.reviewed && r.projected && r.required) {
+  const share = retirementShare(plan.retirement);
+  if (share !== null) {
     points.push({
-      lead: `Your retirement savings are on course for ${Math.round((r.projected / r.required) * 100)}%`,
+      lead: `Your retirement savings are on course for ${share}%`,
       text: 'of what your plan needs when you retire.',
     });
   }
@@ -165,8 +166,8 @@ function cover(input: ReportInput, lifeCover: number): Stat[] {
   });
 
   const r = plan.retirement;
-  if (r.reviewed && r.projected && r.required) {
-    const share = Math.round((r.projected / r.required) * 100);
+  const share = retirementShare(r);
+  if (share !== null) {
     stats.push({
       label: 'Retirement',
       value: `${share}% on course`,

@@ -66,6 +66,27 @@ describe('ReportDownload', () => {
     );
   });
 
+  it('stays off when one needs analysis could not be loaded, though the rest came back', () => {
+    render(
+      <ReportDownload
+        clientName="Client"
+        holdings={[]}
+        plan={plan}
+        overview={overview({
+          fnaStatuses: [
+            { key: 'risk', status: 'published', loading: false },
+            { key: 'retirement', status: 'error', loading: false },
+          ],
+        })}
+        ready
+      />,
+    );
+    expect(button().disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your plan could not be loaded, so your report cannot be made yet. Try again later.',
+    );
+  });
+
   it('can be pressed once the holdings and the analyses have loaded', () => {
     render(
       <ReportDownload clientName="Client" holdings={[]} plan={plan} overview={overview()} ready />,

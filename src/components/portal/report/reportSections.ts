@@ -90,7 +90,16 @@ export function protectionPage(
 
   const blocks: Block[] = [];
   const needs = riskOn ? extractRiskFinalNeeds(overview.fnaResultsMap.risk) : [];
-  const need = (...types: string[]) => needs.find((n) => types.includes(n.riskType));
+  // Every need of these types, added together: income protection has a
+  // temporary and a permanent need, as the schedule and the overview add them.
+  const need = (...types: string[]) => {
+    const matched = needs.filter((n) => types.includes(n.riskType));
+    if (matched.length === 0) return undefined;
+    return {
+      grossNeed: matched.reduce((sum, n) => sum + Math.max(0, n.grossNeed), 0),
+      netShortfall: matched.reduce((sum, n) => sum + Math.max(0, n.netShortfall), 0),
+    };
+  };
   const lines: Array<[string, number, ReturnType<typeof need>, boolean]> = [
     ['Life cover', t.life, need('life'), false],
     ['Severe illness', t.severe, need('severeIllness'), false],
@@ -182,6 +191,18 @@ export function protectionPage(
 
 // ── Your retirement ─────────────────────────────────────────────────────────
 
+/**
+ * How much of the retirement need the client is on course for, in percent, or
+ * null when no published analysis measured it. A projection of nothing is
+ * still measured (0%); a need of nothing is met (100%).
+ */
+export function retirementShare(r: HomePlan['retirement']): number | null {
+  if (!r.reviewed || !Number.isFinite(r.projected) || !Number.isFinite(r.required)) return null;
+  const projected = r.projected ?? 0;
+  const required = r.required ?? 0;
+  return required > 0 ? Math.round((projected / required) * 100) : 100;
+}
+
 export function retirementPage(
   overview: OverviewForReport,
   schedule: Schedule,
@@ -194,15 +215,17 @@ export function retirementPage(
   const blocks: Block[] = [];
   const saved = Math.max(r.saved, schedule.totals.retirement);
 
-  if (r.reviewed && r.projected && r.required) {
-    const gap = Math.max(r.required - r.projected, 0);
-    const share = Math.round((r.projected / r.required) * 100);
+  const share = retirementShare(r);
+  if (share !== null) {
+    const projected = r.projected ?? 0;
+    const required = r.required ?? 0;
+    const gap = Math.max(required - projected, 0);
     blocks.push({
       kind: 'stats',
       stats: [
         { label: 'Saved today', value: money(saved) },
-        { label: 'On course for', value: money(r.projected), sub: 'At retirement' },
-        { label: 'Your plan needs', value: money(r.required), sub: 'At retirement' },
+        { label: 'On course for', value: money(projected), sub: 'At retirement' },
+        { label: 'Your plan needs', value: money(required), sub: 'At retirement' },
         gap > 0
           ? {
               label: 'Gap',
@@ -220,11 +243,11 @@ export function retirementPage(
       bars: [
         {
           label: 'As you are',
-          value: r.projected,
-          text: money(r.projected),
+          value: projected,
+          text: money(projected),
           tone: gap > 0 ? 'short' : 'covered',
         },
-        { label: 'What your plan needs', value: r.required, text: money(r.required) },
+        { label: 'What your plan needs', value: required, text: money(required) },
       ],
     });
     blocks.push({

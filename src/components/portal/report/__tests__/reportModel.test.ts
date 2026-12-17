@@ -262,6 +262,55 @@ describe('client report', () => {
     expect(words(unreviewed)).toContain('has not published a retirement needs analysis');
   });
 
+  it('keeps a reviewed client whose savings project to nothing in the reviewed branch', () => {
+    const r = build(published, {
+      ...reviewed,
+      retirement: {
+        ...reviewed.retirement,
+        projected: 0,
+        required: 5_000_000,
+        extraMonthly: 9_000,
+      },
+    });
+    const p = page(r.sections, 'Your retirement');
+    expect(words(p)).not.toContain('has not published a retirement needs analysis');
+    expect(blocks(p, 'stats')[0].stats.map((s) => [s.label, s.value])).toEqual([
+      ['Saved today', 'R1,310,000'],
+      ['On course for', 'R0'],
+      ['Your plan needs', 'R5,000,000'],
+      ['Gap', 'R5,000,000'],
+    ]);
+    expect(words(p)).toContain('R9,000 more a month');
+    expect(r.cover[2]).toMatchObject({ value: '0% on course', tone: 'short' });
+
+    // Nothing needed: on course, with no share worked out of zero.
+    const none = build(published, {
+      ...reviewed,
+      retirement: { ...reviewed.retirement, projected: 200_000, required: 0, extraMonthly: 0 },
+    });
+    const q = page(none.sections, 'Your retirement');
+    expect(words(q)).not.toMatch(/NaN|Infinity/);
+    expect(none.cover[2]).toMatchObject({ value: '100% on course', tone: 'covered' });
+  });
+
+  it('weighs income protection against both the temporary and the permanent need', () => {
+    const o = overview({
+      fnaStatuses: [{ key: 'risk', status: 'published', publishedAt: '2026-09-03T08:00:00Z' }],
+      fnaResultsMap: {
+        risk: {
+          finalNeeds: [
+            { riskType: 'incomeProtectionTemporary', grossNeed: 35_000, netShortfall: 0 },
+            { riskType: 'incomeProtectionPermanent', grossNeed: 30_000, netShortfall: 12_000 },
+          ],
+        },
+      },
+    });
+    const p = page(build(o, reviewed).sections, 'Protecting your family');
+    const needs = blocks(p, 'table')[0].table;
+    const income = needs.rows.find((row) => row[0].text === 'Income protection');
+    expect(income?.slice(2).map((c) => c.text)).toEqual(['R65,000 pm', 'R12,000 pm short']);
+  });
+
   it('sums up the plan on page 2 from the plan Home shows, pointing each area to its page', () => {
     const g = build(published, reviewed).glance;
     expect(g.points.map((p) => p.lead)).toEqual([
