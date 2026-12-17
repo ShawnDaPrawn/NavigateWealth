@@ -368,7 +368,9 @@ beforeEach(() => {
   db.state.rows = [];
   db.state.parts.clear();
   db.state.kv = kvStore;
-  db.state.ids = 0;
+  db.state.ids = db.state.tokens = 0;
+  // The retry test moves the clock on; every test starts at the same moment.
+  db.state.clock = Date.parse('2026-10-01T10:00:00Z');
   db.state.objects.clear();
   db.state.calls = [];
   db.state.missingFunctions = false;
@@ -376,7 +378,6 @@ beforeEach(() => {
   db.state.uploadError = null;
   db.state.beforeUpload = null;
   db.state.onUpload = null;
-  db.state.tokens = 0;
   rowCount = 0;
   cron.isAuthorizedCronRequest.mockClear();
   agents.identifyPortfolioAgent.mockClear();
