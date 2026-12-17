@@ -118,11 +118,7 @@ export function ClientEsignHistoryPage() {
           compact
         />
         <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-10">
-          <BrandSectionLoader
-            title="Loading your e-signatures"
-            message="Gathering envelopes, signer progress, and document actions for this page."
-          />
-          <span className="sr-only">Loading your envelopes…</span>
+          <BrandSectionLoader title="Loading your e-signatures" />
         </div>
       </div>
     );

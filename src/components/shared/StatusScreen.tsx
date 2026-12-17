@@ -76,7 +76,7 @@ function StatusPlot({ variant }: { variant: StatusScreenVariant }) {
               transform={`rotate(${angle} 66 66)`}
             />
           ))}
-        {/* North: the loader's lubber head. */}
+        {/* North: a marker on the outer ring. */}
         <path className="nwss-lubber" d="M61.5 -1.5h9L66 5.5z" />
 
         {variant === 'update' && (
