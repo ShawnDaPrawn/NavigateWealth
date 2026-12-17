@@ -81,6 +81,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
   let premiums = 0;
   let invested = 0;
+  let retired = 0;
   let cover = { life: 0, disability: 0, severe: 0, income: 0 };
 
   const medical = pols('medical');
@@ -152,6 +153,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const ret = retirementTable(retirement, groupRetirement, byId, plan);
     premiums += ret.totals.premium;
     invested += ret.totals.value;
+    retired = ret.totals.value;
     cards.push({
       title: 'Retirement',
       section: sections.length,
@@ -220,6 +222,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       ['You pay a month', money(premiums)],
     ],
     cards,
+    totals: { ...cover, premiums, retirement: retired, invested },
     notes: [
       'Figures are as Navigate Wealth last recorded them from each provider. Each table shows the date it was updated.',
       'Cover through your employer and business cover are shown on their page and not counted in these totals.',

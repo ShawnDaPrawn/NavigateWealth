@@ -892,8 +892,18 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   published needs analysis; an area without one shows what the client holds
   and "Not reviewed". It reuses `useClientOverviewData` through the
   `summary` prop of `ClientOverviewTab`, so the admin Overview is unchanged.
-  The client "Download my report" button is hidden: it called an admin-only
-  endpoint and failed for every client. It returns with the client report.
+  "Download my report" saves the client report as at that moment
+  (`portal/report/`): a portrait A4 PDF drawn in the browser with a cover
+  (headline figures and contents), the plan at a glance, protecting your
+  family (cover against the published risk analysis, and how the life cover
+  need was worked out), your retirement (the published analysis's projection,
+  need and the extra a month that closes the gap), everything you hold, and
+  where the figures come from. It builds the portfolio schedule first and
+  reads its tables and totals, narrowed to four columns for a portrait page,
+  so the report and the schedule cannot disagree. It works out no figure the
+  adviser has not: a need, gap or verdict appears only from a published
+  analysis. Own and owe, budget and tax, family and estate, the funds in each
+  policy, markets and open items are still to come.
   "Ask for a review" opens the meeting request until a review request exists.
   Investments are graded by the published goals analysis's goal results (the
   worst goal decides; none measured reads "Review"). A signature is listed

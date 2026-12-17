@@ -3,7 +3,7 @@
  * keeps to a phone screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClientOverviewData } from '../../../admin/modules/client-management';
@@ -40,6 +40,8 @@ vi.mock('../../../admin/modules/esign/hooks', () => ({
 vi.mock('../../../pages/portfolio/hooks', () => ({
   usePortfolioSummary: () => ({
     data: {
+      clientData: { firstName: 'Thandi', lastName: 'Mokoena' },
+      productHoldings: [],
       adviserDetails: { name: 'Shawn Francisco', email: '', phone: '', fspReference: '' },
       recentDocuments: [
         {
@@ -55,6 +57,17 @@ vi.mock('../../../pages/portfolio/hooks', () => ({
   }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
+const pdf = vi.hoisted(() => ({ save: vi.fn(), build: vi.fn() }));
+const fnaQuery = vi.hoisted(() => ({ isError: false }));
+vi.mock('@/shared/fna-intake/hooks/useFnaBatchStatus', () => ({
+  useFnaBatchStatus: () => fnaQuery,
+}));
+vi.mock('../../report/reportPdf', () => ({
+  buildReportPdf: async (report: unknown) => {
+    pdf.build(report);
+    return { save: pdf.save };
+  },
+}));
 
 import { HomeSummary } from '../HomeSummary';
 
@@ -114,6 +127,7 @@ function renderHome(published: string[]) {
 }
 
 beforeEach(() => {
+  fnaQuery.isError = false;
   vi.useFakeTimers({ now: new Date('2026-12-16T08:00:00'), toFake: ['Date'] });
 });
 
@@ -149,8 +163,35 @@ describe('HomeSummary', () => {
     );
   });
 
+  it('downloads the report as at the moment it is asked for, in the client’s full name', async () => {
+    renderHome(['risk', 'retirement']);
+    fireEvent.click(screen.getByRole('button', { name: 'Download my report' }));
+    await waitFor(() =>
+      expect(pdf.save).toHaveBeenCalledWith(
+        'Navigate Wealth - Financial plan report 2026-12-16.pdf',
+      ),
+    );
+    expect(pdf.build).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientName: 'Thandi Mokoena',
+        adviser: 'Shawn Francisco',
+        asAt: '16 Dec 2026, 08:00',
+      }),
+    );
+  });
+
   // Found opening Home at 360px: the page scrolled sideways, and buttons and
   // links were 38.5px tall (the root font is 14px, so min-h-11 is not 44px).
+  it('says the report cannot be made yet when the needs analyses could not be loaded', () => {
+    fnaQuery.isError = true;
+    renderHome(['risk']);
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: /report|plan/i });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your plan could not be loaded, so your report cannot be made yet. Try again later.',
+    );
+  });
+
   it('keeps to a phone screen: one shrinkable column', () => {
     const { container } = renderHome(['risk']);
     const grid = container.querySelector('.grid.gap-5');

@@ -43,6 +43,15 @@ const schedule = (riskRows: number): Schedule => ({
     { title: 'Risk cover', tables: [table('Risk cover', riskRows)], notes: ['Recorded – as at.'] },
     { title: 'Retirement', tables: [table('Retirement policies', 2)], notes: [] },
   ],
+  totals: {
+    life: 3_000_000,
+    disability: 0,
+    severe: 0,
+    income: 0,
+    premiums: 0,
+    retirement: 0,
+    invested: 0,
+  },
   fileName: 'Portfolio schedule 2026-12-16',
 });
 
@@ -74,5 +83,7 @@ describe('schedule PDF', () => {
 
   it('swaps characters the built-in fonts cannot draw', () => {
     expect(pdfText('Client’s – “cover”… R1')).toBe('Client\'s - "cover"... R1');
+    // A minus sign, as the report's "less what you already have" line uses.
+    expect(pdfText(`${String.fromCharCode(0x2212)}R200`)).toBe('-R200');
   });
 });

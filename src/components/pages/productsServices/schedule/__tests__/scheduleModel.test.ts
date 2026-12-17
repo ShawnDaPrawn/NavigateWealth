@@ -308,6 +308,16 @@ describe('portfolio schedule', () => {
       // risk 2,380 + medical 5,430 + retirement 1,500 + investments 400 + short-term 1,200
       'You pay a month': 'R10,910',
     });
+    // The same totals, as numbers, for the client report.
+    expect(s.totals).toEqual({
+      life: 3_000_000,
+      disability: 2_000_000,
+      severe: 0,
+      income: 35_000,
+      premiums: 10_910,
+      retirement: 2_210_000,
+      invested: 2_850_000,
+    });
   });
 
   it('lists short-term and other policies no area covers', () => {
