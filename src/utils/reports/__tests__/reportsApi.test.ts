@@ -38,7 +38,10 @@ describe('reportsApi.makePolicySummary', () => {
     );
     const file = await reportsApi.makePolicySummary('client 1');
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe(`${REPORTS_BASE_URL}/reports/policy-summary/client%201`);
+    // The function's base URL already ends in /reports; Supabase hands the
+    // function /reports/policy-summary/…, the route app.ts registers.
+    expect(url).toBe(`${REPORTS_BASE_URL}/policy-summary/client%201`);
+    expect(url.endsWith('/functions/v1/reports/policy-summary/client%201')).toBe(true);
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token');
     expect(file.fileName).toBe('Policy_summary_Thandi_2026-12-16.pdf');

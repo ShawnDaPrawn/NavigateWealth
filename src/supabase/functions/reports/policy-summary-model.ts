@@ -97,7 +97,12 @@ const PREMIUM_KEYS = [
   'invest_monthly_contribution',
   'eb_monthly_premium',
   'eb_risk_monthly_premium',
+];
+
+/** A group retirement policy's two monthly contributions, added together. */
+const EB_CONTRIBUTION_KEYS = [
   'eb_retirement_contribution_employee',
+  'eb_retirement_contribution_employer',
 ];
 
 const VALUE_KEYS = [
@@ -105,9 +110,14 @@ const VALUE_KEYS = [
   'retirement_current_value',
   'post_retirement_capital_value',
   'invest_current_value',
-  'invest_guaranteed_maturity_value',
   'estate_trust_value',
 ];
+
+/**
+ * What a guaranteed investment pays out at maturity: a future amount, shown
+ * as "at maturity" and never added to today's totals.
+ */
+export const MATURITY_KEYS = ['invest_guaranteed_maturity_value'];
 
 const PRODUCT_KEYS = ['retirement_fund_type', 'retirement_product_type', 'invest_product_type'];
 
@@ -164,6 +174,12 @@ class PolicyReader {
     return num(this.byKey(keys));
   }
 
+  /** Each key's amount added up; null when none is given. */
+  sum(keys: readonly string[]): number | null {
+    const given = keys.map((key) => this.amount([key])).filter((v): v is number => v !== null);
+    return given.length === 0 ? null : given.reduce((total, v) => total + v, 0);
+  }
+
   byName(pattern: RegExp): unknown {
     const field = this.fields.find((f) => pattern.test(f.name || ''));
     return field ? this.policy.data[field.id] : undefined;
@@ -182,6 +198,15 @@ class PolicyReader {
   }
 }
 
+/**
+ * A policy's monthly premium or contribution. A group retirement policy's
+ * employee and employer contributions are both paid in, so they are added
+ * together, as `eb_total_premium` does.
+ */
+export function premiumOf(reader: PolicyReader): number | null {
+  return reader.sum(EB_CONTRIBUTION_KEYS) ?? reader.amount(PREMIUM_KEYS);
+}
+
 export interface SummaryPolicyRow {
   id: string;
   section: string;
@@ -192,7 +217,7 @@ export interface SummaryPolicyRow {
   policyNumber: string;
   inception: string;
   /** Risk policies: life cover; others: the policy's value. */
-  coverOrValue: { amount: number; kind: 'life' | 'value' } | null;
+  coverOrValue: { amount: number; kind: 'life' | 'value' | 'maturity' } | null;
   premium: number | null;
 }
 
@@ -289,7 +314,7 @@ export function buildPolicySummary(input: PolicySummaryInput): PolicySummary {
     const reader = new PolicyReader(policy, input.fieldsByCategory[policy.categoryId] ?? []);
     const section = sectionOf(policy.categoryId);
     const policyNumber = policyNumberOf(reader);
-    const premium = reader.amount(PREMIUM_KEYS);
+    const premium = premiumOf(reader);
 
     if (policy.categoryId === 'risk_planning') {
       const cover = Object.fromEntries(
@@ -323,6 +348,7 @@ export function buildPolicySummary(input: PolicySummaryInput): PolicySummary {
     const value = reader.amount(VALUE_KEYS);
     if (section === 'Retirement planning') retirementSavings += value ?? 0;
     if (section === 'Investments') investments += value ?? 0;
+    const maturity = value === null ? reader.amount(MATURITY_KEYS) : null;
     rows.push({
       id: policy.id,
       section,
@@ -333,7 +359,12 @@ export function buildPolicySummary(input: PolicySummaryInput): PolicySummary {
         text(reader.byKey(PRODUCT_KEYS)) || text(reader.byName(/product|fund type|plan type/i)),
       policyNumber,
       inception: reader.inception(),
-      coverOrValue: value === null ? null : { amount: value, kind: 'value' },
+      coverOrValue:
+        value !== null
+          ? { amount: value, kind: 'value' }
+          : maturity !== null
+            ? { amount: maturity, kind: 'maturity' }
+            : null,
       premium,
     });
   }

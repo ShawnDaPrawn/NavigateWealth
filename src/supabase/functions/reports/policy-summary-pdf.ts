@@ -50,6 +50,9 @@ const MONTHS_LONG = [
 const groups = (whole: string) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** "R 5 488 289", or with cents "R 8 438.00". Negative amounts print without a sign. */
+/** The word after the overview's "Cover / value" amount. */
+const COVER_OR_VALUE_LABEL = { life: 'life', value: 'value', maturity: 'at maturity' } as const;
+
 export function rand(amount: number, cents = false): string {
   const fixed = Math.abs(amount).toFixed(cents ? 2 : 0);
   const [whole, part] = fixed.split('.');
@@ -233,7 +236,7 @@ function overviewPage(page: Page, summary: PolicySummary) {
       row.policyNumber || '–',
       shortDay(row.inception),
       row.coverOrValue
-        ? `${rand(row.coverOrValue.amount, row.coverOrValue.kind === 'value')} ${row.coverOrValue.kind === 'life' ? 'life' : 'value'}`
+        ? `${rand(row.coverOrValue.amount, row.coverOrValue.kind !== 'life')} ${COVER_OR_VALUE_LABEL[row.coverOrValue.kind]}`
         : '–',
       row.premium === null ? '–' : rand(row.premium, true),
     ]),

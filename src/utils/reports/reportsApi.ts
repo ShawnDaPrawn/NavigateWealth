@@ -40,7 +40,7 @@ async function makePolicySummary(clientId: string): Promise<PolicySummaryFile> {
   const token = await api.getAccessToken();
   if (!token) throw new ReportsApiError('Sign in required', 401, 'AUTH_REQUIRED');
   const response = await fetch(
-    `${REPORTS_BASE_URL}/reports/policy-summary/${encodeURIComponent(clientId)}`,
+    `${REPORTS_BASE_URL}/policy-summary/${encodeURIComponent(clientId)}`,
     { method: 'POST', headers: { Authorization: `Bearer ${token}` } },
   );
   if (!response.ok) {

@@ -244,6 +244,58 @@ describe('buildPolicySummary', () => {
     );
     expect(summary.overview.retirementSavings).toBe(250000);
   });
+
+  it("adds a group retirement policy's employee and employer contributions together", () => {
+    const summary = buildPolicySummary(
+      input({
+        fieldsByCategory: {
+          employee_benefits_retirement: [
+            { id: 'eb_1', name: 'Policy Number', type: 'text', keyId: 'eb_policy_number' },
+            {
+              id: 'eb_2',
+              name: 'Employee Contribution',
+              type: 'currency',
+              keyId: 'eb_retirement_contribution_employee',
+            },
+            {
+              id: 'eb_3',
+              name: 'Employer Contribution',
+              type: 'currency',
+              keyId: 'eb_retirement_contribution_employer',
+            },
+          ],
+        },
+        policies: [
+          {
+            id: 'eb',
+            categoryId: 'employee_benefits_retirement',
+            providerName: 'Momentum',
+            data: { eb_1: 'GRP-1', eb_2: 1000, eb_3: 2000 },
+          },
+        ],
+      }),
+    );
+    expect(summary.policies[0].premium).toBe(3000);
+    expect(summary.overview.monthlyPremiums).toBe(3000);
+  });
+
+  it("shows a guaranteed investment at maturity, and leaves it out of today's total", () => {
+    const summary = buildPolicySummary(
+      input({
+        fieldsByCategory: { investments_guaranteed: fields('investments_guaranteed') },
+        policies: [
+          {
+            id: 'g',
+            categoryId: 'investments_guaranteed',
+            providerName: 'Sanlam',
+            data: { inv_gua_1: 'G1', inv_gua_3: 100000, inv_gua_6: 200000 },
+          },
+        ],
+      }),
+    );
+    expect(summary.overview.investments).toBe(0);
+    expect(summary.policies[0].coverOrValue).toEqual({ amount: 200000, kind: 'maturity' });
+  });
 });
 
 describe('formatting', () => {
