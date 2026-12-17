@@ -25,7 +25,9 @@ export const CheckboxTableBlock: BlockDefinition = {
         <table className="w-full text-[9.5px] border-collapse">
           <thead>
             <tr>
-              <th className="bg-gray-50 border border-gray-200 px-[6px] py-[5px] w-1/3"></th>
+              <th className="bg-gray-50 border border-gray-200 px-[6px] py-[5px] w-1/3 text-left font-bold text-gray-700">
+                {data.itemHeader}
+              </th>
               {columns.map((col, i) => (
                 <th
                   key={i}
@@ -70,6 +72,27 @@ export const CheckboxTableBlock: BlockDefinition = {
 
     return (
       <div className="space-y-6">
+        <div className="space-y-2">
+          <Label
+            htmlFor={`${block.id}-item-header`}
+            className="text-xs font-semibold uppercase text-gray-500"
+          >
+            Item heading
+          </Label>
+          <Input
+            id={`${block.id}-item-header`}
+            value={data.itemHeader ?? ''}
+            onChange={(e) => onChange('itemHeader', e.target.value)}
+            className="h-8 text-xs"
+            placeholder="e.g. Personal Risk"
+          />
+          <p className="text-[11px] text-gray-500">
+            Printed over the items. Leave it empty for a plain list.
+          </p>
+        </div>
+
+        <div className="h-px bg-gray-200" />
+
         {/* Columns Editor */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
