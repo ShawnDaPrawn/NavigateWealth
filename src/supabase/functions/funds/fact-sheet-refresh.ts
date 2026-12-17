@@ -20,6 +20,12 @@
  * - `held`: read, but a check failed (another fund's sheet, a figure dropped,
  *   a cost or mix that jumps);
  * - `failed`: the sheet could not be fetched or read.
+ *
+ * A save is made only over the fund as it was selected (`saveReading`). If an
+ * admin edits or archives the fund while its sheet is being read, nothing is
+ * saved or recorded: the run reports it `skipped`, and the fund, if it is
+ * still due, is read again on the next hourly run against what the admin
+ * saved.
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
@@ -53,12 +59,16 @@ export function refreshWindow(now: Date): { sheetBefore: string; checkedBefore: 
   };
 }
 
-/** Reads one fund's sheet and saves it if every check passes. Never throws for the sheet's sake. */
+/**
+ * Reads one fund's sheet and saves it if every check passes. Null when the
+ * fund changed while its sheet was read, so nothing was saved and nothing
+ * should be recorded. Never throws for the sheet's sake.
+ */
 export async function refreshFund(
   fund: Fund,
   deps: RefreshDeps,
   now: Date,
-): Promise<FactSheetCheck> {
+): Promise<FactSheetCheck | null> {
   const at = now.toISOString();
   let read: FactSheetRead;
   try {
@@ -89,8 +99,8 @@ export async function refreshFund(
     return { at, result: 'held', note: `Left for an admin to check: ${held.join(' ')}` };
   }
 
-  const saved = await deps.store().update(fund.id, checked.input, false, null);
-  if (!saved) return { at, result: 'failed', note: 'The fund was not found when saving.' };
+  const saved = await deps.store().saveReading(fund.id, checked.input, fund.updatedAt);
+  if (!saved) return null;
   return {
     at,
     result: 'updated',
@@ -100,7 +110,8 @@ export async function refreshFund(
 
 export interface RefreshRun {
   checked: number;
-  outcomes: Array<{ id: string; result: FactSheetCheck['result'] }>;
+  /** `skipped`: the fund changed while its sheet was read; nothing saved or recorded. */
+  outcomes: Array<{ id: string; result: FactSheetCheck['result'] | 'skipped' }>;
 }
 
 /** One scheduled call: the due funds, oldest look first, each recorded. */
@@ -109,7 +120,7 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
   const due = await deps.store().dueForCheck({ ...refreshWindow(now), limit: REFRESH_BATCH });
   const outcomes: RefreshRun['outcomes'] = [];
   for (const fund of due) {
-    let check: FactSheetCheck;
+    let check: FactSheetCheck | null;
     try {
       check = await refreshFund(fund, deps, now);
     } catch (error) {
@@ -119,6 +130,10 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
         result: 'failed',
         note: 'The figures could not be saved. It will be tried again.',
       };
+    }
+    if (!check) {
+      outcomes.push({ id: fund.id, result: 'skipped' });
+      continue;
     }
     await deps.store().recordCheck(fund.id, check);
     outcomes.push({ id: fund.id, result: check.result });

@@ -304,7 +304,18 @@ describe("the refresh's queries", () => {
   function recordingClient(result: { data: unknown; error: unknown }) {
     const calls: Array<[string, unknown[]]> = [];
     const builder: Record<string, unknown> = {};
-    for (const name of ['from', 'select', 'is', 'not', 'or', 'order', 'limit', 'update', 'eq']) {
+    for (const name of [
+      'from',
+      'select',
+      'is',
+      'not',
+      'or',
+      'order',
+      'limit',
+      'update',
+      'eq',
+      'maybeSingle',
+    ]) {
       builder[name] = (...args: unknown[]) => {
         calls.push([name, args]);
         return builder;
@@ -352,6 +363,33 @@ describe("the refresh's queries", () => {
         ],
       ],
       ['eq', ['id', 'f1']],
+    ]);
+  });
+  it('saves a reading only over the fund as it was read: same update time, not archived', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    const saved = await createSupabaseFundStore(client).saveReading(
+      'f1',
+      {
+        name: 'Example Balanced Fund',
+        manager: null,
+        asisaCategory: null,
+        mix: { equity: 60, bonds: 20, property: 5, cash: 10, other: 5 },
+        offshore: null,
+        annualCost: null,
+        factSheetDate: '2026-11-30',
+        factSheetUrl: 'https://example.com/a.pdf',
+        returns: { y1: 1, y3: null, y5: null, y10: null },
+      },
+      '2026-12-01T08:00:00.123456+00:00',
+    );
+    expect(saved).toBeNull();
+    const update = calls.find(([name]) => name === 'update')?.[1][0] as Record<string, unknown>;
+    expect(update).not.toHaveProperty('archived_at');
+    expect(update.updated_by).toBeNull();
+    expect(calls.filter(([name]) => name === 'eq' || name === 'is')).toEqual([
+      ['eq', ['id', 'f1']],
+      ['eq', ['updated_at', '2026-12-01T08:00:00.123456+00:00']],
+      ['is', ['archived_at', null]],
     ]);
   });
 });

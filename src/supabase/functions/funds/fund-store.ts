@@ -38,16 +38,22 @@ export interface FundStore {
   /** These funds, archived or not, whatever page of the list they fall on. */
   byIds(ids: string[]): Promise<Fund[]>;
   create(input: FundInput, userId: string): Promise<Fund>;
-  /**
-   * Null when no fund has this id. `userId` is null for the monthly refresh,
-   * which saves with no one signed in.
-   */
+  /** Null when no fund has this id. */
   update(
     id: string,
     input: FundInput,
     archived: boolean,
     userId: string | null,
   ): Promise<Fund | null>;
+  /**
+   * The monthly refresh's save: the figures read off the fund's sheet, saved
+   * with no one signed in, and only over the fund as the refresh selected it.
+   * Null, saving nothing, when the fund has been changed since (its
+   * `updated_at` is not `seenUpdatedAt`), archived, or removed, so a read that
+   * outlasts an admin's edit or archive never undoes it. Never touches
+   * `archived_at`.
+   */
+  saveReading(id: string, input: FundInput, seenUpdatedAt: string): Promise<Fund | null>;
   /**
    * Funds the monthly refresh should read, longest unread first: not
    * archived, with a link, a sheet dated before `sheetBefore` (or none), and
@@ -238,6 +244,20 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           updated_by: userId,
         })
         .eq('id', id)
+        .select(COLUMNS)
+        .maybeSingle();
+      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error) throw new Error(`funds write failed: ${error.message}`);
+      return data ? fundFromRow(data as FundRow) : null;
+    },
+
+    async saveReading(id, input, seenUpdatedAt) {
+      const { data, error } = await supabase()
+        .from('funds')
+        .update({ ...rowFromInput(input), updated_at: new Date().toISOString(), updated_by: null })
+        .eq('id', id)
+        .eq('updated_at', seenUpdatedAt)
+        .is('archived_at', null)
         .select(COLUMNS)
         .maybeSingle();
       if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();

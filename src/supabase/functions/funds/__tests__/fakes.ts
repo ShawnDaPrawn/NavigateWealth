@@ -16,6 +16,9 @@ export function createFakeFundStore() {
   /** What `policyCounts` answers; tests set it. */
   const counts: Record<string, number> = {};
   let next = 1;
+  /** Update times one millisecond apart, so two writes never share one. */
+  let tick = 0;
+  const stamp = () => new Date(Date.UTC(2026, 11, 1) + tick++).toISOString();
 
   const clash = (input: FundInput, exceptId?: string) =>
     rows.some((r) => !r.archived && r.id !== exceptId && r.nameKey === fundNameKey(input.name));
@@ -53,7 +56,7 @@ export function createFakeFundStore() {
         id,
         ...input,
         archived: false,
-        updatedAt: new Date().toISOString(),
+        updatedAt: stamp(),
         factSheetCheck: null,
         nameKey: fundNameKey(input.name),
         createdBy: userId,
@@ -71,7 +74,19 @@ export function createFakeFundStore() {
         archived,
         nameKey: fundNameKey(input.name),
         updatedBy: userId ?? '',
-        updatedAt: new Date().toISOString(),
+        updatedAt: stamp(),
+      });
+      const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
+      return fund;
+    },
+    async saveReading(id, input, seenUpdatedAt) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || row.archived || row.updatedAt !== seenUpdatedAt) return null;
+      if (clash(input, id)) throw new DuplicateFundError();
+      Object.assign(row, input, {
+        nameKey: fundNameKey(input.name),
+        updatedBy: '',
+        updatedAt: stamp(),
       });
       const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
       return fund;

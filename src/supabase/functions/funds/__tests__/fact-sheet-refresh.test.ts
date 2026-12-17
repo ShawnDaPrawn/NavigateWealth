@@ -93,10 +93,10 @@ describe('runRefresh', () => {
 
   it('records "current" and saves nothing when the sheet at the link is not newer', async () => {
     const { fake, deps } = await setup({ factSheetDate: '2026-10-31' });
-    const update = vi.spyOn(fake.store, 'update');
+    const save = vi.spyOn(fake.store, 'saveReading');
     await runRefresh(deps);
 
-    expect(update).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(fake.rows[0].factSheetCheck).toMatchObject({
       result: 'current',
       note: 'The sheet at the link is still the one dated 31 Oct 2026.',
@@ -105,10 +105,10 @@ describe('runRefresh', () => {
 
   it('holds a reading of another fund for an admin', async () => {
     const { fake, deps } = await setup({ fundName: 'Coronation Top 20 Fund' });
-    const update = vi.spyOn(fake.store, 'update');
+    const save = vi.spyOn(fake.store, 'saveReading');
     await runRefresh(deps);
 
-    expect(update).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(fake.rows[0].factSheetCheck?.result).toBe('held');
     expect(fake.rows[0].factSheetCheck?.note).toMatch(/Coronation Top 20/);
   });
@@ -167,13 +167,53 @@ describe('runRefresh', () => {
       sourceUrl: url,
       model: 'model-under-test',
     }));
-    vi.spyOn(fake.store, 'update').mockRejectedValueOnce(new Error('connection reset'));
+    vi.spyOn(fake.store, 'saveReading').mockRejectedValueOnce(new Error('connection reset'));
     const run = await runRefresh(deps);
 
     expect(run.outcomes.map((o) => o.result)).toEqual(['failed', 'updated']);
     expect(fake.rows[0].factSheetCheck?.note).toBe(
       'The figures could not be saved. It will be tried again.',
     );
+  });
+
+  it('leaves a fund archived while its sheet was being read archived and unchanged', async () => {
+    const { fake, deps, read } = await setup();
+    read.mockImplementation(async (url: string) => {
+      // An admin archives the fund while the sheet is being read.
+      await fake.store.update(fake.rows[0].id, FUND, true, 'admin-2');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
+    });
+    const run = await runRefresh(deps);
+
+    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
+    expect(fake.rows[0].archived).toBe(true);
+    expect(fake.rows[0].factSheetDate).toBe('2026-10-31');
+    expect(fake.rows[0].returns.y1).toBe(12);
+  });
+
+  it("keeps an admin's edit made while the sheet was being read, and looks again on the next run", async () => {
+    const { fake, deps, read } = await setup();
+    const edited: FundInput = {
+      ...FUND,
+      factSheetUrl: 'https://example.com/balanced-new.pdf',
+      factSheetDate: '2026-12-10',
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+    };
+    read.mockImplementation(async (url: string) => {
+      await fake.store.update(fake.rows[0].id, edited, false, 'admin-2');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
+    });
+    const run = await runRefresh(deps);
+
+    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
+    expect(fake.rows[0]).toMatchObject({
+      factSheetUrl: 'https://example.com/balanced-new.pdf',
+      factSheetDate: '2026-12-10',
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+      archived: false,
+      // Nothing recorded, so the fund is not put off for three days.
+      factSheetCheck: null,
+    });
   });
 
   it('skips funds with no link, archived funds, recent sheets and recent looks', async () => {

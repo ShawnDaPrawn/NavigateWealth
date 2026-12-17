@@ -133,7 +133,14 @@ Each fund is read and checked as in the form, then:
 | `held`    | a check fails, or the reading drops a figure the library has, moves the annual cost by over 0.5 points or a class by over 25 | nothing; an admin reads it     |
 | `failed`  | the sheet could not be fetched or read, or saving failed                                                                     | nothing; tried again in 3 days |
 
-Every look is recorded on the fund (`fact_sheet_checked_at`,
+The save is conditional (`FundStore.saveReading`): it writes only if the
+fund's `updated_at` is still the one the run selected and the fund is not
+archived, and it never touches `archived_at`. A read takes up to half a
+minute, so an admin can edit or archive the fund meanwhile; then nothing is
+saved or recorded, the run's answer lists the fund as `skipped`, and a fund
+still due is read again on the next hourly run against what the admin saved.
+
+Every other look is recorded on the fund (`fact_sheet_checked_at`,
 `fact_sheet_check`, `fact_sheet_check_note`), so the job proves it worked by
 what it wrote (GUIDELINES §21.6). The library shows the result under each
 fact sheet, amber for `held` and `failed`, counts those in the toolbar
