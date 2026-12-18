@@ -4,8 +4,18 @@
  *
  * The pages sit inside one `data-pdf-export-root`, so printing takes every
  * form at once: each starts on a sheet of its own and numbers its own pages.
+ * The renderers load on demand, and printing copies the pages as they stand,
+ * so `onReady` says when every form has drawn: until then a download would
+ * print the loading spinner.
  */
-import React, { Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import React, {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Loader2 } from 'lucide-react';
 import type { FormDefinition } from '../../types';
 
@@ -36,19 +46,31 @@ function Loading() {
   );
 }
 
+/** Mounts only once everything beside it in its Suspense boundary has loaded. */
+function Drawn({ onReady }: { onReady?: () => void }) {
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
+  return null;
+}
+
 export function FormPages({
   forms,
   data,
+  onReady,
 }: {
   forms: FormDefinition[];
   data: Record<string, unknown>;
+  /** Called once every form has drawn its pages. */
+  onReady?: () => void;
 }) {
   return (
     <div data-pdf-export-root="true" className="nw-form-stack">
       <style dangerouslySetInnerHTML={{ __html: STACK_CSS }} />
-      {forms.map((form) => (
-        <section key={form.id} className="nw-form-stack-item" aria-label={form.name}>
-          <Suspense fallback={<Loading />}>
+      {/* One boundary for every form: the forms show, and are ready, together. */}
+      <Suspense fallback={<Loading />}>
+        {forms.map((form) => (
+          <section key={form.id} className="nw-form-stack-item" aria-label={form.name}>
             {form.renderer === 'letter' ? (
               <LetterRenderer
                 data={data}
@@ -59,9 +81,10 @@ export function FormPages({
             ) : (
               <DynamicFormRenderer data={data} blocks={form.blocks} formName={form.name} />
             )}
-          </Suspense>
-        </section>
-      ))}
+          </section>
+        ))}
+        <Drawn onReady={onReady} />
+      </Suspense>
     </div>
   );
 }

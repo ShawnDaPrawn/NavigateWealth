@@ -43,6 +43,17 @@ export const PROFILE_PERSONAL_KEYS: ProductKey[] = [
     isCalculated: false,
   },
   {
+    // Forms ask for "Client full name" in one box. It is made from the first
+    // and last name when a form is filled, never stored on its own.
+    id: 'profile_full_name',
+    category: 'profile_personal',
+    name: 'Full Name',
+    description: 'Client first and last name together (calculated)',
+    dataType: 'text',
+    isCalculated: true,
+    calculatedFrom: ['profile_first_name', 'profile_last_name'],
+  },
+  {
     id: 'profile_date_of_birth',
     category: 'profile_personal',
     name: 'Date of Birth',

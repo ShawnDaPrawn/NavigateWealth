@@ -5,16 +5,9 @@
  */
 import type { FormDefinition } from '../../types';
 import { generatePreviewData } from '../../utils';
+import { recordValues, type PickedClient } from './clientRecord';
 
-/** A client chosen to fill a form, as the client picker gives them. */
-export interface PickedClient {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  idNumber?: string;
-  profile?: Record<string, unknown>;
-}
+export type { PickedClient } from './clientRecord';
 
 /**
  * The forms page lists the practice's forms and letters. The Legal rows are
@@ -53,41 +46,40 @@ export function downloadTitle(forms: FormDefinition[], client: PickedClient | nu
   return `${what}${who}`;
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
 /** The details a form fills from the chosen client, or blank details for none. */
 export function prefillData(client: PickedClient | null): Record<string, unknown> {
   if (!client) return generatePreviewData();
 
-  const profile = client.profile ?? {};
-  const section = (name: string) =>
-    (profile[name] && typeof profile[name] === 'object' ? profile[name] : {}) as Record<
-      string,
-      unknown
-    >;
-  const personal = section('personalInformation');
-  const contact = section('contactInformation');
-  const address = section('residentialAddress');
-  const street = text(address.streetAddress);
+  // The record keys fill the boxes a form links to the client record; the
+  // names below fill a letter's {{client.name}} and the like.
+  const record = recordValues(client);
+  const street = [
+    record.profile_residential_address_line1,
+    record.profile_residential_address_line2,
+    record.profile_residential_suburb,
+    record.profile_residential_city,
+    record.profile_residential_postal_code,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
-  return generatePreviewData(
-    {
-      firstName: client.firstName,
-      lastName: client.lastName,
-      email: client.email,
-      idNumber: client.idNumber || text(personal.idNumber) || text(personal.passportNumber),
-      profile: {
-        dateOfBirth: text(personal.dateOfBirth),
-        gender: text(personal.gender),
-        maritalStatus: text(personal.maritalStatus),
-        phone: text(contact.cellphone) || text(contact.phone),
-        address: street
-          ? [street, text(address.suburb), text(address.city), text(address.postalCode)]
-              .filter(Boolean)
-              .join(', ')
-          : '',
+  return {
+    ...generatePreviewData(
+      {
+        firstName: record.profile_first_name ?? '',
+        lastName: record.profile_last_name ?? '',
+        email: record.profile_email ?? '',
+        idNumber: record.profile_id_number || record.profile_passport_number || '',
+        profile: {
+          dateOfBirth: record.profile_date_of_birth ?? '',
+          gender: record.profile_gender ?? '',
+          maritalStatus: record.profile_marital_status ?? '',
+          phone: record.profile_phone_number ?? '',
+          address: record.profile_residential_address_line1 ? street : '',
+        },
       },
-    },
-    { name: '', email: '', phone: '', title: '', licenseNumber: '' },
-  );
+      { name: '', email: '', phone: '', title: '', licenseNumber: '' },
+    ),
+    ...record,
+  };
 }
