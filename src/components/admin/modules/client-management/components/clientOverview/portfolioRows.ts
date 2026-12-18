@@ -50,6 +50,7 @@ const VALUE_KEYS = [
   'retirement_current_value',
   'post_retirement_capital_value',
   'invest_current_value',
+  'invest_guaranteed_capital',
   'estate_trust_value',
 ];
 
@@ -61,12 +62,17 @@ const EB_PREMIUM_KEYS = [
   'eb_retirement_contribution_employer',
 ];
 
+/** Lump-sum cover, life first. */
 const RISK_COVER_KEYS = [
   'risk_life_cover',
   'risk_severe_illness',
   'risk_disability',
-  'risk_temporary_icb',
+  'eb_life_cover',
+  'eb_group_life_cover',
 ];
+
+/** Income protection pays a monthly benefit, temporary or permanent. */
+const INCOME_COVER_KEYS = ['risk_temporary_icb', 'risk_permanent_icb'];
 
 /** Whole rands, with "R" held to its amount by a no-break space. */
 const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
@@ -76,8 +82,10 @@ const firstNumber = (policy: Policy, keys: string[]) =>
 
 function coverOrValue(policy: Policy, group: string): string {
   if (group === 'risk' || group === 'employee') {
-    const cover = firstNumber(policy, [...RISK_COVER_KEYS, 'eb_life_cover', 'eb_group_life_cover']);
+    const cover = firstNumber(policy, RISK_COVER_KEYS);
     if (cover > 0) return money(cover);
+    const income = firstNumber(policy, INCOME_COVER_KEYS);
+    if (income > 0) return `${money(income)} pm`;
   }
   const value = firstNumber(policy, VALUE_KEYS);
   if (value > 0) return money(value);

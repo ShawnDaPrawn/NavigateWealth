@@ -69,4 +69,30 @@ describe('portfolioRows', () => {
     const [row] = portfolioRows([policy({ id: 'x', categoryId: 'tax_planning' })], {});
     expect(row).toMatchObject({ category: 'Tax', coverOrValue: '—', premium: null, number: '' });
   });
+
+  it("reads a guaranteed investment's capital before its maturity value", () => {
+    const [row] = portfolioRows(
+      [
+        policy({
+          id: 'g',
+          categoryId: 'investments_guaranteed',
+          data: { invest_guaranteed_capital: 250000, invest_guaranteed_maturity_value: 320000 },
+        }),
+      ],
+      {},
+    );
+    expect(row.coverOrValue).toMatch(/^R\u00a0250\D000$/);
+  });
+
+  it('shows income protection, temporary or permanent, as a monthly benefit', () => {
+    const rows = portfolioRows(
+      [
+        policy({ id: 'perm', categoryId: 'risk_planning', data: { risk_permanent_icb: 35000 } }),
+        policy({ id: 'temp', categoryId: 'risk_planning', data: { risk_temporary_icb: 20000 } }),
+      ],
+      {},
+    );
+    expect(rows.find((r) => r.id === 'perm')?.coverOrValue).toMatch(/^R\u00a035\D000 pm$/);
+    expect(rows.find((r) => r.id === 'temp')?.coverOrValue).toMatch(/^R\u00a020\D000 pm$/);
+  });
 });
