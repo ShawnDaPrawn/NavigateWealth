@@ -1,0 +1,227 @@
+/**
+ * The forms page: every form the practice uses, in one list. Open a form to
+ * see it, fill it with a client's details and download it; tick several to do
+ * the same with all of them at once, as one PDF.
+ *
+ * Building a form is a page of its own (?build=form), and so is a form
+ * (?form=<id>, or several ids joined by commas): this page only lists them.
+ */
+import { useMemo, useState } from 'react';
+import { FileText } from 'lucide-react';
+import { Skeleton } from '../../../../../ui/skeleton';
+import { DsButton, DsState, ErrorState } from '../../../../layout/page';
+import type { FormDefinition } from '../../types';
+import { FormsTable, type FormRowActions } from './FormsTable';
+import { isArchived } from './formLibrary';
+
+interface FormsLibraryProps extends FormRowActions {
+  /** The forms to list: the workspace leaves out the legal documents' sources. */
+  forms: FormDefinition[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onBuildForm: () => void;
+  onComposeLetter: () => void;
+  /** Opens these forms together, ready to fill with a client's details when `fill`. */
+  onOpenSeveral: (ids: string[], fill: boolean) => void;
+}
+
+type Shelf = 'current' | 'archived';
+
+const byName = (a: FormDefinition, b: FormDefinition) =>
+  a.name.localeCompare(b.name, 'en-ZA', { sensitivity: 'base' });
+
+export function FormsLibrary({
+  forms,
+  loading,
+  error,
+  onRetry,
+  onBuildForm,
+  onComposeLetter,
+  onOpenSeveral,
+  ...rowActions
+}: FormsLibraryProps) {
+  const [search, setSearch] = useState('');
+  const [shelf, setShelf] = useState<Shelf>('current');
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+
+  const archivedCount = forms.filter(isArchived).length;
+  const onShelf = shelf === 'archived' && archivedCount > 0 ? 'archived' : 'current';
+  const shelved = useMemo(
+    () => forms.filter((form) => isArchived(form) === (onShelf === 'archived')).sort(byName),
+    [forms, onShelf],
+  );
+  const shown = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return shelved;
+    return shelved.filter(
+      (form) =>
+        form.name.toLowerCase().includes(term) || form.description.toLowerCase().includes(term),
+    );
+  }, [shelved, search]);
+
+  // Only forms still on the list count: one deleted or archived drops out.
+  const picked = shelved.filter((form) => selected.has(form.id)).map((form) => form.id);
+
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () =>
+    setSelected((current) => {
+      const allOn = shown.length > 0 && shown.every((form) => current.has(form.id));
+      const next = new Set(current);
+      for (const form of shown) {
+        if (allOn) next.delete(form.id);
+        else next.add(form.id);
+      }
+      return next;
+    });
+
+  const changeShelf = (next: Shelf) => {
+    setShelf(next);
+    setSelected(new Set());
+  };
+
+  const { canCreate } = rowActions;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="ds-h2">Forms</h2>
+          <p className="ds-meta mt-0.5">
+            Open a form to fill it with a client’s details and download it, or tick several to
+            download them as one PDF.
+          </p>
+        </div>
+        {canCreate && (
+          <div className="flex flex-wrap items-center gap-2">
+            <DsButton className="max-sm:min-h-[44px]" onClick={onComposeLetter}>
+              Compose letter
+            </DsButton>
+            <DsButton variant="primary" className="max-sm:min-h-[44px]" onClick={onBuildForm}>
+              Build a form
+            </DsButton>
+          </div>
+        )}
+      </div>
+
+      {error ? (
+        <ErrorState title="Unable to load forms" onRetry={onRetry} details={error} />
+      ) : (
+        <section className="ds-card overflow-hidden" aria-label="Forms">
+          <div className="ds-toolbar flex-wrap">
+            <input
+              type="search"
+              className="ds-input h-11 w-full sm:h-[38px] sm:w-[280px]"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search forms"
+              aria-label="Search forms"
+            />
+            {archivedCount > 0 &&
+              (
+                [
+                  ['current', 'In use'],
+                  ['archived', `Archived (${archivedCount})`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={onShelf === value}
+                  className={`ds-chip min-h-[44px] sm:min-h-0 ${onShelf === value ? 'on' : ''}`}
+                  onClick={() => changeShelf(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            <span className="grow" />
+            {!loading && (
+              <span className="ds-meta">
+                {shelved.length} {shelved.length === 1 ? 'form' : 'forms'}
+              </span>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="space-y-2 p-4" aria-label="Loading forms">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Skeleton key={index} className="h-10 w-full" />
+              ))}
+            </div>
+          ) : shown.length > 0 ? (
+            <FormsTable
+              forms={shown}
+              selected={selected}
+              onToggle={toggle}
+              onToggleAll={toggleAll}
+              {...rowActions}
+            />
+          ) : (
+            <DsState
+              icon={<FileText className="h-5 w-5" />}
+              title={
+                shelved.length > 0
+                  ? 'No forms match your search'
+                  : onShelf === 'archived'
+                    ? 'No archived forms'
+                    : 'No forms yet'
+              }
+              action={
+                shelved.length > 0 ? (
+                  <DsButton onClick={() => setSearch('')}>Clear the search</DsButton>
+                ) : canCreate && onShelf === 'current' ? (
+                  <DsButton variant="primary" onClick={onBuildForm}>
+                    Build a form
+                  </DsButton>
+                ) : undefined
+              }
+            >
+              {shelved.length > 0
+                ? undefined
+                : onShelf === 'current'
+                  ? 'Forms you build appear here, ready to fill with a client’s details.'
+                  : undefined}
+            </DsState>
+          )}
+        </section>
+      )}
+
+      {picked.length > 0 && (
+        <div
+          className="ds-notice dark sticky bottom-4 z-10 flex-wrap shadow-lg"
+          role="region"
+          aria-label="Selected forms"
+        >
+          <b className="max-sm:w-full">
+            {picked.length} {picked.length === 1 ? 'form' : 'forms'} selected
+          </b>
+          <span className="grow max-sm:hidden" />
+          <DsButton
+            size="sm"
+            variant="ghost"
+            className="text-white hover:bg-white/10 hover:text-white"
+            onClick={() => setSelected(new Set())}
+          >
+            Clear
+          </DsButton>
+          <DsButton
+            size="sm"
+            className="border-white/50 text-white hover:border-white hover:bg-white/10 hover:text-white"
+            onClick={() => onOpenSeveral(picked, true)}
+          >
+            Fill with a client’s details
+          </DsButton>
+          <DsButton size="sm" variant="primary" onClick={() => onOpenSeveral(picked, false)}>
+            Preview and download
+          </DsButton>
+        </div>
+      )}
+    </div>
+  );
+}

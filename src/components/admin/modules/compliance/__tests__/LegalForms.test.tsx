@@ -1,5 +1,5 @@
 /**
- * The Legal and Form builder tabs: each mounts the workspace that moved here
+ * The Legal and Forms tabs: each mounts the workspace that moved here
  * from Resources. The workspaces have their own tests beside their code.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -25,10 +25,10 @@ describe('Compliance: Legal tab', () => {
   });
 });
 
-describe('Compliance: Form builder tab', () => {
+describe('Compliance: Forms tab', () => {
   it('shows a loading state, then the forms workspace named for the breadcrumb', async () => {
     render(<FormsTab />);
-    expect(screen.getByRole('status', { name: 'Loading the form builder' })).toBeDefined();
-    expect(await screen.findByText('Forms workspace: Form builder')).toBeDefined();
+    expect(screen.getByRole('status', { name: 'Loading forms' })).toBeDefined();
+    expect(await screen.findByText('Forms workspace: Forms')).toBeDefined();
   });
 });

@@ -9,7 +9,7 @@
  *                   automatic reviews
  *   Registers     — every register the practice must keep
  *   Legal         — the firm's legal documents
- *   Form builder  — the firm's branded forms and letters
+ *   Forms         — the practice's forms and letters, and the builder
  *
  * One report, person, screening list or register opens as a page of its own:
  * the module header and tabs step aside while it is open. Where you are lives
@@ -42,7 +42,7 @@ const TABS = [
   { id: 'rmcp', label: 'RMCP', description: 'Risk reports, screening and the programme itself' },
   { id: 'registers', label: 'Registers', description: 'Every register the practice must keep' },
   { id: 'legal', label: 'Legal', description: 'The firm’s legal documents' },
-  { id: 'forms', label: 'Form builder', description: 'Branded forms and letters' },
+  { id: 'forms', label: 'Forms', description: 'The practice’s forms and letters' },
 ] as const satisfies readonly { id: Tab; label: string; description: string }[];
 
 export function ComplianceModule() {
@@ -60,10 +60,11 @@ export function ComplianceModule() {
 
   const tabLabel = TABS.find((t) => t.id === tab)?.label ?? '';
   const [params] = useSearchParams();
-  // A form being built or a legal document being edited is a page too: those
-  // screens keep their own address parameters from their time in Resources.
+  // A form, a form being built or a legal document being edited is a page too:
+  // those screens keep their own address parameters from their time in Resources.
   const builderOpen =
-    (tab === 'forms' && params.has('build')) || (tab === 'legal' && params.has('legalDoc'));
+    (tab === 'forms' && (params.has('build') || params.has('form'))) ||
+    (tab === 'legal' && params.has('legalDoc'));
   const recordOpen = Boolean(pages.reportId || pages.subject || pages.listId || pages.registerId);
   const pageOpen = recordOpen || builderOpen;
   const fallbackTitle = pages.reportId
@@ -127,7 +128,7 @@ export function ComplianceModule() {
               </Suspense>
             </TabsContent>
             <TabsContent value="forms">
-              <Suspense fallback={<LoadingRows label="Loading the form builder" />}>
+              <Suspense fallback={<LoadingRows label="Loading forms" />}>
                 <FormsTab />
               </Suspense>
             </TabsContent>

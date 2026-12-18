@@ -45,7 +45,7 @@ describe('ComplianceModule', () => {
   it('opens on the Overview with all five tabs', () => {
     renderAt('/admin?module=compliance');
     expect(screen.getByRole('heading', { level: 1, name: 'Compliance' })).toBeDefined();
-    for (const name of ['Overview', 'Registers', 'Legal', 'Form builder']) {
+    for (const name of ['Overview', 'Registers', 'Legal', 'Forms']) {
       expect(screen.getByRole('tab', { name })).toBeDefined();
     }
     expect(screen.getByRole('tab', { name: /RMCP/ })).toBeDefined();
@@ -63,8 +63,18 @@ describe('ComplianceModule', () => {
     expect(screen.getByText('registers screen')).toBeDefined();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Legal' }));
     expect(await screen.findByText('legal screen')).toBeDefined();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Form builder' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Forms' }));
     expect(await screen.findByText('forms screen')).toBeDefined();
+  });
+
+  it('steps the header and tabs aside while a form or the builder is open', async () => {
+    for (const page of ['form=f1', 'build=f1']) {
+      const view = renderAt(`/admin?module=compliance&tab=forms&${page}`);
+      expect(await screen.findByText('forms screen')).toBeDefined();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Compliance' })).toBeNull();
+      expect(screen.queryByRole('tab', { name: 'Overview' })).toBeNull();
+      view.unmount();
+    }
   });
 
   it('steps the header and tabs aside while a report is open', () => {

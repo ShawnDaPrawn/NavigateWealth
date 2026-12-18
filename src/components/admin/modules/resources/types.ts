@@ -45,6 +45,8 @@ export interface FormDefinition {
   description: string;
   version: string;
   lastUpdated: string;
+  /** When it was last saved (or created, if never since), as an ISO date. */
+  updatedAt?: string;
   downloads: number;
   size: string;
   isPopular: boolean;

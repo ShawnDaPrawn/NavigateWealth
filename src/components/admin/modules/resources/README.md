@@ -8,10 +8,13 @@ tools, the vCard builder, calculators, the key manager and the corporate identit
 This folder also owns the code for two workspaces that are **shown in the
 Compliance module**, where staff now find them (moved 2026-11):
 
-- **Form builder** (`components/FormsWorkspace.tsx`): the library of forms and
-  letters, the pre-fill flow, and the block-based builder (`builder/`).
-  Mounted by `compliance/FormsTab.tsx`. One form opens in the builder as a
-  page of its own: `?build=form`, `?build=letter` or `?build=<form id>`.
+- **Forms** (`components/FormsWorkspace.tsx`): the forms page, listing every
+  form and letter (`components/library/`); a form's own page, to fill it with
+  a client's details and download it (`?form=<id>`, or several ids joined by
+  commas to download them as one PDF); and the block-based builder
+  (`builder/`), a page of its own at `?build=form`, `?build=letter` or
+  `?build=<form id>`. Mounted by `compliance/FormsTab.tsx`. The legal
+  documents' old `Legal` sources are not listed: they belong to Legal.
 - **Legal documents** (`legal-documents/LegalDocumentsManager.tsx`): each
   document's draft, live version and history. Mounted by
   `compliance/LegalTab.tsx`. `?legalDoc=<slug>` opens one, `?legalView=` picks
