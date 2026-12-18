@@ -227,5 +227,31 @@ describe('ClientOverviewTab on the client record page', () => {
     expect(within(plan).getAllByRole('row')).toHaveLength(10);
     fireEvent.click(within(plan).getByRole('button', { name: 'Open policy details' }));
     expect(onOpenTab).toHaveBeenCalledWith('policies');
+
+    // Below the plan, the design board's cards, all open: no row to click.
+    const portfolio = screen.getByRole('region', { name: 'Portfolio summary' });
+    expect(within(portfolio).getByText('No policies on record')).toBeTruthy();
+    const netWorth = screen.getByRole('region', { name: 'Net worth' });
+    expect(within(netWorth).getByRole('button', { name: 'Save snapshot' })).toBeTruthy();
+    expect(within(netWorth).getByText('No assets recorded.')).toBeTruthy();
+    const health = screen.getByRole('region', { name: 'Health indicators' });
+    for (const label of ['Debt to income', 'Emergency fund', 'Retirement progress']) {
+      expect(within(health).getByText(label)).toBeTruthy();
+    }
+    expect(screen.getByRole('region', { name: 'Dependants and family' })).toBeTruthy();
+    // Identity and income papers first; the rest behind "Show all".
+    const docs = screen.getByRole('region', { name: 'Documents and compliance' });
+    expect(within(docs).queryByText('Risk Planning FNA')).toBeNull();
+    fireEvent.click(within(docs).getByRole('button', { name: /^Show all/ }));
+    expect(within(docs).getByText('Risk Planning FNA')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Recent activity' })).toBeTruthy();
+    // The old panels are not repeated under the cards; the charts and the
+    // needs analyses stay one click away, closed.
+    expect(screen.queryByText('Health indicators & charts')).toBeNull();
+    expect(screen.queryByText('Net worth & balance sheet')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Charts/ }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(screen.getByRole('button', { name: /^Needs analyses/ })).toBeTruthy();
   });
 });

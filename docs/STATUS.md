@@ -1060,6 +1060,18 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   published analysis shows what the policies hold and "No analysis", and
   recommends nothing. It replaces the pillar tiles and the
   "Financial health" card on this page. The portal Home is unchanged.
+  Below the plan (2026-12-18, `overview/RecordOverviewLower.tsx`), every
+  card is open, as on the design board: "Portfolio summary", one row per
+  policy with its number, cover or value, premium and last update
+  (`clientOverview/portfolioRows.ts`; the number is found by its field's
+  name, as the policy summary PDF finds it), beside "Net worth" (the saved
+  snapshots as a line, "Save snapshot", assets with their shares, debt and
+  monthly repayments). Then "Health indicators", "Dependants and family"
+  and "Documents and compliance" (identity, bank and income papers first,
+  the rest under "Show all"), then "Recent activity". The charts and the
+  needs analyses' own cards, which the board leaves out, stay in two closed
+  rows at the foot. The old collapsible panels remain only on the client's
+  own view.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
