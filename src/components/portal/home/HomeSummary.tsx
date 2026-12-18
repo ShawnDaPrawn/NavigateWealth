@@ -1,15 +1,30 @@
 /**
- * The top of the client's Home: greeting, money, plan review, Ask Vasco, what
- * is waiting, the adviser, the five plan areas, retirement and documents.
+ * The client's Home: their view of the Overview the adviser sees in Client
+ * Management, with the same cards in the client's words.
  *
- * Built from the same overview figures the adviser sees (passed in by
- * `ClientOverviewTab`), the portfolio summary (adviser, documents), the
- * client's signature requests and their change requests.
+ *   greeting and "Download my report"
+ *   ┌ Your financial position: net worth · invested · premiums · health ┐
+ *   ├ What's next · Your plan · Your policies ──┬ adviser · Vasco ─────┤
+ *   │                                           │ budget · documents   │
+ *   └───────────────────────────────────────────┴──────────────────────┘
+ *
+ * "What's next" holds what is waiting for the client (a form to sign, a
+ * request in progress) with the overview's own items for them.
  */
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { FileSignature, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import type { ClientOverviewData } from '../../admin/modules/client-management';
+import {
+  AttentionCard,
+  PlanTable,
+  PortfolioCard,
+  PositionHero,
+  planRowsFor,
+  type AttentionItem,
+  type ClientOverviewData,
+} from '../../admin/modules/client-management';
 import { useClientEnvelopes } from '../../admin/modules/esign';
 import { signaturesWaiting } from './homeSignatures';
 import { usePortfolioSummary } from '../../pages/portfolio/hooks';
@@ -26,11 +41,9 @@ import {
   AskVascoCard,
   BudgetCard,
   LatestDocumentsCard,
-  MoneyCard,
-  PlanProgressCard,
   type HomeDocument,
 } from './HomeCards';
-import { PlanAreasCard, RetirementCard, WaitingCard, type WaitingItem } from './PlanCards';
+import type { WaitingItem } from './WaitingCard';
 import { ReportDownload } from '../report/ReportDownload';
 import { H1, LBL, LEDE } from '../ui/nw';
 import { budgetSplit, ownBudgetLines } from '@/shared/budget/budgetSplit';
@@ -68,6 +81,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
     staleTime: 60 * 1000,
   });
 
+  const navigate = useNavigate();
   const plan = useMemo(() => deriveHomePlan(deriveHomeFacts(overview)), [overview]);
 
   const adviser = portfolio?.adviserDetails;
@@ -130,6 +144,36 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
       .filter(Boolean)
       .join(' ') || firstName;
 
+  // What is waiting for the client leads "What's next": a form to sign
+  // first, then a request the firm is working on.
+  const waitingItems: AttentionItem[] = waiting.map((w) => ({
+    id: w.id,
+    priority: w.kind === 'Sign' ? 'urgent' : 'attention',
+    category: w.kind === 'Sign' ? 'compliance' : 'renewal',
+    kind: w.kind === 'Sign' ? 'To sign' : 'Your request',
+    title: w.title,
+    detail: w.detail,
+    icon: w.kind === 'Sign' ? FileSignature : Send,
+  }));
+  const waitingById = new Map(waiting.map((w) => [w.id, w]));
+  const actionFor = (item: AttentionItem) => {
+    const w = waitingById.get(item.id);
+    if (w) return { label: w.action, to: w.href };
+    switch (item.category) {
+      case 'fna':
+      case 'coverage':
+        return { label: 'Book a review', run: openBooking };
+      case 'renewal':
+        return { label: 'See your policies', to: '/products-services-dashboard' };
+      case 'profile':
+        return { label: 'Update your details', to: '/profile' };
+      case 'compliance':
+        return { label: 'Open documents', to: '/transactions-documents' };
+      default:
+        return undefined;
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -155,37 +199,42 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
         />
       </header>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-stretch">
-        <MoneyCard
-          money={{
-            netWorth: overview.netWorth,
-            own: overview.totalAssets,
-            owe: overview.totalLiabilities,
-            invested: overview.retirementCurrentValue + overview.investmentCurrentValue,
-            premiums: overview.totalAllPremiums,
-          }}
-        />
-        <PlanProgressCard plan={plan} adviserName={adviserFirstName} />
-      </div>
+      <PositionHero overview={overview} clientId={clientId} audience="client" />
 
-      <AskVascoCard questions={questions} />
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
-        <WaitingCard items={waiting} />
-        <AdviserCard
-          name={adviser?.name ?? ''}
-          assigned={assigned}
-          lastReviewedAt={plan.lastReviewedAt}
-          onBook={openBooking}
-        />
-      </div>
-
-      <PlanAreasCard plan={plan} adviserName={adviserFirstName} onAskReview={openBooking} />
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
-        <RetirementCard outlook={plan.retirement} onAskReview={openBooking} />
-        <BudgetCard split={budget} />
-        <LatestDocumentsCard documents={documents} />
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <AttentionCard
+            audience="client"
+            items={[...waitingItems, ...overview.actionItems]}
+            actionFor={actionFor}
+          />
+          <PlanTable
+            rows={planRowsFor(overview, 'client')}
+            audience="client"
+            onOpen={openBooking}
+          />
+          <PortfolioCard
+            overview={overview}
+            title="Your policies"
+            openLabel="See your policies"
+            empty="Your adviser adds your policies to your record."
+            onOpen={() => navigate('/products-services-dashboard')}
+          />
+        </div>
+        <aside
+          aria-label="Your adviser and more"
+          className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1"
+        >
+          <AdviserCard
+            name={adviser?.name ?? ''}
+            assigned={assigned}
+            lastReviewedAt={plan.lastReviewedAt}
+            onBook={openBooking}
+          />
+          <AskVascoCard questions={questions} />
+          <BudgetCard split={budget} />
+          <LatestDocumentsCard documents={documents} />
+        </aside>
       </div>
 
       <ConsultationModal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} />

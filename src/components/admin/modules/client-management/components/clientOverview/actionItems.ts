@@ -127,8 +127,12 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
   const items: ActionItem[] = [];
 
   // --- FNA-derived items ---
-  fnaStatuses.forEach((fna) => {
-    if (fna.loading) return;
+  fnaStatuses.forEach((status) => {
+    if (status.loading) return;
+    // Clients read "Medical Aid review", never the adviser's "FNA".
+    const fna = isClient
+      ? { ...status, name: status.name.replace(/\s*\bFNA\b/i, ' review') }
+      : status;
 
     if (fna.nextReviewDue && isPast(fna.nextReviewDue)) {
       items.push({

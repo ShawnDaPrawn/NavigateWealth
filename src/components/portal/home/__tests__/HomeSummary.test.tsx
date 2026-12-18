@@ -1,6 +1,7 @@
 /**
- * The client's Home summary: what it says in each plan state, and that it
- * keeps to a phone screen.
+ * The client's Home: the client's version of the adviser's Overview. What it
+ * says in each plan state, what leads "What's next", and that it keeps to a
+ * phone screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -55,6 +56,11 @@ vi.mock('../../../pages/portfolio/hooks', () => ({
       ],
     },
   }),
+}));
+// Policy schemas only label policy fields; the client's portfolio here is empty.
+vi.mock('@/shared/api/clientPolicies', async (importActual) => ({
+  ...(await importActual<typeof import('@/shared/api/clientPolicies')>()),
+  policySchemasQueryOptions: () => ({ queryKey: ['schemas'], queryFn: async () => ({}) }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
 const pdf = vi.hoisted(() => ({ save: vi.fn(), build: vi.fn() }));
@@ -113,6 +119,36 @@ function overview(published: string[]): ClientOverviewData {
     totalAssets: 4_820_000,
     totalLiabilities: 1_640_000,
     totalAllPremiums: 9480,
+    allPolicies: [],
+    grossMonthly: 0,
+    premiumToIncomeRatio: 0,
+    healthScore: 41,
+    healthLabel: 'Needs Work',
+    kpiValues: [],
+    actionItems: [
+      ...[...AREAS, 'tax']
+        .filter((key) => !published.includes(key))
+        .map((key) => ({
+          id: `fna-missing-${key}`,
+          priority: 'recommended',
+          category: 'fna',
+          title: `Start your ${key} review`,
+          detail: '',
+          icon: () => null,
+        })),
+      ...(published.includes('risk')
+        ? [
+            {
+              id: 'gap-life-cover',
+              priority: 'urgent',
+              category: 'coverage',
+              title: 'Life Cover shortfall',
+              detail: '',
+              icon: () => null,
+            },
+          ]
+        : []),
+    ],
   } as unknown as ClientOverviewData;
 }
 
@@ -138,36 +174,49 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-16T08:00:00'), toFake: ['Date'] });
 });
 
+const NBSP = /\u00a0/g;
+const text = (el: Element) => (el.textContent ?? '').replace(NBSP, ' ');
+
 describe('HomeSummary', () => {
-  it('before any review: facts only, and the summary says so', () => {
+  it('before any review: what the client holds, nothing measured, and a review to book', () => {
     renderHome([]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Good morning, Thandi');
     expect(
       screen.getByText(/Shawn has not reviewed your plan yet\. This is what you hold today\./),
     ).toBeTruthy();
     expect(screen.queryByText('Shortfall')).toBeNull();
-    expect(screen.queryByText('On track')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Retirement savings' })).toBeTruthy();
+    const position = screen.getByRole('region', { name: 'Your financial position' });
+    expect(text(position)).toContain('R 3 180 000');
+    expect(text(position)).toContain('What you own less what you owe');
+    const plan = screen.getByRole('region', { name: 'Your plan' });
+    expect(plan.textContent).toContain('your adviser has not published a needs analysis');
+    expect(screen.getByText('Your plan has not been reviewed yet')).toBeTruthy();
   });
 
-  it('part reviewed: verdicts only on the reviewed areas', () => {
+  it('part reviewed: verdicts only on the reviewed areas, in the client’s words', () => {
     renderHome(['risk', 'retirement']);
     expect(screen.getByText(/Shawn has reviewed 2 of your five plan areas\./)).toBeTruthy();
-    expect(screen.getAllByText('Shortfall').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'Retirement outlook' })).toBeTruthy();
-    expect(screen.getByText('R3,180,000')).toBeTruthy();
+    const plan = screen.getByRole('region', { name: 'Your plan' });
+    expect(within(plan).getAllByText('Shortfall').length).toBeGreaterThan(0);
+    expect(plan.textContent).toContain('Reviewed 3 Sep 2026');
+    expect(plan.textContent).not.toMatch(/FNA|needs analysis published/);
+    expect(screen.getByText('Your life cover is short of what your plan recommends')).toBeTruthy();
   });
 
-  it('lists only signatures still waiting for this client, linked to their own signing page', () => {
+  it('puts a signature still waiting for this client first in What’s next, as a link to sign', () => {
     renderHome([]);
-    expect(screen.getByText('Allan Gray debit order form')).toBeTruthy();
+    const next = screen.getByRole('region', { name: /What’s next/ });
+    expect(within(next).getByText('Allan Gray debit order form')).toBeTruthy();
+    expect(within(next).getByText(/To sign/)).toBeTruthy();
     expect(screen.queryByText('Old form')).toBeNull();
     // Codex review on #795: signed by the client, still waiting on someone else.
     expect(screen.queryByText('Joint record of advice')).toBeNull();
     // Codex review on #795: the history page is read-only, so the action opens /sign.
-    expect(screen.getByRole('link', { name: /Review and sign/ }).getAttribute('href')).toBe(
-      '/sign?token=tok-thandi-e1',
-    );
+    expect(
+      within(next)
+        .getByRole('link', { name: /Review and sign/ })
+        .getAttribute('href'),
+    ).toBe('/sign?token=tok-thandi-e1');
   });
 
   it('downloads the report as at the moment it is asked for, in the client’s full name', async () => {
@@ -199,10 +248,13 @@ describe('HomeSummary', () => {
     );
   });
 
-  it('keeps to a phone screen: one shrinkable column', () => {
+  it('keeps to a phone screen: one column, the rail only beside it on a wide screen', () => {
     const { container } = renderHome(['risk']);
-    const grid = container.querySelector('.grid.gap-5');
-    expect(grid?.className).toContain('grid-cols-1');
+    const aside = screen.getByRole('complementary', { name: 'Your adviser and more' });
+    const grid = aside.parentElement as HTMLElement;
+    expect(grid.className).toContain('xl:grid-cols-[minmax(0,1fr)_340px]');
+    expect(grid.className).toMatch(/(^| )grid-cols-1( |$)/);
+    expect(container.querySelector('[class*="min-w-0"]')).toBeTruthy();
   });
 
   it('shows the budget against the 50/30/20 guide, from the profile’s own lines', () => {
@@ -210,7 +262,7 @@ describe('HomeSummary', () => {
     const budget = screen.getByRole('region', { name: 'Your budget each month' });
     expect(budget.textContent).toContain('Needs55% of 50%');
     expect(budget.textContent).toContain('Wants15% of 30%');
-    expect(budget.textContent).toContain('R12,000 not yet given a place');
+    expect(text(budget)).toContain('R 12 000 not yet given a place');
     expect(within(budget).getByRole('link', { name: 'Open budget' }).getAttribute('href')).toBe(
       '/profile?tab=budgeting',
     );

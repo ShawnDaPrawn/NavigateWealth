@@ -1123,7 +1123,24 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   are read and saved by `clientOverview/netWorthSnapshots.ts`. A figure the
   record does not hold reads "Not recorded" or "—", not R 0. Below 1280px the
   rail drops under the work column; on a phone the portfolio moves cover under
-  the policy name instead of scrolling. The client portal keeps its own Home.
+  the policy name instead of scrolling.
+- **Portal Home is the client's version of that Overview** (2026-12-18;
+  replaces the 2026-12-16/18 `Main` card layout described above). Home
+  (`portal/home/HomeSummary.tsx`) uses the same parts as the adviser's
+  Overview, given `audience="client"`, imported through the
+  client-management barrel: `PositionHero` ("Your financial position": net
+  worth as what you own against what you owe, with no snapshot trend, since
+  `GET /net-worth-snapshots` is admin-only; invested and retirement; premiums
+  against income; financial health with its indicators), then "What's next"
+  (`AttentionCard`: documents to sign and open requests lead, as links, then
+  the overview's own items in the client's words; needs analyses read
+  "review", never "FNA"), "Your plan" (`PlanTable`, `planRowsFor(overview,
+'client')`: "Reviewed <date>", "Not reviewed yet") and "Your policies"
+  (`PortfolioCard`). Beside them, a rail: the adviser, Ask Vasco, the budget
+  against the 50/30/20 guide and the latest documents. Money reads "R 960 000"
+  across Home. The old Home cards (`PlanCards.tsx`, the money, plan review,
+  plan areas and retirement outlook cards) are gone; `WaitingCard.tsx` stays
+  for the Documents page.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

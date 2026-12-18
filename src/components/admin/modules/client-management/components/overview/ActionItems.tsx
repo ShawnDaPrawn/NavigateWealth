@@ -78,7 +78,10 @@ const CLIENT_CATEGORY_LABELS: Record<ActionItem['category'], string> = {
 // ── ActionItemRow component ──────────────────────────────────────────────
 
 /** A direct action for an item: a label and what it does. */
-export type ActionItemAction = { label: string; run: () => void };
+/** What an item's action does: run something, or go to a page (`to`), as a link. */
+export type ActionItemAction =
+  | { label: string; run: () => void; to?: undefined }
+  | { label: string; to: string; run?: undefined };
 
 export function ActionItemRow({
   item,

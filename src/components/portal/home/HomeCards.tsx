@@ -1,12 +1,12 @@
 /**
- * The smaller cards on the client's Home (design: `Main`): money, plan
- * review, Ask Vasco, the adviser, the budget and the latest documents.
+ * The rail cards on the client's Home: Ask Vasco, the adviser, the budget and
+ * the latest documents.
  */
 import { Link } from 'react-router';
 import { Compass, FileText } from 'lucide-react';
-import { formatCurrencyWhole } from '@/utils/currencyFormatter';
+import { formatCurrencyWhole as rands } from '@/utils/currencyFormatter';
 import type { BudgetSplit } from '@/shared/budget/budgetSplit';
-import { Meter, Pill } from '../ui/NwParts';
+import { Meter } from '../ui/NwParts';
 import {
   BTN_P,
   BTN_S,
@@ -14,129 +14,46 @@ import {
   CARD_B,
   CARD_H,
   H3,
-  LBL,
   LINK,
   META,
-  PILL,
   ROWS,
   ROW_LINK,
   STRONG,
 } from '../ui/nw';
-import { PLAN_STATUS_LABEL, formatDay, type HomePlan, type PlanAreaStatus } from './homePlan';
-import { STATUS_TONE } from './homeStyles';
+import { formatDay } from './homePlan';
 
-export function StatusChip({ status }: { status: PlanAreaStatus }) {
-  return <Pill tone={STATUS_TONE[status]}>{PLAN_STATUS_LABEL[status]}</Pill>;
-}
-
-// ── Money ────────────────────────────────────────────────────────────────
-
-export interface MoneyFacts {
-  netWorth: number;
-  own: number;
-  owe: number;
-  invested: number;
-  premiums: number;
-}
-
-export function MoneyCard({ money }: { money: MoneyFacts }) {
-  const figures: Array<[string, number]> = [
-    ['What you own', money.own],
-    ['What you owe', money.owe],
-    ['Invested and retirement', money.invested],
-    ['Premiums a month', money.premiums],
-  ];
-  return (
-    <section
-      aria-label="Your money"
-      className="flex min-w-0 flex-col justify-between gap-4 rounded-lg bg-[#0d1626] p-5 sm:gap-6 sm:p-7 lg:col-span-2"
-    >
-      <div className="flex flex-col gap-1.5 sm:gap-2">
-        <p className={`${LBL} text-[#c5cad3]`}>Your net worth</p>
-        <p className="font-[family-name:var(--nw-font-serif)] text-[40px] leading-[44px] font-medium tracking-[-0.02em] whitespace-nowrap text-white tabular-nums sm:text-[52px] sm:leading-[56px]">
-          {formatCurrencyWhole(money.netWorth)}
-        </p>
-      </div>
-      <dl className="grid grid-cols-2 gap-4 border-t border-[#2f3747] pt-4 sm:grid-cols-4 sm:gap-5 sm:pt-5">
-        {figures.map(([label, value]) => (
-          <div key={label} className="flex min-w-0 flex-col gap-1">
-            <dt className={`${LBL} text-[#9aa3b2]`}>{label}</dt>
-            <dd className="text-[17px] leading-6 whitespace-nowrap text-white tabular-nums sm:text-[20px] sm:leading-[26px]">
-              {formatCurrencyWhole(value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-// ── Plan review ──────────────────────────────────────────────────────────
-
-export function PlanProgressCard({ plan, adviserName }: { plan: HomePlan; adviserName?: string }) {
-  return (
-    <section aria-labelledby="plan-progress-title" className={`${CARD} flex flex-col`}>
-      <div className={CARD_H}>
-        <h2 id="plan-progress-title" className={H3}>
-          Plan review
-        </h2>
-        <Pill tone={plan.state === 'full' ? 'ok' : plan.state === 'none' ? 'plain' : 'info'}>
-          {plan.state === 'full' ? 'Complete' : plan.state === 'none' ? 'Not started' : 'Under way'}
-        </Pill>
-      </div>
-      <div className={`${CARD_B} flex flex-col gap-3.5`}>
-        <p className="flex items-baseline gap-2">
-          <span className="font-[family-name:var(--nw-font-serif)] text-[44px] leading-[48px] font-medium text-[#0d1626]">
-            {plan.reviewedCount}
-          </span>
-          <span className={META}>
-            of {plan.areas.length} areas reviewed
-            {plan.state !== 'none' && plan.lastReviewedAt
-              ? `, last on ${formatDay(plan.lastReviewedAt)}`
-              : ''}
-          </span>
-        </p>
-        {plan.state === 'none' && (
-          <p className={META}>
-            {adviserName || 'Your adviser'} reviews each area with you in a needs analysis.
-          </p>
-        )}
-        <ul className="flex flex-col gap-2.5">
-          {plan.areas.map((area) => (
-            <li
-              key={area.id}
-              className="flex items-center justify-between gap-3 text-[13px] text-[#3d4556]"
-            >
-              <span>{area.title}</span>
-              <StatusChip status={area.status} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-// ── Ask Vasco ────────────────────────────────────────────────────────────
+/** Rands the way the rest of Home shows them: "R 67 700". */
+const formatCurrencyWhole = (n: number) =>
+  rands(n)
+    .replace(/^(-?)R\s?/, '$1R\u00a0')
+    .replace(/,/g, '\u00a0');
 
 export function AskVascoCard({ questions }: { questions: string[] }) {
   return (
-    <section
-      aria-labelledby="ask-vasco-title"
-      className={`${CARD} flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3`}
-    >
-      <Compass aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#6d28d9]" />
-      <h2 id="ask-vasco-title" className="flex-[1_1_200px] text-[14px] text-[#5e6676]">
-        Ask Vasco about your plan
-      </h2>
-      <ul className="flex flex-wrap gap-2">
+    <section aria-labelledby="ask-vasco-title" className={CARD}>
+      <div className={CARD_H}>
+        <h2 id="ask-vasco-title" className={`${H3} flex items-center gap-2`}>
+          <Compass aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#6d28d9]" />
+          Ask Vasco
+        </h2>
+        <Link to="/ai-advisor" className={LINK}>
+          Open Vasco
+        </Link>
+      </div>
+      <p className={`${META} px-4 pt-3 sm:px-5`}>
+        Questions about your plan, answered from your record.
+      </p>
+      <ul className="flex flex-col px-2 pb-2 pt-1 sm:px-3">
         {questions.map((question) => (
           <li key={question}>
             <Link
               to={`/ai-advisor?ask=${encodeURIComponent(question)}`}
-              className={`${PILL.plain} min-h-[44px] px-3 hover:border-[#8c8577] hover:text-[#0d1626]`}
+              className="flex min-h-[44px] items-center justify-between gap-3 rounded-md px-2 text-[13.5px] text-[#3d4556] hover:bg-[#f4f1fb] hover:text-[#6d28d9]"
             >
               {question}
+              <span aria-hidden="true" className="text-[#6d28d9]">
+                →
+              </span>
             </Link>
           </li>
         ))}

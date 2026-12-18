@@ -97,27 +97,59 @@ function UnmeasuredTile({ row }: { row: PlanRow }) {
   );
 }
 
-export function PlanTable({ rows, onOpen }: { rows: PlanRow[]; onOpen?: () => void }) {
+/** The words that change with the reader; the layout does not. */
+const WORDS = {
+  adviser: {
+    title: 'The plan',
+    open: 'Open policy details',
+    none: 'Nothing measured yet: no needs analysis is published',
+    measured: 'needs measured',
+    rest: 'Not measured yet',
+  },
+  client: {
+    title: 'Your plan',
+    open: 'Book a review',
+    none: 'Not reviewed yet: your adviser has not published a needs analysis',
+    measured: 'needs reviewed',
+    rest: 'Not reviewed yet',
+  },
+};
+
+export function PlanTable({
+  rows,
+  onOpen,
+  audience = 'adviser',
+}: {
+  rows: PlanRow[];
+  onOpen?: () => void;
+  audience?: 'adviser' | 'client';
+}) {
+  const words = WORDS[audience];
   const measured = rows.filter((r) => r.status !== 'unmeasured');
   const unmeasured = rows.filter((r) => r.status === 'unmeasured');
   const shortfalls = measured.filter((r) => r.status === 'shortfall').length;
   const meta =
     measured.length === 0
-      ? 'Nothing measured yet: no needs analysis is published'
-      : `${measured.length} of ${rows.length} needs measured` +
+      ? words.none
+      : `${measured.length} of ${rows.length} ${words.measured}` +
         (shortfalls > 0 ? ` · ${shortfalls} short` : '');
   return (
     <section className="ds-card min-w-0 overflow-hidden" aria-labelledby="overview-plan-title">
       <div className="ds-card-h">
         <div className="flex min-w-0 flex-col">
           <h2 id="overview-plan-title" className="ds-h2 !text-[15px]">
-            The plan
+            {words.title}
           </h2>
           <span className="ds-meta">{meta}</span>
         </div>
         {onOpen && (
-          <DsButton size="sm" variant="ghost" className="print:hidden" onClick={onOpen}>
-            Open policy details
+          <DsButton
+            size="sm"
+            variant="ghost"
+            className="min-h-[44px] print:hidden"
+            onClick={onOpen}
+          >
+            {words.open}
           </DsButton>
         )}
       </div>
@@ -137,12 +169,15 @@ export function PlanTable({ rows, onOpen }: { rows: PlanRow[]; onOpen?: () => vo
         >
           {measured.length > 0 && (
             <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-nw-muted">
-              Not measured yet
+              {words.rest}
             </p>
           )}
           <ul
             aria-label="Needs not measured yet"
-            className="grid grid-cols-2 gap-2.5 md:grid-cols-3"
+            className={cn(
+              'grid grid-cols-2 gap-2.5',
+              unmeasured.length % 3 === 1 ? 'md:grid-cols-4' : 'md:grid-cols-3',
+            )}
           >
             {unmeasured.map((row) => (
               <UnmeasuredTile key={row.need} row={row} />
