@@ -176,127 +176,123 @@ function ReminderForm({
       : { 'aria-invalid': false as const };
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-64">
-          {heading}
-          <p className="ds-meta mt-1" aria-live="polite">
-            {summary}
-          </p>
-        </div>
-        <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-sm font-medium text-nw-ink">
-          <Switch
-            checked={draft.autoRemind}
-            onCheckedChange={(on) => set('autoRemind', on)}
-            disabled={save.isPending}
-          />
-          Automatic
-        </label>
-      </div>
-
-      {draft.autoRemind && (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
-            <span className="ds-lbl">Schedule</span>
-            <DsSegmented
-              label="Schedule"
-              value={draft.schedule}
-              onChange={(schedule) => set('schedule', schedule)}
-              options={[
-                { value: 'escalating', label: 'Set days' },
-                { value: 'fixed', label: 'Fixed interval' },
-              ]}
-            />
+    <form onSubmit={submit} noValidate>
+      {/* Held still while saving: the saved settings replace the form when the
+          save lands, so anything typed meanwhile would be lost. */}
+      <fieldset disabled={save.isPending} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-64">
+            {heading}
+            <p className="ds-meta mt-1" aria-live="polite">
+              {summary}
+            </p>
           </div>
+          <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-sm font-medium text-nw-ink">
+            <Switch checked={draft.autoRemind} onCheckedChange={(on) => set('autoRemind', on)} />
+            Automatic
+          </label>
+        </div>
 
-          <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
-            {draft.schedule === 'escalating' ? (
-              <Field id={ids.days} label="Days after the invitation" error={errors.days}>
-                <Input
-                  id={ids.days}
-                  value={draft.days}
-                  onChange={(e) => set('days', e.target.value)}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  className="w-48"
-                  {...errorProps('days', ids.days)}
-                />
-              </Field>
-            ) : (
-              <Field id={ids.interval} label="Every" suffix="days" error={errors.intervalDays}>
-                <NumberInputField
-                  id={ids.interval}
-                  value={draft.intervalDays ?? ''}
-                  onValueChange={(v) => set('intervalDays', v)}
-                  className="w-20"
-                  {...errorProps('intervalDays', ids.interval)}
-                />
-              </Field>
-            )}
-
-            <Field
-              id={ids.max}
-              label="No more than"
-              suffix="per signer"
-              error={errors.maxReminders}
-            >
-              <NumberInputField
-                id={ids.max}
-                value={draft.maxReminders ?? ''}
-                onValueChange={(v) => set('maxReminders', v)}
-                className="w-20"
-                {...errorProps('maxReminders', ids.max)}
+        {draft.autoRemind && (
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-1.5">
+              <span className="ds-lbl">Schedule</span>
+              <DsSegmented
+                label="Schedule"
+                value={draft.schedule}
+                onChange={(schedule) => set('schedule', schedule)}
+                options={[
+                  { value: 'escalating', label: 'Set days' },
+                  { value: 'fixed', label: 'Fixed interval' },
+                ]}
               />
-            </Field>
+            </div>
 
-            {/* With no expiry date there is nothing to warn about. */}
-            {expiresAt && (
-              <Field
-                id={ids.before}
-                label="Last reminder"
-                error={errors.daysBeforeExpiry}
-                lead={
-                  <Checkbox
-                    id={ids.lastChance}
-                    checked={draft.lastChance}
-                    onCheckedChange={(on) => set('lastChance', on === true)}
-                    aria-label="Send a last reminder before the envelope expires"
+            <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
+              {draft.schedule === 'escalating' ? (
+                <Field id={ids.days} label="Days after the invitation" error={errors.days}>
+                  <Input
+                    id={ids.days}
+                    value={draft.days}
+                    onChange={(e) => set('days', e.target.value)}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    className="w-48"
+                    {...errorProps('days', ids.days)}
                   />
-                }
-                suffix="days before it expires"
+                </Field>
+              ) : (
+                <Field id={ids.interval} label="Every" suffix="days" error={errors.intervalDays}>
+                  <NumberInputField
+                    id={ids.interval}
+                    value={draft.intervalDays ?? ''}
+                    onValueChange={(v) => set('intervalDays', v)}
+                    className="w-20"
+                    {...errorProps('intervalDays', ids.interval)}
+                  />
+                </Field>
+              )}
+
+              <Field
+                id={ids.max}
+                label="No more than"
+                suffix="per signer"
+                error={errors.maxReminders}
               >
                 <NumberInputField
-                  id={ids.before}
-                  value={draft.daysBeforeExpiry ?? ''}
-                  onValueChange={(v) => set('daysBeforeExpiry', v)}
-                  disabled={!draft.lastChance}
-                  aria-label="Days before it expires"
+                  id={ids.max}
+                  value={draft.maxReminders ?? ''}
+                  onValueChange={(v) => set('maxReminders', v)}
                   className="w-20"
-                  {...errorProps('daysBeforeExpiry', ids.before)}
+                  {...errorProps('maxReminders', ids.max)}
                 />
               </Field>
-            )}
-          </div>
-        </div>
-      )}
 
-      {(dirty || save.isError) && (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-nw-line-2 pt-4">
-          {save.isError && (
-            <p role="alert" className="mr-auto text-sm text-red-700">
-              {save.error instanceof Error && save.error.message
-                ? `Not saved: ${save.error.message}`
-                : 'Not saved. Try again.'}
-            </p>
-          )}
-          <DsButton onClick={discard} disabled={save.isPending}>
-            Discard
-          </DsButton>
-          <DsButton type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving' : 'Save'}
-          </DsButton>
-        </div>
-      )}
+              {/* With no expiry date there is nothing to warn about. */}
+              {expiresAt && (
+                <Field
+                  id={ids.before}
+                  label="Last reminder"
+                  error={errors.daysBeforeExpiry}
+                  lead={
+                    <Checkbox
+                      id={ids.lastChance}
+                      checked={draft.lastChance}
+                      onCheckedChange={(on) => set('lastChance', on === true)}
+                      aria-label="Send a last reminder before the envelope expires"
+                    />
+                  }
+                  suffix="days before it expires"
+                >
+                  <NumberInputField
+                    id={ids.before}
+                    value={draft.daysBeforeExpiry ?? ''}
+                    onValueChange={(v) => set('daysBeforeExpiry', v)}
+                    disabled={!draft.lastChance}
+                    aria-label="Days before it expires"
+                    className="w-20"
+                    {...errorProps('daysBeforeExpiry', ids.before)}
+                  />
+                </Field>
+              )}
+            </div>
+          </div>
+        )}
+
+        {(dirty || save.isError) && (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-nw-line-2 pt-4">
+            {save.isError && (
+              <p role="alert" className="mr-auto text-sm text-red-700">
+                {save.error instanceof Error && save.error.message
+                  ? `Not saved: ${save.error.message}`
+                  : 'Not saved. Try again.'}
+              </p>
+            )}
+            <DsButton onClick={discard}>Discard</DsButton>
+            <DsButton type="submit">{save.isPending ? 'Saving' : 'Save'}</DsButton>
+          </div>
+        )}
+      </fieldset>
     </form>
   );
 }

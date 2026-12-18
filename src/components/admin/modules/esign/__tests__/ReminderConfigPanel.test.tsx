@@ -127,6 +127,36 @@ describe('ReminderConfigPanel', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
   });
 
+  // Codex review on the first version: the boxes stayed open while a save was
+  // in flight, and the saved settings then replaced whatever was typed after
+  // Save, under a "Reminders saved" toast.
+  it('holds every control still while a save is on its way', async () => {
+    renderPanel();
+    let finish: (value: { config: ReminderConfig }) => void = () => {};
+    api.updateReminderConfig.mockImplementation(
+      () => new Promise<{ config: ReminderConfig }>((resolve) => (finish = resolve)),
+    );
+    const most = await screen.findByLabelText('No more than');
+    fireEvent.change(most, { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Saving' });
+
+    const controls = [
+      most,
+      screen.getByLabelText('Days after the invitation'),
+      screen.getByRole('button', { name: 'Fixed interval' }),
+      screen.getByRole('checkbox', { name: 'Send a last reminder before the envelope expires' }),
+      screen.getByRole('switch'),
+    ];
+    for (const control of controls) expect(control.matches(':disabled')).toBe(true);
+
+    finish({ config: { ...DEFAULTS, max_reminders: 8 } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Saving' })).toBeNull());
+    const after = screen.getByLabelText('No more than') as HTMLInputElement;
+    expect(after.value).toBe('8');
+    expect(after.matches(':disabled')).toBe(false);
+  });
+
   it('does not save an empty box, and says why next to it', async () => {
     renderPanel();
     const most = await screen.findByLabelText('No more than');
