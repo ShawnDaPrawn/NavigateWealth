@@ -647,7 +647,7 @@ export function EnvelopeInspector({
 
                     {/* Per-Envelope Reminder Settings */}
                     {!isCompleted && status !== 'voided' && (
-                      <ReminderConfigPanel envelopeId={envelope.id} envelopeStatus={status} />
+                      <ReminderConfigPanel envelope={envelopeData} frame="divider" />
                     )}
                   </div>
                 )}

@@ -606,6 +606,8 @@ export const esignKeys = {
   all: ['esign'] as const,
   envelopes: () => [...esignKeys.all, 'envelopes'] as const,
   envelope: (id: string) => [...esignKeys.envelopes(), id] as const,
+  reminderConfig: (envelopeId: string) =>
+    [...esignKeys.envelope(envelopeId), 'reminder-config'] as const,
   templates: () => [...esignKeys.all, 'templates'] as const,
   dashboard: () => [...esignKeys.all, 'dashboard'] as const,
 } as const;
