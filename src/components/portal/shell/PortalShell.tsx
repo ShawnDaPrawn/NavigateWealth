@@ -20,6 +20,7 @@ import { PortalAccountMenu } from './PortalAccountMenu';
 import {
   DESKTOP_NAV,
   PHONE_NAV,
+  PORTAL_THEME_CLASS,
   placeFor,
   showsTabBar,
   unreadLabel,
@@ -175,6 +176,20 @@ export function PortalShell({ children }: { children: ReactNode }) {
   // public site's first page carries none of them.
   useEffect(() => {
     import('../../../site/styles/fonts.css').catch(() => undefined);
+  }, []);
+
+  // The Navigator theme the admin wears (admin-navigator.css) re-colours the
+  // shared components and Tailwind's neutrals, so the profile's forms, the
+  // will builder and every other inner screen match the design without each
+  // being restyled. On <html>, so dialogs and menus are themed too; it comes
+  // off when the portal unmounts, so the public site never carries it.
+  // Loaded with the portal, like the fonts: MainLayout is in the entry chunk,
+  // and the public site needs none of it.
+  useEffect(() => {
+    import('../../../styles/admin-navigator.css').catch(() => undefined);
+    const root = document.documentElement;
+    root.classList.add(PORTAL_THEME_CLASS);
+    return () => root.classList.remove(PORTAL_THEME_CLASS);
   }, []);
 
   return (

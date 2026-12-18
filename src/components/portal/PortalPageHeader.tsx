@@ -1,14 +1,16 @@
 /**
  * PortalPageHeader
  *
- * Branded hero-style header for client portal pages.
- * Mirrors the website's dark gradient hero aesthetic while keeping
- * the content functional and dashboard-appropriate.
+ * A page's title in the client portal, as the portal design draws it: the
+ * serif title and a line under it in the page's 1264px column, on the paper
+ * background, with any actions on the right. (The public site's dark banner
+ * is `site/HeroPageHeader.tsx`.)
  *
- * Guidelines refs: §8.1, §8.3, §8.4
+ * Guidelines refs: §8.1, §8.7 (phone and desktop equal)
  */
 
 import React from 'react';
+import { H1, LBL, LEDE } from './ui/nw';
 
 interface PortalPageHeaderProps {
   /** Greeting line, e.g. "Good morning, Chris" */
@@ -17,11 +19,11 @@ interface PortalPageHeaderProps {
   title: string;
   /** Subtitle / description */
   subtitle?: string;
-  /** Icon component to display */
+  /** Accepted for older callers; the portal design draws no icon by a title. */
   icon?: React.ElementType;
   /** Optional right-side content (actions, badges, etc.) */
   actions?: React.ReactNode;
-  /** Compact mode for sub-pages (shorter height) */
+  /** Accepted for older callers; every portal header is the same height. */
   compact?: boolean;
   children?: React.ReactNode;
 }
@@ -30,49 +32,20 @@ export function PortalPageHeader({
   greeting,
   title,
   subtitle,
-  icon: Icon,
   actions,
-  compact = false,
   children,
 }: PortalPageHeaderProps) {
   return (
-    <div className="relative overflow-hidden bg-gradient-to-br from-[#1a1e36] via-[#252a47] to-[#1a1e36]">
-      {/* Glow effects */}
-      <div className="absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-purple-600/[0.07] blur-[100px]" />
-      <div className="absolute -bottom-40 -left-32 w-[400px] h-[400px] rounded-full bg-indigo-600/[0.05] blur-[80px]" />
-
-      {/* Dot grid */}
-      <div
-        className="absolute inset-0 opacity-[0.03]"
-        style={{
-          backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-        }}
-      />
-
-      {/* Content */}
-      <div
-        className={`relative z-10 max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 ${compact ? 'py-6 lg:py-8' : 'py-8 lg:py-12'}`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4">
-            {Icon && (
-              <div className="h-12 w-12 lg:h-14 lg:w-14 rounded-xl bg-white/[0.08] backdrop-blur-sm border border-white/10 flex items-center justify-center">
-                <Icon className="h-6 w-6 lg:h-7 lg:w-7 text-purple-300" />
-              </div>
-            )}
-            <div>
-              {greeting && <p className="text-sm text-white/50 font-medium">{greeting}</p>}
-              <h1 className="text-2xl lg:text-3xl font-bold text-white tracking-tight">{title}</h1>
-              {subtitle && (
-                <p className="text-white/60 mt-0.5 text-sm lg:text-base max-w-xl">{subtitle}</p>
-              )}
-            </div>
-          </div>
-          {actions && <div className="flex items-center gap-3">{actions}</div>}
+    <div className="mx-auto w-full max-w-[1264px] px-4 pt-5 sm:px-8 sm:pt-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {greeting && <p className={LBL}>{greeting}</p>}
+          <h1 className={H1}>{title}</h1>
+          {subtitle && <p className={LEDE}>{subtitle}</p>}
         </div>
-        {children}
+        {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>
+      {children}
     </div>
   );
 }

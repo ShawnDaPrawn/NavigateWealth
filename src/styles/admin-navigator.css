@@ -9,7 +9,9 @@
  *
  *   - AdminLayout puts `nw-admin-theme` on <html> for as long as it is mounted
  *     (and takes it off again), so dialogs, sheets, menus and tooltips, which
- *     portal to <body>, are themed too. Nothing outside the admin carries it.
+ *     portal to <body>, are themed too. The client portal's PortalShell does
+ *     the same with `nw-portal-theme`, so the portal wears the same design.
+ *     The public site carries neither class.
  *   - Tailwind v4 colour utilities read CSS variables (`bg-gray-100` is
  *     `var(--color-gray-100)`), so redefining the scale below re-colours every
  *     admin screen: warm ivory neutrals and navy ink, one violet accent, and
@@ -19,8 +21,8 @@
  *     (it checks the class is still there), so a colour a screen passes in
  *     through className is left alone.
  *
- * Loaded with the admin chunk only (imported by AdminLayout), not the public
- * bundle. The font files are the site's own, so the build shares them.
+ * Loaded with the admin and portal chunks (imported by AdminLayout and
+ * PortalShell), not the public bundle. The font files are the site's own, so the build shares them.
  */
 @font-face {
   font-family: 'Inter Variable';
@@ -44,7 +46,7 @@
 }
 
 /* ── Tokens ── */
-html.nw-admin-theme {
+html:is(.nw-admin-theme, .nw-portal-theme) {
   /* The shared components' theme variables. */
   --background: #ffffff;
   --foreground: var(--nw-ink);
@@ -225,7 +227,7 @@ html.nw-admin-theme {
    Newsreader for page titles and dialog titles only. Section and card titles
    stay Inter: screens mix h2, h3 and plain text for those, so a serif h2 sat
    beside sans titles of the same rank (caught on the phone check). */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   :is(
     h1,
     [data-slot='dialog-title'],
@@ -252,7 +254,7 @@ html.nw-admin-theme
 /* One focus ring everywhere: 2px violet, offset 2px. The components' own
    focus box-shadow rings are switched off so the two never stack. Fields keep
    theirs (see Fields). */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   :is(
     a,
     button,
@@ -273,7 +275,7 @@ html.nw-admin-theme
 }
 
 /* ── Buttons: the website's ── */
-html.nw-admin-theme [data-slot='button'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button'] {
   transition:
     background-color var(--nw-dur-2) var(--nw-ease),
     color var(--nw-dur-2) var(--nw-ease),
@@ -281,49 +283,54 @@ html.nw-admin-theme [data-slot='button'] {
     box-shadow var(--nw-dur-2) var(--nw-ease),
     translate var(--nw-dur-1) var(--nw-ease);
 }
-html.nw-admin-theme [data-slot='button']:not([class*='rounded-full']) {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button']:not([class*='rounded-full']) {
   border-radius: var(--nw-r-sm);
 }
-html.nw-admin-theme [data-slot='button']:not([data-variant='ghost']):not([data-variant='link']) {
+html:is(.nw-admin-theme, .nw-portal-theme)
+  [data-slot='button']:not([data-variant='ghost']):not([data-variant='link']) {
   font-weight: 600;
 }
 /* Press: down 1px, no shrink. */
-html.nw-admin-theme [data-slot='button']:active:not(:disabled) {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button']:active:not(:disabled) {
   scale: none;
   translate: 0 1px;
 }
 /* Primary: violet, darker violet on hover, flat. */
-html.nw-admin-theme [data-slot='button'].bg-primary {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button'].bg-primary {
   box-shadow: none;
 }
-html.nw-admin-theme [data-slot='button'].bg-primary:hover {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button'].bg-primary:hover {
   background-color: var(--nw-violet-hover);
 }
 /* Delete and other destructive actions: the website's danger red. */
-html.nw-admin-theme [data-slot='button'].bg-destructive {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button'].bg-destructive {
   box-shadow: none;
 }
-html.nw-admin-theme [data-slot='button'].bg-destructive:hover {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='button'].bg-destructive:hover {
   background-color: var(--nw-danger-dark);
 }
 /* Secondary (outline): the website's navy outline. Hover adds a soft navy
    tint and doubles the edge. */
-html.nw-admin-theme [data-slot='button'][data-variant='outline'].border-border {
+html:is(.nw-admin-theme, .nw-portal-theme)
+  [data-slot='button'][data-variant='outline'].border-border {
   border-color: var(--nw-ink);
 }
-html.nw-admin-theme [data-slot='button'][data-variant='outline'].text-foreground {
+html:is(.nw-admin-theme, .nw-portal-theme)
+  [data-slot='button'][data-variant='outline'].text-foreground {
   color: var(--nw-ink);
 }
-html.nw-admin-theme [data-slot='button'][data-variant='outline'].bg-background {
+html:is(.nw-admin-theme, .nw-portal-theme)
+  [data-slot='button'][data-variant='outline'].bg-background {
   background-color: transparent;
 }
-html.nw-admin-theme [data-slot='button'][data-variant='outline'].hover\:bg-accent:hover {
+html:is(.nw-admin-theme, .nw-portal-theme)
+  [data-slot='button'][data-variant='outline'].hover\:bg-accent:hover {
   background-color: rgba(13, 22, 38, 0.05);
   color: var(--nw-ink);
   box-shadow: inset 0 0 0 1px var(--nw-ink);
 }
 /* Disabled: ivory with a hairline, not a faded colour. */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='button']:disabled:not([data-variant='ghost']):not([data-variant='link']) {
   opacity: 1;
   background-color: var(--nw-paper-2);
@@ -334,19 +341,19 @@ html.nw-admin-theme
 /* A trailing forward arrow nudges ahead on hover. Matched by the icon's own
    class (lucide names each icon), because the label before it is a text node,
    which CSS cannot see. */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='button']
   > svg:last-child:is(.lucide-arrow-right, .lucide-chevron-right, .lucide-move-right) {
   transition: translate var(--nw-dur-2) var(--nw-ease);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='button']:hover:not(:disabled)
   > svg:last-child:is(.lucide-arrow-right, .lucide-chevron-right, .lucide-move-right) {
   translate: 3px 0;
 }
 
 /* ── Badges: the website's squared pill ── */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='badge']:not(
     :is(
         [data-pdf-export-root],
@@ -366,13 +373,13 @@ html.nw-admin-theme
 }
 
 /* ── Switches: 40 x 24 track, 18px knob, violet when on ── */
-html.nw-admin-theme [data-slot='switch'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='switch'] {
   width: 40px;
   height: 24px;
   padding: 0 2px;
   transition: background-color var(--nw-dur-2) var(--nw-ease);
 }
-html.nw-admin-theme [data-slot='switch-thumb'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='switch-thumb'] {
   width: 18px;
   height: 18px;
   background-color: #ffffff;
@@ -381,7 +388,7 @@ html.nw-admin-theme [data-slot='switch-thumb'] {
 }
 
 /* ── Fields: ivory, a warm edge; focus is a violet edge and a soft navy halo ── */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='input'].bg-white:not(
     :is(
         [data-pdf-export-root],
@@ -396,7 +403,7 @@ html.nw-admin-theme
   ) {
   background-color: var(--nw-paper-3);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='input'].border-border:not([aria-invalid='true']):not(
     :is(
         [data-pdf-export-root],
@@ -411,7 +418,7 @@ html.nw-admin-theme
   ) {
   border-color: var(--nw-control-border);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='input'].rounded-lg:not(
     :is(
         [data-pdf-export-root],
@@ -428,7 +435,7 @@ html.nw-admin-theme
 }
 /* Flat, like the website's: drop the component's shadow but keep its focus
    halo (both are box-shadow layers). */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='input'].shadow-sm:not(
     :is(
         [data-pdf-export-root],
@@ -446,7 +453,7 @@ html.nw-admin-theme
 /* Hover and focus carry the same document exclusion as the resting rules
    above, so they stay at least as specific and, coming later, win: without
    it the resting edge colour held through focus. */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):hover:not(
     :focus-visible
   ):not(:disabled):not([aria-invalid='true']):not(
@@ -463,7 +470,7 @@ html.nw-admin-theme
   ) {
   border-color: var(--nw-muted);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):focus-visible:not(
     [aria-invalid='true']
   ):not(
@@ -484,7 +491,7 @@ html.nw-admin-theme
 }
 
 /* Checkboxes and radios: the same 3:1 edge as fields while unchecked. */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   :is([data-slot='checkbox'], [data-slot='radio-group-item']):not([data-state='checked']):not(
     [aria-invalid='true']
   ):not(
@@ -503,44 +510,44 @@ html.nw-admin-theme
 }
 
 /* ── Tabs: the segmented control. Ivory track, the chosen one in navy ── */
-html.nw-admin-theme [data-slot='tabs-list'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tabs-list'] {
   border-radius: var(--nw-r-sm);
 }
-html.nw-admin-theme [data-slot='tabs-list'].bg-muted {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tabs-list'].bg-muted {
   background-color: var(--nw-paper-2);
   box-shadow: inset 0 0 0 1px var(--nw-line-soft);
 }
-html.nw-admin-theme [data-slot='tabs-trigger'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tabs-trigger'] {
   border-radius: 3px;
   transition:
     background-color var(--nw-dur-2) var(--nw-ease),
     color var(--nw-dur-2) var(--nw-ease);
 }
-html.nw-admin-theme [data-slot='tabs-trigger'][data-state='active'] {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tabs-trigger'][data-state='active'] {
   background-color: var(--nw-ink);
   color: #ffffff;
   font-weight: 600;
   box-shadow: none;
 }
-html.nw-admin-theme [data-slot='tabs-trigger'][data-state='inactive']:hover {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tabs-trigger'][data-state='inactive']:hover {
   background-color: rgba(255, 255, 255, 0.7);
   color: var(--nw-ink);
 }
 
 /* ── Overlays: tooltips in navy, a navy scrim behind dialogs ── */
-html.nw-admin-theme [data-slot='tooltip-content'].bg-primary {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tooltip-content'].bg-primary {
   background-color: var(--nw-ink);
 }
-html.nw-admin-theme [data-slot='tooltip-content'] .fill-primary {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='tooltip-content'] .fill-primary {
   background-color: var(--nw-ink);
   fill: var(--nw-ink);
 }
-html.nw-admin-theme [data-slot$='-overlay'].bg-black\/50 {
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot$='-overlay'].bg-black\/50 {
   background-color: rgba(13, 22, 38, 0.5);
 }
 
 /* ── Cards: hairline, 8px corners, no shadow, 15px titles ── */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='card']:not(
     :is(
         [data-pdf-export-root],
@@ -557,7 +564,7 @@ html.nw-admin-theme
   border-color: var(--nw-line);
   box-shadow: none;
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='card']:hover:not(
     :is(
         [data-pdf-export-root],
@@ -572,7 +579,7 @@ html.nw-admin-theme
   ) {
   box-shadow: none;
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='card-title']:not(
     :is(
         [data-pdf-export-root],
@@ -589,7 +596,7 @@ html.nw-admin-theme
   line-height: 22px;
   font-weight: 600;
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='card-description']:not(
     :is(
         [data-pdf-export-root],
@@ -607,7 +614,7 @@ html.nw-admin-theme
 }
 
 /* ── Tables: the board's .tbl. Small-caps headings on paper, soft rules ── */
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='table-head']:not(
     :is(
         [data-pdf-export-root],
@@ -629,7 +636,7 @@ html.nw-admin-theme
   text-transform: uppercase;
   background: var(--nw-paper-3);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='table-header']
   [data-slot='table-row']:not(
     :is(
@@ -645,7 +652,7 @@ html.nw-admin-theme
   ) {
   border-bottom: 1px solid var(--nw-line);
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='table-cell']:not(
     :is(
         [data-pdf-export-root],
@@ -661,7 +668,7 @@ html.nw-admin-theme
   padding: 12px 14px;
   font-size: 13.5px;
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='table-body']
   [data-slot='table-row']:not(
     :is(
@@ -683,7 +690,7 @@ html.nw-admin-theme
    under the utilities, and the heading's applies only while the component's
    own default colour class is still on it. */
 @layer components {
-  html.nw-admin-theme
+  html:is(.nw-admin-theme, .nw-portal-theme)
     [data-slot='card-title']:not(
       :is(
           [data-pdf-export-root],
@@ -699,7 +706,7 @@ html.nw-admin-theme
     color: var(--nw-ink);
   }
 }
-html.nw-admin-theme
+html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='table-head'].text-foreground:not(
     :is(
         [data-pdf-export-root],
@@ -722,7 +729,7 @@ html.nw-admin-theme
    scale, theme variables, corners and font go back to what they were before
    the admin theme, and the heading, field, card and table rules above skip
    it (their :not(...)). Zero specificity, so a document's own CSS still wins. */
-:where(html.nw-admin-theme)
+:where(html:is(.nw-admin-theme, .nw-portal-theme))
   :where(
     [data-pdf-export-root],
     .pdf-preview-container,

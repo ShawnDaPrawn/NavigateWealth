@@ -1033,6 +1033,18 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   Since 2026-12-18 it is drawn in the portal's parts (`portal/ui/nw.ts`):
   the open message is marked with a violet edge, the reader's subject is
   set in the serif. The filters are unchanged.
+- **The portal wears the admin's Navigator theme** (2026-12-18).
+  `PortalShell` puts `nw-portal-theme` on `<html>` while it is mounted, and
+  `src/styles/admin-navigator.css` hangs every rule off that class or the
+  admin's. So the shared components and Tailwind's neutrals inside the
+  portal (the profile's forms, the will builder, security, Vasco) take the
+  design's paper, ink and violet without each being restyled. The public
+  site wears neither class. Portal page titles (`portal/PortalPageHeader.tsx`)
+  are the design's light serif header; the dark banner is now
+  `site/components/HeroPageHeader.tsx`, used by the public Ask Vasco page
+  only. The profile and Sign-in and security share the design's side rail.
+  The design's "Profile complete" score and the notification settings table
+  are not built: nothing computes the one or stores the other.
 - **The portal has its own frame** (2026-12-18). A signed-in, approved
   client no longer sees the website's header, the dark eight-tab bar or the
   black footer (`portal/shell/PortalShell.tsx`, from `MainLayout`). A

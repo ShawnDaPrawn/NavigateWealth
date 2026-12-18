@@ -26,11 +26,11 @@ import {
 } from './profile/sections';
 
 // UI primitives — only those needed for the page shell
-import { Button } from '../ui/button';
 import { BrandPageLoader } from '../ui/brand-loader';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../shared/unsaved-changes';
 import { Save, CheckCircle, Activity, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { ProfileNav } from '../portal/profile/ProfileNav';
+import { BTN_P, H1, LEDE, PAGE, PILL } from '../portal/ui/nw';
 import {
   profileSectionFromTab,
   profileSectionHint,
@@ -122,49 +122,38 @@ export function ProfilePage() {
 
   return (
     <div className="min-h-full">
-      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
+      <div className={PAGE}>
         <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
-              Profile
-            </h1>
-            <p className="text-sm text-gray-600 sm:text-base">
-              What we know about you. Your plan is only as accurate as this.
-            </p>
+            <h1 className={H1}>Profile</h1>
+            <p className={LEDE}>What we know about you. Your plan is only as accurate as this.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {pm.isDirty && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+              <div className={PILL.warn}>
                 <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
                 Unsaved changes
               </div>
             )}
             {pm.saveSuccess && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-green-800"
-              >
-                <CheckCircle aria-hidden="true" className="h-4 w-4" />
-                <span className="text-sm">Saved</span>
+              <div role="status" className={PILL.ok}>
+                <CheckCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                Saved
               </div>
             )}
-            <Button
-              onClick={pm.handleSave}
-              disabled={pm.isLoading}
-              className="min-h-[44px] bg-[#6d28d9] text-white hover:bg-[#5b21b6]"
-            >
+            <button type="button" onClick={pm.handleSave} disabled={pm.isLoading} className={BTN_P}>
               {pm.isLoading ? (
                 <>
-                  <Activity aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                  <Activity aria-hidden="true" className="h-4 w-4 animate-spin" />
                   Saving
                 </>
               ) : (
                 <>
-                  <Save aria-hidden="true" className="mr-2 h-4 w-4" />
+                  <Save aria-hidden="true" className="h-4 w-4" />
                   Save changes
                 </>
               )}
-            </Button>
+            </button>
           </div>
         </header>
 
@@ -180,7 +169,7 @@ export function ProfilePage() {
               type="button"
               onClick={() => setPhoneList(true)}
               aria-label="Back to all of your profile"
-              className="-ml-2 inline-flex min-h-[44px] items-center gap-1 rounded px-2 text-sm font-medium text-[#6d28d9] hover:bg-[#f5f3ff] lg:hidden"
+              className="-ml-2 inline-flex min-h-[44px] items-center gap-1 rounded px-2 text-[14px] font-semibold text-[#6d28d9] hover:bg-[#f4f1fb] lg:hidden"
             >
               <ChevronLeft aria-hidden="true" className="size-4" />
               Profile

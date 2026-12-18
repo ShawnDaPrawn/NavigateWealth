@@ -41,6 +41,13 @@ export const BTN_G = `${BTN} border border-transparent bg-transparent px-2 text-
 export const LINK =
   'inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-[#0d1626] hover:text-[#6d28d9]';
 
+/** The design's side rail (Profile, Sign-in and security): plain rows on the
+ *  page, the open one white with a violet edge. */
+export const RAIL_ROW =
+  'flex min-h-[44px] w-full items-center gap-3 rounded px-3 text-left text-[14px] transition-colors';
+export const RAIL_IDLE = 'text-[#3d4556] hover:bg-[#efebe3] hover:text-[#0d1626]';
+export const RAIL_OPEN = 'bg-white font-semibold text-[#0d1626] shadow-[inset_2px_0_0_#6d28d9]';
+
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'brand' | 'plain';
 
 const PILL_BASE =

@@ -10,6 +10,7 @@
  */
 
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -25,6 +26,7 @@ import { TwoFactorModal } from '../auth/TwoFactorModal';
 import { VerificationCodeField } from '../security/VerificationCodeField';
 import { useSecuritySettings } from '../../hooks/useSecuritySettings';
 import { PortalPageHeader } from '../portal/PortalPageHeader';
+import { RAIL_IDLE, RAIL_OPEN, RAIL_ROW } from '../portal/ui/nw';
 import { toast } from 'sonner';
 import {
   Shield,
@@ -43,6 +45,7 @@ import {
   Clock,
   ShieldCheck,
   ShieldAlert,
+  ChevronLeft,
 } from 'lucide-react';
 
 // ── Section Navigation ────────────────────────────────────────────────────────
@@ -206,8 +209,8 @@ export function SecuritySettingsPage() {
     <div className="min-h-full">
       {/* ── Header ───────────────────────────────────────────────────────── */}
       <PortalPageHeader
-        title="Security Settings"
-        subtitle="Manage your account security, password, and authentication"
+        title="Sign-in and security"
+        subtitle="Your password, email address and two-step sign-in, and what has happened on your account."
         icon={Shield}
         compact
       />
@@ -218,34 +221,24 @@ export function SecuritySettingsPage() {
           {/* ── Sidebar (Desktop) ──────────────────────────────────────── */}
           <div className="lg:col-span-1">
             <div className="sticky top-6 z-10 hidden lg:block space-y-4">
-              <Card className="border-gray-200">
-                <CardHeader className="pb-4">
-                  <CardTitle className="text-base font-semibold text-gray-900">
-                    Navigation
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <nav className="space-y-0.5">
-                    {NAV_ITEMS.map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => setActiveSection(item.id)}
-                          className={`w-full flex items-center gap-3 px-4 py-3 text-[13px] transition-colors ${
-                            activeSection === item.id
-                              ? 'bg-[#6d28d9]/10 text-[#6d28d9] border-r-2 border-[#6d28d9] font-medium'
-                              : 'text-gray-700 hover:bg-gray-50'
-                          }`}
-                        >
-                          <Icon className="h-4 w-4 flex-shrink-0" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </nav>
-                </CardContent>
-              </Card>
+              <nav aria-label="Sign-in and security sections" className="flex flex-col gap-1.5">
+                <Link to="/profile" className={`${RAIL_ROW} font-semibold text-[#6d28d9]`}>
+                  <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                  Profile
+                </Link>
+                {NAV_ITEMS.map(({ id, icon: Icon, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={activeSection === id ? 'page' : undefined}
+                    onClick={() => setActiveSection(id)}
+                    className={`${RAIL_ROW} ${activeSection === id ? RAIL_OPEN : RAIL_IDLE}`}
+                  >
+                    <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
 
               {/* Security Score Card (Desktop) */}
               <Card className="border-gray-200">
@@ -282,7 +275,7 @@ export function SecuritySettingsPage() {
           {/* ── Mobile Section Selector ─────────────────────────────────── */}
           <div className="lg:hidden">
             <Select value={activeSection} onValueChange={(v) => setActiveSection(v as SectionId)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger aria-label="Section" className="min-h-[44px] w-full bg-white">
                 <SelectValue placeholder="Select section" />
               </SelectTrigger>
               <SelectContent>
