@@ -3,7 +3,7 @@
  * keeps to a phone screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClientOverviewData } from '../../../admin/modules/client-management';
@@ -101,7 +101,14 @@ function overview(published: string[]): ClientOverviewData {
     ],
     retirementCurrentValue: 1_670_000,
     investmentCurrentValue: 640_000,
-    profile: { familyMembers: [] },
+    profile: {
+      familyMembers: [],
+      netIncome: 40_000,
+      budgetExpenses: [
+        { id: 'b1', description: 'Rent', amount: 22_000, category: 'needs' },
+        { id: 'b2', description: 'Eating out', amount: 6_000, category: 'wants' },
+      ],
+    },
     netWorth: 3_180_000,
     totalAssets: 4_820_000,
     totalLiabilities: 1_640_000,
@@ -196,6 +203,17 @@ describe('HomeSummary', () => {
     const { container } = renderHome(['risk']);
     const grid = container.querySelector('.grid.gap-5');
     expect(grid?.className).toContain('grid-cols-1');
+  });
+
+  it('shows the budget against the 50/30/20 guide, from the profile’s own lines', () => {
+    renderHome(['risk']);
+    const budget = screen.getByRole('region', { name: 'Your budget each month' });
+    expect(budget.textContent).toContain('Needs55% of 50%');
+    expect(budget.textContent).toContain('Wants15% of 30%');
+    expect(budget.textContent).toContain('R12,000 not yet given a place');
+    expect(within(budget).getByRole('link', { name: 'Open budget' }).getAttribute('href')).toBe(
+      '/profile?tab=budgeting',
+    );
   });
 
   it('gives every link and button a 44px tap target', () => {

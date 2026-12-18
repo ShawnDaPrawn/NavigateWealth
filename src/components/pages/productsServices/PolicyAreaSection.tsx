@@ -11,7 +11,8 @@ import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import { policyUpdatedDate } from '../../portal/policyUpdated';
 import { PLAN_STATUS_LABEL, type PlanArea } from '../../portal/home/homePlan';
-import { STATUS_CHIP } from '../../portal/home/homeStyles';
+import { STATUS_TONE } from '../../portal/home/homeStyles';
+import { PILL } from '../../portal/ui/nw';
 import type { ProductHolding } from '../portfolio/api';
 import {
   areaTitle,
@@ -130,7 +131,7 @@ export function PolicyAreaSection({
               {section.title}
             </h2>
             {area && (
-              <span className={`${CHIP} ${STATUS_CHIP[area.status]}`}>
+              <span className={PILL[STATUS_TONE[area.status]]}>
                 {PLAN_STATUS_LABEL[area.status]}
               </span>
             )}
