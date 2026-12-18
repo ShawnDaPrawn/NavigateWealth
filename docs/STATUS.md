@@ -980,7 +980,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   own life cover as Home counts it, not every risk benefit; and a living
   annuity's income is no longer read as a premium in the portal's holdings
   (`client-portal-holdings.ts`), so "Premiums a month" counts only money the
-  client pays.
+  client pays. Since 2026-12-18 the page follows the portal design: each
+  area is a table (policy, cover or value, premium or contribution, status,
+  Open) that becomes stacked rows on a phone, and the client's requests sit
+  on their own "Instructions" tab, counted "N in progress", which appears
+  only once the client has sent one.
 - **Portal Documents** (2026-12-17). The page at `/transactions-documents`
   (nav "Documents", after Policies) lists what is waiting for the client's
   signature (the same envelopes Home reads), then every document the

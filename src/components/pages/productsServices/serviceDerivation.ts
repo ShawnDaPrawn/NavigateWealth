@@ -9,6 +9,16 @@ import type { ProductHolding } from '../portfolio/api';
 import { CHANGE_OPTIONS_BY_SERVICE, type ChangeOption } from './changeOptions';
 import { type ServiceModule } from './serviceModules';
 
+/** The portal pill tone for a policy's status (design: `Policies`). */
+export function holdingStatusTone(status: string): 'ok' | 'bad' | 'plain' | 'warn' | 'info' {
+  const lower = status.toLowerCase();
+  if (lower === 'active') return 'ok';
+  if (lower === 'lapsed' || lower === 'cancelled') return 'bad';
+  if (lower === 'archived') return 'plain';
+  if (lower.includes('review') || lower.includes('progress')) return 'warn';
+  return 'info';
+}
+
 export function holdingStatusClass(status: string): string {
   const lower = status.toLowerCase();
   if (lower === 'active') return 'bg-emerald-50 text-emerald-700 border-emerald-200';

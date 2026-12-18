@@ -184,6 +184,21 @@ describe('Policies page', () => {
     expect(screen.getByText('Discovery: Medical Aid FNA')).toBeTruthy();
   });
 
+  it('puts the client’s instructions on their own tab, counting those in progress', async () => {
+    renderPage();
+    const instructions = await screen.findByRole('tab', { name: /Instructions/ });
+    expect(instructions.textContent).toBe('Instructions1 in progress');
+    const policies = screen.getByRole('tab', { name: /Policies/ });
+    expect(policies.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('heading', { name: 'Your requests' })).toBeNull();
+    fireEvent.click(instructions);
+    expect(screen.getByRole('heading', { name: 'Your requests' })).toBeTruthy();
+    expect(screen.getByText('Bank account change')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Protection' })).toBeNull();
+    fireEvent.click(policies);
+    expect(screen.getByRole('heading', { level: 2, name: 'Protection' })).toBeTruthy();
+  });
+
   it('gives an instruction on a policy and files it against that policy', async () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Give an instruction' }));

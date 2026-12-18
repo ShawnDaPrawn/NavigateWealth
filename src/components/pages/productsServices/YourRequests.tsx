@@ -5,8 +5,8 @@
  * sets in the admin Submissions inbox.
  */
 import { useQuery } from '@tanstack/react-query';
-import { Badge } from '../../ui/badge';
 import { policyUpdatedDate } from '../../portal/policyUpdated';
+import { CARD, CARD_H, H2, META, PILL, STRONG, type Tone } from '../../portal/ui/nw';
 import {
   changeRequestKeys,
   changeRequestStatusLabel,
@@ -14,11 +14,11 @@ import {
   type ClientChangeRequest,
 } from './changeRequestApi';
 
-const STATUS_CLASS: Record<string, string> = {
-  new: 'border-gray-200 bg-gray-50 text-gray-700',
-  pending: 'border-amber-200 bg-amber-50 text-amber-800',
-  completed: 'border-green-200 bg-green-50 text-green-800',
-  archived: 'border-gray-200 bg-white text-gray-500',
+const STATUS_TONE: Record<string, Tone> = {
+  new: 'info',
+  pending: 'warn',
+  completed: 'ok',
+  archived: 'plain',
 };
 
 function policyLabel(request: ClientChangeRequest): string {
@@ -40,36 +40,31 @@ export function YourRequests({ className = '' }: { className?: string }) {
   if (!data || data.length === 0) return null;
 
   return (
-    <section
-      aria-labelledby="your-requests-title"
-      className={`rounded-lg border border-gray-200 bg-white ${className}`}
-    >
-      <h2
-        id="your-requests-title"
-        className="border-b border-gray-100 px-5 py-4 text-base font-semibold text-gray-900"
-      >
-        Your requests
-      </h2>
-      <ul className="divide-y divide-gray-100">
+    <section aria-labelledby="your-requests-title" className={`${CARD} ${className}`}>
+      <div className={CARD_H}>
+        <h2 id="your-requests-title" className={H2}>
+          Your requests
+        </h2>
+      </div>
+      <ul className="divide-y divide-[#ece7de]">
         {data.map((request) => (
           <li
             key={request.id}
-            className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-900">{request.changeTypeLabel}</p>
-              <p className="text-sm text-gray-600">
+              <p className={STRONG}>{request.changeTypeLabel}</p>
+              <p className="text-[14px] text-[#3d4556]">
                 {policyLabel(request)}
                 {request.policyNumber ? ` · ${request.policyNumber}` : ''}
               </p>
-              <p className="text-xs text-gray-500">{sentOn(request.submittedAt)}</p>
+              <p className={META}>{sentOn(request.submittedAt)}</p>
             </div>
-            <Badge
-              variant="outline"
-              className={`self-start text-xs font-medium sm:self-center ${STATUS_CLASS[request.status] ?? STATUS_CLASS.new}`}
+            <span
+              className={`self-start sm:self-center ${PILL[STATUS_TONE[request.status] ?? 'info']}`}
             >
               {changeRequestStatusLabel(request.status)}
-            </Badge>
+            </span>
           </li>
         ))}
       </ul>
