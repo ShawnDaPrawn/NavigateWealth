@@ -357,7 +357,7 @@ export function AIAdvisorPage() {
   ) : null;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb]">
+    <div className="min-h-full">
       <PortalPageHeader
         title="Ask Vasco"
         subtitle="Your whole financial life, one question away — with your adviser behind it"
@@ -365,7 +365,7 @@ export function AIAdvisorPage() {
         compact
       />
 
-      <div className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="mx-auto max-w-[1264px] px-4 py-6 sm:px-8 lg:py-8">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
           <div className="space-y-6 lg:col-span-1">
             <Card className="border-gray-200 bg-gradient-to-br from-purple-50 to-white shadow-sm">

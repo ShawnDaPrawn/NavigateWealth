@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TransactionsDocumentsPage } from '../TransactionsDocumentsPage';
@@ -32,6 +32,17 @@ function openVault() {
     </MemoryRouter>,
   );
 }
+
+it('links to signature history and document history, which the phone tab bar has no tab for', () => {
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents: [] })));
+  openVault();
+  const more = screen.getByRole('navigation', { name: 'More documents' });
+  const links = within(more).getAllByRole('link');
+  expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+    ['Signature history', '/e-signatures'],
+    ['Document history', '/history'],
+  ]);
+});
 
 it('opens on the documents, with no empty Transactions tab, and uses the client session for the list and the selected pack file', async () => {
   const doc = {
@@ -178,9 +189,11 @@ it('clears the previous search and results when the signed-in client changes', a
   );
   const client = new QueryClient();
   const vault = () => (
-    <QueryClientProvider client={client}>
-      <TransactionsDocumentsPage />
-    </QueryClientProvider>
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <TransactionsDocumentsPage />
+      </QueryClientProvider>
+    </MemoryRouter>
   );
   const page = render(vault());
   fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'Policy A' } });

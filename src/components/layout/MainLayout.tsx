@@ -3,7 +3,7 @@ import { SITE_DESIGN } from '../../site/design';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from './TopBar';
 import { Navigation } from './Navigation';
-import { DashboardNavigation } from './DashboardNavigation';
+import { PortalShell } from '../portal/shell/PortalShell';
 import { ResumeApplicationBanner } from './ResumeApplicationBanner';
 import { Footer } from './Footer';
 import { DashboardFooter } from './DashboardFooter';
@@ -178,6 +178,23 @@ export function MainLayout({
     );
   }
 
+  // A signed-in, approved client: the portal's own frame (design: `Main`),
+  // in place of the website's header, the old tab bar and the black footer.
+  if (isDashboardPage && !isAdminDashboard) {
+    return (
+      <PortalShell>
+        <Suspense fallback={null}>
+          <WebPushRefresher />
+        </Suspense>
+        <ErrorBoundary inline fallbackTitle="Page Error">
+          {isArticleBrowserEscape ? <ArticleBrowserRedirect /> : children}
+        </ErrorBoundary>
+        <StandaloneRedirect />
+        <InstallAppPrompt />
+      </PortalShell>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {/* TopBar - only show for logged out users (or forcePublicLayout), smoothly collapses on scroll */}
@@ -196,12 +213,6 @@ export function MainLayout({
         <Navigation forcePublic={forcePublicLayout} />
       </div>
 
-      {isDashboardPage && !isAdminDashboard && <DashboardNavigation />}
-      {isDashboardPage && !isAdminDashboard && isAuthenticated && (
-        <Suspense fallback={null}>
-          <WebPushRefresher />
-        </Suspense>
-      )}
       {isApplicationInProgress && !isApplicationPage && <ResumeApplicationBanner />}
       <main id="main-content" className="flex-1">
         <ErrorBoundary inline fallbackTitle="Page Error">

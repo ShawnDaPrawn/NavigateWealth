@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ArrowRight, Bot, MessageCircleQuestion, X } from 'lucide-react';
+import { ArrowRight, Compass, MessageCircleQuestion, X } from 'lucide-react';
 import {
   Dialog,
   DialogClose,
@@ -71,15 +71,15 @@ export function AskVascoBar() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Ask Vasco anything"
+        aria-label="Ask Vasco about your money"
         aria-keyshortcuts="/"
-        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-md border border-white/15 px-2 text-sm text-white/80 hover:bg-white/10 hover:text-white sm:px-3"
+        className="hidden min-h-[44px] min-w-[44px] max-w-[320px] flex-[0_1_320px] items-center gap-2.5 overflow-hidden rounded border border-[#b9b2a4] bg-[#fbfaf7] pr-2 pl-3 text-left text-[14px] whitespace-nowrap text-[#5e6676] hover:border-[#8c8577] hover:text-[#3d4556] lg:flex"
       >
-        <Bot aria-hidden="true" className="h-4 w-4" />
-        <span className="hidden sm:inline">Ask Vasco anything</span>
+        <Compass aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#6d28d9]" />
+        <span className="min-w-0 truncate">Ask Vasco about your money</span>
         <kbd
           aria-hidden="true"
-          className="hidden rounded border border-white/20 px-1.5 text-xs text-white/60 md:inline"
+          className="ml-auto rounded-[3px] border border-[#e2ddd3] bg-white px-1.5 text-[11px] leading-4 font-medium text-[#5e6676]"
         >
           /
         </kbd>
@@ -93,7 +93,7 @@ export function AskVascoBar() {
             Escape to close.
           </DialogDescription>
           <div className="flex items-center gap-2 border-b border-gray-200 px-3">
-            <Bot aria-hidden="true" className="h-5 w-5 shrink-0 text-[#6d28d9]" />
+            <Compass aria-hidden="true" className="h-5 w-5 shrink-0 text-[#6d28d9]" />
             <input
               autoFocus
               role="combobox"

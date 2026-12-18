@@ -13,6 +13,7 @@
  * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal)
  */
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { BrandSectionLoader } from '../ui/brand-loader';
@@ -85,16 +86,26 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
   };
 
   return (
-    <div className="min-h-dvh bg-[#f8f9fb]">
-      <div className="mx-auto flex max-w-screen-xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <header className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
-            Documents
-          </h1>
-          <p className="text-sm text-gray-600 sm:text-base">
-            Your policy schedules, tax certificates, signed forms and anything we have shared with
-            you.
-          </p>
+    <div className="min-h-full">
+      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
+              Documents
+            </h1>
+            <p className="text-sm text-gray-600 sm:text-base">
+              Your policy schedules, tax certificates, signed forms and anything we have shared with
+              you.
+            </p>
+          </div>
+          <nav aria-label="More documents" className="flex flex-wrap gap-2">
+            <Link to="/e-signatures" className={BUTTON}>
+              Signature history
+            </Link>
+            <Link to="/history" className={BUTTON}>
+              Document history
+            </Link>
+          </nav>
         </header>
 
         <SignaturesWaiting userId={userId} email={email} />
