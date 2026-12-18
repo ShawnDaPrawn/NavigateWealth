@@ -517,11 +517,18 @@ stated prerequisite has already caused a production outage once.
 - **The practice's five compliance forms are in the form builder
   (2026-12-17):** Client Consent Form, Legislated Disclosure Notice, POPIA
   Notice and Consent Form, Financial Needs Analysis Waiver and Financial
-  Services Required, category Forms, built from the owner's PDFs with their
-  wording carried over unchanged (§23.1). Wording the owner may want to
-  change is listed in the PR that added them (ShawnDaPrawn/NavigateWealth
-  "compliance forms' tick lists and tables"); among it, three still name
-  "Direct Financial Planning".
+  Services Required, category Forms, built from the owner's PDFs. They live
+  only in `kv_store_91ed8379` (`resource:<id>`), so their wording is changed
+  there or in the builder, not in the repository. On 2026-12-18, at the
+  owner's request (§23.1), the wording was corrected: "Direct Financial
+  Planning" reads "Navigate Wealth"; the FAIS Ombud's postal address is PO
+  Box 41, Menlyn Park, 0063 (it was Lynnwood Ridge); the representative's
+  business address is the one in `src/config/companyFacts.ts`; the waiver and
+  the services form name themselves in their copy line; and stray quotes and
+  numbers in Disclosure headings are gone. Still as the PDFs had them, for
+  the owner to decide: "his three administrative assistants" and "store and
+  dispose" in the Consent form, and the FAIS Ombud's older telephone and fax
+  numbers (012 470 9080, 012 348 3447) in the Disclosure Notice.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
