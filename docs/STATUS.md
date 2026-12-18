@@ -572,7 +572,10 @@ stated prerequisite has already caused a production outage once.
   last name. Client records come in two shapes and both are read
   (`library/clientRecord.ts`): most nest their details under
   `personalInformation` (`cellphone`, ID numbers in `identityDocuments`), and
-  the profile page keeps them flat (`phoneNumber`, `idNumber`). **Few records
+  the profile page keeps them flat (`phoneNumber`, `idNumber`). Where a
+  record holds both (11 do), the flat field wins, as in
+  `normalizeClientProfileKv`. The identity number box takes only an ID
+  number, never a passport number. **Few records
   hold an ID number:** at most 16 of 201 have one in the profile and no
   record has an identity document saved, so the identity number box is
   usually left for the adviser to write in.
