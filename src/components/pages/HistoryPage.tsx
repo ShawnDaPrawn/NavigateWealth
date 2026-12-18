@@ -156,14 +156,14 @@ function DocumentHistory({ userId }: { userId: string }) {
   const favouriteItems = items.filter((i) => i.isFavourite).length;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb]">
+    <div className="min-h-full">
       <PortalPageHeader
         title="Document History"
         subtitle="Access all your policy documents and links"
         icon={History}
         compact
       />
-      <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-6 lg:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Stats Sidebar */}
           <div

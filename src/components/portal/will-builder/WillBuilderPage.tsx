@@ -201,7 +201,7 @@ export function WillQuestionnaireScreen({
 
   if (phase !== 'ready') {
     return (
-      <div className="min-h-[60dvh] bg-[#f8f9fb]">
+      <div className="min-h-[60dvh]">
         {header}
         {phase === 'loading' ? (
           <BrandSectionLoader title="Opening your will" />
@@ -226,7 +226,7 @@ export function WillQuestionnaireScreen({
 
   if (willId) {
     return (
-      <div className="min-h-[60dvh] bg-[#f8f9fb]">
+      <div className="min-h-[60dvh]">
         {header}
         <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:py-8">
           <WillResult willId={willId} onChangeAnswers={() => go('review')} />
@@ -252,7 +252,7 @@ export function WillQuestionnaireScreen({
   };
 
   return (
-    <div className="min-h-[60dvh] bg-[#f8f9fb]">
+    <div className="min-h-[60dvh]">
       {header}
 
       <div className="mx-auto grid max-w-screen-xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:px-8 lg:py-8">

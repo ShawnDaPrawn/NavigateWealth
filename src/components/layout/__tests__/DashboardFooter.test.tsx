@@ -5,9 +5,6 @@ import { MemoryRouter } from 'react-router';
 const fetchMock = vi.fn();
 
 vi.stubGlobal('fetch', fetchMock);
-vi.mock('../Logo', () => ({
-  Logo: () => <div data-testid="dashboard-footer-logo" />,
-}));
 
 import { DashboardFooter } from '../DashboardFooter';
 

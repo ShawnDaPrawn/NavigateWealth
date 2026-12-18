@@ -1005,8 +1005,21 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   messages". The adviser's HTML is sanitised as before. A client replies by
   email or phone: the portal has no reply channel, so the design's "Reply"
   box is not built. "Book a meeting" opens the same request Home does.
+- **The portal has its own frame** (2026-12-18). A signed-in, approved
+  client no longer sees the website's header, the dark eight-tab bar or the
+  black footer (`portal/shell/PortalShell.tsx`, from `MainLayout`). A
+  desktop gets a white top bar with Home, Policies, Documents, Messages (with
+  the unread count) and Profile, the Ask Vasco field and the client's
+  initials, which open Profile, Sign-in and security, the admin for staff,
+  and Sign out. A phone gets a slim top bar (Messages and the initials) and a
+  bottom bar of Home, Policies, Vasco, Documents and Profile, left off the
+  will builder, whose own footer sits there. Signatures and history are
+  under Documents, security under Profile (`portal/shell/portalNav.ts`);
+  every route is unchanged. Pages sit on paper at the design's 1264px width,
+  and the footer keeps the regulatory text and every legal document in a
+  light line. Signed-in clients not yet approved keep the old frame.
 - **Ask Vasco from any portal page** (2026-12-17). The portal nav has an
-  "Ask Vasco anything" button, also opened with "/" when the client is not
+  "Ask Vasco about your money" field, also opened with "/" when the client is not
   typing (`portal/vasco/AskVascoBar.tsx`). Enter takes the question to
   `/ai-advisor?ask=`, which puts it in Vasco's box for the client to send;
   nothing is sent to the model from the bar. A few words also find the

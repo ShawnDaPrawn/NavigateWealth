@@ -94,14 +94,14 @@ export function ClientEsignHistoryPage() {
 
   if (!user?.id) {
     return (
-      <div className="min-h-screen bg-[#f8f9fb]">
+      <div className="min-h-full">
         <PortalPageHeader
           title="E‑Signatures"
           subtitle="Documents sent to you for electronic signature"
           icon={PenLine}
           compact
         />
-        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-12 text-center text-muted-foreground text-sm">
+        <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-12 text-center text-muted-foreground text-sm">
           Sign in to view your envelopes.
         </div>
       </div>
@@ -110,14 +110,14 @@ export function ClientEsignHistoryPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f8f9fb]">
+      <div className="min-h-full">
         <PortalPageHeader
           title="E‑Signatures"
           subtitle="Documents sent to you for electronic signature"
           icon={PenLine}
           compact
         />
-        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-10">
+        <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-10">
           <BrandSectionLoader title="Loading your e-signatures" />
         </div>
       </div>
@@ -126,14 +126,14 @@ export function ClientEsignHistoryPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#f8f9fb]">
+      <div className="min-h-full">
         <PortalPageHeader
           title="E‑Signatures"
           subtitle="Documents sent to you for electronic signature"
           icon={PenLine}
           compact
         />
-        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-8">
           <Card>
             <CardContent className="pt-10 pb-10 text-center space-y-3">
               <AlertCircle className="h-10 w-10 text-red-500 mx-auto" />
@@ -157,7 +157,7 @@ export function ClientEsignHistoryPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb]">
+    <div className="min-h-full">
       <PortalPageHeader
         title="E‑Signatures"
         subtitle="Documents your adviser sends for electronic signature appear here."
@@ -165,7 +165,7 @@ export function ClientEsignHistoryPage() {
         compact
       />
 
-      <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
+      <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-6 lg:py-8 space-y-6">
         {/* Summary — align with branded portal density */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="border-gray-200 shadow-sm">

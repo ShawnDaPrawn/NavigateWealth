@@ -85,8 +85,8 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
   };
 
   return (
-    <div className="min-h-dvh bg-[#f8f9fb]">
-      <div className="mx-auto flex max-w-screen-xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <div className="min-h-full">
+      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
         <header className="flex min-w-0 flex-col gap-1.5">
           <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
             Documents

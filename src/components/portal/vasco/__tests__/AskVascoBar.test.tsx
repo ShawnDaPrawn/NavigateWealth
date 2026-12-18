@@ -84,13 +84,13 @@ describe('Ask Vasco from the navigation', () => {
 });
 
 describe('Ask Vasco on a phone', () => {
-  it('is an icon button there, so the nav links keep their room', () => {
+  it('leaves the field to the desktop bar; a phone reaches Vasco from its middle tab', () => {
     open();
-    const trigger = screen.getByRole('button', { name: 'Ask Vasco anything' });
-    // Every visible word is hidden below sm; only the icon shows on a phone.
-    for (const span of trigger.querySelectorAll('span')) {
-      expect(span.className).toMatch(/hidden sm:inline|sr-only/);
-    }
-    expect(trigger.className).toContain('min-w-[44px]');
+    const trigger = screen.getByRole('button', { name: 'Ask Vasco about your money' });
+    expect(trigger.className).toMatch(/(^| )hidden( |$)/);
+    expect(trigger.className).toContain('lg:flex');
+    // "/" still opens it wherever the bar is mounted.
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

@@ -107,7 +107,7 @@ export function CommunicationPreferencesPage() {
   const activeCount = countActiveChannels(preferences);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-full">
       {/* Loading overlay */}
       {isFetching && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50/80 backdrop-blur-sm">
@@ -115,7 +115,7 @@ export function CommunicationPreferencesPage() {
         </div>
       )}
 
-      <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-6 lg:py-8">
         {/* Header + stats + quick actions — extracted component */}
         <PreferencesHeader
           preferences={preferences}

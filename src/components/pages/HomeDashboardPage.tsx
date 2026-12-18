@@ -27,11 +27,11 @@ export function HomeDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8f9fb]">
+    <div className="min-h-full">
       {/* ── 2FA Prompt (shown once per login if 2FA is not enabled) ── */}
       <TwoFactorPromptModal />
 
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      <div className="max-w-[1264px] mx-auto px-4 sm:px-8 py-6 lg:py-8">
         <ClientOverviewTab
           client={clientForOverview}
           mode="client"
