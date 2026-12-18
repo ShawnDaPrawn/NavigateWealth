@@ -204,6 +204,16 @@ export const resourcesApi = {
     return api.get('/resources/stats');
   },
 
+  /**
+   * Adds any of the registry's legal documents that are missing, as their
+   * first source; it skips those already there.
+   */
+  async seedLegalDocuments(
+    documents: unknown[],
+  ): Promise<{ seeded?: number; skipped?: number; total?: number }> {
+    return api.post('/resources/legal/seed', { documents });
+  },
+
   async getLegalDocuments(): Promise<LegalDocumentDefinitionResponse[]> {
     const response = await api.get<{ documents: LegalDocumentDefinitionResponse[] }>(
       '/resources/admin/legal-documents',

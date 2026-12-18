@@ -1,7 +1,7 @@
 /**
  * Where an old Resources link now lives, or null when it still belongs here.
  * `?resourcesTab=legal-docs`, `?legalDoc=` and `?legalView=` open Compliance's
- * Legal tab; `?build=` and `?resourcesTab=forms` open its Form builder. The
+ * Legal tab; `?build=` and `?resourcesTab=forms` open its Forms tab. The
  * page parameters are carried over so the same document or form opens.
  */
 export function movedResourcesLink(params: URLSearchParams): string | null {

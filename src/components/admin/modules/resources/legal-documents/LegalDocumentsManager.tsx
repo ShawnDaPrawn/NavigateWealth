@@ -37,6 +37,7 @@ import type {
 } from '../types';
 import { resourceKeys } from '../hooks/queryKeys';
 import { DetailShell } from './DetailShell';
+import { SeedLegalDocuments } from './SeedLegalDocuments';
 import { documentStatus, formatDay } from './legalDocumentHelpers';
 
 /** Address key for the open legal document (?legalDoc=<slug>). */
@@ -299,6 +300,7 @@ export default function LegalDocumentsManager() {
               {publishedCount} of {all.length} published
             </span>
           )}
+          <SeedLegalDocuments />
         </div>
 
         {listQuery.isLoading ? (

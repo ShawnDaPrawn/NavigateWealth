@@ -268,7 +268,7 @@ stated prerequisite has already caused a production outage once.
 - **The Compliance admin module was rebuilt from scratch (2026-11-29, owner
   approved a prototype first).** It lives in
   `src/components/admin/modules/compliance/` with five tabs: Overview, RMCP,
-  Registers, Legal and Form builder. Rules and types are pure functions in
+  Registers, Legal and Forms. Rules and types are pure functions in
   `src/shared/compliance/` (`rmcp.ts`, `screening.ts`, `riskReport.ts`,
   `registers.ts`), shared by the SPA and the edge function. The API is
   `/compliance` (`compliance-routes.ts`) and `/compliance/records`
@@ -539,6 +539,28 @@ stated prerequisite has already caused a production outage once.
   joined by line breaks inside one paragraph are one unit, so they move
   together. A form carries no issue date, and what follows a section bar
   stands 2mm clear of it.
+- **Compliance › Forms lists every form, and each has a page of its own
+  (2026-12-18, owner's request).** The tab was "Form builder". It lists the
+  practice's forms and letters by name, kind and date, with search and an
+  Archived shelf; the legal documents' old `Legal` sources are not listed
+  (they belong to Legal). A form's page (`?form=<id>`) shows it as it prints,
+  blank or filled from a chosen client, with Edit, Send to a client (super
+  admins, marked Soon) and Download PDF. Ticking several forms opens them
+  together (`?form=<id>,<id>`, `&fill=client` to start with the client) and
+  downloads them as one PDF, each form starting on a new sheet. Leaving the
+  builder returns to the form it edited. Gone in the redesign: the starter
+  "demo template", the Draft and Published labels (they never changed what a
+  form could do; only Archived stops a form being sent, and Archive and
+  Restore stay), and the category and client-type filters (every form was
+  Universal). "Seed legal documents" moved to the Legal tab's toolbar as "Add
+  missing documents". The six forms made before the compliance forms (Risk
+  Quote Request, New Request Template, Company Letter, Asset Map: Letter of
+  Demand, an empty Client Consent Form and Record of Advice) were deleted from
+  `kv_store_91ed8379` at the owner's word, with the one
+  `req_template_config:` row that belonged to New Request Template; audit
+  rows that mention them were kept. Choosing a client fills nothing on the
+  five compliance forms yet: their details boxes are not linked to the client
+  record. Linking them is the next slice.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
