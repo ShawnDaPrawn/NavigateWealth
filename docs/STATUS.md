@@ -980,7 +980,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   own life cover as Home counts it, not every risk benefit; and a living
   annuity's income is no longer read as a premium in the portal's holdings
   (`client-portal-holdings.ts`), so "Premiums a month" counts only money the
-  client pays.
+  client pays. Since 2026-12-18 the page follows the portal design: each
+  area is a table (policy, cover or value, premium or contribution, status,
+  Open) that becomes stacked rows on a phone, and the client's requests sit
+  on their own "Instructions" tab, counted "N in progress", which appears
+  only once the client has sent one.
 - **Portal Documents** (2026-12-17). The page at `/transactions-documents`
   (nav "Documents", after Policies) lists what is waiting for the client's
   signature (the same envelopes Home reads), then every document the
@@ -993,7 +997,10 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   change (`documents-validation.ts`). The empty Transactions tab is gone:
   no provider transaction data exists. A client cannot upload a document
   yet, and "What we hold for you" (the identity and compliance checklist in
-  the design) needs a source the practice does not record yet.
+  the design) needs a source the practice does not record yet. Since
+  2026-12-18 it links to "Signature history" (`/e-signatures`) and "Document
+  history" (`/history`), which the phone tab bar has no tab for, and is drawn
+  in the portal's parts (`portal/ui/nw.ts`); the filters are unchanged.
 - **Portal Budget sets the month against 50/30/20** (2026-12-17). The
   profile's budgeting section (`portal/budget/BudgetPlan.tsx`, split by
   `shared/budget/budgetSplit.ts`) shows take-home pay, needs, wants and
@@ -1023,6 +1030,24 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   messages". The adviser's HTML is sanitised as before. A client replies by
   email or phone: the portal has no reply channel, so the design's "Reply"
   box is not built. "Book a meeting" opens the same request Home does.
+  Since 2026-12-18 it is drawn in the portal's parts (`portal/ui/nw.ts`):
+  the open message is marked with a violet edge, the reader's subject is
+  set in the serif. The filters are unchanged.
+- **The portal wears the admin's Navigator theme** (2026-12-18).
+  `PortalShell` puts `nw-portal-theme` on `<html>` while it is mounted, and
+  `src/styles/admin-navigator.css` hangs every rule off that class or the
+  admin's. So the shared components and Tailwind's neutrals inside the
+  portal (the profile's forms, the will builder, security, Vasco) take the
+  design's paper, ink and violet without each being restyled. The public
+  site wears neither class. Portal page titles (`portal/PortalPageHeader.tsx`)
+  are the design's light serif header; the dark banner is now
+  `site/components/HeroPageHeader.tsx`, used by the public Ask Vasco page
+  only. The profile and Sign-in and security share the design's side rail.
+  The design's "Profile complete" score and the notification settings table
+  are not built: nothing computes the one or stores the other. Vasco's chat
+  (`shared/vasco-chat/`) marks its avatar and bubbles with `data-vasco`, and
+  the sheet draws the mark and the reader's questions in ink, in the admin and
+  the portal; the public site's chat keeps its own look.
 - **The portal has its own frame** (2026-12-18). A signed-in, approved
   client no longer sees the website's header, the dark eight-tab bar or the
   black footer (`portal/shell/PortalShell.tsx`, from `MainLayout`). A

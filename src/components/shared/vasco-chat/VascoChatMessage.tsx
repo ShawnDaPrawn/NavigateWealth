@@ -67,6 +67,7 @@ export function VascoChatMessage({
       <div className="max-w-[85%] flex flex-col gap-1.5">
         {/* Message bubble */}
         <div
+          data-vasco={isUser ? 'question' : 'answer'}
           className={`rounded-2xl px-5 py-3.5 shadow-sm ${
             isUser
               ? 'bg-primary text-primary-foreground rounded-br-none'

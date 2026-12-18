@@ -507,17 +507,17 @@ hairlines, and one violet used for actions, active states and focus only.
 
 **Reviewed.**
 
-| What                           | Where                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| Tokens (`--nw-*`)              | `src/styles/globals.css`                                                 |
-| Admin-wide theme               | `src/styles/admin-navigator.css`, scoped to `html.nw-admin-theme`        |
-| Admin component styles (`ds-`) | `src/styles/admin-ds.css`                                                |
-| Admin building blocks (`Ds*`)  | `src/components/admin/layout/page/ds.tsx`                                |
-| Page scaffolding               | `src/components/admin/layout/page/` (header, tabs, skeleton, error, URL) |
-| Shared primitives              | `src/components/ui/`                                                     |
-| Public website                 | `src/site/`                                                              |
-| Platform emails                | `src/shared/email/emailLayout.ts` (§25)                                  |
-| The admin design boards        | The reference a screen is checked against                                |
+| What                           | Where                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| Tokens (`--nw-*`)              | `src/styles/globals.css`                                                             |
+| Admin and portal theme         | `src/styles/admin-navigator.css`, on `html.nw-admin-theme` or `html.nw-portal-theme` |
+| Admin component styles (`ds-`) | `src/styles/admin-ds.css`                                                            |
+| Admin building blocks (`Ds*`)  | `src/components/admin/layout/page/ds.tsx`                                            |
+| Page scaffolding               | `src/components/admin/layout/page/` (header, tabs, skeleton, error, URL)             |
+| Shared primitives              | `src/components/ui/`                                                                 |
+| Public website                 | `src/site/`                                                                          |
+| Platform emails                | `src/shared/email/emailLayout.ts` (§25)                                              |
+| The admin design boards        | The reference a screen is checked against                                            |
 
 - Before building new UI, look at how the same pattern is already built in
   another module and match it.
@@ -529,7 +529,9 @@ hairlines, and one violet used for actions, active states and focus only.
 - The admin theme is scoped. `AdminLayout` puts `nw-admin-theme` on `<html>`
   while the admin is open. Client documents previewed or exported from the
   admin keep their own palette, so a theme change never alters an exported PDF.
-  **Enforced** — `AdminLayout.theme.test.tsx`.
+  The client portal wears the same sheet: `PortalShell` puts
+  `nw-portal-theme` on `<html>` while it is mounted. The public site wears
+  neither. **Enforced** — `AdminLayout.theme.test.tsx`, `PortalShell.test.tsx`.
 
 ### 8.2 Design system rules
 

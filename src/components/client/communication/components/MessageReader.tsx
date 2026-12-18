@@ -10,6 +10,7 @@ import { ChevronLeft, Mail, Phone } from 'lucide-react';
 import { CATEGORY_CONFIG, CONTACT } from '../constants';
 import { formatFullDate, isHtmlContent, sanitizeHtml } from '../utils';
 import type { Communication, CommunicationCategory } from '../types';
+import { LBL } from '../../../portal/ui/nw';
 
 const HTML_STYLES = `
           .comm-html-content {
@@ -124,42 +125,42 @@ export function MessageReader({ communication: comm, onBack }: MessageReaderProp
   return (
     <article
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-5 rounded-lg border border-gray-200 bg-white p-4 sm:p-6"
+      className="flex min-w-0 flex-col gap-5 rounded-lg border border-[#e2ddd3] bg-white p-4 sm:p-6"
     >
       <button
         type="button"
         onClick={onBack}
-        className="-ml-2 inline-flex min-h-[44px] items-center gap-1 self-start rounded px-2 text-sm font-medium text-[#6d28d9] hover:bg-[#f5f3ff] lg:hidden"
+        className="-ml-2 inline-flex min-h-[44px] items-center gap-1 self-start rounded px-2 text-sm font-medium text-[#6d28d9] hover:bg-[#f4f1fb] lg:hidden"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
         Back to messages
       </button>
-      <header className="flex flex-col gap-1.5 border-b border-gray-100 pb-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{cfg.label}</p>
+      <header className="flex flex-col gap-1.5 border-b border-[#ece7de] pb-4">
+        <p className={LBL}>{cfg.label}</p>
         <h2
           id={titleId}
           ref={titleRef}
           tabIndex={-1}
-          className="text-xl font-semibold text-gray-900 outline-none wrap-anywhere"
+          className="font-[family-name:var(--nw-font-serif)] text-[22px] leading-7 font-medium tracking-[-0.012em] text-[#0d1626] outline-none wrap-anywhere"
         >
           {comm.subject}
         </h2>
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-[#5e6676]">
           From {comm.from} · {formatFullDate(comm.timestamp)}
         </p>
       </header>
       {isHtml ? (
         <div
-          className="comm-html-content text-sm leading-relaxed text-gray-800 wrap-anywhere"
+          className="comm-html-content text-sm leading-relaxed text-[#2f3747] wrap-anywhere"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-800 wrap-anywhere">
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#2f3747] wrap-anywhere">
           {comm.message}
         </p>
       )}
-      <footer className="flex flex-col gap-3 border-t border-gray-100 pt-4">
-        <p className="text-sm text-gray-700">To reply or ask about this, contact us.</p>
+      <footer className="flex flex-col gap-3 border-t border-[#ece7de] pt-4">
+        <p className="text-sm text-[#2f3747]">To reply or ask about this, contact us.</p>
         <div className="flex flex-wrap gap-2">
           <a
             href={CONTACT.emailHref}
@@ -171,7 +172,7 @@ export function MessageReader({ communication: comm, onBack }: MessageReaderProp
           </a>
           <a
             href={CONTACT.phoneTel}
-            className={`${ACTION} border border-gray-300 text-gray-800 hover:bg-gray-50`}
+            className={`${ACTION} border border-[#b9b2a4] text-[#2f3747] hover:bg-[#fbfaf7]`}
           >
             <Phone aria-hidden="true" className="size-4" />
             Call {CONTACT.phoneNumber}

@@ -54,6 +54,7 @@ import { VisitorAnswersNotice } from './VisitorAnswersNotice';
 import { WillIssueList } from './WillIssueList';
 import { WillResult } from './WillResult';
 import { WillStepList } from './WillStepList';
+import { BTN_S } from '../ui/nw';
 
 /** The question steps. The review, which asks nothing, is drawn by `ReviewStep`. */
 const STEP_VIEWS: Partial<Record<QuestionStep, ComponentType<StepProps>>> = {
@@ -93,16 +94,10 @@ const TO_ESTATE_PLANNING: BackTo = { href: ESTATE_PLANNING_PATH, label: 'Estate 
 
 function BackButton({ to }: { to: BackTo }) {
   return (
-    <Button
-      asChild
-      variant="outline"
-      className="h-[44px] border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:h-10"
-    >
-      <Link to={to.href}>
-        <ArrowLeft aria-hidden="true" />
-        {to.label}
-      </Link>
-    </Button>
+    <Link to={to.href} className={BTN_S}>
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      {to.label}
+    </Link>
   );
 }
 

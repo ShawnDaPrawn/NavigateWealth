@@ -41,8 +41,9 @@ export function DashboardFooter() {
   // licence line and every legal document stay, as they were.
   return (
     <>
-      <footer className="mt-auto w-full bg-[#f6f4ef]">
-        <div className="mx-auto flex max-w-[1264px] flex-col gap-3 border-t border-[#e2ddd3] px-4 pt-5 pb-8 text-[12px] leading-[18px] text-[#5e6676] sm:px-8">
+      <footer className="mx-auto mt-auto w-full max-w-[1264px] bg-[#f6f4ef] px-4 sm:px-8">
+        {/* The rule spans the content column, not the padding around it. */}
+        <div className="flex flex-col gap-3 border-t border-[#e2ddd3] pt-5 pb-8 text-[12px] leading-[18px] text-[#5e6676]">
           <p>
             <strong className="font-semibold text-[#2f3747]">Regulatory Information:</strong>{' '}
             Wealthfront (Pty) Ltd, trading as "Navigate Wealth" is an authorized Financial Services

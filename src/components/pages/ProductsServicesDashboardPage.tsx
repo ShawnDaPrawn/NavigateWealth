@@ -37,20 +37,24 @@ import {
   holdingsWithOpenRequests,
 } from './productsServices/policiesView';
 import type { ServiceModule } from './productsServices/serviceModules';
+import { BTN_P, BTN_S, CARD, H1, LBL, LEDE, META, PAGE } from '../portal/ui/nw';
 
 const hasDiscovery = (module: ServiceModule) => !!quoteServiceIdToFnaDomain(module.id);
 
 function Total({ label, value, meta }: { label: string; value: number | null; meta: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 px-5 py-4">
-      <span className="text-xs text-gray-500">{label}</span>
-      <span className="text-xl font-semibold tabular-nums text-gray-900">
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-4 sm:px-5">
+      <span className={LBL}>{label}</span>
+      <span className="text-[24px] leading-[30px] tracking-[-0.01em] whitespace-nowrap text-[#0d1626] tabular-nums sm:text-[28px] sm:leading-[34px]">
         {value === null ? '—' : formatCurrencyWhole(value)}
       </span>
-      <span className="text-xs text-gray-500">{meta}</span>
+      <span className={META}>{meta}</span>
     </div>
   );
 }
+
+/** Requests the practice has not closed: "1 in progress" beside Instructions. */
+const OPEN_STATUS = new Set(['new', 'pending']);
 
 function PoliciesPage({ user }: { user: AppUser }) {
   const client = useMemo(() => clientFromUser(user), [user]);
@@ -69,6 +73,10 @@ function PoliciesPage({ user }: { user: AppUser }) {
   const [quoteFor, setQuoteFor] = useState<ServiceModule | null>(null);
   const [discoveryFor, setDiscoveryFor] = useState<ServiceModule | null>(null);
   const [instructionOpen, setInstructionOpen] = useState(false);
+  const [tab, setTab] = useState<'policies' | 'instructions'>('policies');
+  const requestCount = requests?.length ?? 0;
+  const inProgress = (requests ?? []).filter((r) => OPEN_STATUS.has(r.status)).length;
+  const showing = requestCount > 0 ? tab : 'policies';
 
   const clientName =
     [portfolio?.clientData?.firstName, portfolio?.clientData?.lastName]
@@ -89,13 +97,11 @@ function PoliciesPage({ user }: { user: AppUser }) {
 
   return (
     <div className="min-h-full">
-      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
+      <div className={PAGE}>
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
-              Policies
-            </h1>
-            <p className="text-sm text-gray-600 sm:text-base">
+            <h1 className={H1}>Policies</h1>
+            <p className={LEDE}>
               Everything you hold through Navigate Wealth, and anything you have asked us to change.
             </p>
           </div>
@@ -109,36 +115,56 @@ function PoliciesPage({ user }: { user: AppUser }) {
               />
             )}
             {view.sections.some((section) => section.module) && (
-              <button
-                type="button"
-                onClick={() => setInstructionOpen(true)}
-                className="inline-flex min-h-[44px] items-center rounded bg-[#6d28d9] px-4 text-sm font-medium text-white hover:bg-[#5b21b6]"
-              >
+              <button type="button" onClick={() => setInstructionOpen(true)} className={BTN_P}>
                 Give an instruction
               </button>
             )}
           </div>
         </header>
 
-        <YourRequests />
+        {requestCount > 0 && (
+          <div
+            role="tablist"
+            aria-label="Policies or instructions"
+            className="flex gap-6 overflow-x-auto border-b border-[#e2ddd3]"
+          >
+            {(
+              [
+                ['policies', 'Policies', totals.count > 0 ? String(totals.count) : ''],
+                ['instructions', 'Instructions', inProgress > 0 ? `${inProgress} in progress` : ''],
+              ] as const
+            ).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={showing === id}
+                onClick={() => setTab(id)}
+                className={`-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 text-[14px] whitespace-nowrap ${
+                  showing === id
+                    ? 'border-[#6d28d9] font-semibold text-[#0d1626]'
+                    : 'border-transparent font-medium text-[#3d4556] hover:text-[#0d1626]'
+                }`}
+              >
+                {label}
+                {count && <span className={META}>{count}</span>}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {isLoading ? (
+        {showing === 'instructions' ? (
+          <YourRequests />
+        ) : isLoading ? (
           <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading your policies">
             {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-28 animate-pulse rounded-lg border border-gray-200 bg-white"
-              />
+              <div key={i} className={`${CARD} h-28 animate-pulse`} />
             ))}
           </div>
         ) : isError ? (
-          <div className="rounded-lg border border-gray-200 bg-white px-5 py-6">
-            <p className="font-medium text-gray-900">Your policies could not be loaded.</p>
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="mt-3 inline-flex min-h-[44px] items-center rounded border border-gray-200 px-3 text-sm font-medium text-gray-800 hover:bg-gray-50"
-            >
+          <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-6`}>
+            <p className="font-semibold text-[#0d1626]">Your policies could not be loaded.</p>
+            <button type="button" onClick={() => void refetch()} className={BTN_S}>
               Try again
             </button>
           </div>
@@ -149,7 +175,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
             ) : (
               <section
                 aria-label="Totals"
-                className="grid grid-cols-1 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
+                className={`${CARD} grid grid-cols-2 divide-[#ece7de] lg:grid-cols-4 lg:divide-x`}
               >
                 <Total
                   label="Premiums a month"

@@ -45,6 +45,15 @@ afterEach(() => {
 });
 
 describe('the portal frame', () => {
+  it('wears the Navigator theme on <html> only while the portal is mounted', () => {
+    const root = document.documentElement;
+    expect(root.classList.contains('nw-portal-theme')).toBe(false);
+    const { unmount } = shell();
+    expect(root.classList.contains('nw-portal-theme')).toBe(true);
+    unmount();
+    expect(root.classList.contains('nw-portal-theme')).toBe(false);
+  });
+
   it('marks the place the client is on, on both bars', () => {
     shell('/e-signatures');
     const [desktop, phone] = screen.getAllByRole('navigation', { name: 'Portal' });

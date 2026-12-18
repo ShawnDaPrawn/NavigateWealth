@@ -8,6 +8,9 @@
  * Guidelines refs: §8.7 (navigation fits the device, same routes on both)
  */
 
+/** The <html> class that turns the Navigator theme on in the portal; see admin-navigator.css. */
+export const PORTAL_THEME_CLASS = 'nw-portal-theme';
+
 export type PortalPlace = 'home' | 'policies' | 'documents' | 'messages' | 'profile' | 'vasco';
 
 export interface PortalNavItem {

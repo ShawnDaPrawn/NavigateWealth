@@ -18,7 +18,10 @@ export function VascoTypingIndicator({ label }: VascoTypingIndicatorProps = {}) 
   return (
     <div className="flex gap-3 justify-start">
       <VascoAvatar size="sm" />
-      <div className="bg-white border border-gray-200 rounded-2xl rounded-bl-none px-5 py-4 shadow-xs">
+      <div
+        data-vasco="answer"
+        className="bg-white border border-gray-200 rounded-2xl rounded-bl-none px-5 py-4 shadow-xs"
+      >
         <div className="flex items-center gap-1.5" role="status" aria-live="polite">
           <div
             className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-bounce"

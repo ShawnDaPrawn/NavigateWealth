@@ -8,6 +8,7 @@ vi.mock('../GlobalSearch', () => ({ GlobalSearch: () => <input aria-label="searc
 vi.mock('../../hooks/usePendingCounts', () => ({ usePendingCounts: () => ({}) }));
 
 import { ADMIN_THEME_CLASS, AdminLayout } from '../../AdminLayout';
+import { PORTAL_THEME_CLASS } from '../../../portal/shell/portalNav';
 import { Button } from '../../../ui/button';
 
 const readRepoFile = (relativePath: string) =>
@@ -15,10 +16,11 @@ const readRepoFile = (relativePath: string) =>
 
 /**
  * The admin wears the website's Navigator design through one <html> class
- * (src/styles/admin-navigator.css). These pin the two things that keep it
- * contained: the class only exists while the admin is mounted, and every rule
- * in the sheet hangs off it, so the client portal and public site are never
- * restyled.
+ * (src/styles/admin-navigator.css). The client portal wears the same design
+ * through its own class (portal/shell/PortalShell.tsx). These pin the two
+ * things that keep it contained: each class only exists while its app is
+ * mounted, and every rule in the sheet hangs off one of the two, so the public
+ * site is never restyled.
  */
 describe('admin Navigator theme', () => {
   it('puts the theme class on <html> while the admin is mounted, and takes it off after', () => {
@@ -45,7 +47,7 @@ describe('admin Navigator theme', () => {
     for (const selector of selectors) {
       for (const part of selector.split(/,(?![^(]*\))/)) {
         expect(part.trim(), selector).toMatch(
-          new RegExp(`^(:where\\()?html\\.${ADMIN_THEME_CLASS}\\b`),
+          new RegExp(`^(:where\\()?html:is\\(\\.${ADMIN_THEME_CLASS}, \\.${PORTAL_THEME_CLASS}\\)`),
         );
       }
     }
@@ -56,6 +58,10 @@ describe('admin Navigator theme', () => {
     expect(readRepoFile('src/index.css')).not.toMatch(/@import[^;]*admin-navigator/);
     expect(readRepoFile('src/components/admin/AdminLayout.tsx')).toContain(
       "import '../../styles/admin-navigator.css'",
+    );
+    // The portal loads it when it mounts: MainLayout is in the entry chunk.
+    expect(readRepoFile('src/components/portal/shell/PortalShell.tsx')).toContain(
+      "import('../../../styles/admin-navigator.css')",
     );
   });
 
@@ -69,10 +75,10 @@ describe('admin Navigator theme', () => {
       expect(css).toContain(root);
     }
     expect(css).toMatch(
-      /:where\(html\.nw-admin-theme\) :where\([^)]*\.letter-page\) \{[^}]*--color-gray-100: oklch/,
+      /:where\(html:is\(\.nw-admin-theme, \.nw-portal-theme\)\) :where\([^)]*\.letter-page\) \{[^}]*--color-gray-100: oklch/,
     );
     expect(css).toMatch(
-      /html\.nw-admin-theme :is\(h1, \[data-slot='dialog-title'\][^)]*\):not\(:is\([^)]*\.letter-page\) \*\)/,
+      /html:is\(\.nw-admin-theme, \.nw-portal-theme\) :is\(h1, \[data-slot='dialog-title'\][^)]*\):not\(:is\([^)]*\.letter-page\) \*\)/,
     );
   });
 
@@ -89,7 +95,9 @@ describe('admin Navigator theme', () => {
     expect(css).toMatch(
       /\[data-slot='table-head'\]\.text-foreground[^{]*\{ color: var\(--nw-muted\)/,
     );
-    expect(css).toMatch(/@layer components \{ html\.nw-admin-theme \[data-slot='card-title'\]/);
+    expect(css).toMatch(
+      /@layer components \{ html:is\(\.nw-admin-theme, \.nw-portal-theme\) \[data-slot='card-title'\]/,
+    );
   });
 
   it('keeps the field focus rule as specific as the resting edge rule it must beat', () => {

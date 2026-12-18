@@ -33,7 +33,7 @@ import { useQuery } from '@tanstack/react-query';
 import { vascoKeys } from '../../utils/queryKeys';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '../admin/modules/publications';
-import { PortalPageHeader } from '../portal/PortalPageHeader';
+import { HeroPageHeader } from '@/site/components/HeroPageHeader';
 import {
   VascoAvatar,
   VascoInlineChatCard,
@@ -565,7 +565,7 @@ function LegacyAskVascoPage() {
           <div className="absolute inset-0 opacity-[0.04] [background-image:linear-gradient(rgba(26,30,54,0.8)_1px,transparent_1px),linear-gradient(90deg,rgba(26,30,54,0.8)_1px,transparent_1px)] [background-size:48px_48px]" />
         </div>
 
-        <PortalPageHeader
+        <HeroPageHeader
           title="Ask Vasco"
           subtitle="Your AI-powered financial navigator — explore South African finance with no login required"
           icon={Sparkles}

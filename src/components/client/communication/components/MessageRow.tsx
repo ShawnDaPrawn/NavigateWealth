@@ -28,7 +28,7 @@ export function MessageRow({ communication: comm, selected, onSelect }: MessageR
       data-message-id={comm.id}
       aria-current={selected ? 'true' : undefined}
       className={`flex min-h-[44px] w-full gap-3 px-4 py-3 text-left transition-colors ${
-        selected ? 'bg-[#f5f3ff]' : 'hover:bg-gray-50'
+        selected ? 'bg-[#f4f1fb] shadow-[inset_2px_0_0_#6d28d9]' : 'hover:bg-[#fbfaf7]'
       }`}
     >
       <span
@@ -38,21 +38,21 @@ export function MessageRow({ communication: comm, selected, onSelect }: MessageR
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-baseline justify-between gap-3">
           <span
-            className={`min-w-0 truncate text-sm ${comm.read ? 'text-gray-700' : 'font-semibold text-gray-900'}`}
+            className={`min-w-0 truncate text-sm ${comm.read ? 'text-[#2f3747]' : 'font-semibold text-[#0d1626]'}`}
           >
             {comm.from}
           </span>
-          <span className="shrink-0 text-xs text-gray-500">
+          <span className="shrink-0 text-xs text-[#5e6676]">
             {formatRelativeDate(comm.timestamp)}
           </span>
         </span>
         <span
-          className={`text-sm wrap-anywhere ${comm.read ? 'text-gray-900' : 'font-semibold text-gray-900'}`}
+          className={`text-sm wrap-anywhere ${comm.read ? 'text-[#0d1626]' : 'font-semibold text-[#0d1626]'}`}
         >
           {comm.subject}
         </span>
-        <span className="line-clamp-1 text-sm text-gray-600 wrap-anywhere">{preview}</span>
-        <span className="text-xs text-gray-500">
+        <span className="line-clamp-1 text-sm text-[#5e6676] wrap-anywhere">{preview}</span>
+        <span className="text-xs text-[#5e6676]">
           {cfg.label}
           {!comm.read && <span className="sr-only">, Unread</span>}
         </span>
