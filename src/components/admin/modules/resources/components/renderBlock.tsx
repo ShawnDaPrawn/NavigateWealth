@@ -103,7 +103,7 @@ export const renderBlock = (
       return renderSectionHeader(block.data as SectionHeaderData);
 
     case 'text':
-      return renderText(block.data as TextData);
+      return renderText(block.data as TextData, options?.rows);
 
     case 'field_grid':
       return renderFieldGrid(
@@ -128,6 +128,7 @@ export const renderBlock = (
       return renderCheckboxTable(
         block.data as CheckboxTableData,
         (row, column) => answer(tickAnswerKey(block.id, row, column)) === true,
+        options?.rows,
       );
 
     case 'radio_options':
@@ -187,7 +188,7 @@ export const renderBlock = (
       return renderImageAsset(block.data as ImageData);
 
     case 'repeater':
-      return renderRepeater(block.data as RepeaterData, data, resolveNestedKey);
+      return renderRepeater(block.data as RepeaterData, data, resolveNestedKey, options?.rows);
 
     case 'smart_clause':
       return renderSmartClause(block.data as SmartClauseData, data, resolveNestedKey);

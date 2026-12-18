@@ -13,7 +13,7 @@ import {
   FormLetterhead,
   FormRunningHead,
 } from '../templates/FormPdfLayout';
-import { formIssueDate, GRID_BLOCK_TYPES } from '../templates/formSheet';
+import { GRID_BLOCK_TYPES } from '../templates/formSheet';
 import { renderBlock } from '../components/renderBlock';
 import { resolveNestedKey } from '../components/DynamicFormRenderer';
 import { getBlockDefinition } from './registry';
@@ -37,7 +37,6 @@ interface FormCanvasProps {
   /** Called when a toolbox item is dropped on the canvas (not into a container) */
   onAddToolboxBlock?: (type: BlockType, atIndex?: number) => void;
   docTitle?: string;
-  issueDate?: string;
   category?: string;
   letterMeta?: LetterMeta;
   /** How much smaller than A4 to draw the pages, to fit a narrow screen. */
@@ -337,7 +336,6 @@ export const FormCanvas = ({
   onAddBlockToContainer,
   onAddToolboxBlock,
   docTitle = 'Client Consent Form',
-  issueDate = formIssueDate(),
   category = 'General',
   letterMeta,
   zoom = 1,
@@ -714,9 +712,7 @@ export const FormCanvas = ({
             {pageIndex > 0 && !isLetterCanvas && <FormRunningHead docTitle={docTitle} />}
 
             {/* FORM MODE — the masthead the printed form has */}
-            {pageIndex === 0 && !isLetterCanvas && (
-              <FormLetterhead docTitle={docTitle} issueDate={issueDate} />
-            )}
+            {pageIndex === 0 && !isLetterCanvas && <FormLetterhead docTitle={docTitle} />}
 
             {/* BLOCKS RENDERER — no gap; spacing is handled by individual
                    block styles (e.g. .section margin on section_headers)
