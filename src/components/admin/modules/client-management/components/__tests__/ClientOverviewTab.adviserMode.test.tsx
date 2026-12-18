@@ -175,7 +175,7 @@ describe('ClientOverviewTab header actions', () => {
 });
 
 describe('ClientOverviewTab on the client record page', () => {
-  it('leads with the key figures, then "What needs doing" beside "At a glance"', async () => {
+  it('leads with the position, then the work column beside the client rail', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -192,63 +192,70 @@ describe('ClientOverviewTab on the client record page', () => {
         />
       </QueryClientProvider>,
     );
-    const figures = await screen.findByRole('region', { name: 'Key figures' });
-    for (const label of [
-      'Net worth',
-      'Portfolio value',
-      'Monthly premiums',
-      'Premiums / income',
-      'Financial health',
-    ]) {
-      expect(within(figures).getByText(label)).toBeTruthy();
+
+    // One card for where the client stands: net worth, portfolio, premiums
+    // and the health score with the indicators it is made of.
+    const position = await screen.findByRole('region', { name: 'Financial position' });
+    for (const label of ['Net worth', 'Portfolio value', 'Monthly premiums', 'Financial health']) {
+      expect(within(position).getByText(label)).toBeTruthy();
     }
-    // Shown once: the detail cards below do not repeat the key figures.
-    expect(screen.getAllByText('Monthly premiums')).toHaveLength(1);
-    expect(screen.getAllByText('Premiums / income')).toHaveLength(1);
     // An empty record says so rather than showing R 0 as a net worth.
-    expect(within(figures).getByText('No assets or debt recorded')).toBeTruthy();
+    expect(within(position).getByText('No assets or debt recorded')).toBeTruthy();
+    expect(within(position).getByRole('button', { name: 'Save snapshot' })).toBeTruthy();
+    const indicators = within(position).getByRole('list', { name: 'Health indicators' });
+    for (const label of ['Debt to income', 'Emergency fund', 'Retirement progress']) {
+      expect(within(indicators).getByText(label)).toBeTruthy();
+    }
+    // Shown once: nothing further down repeats the key figures.
+    expect(screen.getAllByText('Monthly premiums')).toHaveLength(1);
 
-    expect(screen.getByRole('region', { name: 'What needs doing' })).toBeTruthy();
-    const glance = screen.getByRole('region', { name: 'At a glance' });
-    expect(within(glance).getByText('Risk profile')).toBeTruthy();
-    fireEvent.click(within(glance).getByRole('button', { name: 'Open personal details' }));
-    expect(onOpenTab).toHaveBeenCalledWith('personal');
+    // The six needs analyses not started are one line of areas, not six rows.
+    const attention = screen.getByRole('region', { name: 'Needs attention' });
+    expect(within(attention).getByText('No needs analyses yet')).toBeTruthy();
+    const areas = within(attention).getByRole('list', { name: 'Areas without a needs analysis' });
+    expect(within(areas).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(attention).queryByText(/^Start a /)).toBeNull();
 
-    // The separate "Financial health" card is gone: the score is a key figure
-    // and the pillar tiles carry each area's score.
-    expect(screen.queryByRole('region', { name: 'Financial health' })).toBeNull();
-
-    // "The plan" replaces the pillar tiles: one row per need, and with no
-    // analysis published nothing is recommended.
+    // "The plan": with nothing published, every need is a tile of what is in
+    // place, and no recommendation is invented.
     const plan = screen.getByRole('region', { name: 'The plan' });
-    const lifeRow = within(plan).getByRole('row', { name: /^Life cover/ });
-    expect(within(lifeRow).getByText('No analysis')).toBeTruthy();
-    expect(within(lifeRow).getByText('Risk, not started')).toBeTruthy();
-    expect(within(plan).getAllByRole('row')).toHaveLength(10);
+    expect(
+      within(plan).getByText('Nothing measured yet: no needs analysis is published'),
+    ).toBeTruthy();
+    const unmeasured = within(plan).getByRole('list', { name: 'Needs not measured yet' });
+    expect(within(unmeasured).getAllByRole('listitem')).toHaveLength(9);
+    const life = within(unmeasured).getByRole('listitem', { name: 'Life cover' });
+    expect(within(life).getByText('Risk, not started')).toBeTruthy();
+    expect(within(plan).queryByText('—')).toBeNull();
     fireEvent.click(within(plan).getByRole('button', { name: 'Open policy details' }));
     expect(onOpenTab).toHaveBeenCalledWith('policies');
 
-    // Below the plan, the design board's cards, all open: no row to click.
-    const portfolio = screen.getByRole('region', { name: 'Portfolio summary' });
+    const portfolio = screen.getByRole('region', { name: 'Portfolio' });
     expect(within(portfolio).getByText('No policies on record')).toBeTruthy();
-    const netWorth = screen.getByRole('region', { name: 'Net worth' });
-    expect(within(netWorth).getByRole('button', { name: 'Save snapshot' })).toBeTruthy();
-    expect(within(netWorth).getByText('No assets recorded.')).toBeTruthy();
-    const health = screen.getByRole('region', { name: 'Health indicators' });
-    for (const label of ['Debt to income', 'Emergency fund', 'Retirement progress']) {
-      expect(within(health).getByText(label)).toBeTruthy();
-    }
-    expect(screen.getByRole('region', { name: 'Dependants and family' })).toBeTruthy();
-    // Identity and income papers first; the rest behind "Show all".
-    const docs = screen.getByRole('region', { name: 'Documents and compliance' });
+
+    // The rail: who the client is, their balance sheet, family, papers and
+    // activity.
+    const rail = screen.getByRole('complementary', { name: 'Client record' });
+    const client = within(rail).getByRole('region', { name: 'Client' });
+    expect(within(client).getByText('Risk profile')).toBeTruthy();
+    fireEvent.click(within(client).getByRole('button', { name: 'Open personal details' }));
+    expect(onOpenTab).toHaveBeenCalledWith('personal');
+    const balance = within(rail).getByRole('region', { name: 'Balance sheet' });
+    expect(within(balance).getByText('No assets recorded.')).toBeTruthy();
+    expect(within(rail).getByRole('region', { name: 'Family' })).toBeTruthy();
+    // Identity papers by name; the needs analyses only counted, since the
+    // attention card names them; every document behind one button.
+    const docs = within(rail).getByRole('region', { name: 'Documents' });
+    expect(within(docs).getByText('Needs analyses')).toBeTruthy();
     expect(within(docs).queryByText('Risk Planning FNA')).toBeNull();
-    fireEvent.click(within(docs).getByRole('button', { name: /^Show all/ }));
+    fireEvent.click(within(docs).getByRole('button', { name: 'Show every document' }));
     expect(within(docs).getByText('Risk Planning FNA')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Recent activity' })).toBeTruthy();
-    // The old panels are not repeated under the cards; the charts and the
-    // needs analyses stay one click away, closed.
+    expect(within(rail).getByRole('region', { name: 'Recent activity' })).toBeTruthy();
+
+    // The old cards are gone; the charts and the needs analyses stay one
+    // click away, closed.
+    expect(screen.queryByRole('region', { name: 'Key figures' })).toBeNull();
     expect(screen.queryByText('Health indicators & charts')).toBeNull();
-    expect(screen.queryByText('Net worth & balance sheet')).toBeNull();
     expect(screen.getByRole('button', { name: /^Charts/ }).getAttribute('aria-expanded')).toBe(
       'false',
     );

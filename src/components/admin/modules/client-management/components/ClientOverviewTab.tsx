@@ -84,8 +84,7 @@ import { FNA_MODULES } from './clientOverviewConstants';
 import { WelcomeBanner } from './overview/WelcomeBanner';
 import { PillarGrid } from './overview/PillarCard';
 import { UnifiedActionItems } from './overview/ActionItems';
-import { RecordOverviewTop } from './overview/RecordOverviewParts';
-import { RecordOverviewLower } from './overview/RecordOverviewLower';
+import { RecordOverview } from './overview/RecordOverview';
 import { FNAStatusCard } from './overview/FNAStatusCard';
 import { TimelineEvent, EmptyBox, StatusDot } from './overview/TimelineHelpers';
 import { OverviewSkeleton } from './overview/OverviewSkeleton';
@@ -278,15 +277,13 @@ export function ClientOverviewTab({
           )}
 
       {inRecordPage ? (
-        // The client page: the design board's cards, all open.
-        <>
-          <RecordOverviewTop overview={overview} actionFor={actionFor} onOpenTab={onOpenTab} />
-          <RecordOverviewLower
-            overview={overview}
-            clientId={client.id}
-            onOpenPolicies={onOpenTab ? () => onOpenTab('policies') : undefined}
-          />
-        </>
+        // The client page: position, the work column and the client rail.
+        <RecordOverview
+          overview={overview}
+          clientId={client.id}
+          actionFor={actionFor}
+          onOpenTab={onOpenTab}
+        />
       ) : (
         <>
           {/* ─── 2. Health Pillar Cards ──────────────────────────────────── */}

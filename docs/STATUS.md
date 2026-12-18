@@ -1068,35 +1068,30 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   nothing is sent to the model from the bar. A few words also find the
   portal page they name (`askVasco.ts`), and each page offers a few
   questions to ask. It is not shown on Vasco's own page.
-- **Admin client Overview leads with the figures** (2026-12-17). On the
-  adviser's client page the Overview opens with five figures (net worth,
-  portfolio value, monthly premiums, premiums against gross income and the
-  financial health score), then "What needs doing" beside "At a glance":
-  age, marital status, occupation, dependants, income, risk profile and
-  smoker (`overview/RecordOverviewParts.tsx`,
-  `clientOverview/recordSummary.ts`). A figure the record does not hold
-  reads "Not recorded" or "—", not R 0. Then "The plan" (`PlanTable.tsx`,
-  `clientOverview/planRows.ts`): one row per need with what is in place,
-  what the published needs analysis recommends, the gap and where that
-  analysis stands. Its amounts come from the published analyses and its
-  statuses from the gap analysis, so it agrees with "What needs doing". When
-  the adviser overrode a risk recommendation before publishing, the row says
-  "Adviser recommends R x more" beside the calculated gap. An area with no
-  published analysis shows what the policies hold and "No analysis", and
-  recommends nothing. It replaces the pillar tiles and the
-  "Financial health" card on this page. The portal Home is unchanged.
-  Below the plan (2026-12-18, `overview/RecordOverviewLower.tsx`), every
-  card is open, as on the design board: "Portfolio summary", one row per
-  policy with its number, cover or value, premium and last update
-  (`clientOverview/portfolioRows.ts`; the number is found by its field's
-  name, as the policy summary PDF finds it), beside "Net worth" (the saved
-  snapshots as a line, "Save snapshot", assets with their shares, debt and
-  monthly repayments). Then "Health indicators", "Dependants and family"
-  and "Documents and compliance" (identity, bank and income papers first,
-  the rest under "Show all"), then "Recent activity". The charts and the
-  needs analyses' own cards, which the board leaves out, stay in two closed
-  rows at the foot. The old collapsible panels remain only on the client's
-  own view.
+- **Admin client Overview is one designed page** (2026-12-18; replaces the
+  2026-12-17 card stack). On the adviser's client page the Overview is
+  `overview/RecordOverview.tsx`: a "Financial position" card
+  (`PositionHero.tsx`: net worth with its saved-snapshot trend and "Save
+  snapshot", portfolio value, monthly premiums against gross income, and the
+  health score with the five indicators it is made of), then a work column
+  beside a client rail. The work column holds "Needs attention"
+  (`AttentionCard.tsx`): act-now and keep-an-eye items with one action each,
+  cover shortfalls of a priority grouped into one line that points to the
+  plan, unstarted needs analyses as one line of areas, and the routine items
+  under "Worth raising at the next meeting". Then "The plan" (`PlanTable.tsx`,
+  `clientOverview/planRows.ts`): a measured need is a row with its cover drawn
+  against the published recommendation, its status and gap; an unmeasured need
+  is a small tile of what the policies hold, with no column of dashes. Then
+  "Portfolio" (`PortfolioCard.tsx`, `clientOverview/portfolioRows.ts`), grouped
+  by kind with each group's monthly cost, and the charts and needs-analysis
+  cards in two closed rows. The rail (`ClientRail.tsx`) holds the client facts
+  (`clientOverview/recordSummary.ts`), balance sheet, family, documents
+  (identity and income papers by name, policy documents and needs analyses
+  counted, every document behind one button) and recent activity. Snapshots
+  are read and saved by `clientOverview/netWorthSnapshots.ts`. A figure the
+  record does not hold reads "Not recorded" or "—", not R 0. Below 1280px the
+  rail drops under the work column; on a phone the portfolio moves cover under
+  the policy name instead of scrolling. The client portal keeps its own Home.
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
