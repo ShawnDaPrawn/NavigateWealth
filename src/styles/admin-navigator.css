@@ -940,3 +940,24 @@ html:is(.nw-admin-theme, .nw-portal-theme)
   --color-yellow-900: oklch(42.1% 0.095 57.708);
   --color-yellow-950: oklch(28.6% 0.066 53.813);
 }
+
+/* ── Vasco: the design's ink mark and ink questions ──
+   The shared chat (shared/vasco-chat/) marks its avatar and bubbles with
+   data-vasco; the public site's chat keeps its own look. */
+html:is(.nw-admin-theme, .nw-portal-theme) [data-vasco='avatar'] {
+  background: var(--nw-ink);
+  box-shadow: none;
+}
+html:is(.nw-admin-theme, .nw-portal-theme) [data-vasco='avatar'] svg {
+  color: #e3d9c3;
+}
+html:is(.nw-admin-theme, .nw-portal-theme) [data-vasco='question'] {
+  background: var(--nw-ink);
+  color: #ffffff;
+  border-radius: 8px 8px 2px 8px;
+  box-shadow: none;
+}
+html:is(.nw-admin-theme, .nw-portal-theme) [data-vasco='answer'] {
+  border-radius: 8px 8px 8px 2px;
+  box-shadow: none;
+}

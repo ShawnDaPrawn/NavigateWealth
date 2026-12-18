@@ -20,6 +20,7 @@ export function VascoAvatar({ size = 'md' }: { size?: keyof typeof SIZE_MAP }) {
   const s = SIZE_MAP[size];
   return (
     <div
+      data-vasco="avatar"
       className={`${s.container} rounded-full bg-gradient-to-br from-primary via-[#5b21b6] to-[#4c1d95] flex items-center justify-center shadow-lg flex-shrink-0 ring-2 ring-white/10`}
     >
       <Compass className={`${s.icon} text-white`} />

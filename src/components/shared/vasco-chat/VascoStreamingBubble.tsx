@@ -25,7 +25,10 @@ export function VascoStreamingBubble({ content, status }: VascoStreamingBubblePr
     <div className="flex gap-3 justify-start">
       <VascoAvatar size="sm" />
       <div className="max-w-[85%] flex flex-col gap-1.5">
-        <div className="rounded-2xl px-5 py-3.5 shadow-sm bg-white border border-gray-200 text-gray-900 rounded-bl-none shadow-xs">
+        <div
+          data-vasco="answer"
+          className="rounded-2xl px-5 py-3.5 shadow-sm bg-white border border-gray-200 text-gray-900 rounded-bl-none shadow-xs"
+        >
           <div className="text-sm leading-relaxed markdown-content">
             <MessageRenderer content={content} role="assistant" />
           </div>

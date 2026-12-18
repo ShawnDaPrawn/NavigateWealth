@@ -1044,7 +1044,10 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   `site/components/HeroPageHeader.tsx`, used by the public Ask Vasco page
   only. The profile and Sign-in and security share the design's side rail.
   The design's "Profile complete" score and the notification settings table
-  are not built: nothing computes the one or stores the other.
+  are not built: nothing computes the one or stores the other. Vasco's chat
+  (`shared/vasco-chat/`) marks its avatar and bubbles with `data-vasco`, and
+  the sheet draws the mark and the reader's questions in ink, in the admin and
+  the portal; the public site's chat keeps its own look.
 - **The portal has its own frame** (2026-12-18). A signed-in, approved
   client no longer sees the website's header, the dark eight-tab bar or the
   black footer (`portal/shell/PortalShell.tsx`, from `MainLayout`). A
