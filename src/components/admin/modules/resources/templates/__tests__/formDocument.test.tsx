@@ -95,6 +95,11 @@ describe('paginateBlocks', () => {
     ]);
   });
 
+  it('moves a three-row table on whole rather than leave its last row alone', () => {
+    // Two of three rows would fit under "a": splitting would strand the third.
+    expect(layout([block('a', 'text', 370), table('t', 3)], 500, 500)).toEqual([['a'], ['t']]);
+  });
+
   it('moves a table on whole, with its heading, when fewer than two rows fit', () => {
     const blocks = [block('a', 'text', 350), block('h', 'section_header', 50), table('t', 3)];
     expect(layout(blocks, 500, 500)).toEqual([['a'], ['h', 't']]);

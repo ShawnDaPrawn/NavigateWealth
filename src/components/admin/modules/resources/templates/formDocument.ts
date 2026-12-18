@@ -259,7 +259,9 @@ export function paginateBlocks(
         return;
       }
       let take = fit;
-      if (!isText && left - take === 1 && take >= 3) take -= 1;
+      // A table leaves at least two rows to carry on; when that would leave
+      // fewer than two here, none stay and it moves on whole.
+      if (left - take < least) take = left - least < least ? 0 : left - least;
       while (take > 0 && split.keepWithNext?.[from + take - 1]) take -= 1;
       if (take < Math.min(least, left) && !freshPage && current.length > 0) {
         nextPage(true);
