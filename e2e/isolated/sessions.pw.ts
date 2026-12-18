@@ -25,55 +25,54 @@ async function enterCode(page: Page, code: string) {
 }
 
 for (const person of ['cedar', 'admin'] as const) {
-  test(
-    person + ' verifies before the session is installed',
-    async ({ page, service, isMobile }) => {
-      await login(page, service, person);
-      await expect(page.getByRole('heading', { name: 'Two-Factor Authentication' })).toBeVisible();
-      expect(service.auth.events).toEqual(['password accepted', 'challenge issued']);
-      await enterCode(page, '000000');
-      await expect(page.getByText('Incorrect verification code')).toBeVisible();
-      expect(service.auth.events).toEqual([
-        'password accepted',
-        'challenge issued',
-        'challenge refused',
-      ]);
-      await enterCode(page, service.auth.codeFor(person));
-      await expect(page).toHaveURL(person === 'admin' ? /\/admin/ : /\/dashboard/);
-      await expect(
-        person === 'cedar'
-          ? homeLoaded(page)
-          : page.getByText('Audit trail', { exact: true }).first(),
-      ).toBeVisible();
-      expect(service.auth.events.slice(0, 6)).toEqual([
-        'password accepted',
-        'challenge issued',
-        'challenge refused',
-        'challenge verified',
-        'identity loaded',
-        'profile loaded',
-      ]);
-      expect(service.auth.events).not.toContain('premature session use');
-      if (person === 'cedar') {
-        await page.goto('/admin');
-        await expect(page).toHaveURL(/\/dashboard$/);
-        await expect(homeLoaded(page)).toBeVisible();
-        if (isMobile) await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-        else {
-          await page.getByRole('button', { name: /cedar Example/i }).click();
-          await page.getByRole('menuitem', { name: 'Sign Out' }).click();
-        }
-        await expect.poll(() => service.sessions.size).toBe(0);
-        // The menu returns home, while the signed-out route guard can send the
-        // browser straight to login. Neither path may restore a protected page.
-        await expect(page).toHaveURL((url) => ['/', '/login'].includes(url.pathname));
-        expect(service.auth.events).toContain('session ended');
-        await page.goto('/dashboard');
-        await expect(page).toHaveURL(/\/login/);
-        await expect(page.getByRole('main').locator('input[type=password]')).toBeVisible();
-      }
-    },
-  );
+  test(person + ' verifies before the session is installed', async ({ page, service }) => {
+    await login(page, service, person);
+    await expect(page.getByRole('heading', { name: 'Two-Factor Authentication' })).toBeVisible();
+    expect(service.auth.events).toEqual(['password accepted', 'challenge issued']);
+    await enterCode(page, '000000');
+    await expect(page.getByText('Incorrect verification code')).toBeVisible();
+    expect(service.auth.events).toEqual([
+      'password accepted',
+      'challenge issued',
+      'challenge refused',
+    ]);
+    await enterCode(page, service.auth.codeFor(person));
+    await expect(page).toHaveURL(person === 'admin' ? /\/admin/ : /\/dashboard/);
+    await expect(
+      person === 'cedar'
+        ? homeLoaded(page)
+        : page.getByText('Audit trail', { exact: true }).first(),
+    ).toBeVisible();
+    expect(service.auth.events.slice(0, 6)).toEqual([
+      'password accepted',
+      'challenge issued',
+      'challenge refused',
+      'challenge verified',
+      'identity loaded',
+      'profile loaded',
+    ]);
+    expect(service.auth.events).not.toContain('premature session use');
+    if (person === 'cedar') {
+      await page.goto('/admin');
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(homeLoaded(page)).toBeVisible();
+      // Phone and desktop share the account menu; only one of its two
+      // triggers (top bar per width) is on screen.
+      await page
+        .getByRole('button', { name: /cedar Example, profile and sign out/i })
+        .filter({ visible: true })
+        .click();
+      await page.getByRole('menuitem', { name: 'Sign out' }).click();
+      await expect.poll(() => service.sessions.size).toBe(0);
+      // The menu returns home, while the signed-out route guard can send the
+      // browser straight to login. Neither path may restore a protected page.
+      await expect(page).toHaveURL((url) => ['/', '/login'].includes(url.pathname));
+      expect(service.auth.events).toContain('session ended');
+      await page.goto('/dashboard');
+      await expect(page).toHaveURL(/\/login/);
+      await expect(page.getByRole('main').locator('input[type=password]')).toBeVisible();
+    }
+  });
 }
 
 test('a suspended client stays signed out', async ({ page, service }) => {
