@@ -1,13 +1,28 @@
 /**
  * Your plan (five areas), the retirement outlook, and what is waiting for the
- * client, on Home.
+ * client, on Home (design: `Main`).
  */
 import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import { Button } from '../../ui/button';
+import { Meter, Pill } from '../ui/NwParts';
+import {
+  BTN_P,
+  BTN_S,
+  CARD,
+  CARD_B,
+  CARD_H,
+  COUNT,
+  H2,
+  H3,
+  META,
+  ROWS,
+  ROW,
+  ROW_LINK,
+  STRONG,
+} from '../ui/nw';
 import { StatusChip } from './HomeCards';
-import { CARD, CARD_TITLE } from './homeStyles';
+import { STATUS_FILL } from './homeStyles';
 import { formatDay, type HomePlan, type RetirementOutlook } from './homePlan';
 
 // ── Your plan ────────────────────────────────────────────────────────────
@@ -33,46 +48,47 @@ export function PlanAreasCard({
 
   return (
     <section aria-labelledby="plan-title" className={`${CARD} lg:col-span-3`}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 id="plan-title" className={CARD_TITLE}>
+      <div className={CARD_H}>
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
+          <h2 id="plan-title" className={H2}>
             Your plan
           </h2>
-          <p className="mt-1 max-w-3xl text-sm text-gray-600">{intro}</p>
+          <p className={`${META} max-w-3xl`}>{intro}</p>
         </div>
         {plan.state !== 'full' && (
-          <Button variant="outline" className="min-h-[44px] self-start" onClick={onAskReview}>
+          <button type="button" className={BTN_S} onClick={onAskReview}>
             Ask for a review
-          </Button>
+          </button>
         )}
       </div>
-      <ul className="mt-4 divide-y divide-gray-100">
+      <ul className={ROWS}>
         {plan.areas.map((area) => (
           <li key={area.id}>
-            <Link
-              to={area.href}
-              className="grid min-h-[44px] grid-cols-1 gap-x-6 gap-y-1 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center hover:bg-gray-50 -mx-2 px-2 rounded"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-gray-900">{area.title}</span>
-                  <StatusChip status={area.status} />
-                </div>
-                <p className="text-xs text-gray-500">{area.subtitle}</p>
-              </div>
-              <div className="min-w-0 text-sm">
-                <p className="text-gray-900">
-                  {area.headline}
-                  {area.against && <span className="text-gray-600"> {area.against}</span>}
-                </p>
-                {area.note && <p className="text-xs text-gray-500">{area.note}</p>}
-              </div>
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <span className="text-sm text-gray-700 tabular-nums">
-                  {area.monthly > 0 ? `${formatCurrencyWhole(area.monthly)} pm` : ''}
+            <Link to={area.href} className={`${ROW_LINK} flex-wrap`}>
+              <span className="flex min-w-0 flex-[0_1_280px] flex-col">
+                <span className={STRONG}>{area.title}</span>
+                <span className={META}>{area.subtitle}</span>
+              </span>
+              <span className="inline-flex min-w-[96px] shrink-0">
+                <StatusChip status={area.status} />
+              </span>
+              <span className="flex min-w-0 flex-[2_1_280px] flex-col gap-1.5">
+                <span className="text-[13px] text-[#3d4556]">
+                  <span className={STRONG}>{area.headline}</span>
+                  {area.against && <> {area.against}</>}
                 </span>
-                <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden />
-              </div>
+                {area.progress !== undefined && (
+                  <Meter value={area.progress} fill={STATUS_FILL[area.status]} />
+                )}
+                {area.note && <span className={META}>{area.note}</span>}
+              </span>
+              <span className={`${META} whitespace-nowrap sm:flex-[0_0_96px] sm:text-right`}>
+                {area.monthly > 0 ? `${formatCurrencyWhole(area.monthly)} pm` : ''}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="hidden h-[18px] w-[18px] text-[#5e6676] sm:block"
+              />
             </Link>
           </li>
         ))}
@@ -93,33 +109,35 @@ export function RetirementCard({
   if (!outlook.reviewed) {
     return (
       <section aria-labelledby="retirement-title" className={CARD}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="retirement-title" className={CARD_TITLE}>
+        <div className={CARD_H}>
+          <h2 id="retirement-title" className={H3}>
             Retirement savings
           </h2>
           <StatusChip status="not-reviewed" />
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-4">
-          <div>
-            <dt className="text-xs text-gray-500">Saved so far</dt>
-            <dd className="text-lg font-semibold text-gray-900 tabular-nums">
-              {formatCurrencyWhole(outlook.saved)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-gray-500">Going in each month</dt>
-            <dd className="text-lg font-semibold text-gray-900 tabular-nums">
-              {formatCurrencyWhole(outlook.monthlyIn)}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-sm text-gray-600">
-          What you will need when you stop working has not been worked out yet, so there is no
-          target to measure this against.
-        </p>
-        <Button variant="outline" className="mt-4 min-h-[44px]" onClick={onAskReview}>
-          Ask for a retirement review
-        </Button>
+        <div className={`${CARD_B} flex flex-col gap-4`}>
+          <dl className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <dt className={META}>Saved so far</dt>
+              <dd className={`${STRONG} text-[17px] whitespace-nowrap`}>
+                {formatCurrencyWhole(outlook.saved)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1">
+              <dt className={META}>Going in each month</dt>
+              <dd className={`${STRONG} text-[17px] whitespace-nowrap`}>
+                {formatCurrencyWhole(outlook.monthlyIn)}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-[14px] text-[#3d4556]">
+            What you will need when you stop working has not been worked out yet, so there is no
+            target to measure this against.
+          </p>
+          <button type="button" className={BTN_S} onClick={onAskReview}>
+            Ask for a retirement review
+          </button>
+        </div>
       </section>
     );
   }
@@ -127,37 +145,43 @@ export function RetirementCard({
   const projected = outlook.projected ?? 0;
   const required = outlook.required ?? 0;
   const share = required > 0 ? Math.min(100, Math.round((projected / required) * 100)) : 100;
+  const extra = outlook.extraMonthly ?? 0;
   return (
     <section aria-labelledby="retirement-title" className={CARD}>
-      <h2 id="retirement-title" className={CARD_TITLE}>
-        Retirement outlook
-      </h2>
-      <dl className="mt-4 grid grid-cols-2 gap-4">
-        <div>
-          <dt className="text-xs text-gray-500">On your current path</dt>
-          <dd className="text-lg font-semibold text-gray-900 tabular-nums">
-            {formatCurrencyWhole(projected)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-gray-500">What your plan needs</dt>
-          <dd className="text-lg font-semibold text-gray-900 tabular-nums">
-            {formatCurrencyWhole(required)}
-          </dd>
-        </div>
-      </dl>
-      <div
-        className="mt-4 h-2 rounded bg-gray-100"
-        role="img"
-        aria-label={`${share}% of what your plan needs`}
-      >
-        <div className="h-2 rounded bg-[#0D1626]" style={{ width: `${share}%` }} />
+      <div className={CARD_H}>
+        <h2 id="retirement-title" className={H3}>
+          Retirement outlook
+        </h2>
+        <Pill tone={share >= 100 ? 'ok' : 'warn'}>{share}% of the way</Pill>
       </div>
-      {(outlook.extraMonthly ?? 0) > 0 && (
-        <p className="mt-3 text-sm text-gray-700">
-          {formatCurrencyWhole(outlook.extraMonthly ?? 0)} more a month closes the gap.
-        </p>
-      )}
+      <div className={`${CARD_B} flex flex-col gap-4`}>
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-1">
+            <div className="flex justify-between text-[13px] text-[#3d4556]">
+              <span>On your current path</span>
+              <span className={`${STRONG} whitespace-nowrap`}>
+                {formatCurrencyWhole(projected)}
+              </span>
+            </div>
+            <Meter value={share} tall label={`${share}% of what your plan needs`} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <div className="flex justify-between text-[13px] text-[#3d4556]">
+              <span>What your plan needs</span>
+              <span className={`${STRONG} whitespace-nowrap`}>{formatCurrencyWhole(required)}</span>
+            </div>
+            <Meter value={100} fill="stone" tall />
+          </div>
+        </div>
+        {extra > 0 && (
+          <p className="text-[14px] text-[#3d4556]">
+            <span className={`${STRONG} whitespace-nowrap`}>
+              {formatCurrencyWhole(extra)} more a month
+            </span>{' '}
+            closes the gap.
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -175,31 +199,27 @@ export interface WaitingItem {
 
 export function WaitingCard({ items }: { items: WaitingItem[] }) {
   return (
-    <section aria-labelledby="waiting-title" className={CARD}>
-      <h2 id="waiting-title" className={`${CARD_TITLE} flex items-center gap-2`}>
-        Waiting for you
-        {items.length > 0 && (
-          <span className="rounded bg-gray-900 px-1.5 text-xs font-semibold text-white">
-            {items.length}
-          </span>
-        )}
-      </h2>
+    <section aria-labelledby="waiting-title" className={`${CARD} lg:col-span-2`}>
+      <div className={CARD_H}>
+        <h2 id="waiting-title" className={`${H2} flex items-center gap-2`}>
+          Waiting for you
+        </h2>
+        {items.length > 0 && <span className={COUNT}>{items.length}</span>}
+      </div>
       {items.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-600">Nothing is waiting for you.</p>
+        <p className={`${CARD_B} ${META}`}>Nothing is waiting for you.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-gray-100">
+        <ul className={ROWS}>
           {items.map((item) => (
-            <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  {item.kind}
-                </p>
-                <p className="text-sm font-medium text-gray-900">{item.title}</p>
-                {item.detail && <p className="text-xs text-gray-500">{item.detail}</p>}
-              </div>
-              <Button asChild variant="outline" className="min-h-[44px] self-start sm:self-center">
-                <Link to={item.href}>{item.action}</Link>
-              </Button>
+            <li key={item.id} className={`${ROW} flex-wrap`}>
+              <Pill tone={item.kind === 'Sign' ? 'warn' : 'info'}>{item.kind}</Pill>
+              <span className="flex min-w-0 flex-[1_1_260px] flex-col">
+                <span className={STRONG}>{item.title}</span>
+                {item.detail && <span className={META}>{item.detail}</span>}
+              </span>
+              <Link to={item.href} className={item.kind === 'Sign' ? BTN_P : BTN_S}>
+                {item.action}
+              </Link>
             </li>
           ))}
         </ul>

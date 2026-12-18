@@ -42,8 +42,19 @@ export interface PlanArea {
   note?: string;
   /** What the client pays a month for the area; 0 when nothing. */
   monthly: number;
+  /**
+   * What is in place as a share of what the analysis says is needed, in whole
+   * percent (capped at 100). Only where both figures exist: life cover and the
+   * retirement projection. No bar is drawn without it.
+   */
+  progress?: number;
   /** Where the area's policies are. */
   href: string;
+}
+
+function shareOf(have: number, need: number | undefined): number | undefined {
+  if (!need || need <= 0) return undefined;
+  return Math.max(0, Math.min(100, Math.round((have / need) * 100)));
 }
 
 export interface RetirementOutlook {
@@ -153,6 +164,9 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
           : undefined,
       note: isReviewed('risk') ? undefined : 'Not yet measured against what your family would need',
       monthly: facts.premiums.risk,
+      progress: isReviewed('risk')
+        ? shareOf(facts.totalLifeCover, facts.lifeCoverNeeded)
+        : undefined,
       href: '/dashboard/risk-management',
     },
     {
@@ -185,6 +199,9 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
         : undefined,
       note: isReviewed('retirement') ? undefined : 'Not yet projected to the day you retire',
       monthly: facts.premiums.retirement,
+      progress: retirementResults
+        ? shareOf(retirementResults.projectedCapital, retirementResults.requiredCapital)
+        : undefined,
       href: '/dashboard/retirement-planning',
     },
     {

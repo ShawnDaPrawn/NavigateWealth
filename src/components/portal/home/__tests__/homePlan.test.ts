@@ -32,6 +32,24 @@ const published = (key: string, publishedAt = '2026-09-03T10:00:00.000Z') => ({
 });
 
 describe('deriveHomePlan', () => {
+  it('draws a bar only where both what is held and what is needed are known', () => {
+    const none = deriveHomePlan(facts());
+    expect(none.areas.map((a) => a.progress)).toEqual(Array(5).fill(undefined));
+
+    const reviewed = deriveHomePlan(
+      facts({ fnaStatuses: ['risk', 'medical', 'retirement'].map((k) => published(k)) }),
+    );
+    const byId = Object.fromEntries(reviewed.areas.map((a) => [a.id, a.progress]));
+    expect(byId.risk).toBe(70); // R4.2m of R6m
+    expect(byId.retirement).toBe(75); // R8.4m of R11.2m
+    expect(byId.medical).toBeUndefined(); // no figure to measure it by
+
+    const over = deriveHomePlan(
+      facts({ fnaStatuses: [published('risk')], totalLifeCover: 9_000_000 }),
+    );
+    expect(over.areas[0].progress).toBe(100);
+  });
+
   it('with nothing published, shows what is held and no verdict anywhere', () => {
     const plan = deriveHomePlan(
       facts({

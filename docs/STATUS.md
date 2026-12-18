@@ -922,8 +922,19 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   (documents to sign and open change requests), the adviser and the latest
   documents. An area gets a verdict (shortfall, review, on track) only from a
   published needs analysis; an area without one shows what the client holds
-  and "Not reviewed". It reuses `useClientOverviewData` through the
-  `summary` prop of `ClientOverviewTab`, so the admin Overview is unchanged.
+  and "Not reviewed". Since 2026-12-18 it is laid out as the design's `Main`
+  in the portal's own parts (`portal/ui/nw.ts`, `NwParts.tsx`): the net worth
+  panel beside plan review, the Ask Vasco questions, what is waiting beside
+  the adviser, the plan's rows (a bar only where both what is held and what
+  is needed are known: life cover and the retirement projection), then the
+  retirement outlook, the budget against the 50/30/20 guide (the profile's
+  own lines with the known premiums and repayments, as Profile → Budget adds
+  them) and the latest documents. `HomeDashboardPage` reads
+  `useClientOverviewData` itself and shows the summary alone: the adviser's
+  detail panels (charts, balance sheet, family, activity) are no longer
+  repeated under it, and a failed load shows no figures. The design's net
+  worth line ("Up R 186 000 since June") and score out of 100 are not
+  shown: no history of net worth is kept, and no per-area score is defined.
   "Download my report" saves the client report as at that moment
   (`portal/report/`): a portrait A4 PDF drawn in the browser with a cover
   (headline figures and contents), the plan at a glance, protecting your

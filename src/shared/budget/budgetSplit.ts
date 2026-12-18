@@ -17,6 +17,11 @@ export interface OwnBudgetLine {
   category: BudgetCategory;
 }
 
+/** The lines a profile saved under `budgetExpenses`; none when it holds no list. */
+export function ownBudgetLines(value: unknown): OwnBudgetLine[] {
+  return Array.isArray(value) ? (value as OwnBudgetLine[]) : [];
+}
+
 export const BUDGET_GUIDE: ReadonlyArray<{ key: BudgetCategory; label: string; guide: number }> = [
   { key: 'needs', label: 'Needs', guide: 50 },
   { key: 'wants', label: 'Wants', guide: 30 },
