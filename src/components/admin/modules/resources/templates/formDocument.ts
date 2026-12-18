@@ -6,6 +6,7 @@
  */
 
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import type { RowWindow } from './formSplit';
 
 /** The primary logo: the True North compass and wordmark, for light paper. */
 export const DOCUMENT_LOGO_SRC = BRAND_LOGO.svg.light;
@@ -85,8 +86,9 @@ export const FORM_DOC_CSS = `
       color: #374151;
     }
 
-    /* A field, table, signature or clause is never cut in two, and a heading
-       stays with what it introduces. */
+    /* A row, a field, a signature or a clause is never cut in two, and a
+       heading stays with what it introduces. Where a table or text runs over
+       a page is decided before printing (paginateBlocks). */
     .nw-form-page .nw-form-block {
       break-inside: avoid;
       page-break-inside: avoid;
@@ -125,58 +127,175 @@ export const FORM_DOC_CSS = `
     }
 `;
 
+/** Where a block that can run over a page may be cut (see `formSplit.ts`). */
+export interface BlockSplit {
+  /** Height above the first row: a table's heading row, drawn again on each page it continues on. */
+  head: number;
+  /** Each row's height, in order; they and `head` add up to the block's height. */
+  rows: number[];
+  /** Rows that must not end a page: a heading in text goes on with what it heads. */
+  keepWithNext?: boolean[];
+  /**
+   * A long tick list set two to a row, whose rows pair other items once it is
+   * cut (`renderTwoUpList`): each item's own height, what a row adds to its
+   * taller item, and the space under the last row.
+   */
+  pairs?: { items: number[]; chrome: number; tail: number };
+}
+
 export interface MeasuredBlock {
   id: string;
   type: string;
   /** Height on the page in pixels, including the space above it. 0 when not measured yet. */
   height: number;
+  /** Present when the block can carry on over the next page. */
+  split?: BlockSplit;
+}
+
+/** A block, or the rows of it, on one page. */
+export interface PagePiece {
+  id: string;
+  /** Rows `from` up to `to` of a block that runs over a page; absent for the whole block. */
+  rows?: RowWindow;
+}
+
+interface Placed {
+  piece: PagePiece;
+  type: string;
+  height: number;
+}
+
+/** The height of rows `from` up to `to` of a block, under its heading row. */
+function partHeight(split: BlockSplit, from: number, to: number): number {
+  if (!split.pairs) {
+    return split.head + split.rows.slice(from, to).reduce((sum, row) => sum + row, 0);
+  }
+  // Rows from..to hold items from twice `from`, read down the left side first.
+  const { items, chrome, tail } = split.pairs;
+  const first = from * 2;
+  const last = Math.min(to * 2, items.length);
+  const half = Math.ceil((last - first) / 2);
+  let height = split.head + (to >= split.rows.length ? tail : 0);
+  for (let r = 0; r < half; r += 1) {
+    const right = first + r + half;
+    height += chrome + Math.max(items[first + r] ?? 0, right < last ? (items[right] ?? 0) : 0);
+  }
+  return height;
+}
+
+/** How many rows, from `from`, fit with the heading row in `room`. */
+function rowsThatFit(split: BlockSplit, from: number, room: number): number {
+  let count = 0;
+  while (from + count < split.rows.length && partHeight(split, from, from + count + 1) <= room) {
+    count += 1;
+  }
+  return count;
 }
 
 /**
- * Decide which blocks go on which page.
+ * Decide what goes on which page.
  *
- * A "page break" block always starts a new page, as it always has. Beyond
- * that, a block that does not fit in what is left of the page moves to the
- * next one whole (blocks are never split), and a section heading left alone at
- * the bottom of a page moves with it. A block taller than a page gets a page
- * to itself.
+ * A "page break" block always starts a new page. Beyond that, a block that
+ * does not fit in what is left of a page:
+ * - runs over to the next page if it can (a table, tick list, details grid,
+ *   repeater or text: see `formSplit.ts`): the rows that fit stay, at least
+ *   two of a table's or one paragraph of text, and the rest carry on under
+ *   the heading row again; a table's single row is never left to start a page
+ *   alone, and a heading in text goes with what follows it;
+ * - otherwise moves to the next page whole, and a section heading left alone
+ *   at the bottom of the page moves with it. A block taller than a page gets
+ *   a page to itself.
  *
  * With no measurements (capacity 0) only the explicit breaks apply.
  *
  * @param firstCapacity room for blocks on page one, under the letterhead
  * @param restCapacity room on every later page, under the running head
- * @returns the block ids on each page, in order
+ * @returns what is on each page, in order
  */
 export function paginateBlocks(
   blocks: readonly MeasuredBlock[],
   firstCapacity: number,
   restCapacity: number,
-): string[][] {
-  const pages: MeasuredBlock[][] = [];
-  let current: MeasuredBlock[] = [];
+): PagePiece[][] {
+  const pages: PagePiece[][] = [];
+  let current: Placed[] = [];
   let used = 0;
+  const capacity = () => (pages.length === 0 ? firstCapacity : restCapacity);
+  const place = (piece: PagePiece, type: string, height: number) => {
+    current.push({ piece, type, height });
+    used += height;
+  };
+  const nextPage = (carryHeadings: boolean) => {
+    const carried: Placed[] = [];
+    while (
+      carryHeadings &&
+      current.length > 1 &&
+      current[current.length - 1].type === 'section_header'
+    ) {
+      carried.unshift(current.pop() as Placed);
+    }
+    pages.push(current.map((placed) => placed.piece));
+    current = carried;
+    used = carried.reduce((sum, placed) => sum + placed.height, 0);
+  };
+
+  const runOver = (block: MeasuredBlock, split: BlockSplit) => {
+    const total = split.rows.length;
+    // A paragraph may stand alone on a page; a table keeps at least two rows together.
+    const isText = block.type === 'text';
+    const least = isText ? 1 : 2;
+    let from = 0;
+    let freshPage = false;
+    while (from < total) {
+      const left = total - from;
+      const fit = rowsThatFit(split, from, capacity() - used);
+      if (fit >= left) {
+        const rows = from === 0 ? undefined : { from, to: total };
+        place(
+          { id: block.id, rows },
+          block.type,
+          from === 0 ? block.height : partHeight(split, from, total),
+        );
+        return;
+      }
+      let take = fit;
+      if (!isText && left - take === 1 && take >= 3) take -= 1;
+      while (take > 0 && split.keepWithNext?.[from + take - 1]) take -= 1;
+      if (take < Math.min(least, left) && !freshPage && current.length > 0) {
+        nextPage(true);
+        freshPage = true;
+        continue;
+      }
+      if (take < 1) take = Math.max(1, fit);
+      place(
+        { id: block.id, rows: { from, to: from + take } },
+        block.type,
+        partHeight(split, from, from + take),
+      );
+      from += take;
+      nextPage(false);
+      freshPage = true;
+    }
+  };
 
   for (const block of blocks) {
     if (block.type === 'page_break') {
-      pages.push(current);
-      current = [];
-      used = 0;
+      nextPage(false);
       continue;
     }
-    const capacity = pages.length === 0 ? firstCapacity : restCapacity;
-    if (current.length > 0 && capacity > 0 && used + block.height > capacity) {
-      const carried: MeasuredBlock[] = [];
-      while (current.length > 1 && current[current.length - 1].type === 'section_header') {
-        carried.unshift(current.pop() as MeasuredBlock);
-      }
-      pages.push(current);
-      current = carried;
-      used = carried.reduce((sum, b) => sum + b.height, 0);
+    const room = capacity();
+    if (room <= 0 || used + block.height <= room) {
+      place({ id: block.id }, block.type, block.height);
+      continue;
     }
-    current.push(block);
-    used += block.height;
+    if (block.split && block.split.rows.length >= 2) {
+      runOver(block, block.split);
+      continue;
+    }
+    if (current.length > 0) nextPage(true);
+    place({ id: block.id }, block.type, block.height);
   }
-  if (current.length > 0) pages.push(current);
+  if (current.length > 0) pages.push(current.map((placed) => placed.piece));
 
-  return pages.map((page) => page.map((b) => b.id));
+  return pages;
 }

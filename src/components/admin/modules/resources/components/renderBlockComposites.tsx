@@ -7,6 +7,7 @@ import DOMPurify from 'dompurify';
 import { RepeaterData, SmartClauseData, NonBreakingSignatureData } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
 import { SheetGrid, type SheetCell } from './formSheetParts';
+import { windowed, type RowWindow } from '../templates/formSplit';
 
 /** Rows left blank under a list's headings when there is nothing to list yet. */
 const BLANK_ROWS = 3;
@@ -19,12 +20,17 @@ export function renderRepeater(
   data: RepeaterData,
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
+  part?: RowWindow,
 ) {
   const columns = data.columns ?? [];
   if (columns.length === 0) return null;
   const arrayData = data.variableName ? resolveNestedKey(formData, data.variableName) : null;
   const items: Record<string, unknown>[] = Array.isArray(arrayData) ? arrayData : [];
   const blank = items.length === 0 ? BLANK_ROWS : 0;
+  const rows: Array<Record<string, unknown> | null> = [
+    ...items,
+    ...Array.from({ length: blank }, () => null),
+  ];
 
   return (
     <div>
@@ -49,17 +55,10 @@ export function renderRepeater(
           </tr>
         </thead>
         <tbody>
-          {items.map((item, r) => (
+          {windowed(rows, part).map(([item, r]) => (
             <tr key={r}>
               {columns.map((col, i) => (
-                <td key={i}>{cellText(item?.[col.key])}</td>
-              ))}
-            </tr>
-          ))}
-          {Array.from({ length: blank }, (_, r) => (
-            <tr key={`blank-${r}`}>
-              {columns.map((_col, i) => (
-                <td key={i} />
+                <td key={i}>{item ? cellText(item[col.key]) : null}</td>
               ))}
             </tr>
           ))}

@@ -17,22 +17,38 @@ import type { FormBlock } from '../../builder/types';
 
 const block = (id: string, type = 'text', height = 100) => ({ id, type, height });
 
+/** Each page as ids, a block's rows on it as `id[from-to]`. */
+const layout = (...args: Parameters<typeof paginateBlocks>) =>
+  paginateBlocks(...args).map((page) =>
+    page.map((piece) =>
+      piece.rows ? `${piece.id}[${piece.rows.from}-${piece.rows.to}]` : piece.id,
+    ),
+  );
+
+/** A table of `count` rows, each `row` tall, under a heading row `head` tall. */
+const table = (id: string, count: number, row = 50, head = 30, keepWithNext?: boolean[]) => ({
+  id,
+  type: 'table',
+  height: head + count * row,
+  split: { head, rows: Array.from({ length: count }, () => row), keepWithNext },
+});
+
 describe('paginateBlocks', () => {
   it('breaks only at page break blocks when nothing has been measured', () => {
     const blocks = [block('a'), block('b'), block('pb', 'page_break'), block('c')];
-    expect(paginateBlocks(blocks, 0, 0)).toEqual([['a', 'b'], ['c']]);
+    expect(layout(blocks, 0, 0)).toEqual([['a', 'b'], ['c']]);
   });
 
   it('keeps an empty page a leading break asked for, and adds none for a trailing break', () => {
-    expect(paginateBlocks([block('pb', 'page_break'), block('a')], 0, 0)).toEqual([[], ['a']]);
-    expect(paginateBlocks([block('a'), block('pb', 'page_break')], 0, 0)).toEqual([['a']]);
-    expect(paginateBlocks([], 500, 500)).toEqual([]);
+    expect(layout([block('pb', 'page_break'), block('a')], 0, 0)).toEqual([[], ['a']]);
+    expect(layout([block('a'), block('pb', 'page_break')], 0, 0)).toEqual([['a']]);
+    expect(layout([], 500, 500)).toEqual([]);
   });
 
   it('moves a block that does not fit to the next page whole', () => {
     const blocks = [block('a', 'text', 300), block('b', 'text', 300), block('c', 'text', 300)];
     // Page one has less room: the letterhead is on it.
-    expect(paginateBlocks(blocks, 500, 700)).toEqual([['a'], ['b', 'c']]);
+    expect(layout(blocks, 500, 700)).toEqual([['a'], ['b', 'c']]);
   });
 
   it('keeps a section heading with the block it introduces', () => {
@@ -41,17 +57,60 @@ describe('paginateBlocks', () => {
       block('h', 'section_header', 50),
       block('b', 'text', 200),
     ];
-    expect(paginateBlocks(blocks, 500, 500)).toEqual([['a'], ['h', 'b']]);
+    expect(layout(blocks, 500, 500)).toEqual([['a'], ['h', 'b']]);
   });
 
   it('does not leave a page empty to keep a heading with its block', () => {
     const blocks = [block('h', 'section_header', 50), block('b', 'text', 600)];
-    expect(paginateBlocks(blocks, 500, 500)).toEqual([['h'], ['b']]);
+    expect(layout(blocks, 500, 500)).toEqual([['h'], ['b']]);
   });
 
   it('gives a block taller than a page a page of its own', () => {
     const blocks = [block('a', 'text', 100), block('tall', 'table', 900), block('c', 'text', 100)];
-    expect(paginateBlocks(blocks, 500, 500)).toEqual([['a'], ['tall'], ['c']]);
+    expect(layout(blocks, 500, 500)).toEqual([['a'], ['tall'], ['c']]);
+  });
+
+  it('runs a table over the page where it reaches the foot, its rows that fit staying', () => {
+    // 200px left under "a": the heading row and three rows fit.
+    expect(layout([block('a', 'text', 300), table('t', 10)], 500, 500)).toEqual([
+      ['a', 't[0-3]'],
+      ['t[3-10]'],
+    ]);
+  });
+
+  it('carries a long table over as many pages as it needs', () => {
+    expect(layout([table('t', 20)], 300, 300)).toEqual([
+      ['t[0-5]'],
+      ['t[5-10]'],
+      ['t[10-15]'],
+      ['t[15-20]'],
+    ]);
+  });
+
+  it('never leaves one row to start a page alone', () => {
+    // Five of six rows would fit; four stay so two go on.
+    expect(layout([block('a', 'text', 220), table('t', 6)], 500, 500)).toEqual([
+      ['a', 't[0-4]'],
+      ['t[4-6]'],
+    ]);
+  });
+
+  it('moves a table on whole, with its heading, when fewer than two rows fit', () => {
+    const blocks = [block('a', 'text', 350), block('h', 'section_header', 50), table('t', 3)];
+    expect(layout(blocks, 500, 500)).toEqual([['a'], ['h', 't']]);
+  });
+
+  it('keeps a heading inside text with what follows it', () => {
+    const text = table('x', 6, 50, 0, [false, false, true, false, false, false]);
+    // Three units would fit, but the third heads the fourth.
+    expect(layout([block('a', 'text', 350), { ...text, type: 'text' }], 500, 500)).toEqual([
+      ['a', 'x[0-2]'],
+      ['x[2-6]'],
+    ]);
+  });
+
+  it('leaves a table whole when nothing has been measured', () => {
+    expect(layout([table('t', 20)], 0, 0)).toEqual([['t']]);
   });
 
   it('starts counting again after an explicit break', () => {
@@ -61,7 +120,7 @@ describe('paginateBlocks', () => {
       block('b', 'text', 400),
       block('c', 'text', 400),
     ];
-    expect(paginateBlocks(blocks, 500, 900)).toEqual([['a'], ['b', 'c']]);
+    expect(layout(blocks, 500, 900)).toEqual([['a'], ['b', 'c']]);
   });
 });
 
@@ -85,7 +144,6 @@ describe('FormPdfLayout', () => {
     const { container } = render(
       <FormPdfLayout
         docTitle="Client consent"
-        issueDate="29/11/2026"
         pages={[<p key="1">First</p>, <p key="2">Second</p>]}
       />,
     );
@@ -93,7 +151,8 @@ describe('FormPdfLayout', () => {
     expect(pages).toHaveLength(2);
     expect(pages[0].querySelector('.nwf-firm')?.textContent).toContain('FSP 54606');
     expect(pages[0].querySelector('.nwf-titleband h1')?.textContent).toBe('Client consent');
-    expect(pages[0].textContent).toContain('29/11/2026');
+    expect(pages[0].querySelector('.nwf-titleband')?.textContent).toBe('Client consent');
+    expect(pages[0].textContent).not.toMatch(/issue date/i);
     expect(pages[0].textContent).toContain('Page 1 of 2');
     expect(pages[0].querySelector('.nw-running-head')).toBeNull();
     expect(pages[1].querySelector('.nwf-masthead')).toBeNull();
@@ -110,12 +169,10 @@ describe('FormPdfLayout', () => {
     );
   });
 
-  it('dates the form today when no date is given', () => {
+  it('names an untitled form "Document" and dates it nowhere', () => {
     const { container } = render(<FormPdfLayout pages={[<p key="1">Only</p>]} />);
-    expect(container.querySelector('.nwf-meta strong')?.textContent).toMatch(
-      /^\d{2} [A-Z][a-z]{2} \d{4}$/,
-    );
-    expect(container.querySelector('.nwf-titleband h1')?.textContent).toBe('Document');
+    expect(container.querySelector('.nwf-titleband')?.textContent).toBe('Document');
+    expect(container.querySelector('.nwf-meta')).toBeNull();
   });
 });
 
@@ -182,6 +239,7 @@ describe('BlockMeasurer', () => {
     const body = (297 - FORM_PAGE_MM.top - FORM_PAGE_MM.contentBottom - 2) * 4;
     expect(onMeasured).toHaveBeenLastCalledWith({
       heights: { a: 120, b: 80 },
+      splits: {},
       firstCapacity: body - 200,
       restCapacity: body - 50,
     });
@@ -240,4 +298,53 @@ describe('DynamicFormRenderer', () => {
     expect(pages[2].textContent).toContain('Third paragraph');
     expect(pages[2].textContent).toContain('Page 3 of 3');
   });
+
+  it('runs a long table over to the next page, its heading row on both', async () => {
+    fakeLayout({ mm: 400, letterhead: 200, running: 50, h: 60, t: 30 + 30 * 40 });
+    fakeTableRows('t', 30, 40);
+    const table = {
+      id: 't',
+      type: 'table',
+      data: {
+        hasColumnHeaders: true,
+        columnHeaders: ['Provider'],
+        rows: Array.from({ length: 30 }, (_, i) => ({
+          cells: [{ type: 'static', value: `Provider ${i + 1}` }],
+        })),
+      },
+    };
+    const heading = { id: 'h', type: 'section_header', data: { number: '4', title: 'Providers' } };
+    const { container } = render(
+      <DynamicFormRenderer
+        blocks={[heading, table] as unknown as FormBlock[]}
+        formName="Consent"
+      />,
+    );
+    await waitFor(() => expect(container.querySelectorAll('.pdf-page')).toHaveLength(2));
+    const pages = Array.from(container.querySelectorAll('.pdf-page'));
+    // Page one has 856px under the letterhead: the heading, then the heading row and 19 rows.
+    const bodyRows = (page: Element) => page.querySelectorAll('tbody tr');
+    expect(bodyRows(pages[0])).toHaveLength(19);
+    expect(bodyRows(pages[1])).toHaveLength(11);
+    for (const page of pages) {
+      expect(page.querySelector('thead th')?.textContent).toBe('Provider');
+    }
+    expect(bodyRows(pages[1])[0].textContent).toBe('Provider 20');
+  });
 });
+
+/** Lay out the body rows of block `id`: each `row` tall, under a heading row `head` tall. */
+function fakeTableRows(id: string, head: number, row: number) {
+  const rect = (top: number, height: number) =>
+    ({ top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top }) as DOMRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const wrapper = this.closest<HTMLElement>(`[data-measure-id="${id}"]`);
+    if (!wrapper) return rect(0, 0);
+    if (this === wrapper) return rect(wrapper.offsetTop, wrapper.offsetHeight);
+    const body = this.parentElement;
+    if (this.tagName === 'TR' && body?.tagName === 'TBODY') {
+      return rect(wrapper.offsetTop + head + Array.from(body.children).indexOf(this) * row, row);
+    }
+    return rect(0, 0);
+  });
+}

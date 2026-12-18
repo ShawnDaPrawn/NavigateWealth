@@ -16,15 +16,9 @@
 import interFontUrl from '../../../../../site/fonts/inter-latin-wght-normal.woff2?url';
 import newsreaderFontUrl from '../../../../../site/fonts/newsreader-latin-standard-normal.woff2?url';
 import { COMPANY } from '../../../../../config/companyFacts';
-import { reportDate } from '../../../../../shared/calculators/report';
 
 /** The regulatory line at the foot of every page (the calculator report carries the same). */
 export const FORM_FOOTER_TEXT = `${COMPANY.legalName}, trading as ${COMPANY.tradingName}, is an Authorised Financial Services Provider – FSP ${COMPANY.fspNumber}. Registration Number: ${COMPANY.registrationNumber}. Located at ${COMPANY.addressOneLine}. For inquiries, please contact us at Tel: (012) 667 2505.`;
-
-/** "14 Dec 2026": the date style every Navigate Wealth document uses. */
-export function formIssueDate(date: Date = new Date()): string {
-  return reportDate(date);
-}
 
 /**
  * Blocks drawn as a grid. Two of them in a row make one table: the second
@@ -296,12 +290,6 @@ ${P} .nwf-titleband h1 {
   letter-spacing: -0.005em;
   color: #ffffff;
 }
-${P} .nwf-meta {
-  font-size: 9.5px;
-  white-space: nowrap;
-  color: var(--nwf-on-ink);
-}
-${P} .nwf-meta strong { color: #ffffff; font-weight: 600; }
 ${P} .nwf-letterhead { margin-bottom: 3.2mm; }
 
 /* Later pages: the logo, small, and the form's name. */
@@ -317,11 +305,12 @@ ${P} .nw-running-title {
   color: var(--nwf-ink);
 }
 
-/* Blocks sit close; a section opens with a little more air above its bar. */
+/* Blocks sit close; a section opens with a little more air above its bar,
+   and what follows the bar stands clear of it. */
 ${P} .nw-form-block { margin-top: 1.6mm; }
 ${P} .nw-form-block.section { margin-top: 3.2mm; }
-${P} .nw-form-block:first-child,
-${P} .nw-form-block.section + .nw-form-block { margin-top: 0; }
+${P} .nw-form-block.section + .nw-form-block { margin-top: 2mm; }
+${P} .nw-form-block:first-child { margin-top: 0; }
 ${P} .nw-form-block.is-grid + .nw-form-block.is-grid { margin-top: -1px; }
 
 ${sheetBlockCss(P)}

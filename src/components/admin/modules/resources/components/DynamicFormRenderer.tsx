@@ -10,8 +10,9 @@ import { FormBlock } from '../builder/types';
 import { DynamicFormRendererProps } from '../types';
 import { renderBlock } from './renderBlock';
 import { BlockMeasurer, FormPdfLayout, type FormMeasurement } from '../templates/FormPdfLayout';
-import { paginateBlocks } from '../templates/formDocument';
+import { paginateBlocks, type PagePiece } from '../templates/formDocument';
 import { formBlockClass } from '../templates/formSheet';
+import { SPLIT_KIND } from '../templates/formSplit';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import type { RenderOptions } from './formSheetParts';
 
@@ -51,16 +52,17 @@ export const resolveNestedKey = (obj: Record<string, unknown>, path: string): un
 /** One block as it sits on the page. Section headers carry the 6mm space above them. */
 const blockClassName = (block: FormBlock) => formBlockClass(block.type);
 
+/** One page's blocks, or the rows of a block that runs over from or onto another page. */
 const renderPageContent = (
-  blocks: FormBlock[],
+  pieces: Array<{ block: FormBlock; rows?: PagePiece['rows'] }>,
   data: Record<string, unknown>,
   options: RenderOptions,
 ) => {
   return (
     <div>
-      {blocks.map((block) => (
+      {pieces.map(({ block, rows }) => (
         <div key={block.id} className={blockClassName(block)}>
-          {renderBlock(block, data, resolveNestedKey, options)}
+          {renderBlock(block, data, resolveNestedKey, rows ? { ...options, rows } : options)}
         </div>
       ))}
     </div>
@@ -78,8 +80,10 @@ const sameMeasurement = (a: FormMeasurement | null, b: FormMeasurement) =>
  *
  * Renders a built form on the Navigate Wealth letterhead. Pages break at the
  * form's "page break" blocks and, once the blocks have been measured, wherever
- * the next block would run into the footer: a block is never cut in two, and a
- * section heading moves on with the block it introduces.
+ * the next block would run into the footer: a table, tick list, details grid,
+ * repeater or text carries on over the next page between its rows, under its
+ * heading row again; anything else moves on whole, and a section heading moves
+ * on with the block it introduces (`paginateBlocks`).
  *
  * With `answers`, it is the form as a client completed it: their answers over
  * the pre-filled details, and only the questions they were asked. With
@@ -117,19 +121,23 @@ export const DynamicFormRenderer = ({
   const pages = React.useMemo(() => {
     if (allBlocks.length === 0) return [] as React.ReactNode[];
     const byId = new Map(blocks.map((block) => [block.id, block]));
-    const pageIds = paginateBlocks(
+    const pagePieces = paginateBlocks(
       blocks.map((block) => ({
         id: block.id,
         type: block.type,
         height: measurement?.heights[block.id] ?? 0,
+        split: measurement?.splits[block.id],
       })),
       measurement?.firstCapacity ?? 0,
       measurement?.restCapacity ?? 0,
     );
     // Every question hidden by the answers still prints the letterhead.
-    return (pageIds.length > 0 ? pageIds : [[]]).map((ids) =>
+    return (pagePieces.length > 0 ? pagePieces : [[]]).map((pieces) =>
       renderPageContent(
-        ids.flatMap((id) => byId.get(id) ?? []),
+        pieces.flatMap((piece) => {
+          const block = byId.get(piece.id);
+          return block ? [{ block, rows: piece.rows }] : [];
+        }),
         data,
         options,
       ),
@@ -144,6 +152,7 @@ export const DynamicFormRenderer = ({
           id: block.id,
           className: blockClassName(block),
           node: renderBlock(block, data, resolveNestedKey, options),
+          split: SPLIT_KIND[block.type],
         })),
     [blocks, data, options],
   );

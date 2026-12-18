@@ -529,6 +529,16 @@ stated prerequisite has already caused a production outage once.
   the owner to decide: "his three administrative assistants" and "store and
   dispose" in the Consent form, and the FAIS Ombud's older telephone and fax
   numbers (012 470 9080, 012 348 3447) in the Disclosure Notice.
+- **A printed form runs a table over a page rather than leaving a gap
+  (2026-12-18, owner's request).** A table, tick list, details grid, repeater
+  or text that reaches the foot of a page keeps the rows that fit and carries
+  on over the next page under its heading row again; a row, paragraph or list
+  item is never cut, a table keeps at least two rows on each side, and a
+  heading inside text goes with what follows it (`paginateBlocks` in
+  `templates/formDocument.ts`, units in `templates/formSplit.ts`). Lines
+  joined by line breaks inside one paragraph are one unit, so they move
+  together. A form carries no issue date, and what follows a section bar
+  stands 2mm clear of it.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
