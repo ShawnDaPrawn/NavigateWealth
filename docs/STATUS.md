@@ -997,7 +997,10 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   change (`documents-validation.ts`). The empty Transactions tab is gone:
   no provider transaction data exists. A client cannot upload a document
   yet, and "What we hold for you" (the identity and compliance checklist in
-  the design) needs a source the practice does not record yet.
+  the design) needs a source the practice does not record yet. Since
+  2026-12-18 it links to "Signature history" (`/e-signatures`) and "Document
+  history" (`/history`), which the phone tab bar has no tab for, and is drawn
+  in the portal's parts (`portal/ui/nw.ts`); the filters are unchanged.
 - **Portal Budget sets the month against 50/30/20** (2026-12-17). The
   profile's budgeting section (`portal/budget/BudgetPlan.tsx`, split by
   `shared/budget/budgetSplit.ts`) shows take-home pay, needs, wants and
@@ -1027,6 +1030,9 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   messages". The adviser's HTML is sanitised as before. A client replies by
   email or phone: the portal has no reply channel, so the design's "Reply"
   box is not built. "Book a meeting" opens the same request Home does.
+  Since 2026-12-18 it is drawn in the portal's parts (`portal/ui/nw.ts`):
+  the open message is marked with a violet edge, the reader's subject is
+  set in the serif. The filters are unchanged.
 - **The portal has its own frame** (2026-12-18). A signed-in, approved
   client no longer sees the website's header, the dark eight-tab bar or the
   black footer (`portal/shell/PortalShell.tsx`, from `MainLayout`). A

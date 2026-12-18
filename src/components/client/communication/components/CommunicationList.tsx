@@ -18,7 +18,7 @@ interface CommunicationListProps {
 }
 
 const PAGE_BUTTON =
-  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md border border-gray-300 px-3 text-sm text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md border border-[#b9b2a4] px-3 text-sm text-[#2f3747] hover:bg-[#fbfaf7] disabled:cursor-not-allowed disabled:opacity-50';
 
 export function CommunicationList({
   communications,
@@ -38,7 +38,7 @@ export function CommunicationList({
     return (
       <div className="flex flex-col gap-2" aria-hidden="true">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-lg bg-gray-100" />
+          <div key={i} className="h-20 animate-pulse rounded-lg bg-[#ece7de]" />
         ))}
       </div>
     );
@@ -46,10 +46,10 @@ export function CommunicationList({
 
   if (page.length === 0) {
     return (
-      <div className="rounded-lg border border-gray-200 bg-white px-6 py-10 text-center">
-        <MessageSquare aria-hidden="true" className="mx-auto mb-3 h-10 w-10 text-gray-300" />
-        <h3 className="mb-1 text-base font-medium text-gray-900">No messages</h3>
-        <p className="text-sm text-gray-600">
+      <div className="rounded-lg border border-[#e2ddd3] bg-white px-6 py-10 text-center">
+        <MessageSquare aria-hidden="true" className="mx-auto mb-3 h-10 w-10 text-[#b9b2a4]" />
+        <h3 className="mb-1 text-base font-medium text-[#0d1626]">No messages</h3>
+        <p className="text-sm text-[#5e6676]">
           {hasActiveFilters
             ? 'There are no messages matching your criteria'
             : 'You have no new messages at this time'}
@@ -62,7 +62,7 @@ export function CommunicationList({
     <div className="flex flex-col gap-4">
       <ul
         aria-label="Messages"
-        className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 bg-white"
+        className="divide-y divide-[#ece7de] overflow-hidden rounded-lg border border-[#e2ddd3] bg-white"
       >
         {page.map((comm) => (
           <li key={comm.id}>
@@ -77,7 +77,7 @@ export function CommunicationList({
 
       {totalPages > 1 && (
         <nav aria-label="Pages" className="flex flex-col gap-2">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-[#5e6676]">
             Showing {startIndex + 1} to {Math.min(endIndex, communications.length)} of{' '}
             {communications.length} messages
           </p>

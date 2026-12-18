@@ -20,6 +20,7 @@ import { CommunicationFilters } from './components/CommunicationFilters';
 import { CommunicationList } from './components/CommunicationList';
 import { MessageReader } from './components/MessageReader';
 import type { Communication, CommunicationFilters as Filters } from './types';
+import { BTN_P, BTN_S, H1, LEDE, PAGE } from '../../portal/ui/nw';
 
 const NO_FILTERS: Filters = { search: '', category: 'all', dateRange: 'all' };
 
@@ -72,26 +73,19 @@ export function CommunicationPage() {
 
   return (
     <div className="min-h-full">
-      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
+      <div className={PAGE}>
         <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
-              Messages
-            </h1>
-            <p className="text-sm text-gray-600 sm:text-base">
-              Everything between you and Navigate Wealth, in one place.
-            </p>
+            <h1 className={H1}>Messages</h1>
+            <p className={LEDE}>Everything between you and Navigate Wealth, in one place.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" className="min-h-[44px]">
-              <a href={CONTACT.emailHref}>Email us</a>
-            </Button>
-            <Button
-              className="min-h-[44px] bg-[#6d28d9] text-white hover:bg-[#5b21b6]"
-              onClick={() => setBookingOpen(true)}
-            >
+            <a href={CONTACT.emailHref} className={BTN_S}>
+              Email us
+            </a>
+            <button type="button" className={BTN_P} onClick={() => setBookingOpen(true)}>
               Book a meeting
-            </Button>
+            </button>
           </div>
         </header>
 
@@ -110,13 +104,13 @@ export function CommunicationPage() {
             />
 
             <div className="flex items-center justify-between gap-2">
-              <div className="text-sm text-gray-600" aria-live="polite">
+              <div className="text-sm text-[#5e6676]" aria-live="polite">
                 {isLoading ? (
                   <BrandInlineLoader label="Loading messages..." />
                 ) : (
                   <span>
                     Showing {filtered.length} messages
-                    {unread > 0 && <span className="text-gray-500"> · {unread} unread</span>}
+                    {unread > 0 && <span className="text-[#5e6676]"> · {unread} unread</span>}
                   </span>
                 )}
               </div>
@@ -137,7 +131,7 @@ export function CommunicationPage() {
                   variant="ghost"
                   onClick={() => refetch()}
                   aria-label="Refresh messages"
-                  className="size-[44px] p-0 text-gray-600 hover:text-gray-900"
+                  className="size-[44px] p-0 text-[#5e6676] hover:text-[#0d1626]"
                 >
                   <RefreshCw
                     aria-hidden="true"
@@ -157,7 +151,7 @@ export function CommunicationPage() {
               onSelect={handleSelect}
             />
 
-            <p className="text-xs text-gray-500">
+            <p className="text-[12px] text-[#5e6676]">
               Messages stay here for {MESSAGE_RETENTION_DAYS} days from when they arrive.
             </p>
           </div>
@@ -166,7 +160,7 @@ export function CommunicationPage() {
             {selected ? (
               <MessageReader communication={selected} onBack={handleBack} />
             ) : (
-              <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-gray-300 px-6 text-center text-sm text-gray-600">
+              <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-[#d9d3c7] bg-white/50 px-6 text-center text-sm text-[#5e6676]">
                 Choose a message to read it here.
               </div>
             )}

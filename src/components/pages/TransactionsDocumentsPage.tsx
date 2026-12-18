@@ -24,6 +24,7 @@ import { signaturesWaiting } from '../portal/home/homeSignatures';
 import { formatDay } from '../portal/home/homePlan';
 import { WaitingCard, type WaitingItem } from '../portal/home/PlanCards';
 import { DocumentRows } from '../portal/documents/DocumentRows';
+import { BTN_S, CARD, H1, H2, LEDE, META, PAGE } from '../portal/ui/nw';
 import {
   DATE_RANGES,
   NO_FILTERS,
@@ -39,9 +40,8 @@ const EMPTY_DOCUMENTS: DocumentItem[] = [];
 const ALL = 'all';
 const categoryValue = (name: string) => `category:${name}`;
 const TRIGGER =
-  'min-h-[44px] w-full border border-[#8c8577] bg-white data-[size=default]:h-auto whitespace-normal text-left wrap-anywhere sm:w-56 [&>[data-slot=select-value]]:line-clamp-none';
-const BUTTON =
-  'inline-flex min-h-[44px] items-center justify-center rounded border border-gray-300 bg-white px-4 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-60';
+  'min-h-[44px] w-full border rounded border-[#8c8577] bg-white data-[size=default]:h-auto whitespace-normal text-left wrap-anywhere sm:w-56 [&>[data-slot=select-value]]:line-clamp-none';
+const BUTTON = BTN_S;
 
 export function TransactionsDocumentsPage() {
   const { user } = useAuth();
@@ -87,13 +87,11 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
 
   return (
     <div className="min-h-full">
-      <div className="mx-auto flex max-w-[1264px] flex-col gap-6 px-4 py-6 sm:px-8 lg:py-8">
+      <div className={PAGE}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="text-3xl text-gray-900" style={{ fontFamily: 'var(--nw-font-serif)' }}>
-              Documents
-            </h1>
-            <p className="text-sm text-gray-600 sm:text-base">
+            <h1 className={H1}>Documents</h1>
+            <p className={LEDE}>
               Your policy schedules, tax certificates, signed forms and anything we have shared with
               you.
             </p>
@@ -113,10 +111,10 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
         <section aria-labelledby="documents-list-title" className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 id="documents-list-title" className="text-base font-semibold text-gray-900">
+              <h2 id="documents-list-title" className={H2}>
                 Your documents
               </h2>
-              <p className="text-sm text-gray-600" aria-live="polite">
+              <p className={META} aria-live="polite">
                 {loading
                   ? 'Loading your documents'
                   : isError
@@ -133,8 +131,8 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
 
           {!loading && !isError && documents.length > 0 && (
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <label className="flex min-h-[44px] w-full items-center gap-2 rounded border border-[#8c8577] bg-white px-3 sm:max-w-sm sm:flex-1">
-                <Search aria-hidden="true" className="size-5 shrink-0 text-gray-500" />
+              <label className="flex min-h-[44px] w-full items-center gap-2 rounded border rounded border-[#8c8577] bg-white px-3 sm:max-w-sm sm:flex-1">
+                <Search aria-hidden="true" className="size-5 shrink-0 text-[#5e6676]" />
                 <input
                   type="search"
                   value={filters.search}
@@ -190,7 +188,7 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
           ) : isError ? (
             <div
               role="alert"
-              className="flex flex-col items-center gap-3 rounded-lg border border-gray-200 bg-white p-6 text-center text-sm text-gray-800"
+              className={`${CARD} flex flex-col items-center gap-3 p-6 text-center text-sm text-[#2f3747]`}
             >
               <p>We couldn’t load your documents.</p>
               <button
@@ -203,7 +201,9 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
               </button>
             </div>
           ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-lg border border-gray-200 bg-white p-6 text-center text-sm text-gray-600">
+            <div
+              className={`${CARD} flex flex-col items-center gap-3 p-6 text-center text-sm text-[#5e6676]`}
+            >
               <p>{filtering ? 'No matching documents' : 'No documents found'}</p>
             </div>
           ) : (
