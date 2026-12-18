@@ -166,6 +166,67 @@ function NetWorthZone({ overview, clientId }: { overview: ClientOverviewData; cl
   );
 }
 
+/**
+ * The client's net worth: what they own against what they owe. The saved
+ * snapshots are the adviser's (the endpoint is admin only), so the client's
+ * card draws the split instead of a trend.
+ */
+function ClientNetWorthZone({ overview }: { overview: ClientOverviewData }) {
+  const own = overview.totalAssets;
+  const owe = overview.totalLiabilities;
+  const total = own + owe;
+  return (
+    <div className="flex min-w-0 flex-col p-5 sm:p-6">
+      <p className={EYEBROW}>Your net worth</p>
+      <p
+        className={cn(
+          SERIF,
+          'mt-1.5 whitespace-nowrap text-[36px] leading-[40px] tracking-[-0.02em] sm:text-[40px] sm:leading-[44px]',
+        )}
+      >
+        {total > 0 ? money(overview.netWorth) : '—'}
+      </p>
+      <p className="ds-meta mt-1.5">
+        {total > 0
+          ? 'What you own less what you owe'
+          : 'Nothing recorded yet. Your adviser adds what you own and owe at your review.'}
+      </p>
+      {total > 0 && (
+        <div className="mt-6">
+          <div
+            className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+            role="img"
+            aria-label={`You owe ${Math.round((owe / Math.max(own, 1)) * 100)}% of what you own`}
+          >
+            <span className="bg-nw-ink" style={{ width: `${(own / total) * 100}%` }} />
+            <span className="bg-[#d3ccbf]" style={{ width: `${(owe / total) * 100}%` }} />
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3">
+            <div>
+              <dt className="ds-meta flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-2 rounded-full bg-nw-ink" />
+                What you own
+              </dt>
+              <dd className="mt-0.5 whitespace-nowrap text-[15px] font-semibold tabular-nums text-nw-ink">
+                {money(own)}
+              </dd>
+            </div>
+            <div>
+              <dt className="ds-meta flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-2 rounded-full bg-[#d3ccbf]" />
+                What you owe
+              </dt>
+              <dd className="mt-0.5 whitespace-nowrap text-[15px] font-semibold tabular-nums text-nw-ink">
+                {money(owe)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Figure({ label, value, meta }: { label: string; value: string; meta: string }) {
   return (
     <div className="flex min-w-0 flex-col p-5 sm:p-6">
@@ -183,10 +244,14 @@ function Figure({ label, value, meta }: { label: string; value: string; meta: st
 export function PositionHero({
   overview,
   clientId,
+  audience = 'adviser',
 }: {
   overview: ClientOverviewData;
   clientId: string;
+  /** The client's Home words it for them and leaves out the adviser's snapshots. */
+  audience?: 'adviser' | 'client';
 }) {
+  const client = audience === 'client';
   const [, portfolio, premiums, ratio, health] = overviewFigures({
     netWorth: overview.netWorth,
     totalAssets: overview.totalAssets,
@@ -205,25 +270,38 @@ export function PositionHero({
   ].filter(Boolean);
   const premiumsMeta =
     overview.grossMonthly > 0 && overview.allPolicies.length > 0
-      ? `${premiums.meta}, ${ratio.value} of gross income`
+      ? `${premiums.meta}, ${ratio.value} of ${client ? 'your gross income' : 'gross income'}`
       : premiums.meta;
   const tone = health.tone ?? 'bad';
   return (
-    <section className="ds-card overflow-hidden" aria-label="Financial position">
+    <section
+      className="ds-card overflow-hidden"
+      aria-label={client ? 'Your financial position' : 'Financial position'}
+    >
       <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
-        <NetWorthZone overview={overview} clientId={clientId} />
+        {client ? (
+          <ClientNetWorthZone overview={overview} />
+        ) : (
+          <NetWorthZone overview={overview} clientId={clientId} />
+        )}
         <dl className="grid border-t border-nw-line-soft sm:grid-cols-2 lg:grid-cols-1 lg:border-l lg:border-t-0">
           <Figure
-            label="Portfolio value"
-            value={portfolio.value}
-            meta={split.length > 0 ? split.join('\n') : portfolio.meta}
+            label={client ? 'Invested and retirement' : 'Portfolio value'}
+            value={client && split.length === 0 ? '—' : portfolio.value}
+            meta={
+              split.length > 0 ? split.join('\n') : client ? 'Nothing recorded yet' : portfolio.meta
+            }
           />
           <div className="border-t border-nw-line-soft sm:border-l sm:border-t-0 lg:border-l-0 lg:border-t">
-            <Figure label="Monthly premiums" value={premiums.value} meta={premiumsMeta} />
+            <Figure
+              label={client ? 'Premiums a month' : 'Monthly premiums'}
+              value={client && overview.allPolicies.length === 0 ? '—' : premiums.value}
+              meta={premiumsMeta}
+            />
           </div>
         </dl>
         <div className="flex min-w-0 flex-col border-t border-nw-line-soft p-5 sm:p-6 lg:border-l lg:border-t-0">
-          <p className={EYEBROW}>Financial health</p>
+          <p className={EYEBROW}>{client ? 'Your financial health' : 'Financial health'}</p>
           <div className="mt-3 flex items-center gap-4">
             <HealthRing score={overview.healthScore} tone={tone} />
             <div className="flex min-w-0 flex-col items-start gap-1.5">

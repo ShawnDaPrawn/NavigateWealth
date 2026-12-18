@@ -8,10 +8,3 @@ export const STATUS_TONE: Record<PlanAreaStatus, Tone> = {
   shortfall: 'warn',
   'not-reviewed': 'plain',
 };
-
-export const STATUS_FILL: Record<PlanAreaStatus, 'ok' | 'warn' | 'bad' | 'ink'> = {
-  'on-track': 'ok',
-  review: 'warn',
-  shortfall: 'warn',
-  'not-reviewed': 'ink',
-};

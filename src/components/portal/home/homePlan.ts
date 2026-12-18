@@ -57,7 +57,7 @@ function shareOf(have: number, need: number | undefined): number | undefined {
   return Math.max(0, Math.min(100, Math.round((have / need) * 100)));
 }
 
-export interface RetirementOutlook {
+interface RetirementOutlook {
   reviewed: boolean;
   saved: number;
   monthlyIn: number;

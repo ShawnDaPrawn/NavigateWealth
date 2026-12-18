@@ -22,7 +22,7 @@ import { useClientEnvelopes } from '../admin/modules/esign';
 import { usePortalDocuments, type DocumentItem } from '../portal/usePortalDocuments';
 import { signaturesWaiting } from '../portal/home/homeSignatures';
 import { formatDay } from '../portal/home/homePlan';
-import { WaitingCard, type WaitingItem } from '../portal/home/PlanCards';
+import { WaitingCard, type WaitingItem } from '../portal/home/WaitingCard';
 import { DocumentRows } from '../portal/documents/DocumentRows';
 import { BTN_S, CARD, H1, H2, LEDE, META, PAGE } from '../portal/ui/nw';
 import {

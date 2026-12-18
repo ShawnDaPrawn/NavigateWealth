@@ -30,9 +30,16 @@ const premiumOf = (rows: PortfolioRow[]) => rows.reduce((sum, r) => sum + (r.pre
 export function PortfolioCard({
   overview,
   onOpen,
+  title = 'Portfolio',
+  openLabel = 'Open policy details',
+  empty = 'Policies added on the Policy details tab appear here.',
 }: {
   overview: ClientOverviewData;
   onOpen?: () => void;
+  title?: string;
+  openLabel?: string;
+  /** What the card says with no policies on record. */
+  empty?: string;
 }) {
   const schemas = useQuery(policySchemasQueryOptions());
   const rows = useMemo(
@@ -53,18 +60,23 @@ export function PortfolioCard({
       <div className="ds-card-h">
         <div className="flex min-w-0 flex-col">
           <h2 id="overview-portfolio-title" className="ds-h2 !text-[15px]">
-            Portfolio
+            {title}
           </h2>
           <span className="ds-meta">{meta}</span>
         </div>
         {onOpen && (
-          <DsButton size="sm" variant="ghost" className="print:hidden" onClick={onOpen}>
-            Open policy details
+          <DsButton
+            size="sm"
+            variant="ghost"
+            className="min-h-[44px] print:hidden"
+            onClick={onOpen}
+          >
+            {openLabel}
           </DsButton>
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="ds-card-b ds-meta">Policies added on the Policy details tab appear here.</p>
+        <p className="ds-card-b ds-meta">{empty}</p>
       ) : (
         <div>
           {/* On a phone the cover or value moves under the policy name, so

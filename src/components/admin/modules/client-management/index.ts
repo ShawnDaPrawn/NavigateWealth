@@ -19,6 +19,14 @@ export {
   extractRiskFinalNeeds,
 } from './components/clientOverview/fnaExtract';
 export { ownCover } from './components/clientOverview/policyFields';
+// The portal Home is the client's view of the adviser's Overview: the same
+// cards, in the client's words.
+export { PositionHero } from './components/overview/PositionHero';
+export { AttentionCard } from './components/overview/AttentionCard';
+export type { AttentionItem } from './components/overview/AttentionCard';
+export { PlanTable } from './components/overview/PlanTable';
+export { PortfolioCard } from './components/overview/PortfolioCard';
+export { planRowsFor } from './components/clientOverview/planRows';
 export type { Policy as OverviewPolicy } from './components/clientOverview/policyFields';
 export { fetchClientList } from './hooks/useClientList';
 export { normalizeClientProfileKv } from './normalizeClientProfileKv';

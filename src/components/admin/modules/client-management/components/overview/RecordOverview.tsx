@@ -18,7 +18,7 @@
  * these parts are only used inside the admin record page.
  */
 import type { ActionItem } from '../clientOverview/actionItems';
-import { planRows } from '../clientOverview/planRows';
+import { planRowsFor } from '../clientOverview/planRows';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
 import type { ActionItemAction } from './ActionItems';
 import { AttentionCard } from './AttentionCard';
@@ -107,22 +107,7 @@ export function RecordOverview({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <AttentionCard items={overview.actionItems} actionFor={actionFor} />
-          <PlanTable
-            rows={planRows({
-              fnaResultsMap: overview.fnaResultsMap,
-              fnaStatuses: overview.fnaStatuses,
-              gapAnalysis: overview.gapAnalysis,
-              policies: {
-                risk: overview.policiesByCategory.risk ?? [],
-                medical: overview.policiesByCategory.medical ?? [],
-                estate: overview.policiesByCategory.estate ?? [],
-              },
-              retirementValue: overview.retirementCurrentValue,
-              investmentValue: overview.investmentCurrentValue,
-              hasTaxNumber: !!overview.p?.taxNumber?.trim(),
-            })}
-            onOpen={openPolicies}
-          />
+          <PlanTable rows={planRowsFor(overview)} onOpen={openPolicies} />
           <PortfolioCard overview={overview} onOpen={openPolicies} />
           <MoreDetail overview={overview} />
         </div>

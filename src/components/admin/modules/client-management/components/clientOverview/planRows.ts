@@ -13,6 +13,7 @@ import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
 import { fmt } from './format';
 import type { GapItem } from './gapAnalysis';
 import { ownCover, type GapStatus, type Policy } from './policyFields';
+import type { ClientOverviewData } from './useClientOverviewData';
 
 export type PlanStatus = 'healthy' | 'review' | 'shortfall' | 'unmeasured';
 
@@ -50,6 +51,11 @@ export interface PlanInputs {
   retirementValue: number;
   investmentValue: number;
   hasTaxNumber: boolean;
+  /**
+   * Who reads the analysis line: the adviser ("Risk, published 3 Sep 2026")
+   * or the client ("Reviewed 3 Sep 2026"). Adviser when left out.
+   */
+  audience?: 'adviser' | 'client';
 }
 
 const NONE = 'None';
@@ -73,9 +79,30 @@ function publishedOn(iso: string | undefined): string {
 }
 
 /** "Risk, published 3 Sep 2026" / "Retirement, in progress" / ... */
-function analysisLine(key: string, statuses: PlanFnaStatus[]): string {
+/** "Reviewed 3 Sep 2026" / "Review under way" / ...: the client's words. */
+function clientLine(item: PlanFnaStatus | undefined): string {
+  if (!item) return 'Not reviewed yet';
+  if (item.loading) return 'Loading';
+  switch (item.status) {
+    case 'published':
+      return `Reviewed${publishedOn(item.publishedAt)}`;
+    case 'draft':
+    case 'client_draft':
+      return 'Review under way';
+    case 'submitted':
+      return 'With your adviser';
+    case 'error':
+      return 'Could not be read';
+    default:
+      return 'Not reviewed yet';
+  }
+}
+
+function analysisLine(key: string, input: PlanInputs): string {
+  const statuses = input.fnaStatuses;
   const area = AREA[key] ?? key;
   const item = statuses.find((s) => s.key === key);
+  if (input.audience === 'client') return clientLine(item);
   if (!item) return `${area}, not started`;
   if (item.loading) return `${area}, loading`;
   switch (item.status) {
@@ -128,7 +155,7 @@ const ratio = (inPlace: number, need: number) =>
 
 /** The four risk needs, from the Risk analysis's final needs when published. */
 function riskRows(input: PlanInputs): PlanRow[] {
-  const analysis = analysisLine('risk', input.fnaStatuses);
+  const analysis = analysisLine('risk', input);
   const published = isPublished('risk', input.fnaStatuses);
   const needs = published ? extractRiskFinalNeeds(input.fnaResultsMap.risk) : [];
   const defs = [
@@ -201,7 +228,7 @@ function withoutSource(text: string): string {
 }
 
 function medicalRow(input: PlanInputs): PlanRow {
-  const analysis = analysisLine('medical', input.fnaStatuses);
+  const analysis = analysisLine('medical', input);
   const inPlace = plans(input.policies.medical.length);
   const gap = input.gapAnalysis.find((g) => g.label === 'Medical Aid');
   if (!isPublished('medical', input.fnaStatuses) || !gap) {
@@ -219,7 +246,7 @@ function medicalRow(input: PlanInputs): PlanRow {
 }
 
 function retirementRow(input: PlanInputs): PlanRow {
-  const analysis = analysisLine('retirement', input.fnaStatuses);
+  const analysis = analysisLine('retirement', input);
   const results = isPublished('retirement', input.fnaStatuses)
     ? extractRetirementResults(input.fnaResultsMap.retirement)
     : null;
@@ -257,12 +284,12 @@ function investmentRow(input: PlanInputs): PlanRow {
     inPlace: input.investmentValue > 0 ? money(input.investmentValue) : NONE,
     recommended: DASH,
     gap: DASH,
-    analysis: analysisLine('investment', input.fnaStatuses),
+    analysis: analysisLine('investment', input),
   };
 }
 
 function estateRow(input: PlanInputs): PlanRow {
-  const analysis = analysisLine('estate', input.fnaStatuses);
+  const analysis = analysisLine('estate', input);
   const gap = input.gapAnalysis.find((g) => g.label === 'Estate Planning');
   const inPlace = input.policies.estate.length > 0 ? 'Estate plan on record' : 'No will on record';
   if (!isPublished('estate', input.fnaStatuses) || !gap) {
@@ -286,7 +313,7 @@ function taxRow(input: PlanInputs): PlanRow {
     inPlace: input.hasTaxNumber ? 'Tax number on file' : 'No tax number on file',
     recommended: DASH,
     gap: DASH,
-    analysis: analysisLine('tax', input.fnaStatuses),
+    analysis: analysisLine('tax', input),
   };
 }
 
@@ -299,4 +326,34 @@ export function planRows(input: PlanInputs): PlanRow[] {
     estateRow(input),
     taxRow(input),
   ];
+}
+
+/** The plan rows for an overview, as the adviser's Overview and the client's Home show them. */
+export function planRowsFor(
+  overview: Pick<
+    ClientOverviewData,
+    | 'fnaResultsMap'
+    | 'fnaStatuses'
+    | 'gapAnalysis'
+    | 'policiesByCategory'
+    | 'retirementCurrentValue'
+    | 'investmentCurrentValue'
+    | 'p'
+  >,
+  audience: 'adviser' | 'client' = 'adviser',
+): PlanRow[] {
+  return planRows({
+    fnaResultsMap: overview.fnaResultsMap,
+    fnaStatuses: overview.fnaStatuses,
+    gapAnalysis: overview.gapAnalysis,
+    policies: {
+      risk: overview.policiesByCategory.risk ?? [],
+      medical: overview.policiesByCategory.medical ?? [],
+      estate: overview.policiesByCategory.estate ?? [],
+    },
+    retirementValue: overview.retirementCurrentValue,
+    investmentValue: overview.investmentCurrentValue,
+    hasTaxNumber: !!overview.p?.taxNumber?.trim(),
+    audience,
+  });
 }
