@@ -7,6 +7,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { AttentionCard } from '@/components/admin/modules/client-management/components/overview/AttentionCard';
+import { ClientRail } from '@/components/admin/modules/client-management/components/overview/ClientRail';
+import type { ClientOverviewData } from '@/components/admin/modules/client-management/components/clientOverview/useClientOverviewData';
 import { overviewFigures } from '@/components/admin/modules/client-management/components/clientOverview/recordSummary';
 import type { ActionItem } from '@/components/admin/modules/client-management/components/clientOverview/actionItems';
 
@@ -73,5 +75,36 @@ describe('record Overview figures', () => {
       expect(figure.value).not.toMatch(/R /);
       expect(figure.meta).not.toMatch(/R /);
     }
+  });
+});
+
+describe('record Overview rail', () => {
+  it('says in words that an activity failed, not only with a red dot', () => {
+    const failed = {
+      id: 'e1',
+      type: 'password_change',
+      label: 'Password changed',
+      timestamp: '2026-12-15T07:02:00Z',
+      icon: () => null,
+      iconColor: '',
+      success: false,
+    };
+    const overview = {
+      p: null,
+      age: null,
+      totalAssets: 0,
+      totalLiabilities: 0,
+      totalMonthlyDebt: 0,
+      documentChecklist: [],
+      enrichedActivityEvents: [failed],
+      visibleEvents: [failed],
+      loadingActivity: false,
+      activityExpanded: false,
+      setActivityExpanded: vi.fn(),
+    } as unknown as ClientOverviewData;
+    render(<ClientRail overview={overview} />);
+    const activity = screen.getByRole('region', { name: 'Recent activity' });
+    const event = within(activity).getByRole('listitem');
+    expect(within(event).getByText('Failed')).toBeTruthy();
   });
 });

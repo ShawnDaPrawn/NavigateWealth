@@ -375,8 +375,13 @@ function ActivityCard({ overview }: { overview: Overview }) {
                   <span className="font-semibold">{event.label}</span>
                   {event.detail && <span className="text-nw-text">: {event.detail}</span>}
                 </span>
-                <span className="ds-meta !text-[12px]" title={fmtDateTime(event.timestamp)}>
-                  {fmtDate(event.timestamp)}
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <span className="ds-meta !text-[12px]" title={fmtDateTime(event.timestamp)}>
+                    {fmtDate(event.timestamp)}
+                  </span>
+                  {event.success === false && (
+                    <span className="text-[12px] font-semibold text-[#b91c1c]">Failed</span>
+                  )}
                 </span>
               </span>
             </li>
