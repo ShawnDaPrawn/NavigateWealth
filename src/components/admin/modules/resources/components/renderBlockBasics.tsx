@@ -25,6 +25,7 @@ import {
   type SheetCell,
 } from './formSheetParts';
 import { answerFor, clampPairs, labelText, sectionNumber } from './formSheetValues';
+import { sliceHtml, windowed, type RowWindow } from '../templates/formSplit';
 
 export function renderSectionHeader(data: SectionHeaderData) {
   const number = sectionNumber(data.number);
@@ -36,11 +37,13 @@ export function renderSectionHeader(data: SectionHeaderData) {
   );
 }
 
-export function renderText(data: TextData) {
+/** Text; with `part`, only those of its paragraphs, headings and list items. */
+export function renderText(data: TextData, part?: RowWindow) {
+  const html = DOMPurify.sanitize(data.content || '');
   return (
     <div
       className="nwf-text"
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.content || '') }}
+      dangerouslySetInnerHTML={{ __html: part ? sliceHtml(html, part.from, part.to) : html }}
     />
   );
 }
@@ -78,7 +81,7 @@ export function renderFieldGrid(
       }),
     );
   }
-  return <SheetGrid pairs={pairs} rows={rows} />;
+  return <SheetGrid pairs={pairs} rows={rows} part={options?.rows} />;
 }
 
 /**
@@ -187,7 +190,7 @@ export function renderTable(
         </thead>
       )}
       <tbody>
-        {(data.rows ?? []).map((row, rowIndex) => (
+        {windowed(data.rows ?? [], options?.rows).map(([row, rowIndex]) => (
           <tr key={row.id ?? rowIndex}>
             {data.hasRowHeaders && (
               <th scope="row">{data.rowHeaders?.[rowIndex] || `Row ${rowIndex + 1}`}</th>
@@ -226,14 +229,19 @@ function itemHeading(heading: string, width: string) {
 /**
  * A long list with one tick column, two items to a row: the first half down
  * the left, the rest down the right, so the list still reads top to bottom.
+ * Rows `part.from` to `part.to` of it hold the items from twice `from`,
+ * and read top to bottom by themselves on the page they are on.
  */
 function renderTwoUpList(
   heading: string,
   column: string,
   items: readonly string[],
   isTicked: (row: number, column: number) => boolean,
+  part?: RowWindow,
 ) {
-  const half = Math.ceil(items.length / 2);
+  const first = part ? part.from * 2 : 0;
+  const last = part ? Math.min(part.to * 2, items.length) : items.length;
+  const half = Math.ceil((last - first) / 2);
   const side = (key: string) => (
     <Fragment key={key}>
       {itemHeading(heading, '38%')}
@@ -243,9 +251,13 @@ function renderTwoUpList(
     </Fragment>
   );
   const item = (i: number) =>
-    i < items.length ? (
+    i < last ? (
       <Fragment key={i}>
-        <th scope="row">{items[i]}</th>
+        <th scope="row">
+          <span className="nwf-item" data-item={i}>
+            {items[i]}
+          </span>
+        </th>
         <td className="nwf-centre">
           <TickBox ticked={isTicked(i, 0)} />
         </td>
@@ -254,23 +266,27 @@ function renderTwoUpList(
       <td key={i} colSpan={2} />
     );
   return (
-    <table className="nwf-grid">
+    <table className="nwf-grid nwf-two-up">
       <thead>
         <tr>{[side('left'), side('right')]}</tr>
       </thead>
       <tbody>
         {Array.from({ length: half }, (_, r) => (
-          <tr key={r}>{[item(r), item(r + half)]}</tr>
+          <tr key={first + r}>{[item(first + r), item(first + r + half)]}</tr>
         ))}
       </tbody>
     </table>
   );
 }
 
-/** Options in columns, ticked where `isTicked` says the box was ticked. */
+/**
+ * Options in columns, ticked where `isTicked` says the box was ticked; with
+ * `part`, only those rows of it.
+ */
 export function renderCheckboxTable(
   data: CheckboxTableData,
   isTicked: (row: number, column: number) => boolean,
+  part?: RowWindow,
 ) {
   const columns = data.columns ?? [];
   const items = data.rows ?? [];
@@ -292,11 +308,11 @@ export function renderCheckboxTable(
         ]),
       );
     }
-    return <SheetGrid rows={rows} />;
+    return <SheetGrid rows={rows} part={part} />;
   }
 
   if (columns.length === 1 && items.length >= TWO_UP_FROM) {
-    return renderTwoUpList(heading, columns[0], items, isTicked);
+    return renderTwoUpList(heading, columns[0], items, isTicked, part);
   }
 
   return (
@@ -312,7 +328,7 @@ export function renderCheckboxTable(
         </tr>
       </thead>
       <tbody>
-        {items.map((item, i) => (
+        {windowed(items, part).map(([item, i]) => (
           <tr key={i}>
             <th scope="row">{item}</th>
             {columns.map((_, j) => (

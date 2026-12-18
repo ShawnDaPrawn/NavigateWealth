@@ -57,10 +57,9 @@ describe('FormCanvas page', () => {
         selectedBlockId={null}
         onSelectBlock={noop}
         docTitle="Client consent"
-        issueDate="14 Dec 2026"
       />,
     );
-    expect(container.querySelector('.nwf-titleband h1')?.textContent).toBe('Client consent');
+    expect(container.querySelector('.nwf-titleband')?.textContent).toBe('Client consent');
     expect(container.querySelector('.nwf-bar h2')?.textContent).toBe('Personal details');
     expect(container.querySelector('th')?.textContent).toBe('Full Name *');
     expect(container.querySelector('td .nwf-chip')?.textContent).toBe('fullName');

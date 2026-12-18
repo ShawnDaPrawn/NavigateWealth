@@ -5,6 +5,7 @@
  * and its answer in a white cell beside it, in rows of one to four pairs.
  */
 import type { ReactNode } from 'react';
+import { windowed, type RowWindow } from '../templates/formSplit';
 
 /** How a block is being drawn: on the issued form, or on the builder's page. */
 export interface RenderOptions {
@@ -14,6 +15,8 @@ export interface RenderOptions {
   answered?: boolean;
   /** The form to fill in by hand: a conditional section prints whatever its condition. */
   blank?: boolean;
+  /** Only these rows of the block: the part of it on one page (`templates/formSplit.ts`). */
+  rows?: RowWindow;
 }
 
 export interface SheetCell {
@@ -37,11 +40,14 @@ export function SheetGrid({
   rows,
   pairs = 2,
   widths,
+  part,
 }: {
   rows: SheetCell[][];
   pairs?: number;
   /** Column widths in per cent, in place of label and answer pairs. */
   widths?: number[];
+  /** Only these rows: the part of the grid on one page. */
+  part?: RowWindow;
 }) {
   const columns = widths ?? pairWidths(pairs);
   return (
@@ -52,7 +58,7 @@ export function SheetGrid({
         ))}
       </colgroup>
       <tbody>
-        {rows.map((row, r) => (
+        {windowed(rows, part).map(([row, r]) => (
           <tr key={r}>
             {row.map((cell, c) =>
               cell.kind === 'label' ? (
