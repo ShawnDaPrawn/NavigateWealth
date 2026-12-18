@@ -23,8 +23,8 @@ import type { ProductKey } from '../../types/product-keys';
 
 /**
  * Captured from the pre-split file (164 keys), plus the seven Fixed Annuity keys
- * added with that product, plus the purpose of a risk policy. Total: 172 keys,
- * all ids distinct.
+ * added with that product, plus the purpose of a risk policy, plus the client's
+ * full name that forms fill in one box. Total: 173 keys, all ids distinct.
  */
 const EXPECTED_COUNTS: Record<string, number> = {
   RISK_KEYS: 20,
@@ -39,7 +39,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   EMPLOYEE_BENEFITS_KEYS: 13,
   ESTATE_PLANNING_KEYS: 6,
   TAX_KEYS: 6,
-  PROFILE_PERSONAL_KEYS: 10,
+  PROFILE_PERSONAL_KEYS: 11,
   PROFILE_CONTACT_KEYS: 9,
   PROFILE_IDENTITY_KEYS: 5,
   PROFILE_ADDRESS_KEYS: 14,
@@ -49,7 +49,7 @@ const EXPECTED_COUNTS: Record<string, number> = {
   PROFILE_BANKING_KEYS: 4,
   PROFILE_RISK_KEYS: 4,
   PROFILE_FINANCIAL_KEYS: 8,
-  ALL_PRODUCT_KEYS: 172,
+  ALL_PRODUCT_KEYS: 173,
   KEY_CATEGORIES: 22,
 };
 
@@ -79,7 +79,7 @@ describe('the catalogue has not lost anything', () => {
     const duplicates = ids.filter((id) => (seen.has(id) ? true : (seen.add(id), false)));
 
     expect(duplicates).toEqual([]);
-    expect(seen.size).toBe(172);
+    expect(seen.size).toBe(173);
   });
 
   it('composes ALL_PRODUCT_KEYS from the per-category arrays, losing none', () => {

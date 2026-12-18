@@ -6,7 +6,7 @@
  * Several forms open here together (?form=<id>,<id>): they fill from the same
  * client and download as one PDF, each starting on a new page.
  */
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Download, FileText, Loader2, PencilLine, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { BASE_PDF_CSS } from '../../../../../shared/pdf';
@@ -17,6 +17,8 @@ import { LETTER_CSS } from '../../templates/LetterheadPdfLayout';
 import type { FormDefinition } from '../../types';
 import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
+import { recordBoxes } from './clientRecord';
+import { FillSummary } from './FillSummary';
 import { FitToWidth, FormPages } from './FormPages';
 import {
   downloadTitle,
@@ -68,11 +70,14 @@ export function FormView({
   const [sending, setSending] = useState(false);
   const [wordBusy, setWordBusy] = useState(false);
   const pages = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const markReady = useCallback(() => setReady(true), []);
   const { isSuperAdmin } = useCurrentUserPermissions();
 
   const filledFor = fill === 'client' ? client : null;
   const data = useMemo(() => prefillData(filledFor), [filledFor]);
   const hasLetter = forms.some((form) => form.renderer === 'letter');
+  const boxes = useMemo(() => recordBoxes(forms.map((form) => form.blocks ?? [])), [forms]);
   const letter = single?.renderer === 'letter' ? single : null;
   // A sent form is filled in online; an archived one may not be sent.
   const sendable = isSuperAdmin && !!single && !letter && !isArchived(single);
@@ -163,8 +168,18 @@ export function FormView({
               {wordBusy ? 'Preparing' : 'Download Word'}
             </DsButton>
           )}
-          <DsButton variant="primary" className="max-sm:min-h-[44px]" onClick={download}>
-            <Download className="h-4 w-4" aria-hidden="true" />
+          <DsButton
+            variant="primary"
+            className="max-sm:min-h-[44px]"
+            disabled={!ready}
+            title={ready ? undefined : 'The forms are still loading'}
+            onClick={download}
+          >
+            {ready ? (
+              <Download className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
             Download PDF
           </DsButton>
         </div>
@@ -188,13 +203,22 @@ export function FormView({
             <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin text-nw-violet" />}>
               <ClientPicker selectedClient={client} onSelect={setClient} />
             </Suspense>
+            {client && (
+              <FillSummary
+                client={client}
+                boxes={boxes}
+                data={data}
+                hasLetter={hasLetter}
+                several={!single}
+              />
+            )}
           </div>
         )}
       </section>
 
       <div ref={pages} className="rounded-lg bg-nw-paper-3 p-3 sm:p-6">
         <FitToWidth>
-          <FormPages forms={forms} data={data} />
+          <FormPages forms={forms} data={data} onReady={markReady} />
         </FitToWidth>
       </div>
 

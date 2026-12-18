@@ -558,9 +558,24 @@ stated prerequisite has already caused a production outage once.
   Demand, an empty Client Consent Form and Record of Advice) were deleted from
   `kv_store_91ed8379` at the owner's word, with the one
   `req_template_config:` row that belonged to New Request Template; audit
-  rows that mention them were kept. Choosing a client fills nothing on the
-  five compliance forms yet: their details boxes are not linked to the client
-  record. Linking them is the next slice.
+  rows that mention them were kept. Download PDF waits until every form on
+  the page has drawn: printing copies the page as it stands, so an earlier
+  click printed the loading spinner.
+- **Forms fill from the client record (2026-12-18).** Choosing "A client's
+  details" on a form's page fills every box linked to a record key, and a note
+  says how many it filled and which details the record lacks. The 16 client
+  boxes of four compliance forms were linked in `kv_store_91ed8379` (first
+  name, surname, identity number, cellphone, email; "Client full name" on
+  Financial Services Required and POPIA); the office landline and legal
+  entity boxes have no record detail and stay blank. "Full Name"
+  (`profile_full_name`) is a calculated record key made from the first and
+  last name. Client records come in two shapes and both are read
+  (`library/clientRecord.ts`): most nest their details under
+  `personalInformation` (`cellphone`, ID numbers in `identityDocuments`), and
+  the profile page keeps them flat (`phoneNumber`, `idNumber`). **Few records
+  hold an ID number:** at most 16 of 201 have one in the profile and no
+  record has an identity document saved, so the identity number box is
+  usually left for the adviser to write in.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
