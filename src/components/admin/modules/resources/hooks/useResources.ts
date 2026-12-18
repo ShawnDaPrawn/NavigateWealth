@@ -29,6 +29,7 @@ function transformResource(resource: ResourceResponse): FormDefinition {
     description: resource.description || '',
     version: resource.version || '1.0',
     lastUpdated: new Date(resource.createdAt).toLocaleDateString(),
+    updatedAt: resource.updatedAt || resource.createdAt,
     downloads: 0,
     size: 'Dynamic',
     isPopular: false,

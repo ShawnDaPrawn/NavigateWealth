@@ -34,6 +34,10 @@ export function printPdfPreview({
   pageSelector?: string;
   /** Page CSS for the print window: BASE_PDF_CSS for forms, LETTER_CSS for letters. */
   layoutCss: string;
+  /**
+   * There are letter pages to print. Form pages print right whatever this
+   * says, so a letter and a form can go out together in one PDF.
+   */
   isLetter?: boolean;
 }): boolean {
   // Get the preview container content
@@ -60,7 +64,9 @@ export function printPdfPreview({
 
   const pageDimensions = getPdfDimensions(pageSize, orientation);
 
-  // Print overrides differ for letter vs form pages
+  // Letter pages and form pages each have their own print rules. The form rules
+  // name only form classes, so they are always in: a download of several
+  // documents can hold both.
   const letterPrintOverrides = `
       /* Letter-specific print overrides */
       .letter-page {
@@ -221,7 +227,8 @@ export function printPdfPreview({
                 min-height: 0 !important;
               }
 
-              ${isLetter ? letterPrintOverrides : formPrintOverrides}
+              ${isLetter ? letterPrintOverrides : ''}
+              ${formPrintOverrides}
               ${isPagedLegalPreview ? pagedLegalPrintOverrides : ''}
             }
           </style>

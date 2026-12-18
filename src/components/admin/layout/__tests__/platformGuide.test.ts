@@ -30,7 +30,7 @@ describe('Navigate Wealth platform map for AI agents', () => {
       'screening',
       'Registers',
       'Legal',
-      'Form builder',
+      'Forms (',
     ])
       expect(byId.compliance).toContain(part);
     expect(byId.resources).toContain('Forms and legal documents are in Compliance');
