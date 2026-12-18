@@ -18,6 +18,7 @@ import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpens
 import {
   budgetSplit,
   knownSource,
+  ownBudgetLines,
   type BudgetGroup,
   type OwnBudgetLine,
 } from '@/shared/budget/budgetSplit';
@@ -43,10 +44,6 @@ const BAR: Record<string, string> = {
 };
 
 const money = (n: number) => formatCurrencyWhole(n);
-
-function ownLines(value: unknown): OwnBudgetLine[] {
-  return Array.isArray(value) ? (value as OwnBudgetLine[]) : [];
-}
 
 function parseAmount(text: string): number {
   const n = Number(text.replace(/[^\d.]/g, ''));
@@ -188,7 +185,7 @@ export function BudgetPlan({
   handleInputChange,
   onEditIncome,
 }: BudgetPlanProps) {
-  const own = ownLines(profileData.budgetExpenses);
+  const own = ownBudgetLines(profileData.budgetExpenses);
   const liabilities = profileData.liabilities;
   const known = useMemo(
     () => [...deriveLiabilityBudgetExpenses(liabilities), ...(policyExpenses ?? [])],

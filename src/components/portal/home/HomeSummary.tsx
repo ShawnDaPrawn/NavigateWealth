@@ -24,6 +24,7 @@ import { deriveHomePlan, formatDay, planSummary } from './homePlan';
 import {
   AdviserCard,
   AskVascoCard,
+  BudgetCard,
   LatestDocumentsCard,
   MoneyCard,
   PlanProgressCard,
@@ -31,6 +32,9 @@ import {
 } from './HomeCards';
 import { PlanAreasCard, RetirementCard, WaitingCard, type WaitingItem } from './PlanCards';
 import { ReportDownload } from '../report/ReportDownload';
+import { H1, LBL, LEDE } from '../ui/nw';
+import { budgetSplit, ownBudgetLines } from '@/shared/budget/budgetSplit';
+import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 
 /** The adviser the portfolio summary names when none is assigned. */
 const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
@@ -109,6 +113,15 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           'Where is my tax certificate?',
         ];
 
+  // The budget the client keeps on their profile, with the premiums and
+  // repayments the platform knows, as Profile → Budget adds it up.
+  const profile = overview.profile as
+    { netIncome?: unknown; budgetExpenses?: unknown; liabilities?: unknown } | null | undefined;
+  const budget = budgetSplit(profile?.netIncome, ownBudgetLines(profile?.budgetExpenses), [
+    ...deriveLiabilityBudgetExpenses(profile?.liabilities),
+    ...(portfolio?.policyBudgetExpenses ?? []),
+  ]);
+
   const now = new Date();
   const openBooking = () => setBookingOpen(true);
   const clientName =
@@ -118,17 +131,14 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
       .join(' ') || firstName;
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <p className="text-sm text-gray-600">{format(now, 'EEEE dd MMM yyyy')}</p>
-          <h1
-            className="text-3xl sm:text-4xl text-gray-900"
-            style={{ fontFamily: 'var(--nw-font-serif)' }}
-          >
+    <div className="flex flex-col gap-4 sm:gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className={LBL}>{format(now, 'EEEE d MMMM yyyy')}</p>
+          <h1 className={H1}>
             {greeting(now)}, {firstName}
           </h1>
-          <p className="text-base text-gray-700">
+          <p className={LEDE}>
             {planSummary(plan, adviserFirstName)}
             {waiting.length > 0 &&
               ` ${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you.`}
@@ -145,7 +155,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
         />
       </header>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-stretch">
         <MoneyCard
           money={{
             netWorth: overview.netWorth,
@@ -156,22 +166,26 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           }}
         />
         <PlanProgressCard plan={plan} adviserName={adviserFirstName} />
+      </div>
 
+      <AskVascoCard questions={questions} />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
         <WaitingCard items={waiting} />
-        <AskVascoCard questions={questions} />
         <AdviserCard
           name={adviser?.name ?? ''}
           assigned={assigned}
           lastReviewedAt={plan.lastReviewedAt}
           onBook={openBooking}
         />
+      </div>
 
-        <PlanAreasCard plan={plan} adviserName={adviserFirstName} onAskReview={openBooking} />
+      <PlanAreasCard plan={plan} adviserName={adviserFirstName} onAskReview={openBooking} />
 
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
         <RetirementCard outlook={plan.retirement} onAskReview={openBooking} />
-        <div className="lg:col-span-2">
-          <LatestDocumentsCard documents={documents} />
-        </div>
+        <BudgetCard split={budget} />
+        <LatestDocumentsCard documents={documents} />
       </div>
 
       <ConsultationModal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} />

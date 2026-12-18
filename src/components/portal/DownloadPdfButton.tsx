@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import type { jsPDF } from 'jspdf';
 import { navigateWealthPdfSaveFileName } from '@/utils/pdfPrintTitle';
+import { BTN_S } from './ui/nw';
 
 interface Props {
   label: string;
@@ -41,19 +42,19 @@ export function DownloadPdfButton({ label, busyLabel, noun, make, failed = false
         type="button"
         onClick={() => void download()}
         disabled={!make || state === 'working'}
-        className="inline-flex min-h-[44px] items-center gap-2 rounded border border-gray-300 bg-white px-4 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+        className={BTN_S}
       >
-        <Download className="h-4 w-4" aria-hidden="true" />
+        <Download className="h-[18px] w-[18px]" aria-hidden="true" />
         {state === 'working' ? busyLabel : !make && !failed ? 'Loading your plan' : label}
       </button>
       {failed && (
-        <p role="alert" className="text-xs text-red-700">
+        <p role="alert" className="text-[12px] text-[#b91c1c]">
           Your plan could not be loaded, so {noun.toLowerCase()} cannot be made yet. Try again
           later.
         </p>
       )}
       {state === 'failed' && (
-        <p role="alert" className="text-xs text-red-700">
+        <p role="alert" className="text-[12px] text-[#b91c1c]">
           {noun} could not be made. Try again.
         </p>
       )}
