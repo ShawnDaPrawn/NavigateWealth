@@ -19,19 +19,34 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('@/components/shared/pdf/pdfPrint', () => ({ printPdfPreview: vi.fn(() => true) }));
 vi.mock('@/components/shared/ClientPicker', () => ({
   ClientPicker: ({ onSelect }: { onSelect: (c: unknown) => void }) => (
-    <button
-      onClick={() =>
-        onSelect({
-          id: 'c2',
-          firstName: 'Sipho',
-          lastName: 'Dlamini',
-          email: 's@example.com',
-          profile: { firstName: 'Sipho', lastName: 'Dlamini', phoneNumber: '0831234567' },
-        })
-      }
-    >
-      Pick Sipho
-    </button>
+    <>
+      <button
+        onClick={() =>
+          onSelect({
+            id: 'c2',
+            firstName: 'Sipho',
+            lastName: 'Dlamini',
+            email: 's@example.com',
+            profile: { firstName: 'Sipho', lastName: 'Dlamini', phoneNumber: '0831234567' },
+          })
+        }
+      >
+        Pick Sipho
+      </button>
+      <button
+        onClick={() =>
+          onSelect({
+            id: 'c3',
+            firstName: 'Lerato',
+            lastName: 'Khumalo',
+            email: 'l@example.com',
+            profile: { firstName: 'Lerato', lastName: 'Khumalo' },
+          })
+        }
+      >
+        Pick Lerato
+      </button>
+    </>
   ),
 }));
 
@@ -140,6 +155,11 @@ describe('FormView: typing answers', () => {
     expect(within(answers).getByRole('status').textContent).toBe(
       'Printed on the form, never saved',
     );
+    // Found with Codex's client-change test: the choice stayed ticked on
+    // screen once its answer was cleared (the group went uncontrolled).
+    expect(within(answers).getByRole('radio', { name: 'No' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
     await waitFor(() => expect(pagesText()).toContain('Position held'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide answers' }));
@@ -156,6 +176,49 @@ describe('FormView: typing answers', () => {
 
     fireEvent.change(firstName, { target: { value: 'Sipho James' } });
     await waitFor(() => expect(pagesText()).toContain('Sipho James'));
+  });
+
+  // Codex on #843: a cleared box was dropped when nothing else was typed, so
+  // the client's original detail printed again.
+  it('prints a box cleared of the client’s detail as blank', async () => {
+    view([health]);
+    fireEvent.click(screen.getByRole('button', { name: 'A client’s details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick Sipho' }));
+    await waitFor(() => expect(pagesText()).toContain('Sipho'));
+    fireEvent.click(screen.getByRole('button', { name: 'Type answers' }));
+    const answers = screen.getByRole('region', { name: 'Answers' });
+    fireEvent.change(await within(answers).findByDisplayValue('Sipho'), {
+      target: { value: '' },
+    });
+    await waitFor(() => expect(pagesText()).not.toContain('Sipho'));
+    // A cleared box answers nothing: every question still prints.
+    expect(pagesText()).toContain('Position held');
+  });
+
+  // Codex on #843: answers typed for one client printed over the next one's
+  // details, a PDF with two people's answers in it.
+  it('starts the answers again for another client, or for the blank form', async () => {
+    view([health]);
+    fireEvent.click(screen.getByRole('button', { name: 'A client’s details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick Sipho' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Type answers' }));
+    const answers = () => screen.getByRole('region', { name: 'Answers' });
+    fireEvent.click(await within(answers()).findByRole('radio', { name: 'No' }));
+    await waitFor(() => expect(pagesText()).not.toContain('Position held'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Lerato' }));
+    expect(within(answers()).getByRole('status').textContent).toBe(
+      'Printed on the form, never saved',
+    );
+    await waitFor(() => expect(pagesText()).toContain('Position held'));
+    expect(await within(answers()).findByDisplayValue('Lerato')).toBeTruthy();
+
+    fireEvent.click(within(answers()).getByRole('radio', { name: 'No' }));
+    expect(within(answers()).getByRole('status').textContent).toBe('1 answer typed');
+    fireEvent.click(screen.getByRole('button', { name: 'Blank' }));
+    expect(within(answers()).getByRole('status').textContent).toBe(
+      'Printed on the form, never saved',
+    );
   });
 
   // Found in the browser at 360px: the Consent form's "I ____…" line, one

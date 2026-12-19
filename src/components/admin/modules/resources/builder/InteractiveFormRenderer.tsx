@@ -124,8 +124,10 @@ export const InteractiveFormRenderer = ({
             <Label className="text-base font-semibold text-gray-900">
               {(block.data as RadioOptionsData).label}
             </Label>
+            {/* '' keeps the group controlled with nothing chosen: undefined
+                left it uncontrolled, and a cleared answer stayed ticked. */}
             <RadioGroup
-              value={responses[radioKey] as string}
+              value={(responses[radioKey] as string | undefined) ?? ''}
               onValueChange={(val) => onChange(radioKey, val)}
               disabled={readOnly}
               className={cn(
@@ -242,7 +244,7 @@ export const InteractiveFormRenderer = ({
                   {(block.data as ComplianceQuestionData).question}
                 </Label>
                 <RadioGroup
-                  value={responses[compKey] as string}
+                  value={(responses[compKey] as string | undefined) ?? ''}
                   onValueChange={(val) => onChange(compKey, val)}
                   disabled={readOnly}
                   className="flex gap-6"

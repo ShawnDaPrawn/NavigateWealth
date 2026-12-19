@@ -81,6 +81,16 @@ export function FormView({
 
   const filledFor = fill === 'client' ? client : null;
   const data = useMemo(() => prefillData(filledFor), [filledFor]);
+  // Typed answers belong to what the form is filled with: another client, no
+  // client or the blank form starts them again, so one client's answers never
+  // print over another's details. Reset while rendering, not in an effect, so
+  // no frame shows the mix.
+  const fillFor = filledFor?.id ?? 'blank';
+  const [typedFor, setTypedFor] = useState(fillFor);
+  if (typedFor !== fillFor) {
+    setTypedFor(fillFor);
+    setTyped({});
+  }
   // A letter has no questions; the built forms do.
   const answerable = useMemo(
     () => forms.filter((form) => form.renderer !== 'letter' && (form.blocks?.length ?? 0) > 0),
@@ -91,8 +101,11 @@ export function FormView({
     [],
   );
   const clearAnswers = useCallback(() => setTyped({}), []);
-  // Printed as answered only once something is answered: until then the form
-  // is to fill in by hand, every question in.
+  // Everything typed goes over the details, a box cleared to nothing too. The
+  // form prints as answered (the questions the answers skip left out) only
+  // once something is answered: until then it is to fill in by hand, every
+  // question in.
+  const shown = useMemo(() => ({ ...data, ...typed }), [data, typed]);
   const answers = givenAnswers(typed).length > 0 ? typed : undefined;
   const hasLetter = forms.some((form) => form.renderer === 'letter');
   const boxes = useMemo(() => recordBoxes(forms.map((form) => form.blocks ?? [])), [forms]);
@@ -259,7 +272,7 @@ export function FormView({
 
       <div ref={pages} className="rounded-lg bg-nw-paper-3 p-3 sm:p-6">
         <FitToWidth>
-          <FormPages forms={forms} data={data} answers={answers} onReady={markReady} />
+          <FormPages forms={forms} data={shown} answers={answers} onReady={markReady} />
         </FitToWidth>
       </div>
 
