@@ -4,7 +4,7 @@
  *
  * Pure, so the page stays layout and the grouping is tested on its own.
  */
-import { formatCurrencyWhole } from '@/utils/currencyFormatter';
+import { rand } from '@/components/portal/ui/money';
 import type { PlanAreaId } from '@/components/portal/home/homePlan';
 import type { ProductHolding } from '../portfolio/api';
 import type { QuoteServiceId } from '../quote/types';
@@ -29,6 +29,19 @@ const AREA_TITLE: Record<QuoteServiceId, string> = {
   'employee-benefits': 'Employee benefits',
   'tax-planning': 'Tax',
   'estate-planning': 'Estate',
+};
+
+/**
+ * The needs of the client's plan each service area is measured against, by
+ * the names the plan rows carry (`planRowsFor`).
+ */
+export const PLAN_NEEDS_FOR_SERVICE: Partial<Record<QuoteServiceId, readonly string[]>> = {
+  'risk-management': ['Life cover', 'Severe illness', 'Disability', 'Income protection'],
+  'medical-aid': ['Medical aid'],
+  'retirement-planning': ['Retirement'],
+  'investment-management': ['Investments'],
+  'tax-planning': ['Tax'],
+  'estate-planning': ['Estate'],
 };
 
 export function areaTitle(module: ServiceModule): string {
@@ -112,12 +125,12 @@ export function buildPoliciesView(holdings: readonly ProductHolding[]): Policies
 
 /** The cover or value of one holding, or "On file" when none is recorded. */
 export function holdingValueText(holding: ProductHolding): string {
-  return holding.value > 0 ? formatCurrencyWhole(holding.value) : 'On file';
+  return holding.value > 0 ? rand(holding.value) : 'On file';
 }
 
 /** The monthly premium or contribution, or "None" when nothing is paid. */
 export function holdingPremiumText(holding: ProductHolding): string {
-  return holding.premium > 0 ? formatCurrencyWhole(holding.premium) : 'None';
+  return holding.premium > 0 ? rand(holding.premium) : 'None';
 }
 
 /** "Across 2 funds", "1 policy" and the like, for the totals strip. */

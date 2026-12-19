@@ -1171,6 +1171,21 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   across Home. The old Home cards (`PlanCards.tsx`, the money, plan review,
   plan areas and retirement outlook cards) are gone; `WaitingCard.tsx` stays
   for the Documents page.
+- **Policies is laid out as Home** (2026-12-19).
+  `ProductsServicesDashboardPage.tsx` opens with `PoliciesHero` (premiums a
+  month, life cover against the plan's need, retirement savings,
+  investments). Below it is one card per area (`PolicyAreaSection`). Where
+  the plan measures that area, the card shows its "Against your plan" rows,
+  using the same `PlanMeasuredRow` and `planRowsFor(overview, 'client')` as
+  Home. Each policy row is a single link, and an open instruction marks it
+  "Change in progress". The tabs are gone.
+
+  The rail holds "Your instructions" (`YourRequests`) and the areas not held
+  through us. A client with no policies gets no rail and sees those areas as
+  full-width tiles. Money on the portal reads "R 960 000" through
+  `portal/ui/money.ts` (`rand`). The schedule and report PDFs keep
+  `formatCurrencyWhole`.
+
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens
