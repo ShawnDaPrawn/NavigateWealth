@@ -63,7 +63,9 @@ export function LiabilitiesPanel({
             </div>
             <div>
               <CardTitle className="text-xl">Liabilities</CardTitle>
-              <CardDescription>What you owe and the monthly pressure it creates</CardDescription>
+              <CardDescription className="ds-meta">
+                What you owe and the monthly pressure it creates
+              </CardDescription>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

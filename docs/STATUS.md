@@ -1254,6 +1254,10 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   filters (search, category, date) sit in one "Inbox" card, with the count
   and unread in its header. The reader beside it is a card too, and with no
   message chosen it says how many are unread.
+- **Profile's section cards match** (2026-12-19). Each section of
+  `pages/profile/sections/` heads its card the way Home does: a sentence-case
+  title and a line under it, over a rule. The decorative icon circles are
+  gone. The fields are unchanged.
 
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got

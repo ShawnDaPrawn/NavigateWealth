@@ -20,7 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../ui/alert-dialog';
-import { Heart, Pill, Plus, Edit2, Trash2, X, Check } from 'lucide-react';
+import { Pill, Plus, Edit2, Trash2, X, Check } from 'lucide-react';
 import { SmokingAlcoholFields } from '../../../shared/client-profile';
 
 interface HealthSectionProps {
@@ -55,14 +55,13 @@ export function HealthSection({
   return (
     <div className="contents">
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-nw-line-soft">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-              <Heart className="h-5 w-5 text-[#6d28d9]" />
-            </div>
             <div>
-              <CardTitle>Health Information</CardTitle>
-              <CardDescription>Your health and wellness details</CardDescription>
+              <CardTitle className="ds-h2">Health information</CardTitle>
+              <CardDescription className="ds-meta">
+                Your health and wellness details
+              </CardDescription>
             </div>
           </div>
         </CardHeader>

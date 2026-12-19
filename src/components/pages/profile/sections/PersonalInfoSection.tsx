@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Alert, AlertDescription } from '../../../ui/alert';
 import { Separator } from '../../../ui/separator';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
-import { User, AlertCircle, IdCard } from 'lucide-react';
+import { AlertCircle, IdCard } from 'lucide-react';
 
 interface PersonalInfoSectionProps {
   profileData: ProfileData;
@@ -30,14 +30,11 @@ export function PersonalInfoSection({
 }: PersonalInfoSectionProps) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="border-b border-nw-line-soft">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-            <User className="h-5 w-5 text-[#6d28d9]" />
-          </div>
           <div>
-            <CardTitle>Personal Information</CardTitle>
-            <CardDescription>Your basic personal details</CardDescription>
+            <CardTitle className="ds-h2">Personal information</CardTitle>
+            <CardDescription className="ds-meta">Your basic personal details</CardDescription>
           </div>
         </div>
       </CardHeader>
