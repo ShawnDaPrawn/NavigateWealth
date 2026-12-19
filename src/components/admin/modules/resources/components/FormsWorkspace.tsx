@@ -261,16 +261,34 @@ export function FormsWorkspace({
     if (together.length < viewIds.length && (loading || uploads.loading)) {
       return <LazyFallback />;
     }
-    if (together.length === 0) {
+    // A form asked for is missing because a list could not load: say so. Opened
+    // without it, the PDF would download without that form and not say why.
+    const failed = together.length < viewIds.length ? (error ?? uploads.error) : null;
+    if (together.length === 0 || failed) {
       return (
         <div className="flex flex-col gap-4">
-          <BreadcrumbTrail trail={[{ label: rootLabel, onClick: home }, { label: 'Not found' }]} />
+          <BreadcrumbTrail
+            trail={[
+              { label: rootLabel, onClick: home },
+              { label: failed ? 'Could not load' : 'Not found' },
+            ]}
+          />
           <BackLink label="Back to forms" onClick={home} />
-          {error ? (
+          {failed ? (
             <ErrorState
-              title="Unable to open the form"
-              onRetry={() => void refresh()}
-              details={error}
+              title={
+                together.length === 0 ? 'Unable to open the form' : 'Not every form could load'
+              }
+              description={
+                together.length === 0
+                  ? undefined
+                  : 'The forms open together only once every one of them has loaded, so the PDF is not missing any.'
+              }
+              onRetry={() => {
+                void refresh();
+                void uploads.refresh();
+              }}
+              details={failed}
             />
           ) : (
             <ErrorState

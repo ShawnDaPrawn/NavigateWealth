@@ -209,6 +209,37 @@ describe('FormsWorkspace: uploaded PDFs', () => {
     expect(screen.queryByText(/Form body: Client consent form/)).toBeNull();
   });
 
+  it('will not open several forms without the uploaded PDFs that could not load', () => {
+    state.uploads.forms = [];
+    state.uploads.error = 'Forbidden';
+    renderWorkspace('/?form=form-1,up-1');
+    // The PDF would download without the Allan Gray application, and say nothing.
+    expect(screen.queryByText(/Form body: Client consent form/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Not every form could load');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(state.uploads.refresh).toHaveBeenCalled();
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it('will not open several forms without the built forms that could not load', () => {
+    state.forms = [];
+    state.error = 'Request failed (500)';
+    renderWorkspace('/?form=form-1,up-1');
+    expect(screen.queryByText(/Sheets: Allan Gray application/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Not every form could load');
+  });
+
+  it('says an uploaded PDF could not load, not that it does not exist', () => {
+    state.uploads.forms = [];
+    state.uploads.error = 'Forbidden';
+    renderWorkspace('/?form=up-1');
+    expect(screen.queryByText('Form not found')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Unable to open the form');
+  });
+
   it('still lists the built forms when the uploaded PDFs cannot load', () => {
     state.uploads.forms = [];
     state.uploads.error = 'Forbidden';
