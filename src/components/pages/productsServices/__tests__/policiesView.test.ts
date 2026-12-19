@@ -72,9 +72,9 @@ describe('buildPoliciesView', () => {
 
 describe('holding text', () => {
   it('shows money whole, and says when nothing is recorded or paid', () => {
-    expect(holdingValueText(holding('a', 'life', 3_000_000, 0))).toBe('R3,000,000');
+    expect(holdingValueText(holding('a', 'life', 3_000_000, 0))).toBe('R\u00a03\u00a0000\u00a0000');
     expect(holdingValueText(holding('a', 'life', 0, 500))).toBe('On file');
-    expect(holdingPremiumText(holding('a', 'life', 0, 1480))).toBe('R1,480');
+    expect(holdingPremiumText(holding('a', 'life', 0, 1480))).toBe('R\u00a01\u00a0480');
     expect(holdingPremiumText(holding('a', 'investment', 400_000, 0))).toBe('None');
   });
 

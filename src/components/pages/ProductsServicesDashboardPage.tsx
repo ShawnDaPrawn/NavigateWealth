@@ -1,12 +1,14 @@
 /**
- * Policies — everything the client holds through Navigate Wealth, one table per
- * area, and anything they have asked the practice to change.
+ * Policies — everything the client holds through Navigate Wealth, laid out as
+ * their Home is: the figures across their policies, then one card per area
+ * beside a rail with their instructions and the areas they hold nothing in.
  *
- * Each area carries the adviser's verdict from a published needs analysis, the
- * same one Home shows (`portal/home/useClientPlan.ts`). A policy opens on its
- * area's page, which shows every field the practice holds. The client gives an
- * instruction on any policy; it is filed as a change request. "Download
- * schedule" gives them every policy as a landscape PDF, as at that moment.
+ * Each area shows its needs against the client's plan where a needs analysis
+ * is published (the same rows as Home's "Your plan"), then its policies. A
+ * policy opens on its area's page, which shows every field the practice
+ * holds. The client gives an instruction on any policy; it is filed as a
+ * change request. "Download schedule" gives them every policy as a landscape
+ * PDF, as at that moment.
  *
  * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal)
  */
@@ -14,7 +16,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { BrandPageLoader } from '../ui/brand-loader';
-import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import type { AppUser } from '@/utils/auth/types';
 import {
   getFnaTitleForService,
@@ -27,34 +28,21 @@ import { clientFromUser, useClientPlanAndOverview } from '../portal/home/useClie
 import { usePortfolioSummary } from './portfolio/hooks';
 import { ChangeRequestDialog } from './productsServices/ChangeRequestDialog';
 import { NotHeldCard, PolicyAreaSection } from './productsServices/PolicyAreaSection';
+import { PoliciesHero } from './productsServices/PoliciesHero';
+import { planRowsFor } from '../admin/modules/client-management';
 import { YourRequests } from './productsServices/YourRequests';
 import { ScheduleDownload } from './productsServices/schedule/ScheduleDownload';
 import { changeRequestKeys, listChangeRequests } from './productsServices/changeRequestApi';
 import {
   PLAN_AREA_FOR_SERVICE,
+  PLAN_NEEDS_FOR_SERVICE,
   buildPoliciesView,
-  countText,
   holdingsWithOpenRequests,
 } from './productsServices/policiesView';
 import type { ServiceModule } from './productsServices/serviceModules';
-import { BTN_P, BTN_S, CARD, H1, LBL, LEDE, META, PAGE } from '../portal/ui/nw';
+import { BTN_P, BTN_S, CARD, H1, LEDE, PAGE } from '../portal/ui/nw';
 
 const hasDiscovery = (module: ServiceModule) => !!quoteServiceIdToFnaDomain(module.id);
-
-function Total({ label, value, meta }: { label: string; value: number | null; meta: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 px-4 py-4 sm:px-5">
-      <span className={LBL}>{label}</span>
-      <span className="text-[24px] leading-[30px] tracking-[-0.01em] whitespace-nowrap text-[#0d1626] tabular-nums sm:text-[28px] sm:leading-[34px]">
-        {value === null ? '—' : formatCurrencyWhole(value)}
-      </span>
-      <span className={META}>{meta}</span>
-    </div>
-  );
-}
-
-/** Requests the practice has not closed: "1 in progress" beside Instructions. */
-const OPEN_STATUS = new Set(['new', 'pending']);
 
 function PoliciesPage({ user }: { user: AppUser }) {
   const client = useMemo(() => clientFromUser(user), [user]);
@@ -73,10 +61,6 @@ function PoliciesPage({ user }: { user: AppUser }) {
   const [quoteFor, setQuoteFor] = useState<ServiceModule | null>(null);
   const [discoveryFor, setDiscoveryFor] = useState<ServiceModule | null>(null);
   const [instructionOpen, setInstructionOpen] = useState(false);
-  const [tab, setTab] = useState<'policies' | 'instructions'>('policies');
-  const requestCount = requests?.length ?? 0;
-  const inProgress = (requests ?? []).filter((r) => OPEN_STATUS.has(r.status)).length;
-  const showing = requestCount > 0 ? tab : 'policies';
 
   const clientName =
     [portfolio?.clientData?.firstName, portfolio?.clientData?.lastName]
@@ -86,14 +70,29 @@ function PoliciesPage({ user }: { user: AppUser }) {
     [user.firstName, user.lastName].filter(Boolean).join(' ') ||
     user.email;
 
-  const areaFor = (module: ServiceModule | null) => {
-    const id = module ? PLAN_AREA_FOR_SERVICE[module.id] : undefined;
-    return id ? plan?.areas.find((area) => area.id === id) : undefined;
+  // The plan's rows, in the client's words: the same Home draws.
+  const planRows = useMemo(() => (overview ? planRowsFor(overview, 'client') : []), [overview]);
+  const measuredFor = (module: ServiceModule | null) => {
+    const needs = module ? PLAN_NEEDS_FOR_SERVICE[module.id] : undefined;
+    return needs
+      ? planRows.filter((row) => needs.includes(row.need) && row.status !== 'unmeasured')
+      : [];
   };
   const discoveryDomain = discoveryFor ? quoteServiceIdToFnaDomain(discoveryFor.id) : undefined;
   const { totals } = view;
-  const risk = plan?.areas.find((area) => area.id === 'risk');
-  const lifeNeed = risk && risk.status !== 'not-reviewed' ? risk.against : undefined;
+  const canInstruct = view.sections.some((section) => section.module);
+  // The rail shows once there is something held; before that the areas we
+  // can look at run across the page.
+  const held = !isLoading && !isError && totals.count > 0;
+  // Instructions stay in reach after the last policy goes.
+  const hasRequests = (requests?.length ?? 0) > 0;
+  const withRail = held || (!isLoading && !isError && hasRequests);
+  // Whether the area's needs analysis is published: from the plan, since an
+  // area such as investments is reviewed without a measured row.
+  const notReviewed = (module: ServiceModule | null) => {
+    const id = module ? PLAN_AREA_FOR_SERVICE[module.id] : undefined;
+    return !!id && plan?.areas.find((a) => a.id === id)?.status === 'not-reviewed';
+  };
 
   return (
     <div className="min-h-full">
@@ -114,7 +113,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
                 overview={overview}
               />
             )}
-            {view.sections.some((section) => section.module) && (
+            {canInstruct && (
               <button type="button" onClick={() => setInstructionOpen(true)} className={BTN_P}>
                 Give an instruction
               </button>
@@ -122,107 +121,83 @@ function PoliciesPage({ user }: { user: AppUser }) {
           </div>
         </header>
 
-        {requestCount > 0 && (
-          <div
-            role="tablist"
-            aria-label="Policies or instructions"
-            className="flex gap-6 overflow-x-auto border-b border-[#e2ddd3]"
-          >
-            {(
-              [
-                ['policies', 'Policies', totals.count > 0 ? String(totals.count) : ''],
-                ['instructions', 'Instructions', inProgress > 0 ? `${inProgress} in progress` : ''],
-              ] as const
-            ).map(([id, label, count]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={showing === id}
-                onClick={() => setTab(id)}
-                className={`-mb-px inline-flex min-h-[44px] items-center gap-2 border-b-2 text-[14px] whitespace-nowrap ${
-                  showing === id
-                    ? 'border-[#6d28d9] font-semibold text-[#0d1626]'
-                    : 'border-transparent font-medium text-[#3d4556] hover:text-[#0d1626]'
-                }`}
-              >
-                {label}
-                {count && <span className={META}>{count}</span>}
-              </button>
-            ))}
-          </div>
+        {totals.count > 0 && (
+          <PoliciesHero
+            totals={totals}
+            lifeCover={plan ? plan.lifeCover : null}
+            life={planRows.find((row) => row.need === 'Life cover' && row.status !== 'unmeasured')}
+          />
         )}
 
-        {showing === 'instructions' ? (
-          <YourRequests />
-        ) : isLoading ? (
-          <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading your policies">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={`${CARD} h-28 animate-pulse`} />
-            ))}
-          </div>
-        ) : isError ? (
-          <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-6`}>
-            <p className="font-semibold text-[#0d1626]">Your policies could not be loaded.</p>
-            <button type="button" onClick={() => void refetch()} className={BTN_S}>
-              Try again
-            </button>
-          </div>
-        ) : (
-          <>
-            {totals.count === 0 ? (
-              <EmptyPolicyState />
+        <div
+          className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${
+            withRail ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''
+          }`}
+        >
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+            {isLoading ? (
+              <div
+                className="flex flex-col gap-4"
+                aria-busy="true"
+                aria-label="Loading your policies"
+              >
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className={`${CARD} h-28 animate-pulse`} />
+                ))}
+              </div>
+            ) : isError ? (
+              <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-6`}>
+                <p className="font-semibold text-[#0d1626]">Your policies could not be loaded.</p>
+                <button type="button" onClick={() => void refetch()} className={BTN_S}>
+                  Try again
+                </button>
+              </div>
+            ) : totals.count === 0 ? (
+              <>
+                <EmptyPolicyState />
+                <NotHeldCard
+                  wide
+                  modules={view.notHeld}
+                  onQuote={setQuoteFor}
+                  onDiscovery={setDiscoveryFor}
+                  hasDiscovery={hasDiscovery}
+                />
+              </>
             ) : (
-              <section
-                aria-label="Totals"
-                className={`${CARD} grid grid-cols-2 divide-[#ece7de] lg:grid-cols-4 lg:divide-x`}
-              >
-                <Total
-                  label="Premiums a month"
-                  value={totals.premiums}
-                  meta={`Across ${countText(totals.count, 'policy', 'policies')}`}
+              view.sections.map((section) => (
+                <PolicyAreaSection
+                  key={section.module?.id ?? 'other'}
+                  section={section}
+                  measured={measuredFor(section.module)}
+                  notReviewed={notReviewed(section.module)}
+                  openRequests={openRequests}
+                  onQuote={setQuoteFor}
+                  onDiscovery={
+                    section.module && hasDiscovery(section.module) ? setDiscoveryFor : undefined
+                  }
                 />
-                <Total
-                  label="Life cover"
-                  // The client's own life cover, as Home counts it: the life
-                  // bucket also holds disability, severe illness and business cover.
-                  value={plan ? plan.lifeCover : null}
-                  meta={lifeNeed ?? 'Your own life cover'}
-                />
-                <Total
-                  label="Retirement savings"
-                  value={totals.retirement.value}
-                  meta={`Across ${countText(totals.retirement.count, 'fund', 'funds')}`}
-                />
-                <Total
-                  label="Investments"
-                  value={totals.investments.value}
-                  meta={`Across ${countText(totals.investments.count, 'investment', 'investments')}`}
-                />
-              </section>
+              ))
             )}
-
-            {view.sections.map((section) => (
-              <PolicyAreaSection
-                key={section.module?.id ?? 'other'}
-                section={section}
-                area={areaFor(section.module)}
-                openRequests={openRequests}
-                onQuote={setQuoteFor}
-                onDiscovery={
-                  section.module && hasDiscovery(section.module) ? setDiscoveryFor : undefined
-                }
-              />
-            ))}
-
-            <NotHeldCard
-              modules={view.notHeld}
-              onQuote={setQuoteFor}
-              onDiscovery={setDiscoveryFor}
-              hasDiscovery={hasDiscovery}
-            />
-          </>
-        )}
+          </div>
+          {withRail && (
+            <aside
+              aria-label="Your instructions and more"
+              className="grid min-w-0 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1"
+            >
+              {(canInstruct || hasRequests) && (
+                <YourRequests onNew={canInstruct ? () => setInstructionOpen(true) : undefined} />
+              )}
+              {held && (
+                <NotHeldCard
+                  modules={view.notHeld}
+                  onQuote={setQuoteFor}
+                  onDiscovery={setDiscoveryFor}
+                  hasDiscovery={hasDiscovery}
+                />
+              )}
+            </aside>
+          )}
+        </div>
       </div>
 
       <PortalQuoteFlowModal

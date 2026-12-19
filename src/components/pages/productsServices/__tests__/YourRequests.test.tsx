@@ -1,5 +1,5 @@
 /**
- * Your requests: what the client asked for, and where it is.
+ * Your instructions: what the client asked for, and where it is.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -44,17 +44,19 @@ describe('YourRequests', () => {
     ]);
     renderIt();
 
-    expect(await screen.findByRole('heading', { name: 'Your requests' })).toBeTruthy();
-    expect(screen.getByText('Bank account change')).toBeTruthy();
-    expect(screen.getByText('Allan Gray Retirement Annuity · AGRA-1')).toBeTruthy();
-    expect(screen.getByText('Sent 05 Dec 2026')).toBeTruthy();
+    expect(await screen.findByText('Bank account change')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your instructions' })).toBeTruthy();
+    expect(screen.getByText('1 in progress')).toBeTruthy();
+    expect(screen.getByText('Allan Gray Retirement Annuity')).toBeTruthy();
+    expect(screen.getByText('AGRA-1 · Sent 05 Dec 2026')).toBeTruthy();
     expect(screen.getByText('In progress')).toBeTruthy();
   });
 
-  it('shows nothing when there are no requests', async () => {
+  it('says what an instruction is for when none has been sent', async () => {
     listChangeRequests.mockResolvedValue([]);
-    const { container } = renderIt();
+    renderIt();
     await vi.waitFor(() => expect(listChangeRequests).toHaveBeenCalled());
-    expect(container.textContent).toBe('');
+    expect(screen.getByText('None sent yet')).toBeTruthy();
+    expect(screen.getByText(/Ask us to change one of your policies/)).toBeTruthy();
   });
 });

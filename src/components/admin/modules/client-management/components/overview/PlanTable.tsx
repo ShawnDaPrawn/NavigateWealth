@@ -22,7 +22,8 @@ const TONE: Record<PlanStatus, string> = {
 
 const EMPTY = new Set(['—', 'None', '']);
 
-function MeasuredRow({ row }: { row: PlanRow }) {
+/** One measured need: its cover against the recommendation, its status and gap. */
+export function MeasuredRow({ row }: { row: PlanRow }) {
   const hasGap = !EMPTY.has(row.gap);
   return (
     <li

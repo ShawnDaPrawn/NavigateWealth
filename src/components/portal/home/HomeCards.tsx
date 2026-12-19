@@ -4,7 +4,6 @@
  */
 import { Link } from 'react-router';
 import { Compass, FileText } from 'lucide-react';
-import { formatCurrencyWhole as rands } from '@/utils/currencyFormatter';
 import type { BudgetSplit } from '@/shared/budget/budgetSplit';
 import { Meter } from '../ui/NwParts';
 import {
@@ -21,12 +20,10 @@ import {
   STRONG,
 } from '../ui/nw';
 import { formatDay } from './homePlan';
+import { rand } from '../ui/money';
 
 /** Rands the way the rest of Home shows them: "R 67 700". */
-const formatCurrencyWhole = (n: number) =>
-  rands(n)
-    .replace(/^(-?)R\s?/, '$1R\u00a0')
-    .replace(/,/g, '\u00a0');
+const formatCurrencyWhole = rand;
 
 export function AskVascoCard({ questions }: { questions: string[] }) {
   return (
