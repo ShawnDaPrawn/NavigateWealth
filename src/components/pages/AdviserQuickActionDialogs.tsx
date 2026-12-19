@@ -6,6 +6,7 @@
 import React from 'react';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
+import { BTN_P, BTN_S } from '../portal/ui/nw';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import {
@@ -57,10 +58,10 @@ export function AdviserQuickActionDialogs({
     <>
       <Dialog open={scheduleMeetingOpen} onOpenChange={setScheduleMeetingOpen}>
         <DialogTrigger asChild>
-          <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white">
-            <Calendar className="h-4 w-4 mr-2" />
-            Schedule Meeting
-          </Button>
+          <button type="button" className={`${BTN_P} w-full`}>
+            <Calendar aria-hidden="true" className="size-4" />
+            Schedule a meeting
+          </button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
@@ -145,13 +146,10 @@ export function AdviserQuickActionDialogs({
 
       <Dialog open={messageAdviserOpen} onOpenChange={setMessageAdviserOpen}>
         <DialogTrigger asChild>
-          <Button
-            variant="outline"
-            className="w-full border-purple-600 text-purple-600 hover:bg-purple-50"
-          >
-            <MessageSquare className="h-4 w-4 mr-2" />
-            Message Adviser
-          </Button>
+          <button type="button" className={`${BTN_S} w-full`}>
+            <MessageSquare aria-hidden="true" className="size-4" />
+            Message your adviser
+          </button>
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>

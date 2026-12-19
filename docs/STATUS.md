@@ -1258,6 +1258,13 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   `pages/profile/sections/` heads its card the way Home does: a sentence-case
   title and a line under it, over a rule. The decorative icon circles are
   gone. The fields are unchanged.
+- **My adviser is laid out as Home** (2026-12-19). `MyAdviserPage.tsx`
+  shows the adviser's card: photo, title, note, regulation, office, hours,
+  languages and what we look at. Beside it, "Reach us" holds the office
+  line, email, "Schedule a meeting" and "Message your adviser". The meeting
+  and message tabs are gone (`AdviserContentTabs.tsx`,
+  `myAdviserPageShared.tsx`). No history was ever recorded behind them, so
+  they only ever showed empty states.
 
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
