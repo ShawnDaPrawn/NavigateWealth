@@ -5,8 +5,12 @@
  *
  * New bytes (a filled copy fetched again) start a new drawing: what was drawn
  * from the old bytes is let go and never shown beside the new pages.
+ *
+ * As `sheets`, each page is an A4 sheet (`.nw-pdf-sheet`, styled by the form
+ * stack in FormPages) that prints as a page of its own, after the forms built
+ * here in the same download.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -18,10 +22,16 @@ if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
 /** An A4 page at 150 dpi: sharp at a phone's 3x and on a desktop. */
 const PAGE_WIDTH_PX = 1240;
 
+/** Whether every page is drawn: a download waits for 'drawn'. */
+export type DrawState = 'drawing' | 'drawn' | 'failed';
+
 interface PdfPreviewProps {
   bytes: Uint8Array;
   /** The form's name, for each page's alternative text. */
   title: string;
+  /** Each page as a printed sheet, for a download of several forms. */
+  sheets?: boolean;
+  onStateChange?: (state: DrawState) => void;
 }
 
 /** What has been drawn, and from which bytes. */
@@ -39,10 +49,21 @@ const nothingDrawn = (source: Uint8Array): Drawing => ({
   failed: false,
 });
 
-export function PdfPreview({ bytes, title }: PdfPreviewProps) {
+export function PdfPreview({ bytes, title, sheets = false, onStateChange }: PdfPreviewProps) {
   const [drawing, setDrawing] = useState<Drawing>(() => nothingDrawn(bytes));
   // Until the new bytes' first page is drawn, the old drawing is not theirs.
   const { pages, total, failed } = drawing.source === bytes ? drawing : nothingDrawn(bytes);
+  const state: DrawState = failed
+    ? 'failed'
+    : total !== null && pages.length === total
+      ? 'drawn'
+      : 'drawing';
+
+  const reportTo = useRef(onStateChange);
+  reportTo.current = onStateChange;
+  useEffect(() => {
+    reportTo.current?.(state);
+  }, [state]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,24 +119,29 @@ export function PdfPreview({ bytes, title }: PdfPreviewProps) {
     };
   }, [bytes]);
 
+  const alt = (index: number) => `${title}, page ${index + 1}${total ? ` of ${total}` : ''}`;
+
   if (failed && pages.length === 0) {
     return (
       <div role="status" className="ds-notice attn">
-        The pages could not be shown here. Download the PDF to see them.
+        {sheets
+          ? `The pages of ${title} could not be drawn, so the forms cannot download together. Open it on its own page to download it.`
+          : 'The pages could not be shown here. Download the PDF to see them.'}
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[820px] flex-col gap-4">
-      {pages.map((url, index) => (
-        <img
-          key={url}
-          src={url}
-          alt={`${title}, page ${index + 1}${total ? ` of ${total}` : ''}`}
-          className="h-auto w-full bg-white shadow-sm"
-        />
-      ))}
+    <div className={sheets ? 'nw-pdf-sheets' : 'mx-auto flex w-full max-w-[820px] flex-col gap-4'}>
+      {pages.map((url, index) =>
+        sheets ? (
+          <div key={url} className="nw-pdf-sheet">
+            <img src={url} alt={alt(index)} />
+          </div>
+        ) : (
+          <img key={url} src={url} alt={alt(index)} className="h-auto w-full bg-white shadow-sm" />
+        ),
+      )}
       {!failed && (total === null || pages.length < total) && (
         <div className="flex items-center justify-center gap-2 py-8 text-sm text-nw-text-2">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -124,7 +150,9 @@ export function PdfPreview({ bytes, title }: PdfPreviewProps) {
       )}
       {failed && pages.length > 0 && (
         <div role="status" className="ds-notice attn">
-          The rest of the pages could not be shown here. Download the PDF to see them.
+          {sheets
+            ? `The rest of the pages of ${title} could not be drawn, so the forms cannot download together. Open it on its own page to download it.`
+            : 'The rest of the pages could not be shown here. Download the PDF to see them.'}
         </div>
       )}
     </div>

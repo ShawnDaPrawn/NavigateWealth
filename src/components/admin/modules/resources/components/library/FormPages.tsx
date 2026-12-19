@@ -4,12 +4,16 @@
  *
  * The pages sit inside one `data-pdf-export-root`, so printing takes every
  * form at once: each starts on a sheet of its own and numbers its own pages.
- * The renderers load on demand, and printing copies the pages as they stand,
- * so `onReady` says when every form has drawn: until then a download would
- * print the loading spinner.
+ * An uploaded PDF's pages are pictures of its pages, one to a sheet, blank or
+ * filled from the client.
+ *
+ * The renderers load on demand and an uploaded PDF draws its pages one by one,
+ * and printing copies the pages as they stand, so `onStateChange` says when
+ * every form has drawn: until then a download would print the spinner.
  */
 import React, {
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,20 +22,47 @@ import React, {
 } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { FormDefinition } from '../../types';
+import type { PickedClient } from './clientRecord';
+import { isUploaded } from './formLibrary';
+import type { DrawState } from './PdfPreview';
 
 const DynamicFormRenderer = React.lazy(() => import('../DynamicFormRenderer'));
 const LetterRenderer = React.lazy(() =>
   import('../LetterRenderer').then((m) => ({ default: m.LetterRenderer })),
 );
+// pdf.js comes with it, so it loads only when an uploaded PDF is among the forms.
+const UploadedSheets = React.lazy(() => import('./UploadedSheets'));
 
-/** Screen: the forms in a column. Print: each form begins a new sheet. */
+/**
+ * Screen: the forms in a column. Print: each form begins a new sheet. An
+ * uploaded PDF's page fills an A4 sheet of its own, kept to its proportions.
+ */
 const STACK_CSS = `
 .nw-form-stack { display: flex; flex-direction: column; gap: 24px; }
 .nw-form-stack .pdf-viewport { min-height: 0; padding: 0; background: transparent; }
+.nw-pdf-sheets { display: flex; flex-direction: column; gap: 24px; width: 210mm; }
+.nw-pdf-sheet {
+  width: 210mm;
+  height: 297mm;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(229,231,235,0.9);
+  box-shadow: 0 10px 30px rgba(15,23,42,0.10);
+}
+.nw-pdf-sheet img { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
 @media print {
-  .nw-form-stack { display: block; }
+  .nw-form-stack, .nw-pdf-sheets { display: block; }
+  .nw-pdf-sheet {
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+  }
+  .nw-pdf-sheet:last-child { break-after: auto; page-break-after: auto; }
   .nw-form-stack-item + .nw-form-stack-item .pdf-page:first-child,
-  .nw-form-stack-item + .nw-form-stack-item .letter-page:first-child {
+  .nw-form-stack-item + .nw-form-stack-item .letter-page:first-child,
+  .nw-form-stack-item + .nw-form-stack-item .nw-pdf-sheet:first-child {
     break-before: page;
     page-break-before: always;
   }
@@ -58,7 +89,8 @@ export function FormPages({
   forms,
   data,
   answers,
-  onReady,
+  client = null,
+  onStateChange,
 }: {
   forms: FormDefinition[];
   data: Record<string, unknown>;
@@ -67,9 +99,33 @@ export function FormPages({
    * leaves out the questions they skip. Without any, every question prints.
    */
   answers?: Record<string, unknown>;
-  /** Called once every form has drawn its pages. */
-  onReady?: () => void;
+  /** The client an uploaded PDF is filled for on the server; none, blank. */
+  client?: PickedClient | null;
+  /** 'drawn' once every form has drawn its pages; 'failed' if one cannot. */
+  onStateChange?: (state: DrawState) => void;
 }) {
+  const [builtDrawn, setBuiltDrawn] = useState(false);
+  const [sheets, setSheets] = useState<Readonly<Record<string, DrawState>>>({});
+  const markBuilt = useCallback(() => setBuiltDrawn(true), []);
+  const markSheets = useCallback(
+    (formId: string, state: DrawState) =>
+      setSheets((current) =>
+        current[formId] === state ? current : { ...current, [formId]: state },
+      ),
+    [],
+  );
+  const uploaded = forms.filter(isUploaded);
+  const state: DrawState = uploaded.some((form) => sheets[form.id] === 'failed')
+    ? 'failed'
+    : builtDrawn && uploaded.every((form) => sheets[form.id] === 'drawn')
+      ? 'drawn'
+      : 'drawing';
+  const reportTo = useRef(onStateChange);
+  reportTo.current = onStateChange;
+  useEffect(() => {
+    reportTo.current?.(state);
+  }, [state]);
+
   return (
     <div data-pdf-export-root="true" className="nw-form-stack">
       <style dangerouslySetInnerHTML={{ __html: STACK_CSS }} />
@@ -77,7 +133,9 @@ export function FormPages({
       <Suspense fallback={<Loading />}>
         {forms.map((form) => (
           <section key={form.id} className="nw-form-stack-item" aria-label={form.name}>
-            {form.renderer === 'letter' ? (
+            {isUploaded(form) ? (
+              <UploadedSheets form={form} client={client} onStateChange={markSheets} />
+            ) : form.renderer === 'letter' ? (
               <LetterRenderer
                 data={data}
                 blocks={form.blocks}
@@ -95,7 +153,7 @@ export function FormPages({
             )}
           </section>
         ))}
-        <Drawn onReady={onReady} />
+        <Drawn onReady={markBuilt} />
       </Suspense>
     </div>
   );

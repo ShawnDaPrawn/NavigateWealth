@@ -57,6 +57,21 @@ export const nameFromFile = (fileName: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** "Identity number", "Identity number and Email address", "A, B and C". */
+export function listOf(labels: string[]): string {
+  if (labels.length <= 1) return labels.join('');
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
+/**
+ * A sentence led by what it is about, when several forms are filled together:
+ * "Allan Gray application: filled 1 of 2 linked boxes…".
+ */
+export function ledBy(label: string | undefined, sentence: string): string {
+  if (!label) return sentence;
+  return `${label}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+}
+
 /** A file name for a download of these forms. */
 export function downloadTitle(forms: FormDefinition[], client: PickedClient | null): string {
   const what = forms.length === 1 ? forms[0].name : `${forms.length} forms`;

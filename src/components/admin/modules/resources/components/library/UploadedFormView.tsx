@@ -8,27 +8,21 @@
  * the client's record does not hold.
  */
 import React, { Suspense, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Download, Link2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Checkbox } from '../../../../../ui/checkbox';
 import { Label } from '../../../../../ui/label';
 import { DsButton, DsPill, DsSegmented, ErrorState } from '../../../../layout/page';
-import {
-  fillFormTemplate,
-  getFormTemplateFile,
-  previewTemplatePrefill,
-} from '../../../../../../services/form-prefill-api';
-import { TEMPLATE_MAPPING_OPTIONS } from '../../../../../../shared/form-prefill/template-field-mapping';
-import type { FormTemplateRecord } from '../../../../../../shared/form-prefill/types';
-import { resourceKeys } from '../../hooks/queryKeys';
+import { fillFormTemplate } from '../../../../../../services/form-prefill-api';
 import type { FormDefinition } from '../../types';
 import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
 import type { PickedClient } from './clientRecord';
 import { downloadTitle, formatDay, isArchived, kindOf, linkBoxesHref } from './formLibrary';
 import { PdfPreview } from './PdfPreview';
+import { UploadedFillNote } from './UploadedFillNote';
+import { fromBase64, useUploadedPdf } from './uploadedPdf';
 
 const ClientPicker = React.lazy(() =>
   import('../../../../../shared/ClientPicker').then((m) => ({ default: m.ClientPicker })),
@@ -40,18 +34,6 @@ const FILL_OPTIONS = [
   { value: 'blank', label: 'Blank' },
   { value: 'client', label: 'A client’s details' },
 ] as const;
-
-const fromBase64 = (base64: string) => Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
-
-const detailLabel = new Map(
-  TEMPLATE_MAPPING_OPTIONS.map((option) => [option.canonicalKey, option.label]),
-);
-
-/** "Identity number", "Identity number and Email address", "A, B and C". */
-function listOf(labels: string[]): string {
-  if (labels.length <= 1) return labels.join('');
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-}
 
 /** Saves the bytes as a file in the browser's downloads. */
 function saveFile(bytes: Uint8Array, fileName: string) {
@@ -81,53 +63,23 @@ export function UploadedFormView({
   startFilling = false,
   onBack,
 }: UploadedFormViewProps) {
-  const template = form.upload as FormTemplateRecord;
-  const version = template.updatedAt || template.createdAt;
   const [fill, setFill] = useState<Fill>(startFilling ? 'client' : 'blank');
   const [client, setClient] = useState<PickedClient | null>(null);
   const [keepCopy, setKeepCopy] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const linked = template.fields.filter((field) => field.canonicalKey);
   const filledFor = fill === 'client' ? client : null;
-  const filling = !!filledFor && linked.length > 0;
-
-  const blank = useQuery({
-    queryKey: resourceKeys.uploadedFormFile(template.id, version),
-    queryFn: async () => fromBase64((await getFormTemplateFile(template.id)).base64Content),
-    staleTime: Infinity,
-  });
-
-  // The filled copy holds the client's details: kept only briefly.
-  const filled = useQuery({
-    queryKey: resourceKeys.uploadedFormFill(template.id, version, filledFor?.id ?? ''),
-    queryFn: async () => {
-      const clientId = filledFor?.id ?? '';
-      const [result, preview] = await Promise.all([
-        fillFormTemplate(template.id, clientId),
-        previewTemplatePrefill(template.id, clientId),
-      ]);
-      return { bytes: fromBase64(result.filledBase64), preview };
-    },
-    enabled: filling,
-    staleTime: 60 * 1000,
-    gcTime: 60 * 1000,
-  });
-
-  const shown = filling ? filled : blank;
-  const bytes = filling ? filled.data?.bytes : blank.data;
+  const {
+    template,
+    version,
+    linked,
+    filling,
+    query: shown,
+    bytes,
+    filledCount,
+    missing,
+  } = useUploadedPdf(form, filledFor);
   const fileName = `${downloadTitle([form], filledFor)}.pdf`;
-
-  const preview = filling ? filled.data?.preview : undefined;
-  const missing = preview
-    ? [
-        ...new Set(
-          linked
-            .filter((field) => preview.unmatchedFormFields.includes(field.name))
-            .map((field) => detailLabel.get(field.canonicalKey ?? '') ?? field.label),
-        ),
-      ]
-    : [];
 
   const download = async () => {
     if (!bytes) return;
@@ -218,28 +170,13 @@ export function UploadedFormView({
             <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin text-nw-violet" />}>
               <ClientPicker selectedClient={client} onSelect={setClient} />
             </Suspense>
-            {client && linked.length === 0 && (
-              <div role="status" className="ds-notice mt-3">
-                No box on this PDF is linked to the client record yet, so nothing is filled in. Link
-                the boxes first, then fill it from here.
-              </div>
-            )}
-            {preview && (
-              <div role="status" className={`ds-notice mt-3 ${missing.length ? 'attn' : ''}`}>
-                <span>
-                  Filled {preview.matches.length} of {linked.length} linked{' '}
-                  {linked.length === 1 ? 'box' : 'boxes'} from {client?.firstName}{' '}
-                  {client?.lastName}’s record.
-                  {missing.length > 0 && (
-                    <>
-                      {' '}
-                      Not on the record: {listOf(missing)}. Add{' '}
-                      {missing.length === 1 ? 'it' : 'them'} to the client’s profile, or write{' '}
-                      {missing.length === 1 ? 'it' : 'them'} in on the printed form.
-                    </>
-                  )}
-                </span>
-              </div>
+            {client && (
+              <UploadedFillNote
+                client={client}
+                linkedCount={linked.length}
+                filledCount={filledCount}
+                missing={missing}
+              />
             )}
             {filling && (
               <div className="mt-3 flex items-center gap-2">

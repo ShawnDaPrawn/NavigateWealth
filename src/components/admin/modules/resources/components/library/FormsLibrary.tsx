@@ -1,8 +1,8 @@
 /**
  * The forms page: every form the practice uses, in one list, the ones built
  * here and the PDFs uploaded as a provider made them. Open a form to see it,
- * fill it with a client's details and download it; tick several built forms
- * to do the same with all of them at once, as one PDF.
+ * fill it with a client's details and download it; tick several, built or
+ * uploaded, to do the same with all of them at once, as one PDF.
  *
  * Building a form is a page of its own (?build=form), and so is a form
  * (?form=<id>, or several ids joined by commas): this page only lists them.
@@ -69,7 +69,11 @@ export function FormsLibrary({
   }, [shelved, search]);
 
   // Only forms still on the list count: one deleted or archived drops out.
-  const picked = shelved.filter((form) => selected.has(form.id)).map((form) => form.id);
+  // The practice's own forms print first, then the providers' uploaded PDFs.
+  const ticked = shelved.filter((form) => selected.has(form.id));
+  const picked = [...ticked.filter((form) => !isUploaded(form)), ...ticked.filter(isUploaded)].map(
+    (form) => form.id,
+  );
 
   const toggle = (id: string) =>
     setSelected((current) => {
@@ -80,10 +84,9 @@ export function FormsLibrary({
     });
   const toggleAll = () =>
     setSelected((current) => {
-      const tickable = shown.filter((form) => !isUploaded(form));
-      const allOn = tickable.length > 0 && tickable.every((form) => current.has(form.id));
+      const allOn = shown.length > 0 && shown.every((form) => current.has(form.id));
       const next = new Set(current);
-      for (const form of tickable) {
+      for (const form of shown) {
         if (allOn) next.delete(form.id);
         else next.add(form.id);
       }

@@ -3,9 +3,9 @@
  *
  * - the forms page, listing every form (no parameter): the ones built here
  *   and the PDFs uploaded as a provider made them;
- * - a form's own page, to fill and download it, or several built forms
- *   together (?form=<id>, or ids joined by commas; &fill=client opens ready to
- *   pick a client). An uploaded PDF has a page of its own;
+ * - a form's own page, to fill and download it, or several forms together,
+ *   built or uploaded (?form=<id>, or ids joined by commas; &fill=client opens
+ *   ready to pick a client). An uploaded PDF alone has a page of its own;
  * - the builder, where a form is made or changed (?build=form, ?build=letter
  *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
  *   a new form's too.
@@ -255,10 +255,13 @@ export function FormsWorkspace({
   // ============================================================================
 
   if (viewIds.length > 0) {
-    // An uploaded PDF opens alone; several open together only when built here.
-    const together = viewing.length > 1 ? viewing.filter((form) => !isUploaded(form)) : viewing;
+    // Every form asked for opens at once: the uploaded PDFs may still be on
+    // their way, and the page would otherwise open without them, then again.
+    const together = viewing;
+    if (together.length < viewIds.length && (loading || uploads.loading)) {
+      return <LazyFallback />;
+    }
     if (together.length === 0) {
-      if (loading || uploads.loading) return <LazyFallback />;
       return (
         <div className="flex flex-col gap-4">
           <BreadcrumbTrail trail={[{ label: rootLabel, onClick: home }, { label: 'Not found' }]} />

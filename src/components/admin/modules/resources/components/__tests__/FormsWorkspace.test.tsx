@@ -2,201 +2,60 @@
  * FormsWorkspace: the forms page, a form's own page (one form or several),
  * the builder as a page in the address, and the row actions. It was the
  * "Forms & documents" tab of Resources and is mounted by Compliance's Forms
- * tab.
+ * tab. The uploaded PDFs' tests are in FormsWorkspace.uploaded.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
 import { MemoryRouter, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { printPdfPreview } from '@/components/shared/pdf/pdfPrint';
+import { exportLetterAsDocx } from '@/components/admin/modules/resources/templates/letterDocxExport';
+import { FORMS, form, resetState, state } from './formsWorkspaceStubs';
 
-const form = (over: Record<string, unknown>) => ({
-  id: 'form-1',
-  name: 'Client consent form',
-  category: 'Forms',
-  description: 'POPIA and FAIS consents',
-  version: '1.0',
-  lastUpdated: '1/1/2026',
-  updatedAt: '2026-12-17T20:23:59Z',
-  downloads: 0,
-  size: 'Dynamic',
-  isPopular: false,
-  fields: [],
-  clientTypes: ['Universal'],
-  renderer: 'dynamic',
-  blocks: [],
-  status: 'draft',
-  ...over,
-});
-const FORMS = [
-  form({}),
-  form({ id: 'form-2', name: 'POPIA notice', description: 'Privacy notice' }),
-  form({
-    id: 'letter-1',
-    name: 'Welcome letter',
-    category: 'Letters',
-    renderer: 'letter',
-    letterMeta: { subject: 'Welcome' },
-  }),
-  form({ id: 'old-1', name: 'Old risk form', status: 'archived' }),
-  form({ id: 'legal-1', name: 'Privacy policy', category: 'Legal' }),
-];
-
-const state = vi.hoisted(() => ({
-  forms: [] as unknown[],
-  error: null as string | null,
-  loading: false,
-  can: true,
-  superAdmin: false,
-  deleteResource: vi.fn(),
-  duplicateResource: vi.fn(),
-  updateResource: vi.fn(),
-  refresh: vi.fn(),
-  uploads: {
-    forms: [] as unknown[],
-    loading: false,
-    error: null as string | null,
-    refresh: vi.fn(),
-    upload: vi.fn(),
-    setArchived: vi.fn(),
-    remove: vi.fn(),
-  },
-}));
-
-vi.mock('@/components/admin/modules/resources/hooks/useUploadedForms', () => ({
-  useUploadedForms: () => state.uploads,
-}));
-
-vi.mock('@/components/admin/modules/resources/hooks/useResources', () => ({
-  useResources: () => ({
-    error: state.error,
-    forms: state.forms,
-    loading: state.loading,
-    deleteResource: state.deleteResource,
-    duplicateResource: state.duplicateResource,
-    updateResource: state.updateResource,
-    refresh: state.refresh,
-  }),
-}));
-vi.mock('@/components/admin/modules/personnel/hooks/usePermissions', () => ({
-  useCurrentUserPermissions: () => ({
-    canDo: () => state.can,
-    isSuperAdmin: state.superAdmin,
-    isLoading: false,
-  }),
-}));
-vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
-}));
-vi.mock('@/components/shared/pdf/pdfPrint', () => ({ printPdfPreview: vi.fn(() => true) }));
-const exportLetterAsDocx = vi.hoisted(() => vi.fn());
-vi.mock('@/components/admin/modules/resources/templates/letterDocxExport', () => ({
-  exportLetterAsDocx,
-}));
-// Leaving passes the form as saved, as the builder does: the one it opened
-// with, or nothing for a new form left empty. "Leave with a new form" is a
-// new form saved as `form-new`.
-vi.mock('@/components/admin/modules/resources/builder/FormBuilder', () => ({
-  FormBuilder: ({
-    mode,
-    initialData,
-    onBack,
-    onSave,
-  }: {
-    mode: string;
-    initialData?: { id: string; category: string };
-    onBack: (saved?: { id: string; category: string }) => void;
-    onSave: () => void;
-  }) => (
-    <div>
-      <p>Builder stub: {mode}</p>
-      <button onClick={onSave}>Save in builder</button>
-      <button
-        onClick={() =>
-          onBack(initialData && { id: initialData.id, category: initialData.category })
-        }
-      >
-        Leave builder
-      </button>
-      <button onClick={() => onBack({ id: 'form-new', category: 'Forms' })}>
-        Leave with a new form
-      </button>
-      <button onClick={() => onBack({ id: 'legal-2', category: 'Legal' })}>
-        Leave with a legal source
-      </button>
-    </div>
-  ),
-}));
-vi.mock('@/components/admin/modules/resources/builder/shell/SendFormDialog', () => ({
-  SendFormDialog: ({ open, formName }: { open: boolean; formName: string }) =>
-    open ? <div role="dialog">Send {formName}</div> : null,
-}));
-vi.mock('@/components/admin/modules/resources/components/library/UploadedFormView', () => ({
-  UploadedFormView: ({ form, startFilling }: { form: { name: string }; startFilling: boolean }) => (
-    <div>
-      Uploaded page: {form.name}
-      {startFilling ? ' (filling)' : ''}
-    </div>
-  ),
-}));
-vi.mock('@/components/admin/modules/resources/components/library/UploadFormDialog', () => ({
-  UploadFormDialog: ({
-    open,
-    onUploaded,
-  }: {
-    open: boolean;
-    onUploaded: (template: unknown) => void;
-  }) =>
-    open ? (
-      <div role="dialog">
-        <button
-          onClick={() =>
-            onUploaded({
-              id: 'up-new',
-              name: 'Discovery application',
-              fields: [
-                { id: 'f1', name: 'first', label: 'first', type: 'text', canonicalKey: 'x' },
-                { id: 'f2', name: 'other', label: 'other', type: 'text' },
-              ],
-            })
-          }
-        >
-          Finish the upload
-        </button>
-      </div>
-    ) : null,
-}));
-vi.mock('@/components/admin/modules/resources/components/DynamicFormRenderer', () => ({
-  default: ({ formName, data }: { formName: string; data: Record<string, unknown> }) => (
-    <div>
-      Form body: {formName} for {JSON.stringify(data).includes('Thandi') ? 'Thandi' : 'nobody'}
-    </div>
-  ),
-}));
-vi.mock('@/components/admin/modules/resources/components/LetterRenderer', () => ({
-  LetterRenderer: ({ formName }: { formName: string }) => <div>Letter body: {formName}</div>,
-}));
-vi.mock('@/components/shared/ClientPicker', () => ({
-  ClientPicker: ({ onSelect }: { onSelect: (c: unknown) => void }) => (
-    <button
-      onClick={() =>
-        onSelect({
-          id: 'c1',
-          firstName: 'Thandi',
-          lastName: 'Mokoena',
-          email: 't@example.com',
-          profile: {
-            personalInformation: { idNumber: '8001015009087' },
-            contactInformation: { cellphone: '0825550142' },
-            residentialAddress: { streetAddress: '1 Main Rd', city: 'Cape Town' },
-          },
-        })
-      }
-    >
-      Pick Thandi
-    </button>
-  ),
-}));
+type Stubs = typeof import('./formsWorkspaceStubs');
+// Each mocked module's stand-in, from the module both FormsWorkspace test files share.
+const stub = vi.hoisted(
+  () => (name: keyof Stubs) => async () => (await import('./formsWorkspaceStubs'))[name],
+);
+vi.mock('@/components/admin/modules/resources/hooks/useUploadedForms', stub('uploadedFormsModule'));
+vi.mock('@/components/admin/modules/resources/hooks/useResources', stub('resourcesModule'));
+vi.mock('@/components/admin/modules/personnel/hooks/usePermissions', stub('permissionsModule'));
+vi.mock('sonner', stub('sonnerModule'));
+vi.mock('@/components/shared/pdf/pdfPrint', stub('pdfPrintModule'));
+vi.mock(
+  '@/components/admin/modules/resources/templates/letterDocxExport',
+  stub('letterDocxModule'),
+);
+vi.mock('@/components/admin/modules/resources/builder/FormBuilder', stub('builderModule'));
+vi.mock(
+  '@/components/admin/modules/resources/builder/shell/SendFormDialog',
+  stub('sendDialogModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/library/UploadedFormView',
+  stub('uploadedViewModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/library/UploadFormDialog',
+  stub('uploadDialogModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/library/UploadedSheets',
+  stub('uploadedSheetsModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/library/UploadedFillNote',
+  stub('fillNoteModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/DynamicFormRenderer',
+  stub('formRendererModule'),
+);
+vi.mock(
+  '@/components/admin/modules/resources/components/LetterRenderer',
+  stub('letterRendererModule'),
+);
+vi.mock('@/components/shared/ClientPicker', stub('clientPickerModule'));
 
 import { FormsWorkspace } from '../FormsWorkspace';
 
@@ -221,24 +80,7 @@ const openMenu = async (name: string | RegExp) => {
   return within(await screen.findByRole('menu'));
 };
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  state.forms = FORMS;
-  state.error = null;
-  state.loading = false;
-  state.can = true;
-  state.superAdmin = false;
-  state.deleteResource.mockResolvedValue(undefined);
-  state.duplicateResource.mockResolvedValue(undefined);
-  state.updateResource.mockResolvedValue(undefined);
-  state.refresh.mockReset();
-  state.refresh.mockResolvedValue(undefined);
-  state.uploads.forms = [];
-  state.uploads.loading = false;
-  state.uploads.error = null;
-  state.uploads.setArchived.mockResolvedValue(undefined);
-  state.uploads.remove.mockResolvedValue(undefined);
-});
+beforeEach(resetState);
 
 describe('FormsWorkspace: the forms page', () => {
   it('lists the forms in use by name, with their kind and date, and the create actions', () => {
@@ -335,103 +177,6 @@ describe('FormsWorkspace: the forms page', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Delete failed', { description: 'In use' }),
     );
-  });
-});
-
-describe('FormsWorkspace: uploaded PDFs', () => {
-  const UPLOADED = form({
-    id: 'up-1',
-    name: 'Allan Gray application',
-    category: 'Uploaded',
-    description: '',
-    renderer: 'uploaded',
-    blocks: undefined,
-    status: 'published',
-    upload: { id: 'up-1', fields: [] },
-  });
-
-  beforeEach(() => {
-    state.uploads.forms = [UPLOADED];
-  });
-
-  it('lists an uploaded PDF with the built forms, to open on its own', async () => {
-    renderWorkspace();
-    const row = screen.getByRole('button', { name: 'Allan Gray application' }).closest('tr')!;
-    expect(within(row).getByText('Uploaded PDF')).toBeTruthy();
-    // It is not built here: no Edit, and it is not ticked with the built forms.
-    expect(within(row).queryByRole('button', { name: /^Edit/ })).toBeNull();
-    expect(within(row).queryByRole('checkbox')).toBeNull();
-    expect(screen.getByRole('checkbox', { name: 'Select Client consent form' })).toBeTruthy();
-
-    // Every form ticks the three built ones in use, not the uploaded PDF.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select every form' }));
-    expect(await screen.findByText('3 forms selected')).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'Clear the selection' })).toBeTruthy();
-
-    fireEvent.click(within(row).getByRole('button', { name: 'Allan Gray application' }));
-    expect(await screen.findByText('Uploaded page: Allan Gray application')).toBeTruthy();
-    expect(where()).toContain('form=up-1');
-  });
-
-  it('archives and deletes an uploaded PDF, which has no Duplicate', async () => {
-    renderWorkspace();
-    let menu = await openMenu('More actions for Allan Gray application');
-    expect(menu.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Archive' }));
-    await waitFor(() => expect(state.uploads.setArchived).toHaveBeenCalledWith('up-1', true));
-    expect(state.updateResource).not.toHaveBeenCalled();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Form archived'));
-
-    menu = await openMenu('More actions for Allan Gray application');
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Delete' }));
-    const confirm = within(await screen.findByRole('alertdialog'));
-    fireEvent.click(confirm.getByRole('button', { name: 'Delete form' }));
-    await waitFor(() => expect(state.uploads.remove).toHaveBeenCalledWith('up-1'));
-    expect(state.deleteResource).not.toHaveBeenCalled();
-  });
-
-  it('says when archiving fails', async () => {
-    state.uploads.setArchived.mockRejectedValueOnce(new Error('Server down'));
-    renderWorkspace();
-    const menu = await openMenu('More actions for Allan Gray application');
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Archive' }));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('The form could not be archived', {
-        description: 'Server down',
-      }),
-    );
-  });
-
-  it('uploads a form and opens its page', async () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByRole('button', { name: 'Upload a form' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Finish the upload' }));
-    await waitFor(() => expect(where()).toContain('form=up-new'));
-    expect(toast.success).toHaveBeenCalledWith('Form uploaded', {
-      description: '1 of 2 boxes are linked to the client record.',
-    });
-  });
-
-  it('opens an uploaded PDF ready to fill, and leaves it out of several opened together', async () => {
-    renderWorkspace('/?form=up-1&fill=client');
-    expect(await screen.findByText('Uploaded page: Allan Gray application (filling)')).toBeTruthy();
-  });
-
-  it('opens several forms together without an uploaded PDF among them', async () => {
-    renderWorkspace('/?form=form-1,up-1');
-    expect(await screen.findByText(/Form body: Client consent form/)).toBeTruthy();
-    expect(screen.queryByText(/Uploaded page/)).toBeNull();
-  });
-
-  it('still lists the built forms when the uploaded PDFs cannot load', () => {
-    state.uploads.forms = [];
-    state.uploads.error = 'Forbidden';
-    renderWorkspace();
-    const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('The uploaded PDFs could not load');
-    expect(screen.getByText('Client consent form')).toBeTruthy();
-    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(state.uploads.refresh).toHaveBeenCalled();
   });
 });
 
