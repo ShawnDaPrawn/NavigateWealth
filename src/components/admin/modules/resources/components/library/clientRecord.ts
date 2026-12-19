@@ -5,8 +5,10 @@
  * Client records come in two shapes in production. Most nest their details
  * under `personalInformation` (`cellphone`, ID numbers inside
  * `identityDocuments`); records edited on the profile page keep them flat
- * (`phoneNumber`, `idNumber`, `residentialAddressLine1`). Both are read, and a
- * detail missing from both is left out, so the form's box stays blank.
+ * (`phoneNumber`, `idNumber`, `residentialAddressLine1`). Some hold both: the
+ * flat field wins, as in `normalizeClientProfileKv`, because the profile page
+ * writes it and the nested copy can be stale. A detail missing from both is
+ * left out, so the form's box stays blank.
  */
 import type { FormBlock } from '../../builder/types';
 import { isRecordKey } from '../../builder/gridFields';
@@ -55,7 +57,7 @@ export function recordValues(client: PickedClient): Record<string, string> {
   const nested = asObj(flat.personalInformation);
   const contact = asObj(flat.contactInformation);
   const address = asObj(flat.residentialAddress);
-  const from = (name: string) => pick(nested[name], flat[name]);
+  const from = (name: string) => pick(flat[name], nested[name]);
   const documents = [nested.identityDocuments, flat.identityDocuments];
 
   const first = pick(from('firstName'), realName(client.firstName));
@@ -70,9 +72,9 @@ export function recordValues(client: PickedClient): Record<string, string> {
     profile_gender: from('gender'),
     profile_nationality: from('nationality'),
     profile_marital_status: from('maritalStatus'),
+    // Never the picker's own idNumber: it falls back to a passport number.
     profile_id_number: pick(
       from('idNumber'),
-      client.idNumber,
       ...documents.map((docs) => documentNumber(docs, ['national-id'])),
     ),
     profile_passport_number: pick(
@@ -82,9 +84,12 @@ export function recordValues(client: PickedClient): Record<string, string> {
     profile_tax_number: from('taxNumber'),
     profile_email: pick(from('email'), client.email),
     profile_secondary_email: from('secondaryEmail'),
+    // The profile page's phoneNumber is the nested cellphone.
     profile_phone_number: pick(
-      from('cellphone'),
-      from('phoneNumber'),
+      flat.phoneNumber,
+      flat.cellphone,
+      nested.cellphone,
+      nested.phoneNumber,
       contact.cellphone,
       contact.phone,
     ),

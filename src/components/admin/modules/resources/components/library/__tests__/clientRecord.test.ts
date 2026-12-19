@@ -73,6 +73,53 @@ describe('recordValues', () => {
     expect('profile_id_number' in values).toBe(false);
   });
 
+  it('prefers the flat fields of a record that holds both shapes (newer edits)', () => {
+    // normalizeClientProfileKv gives root fields precedence: the profile page
+    // writes them, and the nested copy can be stale (Codex, PR 841).
+    const values = recordValues({
+      ...base,
+      profile: {
+        lastName: 'Mokoena-Dube',
+        email: 'new@example.com',
+        phoneNumber: '083 000 0001',
+        personalInformation: {
+          firstName: 'Thandi',
+          lastName: 'Mokoena',
+          email: 'old@example.com',
+          cellphone: '082 000 0002',
+        },
+      },
+    });
+    expect(values.profile_last_name).toBe('Mokoena-Dube');
+    expect(values.profile_full_name).toBe('Thandi Mokoena-Dube');
+    expect(values.profile_email).toBe('new@example.com');
+    expect(values.profile_phone_number).toBe('083 000 0001');
+  });
+
+  it('never fills the identity number with a passport number', () => {
+    // The picker puts a passport number in its own idNumber when there is no
+    // ID number: that is for its list, not for an "Identity number" box.
+    const passportOnly = recordValues({
+      ...base,
+      idNumber: 'A1234567',
+      profile: { personalInformation: { passportNumber: 'A1234567' } },
+    });
+    expect(passportOnly).not.toHaveProperty('profile_id_number');
+    expect(passportOnly.profile_passport_number).toBe('A1234567');
+
+    const both = recordValues({
+      ...base,
+      idNumber: 'A1234567',
+      profile: {
+        personalInformation: {
+          passportNumber: 'A1234567',
+          identityDocuments: [{ type: 'national-id', number: '8001015009087' }],
+        },
+      },
+    });
+    expect(both.profile_id_number).toBe('8001015009087');
+  });
+
   it('does not take the picker’s “Unknown” for a first name', () => {
     expect(recordValues({ ...base, firstName: 'Unknown', lastName: '' })).not.toHaveProperty(
       'profile_first_name',
