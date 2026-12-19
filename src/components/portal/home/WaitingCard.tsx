@@ -17,7 +17,7 @@ export interface WaitingItem {
 
 export function WaitingCard({ items }: { items: WaitingItem[] }) {
   return (
-    <section aria-labelledby="waiting-title" className={`${CARD} lg:col-span-2`}>
+    <section aria-labelledby="waiting-title" className={CARD}>
       <div className={CARD_H}>
         <h2 id="waiting-title" className={`${H2} flex items-center gap-2`}>
           Waiting for you

@@ -10,6 +10,10 @@
  * star a document; opening a new one marks it viewed. Both are the only
  * fields the documents endpoint lets a client change.
  *
+ * Laid out as Home: the figures across the documents, then the list in a
+ * card with its filters, and beside it what is waiting to be signed and the
+ * starred documents.
+ *
  * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal)
  */
 import { useMemo, useState } from 'react';
@@ -24,7 +28,8 @@ import { signaturesWaiting } from '../portal/home/homeSignatures';
 import { formatDay } from '../portal/home/homePlan';
 import { WaitingCard, type WaitingItem } from '../portal/home/WaitingCard';
 import { DocumentRows } from '../portal/documents/DocumentRows';
-import { BTN_S, CARD, H1, H2, LEDE, META, PAGE } from '../portal/ui/nw';
+import { BTN_S, H1, LEDE, PAGE } from '../portal/ui/nw';
+import { DocumentsHero, StarredCard } from '../portal/documents/DocumentsCards';
 import {
   DATE_RANGES,
   NO_FILTERS,
@@ -48,24 +53,23 @@ export function TransactionsDocumentsPage() {
   return <DocumentVault key={user?.id} userId={user?.id ?? ''} email={user?.email} />;
 }
 
-function SignaturesWaiting({ userId, email }: { userId: string; email?: string }) {
+/** The signature requests waiting on this client, as Home lists them. */
+function useSignaturesWaiting(userId: string, email?: string): WaitingItem[] {
   const { data: envelopes = [] } = useClientEnvelopes(userId, !!userId, email);
-  const items: WaitingItem[] = signaturesWaiting(envelopes, { clientId: userId, email }).map(
-    (e) => ({
-      id: `sign-${e.id}`,
-      kind: 'Sign',
-      title: e.title,
-      detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
-      action: 'Review and sign',
-      href: e.href,
-    }),
-  );
-  return items.length > 0 ? <WaitingCard items={items} /> : null;
+  return signaturesWaiting(envelopes, { clientId: userId, email }).map((e) => ({
+    id: `sign-${e.id}`,
+    kind: 'Sign',
+    title: e.title,
+    detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
+    action: 'Review and sign',
+    href: e.href,
+  }));
 }
 
 function DocumentVault({ userId, email }: { userId: string; email?: string }) {
   const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
   const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
+  const waiting = useSignaturesWaiting(userId, email);
   const [filters, setFilters] = useState<DocumentFilters>(NO_FILTERS);
   const set = (patch: Partial<DocumentFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
@@ -84,6 +88,10 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
     favourite: (doc: DocumentItem) =>
       void updateDocument(doc.id, { isFavourite: !doc.isFavourite }),
   };
+
+  // The figures and the rail show once there is something to show in them.
+  const held = !loading && !isError && documents.length > 0;
+  const withRail = held || waiting.length > 0;
 
   return (
     <div className="min-h-full">
@@ -106,110 +114,124 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
           </nav>
         </header>
 
-        <SignaturesWaiting userId={userId} email={email} />
+        {held && <DocumentsHero documents={documents} toSign={waiting.length} />}
 
-        <section aria-labelledby="documents-list-title" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 id="documents-list-title" className={H2}>
-                Your documents
-              </h2>
-              <p className={META} aria-live="polite">
-                {loading
-                  ? 'Loading your documents'
-                  : isError
-                    ? null
-                    : `Showing ${shown} of ${documents.length} items`}
-              </p>
+        <div
+          className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${withRail ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''}`}
+        >
+          <section
+            aria-labelledby="documents-list-title"
+            className="ds-card min-w-0 overflow-hidden"
+          >
+            <div className="ds-card-h flex-wrap gap-y-2">
+              <div className="min-w-0">
+                <h2 id="documents-list-title" className="ds-h2">
+                  Your documents
+                </h2>
+                <p className="ds-meta" aria-live="polite">
+                  {loading
+                    ? 'Loading your documents'
+                    : isError
+                      ? null
+                      : `Showing ${shown} of ${documents.length} items`}
+                </p>
+              </div>
+              {filtering && (
+                <button type="button" className={BUTTON} onClick={() => setFilters(NO_FILTERS)}>
+                  Clear Filters
+                </button>
+              )}
             </div>
-            {filtering && (
-              <button type="button" className={BUTTON} onClick={() => setFilters(NO_FILTERS)}>
-                Clear Filters
-              </button>
+
+            {!loading && !isError && documents.length > 0 && (
+              <div className="flex flex-col gap-3 border-b border-nw-line-soft px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
+                <label className="flex min-h-[44px] w-full items-center gap-2 rounded border rounded border-[#8c8577] bg-white px-3 sm:max-w-sm sm:flex-1">
+                  <Search aria-hidden="true" className="size-5 shrink-0 text-[#5e6676]" />
+                  <input
+                    type="search"
+                    value={filters.search}
+                    onChange={(event) => set({ search: event.target.value })}
+                    aria-label="Search documents"
+                    placeholder="Search documents..."
+                    className="min-w-0 flex-1 bg-transparent text-base outline-none"
+                  />
+                </label>
+                <Select
+                  value={filters.category === null ? ALL : categoryValue(filters.category)}
+                  onValueChange={(value) =>
+                    set({
+                      category:
+                        value === ALL
+                          ? null
+                          : (categories.find((c) => categoryValue(c) === value) ?? null),
+                    })
+                  }
+                >
+                  <SelectTrigger aria-label="Category" className={TRIGGER}>
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent className="w-[var(--radix-select-trigger-width)] [&_[role=option]]:min-h-[44px] wrap-anywhere">
+                    <SelectItem value={ALL}>All Categories</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category} value={categoryValue(category)}>
+                        {category}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={filters.range}
+                  onValueChange={(value) => set({ range: value as DateRange })}
+                >
+                  <SelectTrigger aria-label="Date range" className={TRIGGER}>
+                    <SelectValue placeholder="All Time" />
+                  </SelectTrigger>
+                  <SelectContent className="[&_[role=option]]:min-h-[44px]">
+                    {DATE_RANGES.map((range) => (
+                      <SelectItem key={range.value} value={range.value}>
+                        {range.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
-          </div>
 
-          {!loading && !isError && documents.length > 0 && (
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <label className="flex min-h-[44px] w-full items-center gap-2 rounded border rounded border-[#8c8577] bg-white px-3 sm:max-w-sm sm:flex-1">
-                <Search aria-hidden="true" className="size-5 shrink-0 text-[#5e6676]" />
-                <input
-                  type="search"
-                  value={filters.search}
-                  onChange={(event) => set({ search: event.target.value })}
-                  aria-label="Search documents"
-                  placeholder="Search documents..."
-                  className="min-w-0 flex-1 bg-transparent text-base outline-none"
-                />
-              </label>
-              <Select
-                value={filters.category === null ? ALL : categoryValue(filters.category)}
-                onValueChange={(value) =>
-                  set({
-                    category:
-                      value === ALL
-                        ? null
-                        : (categories.find((c) => categoryValue(c) === value) ?? null),
-                  })
-                }
+            {loading ? (
+              <BrandSectionLoader title="Loading your documents" containerClassName="py-4" />
+            ) : isError ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center gap-3 p-6 text-center text-sm text-[#2f3747]"
               >
-                <SelectTrigger aria-label="Category" className={TRIGGER}>
-                  <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent className="w-[var(--radix-select-trigger-width)] [&_[role=option]]:min-h-[44px] wrap-anywhere">
-                  <SelectItem value={ALL}>All Categories</SelectItem>
-                  {categories.map((category) => (
-                    <SelectItem key={category} value={categoryValue(category)}>
-                      {category}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={filters.range}
-                onValueChange={(value) => set({ range: value as DateRange })}
-              >
-                <SelectTrigger aria-label="Date range" className={TRIGGER}>
-                  <SelectValue placeholder="All Time" />
-                </SelectTrigger>
-                <SelectContent className="[&_[role=option]]:min-h-[44px]">
-                  {DATE_RANGES.map((range) => (
-                    <SelectItem key={range.value} value={range.value}>
-                      {range.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {loading ? (
-            <BrandSectionLoader title="Loading your documents" containerClassName="py-4" />
-          ) : isError ? (
-            <div
-              role="alert"
-              className={`${CARD} flex flex-col items-center gap-3 p-6 text-center text-sm text-[#2f3747]`}
+                <p>We couldn’t load your documents.</p>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={query.isFetching}
+                  onClick={() => query.refetch()}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-[#5e6676]">
+                <p>{filtering ? 'No matching documents' : 'No documents found'}</p>
+              </div>
+            ) : (
+              <DocumentRows rows={rows} actions={actions} filtering={filtering} bare />
+            )}
+          </section>
+          {withRail && (
+            <aside
+              aria-label="Waiting for you and starred"
+              className="grid min-w-0 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1"
             >
-              <p>We couldn’t load your documents.</p>
-              <button
-                type="button"
-                className={BUTTON}
-                disabled={query.isFetching}
-                onClick={() => query.refetch()}
-              >
-                Try again
-              </button>
-            </div>
-          ) : rows.length === 0 ? (
-            <div
-              className={`${CARD} flex flex-col items-center gap-3 p-6 text-center text-sm text-[#5e6676]`}
-            >
-              <p>{filtering ? 'No matching documents' : 'No documents found'}</p>
-            </div>
-          ) : (
-            <DocumentRows rows={rows} actions={actions} filtering={filtering} />
+              {waiting.length > 0 && <WaitingCard items={waiting} />}
+              {held && <StarredCard documents={documents} onOpen={actions.open} />}
+            </aside>
           )}
-        </section>
+        </div>
       </div>
     </div>
   );
