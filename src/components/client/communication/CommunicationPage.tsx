@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { MessageSquare, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { BrandInlineLoader } from '../../ui/brand-loader';
 import { ConsultationModal } from '../../modals/ConsultationModal';
@@ -89,67 +89,76 @@ export function CommunicationPage() {
           </div>
         </header>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
           <div
             ref={inboxRef}
-            className={`${selected ? 'hidden' : 'flex'} min-w-0 flex-col gap-4 lg:flex`}
+            className={`${selected ? 'hidden' : 'flex'} min-w-0 flex-col gap-3 lg:flex`}
           >
-            <CommunicationFilters
-              filters={filters}
-              onSearchChange={(search) => setFilter({ search })}
-              onCategoryChange={(category) => setFilter({ category })}
-              onDateRangeChange={(dateRange) =>
-                setFilter({ dateRange: dateRange as Filters['dateRange'] })
-              }
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-sm text-[#5e6676]" aria-live="polite">
-                {isLoading ? (
-                  <BrandInlineLoader label="Loading messages..." />
-                ) : (
-                  <span>
-                    Showing {filtered.length} messages
-                    {unread > 0 && <span className="text-[#5e6676]"> · {unread} unread</span>}
-                  </span>
-                )}
-              </div>
-              <div className="flex gap-1">
-                {hasActiveFilters && (
+            <section aria-labelledby="inbox-title" className="ds-card min-w-0 overflow-hidden">
+              <div className="ds-card-h flex-wrap gap-y-1">
+                <div className="min-w-0">
+                  <h2 id="inbox-title" className="ds-h2">
+                    Inbox
+                  </h2>
+                  <div className="ds-meta" aria-live="polite">
+                    {isLoading ? (
+                      <BrandInlineLoader label="Loading messages..." />
+                    ) : (
+                      <span>
+                        Showing {filtered.length} messages
+                        {unread > 0 && <span> · {unread} unread</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="-mr-2 flex gap-1">
+                  {hasActiveFilters && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setFilters(NO_FILTERS);
+                        setCurrentPage(1);
+                      }}
+                      className="min-h-[44px] text-[#6d28d9] hover:text-[#5b21b6]"
+                    >
+                      Clear Filters
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
-                    onClick={() => {
-                      setFilters(NO_FILTERS);
-                      setCurrentPage(1);
-                    }}
-                    className="min-h-[44px] text-[#6d28d9] hover:text-[#5b21b6]"
+                    onClick={() => refetch()}
+                    aria-label="Refresh messages"
+                    className="size-[44px] p-0 text-[#5e6676] hover:text-[#0d1626]"
                   >
-                    Clear Filters
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+                    />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  onClick={() => refetch()}
-                  aria-label="Refresh messages"
-                  className="size-[44px] p-0 text-[#5e6676] hover:text-[#0d1626]"
-                >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
-                  />
-                </Button>
+                </div>
               </div>
-            </div>
 
-            <CommunicationList
-              communications={filtered}
-              isLoading={isLoading}
-              hasActiveFilters={hasActiveFilters}
-              currentPage={currentPage}
-              selectedId={selectedId}
-              onPageChange={setCurrentPage}
-              onSelect={handleSelect}
-            />
+              <div className="border-b border-nw-line-soft p-4">
+                <CommunicationFilters
+                  filters={filters}
+                  onSearchChange={(search) => setFilter({ search })}
+                  onCategoryChange={(category) => setFilter({ category })}
+                  onDateRangeChange={(dateRange) =>
+                    setFilter({ dateRange: dateRange as Filters['dateRange'] })
+                  }
+                />
+              </div>
+
+              <CommunicationList
+                communications={filtered}
+                isLoading={isLoading}
+                hasActiveFilters={hasActiveFilters}
+                currentPage={currentPage}
+                selectedId={selectedId}
+                onPageChange={setCurrentPage}
+                onSelect={handleSelect}
+              />
+            </section>
 
             <p className="text-[12px] text-[#5e6676]">
               Messages stay here for {MESSAGE_RETENTION_DAYS} days from when they arrive.
@@ -160,8 +169,16 @@ export function CommunicationPage() {
             {selected ? (
               <MessageReader communication={selected} onBack={handleBack} />
             ) : (
-              <div className="flex min-h-[12rem] items-center justify-center rounded-lg border border-dashed border-[#d9d3c7] bg-white/50 px-6 text-center text-sm text-[#5e6676]">
-                Choose a message to read it here.
+              <div className="ds-card flex min-h-[16rem] flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+                <MessageSquare aria-hidden="true" className="size-8 text-nw-muted" />
+                <p className="text-[15px] font-semibold text-nw-ink">
+                  Choose a message to read it here.
+                </p>
+                <p className="ds-meta max-w-xs">
+                  {unread > 0
+                    ? `${unread} unread, marked with a dot in your inbox.`
+                    : 'You have read everything we have sent you.'}
+                </p>
               </div>
             )}
           </div>
