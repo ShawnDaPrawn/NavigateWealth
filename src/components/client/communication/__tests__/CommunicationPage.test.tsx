@@ -110,6 +110,15 @@ describe('Messages', () => {
     expect(screen.getByText('Showing 2 messages')).toBeTruthy();
   });
 
+  it('keeps the inbox, its filters and its messages in one card, beside the reader', () => {
+    open();
+    const inbox = screen.getByRole('region', { name: 'Inbox' });
+    expect(within(inbox).getByPlaceholderText('Search communications...')).toBeTruthy();
+    expect(within(inbox).getByRole('combobox', { name: 'Category' })).toBeTruthy();
+    expect(within(inbox).getByRole('list', { name: 'Messages' })).toBeTruthy();
+    expect(screen.getByText('Choose a message to read it here.')).toBeTruthy();
+  });
+
   it('opens a message from a button and marks it read', () => {
     open();
     const list = screen.getByRole('list', { name: 'Messages' });
