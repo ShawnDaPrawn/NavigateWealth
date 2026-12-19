@@ -4,10 +4,11 @@ import { FormTemplatesModule } from '../../form-prefill';
 
 interface FormTemplateToolProps {
   selectedClientId?: string;
+  selectedTemplateId?: string;
 }
 
 /** The Form Mapping Studio's page body (Resources › Tools › Form Mapping Studio). */
-export function FormTemplateTool({ selectedClientId }: FormTemplateToolProps) {
+export function FormTemplateTool({ selectedClientId, selectedTemplateId }: FormTemplateToolProps) {
   return (
     <Suspense
       fallback={
@@ -16,7 +17,10 @@ export function FormTemplateTool({ selectedClientId }: FormTemplateToolProps) {
         </div>
       }
     >
-      <FormTemplatesModule selectedClientId={selectedClientId} />
+      <FormTemplatesModule
+        selectedClientId={selectedClientId}
+        selectedTemplateId={selectedTemplateId}
+      />
     </Suspense>
   );
 }

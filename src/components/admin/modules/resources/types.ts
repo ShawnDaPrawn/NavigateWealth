@@ -1,5 +1,6 @@
 import type { LetterMeta } from './templates/LetterheadPdfLayout';
 import type { FormBlock } from './builder/types';
+import type { FormTemplateRecord } from '../../../../shared/form-prefill/types';
 // ============================================================================
 // ENUMS & CONSTANTS
 // ============================================================================
@@ -52,10 +53,13 @@ export interface FormDefinition {
   isPopular: boolean;
   fields: string[];
   clientTypes: string[];
-  renderer: 'dynamic' | 'letter' | 'custom';
+  /** 'uploaded': a PDF uploaded as it is (an Allan Gray application, say). */
+  renderer: 'dynamic' | 'letter' | 'custom' | 'uploaded';
   previewComponent?: React.ComponentType<{ data?: Record<string, unknown>; blocks?: FormBlock[] }>;
   blocks?: FormBlock[];
   letterMeta?: LetterMeta;
+  /** An uploaded form's template: its PDF and the boxes linked to the client record. */
+  upload?: FormTemplateRecord;
   /** Form lifecycle status — Phase 1 form builder (§9.3 synced with server) */
   status?: 'draft' | 'published' | 'archived';
 }

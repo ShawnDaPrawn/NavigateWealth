@@ -4,7 +4,6 @@
 
 import { Hono } from 'npm:hono';
 import { PDFDocument } from 'npm:pdf-lib';
-import * as kv from './kv_store.tsx';
 import { authenticateUser, isFnaUnauthorized } from './fna-auth.ts';
 import { FnaIntakeError } from './fna-intake-errors.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -19,21 +18,44 @@ import {
 import {
   attachFilledPdfToClientDocuments,
   loadTemplatePdfBytes,
+  removeTemplatePdf,
   storeTemplatePdfBytes,
 } from './form-template-document.ts';
+import {
+  addTemplate,
+  getLegacyTemplateFile,
+  getTemplate,
+  listTemplates,
+  removeTemplate,
+  saveTemplate,
+} from './repositories/form-templates-repository.ts';
 
 const routes = new Hono();
 const log = createModuleLogger('form-template-routes');
 
-const TEMPLATE_PREFIX = 'form_template:';
-
-function templateKey(id: string): string {
-  return `${TEMPLATE_PREFIX}${id}`;
+/** A template's PDF: from storage, or from the KV copy an older upload kept. */
+async function loadTemplateBytes(
+  id: string,
+  template: FormTemplateRecord,
+): Promise<Uint8Array | null> {
+  const bytes = await loadTemplatePdfBytes(id, template.storagePath);
+  if (bytes) return bytes;
+  if (Deno.env.get('FORM_TEMPLATE_ALLOW_KV_FALLBACK') === 'false') return null;
+  const base64Content = await getLegacyTemplateFile(id);
+  if (!base64Content) return null;
+  return Uint8Array.from(atob(base64Content), (ch) => ch.charCodeAt(0));
 }
 
-function templateListKey(): string {
-  return `${TEMPLATE_PREFIX}list`;
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
 }
+
+const MAX_NAME_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 1000;
 
 function handleRouteError(
   c: { json: (body: unknown, status?: number) => Response },
@@ -79,10 +101,7 @@ async function extractPdfFields(base64Content: string): Promise<FormTemplateFiel
 routes.get('/', async (c) => {
   try {
     requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
-    const list = (await kv.get(templateListKey())) as string[] | null;
-    const ids = list ?? [];
-    const templates = await Promise.all(ids.map(async (id) => kv.get(templateKey(id))));
-    return c.json({ success: true, data: templates.filter(Boolean) });
+    return c.json({ success: true, data: await listTemplates() });
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -127,12 +146,7 @@ routes.post('/', async (c) => {
       createdBy: user.id,
     };
 
-    await kv.set(templateKey(id), record);
-    const list = ((await kv.get(templateListKey())) as string[] | null) ?? [];
-    if (!list.includes(id)) {
-      list.push(id);
-      await kv.set(templateListKey(), list);
-    }
+    await addTemplate(record);
 
     return c.json({ success: true, data: record });
   } catch (error) {
@@ -147,7 +161,7 @@ routes.put('/:id/mappings', async (c) => {
     const body = await c.req.json();
     const { fields, status } = body ?? {};
 
-    const existing = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const existing = await getTemplate(id);
     if (!existing) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -165,7 +179,7 @@ routes.put('/:id/mappings', async (c) => {
       updatedAt: new Date().toISOString(),
     };
 
-    await kv.set(templateKey(id), updated);
+    await saveTemplate(updated);
     return c.json({ success: true, data: updated });
   } catch (error) {
     return handleRouteError(c, error);
@@ -188,7 +202,7 @@ routes.post('/:id/preview', async (c) => {
 
     await assertPrefillClientAccess(user, clientId);
 
-    const template = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const template = await getTemplate(id);
     if (!template) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -262,22 +276,13 @@ routes.post('/:id/fill', async (c) => {
 
     await assertPrefillClientAccess(user, clientId);
 
-    const template = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const template = await getTemplate(id);
 
     if (!template) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
 
-    let bytes: Uint8Array | null = await loadTemplatePdfBytes(id, template.storagePath);
-    const allowKvFallback = Deno.env.get('FORM_TEMPLATE_ALLOW_KV_FALLBACK') !== 'false';
-    if (!bytes && allowKvFallback) {
-      const fileRecord = (await kv.get(`${TEMPLATE_PREFIX}${id}:file`)) as {
-        base64Content?: string;
-      } | null;
-      if (fileRecord?.base64Content) {
-        bytes = Uint8Array.from(atob(fileRecord.base64Content), (ch) => ch.charCodeAt(0));
-      }
-    }
+    const bytes = await loadTemplateBytes(id, template);
     if (!bytes) {
       return c.json({ success: false, error: 'Template file not found' }, 404);
     }
@@ -309,11 +314,7 @@ routes.post('/:id/fill', async (c) => {
     }
 
     const filledBytes = await pdf.save();
-    let binary = '';
-    for (let i = 0; i < filledBytes.length; i++) {
-      binary += String.fromCharCode(filledBytes[i]);
-    }
-    const filledBase64 = btoa(binary);
+    const filledBase64 = toBase64(filledBytes);
     const outputFileName = `filled-${template.fileName}`;
 
     let attachedDocument: { documentId: string; filePath: string } | undefined;
@@ -337,6 +338,104 @@ routes.post('/:id/fill', async (c) => {
         attachedDocument,
       },
     });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+/** The form as uploaded, unfilled: to see it, or to print it blank. */
+routes.get('/:id/file', async (c) => {
+  try {
+    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    const id = c.req.param('id')!;
+    const template = await getTemplate(id);
+    if (!template) {
+      return c.json({ success: false, error: 'Template not found' }, 404);
+    }
+    const bytes = await loadTemplateBytes(id, template);
+    if (!bytes) {
+      return c.json({ success: false, error: 'Template file not found' }, 404);
+    }
+    return c.json({
+      success: true,
+      data: { base64Content: toBase64(bytes), fileName: template.fileName },
+    });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+/** Rename a template, describe it, or archive and restore it. */
+routes.patch('/:id', async (c) => {
+  try {
+    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    const id = c.req.param('id')!;
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const { name, description, archived } = body ?? {};
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      return c.json({ success: false, error: 'name must be a non-empty string' }, 400);
+    }
+    if (typeof name === 'string' && name.trim().length > MAX_NAME_LENGTH) {
+      return c.json({ success: false, error: `name is longer than ${MAX_NAME_LENGTH}` }, 400);
+    }
+    if (
+      description !== undefined &&
+      (typeof description !== 'string' || description.length > MAX_DESCRIPTION_LENGTH)
+    ) {
+      return c.json(
+        {
+          success: false,
+          error: `description must be text of at most ${MAX_DESCRIPTION_LENGTH} characters`,
+        },
+        400,
+      );
+    }
+    if (archived !== undefined && typeof archived !== 'boolean') {
+      return c.json({ success: false, error: 'archived must be true or false' }, 400);
+    }
+
+    const existing = await getTemplate(id);
+    if (!existing) {
+      return c.json({ success: false, error: 'Template not found' }, 404);
+    }
+
+    const updated: FormTemplateRecord = {
+      ...existing,
+      ...(typeof name === 'string' ? { name: name.trim() } : {}),
+      ...(typeof description === 'string' ? { description: description.trim() } : {}),
+      ...(typeof archived === 'boolean' ? { archived } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    await saveTemplate(updated);
+    return c.json({ success: true, data: updated });
+  } catch (error) {
+    return handleRouteError(c, error);
+  }
+});
+
+/**
+ * Delete a template and its PDF. Only a super admin may, as for a built form
+ * (DELETE /resources/:id).
+ */
+routes.delete('/:id', async (c) => {
+  try {
+    const user = await authenticateUser(c.req.header('Authorization'));
+    requirePrefillUser(user);
+    if (user.role !== 'super_admin' && user.role !== 'super-admin') {
+      return c.json({ success: false, error: 'Only a super admin can delete a form' }, 403);
+    }
+    const id = c.req.param('id')!;
+    const existing = await getTemplate(id);
+    if (!existing) {
+      return c.json({ success: false, error: 'Template not found' }, 404);
+    }
+
+    await removeTemplate(id);
+    await removeTemplatePdf(id, existing.storagePath);
+
+    log.info('Form template deleted', { templateId: id, userId: user.id });
+    return c.json({ success: true, data: { id } });
   } catch (error) {
     return handleRouteError(c, error);
   }

@@ -18,9 +18,12 @@ export const isLibraryForm = (form: Pick<FormDefinition, 'category'>) => form.ca
 
 export const isArchived = (form: FormDefinition) => form.status === 'archived';
 
+/** A PDF uploaded as the provider made it, not built here. */
+export const isUploaded = (form: Pick<FormDefinition, 'renderer'>) => form.renderer === 'uploaded';
+
 /** What a form is, in a word or two. */
 export const kindOf = (form: FormDefinition) =>
-  form.renderer === 'letter' ? 'Letter' : 'Built form';
+  form.renderer === 'letter' ? 'Letter' : isUploaded(form) ? 'Uploaded PDF' : 'Built form';
 
 /** 18 Dec 2026 (GUIDELINES §8). Empty when there is no date. */
 export function formatDay(iso: string | undefined): string {
@@ -38,6 +41,21 @@ export function parseIds(value: string | null): string[] {
   if (!value) return [];
   return [...new Set(value.split(',').map((id) => id.trim()))].filter(Boolean);
 }
+
+/** Where an uploaded form's boxes are linked to the client record, for now. */
+export const linkBoxesHref = (id: string) =>
+  `/admin?module=resources&resourcesTab=tools&tool=mapping&formTemplateId=${encodeURIComponent(id)}`;
+
+/** The largest PDF upload: the request carries it as base64, a third larger. */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/** "allan-gray_application form.pdf" → "allan gray application form". */
+export const nameFromFile = (fileName: string) =>
+  fileName
+    .replace(/\.pdf$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** A file name for a download of these forms. */
 export function downloadTitle(forms: FormDefinition[], client: PickedClient | null): string {
