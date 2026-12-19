@@ -1,6 +1,6 @@
 /**
  * What a form's tables show on screen, where a client or an adviser fills the
- * form in: the admin's Fill view (InteractiveFormRenderer) and the page a
+ * form in: a form's page in the admin (InteractiveFormRenderer) and the page a
  * client opens from a link (RequestCompletionBlocks). Both draw the same
  * words; the printed form draws its own (renderBlockBasics.tsx).
  */

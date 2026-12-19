@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { renderBlock } from '../renderBlock';
 import { resolveNestedKey } from '../DynamicFormRenderer';
-import { STARTER_TEMPLATES } from '../../builder/constants';
+import { BLOCK_REGISTRY } from '../../builder/registry';
 import type { FormBlock } from '../../builder/types';
 import { formBlockClass } from '../../templates/formSheet';
 import { FORM_PAGE_CSS } from '../../templates/FormPdfLayout';
@@ -240,23 +240,38 @@ describe('a conditional section', () => {
   });
 });
 
+/**
+ * Every block the builder offers, as it starts, and a details grid whose
+ * boxes are linked to answers (the design page marks them with a chip).
+ */
+const everyBlock = (): FormBlock[] => [
+  ...Object.values(BLOCK_REGISTRY).map(
+    (definition, i) =>
+      ({
+        id: `b${i}`,
+        type: definition.type,
+        data: structuredClone(definition.initialData),
+      }) as FormBlock,
+  ),
+  consentDetails as FormBlock,
+];
+
 describe('the sheet styles', () => {
   it('style every class a block draws, on a form page and on a letter page', () => {
     const classes = new Set<string>();
-    for (const template of STARTER_TEMPLATES) {
-      for (const block of template.blocks) {
-        for (const design of [false, true]) {
-          const { container, unmount } = draw(block, {}, design);
-          container
-            .querySelectorAll('[class]')
-            .forEach((element) =>
-              element.classList.forEach((name) => name.startsWith('nwf-') && classes.add(name)),
-            );
-          unmount();
-        }
+    for (const block of everyBlock()) {
+      for (const design of [false, true]) {
+        const { container, unmount } = draw(block, {}, design);
+        container
+          .querySelectorAll('[class]')
+          .forEach((element) =>
+            element.classList.forEach((name) => name.startsWith('nwf-') && classes.add(name)),
+          );
+        unmount();
       }
     }
-    expect(classes.size).toBeGreaterThan(10);
+    expect(classes.size).toBeGreaterThan(15);
+    expect(classes).toContain('nwf-chip');
     for (const name of classes) {
       expect(FORM_PAGE_CSS, name).toMatch(new RegExp(`\\.nw-form-page [^{]*\\.${name}\\b`));
       expect(LETTER_CSS, name).toMatch(new RegExp(`\\.letter-page [^{]*\\.${name}\\b`));
@@ -264,20 +279,18 @@ describe('the sheet styles', () => {
   });
 });
 
-describe('the starter templates', () => {
-  it('never put a question and its answer in the same cell', () => {
-    for (const template of STARTER_TEMPLATES) {
-      for (const block of template.blocks) {
-        if (block.type !== 'field_grid') continue;
-        const { container, unmount } = draw(block, {}, true);
-        for (const answer of Array.from(container.querySelectorAll('td'))) {
-          expect(answer.querySelector('th')).toBeNull();
-        }
-        expect(container.querySelectorAll('th').length).toBe(
-          (block.data as { fields: unknown[] }).fields.length,
-        );
-        unmount();
+describe('a new details grid', () => {
+  it('never puts a question and its answer in the same cell', () => {
+    for (const block of everyBlock()) {
+      if (block.type !== 'field_grid') continue;
+      const { container, unmount } = draw(block, {}, true);
+      for (const answer of Array.from(container.querySelectorAll('td'))) {
+        expect(answer.querySelector('th')).toBeNull();
       }
+      expect(container.querySelectorAll('th').length).toBe(
+        (block.data as { fields: unknown[] }).fields.length,
+      );
+      unmount();
     }
   });
 });

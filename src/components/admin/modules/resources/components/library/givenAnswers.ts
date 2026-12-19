@@ -1,8 +1,8 @@
 /**
- * The test answers given in the builder's Fill view that say something: text
- * typed, an option chosen, a box ticked, a row added. A box ticked and then
- * cleared, or a signature prompt cancelled, is not an answer. The Fill view
- * lists these and the Print view counts them, so the two agree.
+ * The answers typed on a form's page that say something: text typed, an
+ * option chosen, a box ticked, a row added. A box ticked and then cleared, or
+ * a signature prompt cancelled, is not an answer. The page counts these, and
+ * prints the form as answered only when there is one.
  */
 export function givenAnswers(responses: Record<string, unknown>): [string, unknown][] {
   return Object.entries(responses).filter(([, value]) => {

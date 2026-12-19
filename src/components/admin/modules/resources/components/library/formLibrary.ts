@@ -14,7 +14,7 @@ export type { PickedClient } from './clientRecord';
  * the old sources of the public legal pages: they are managed in Compliance ›
  * Legal and are not forms anyone fills in.
  */
-export const isLibraryForm = (form: FormDefinition) => form.category !== 'Legal';
+export const isLibraryForm = (form: Pick<FormDefinition, 'category'>) => form.category !== 'Legal';
 
 export const isArchived = (form: FormDefinition) => form.status === 'archived';
 

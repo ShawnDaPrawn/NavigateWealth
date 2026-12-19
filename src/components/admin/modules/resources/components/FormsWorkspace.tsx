@@ -6,7 +6,8 @@
  *   (?form=<id>, or ids joined by commas; &fill=client opens ready to pick a
  *   client);
  * - the builder, where a form is made or changed (?build=form, ?build=letter
- *   or ?build=<id>). Leaving it returns to the form it was editing.
+ *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
+ *   a new form's too.
  *
  * It is self-contained so it can be mounted anywhere: it lives in the
  * Compliance module's Forms tab. It was the "Forms & documents" tab of
@@ -27,6 +28,7 @@ import { BreadcrumbTrail } from './BreadcrumbTrail';
 import { FormsLibrary } from './library/FormsLibrary';
 import { FormView } from './library/FormView';
 import { isLibraryForm, parseIds, VIEW_PARAM } from './library/formLibrary';
+import type { SavedForm } from '../builder/FormBuilder';
 
 // The builder is heavy: it loads only when it is opened.
 const FormBuilder = React.lazy(() =>
@@ -87,6 +89,16 @@ export function FormsWorkspace({
     [setSearchParams],
   );
   const home = useCallback(() => go({}), [go]);
+
+  // The builder has saved what it changed: the list is read again before its
+  // page opens, so the page shows the form as saved, a new one included.
+  const leaveBuilder = useCallback(
+    async (saved?: SavedForm) => {
+      if (saved) await refresh();
+      go(saved && isLibraryForm(saved) ? { [VIEW_PARAM]: saved.id } : {});
+    },
+    [go, refresh],
+  );
 
   // ---- The builder: ?build=form, ?build=letter or ?build=<form id> ----
   const buildParam = searchParams.get('build');
@@ -195,10 +207,7 @@ export function FormsWorkspace({
               (formToEdit ?? undefined) as unknown as Record<string, unknown> | undefined
             }
             mode={builderMode}
-            onBack={() => {
-              go(formToEdit && isLibraryForm(formToEdit) ? { [VIEW_PARAM]: formToEdit.id } : {});
-              void refresh();
-            }}
+            onBack={(saved) => void leaveBuilder(saved)}
             onSave={() => {
               void refresh();
             }}

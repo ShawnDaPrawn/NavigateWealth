@@ -1,13 +1,14 @@
 /**
  * A form's own page (?form=<id>): the form as it prints, blank or filled with
- * a client's details, and what is done with a finished form: download it,
- * send it to a client to fill in, or edit it in the builder.
+ * a client's details and any answers typed here, and what is done with a
+ * finished form: download it, send it to a client to fill in, or edit it in
+ * the builder.
  *
  * Several forms open here together (?form=<id>,<id>): they fill from the same
  * client and download as one PDF, each starting on a new page.
  */
 import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Download, FileText, Loader2, PencilLine, Send } from 'lucide-react';
+import { Download, FileText, Keyboard, Loader2, PencilLine, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { BASE_PDF_CSS } from '../../../../../shared/pdf';
 import { printPdfPreview } from '../../../../../shared/pdf/pdfPrint';
@@ -20,6 +21,8 @@ import { BreadcrumbTrail } from '../BreadcrumbTrail';
 import { recordBoxes } from './clientRecord';
 import { FillSummary } from './FillSummary';
 import { FitToWidth, FormPages } from './FormPages';
+import { givenAnswers } from './givenAnswers';
+import { TypedAnswers } from './TypedAnswers';
 import {
   downloadTitle,
   formatDay,
@@ -67,6 +70,8 @@ export function FormView({
   const title = single ? single.name : `${forms.length} forms`;
   const [fill, setFill] = useState<Fill>(startFilling ? 'client' : 'blank');
   const [client, setClient] = useState<PickedClient | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState<Record<string, unknown>>({});
   const [sending, setSending] = useState(false);
   const [wordBusy, setWordBusy] = useState(false);
   const pages = useRef<HTMLDivElement>(null);
@@ -76,6 +81,19 @@ export function FormView({
 
   const filledFor = fill === 'client' ? client : null;
   const data = useMemo(() => prefillData(filledFor), [filledFor]);
+  // A letter has no questions; the built forms do.
+  const answerable = useMemo(
+    () => forms.filter((form) => form.renderer !== 'letter' && (form.blocks?.length ?? 0) > 0),
+    [forms],
+  );
+  const answer = useCallback(
+    (key: string, value: unknown) => setTyped((prev) => ({ ...prev, [key]: value })),
+    [],
+  );
+  const clearAnswers = useCallback(() => setTyped({}), []);
+  // Printed as answered only once something is answered: until then the form
+  // is to fill in by hand, every question in.
+  const answers = givenAnswers(typed).length > 0 ? typed : undefined;
   const hasLetter = forms.some((form) => form.renderer === 'letter');
   const boxes = useMemo(() => recordBoxes(forms.map((form) => form.blocks ?? [])), [forms]);
   const letter = single?.renderer === 'letter' ? single : null;
@@ -197,6 +215,18 @@ export function FormView({
           {fill === 'client' && !client && (
             <span className="ds-meta">Choose the client below.</span>
           )}
+          {answerable.length > 0 && (
+            <DsButton
+              size="sm"
+              className="ml-auto"
+              aria-expanded={typing}
+              aria-controls="nw-typed-answers"
+              onClick={() => setTyping((on) => !on)}
+            >
+              <Keyboard className="h-4 w-4" aria-hidden="true" />
+              {typing ? 'Hide answers' : 'Type answers'}
+            </DsButton>
+          )}
         </div>
         {fill === 'client' && (
           <div className="ds-card-b">
@@ -216,9 +246,20 @@ export function FormView({
         )}
       </section>
 
+      {typing && answerable.length > 0 && (
+        <TypedAnswers
+          id="nw-typed-answers"
+          forms={answerable}
+          data={data}
+          typed={typed}
+          onChange={answer}
+          onClear={clearAnswers}
+        />
+      )}
+
       <div ref={pages} className="rounded-lg bg-nw-paper-3 p-3 sm:p-6">
         <FitToWidth>
-          <FormPages forms={forms} data={data} onReady={markReady} />
+          <FormPages forms={forms} data={data} answers={answers} onReady={markReady} />
         </FitToWidth>
       </div>
 

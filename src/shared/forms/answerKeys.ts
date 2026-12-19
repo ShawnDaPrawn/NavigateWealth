@@ -2,7 +2,7 @@
  * The key each answer on a built form is saved under. A question with a key
  * of its own uses it; one without gets a key made from its block's id.
  *
- * The fill renderers (the form builder's Fill view, the client's request page)
+ * The fill renderers (Type answers on a form's page, the client's request page)
  * write answers under these keys and the printed form reads them back, so an
  * answer given in one is printed by the other. Pure: no React, no I/O.
  */

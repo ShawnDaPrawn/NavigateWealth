@@ -3,8 +3,8 @@
  * without sideways scrolling: 1 when it fits, less on a phone or a narrow
  * column. Measures the scroll container the ref is put on, less its padding.
  *
- * The ref is a callback ref: the Fill view replaces the page column, and a
- * new column must be observed when it comes back, not the removed one.
+ * The ref is a callback ref: if the page column is replaced, the new column
+ * is observed, not the removed one.
  */
 import { useEffect, useState } from 'react';
 

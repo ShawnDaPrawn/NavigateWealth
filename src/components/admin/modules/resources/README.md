@@ -148,8 +148,8 @@ in the same cell.
   out, inside a conditional section too. Without `answers` every question
   prints, but a conditional section still prints only when the pre-filled
   details meet its condition; `blank` prints it whatever the condition, the
-  form to fill in by hand. The builder's Print view uses `blank` until the
-  form is answered.
+  form to fill in by hand. A form's page (`library/FormPages.tsx`) uses
+  `blank` until an answer is typed there.
 
 Margins and break rules live in `templates/formDocument.ts`. Pages break at the
 form's "page break" blocks and, automatically, wherever the next block would
@@ -199,13 +199,18 @@ selection and returning to a section with a reused child id.
 ### Layout
 
 `FormBuilder.tsx` holds the form's state and lays out four parts from
-`builder/shell/`:
+`builder/shell/`. The builder only builds (owner's request, 2026-12-19): a new
+form starts on an empty page, with no templates, and filling a form in,
+printing it and sending it are on the form's own page (`library/FormView.tsx`).
 
-- **Top bar** (`BuilderTopBar`): back, the form's name, save status, undo and
-  redo, how many form checks are open, the Design / Fill / Print switch, the
-  shortcuts list, Send and Save. Category is set in the inspector's "This
-  form" panel. A letter has no Print view and no Send: its page is already how
-  it prints, and it is not filled in.
+- **Top bar** (`BuilderTopBar`): on a desktop, back and the form's name on the
+  left, undo and redo in the middle, and the save status, how many form
+  checks are open, the shortcuts list and Save on the right; below 1024px,
+  back, the name and Save, then the status, the checks, undo and redo. Back
+  saves what is not saved first (autosave waits five seconds, and leaving
+  cancelled it), then opens the form's page, a new form's too; a new form
+  left as it opened is not saved, and a failed save keeps the builder open.
+  Category is set in the inspector's "This form" panel.
 - **Rail** (`BuilderRail`): Add lists every block by purpose (Questions, Client
   record, Layout, Text, Tables, Signing, Compliance, Office), with a search.
   A block added from the list goes below the selected block, and the list
@@ -223,11 +228,11 @@ selection and returning to a section with a reused child id.
   tabs, and Letter for letters. With nothing selected, "This form" shows the
   form checks, the category and counts.
 
-Fill (`shell/FillView.tsx`) is the form as a client fills it in; Print
-(`shell/PrintView.tsx`) is the form as it prints, completed with the answers
-given in Fill, or blank, every question in, until something is answered. The
-two share the answers (`shell/testAnswers.ts` decides which say something),
-and none of them is saved.
+The builder's Fill and Print views moved to the form's page as "Type
+answers" (`library/TypedAnswers.tsx`): the form as a client fills it in, over
+the client's details when one is chosen, and the pages below print the
+answers, leaving out the questions they skip. `library/givenAnswers.ts`
+decides which answers say something. Nothing typed there is saved.
 
 Below 1024px wide one part shows at a time, chosen from a bar at the bottom
 (Page, Add, Outline, Settings). Block operations are in
@@ -251,7 +256,7 @@ opens the block it is about; the form still saves with checks open.
   same answer: a copied details grid keeps its keys. A key from the client
   record (`@/shared/product-keys`, the set is `RECORD_KEYS` in `gridFields.ts`)
   is left out, because showing the client's name twice is one answer on
-  purpose. Keys are compared as the fill views write them
+  purpose. Keys are compared as the fill renderers write them
   (`src/shared/forms/answerKeys.ts`), including the ones made from a block's
   id (`radio_<block>`, `field_<block>_<n>`, `chk_<block>_<row>_<col>`). Copying a block gives it and every block inside
   it new ids (`copyBlock` in `formBuilderModel.ts`); before that, a copied
@@ -296,7 +301,7 @@ A block can be shown only when answers match: "Shown when Smoker is “Yes”".
 The rule is saved on the block as `visibilityRule`; early versions wrote it to
 `data.__visibilityRule`, which is still read and is removed on the next save.
 `src/shared/forms/blockVisibility.ts` evaluates rules, lists the answers a
-rule can read and words a rule. The builder's Fill view, the admin's
-`InteractiveFormRenderer` and both client request pages skip a hidden block
+rule can read and words a rule. The admin's `InteractiveFormRenderer` (Type
+answers on a form's page) and both client request pages skip a hidden block
 and do not require its fields. The blank printed form draws every block; a
 completed copy leaves the hidden ones out.

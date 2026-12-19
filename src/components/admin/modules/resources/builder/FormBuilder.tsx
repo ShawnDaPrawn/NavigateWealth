@@ -12,21 +12,13 @@ import { TooltipProvider } from '../../../../ui/tooltip';
 import { cn } from '../../../../ui/utils';
 import { toast } from 'sonner';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
-import { BuilderTopBar, type BuilderView } from './shell/BuilderTopBar';
-import { SendFormButton } from './shell/SendFormDialog';
+import { BuilderTopBar } from './shell/BuilderTopBar';
 import { BuilderRail, type RailTab } from './shell/BuilderRail';
-import { FillView } from './shell/FillView';
-import { PrintView } from './shell/PrintView';
 import { FormSummary } from './shell/FormSummary';
 import { formChecks } from './shell/formChecks';
 import { ShortcutsDialog } from './shell/ShortcutsDialog';
 import { blockName, sectionContext } from './shell/blockCatalogue';
-
-// Phase 1/Phase 2 imports
-import { TemplateGallery } from './components/TemplateGallery';
-import { type StarterTemplate } from './constants';
 import {
-  generateId,
   saveToApi,
   getLetterStarterBlocks,
   type FormResourceData,
@@ -38,60 +30,32 @@ import { AutosaveIndicator } from './AutosaveIndicator';
 // FormBuilder component
 // ============================================================================
 
+/** A form as it was saved, for the place the builder returns to. */
+export interface SavedForm {
+  id: string;
+  category: string;
+}
+
 interface FormBuilderProps {
-  onBack: () => void;
+  /**
+   * Leaves the builder once what was not saved is saved: with the form as
+   * saved, or nothing for a new form left empty.
+   */
+  onBack: (saved?: SavedForm) => void;
   onSave?: (resource?: Record<string, unknown>) => void;
-  initialData?: Record<string, unknown>; // For editing existing forms later
-  /** When set, opens the builder in letter mode with starter content */
+  /** The form to change; a new form starts empty. */
+  initialData?: Record<string, unknown>;
+  /** A new letter starts from the letter's starter content. */
   mode?: 'form' | 'letter';
 }
 
+/**
+ * The form builder. It only builds: a new form starts on an empty page, with
+ * no templates, and a form is filled in, printed and sent from its own page.
+ */
 export const FormBuilder = ({ onBack, onSave, initialData, mode = 'form' }: FormBuilderProps) => {
   const resource = initialData as FormResourceData | undefined;
-  // Determine if this is letter mode (from prop or from loaded category)
   const isLetterMode = mode === 'letter' || resource?.category === 'Letters';
-
-  // -- Phase 1: Template Gallery for new resources --
-  const [showTemplateGallery, setShowTemplateGallery] = useState(
-    !initialData && mode !== 'letter', // Show gallery for new forms, not edits or letters
-  );
-  const [templateBlocks, setTemplateBlocks] = useState<FormBlock[] | null>(null);
-  const [templateCategory, setTemplateCategory] = useState<string | null>(null);
-  const [templateTitle, setTemplateTitle] = useState<string | null>(null);
-
-  const handleSelectTemplate = useCallback((template: StarterTemplate) => {
-    // Deep-clone blocks to avoid sharing references
-    const clonedBlocks =
-      template.blocks.length > 0
-        ? JSON.parse(JSON.stringify(template.blocks)).map((b: FormBlock) => ({
-            ...b,
-            id: generateId(), // Fresh IDs to avoid collisions
-          }))
-        : [];
-    setTemplateBlocks(clonedBlocks);
-    setTemplateCategory(template.category);
-    setTemplateTitle(
-      template.id === 'blank' || template.id === 'blank_letter' ? null : template.name,
-    );
-    setShowTemplateGallery(false);
-  }, []);
-
-  // Show Template Gallery overlay for new forms
-  if (showTemplateGallery) {
-    return (
-      <TemplateGallery mode={mode} onSelectTemplate={handleSelectTemplate} onCancel={onBack} />
-    );
-  }
-
-  // Resolve initial blocks: template selection > initialData > defaults
-  const resolvedInitialBlocks =
-    templateBlocks ??
-    resource?.blocks ??
-    (isLetterMode && !initialData ? getLetterStarterBlocks() : []);
-  const resolvedCategory =
-    templateCategory ?? resource?.category ?? (isLetterMode ? 'Letters' : 'Forms');
-  const resolvedTitle =
-    templateTitle ?? resource?.name ?? (isLetterMode ? 'Company Letter' : 'Client Consent Form');
 
   return (
     <FormBuilderWorkspace
@@ -99,16 +63,18 @@ export const FormBuilder = ({ onBack, onSave, initialData, mode = 'form' }: Form
       onSave={onSave}
       initialData={initialData}
       mode={mode}
-      resolvedInitialBlocks={resolvedInitialBlocks}
-      resolvedCategory={resolvedCategory}
-      resolvedTitle={resolvedTitle}
+      resolvedInitialBlocks={
+        resource?.blocks ?? (isLetterMode && !initialData ? getLetterStarterBlocks() : [])
+      }
+      resolvedCategory={resource?.category ?? (isLetterMode ? 'Letters' : 'Forms')}
+      resolvedTitle={resource?.name ?? (isLetterMode ? 'Company Letter' : 'Untitled form')}
       isLetterMode={isLetterMode}
     />
   );
 };
 
 // ============================================================================
-// FormBuilderWorkspace — the actual builder UI (extracted for template flow)
+// FormBuilderWorkspace — the builder's screen
 // ============================================================================
 
 interface FormBuilderWorkspaceProps extends FormBuilderProps {
@@ -147,9 +113,6 @@ const FormBuilderWorkspace = ({
   const [formCategory, setFormCategory] = useState(resolvedCategory);
   const [manualSaving, setManualSaving] = useState(false);
 
-  // -- Design, Fill (the form as a client fills it in) or Print (as it prints, with those answers) --
-  const [view, setView] = useState<BuilderView>('design');
-  const [previewResponses, setPreviewResponses] = useState<Record<string, unknown>>({});
   const [railTab, setRailTab] = useState<RailTab>('add');
   /** Below the desktop layout, one panel shows at a time. */
   const [phoneView, setPhoneView] = useState<'page' | 'rail' | 'edit'>('page');
@@ -176,7 +139,7 @@ const FormBuilderWorkspace = ({
   React.useEffect(() => {
     if (resource) {
       resetBlocks(resource.blocks || []);
-      setFormTitle(resource.name || 'Client Consent Form');
+      setFormTitle(resource.name || 'Untitled form');
       setFormCategory(resource.category || 'Forms');
       setLetterMeta(resource.letterMeta || {});
       setResourceId(resource.id);
@@ -256,9 +219,7 @@ const FormBuilderWorkspace = ({
     try {
       const data = (await saveToApi(currentPayload, resourceId)) as { resource?: { id?: string } };
       const isCreate = !resourceId;
-      toast.success(
-        `${isLetterMode ? 'Letter' : 'Form template'} ${isCreate ? 'created' : 'updated'} successfully`,
-      );
+      toast.success(`${isLetterMode ? 'Letter' : 'Form'} saved`);
 
       // If this was a new resource, capture the ID so future saves are updates
       if (isCreate && data?.resource?.id) {
@@ -269,7 +230,7 @@ const FormBuilderWorkspace = ({
       return data?.resource?.id ?? resourceId;
     } catch (error: unknown) {
       console.error('[FormBuilder] Manual save error:', error);
-      toast.error('Failed to save template', {
+      toast.error(`The ${isLetterMode ? 'letter' : 'form'} could not be saved`, {
         description: error instanceof Error ? error.message : 'An unexpected error occurred',
       });
       return undefined;
@@ -299,7 +260,7 @@ const FormBuilderWorkspace = ({
   // -- Bring a block added or picked in the rail into view on the page --
   const revealNext = useRef(false);
   useEffect(() => {
-    if (!revealNext.current || !selectedBlockId || phoneView !== 'page' || view !== 'design') {
+    if (!revealNext.current || !selectedBlockId || phoneView !== 'page') {
       return;
     }
     revealNext.current = false;
@@ -309,7 +270,7 @@ const FormBuilderWorkspace = ({
         ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [selectedBlockId, phoneView, view, blocks]);
+  }, [selectedBlockId, phoneView, blocks]);
 
   const addFromRail = useCallback(
     (type: BlockType) => {
@@ -330,21 +291,25 @@ const FormBuilderWorkspace = ({
   const checks = useMemo(() => formChecks(blocks), [blocks]);
   const checkedIds = useMemo(() => new Set(checks.map((c) => c.blockId)), [checks]);
   const showChecks = useCallback(() => {
-    setView('design');
     setSelectedBlockId(null);
     setPhoneView('edit');
   }, []);
   const addAtEnd = useCallback(() => setSelectedBlockId(null), []);
-  const setAnswer = useCallback(
-    (key: string, value: unknown) => setPreviewResponses((prev) => ({ ...prev, [key]: value })),
-    [],
-  );
-  const clearAnswers = useCallback(() => setPreviewResponses({}), []);
-  // A form goes out as saved: save first when it is new or has changes.
-  const prepareSend = useCallback(
-    async () => (resourceId && !isDirty ? resourceId : handleManualSave()),
-    [resourceId, isDirty, handleManualSave],
-  );
+
+  // -- BACK: what is not saved is saved first, so the form's page shows the
+  // changes. A new form left as it opened is not saved. If the save fails,
+  // the builder stays open with the changes.
+  const [leaving, setLeaving] = useState(false);
+  const handleBack = useCallback(async () => {
+    let id = resourceId;
+    if (isDirty) {
+      setLeaving(true);
+      id = await handleManualSave();
+      setLeaving(false);
+      if (!id) return;
+    }
+    onBack(id ? { id, category: formCategory } : undefined);
+  }, [resourceId, isDirty, handleManualSave, onBack, formCategory]);
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) || null;
   const selectedIndex = selectedBlock ? blocks.indexOf(selectedBlock) : -1;
@@ -357,7 +322,9 @@ const FormBuilderWorkspace = ({
     <TooltipProvider delayDuration={300}>
       <div className="flex h-[calc(100dvh-60px)] min-h-[560px] flex-col bg-nw-paper">
         <BuilderTopBar
-          onBack={onBack}
+          onBack={() => void handleBack()}
+          backLabel={isNewResource ? `Back to forms` : `Back to the ${kind.toLowerCase()}`}
+          leaving={leaving}
           title={formTitle}
           onTitleChange={setFormTitle}
           kind={kind}
@@ -370,12 +337,6 @@ const FormBuilderWorkspace = ({
               manualSaving={manualSaving}
             />
           }
-          view={view}
-          printable={!isLetterMode}
-          onViewChange={(next) => {
-            setView(next);
-            if (next !== 'design') setSelectedBlockId(null);
-          }}
           canUndo={canUndo}
           canRedo={canRedo}
           undoSteps={historySize}
@@ -387,121 +348,96 @@ const FormBuilderWorkspace = ({
           onShowChecks={showChecks}
           onSave={handleManualSave}
           saving={isSaving}
-          send={
-            isLetterMode ? undefined : <SendFormButton formName={formTitle} prepare={prepareSend} />
-          }
         />
 
-        {view === 'fill' && (
-          <FillView
-            title={formTitle}
+        {/* The canvas puts the PDF stylesheet on the page, whose unlayered
+            utilities (.w-full, .flex-1, .p-4, .gap-1) beat a responsive class
+            on the same property; the panels size with basis and grow instead. */}
+        <div className="flex min-h-0 flex-1">
+          <BuilderRail
+            tab={railTab}
+            onTabChange={setRailTab}
             blocks={blocks}
-            responses={previewResponses}
-            onChange={setAnswer}
-            onClear={clearAnswers}
+            selectedBlockId={selectedBlockId}
+            onSelectBlock={selectFromOutline}
+            onAddBlock={addFromRail}
+            onAddAtEnd={addAtEnd}
+            checkedIds={checkedIds}
+            className={cn(
+              'min-w-0 basis-0 grow lg:flex lg:w-[264px] lg:shrink-0 lg:grow-0 lg:basis-auto lg:border-r',
+              phoneView === 'rail' ? 'flex' : 'hidden',
+            )}
           />
-        )}
-        {view === 'print' && (
-          <PrintView
-            title={formTitle}
-            blocks={blocks}
-            responses={previewResponses}
-            onFill={() => setView('fill')}
-            onClear={clearAnswers}
-          />
-        )}
-        {view === 'design' && (
-          // The canvas puts the PDF stylesheet on the page, whose unlayered
-          // utilities (.w-full, .flex-1, .p-4, .gap-1) beat a responsive class
-          // on the same property; the panels size with basis and grow instead.
-          <div className="flex min-h-0 flex-1">
-            <BuilderRail
-              tab={railTab}
-              onTabChange={setRailTab}
+          <div
+            ref={pageColumn}
+            className={cn(
+              'min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-nw-paper-2 px-3 py-4 sm:px-6 sm:py-6 lg:block',
+              phoneView === 'page' ? 'block' : 'hidden',
+            )}
+          >
+            <FormCanvas
               blocks={blocks}
               selectedBlockId={selectedBlockId}
-              onSelectBlock={selectFromOutline}
-              onAddBlock={addFromRail}
-              onAddAtEnd={addAtEnd}
-              checkedIds={checkedIds}
-              className={cn(
-                'min-w-0 basis-0 grow lg:flex lg:w-[264px] lg:shrink-0 lg:grow-0 lg:basis-auto lg:border-r',
-                phoneView === 'rail' ? 'flex' : 'hidden',
-              )}
-            />
-            <div
-              ref={pageColumn}
-              className={cn(
-                'min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-nw-paper-2 px-3 py-4 sm:px-6 sm:py-6 lg:block',
-                phoneView === 'page' ? 'block' : 'hidden',
-              )}
-            >
-              <FormCanvas
-                blocks={blocks}
-                selectedBlockId={selectedBlockId}
-                onSelectBlock={setSelectedBlockId}
-                onDeleteBlock={handleDeleteBlock}
-                onMoveBlock={handleMoveBlock}
-                onDuplicateBlock={handleDuplicateBlock}
-                onReorderBlocks={handleReorderBlocks}
-                onMoveBlockToContainer={handleMoveBlockToContainer}
-                onAddBlockToContainer={handleAddBlockToContainer}
-                onAddToolboxBlock={handleAddToolboxBlock}
-                docTitle={formTitle}
-                category={formCategory}
-                letterMeta={letterMeta}
-                zoom={pageFit}
-              />
-            </div>
-            <PropertiesPanel
-              block={selectedBlock}
-              onUpdate={handleUpdateBlock}
-              onDelete={handleDeleteBlock}
-              onMove={handleMoveBlock}
-              onDuplicate={handleDuplicateBlock}
-              isFirst={selectedIndex === 0}
-              isLast={selectedIndex === blocks.length - 1}
+              onSelectBlock={setSelectedBlockId}
+              onDeleteBlock={handleDeleteBlock}
+              onMoveBlock={handleMoveBlock}
+              onDuplicateBlock={handleDuplicateBlock}
+              onReorderBlocks={handleReorderBlocks}
+              onMoveBlockToContainer={handleMoveBlockToContainer}
+              onAddBlockToContainer={handleAddBlockToContainer}
+              onAddToolboxBlock={handleAddToolboxBlock}
+              docTitle={formTitle}
               category={formCategory}
               letterMeta={letterMeta}
-              onLetterMetaChange={setLetterMeta}
-              onUpdateRule={handleUpdateRule}
-              blocks={blocks}
-              formPanel={
-                <FormSummary
-                  kind={kind}
-                  blocks={blocks}
-                  category={formCategory}
-                  onCategoryChange={setFormCategory}
-                  onShowShortcuts={showShortcuts}
-                  checks={checks}
-                  onOpenCheck={selectFromOutline}
-                />
-              }
-              className={cn(
-                'min-w-0 basis-0 grow border-nw-line lg:flex lg:w-[320px] lg:shrink-0 lg:grow-0 lg:basis-auto lg:border-l',
-                phoneView === 'edit' ? 'flex' : 'hidden',
-              )}
+              zoom={pageFit}
             />
           </div>
-        )}
-
-        {view === 'design' && (
-          <PhoneBar
-            view={phoneView}
-            railTab={railTab}
-            selected={
-              selectedBlock
-                ? [blockName(selectedBlock.type), sectionContext(blocks, selectedBlock.id)]
-                    .filter(Boolean)
-                    .join(' · ')
-                : ''
+          <PropertiesPanel
+            block={selectedBlock}
+            onUpdate={handleUpdateBlock}
+            onDelete={handleDeleteBlock}
+            onMove={handleMoveBlock}
+            onDuplicate={handleDuplicateBlock}
+            isFirst={selectedIndex === 0}
+            isLast={selectedIndex === blocks.length - 1}
+            category={formCategory}
+            letterMeta={letterMeta}
+            onLetterMetaChange={setLetterMeta}
+            onUpdateRule={handleUpdateRule}
+            blocks={blocks}
+            formPanel={
+              <FormSummary
+                kind={kind}
+                blocks={blocks}
+                category={formCategory}
+                onCategoryChange={setFormCategory}
+                onShowShortcuts={showShortcuts}
+                checks={checks}
+                onOpenCheck={selectFromOutline}
+              />
             }
-            onShow={(next, tab) => {
-              setPhoneView(next);
-              if (tab) setRailTab(tab);
-            }}
+            className={cn(
+              'min-w-0 basis-0 grow border-nw-line lg:flex lg:w-[320px] lg:shrink-0 lg:grow-0 lg:basis-auto lg:border-l',
+              phoneView === 'edit' ? 'flex' : 'hidden',
+            )}
           />
-        )}
+        </div>
+
+        <PhoneBar
+          view={phoneView}
+          railTab={railTab}
+          selected={
+            selectedBlock
+              ? [blockName(selectedBlock.type), sectionContext(blocks, selectedBlock.id)]
+                  .filter(Boolean)
+                  .join(' · ')
+              : ''
+          }
+          onShow={(next, tab) => {
+            setPhoneView(next);
+            if (tab) setRailTab(tab);
+          }}
+        />
 
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       </div>

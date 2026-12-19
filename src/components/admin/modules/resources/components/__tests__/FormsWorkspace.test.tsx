@@ -80,20 +80,37 @@ const exportLetterAsDocx = vi.hoisted(() => vi.fn());
 vi.mock('@/components/admin/modules/resources/templates/letterDocxExport', () => ({
   exportLetterAsDocx,
 }));
+// Leaving passes the form as saved, as the builder does: the one it opened
+// with, or nothing for a new form left empty. "Leave with a new form" is a
+// new form saved as `form-new`.
 vi.mock('@/components/admin/modules/resources/builder/FormBuilder', () => ({
   FormBuilder: ({
     mode,
+    initialData,
     onBack,
     onSave,
   }: {
     mode: string;
-    onBack: () => void;
+    initialData?: { id: string; category: string };
+    onBack: (saved?: { id: string; category: string }) => void;
     onSave: () => void;
   }) => (
     <div>
       <p>Builder stub: {mode}</p>
       <button onClick={onSave}>Save in builder</button>
-      <button onClick={onBack}>Leave builder</button>
+      <button
+        onClick={() =>
+          onBack(initialData && { id: initialData.id, category: initialData.category })
+        }
+      >
+        Leave builder
+      </button>
+      <button onClick={() => onBack({ id: 'form-new', category: 'Forms' })}>
+        Leave with a new form
+      </button>
+      <button onClick={() => onBack({ id: 'legal-2', category: 'Legal' })}>
+        Leave with a legal source
+      </button>
     </div>
   ),
 }));
@@ -166,6 +183,8 @@ beforeEach(() => {
   state.deleteResource.mockResolvedValue(undefined);
   state.duplicateResource.mockResolvedValue(undefined);
   state.updateResource.mockResolvedValue(undefined);
+  state.refresh.mockReset();
+  state.refresh.mockResolvedValue(undefined);
 });
 
 describe('FormsWorkspace: the forms page', () => {
@@ -293,6 +312,35 @@ describe('FormsWorkspace: the builder', () => {
     ).toBeTruthy();
     expect(where()).toBe('?form=form-1');
     expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it('opens a new form’s page once the list has been read again with it in', async () => {
+    let reload = () => {};
+    state.refresh.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          reload = () => {
+            state.forms = [...FORMS, form({ id: 'form-new', name: 'Annual review form' })];
+            resolve();
+          };
+        }),
+    );
+    renderWorkspace('/?build=form');
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave with a new form' }));
+    // Not before the list has it: the page would say the form was not found.
+    expect(where()).toBe('?build=form');
+    reload();
+    await waitFor(() => expect(where()).toBe('?form=form-new'));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Annual review form' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Form not found')).toBeNull();
+  });
+
+  it('returns to the list from a form saved as a legal document’s source', async () => {
+    renderWorkspace('/?build=form');
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave with a legal source' }));
+    await waitFor(() => expect(where()).toBe(''));
   });
 
   it('opens an existing letter in the builder from a pasted link', async () => {

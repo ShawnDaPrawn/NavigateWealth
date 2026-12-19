@@ -1,25 +1,21 @@
 /**
- * Send to fill in (`shell/SendFormDialog.tsx`): the builder's Send button and
- * the dialog that makes a link to the form for one person.
+ * Send to fill in (`shell/SendFormDialog.tsx`): the dialog, opened from a
+ * form's page, that makes a link to the form for one person. Who is offered
+ * Send is pinned in `FormsWorkspace.test.tsx` (super admins only, marked
+ * Soon, never for an archived form).
  *
- * Pinned here: only super admins see Send until the answers can be read in
- * the admin; the form is saved before a link is made, and a failed save makes
- * none; the link names the client or the person typed in, and the address it
- * gives is the site's /requests/:id; a refused link says why and keeps what
- * was typed.
+ * Pinned here: the link names the client or the person typed in, and the
+ * address it gives is the site's /requests/:id; a refused link says why and
+ * keeps what was typed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@/test/utils';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
-const perm = vi.hoisted(() => ({ isSuperAdmin: true }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 
 vi.mock('@/utils/api/client', () => ({ api }));
 vi.mock('sonner', () => ({ toast }));
-vi.mock('@/components/admin/modules/personnel', () => ({
-  useCurrentUserPermissions: () => ({ isSuperAdmin: perm.isSuperAdmin }),
-}));
 vi.mock('@/components/shared/ClientPicker', () => ({
   ClientPicker: ({
     selectedClient,
@@ -51,7 +47,8 @@ vi.mock('@/components/shared/ClientPicker', () => ({
     ),
 }));
 
-import { SendFormButton } from '../shell/SendFormDialog';
+import { useState } from 'react';
+import { SendFormDialog } from '../shell/SendFormDialog';
 import { formRequestUrl } from '@/utils/formRequests';
 
 const ID = '7d1f2a4e-0b3c-4d5e-8f60-123456789abc';
@@ -60,7 +57,6 @@ const writeText = vi.fn(async () => {});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  perm.isSuperAdmin = true;
   api.post.mockResolvedValue({ request: { id: ID, expiresAt: EXPIRES } });
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 });
@@ -69,32 +65,31 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
-async function openDialog(prepare = vi.fn(async (): Promise<string | undefined> => 'form-1')) {
-  render(<SendFormButton formName="Client Consent Form" prepare={prepare} />);
+/** The dialog open, as Send on a form's page opens it, and Send to open it again. */
+function Opened() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Send
+      </button>
+      <SendFormDialog
+        open={open}
+        onOpenChange={setOpen}
+        resourceId="form-1"
+        formName="Client Consent Form"
+      />
+    </>
+  );
+}
+
+async function openDialog() {
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
+    render(<Opened />);
   });
-  return prepare;
 }
 
 describe('Send to fill in', () => {
-  it('is not offered to anyone but a super admin yet', () => {
-    perm.isSuperAdmin = false;
-    render(<SendFormButton formName="F" prepare={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
-  });
-
-  it('is marked Soon', () => {
-    render(<SendFormButton formName="F" prepare={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /^Send/ }).textContent).toContain('Soon');
-  });
-
-  it('makes no link when the form could not be saved', async () => {
-    const prepare = await openDialog(vi.fn(async () => undefined));
-    expect(prepare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('makes a link for a client picked from the list, and copies it', async () => {
     await openDialog();
     const dialog = screen.getByRole('dialog', { name: 'Send to fill in' });
