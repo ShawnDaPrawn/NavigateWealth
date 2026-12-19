@@ -1,12 +1,13 @@
 /**
- * Your requests — the change requests the client has sent, and where each is.
+ * Your instructions — the changes the client has asked for on their policies,
+ * and where each is, on the Policies rail.
  *
- * Shown only when there is at least one. The status is the one the practice
- * sets in the admin Submissions inbox.
+ * The status is the one the practice sets in the admin Submissions inbox.
+ * With none sent yet, the card says what an instruction is for.
  */
 import { useQuery } from '@tanstack/react-query';
+import { cn } from '../../ui/utils';
 import { policyUpdatedDate } from '../../portal/policyUpdated';
-import { CARD, CARD_H, H2, META, PILL, STRONG, type Tone } from '../../portal/ui/nw';
 import {
   changeRequestKeys,
   changeRequestStatusLabel,
@@ -14,11 +15,11 @@ import {
   type ClientChangeRequest,
 } from './changeRequestApi';
 
-const STATUS_TONE: Record<string, Tone> = {
+const STATUS_TONE: Record<string, string> = {
   new: 'info',
   pending: 'warn',
   completed: 'ok',
-  archived: 'plain',
+  archived: '',
 };
 
 function policyLabel(request: ClientChangeRequest): string {
@@ -30,44 +31,70 @@ function sentOn(value: string): string {
   return date ? `Sent ${date}` : '';
 }
 
-export function YourRequests({ className = '' }: { className?: string }) {
-  const { data } = useQuery({
+export function YourRequests({ onNew }: { onNew?: () => void }) {
+  const { data = [] } = useQuery({
     queryKey: changeRequestKeys.mine,
     queryFn: listChangeRequests,
     staleTime: 60 * 1000,
   });
-
-  if (!data || data.length === 0) return null;
+  const open = data.filter((r) => r.status === 'new' || r.status === 'pending').length;
 
   return (
-    <section aria-labelledby="your-requests-title" className={`${CARD} ${className}`}>
-      <div className={CARD_H}>
-        <h2 id="your-requests-title" className={H2}>
-          Your requests
-        </h2>
-      </div>
-      <ul className="divide-y divide-[#ece7de]">
-        {data.map((request) => (
-          <li
-            key={request.id}
-            className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+    <section aria-labelledby="your-requests-title" className="ds-card min-w-0 overflow-hidden">
+      <div className="ds-card-h">
+        <div className="min-w-0">
+          <h2 id="your-requests-title" className="ds-h2">
+            Your instructions
+          </h2>
+          <p className="ds-meta">
+            {data.length === 0
+              ? 'None sent yet'
+              : open > 0
+                ? `${open} in progress`
+                : 'All dealt with'}
+          </p>
+        </div>
+        {onNew && (
+          <button
+            type="button"
+            onClick={onNew}
+            className="-mr-2 inline-flex min-h-[44px] shrink-0 items-center rounded-md px-2 text-[13px] font-semibold text-nw-violet hover:bg-nw-violet-tint"
           >
-            <div className="min-w-0">
-              <p className={STRONG}>{request.changeTypeLabel}</p>
-              <p className="text-[14px] text-[#3d4556]">
-                {policyLabel(request)}
-                {request.policyNumber ? ` · ${request.policyNumber}` : ''}
-              </p>
-              <p className={META}>{sentOn(request.submittedAt)}</p>
-            </div>
-            <span
-              className={`self-start sm:self-center ${PILL[STATUS_TONE[request.status] ?? 'info']}`}
+            Give an instruction
+          </button>
+        )}
+      </div>
+      {data.length === 0 ? (
+        <p className="ds-meta px-5 py-4">
+          Ask us to change one of your policies. Each instruction shows here until we have dealt
+          with it.
+        </p>
+      ) : (
+        <ul>
+          {data.map((request) => (
+            <li
+              key={request.id}
+              className="flex items-start justify-between gap-3 border-t border-nw-line-soft px-5 py-3 first:border-t-0"
             >
-              {changeRequestStatusLabel(request.status)}
-            </span>
-          </li>
-        ))}
-      </ul>
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-nw-ink">{request.changeTypeLabel}</p>
+                <p className="text-[13px] text-nw-text">{policyLabel(request)}</p>
+                <p className="ds-meta">
+                  {[request.policyNumber, sentOn(request.submittedAt)].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'ds-pill shrink-0 whitespace-nowrap',
+                  STATUS_TONE[request.status] ?? 'info',
+                )}
+              >
+                {changeRequestStatusLabel(request.status)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

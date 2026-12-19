@@ -87,6 +87,31 @@ vi.mock('../../portal/home/useClientPlan', async (importActual) => ({
     overview: { policiesByCategory: {}, fnaResultsMap: {}, fnaStatuses: [] },
   }),
 }));
+// The plan's rows as `planRowsFor` gives them: life cover measured, the rest not.
+vi.mock('../../admin/modules/client-management', async (importActual) => ({
+  ...(await importActual<typeof import('../../admin/modules/client-management')>()),
+  planRowsFor: () => [
+    {
+      need: 'Life cover',
+      status: 'shortfall',
+      statusLabel: 'Shortfall',
+      inPlace: 'R\u00a03\u00a0000\u00a0000',
+      coverRatio: 0.5,
+      recommended: 'R\u00a06\u00a0000\u00a0000',
+      gap: 'R\u00a03\u00a0000\u00a0000',
+      analysis: 'Reviewed 3 Sep 2026',
+    },
+    {
+      need: 'Retirement',
+      status: 'unmeasured',
+      statusLabel: 'Not reviewed yet',
+      inPlace: 'R\u00a01\u00a0310\u00a0000 saved',
+      recommended: '—',
+      gap: '—',
+      analysis: 'Not reviewed yet',
+    },
+  ],
+}));
 const save = vi.fn();
 vi.mock('../productsServices/schedule/schedulePdf', () => ({
   buildSchedulePdf: vi.fn(async () => ({ save })),
@@ -128,6 +153,8 @@ function renderPage() {
   );
 }
 
+const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ');
+
 function section(name: string) {
   return screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement;
 }
@@ -137,21 +164,27 @@ describe('Policies page', () => {
     holdings = allHoldings;
   });
 
-  it('shows one section per area held, with the verdict from a published analysis', () => {
+  it('shows one card per area held, with its needs against the published plan', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Policies' })).toBeTruthy();
     const protection = section('Protection');
-    expect(within(protection).getByText('Shortfall')).toBeTruthy();
-    expect(within(protection).getByText('of R6,000,000 needed')).toBeTruthy();
+    const measured = within(protection).getByRole('list', { name: 'Protection against your plan' });
+    expect(within(measured).getByText('Shortfall')).toBeTruthy();
+    expect(text(measured)).toContain('of R 6 000 000');
     expect(within(protection).getByText(/Policy 5100482217 · Updated 02 Sep 2026/)).toBeTruthy();
-    expect(within(section('Retirement')).getByText('Not reviewed')).toBeTruthy();
+    // Measured by an analysis, but none published for it yet.
+    expect(text(section('Retirement'))).toContain('Not reviewed yet');
+    expect(
+      within(section('Retirement')).queryByRole('list', { name: /against your plan/ }),
+    ).toBeNull();
   });
 
   // Codex review on #797: the total summed every risk holding's cover.
   it('totals life cover as Home does, from the client’s own life cover', () => {
     renderPage();
-    const tile = screen.getByText('Life cover').parentElement!;
-    expect(within(tile).getByText('R2,500,000')).toBeTruthy();
+    const figures = screen.getByRole('region', { name: 'Across your policies' });
+    expect(text(figures)).toContain('R 2 500 000');
+    expect(text(figures)).toContain('of R 6 000 000 needed');
   });
 
   it('opens a policy on its area page, and keeps other policies without a link', () => {
@@ -184,24 +217,18 @@ describe('Policies page', () => {
     expect(screen.getByText('Discovery: Medical Aid FNA')).toBeTruthy();
   });
 
-  it('puts the client’s instructions on their own tab, counting those in progress', async () => {
+  it('lists the client’s instructions beside their policies, counting those in progress', async () => {
     renderPage();
-    const instructions = await screen.findByRole('tab', { name: /Instructions/ });
-    expect(instructions.textContent).toBe('Instructions1 in progress');
-    const policies = screen.getByRole('tab', { name: /Policies/ });
-    expect(policies.getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByRole('heading', { name: 'Your requests' })).toBeNull();
-    fireEvent.click(instructions);
-    expect(screen.getByRole('heading', { name: 'Your requests' })).toBeTruthy();
-    expect(screen.getByText('Bank account change')).toBeTruthy();
-    expect(screen.queryByRole('heading', { level: 2, name: 'Protection' })).toBeNull();
-    fireEvent.click(policies);
+    const instructions = section('Your instructions');
+    expect(await within(instructions).findByText('Bank account change')).toBeTruthy();
+    expect(within(instructions).getByText('1 in progress')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Protection' })).toBeTruthy();
   });
 
   it('gives an instruction on a policy and files it against that policy', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Give an instruction' }));
+    // The header and the instructions card both offer it.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Give an instruction' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'Give an instruction' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send instruction' }));
     await waitFor(() => expect(sendChangeRequest).toHaveBeenCalledTimes(1));
@@ -221,6 +248,15 @@ describe('Policies page', () => {
       /^Navigate Wealth - Portfolio schedule \d{4}-\d{2}-\d{2}\.pdf$/,
     );
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('with nothing held, runs the areas we can look at across the page, with no rail', () => {
+    holdings = [];
+    renderPage();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    const areas = section('Not held through us');
+    expect(within(areas).getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.queryByRole('region', { name: 'Across your policies' })).toBeNull();
   });
 
   it('offers no schedule when nothing is on record', () => {
