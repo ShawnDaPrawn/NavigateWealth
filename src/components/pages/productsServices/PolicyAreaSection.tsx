@@ -125,7 +125,7 @@ function PolicyRow({
 export function PolicyAreaSection({
   section,
   measured,
-  reviewable,
+  notReviewed,
   openRequests,
   onQuote,
   onDiscovery,
@@ -133,8 +133,8 @@ export function PolicyAreaSection({
   section: PolicySection;
   /** The area's needs a published analysis has measured, in the plan's rows. */
   measured: PlanRow[];
-  /** Whether a needs analysis measures this area at all. */
-  reviewable: boolean;
+  /** The area has a needs analysis, and none is published for it yet. */
+  notReviewed: boolean;
   /** Holdings with a change request the practice has not closed. */
   openRequests: ReadonlySet<string>;
 }) {
@@ -144,7 +144,7 @@ export function PolicyAreaSection({
   const meta = [
     countText(section.holdings.length, 'policy', 'policies'),
     monthly > 0 && `${rand(monthly)} a month`,
-    reviewable && measured.length === 0 && 'Not reviewed yet',
+    notReviewed && 'Not reviewed yet',
   ]
     .filter(Boolean)
     .join(' · ');

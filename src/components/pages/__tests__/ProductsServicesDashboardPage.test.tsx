@@ -55,6 +55,7 @@ const area = (id: string, status: string, extra = {}) => ({
   href: '',
   ...extra,
 });
+const investmentArea = area('investment', 'not-reviewed');
 const plan = {
   areas: [
     area('risk', 'shortfall', {
@@ -63,7 +64,7 @@ const plan = {
     }),
     area('medical', 'not-reviewed'),
     area('retirement', 'not-reviewed'),
-    area('investment', 'not-reviewed'),
+    investmentArea,
     area('estate', 'not-reviewed'),
   ],
   reviewedCount: 1,
@@ -119,19 +120,21 @@ vi.mock('../productsServices/schedule/schedulePdf', () => ({
 vi.mock('../productsServices/changeRequestApi', async (importActual) => ({
   ...(await importActual<typeof import('../productsServices/changeRequestApi')>()),
   sendChangeRequest: (...args: unknown[]) => sendChangeRequest(...args),
-  listChangeRequests: vi.fn(async () => [
-    {
-      id: 's1',
-      status: 'pending',
-      submittedAt: '2026-12-10T08:00:00Z',
-      holdingId: 'ra',
-      serviceLabel: 'Retirement Planning',
-      provider: 'Allan Gray',
-      productName: 'Retirement Annuity',
-      changeTypeLabel: 'Bank account change',
-    },
-  ]),
+  listChangeRequests: vi.fn(async () => requestsList),
 }));
+const ONE_REQUEST = [
+  {
+    id: 's1',
+    status: 'pending',
+    submittedAt: '2026-12-10T08:00:00Z',
+    holdingId: 'ra',
+    serviceLabel: 'Retirement Planning',
+    provider: 'Allan Gray',
+    productName: 'Retirement Annuity',
+    changeTypeLabel: 'Bank account change',
+  },
+];
+let requestsList: typeof ONE_REQUEST = ONE_REQUEST;
 vi.mock('../../portal/PortalQuoteFlowModal', () => ({
   PortalQuoteFlowModal: ({ isOpen, serviceId }: { isOpen: boolean; serviceId: string | null }) =>
     isOpen ? <div>Quote for {serviceId}</div> : null,
@@ -162,6 +165,8 @@ function section(name: string) {
 describe('Policies page', () => {
   beforeEach(() => {
     holdings = allHoldings;
+    requestsList = ONE_REQUEST;
+    investmentArea.status = 'not-reviewed';
   });
 
   it('shows one card per area held, with its needs against the published plan', () => {
@@ -252,11 +257,53 @@ describe('Policies page', () => {
 
   it('with nothing held, runs the areas we can look at across the page, with no rail', () => {
     holdings = [];
+    requestsList = [];
     renderPage();
     expect(screen.queryByRole('complementary')).toBeNull();
     const areas = section('Not held through us');
     expect(within(areas).getAllByRole('listitem')).toHaveLength(7);
     expect(screen.queryByRole('region', { name: 'Across your policies' })).toBeNull();
+  });
+
+  // Codex review on #845: the rail, and the instructions in it, went with the last policy.
+  it('keeps the client’s instructions once no policy remains', async () => {
+    holdings = [];
+    renderPage();
+    const rail = await screen.findByRole('complementary');
+    expect(await within(rail).findByText('Bank account change')).toBeTruthy();
+    expect(within(rail).queryByText('Not held through us')).toBeNull();
+  });
+
+  // Codex review on #845: investment goals have no single target, so their row
+  // is never "measured"; the area is reviewed once its analysis is published.
+  it('does not call an area with a published analysis "not reviewed"', () => {
+    holdings = [
+      ...allHoldings,
+      {
+        id: 'ut',
+        category: 'investment',
+        provider: 'Old Mutual',
+        product: 'Unit Trusts',
+        policyNumber: 'OM-1',
+        value: 400_000,
+        premium: 0,
+        status: 'Active',
+      },
+    ];
+    investmentArea.status = 'on-track';
+    renderPage();
+    expect(text(section('Investments'))).not.toContain('Not reviewed yet');
+    expect(text(section('Retirement'))).toContain('Not reviewed yet');
+  });
+
+  // Codex review on #845: the meter used the analysis's saved cover, not the
+  // figure above it.
+  it('fills the life cover meter from the cover it shows', () => {
+    renderPage();
+    const figures = screen.getByRole('region', { name: 'Across your policies' });
+    expect(within(figures).getByRole('img').getAttribute('aria-label')).toBe(
+      '42% of the life cover you need',
+    );
   });
 
   it('offers no schedule when nothing is on record', () => {

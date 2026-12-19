@@ -34,6 +34,7 @@ import { YourRequests } from './productsServices/YourRequests';
 import { ScheduleDownload } from './productsServices/schedule/ScheduleDownload';
 import { changeRequestKeys, listChangeRequests } from './productsServices/changeRequestApi';
 import {
+  PLAN_AREA_FOR_SERVICE,
   PLAN_NEEDS_FOR_SERVICE,
   buildPoliciesView,
   holdingsWithOpenRequests,
@@ -83,6 +84,15 @@ function PoliciesPage({ user }: { user: AppUser }) {
   // The rail shows once there is something held; before that the areas we
   // can look at run across the page.
   const held = !isLoading && !isError && totals.count > 0;
+  // Instructions stay in reach after the last policy goes.
+  const hasRequests = (requests?.length ?? 0) > 0;
+  const withRail = held || (!isLoading && !isError && hasRequests);
+  // Whether the area's needs analysis is published: from the plan, since an
+  // area such as investments is reviewed without a measured row.
+  const notReviewed = (module: ServiceModule | null) => {
+    const id = module ? PLAN_AREA_FOR_SERVICE[module.id] : undefined;
+    return !!id && plan?.areas.find((a) => a.id === id)?.status === 'not-reviewed';
+  };
 
   return (
     <div className="min-h-full">
@@ -121,7 +131,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
 
         <div
           className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${
-            held ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''
+            withRail ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''
           }`}
         >
           <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -159,7 +169,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
                   key={section.module?.id ?? 'other'}
                   section={section}
                   measured={measuredFor(section.module)}
-                  reviewable={!!section.module && !!PLAN_NEEDS_FOR_SERVICE[section.module.id]}
+                  notReviewed={notReviewed(section.module)}
                   openRequests={openRequests}
                   onQuote={setQuoteFor}
                   onDiscovery={
@@ -169,20 +179,22 @@ function PoliciesPage({ user }: { user: AppUser }) {
               ))
             )}
           </div>
-          {held && (
+          {withRail && (
             <aside
               aria-label="Your instructions and more"
               className="grid min-w-0 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1"
             >
-              {(canInstruct || (requests?.length ?? 0) > 0) && (
+              {(canInstruct || hasRequests) && (
                 <YourRequests onNew={canInstruct ? () => setInstructionOpen(true) : undefined} />
               )}
-              <NotHeldCard
-                modules={view.notHeld}
-                onQuote={setQuoteFor}
-                onDiscovery={setDiscoveryFor}
-                hasDiscovery={hasDiscovery}
-              />
+              {held && (
+                <NotHeldCard
+                  modules={view.notHeld}
+                  onQuote={setQuoteFor}
+                  onDiscovery={setDiscoveryFor}
+                  hasDiscovery={hasDiscovery}
+                />
+              )}
             </aside>
           )}
         </div>

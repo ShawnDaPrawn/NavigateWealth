@@ -52,6 +52,10 @@ export function PoliciesHero({
   /** The life cover row of their plan, when an analysis has measured it. */
   life?: PlanRow;
 }) {
+  // The meter measures the cover shown above it against the need, not the
+  // cover the analysis saved when it was published.
+  const need = life ? Number(life.recommended.replace(/[^\d]/g, '')) : 0;
+  const ratio = lifeCover !== null && need > 0 ? lifeCover / need : null;
   return (
     <section aria-label="Across your policies" className="ds-card overflow-hidden">
       <dl className="grid grid-cols-2 lg:grid-cols-4 [&>div+div]:border-nw-line-soft max-lg:[&>div:nth-child(n+3)]:border-t lg:[&>div+div]:border-l max-lg:[&>div:nth-child(even)]:border-l">
@@ -65,13 +69,13 @@ export function PoliciesHero({
           value={lifeCover === null ? '—' : rand(lifeCover)}
           meta={life ? `of ${life.recommended} needed` : 'Your own life cover'}
         >
-          {life?.coverRatio !== undefined && (
+          {ratio !== null && life && (
             <span
               className={cn('ds-meter mt-2.5 block !h-1.5', TONE[life.status])}
               role="img"
-              aria-label={`${Math.round(life.coverRatio * 100)}% of the life cover you need`}
+              aria-label={`${Math.round(ratio * 100)}% of the life cover you need`}
             >
-              <i style={{ width: `${Math.max(life.coverRatio * 100, 2)}%` }} />
+              <i style={{ width: `${Math.min(Math.max(ratio * 100, 2), 100)}%` }} />
             </span>
           )}
         </Figure>
