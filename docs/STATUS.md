@@ -1229,6 +1229,15 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
 
   The ten-column table and the theme colours are gone.
 
+- **Documents follows the same layout** (2026-12-19). The page opens with the
+  figures across the client's documents: how many, how many are not opened
+  yet, how many wait for a signature, and the latest
+  (`portal/documents/DocumentsCards.tsx`). The list, with its filters, sits
+  in one card. The filters are unchanged: search, category and date range.
+  Beside the list, the rail holds what is waiting to be signed and the
+  starred documents. Until there is a document or a signature request,
+  neither the figures nor the rail show.
+
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

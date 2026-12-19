@@ -146,13 +146,16 @@ export function DocumentRows({
   rows,
   actions,
   filtering,
+  bare = false,
 }: {
   rows: DocumentRow[];
   actions: DocumentActions;
   filtering: boolean;
+  /** Inside a card of the page's own: no border of its own. */
+  bare?: boolean;
 }) {
   return (
-    <div className={`${CARD} overflow-hidden`}>
+    <div data-document-rows className={bare ? 'overflow-hidden' : `${CARD} overflow-hidden`}>
       <div
         aria-hidden="true"
         className={`hidden border-b border-[#ece7de] bg-[#fbfaf7] px-4 py-2.5 ${LBL} ${COLUMNS}`}

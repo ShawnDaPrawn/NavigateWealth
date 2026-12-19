@@ -200,7 +200,8 @@ it('clears the previous search and results when the signed-in client changes', a
   user.id = 'client-2';
   page.rerender(vault());
   expect(screen.queryByText('Policy A')).toBeNull();
-  expect(await screen.findByText('Policy B')).toBeTruthy();
+  const list = await screen.findByRole('region', { name: 'Your documents' });
+  expect(await within(list).findByText('Policy B')).toBeTruthy();
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
 });
 
@@ -320,7 +321,7 @@ it('keeps the phone layout until the five columns fit', async () => {
   await screen.findByRole('button', { name: 'Download Schedule' });
   const table = container.querySelector('[class*="grid-cols-[minmax(0,1fr)_9rem"]');
   expect(table).not.toBeNull();
-  for (const el of table!.closest('.rounded-lg')!.querySelectorAll('[class]')) {
+  for (const el of table!.closest('[data-document-rows]')!.querySelectorAll('[class]')) {
     expect(el.className.toString(), el.textContent ?? '').not.toMatch(
       /\bsm:(grid|block|hidden|pl-10|items-center|gap-4)\b/,
     );
