@@ -2,7 +2,7 @@
  * "Show when" rules on a form's blocks: whether a block is shown, given the
  * answers so far, and how the rule reads in plain words.
  *
- * Used wherever a form is filled in (the form builder's Fill view, the
+ * Used wherever a form is filled in (Type answers on a form's page, the
  * admin's interactive renderer and the client request pages) so a rule means
  * the same thing everywhere. Pure: no React, no I/O.
  */

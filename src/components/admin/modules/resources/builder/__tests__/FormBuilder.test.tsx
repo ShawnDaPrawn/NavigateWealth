@@ -2,13 +2,14 @@
  * FormBuilder — Render / Characterization Test (Phase 4)
  * =======================================================
  *
- * Locks the mount contract and the top bar: Save, the Design / Fill / Print
- * switch and the keyboard shortcuts list.
+ * Locks the mount contract and the top bar. The builder only builds: a new
+ * form starts on an empty page (no templates), there is no Fill, Print or
+ * Send (they are on the form's own page), and Back saves what is not saved
+ * before it leaves.
  *
- * mode='letter' bypasses the TemplateGallery overlay (which shows for new
- * forms). Heavy sub-components (Toolbox, FormCanvas, PropertiesPanel,
- * InteractiveFormRenderer) are mocked to avoid complex canvas/registry usage.
- * api is mocked to prevent real HTTP calls on autosave.
+ * Heavy sub-components (FormCanvas, PropertiesPanel) are mocked to avoid
+ * complex canvas/registry usage. api is mocked to prevent real HTTP calls on
+ * autosave.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@/test/utils';
@@ -38,18 +39,10 @@ vi.mock('@/components/admin/modules/resources/builder/PropertiesPanel', () => ({
     block ? <p>Settings for {block.id}</p> : formPanel,
 }));
 
-// The Fill view's form stands in as one button that answers the name.
-vi.mock('@/components/admin/modules/resources/builder/InteractiveFormRenderer', () => ({
-  InteractiveFormRenderer: ({ onChange }: { onChange: (key: string, value: unknown) => void }) => (
-    <button type="button" onClick={() => onChange('fullName', 'Thabo Mokoena')}>
-      Answer the name
-    </button>
-  ),
-}));
-
-vi.mock('sonner', () => ({
+const { toast } = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
+vi.mock('sonner', () => ({ toast }));
 
 const perm = vi.hoisted(() => ({ isSuperAdmin: false }));
 vi.mock('@/components/admin/modules/personnel', () => ({
@@ -78,7 +71,11 @@ describe('FormBuilder', () => {
   it('shows Save in letter mode', () => {
     render(<FormBuilder onBack={noop} mode="letter" />);
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Letter name' })).toBeTruthy();
+    // FormCanvas reads this exact name as "no subject yet" on a new letter.
+    expect(screen.getByRole('textbox', { name: 'Letter name' })).toHaveProperty(
+      'value',
+      'Company Letter',
+    );
   });
 
   it('shows Save and the form name for a form being edited', () => {
@@ -87,89 +84,37 @@ describe('FormBuilder', () => {
     expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty('value', 'Test Form');
   });
 
-  it('switches between Design and Fill', () => {
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    const design = screen.getByRole('button', { name: 'Design' });
-    const fill = screen.getByRole('button', { name: 'Fill' });
-    expect(design.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(fill);
-    expect(fill.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(/answers are not saved/i)).toBeTruthy();
-    fireEvent.click(design);
-    expect(screen.queryByText(/answers are not saved/i)).toBeNull();
+  it('opens a new form on an empty page, with no templates to choose from', () => {
+    render(<FormBuilder onBack={noop} mode="form" />);
+    expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty(
+      'value',
+      'Untitled form',
+    );
+    expect(screen.queryByText(/template/i)).toBeNull();
+    expect(screen.getByText('Not saved yet')).toBeTruthy();
   });
 
-  it('prints the answers given in Fill, and the blank form without any', () => {
-    const blocks = [
-      {
-        id: 'g1',
-        type: 'field_grid',
-        data: { columns: 2, fields: [{ label: 'Full name', key: 'fullName' }] },
-      },
-    ];
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />);
-    const print = screen.getByRole('button', { name: 'Print' });
-    fireEvent.click(print);
-    expect(print.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('The blank form, every question in.')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fill it in' }));
-    expect(screen.getByRole('button', { name: 'Fill' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Answer the name' }));
-    expect(screen.getByText('Answers so far (1)')).toBeTruthy();
-
-    fireEvent.click(print);
-    expect(screen.getByText('A completed copy, with your 1 test answer.')).toBeTruthy();
-    const page = document.querySelector('.pdf-viewport') as HTMLElement;
-    expect(within(page).getByText('Thabo Mokoena')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear answers' }));
-    expect(screen.getByText('The blank form, every question in.')).toBeTruthy();
-    expect(within(page).queryByText('Thabo Mokoena')).toBeNull();
-  });
-
-  it('offers no Print view for a letter, whose page is how it prints', () => {
-    render(<FormBuilder onBack={noop} mode="letter" />);
-    expect(screen.getByRole('button', { name: 'Fill' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
-  });
-
-  it('offers Send for a form to super admins, and never for a letter', async () => {
-    const { unmount } = render(
+  it('only builds: no Fill, Print or Send, for a form or a letter, whoever is signed in', () => {
+    perm.isSuperAdmin = true;
+    const form = render(
       <FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />,
     );
-    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
-    unmount();
-
-    perm.isSuperAdmin = true;
-    const letter = render(<FormBuilder onBack={noop} mode="letter" />);
-    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
-    letter.unmount();
-
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Send/ }));
-    });
-    expect(screen.getByRole('dialog', { name: 'Send to fill in' })).toBeTruthy();
-    // A saved form with no changes goes out as it is.
-    expect(mockApiPut).not.toHaveBeenCalled();
-    expect(mockApiPost).not.toHaveBeenCalled();
+    for (const name of [/^Design$/, /^Fill/, /^Print/, /^Send/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    form.unmount();
+    render(<FormBuilder onBack={noop} mode="letter" />);
+    for (const name of [/^Fill/, /^Print/, /^Send/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 
-  it('saves a changed form before making a link to it', async () => {
-    perm.isSuperAdmin = true;
-    mockApiPut.mockResolvedValue({ resource: { id: 'f-1' } });
+  it('keeps undo and redo together, apart from the name and Save', () => {
     render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
-      target: { value: 'Renamed Form' },
-    });
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Send/ }));
-    });
-    expect(mockApiPut).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog', { name: 'Send to fill in' }).textContent).toContain(
-      'Renamed Form',
-    );
+    const history = screen.getByRole('group', { name: 'History' });
+    expect(within(history).getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true);
+    expect(within(history).getByRole('button', { name: 'Redo' })).toHaveProperty('disabled', true);
+    expect(within(history).queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
   it('lists the keyboard shortcuts from the top bar and with "?"', () => {
@@ -182,11 +127,87 @@ describe('FormBuilder', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
 
-  it('goes back from the top bar', () => {
+  it('goes back to the form without saving when nothing changed', async () => {
     const back = vi.fn();
+    render(
+      <FormBuilder
+        onBack={back}
+        initialData={{ id: 'f-1', name: 'Test Form', category: 'Forms' }}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the form' }));
+    });
+    expect(back).toHaveBeenCalledWith({ id: 'f-1', category: 'Forms' });
+    expect(mockApiPut).not.toHaveBeenCalled();
+  });
+
+  // Autosave waits five seconds, and leaving cancelled it: a change made just
+  // before Back was lost, and the form's page showed the form as it was.
+  it('saves a change before going back, so the form’s page shows it', async () => {
+    const back = vi.fn();
+    mockApiPut.mockResolvedValue({ resource: { id: 'f-1' } });
+    render(
+      <FormBuilder
+        onBack={back}
+        initialData={{ id: 'f-1', name: 'Test Form', category: 'Forms' }}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
+      target: { value: 'Renamed Form' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the form' }));
+    });
+    expect(mockApiPut).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockApiPut.mock.calls[0])).toContain('Renamed Form');
+    expect(back).toHaveBeenCalledWith({ id: 'f-1', category: 'Forms' });
+    expect(mockApiPut.mock.invocationCallOrder[0]).toBeLessThan(back.mock.invocationCallOrder[0]);
+    // Found in the browser: the toast called the form a "form template".
+    expect(toast.success).toHaveBeenCalledWith('Form saved');
+  });
+
+  it('stays in the builder, changes kept, when the save before going back fails', async () => {
+    const back = vi.fn();
+    mockApiPut.mockRejectedValue(new Error('Network down'));
     render(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
-    expect(back).toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
+      target: { value: 'Renamed Form' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the form' }));
+    });
+    expect(back).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('The form could not be saved', {
+      description: 'Network down',
+    });
+    expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty(
+      'value',
+      'Renamed Form',
+    );
+  });
+
+  it('leaves a new form unsaved when nothing was added, and saves one that was', async () => {
+    const back = vi.fn();
+    const empty = render(<FormBuilder onBack={back} mode="form" />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to forms' }));
+    });
+    expect(back).toHaveBeenCalledWith(undefined);
+    expect(mockApiPost).not.toHaveBeenCalled();
+    empty.unmount();
+
+    back.mockClear();
+    mockApiPost.mockResolvedValue({ resource: { id: 'new-1' } });
+    render(<FormBuilder onBack={back} mode="form" />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
+      target: { value: 'Annual review' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to forms' }));
+    });
+    expect(mockApiPost).toHaveBeenCalledTimes(1);
+    expect(back).toHaveBeenCalledWith({ id: 'new-1', category: 'Forms' });
   });
 
   it('counts the form checks, lists them in This form, and opens the block a check is about', () => {
@@ -196,11 +217,7 @@ describe('FormBuilder', () => {
       { id: 'g1', type: 'field_grid', data: { columns: 2, fields: [{ label: '' }] } },
     ];
     render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
     fireEvent.click(screen.getByRole('button', { name: '2 to check' }));
-    expect(screen.getByRole('button', { name: 'Design' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
     const list = screen.getByRole('region', { name: /Checks/ });
     expect(list.textContent).toContain('Nothing in this sectionSection 1 · Lifestyle');
     expect(list.textContent).toContain('Field 1 has no labelDetails grid · Section 2 · Health');

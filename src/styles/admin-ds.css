@@ -71,6 +71,9 @@
     font-weight: 600;
     display: inline-flex;
     align-items: center;
+    /* A button wider than its label (a square icon button, a full-width
+       button) keeps the label in the middle. */
+    justify-content: center;
     gap: 8px;
     color: var(--nw-ink);
     white-space: nowrap;

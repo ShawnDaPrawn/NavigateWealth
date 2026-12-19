@@ -57,10 +57,16 @@ function Drawn({ onReady }: { onReady?: () => void }) {
 export function FormPages({
   forms,
   data,
+  answers,
   onReady,
 }: {
   forms: FormDefinition[];
   data: Record<string, unknown>;
+  /**
+   * Answers typed on the page, over `data`: a built form prints them and
+   * leaves out the questions they skip. Without any, every question prints.
+   */
+  answers?: Record<string, unknown>;
   /** Called once every form has drawn its pages. */
   onReady?: () => void;
 }) {
@@ -79,7 +85,13 @@ export function FormPages({
                 letterMeta={form.letterMeta}
               />
             ) : (
-              <DynamicFormRenderer data={data} blocks={form.blocks} formName={form.name} />
+              <DynamicFormRenderer
+                data={data}
+                answers={answers}
+                blank={!answers}
+                blocks={form.blocks}
+                formName={form.name}
+              />
             )}
           </section>
         ))}

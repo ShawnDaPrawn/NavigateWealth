@@ -499,8 +499,9 @@ stated prerequisite has already caused a production outage once.
     skip weekends but not public holidays (they err early).
     The personnel drawer's Compliance tab and the goAML digest are separate.
 - **A form goes to a client as a link, and their answers are kept
-  (2026-12-16).** The form builder's Send (super admin only, marked Soon until
-  the answers can be read in the admin) makes a link for one person, a client
+  (2026-12-16).** Send on a form's page (super admin only, marked Soon until
+  the answers can be read in the admin; it was in the builder until
+  2026-12-19) makes a link for one person, a client
   or anyone named: `POST /form-requests` copies the form's blocks, as saved,
   into a `form_requests` row whose random id is the link's only credential.
   The client opens `/requests/:id` on the site, which reads `GET
@@ -512,7 +513,7 @@ stated prerequisite has already caused a production outage once.
   refuses any change to a submitted row and has no delete grant, so the
   answers stay against the form the client saw (§25.4). The admin copies the
   link and sends it; nothing emails it yet. A table of fixed text shows on the
-  link and in the Fill view to read (`src/shared/forms/shownTable.ts`); its
+  link and under Type answers to read (`src/shared/forms/shownTable.ts`); its
   cells are never asked, and no answer to one is kept.
 - **The practice's five compliance forms are in the form builder
   (2026-12-17):** Client Consent Form, Legislated Disclosure Notice, POPIA
@@ -579,6 +580,17 @@ stated prerequisite has already caused a production outage once.
   hold an ID number:** at most 16 of 201 have one in the profile and no
   record has an identity document saved, so the identity number box is
   usually left for the adviser to write in.
+- **The form builder only builds (2026-12-19, owner's request).** "Build a
+  form" opens an empty page: the starter templates are gone. The builder has
+  no Fill, Print or Send; they are on the form's page, where "Type answers"
+  (the builder's Fill and Print views until now) answers the form over the
+  client's details and prints the answers, leaving out the questions they
+  skip, and nothing typed is saved. Back saves what is not saved and opens
+  the form's page, a new form's too: before, leaving within the five seconds
+  autosave waits lost the last change. Undo and redo sit in the middle of the
+  top bar, and every button's label or icon is centred (`.ds-btn`); an icon
+  button sat to the left of its square. A form's page now prints a
+  conditional section on the blank form, as the builder's Print view did.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

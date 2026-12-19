@@ -11,9 +11,9 @@
  * only, marked Soon (GUIDELINES §8.5, rule 8).
  */
 import { useState, type ComponentProps, type KeyboardEvent } from 'react';
-import { Check, Copy, Link2, Loader2, Send } from 'lucide-react';
+import { Check, Copy, Link2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DsButton, SoonBadge } from '../../../../layout/page';
+import { DsButton } from '../../../../layout/page';
 import {
   Dialog,
   DialogContent,
@@ -25,7 +25,6 @@ import { Input } from '../../../../../ui/input';
 import { Label } from '../../../../../ui/label';
 import { ClientPicker } from '../../../../../shared/ClientPicker';
 import { formRequestsApi } from '../../api';
-import { useCurrentUserPermissions } from '../../../personnel';
 import { formRequestUrl } from '@/utils/formRequests';
 
 type PickedClient = ComponentProps<typeof ClientPicker>['selectedClient'];
@@ -227,65 +226,5 @@ export function SendFormDialog({ open, onOpenChange, resourceId, formName }: Sen
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * The top bar's Send button. `prepare` saves the form if it has changes and
- * answers its id, or nothing when the save failed.
- */
-export function SendFormButton({
-  formName,
-  prepare,
-}: {
-  formName: string;
-  prepare: () => Promise<string | undefined>;
-}) {
-  const { isSuperAdmin } = useCurrentUserPermissions();
-  const [resourceId, setResourceId] = useState<string>();
-  const [open, setOpen] = useState(false);
-  const [preparing, setPreparing] = useState(false);
-  if (!isSuperAdmin) return null;
-
-  const start = async () => {
-    setPreparing(true);
-    try {
-      const id = await prepare();
-      if (id) {
-        setResourceId(id);
-        setOpen(true);
-      }
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  return (
-    <>
-      <DsButton
-        variant="ghost"
-        size="sm"
-        onClick={() => void start()}
-        disabled={preparing}
-        title="Send to fill in"
-        className="order-3 shrink-0 lg:order-last"
-      >
-        {preparing ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <Send className="h-4 w-4" aria-hidden="true" />
-        )}
-        <span className="sr-only sm:not-sr-only">Send</span>
-        <SoonBadge />
-      </DsButton>
-      {resourceId && (
-        <SendFormDialog
-          open={open}
-          onOpenChange={setOpen}
-          resourceId={resourceId}
-          formName={formName}
-        />
-      )}
-    </>
   );
 }
