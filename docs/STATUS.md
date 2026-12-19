@@ -1204,6 +1204,31 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   `portal/ui/money.ts` (`rand`). The schedule and report PDFs keep
   `formatCurrencyWhole`.
 
+- **The area pages follow the same layout** (2026-12-19). These are Risk
+  management, Medical aid, Retirement planning, Investment management,
+  Employee benefits, Tax planning and Estate planning. All seven still render
+  through `DynamicServicePageWrapper` and `ServicePageLayout`, which now draw
+  in the Home layout.
+
+  - **Header:** a link back to Policies and the area's actions, with the main
+    one last.
+  - **Hero:** the area's amounts added up across its policies
+    (`layout/servicePageView.ts`). Cover and value come first and premium
+    last. It shows only when there are at least two amounts.
+  - **Against your plan:** the area's rows of the client's plan, in the main
+    column, once an analysis has measured them.
+  - **Policies:** one card per group of policies, each policy a single row
+    that opens its details.
+  - **Needs analysis:** "Your needs analysis" sits under the policies.
+  - **Rail:** "Your plan" and "Worth a look" (the page's insights, most
+    pressing first). "Your plan" shows the area as reviewed, with Home's
+    verdict, or as not reviewed yet. Whether the area is reviewed comes from
+    the plan, so investments, which have no measured row, still read as
+    reviewed once their analysis is published. Tax and employee benefits are
+    not one of the plan's areas and are left to the review.
+
+  The ten-column table and the theme colours are gone.
+
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
   `TWO_FACTOR_REQUIRED` and signed out mid-challenge. It now holds the tokens

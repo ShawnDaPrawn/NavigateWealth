@@ -26,7 +26,7 @@ export function TaxPlanningDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'tax',
-    title: 'Tax Planning Analysis',
+    title: 'Tax planning analysis',
     description: 'Start your discovery or view your published tax analysis',
   });
 
@@ -97,20 +97,20 @@ export function TaxPlanningDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Tax Analysis',
+      label: 'Tax analysis',
       description: 'Review tax efficiency',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Tax practitioner services',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'Submit Return',
+      label: 'Submit a return',
       description: 'Upload tax documents',
       icon: Upload,
       onClick: () => setShowTaxReturnModal(true),
@@ -121,9 +121,9 @@ export function TaxPlanningDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="tax_planning"
-        title="Tax Planning"
-        description="Optimise your tax position with expert planning and compliance services."
-        icon={FileText}
+        serviceId="tax-planning"
+        title="Tax planning"
+        description="Your tax returns and assessments, and the planning we do with you."
         themeColor="indigo"
         quickActions={quickActions}
         insights={insights}

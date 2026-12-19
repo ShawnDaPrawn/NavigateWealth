@@ -12,7 +12,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { Shield, Calculator, FileText, Upload } from 'lucide-react';
+import { Calculator, FileText, Upload } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { RiskPlanningFnaAPI } from '../admin/modules/risk-planning-fna';
@@ -32,7 +32,7 @@ export function RiskManagementDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'risk',
-    title: 'Financial Needs Analysis',
+    title: 'Risk needs analysis',
     description: 'Start your discovery or view your published risk analysis',
   });
 
@@ -126,20 +126,20 @@ export function RiskManagementDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Calculate your coverage gap',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Compare insurer quotes',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'Submit Claim',
+      label: 'Submit a claim',
       description: 'File a new claim',
       icon: Upload,
       onClick: () => setShowClaimModal(true),
@@ -150,9 +150,9 @@ export function RiskManagementDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="risk_planning"
-        title="Risk Management"
-        description="Comprehensive insurance solutions to safeguard your family, assets, and income against unexpected events."
-        icon={Shield}
+        serviceId="risk-management"
+        title="Risk management"
+        description="Your life, disability, severe illness and income cover, and how it measures up to what your family would need."
         themeColor="purple"
         quickActions={quickActions}
         insights={insights}
