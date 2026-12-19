@@ -3,7 +3,8 @@
  * once, wide enough to stay sharp on a phone, keeps it as an image and lets the
  * canvas go, so a long application does not hold every page's pixels at once.
  *
- * Give it a new key for new bytes: it draws the bytes it mounted with.
+ * New bytes (a filled copy fetched again) start a new drawing: what was drawn
+ * from the old bytes is let go and never shown beside the new pages.
  */
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -23,14 +24,34 @@ interface PdfPreviewProps {
   title: string;
 }
 
+/** What has been drawn, and from which bytes. */
+interface Drawing {
+  source: Uint8Array;
+  pages: string[];
+  total: number | null;
+  failed: boolean;
+}
+
+const nothingDrawn = (source: Uint8Array): Drawing => ({
+  source,
+  pages: [],
+  total: null,
+  failed: false,
+});
+
 export function PdfPreview({ bytes, title }: PdfPreviewProps) {
-  const [pages, setPages] = useState<string[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [drawing, setDrawing] = useState<Drawing>(() => nothingDrawn(bytes));
+  // Until the new bytes' first page is drawn, the old drawing is not theirs.
+  const { pages, total, failed } = drawing.source === bytes ? drawing : nothingDrawn(bytes);
 
   useEffect(() => {
     let cancelled = false;
     const urls: string[] = [];
+    const draw = (change: (current: Drawing) => Partial<Drawing>) =>
+      setDrawing((previous) => {
+        const current = previous.source === bytes ? previous : nothingDrawn(bytes);
+        return { ...current, ...change(current) };
+      });
     // pdf.js takes the buffer it is given over to its worker: give it a copy.
     // An uploaded PDF is a provider's file, not ours: nothing in it is run as
     // code (as on the server's pdf.js; STATUS, GHSA-hq66).
@@ -40,7 +61,7 @@ export function PdfPreview({ bytes, title }: PdfPreviewProps) {
       try {
         const pdf = await task.promise;
         if (cancelled) return;
-        setTotal(pdf.numPages);
+        draw(() => ({ total: pdf.numPages }));
         for (let number = 1; number <= pdf.numPages; number += 1) {
           const page = await pdf.getPage(number);
           const viewport = page.getViewport({
@@ -60,12 +81,12 @@ export function PdfPreview({ bytes, title }: PdfPreviewProps) {
           if (cancelled) return;
           const url = URL.createObjectURL(blob);
           urls.push(url);
-          setPages((drawn) => [...drawn, url]);
+          draw((current) => ({ pages: [...current.pages, url] }));
         }
       } catch (error) {
         if (!cancelled) {
           console.error('[PdfPreview] The PDF could not be drawn:', error);
-          setFailed(true);
+          draw(() => ({ failed: true }));
         }
       }
     })();
