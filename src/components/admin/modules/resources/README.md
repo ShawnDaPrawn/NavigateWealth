@@ -15,6 +15,12 @@ Compliance module**, where staff now find them (moved 2026-11):
   (`builder/`), a page of its own at `?build=form`, `?build=letter` or
   `?build=<form id>`. Mounted by `compliance/FormsTab.tsx`. The legal
   documents' old `Legal` sources are not listed: they belong to Legal.
+  The list also holds the PDFs uploaded as a provider made them
+  (`hooks/useUploadedForms.ts`, the `/form-templates` routes): each opens on
+  its own page (`library/UploadedFormView.tsx`), which draws the PDF with
+  pdf.js (`library/PdfPreview.tsx`) and fills it from a client's record on
+  the server. Their boxes are linked to the record in Tools › Form Mapping
+  Studio, which `&formTemplateId=<id>` opens on that PDF.
 - **Legal documents** (`legal-documents/LegalDocumentsManager.tsx`): each
   document's draft, live version and history. Mounted by
   `compliance/LegalTab.tsx`. `?legalDoc=<slug>` opens one, `?legalView=` picks

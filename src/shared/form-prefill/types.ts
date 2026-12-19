@@ -78,6 +78,8 @@ export interface FormTemplateRecord {
   mimeType: string;
   storagePath: string;
   status: 'draft' | 'ready';
+  /** Taken off the forms page's list, kept for later. */
+  archived?: boolean;
   fields: FormTemplateField[];
   createdAt: string;
   updatedAt: string;

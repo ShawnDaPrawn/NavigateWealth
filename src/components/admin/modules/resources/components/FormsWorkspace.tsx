@@ -1,10 +1,11 @@
 /**
  * The practice's forms, as three pages in the address:
  *
- * - the forms page, listing every form (no parameter);
- * - a form's own page, to fill and download it, or several forms together
- *   (?form=<id>, or ids joined by commas; &fill=client opens ready to pick a
- *   client);
+ * - the forms page, listing every form (no parameter): the ones built here
+ *   and the PDFs uploaded as a provider made them;
+ * - a form's own page, to fill and download it, or several built forms
+ *   together (?form=<id>, or ids joined by commas; &fill=client opens ready to
+ *   pick a client). An uploaded PDF has a page of its own;
  * - the builder, where a form is made or changed (?build=form, ?build=letter
  *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
  *   a new form's too.
@@ -14,12 +15,13 @@
  * Resources until 2026-11.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useSearchParams } from 'react-router';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useResources } from '../hooks/useResources';
+import { useUploadedForms } from '../hooks/useUploadedForms';
 import type { FormDefinition } from '../types';
 import { useCurrentUserPermissions } from '../../personnel';
 import { ErrorState, useConfirm } from '../../../layout/page';
@@ -27,8 +29,15 @@ import { BackLink } from './BackLink';
 import { BreadcrumbTrail } from './BreadcrumbTrail';
 import { FormsLibrary } from './library/FormsLibrary';
 import { FormView } from './library/FormView';
-import { isLibraryForm, parseIds, VIEW_PARAM } from './library/formLibrary';
+import { isLibraryForm, isUploaded, parseIds, VIEW_PARAM } from './library/formLibrary';
 import type { SavedForm } from '../builder/FormBuilder';
+
+const UploadedFormView = React.lazy(() =>
+  import('./library/UploadedFormView').then((m) => ({ default: m.UploadedFormView })),
+);
+const UploadFormDialog = React.lazy(() =>
+  import('./library/UploadFormDialog').then((m) => ({ default: m.UploadFormDialog })),
+);
 
 // The builder is heavy: it loads only when it is opened.
 const FormBuilder = React.lazy(() =>
@@ -68,6 +77,8 @@ export function FormsWorkspace({
   const [searchParams, setSearchParams] = useSearchParams();
   const { forms, error, loading, deleteResource, duplicateResource, updateResource, refresh } =
     useResources();
+  const uploads = useUploadedForms();
+  const [uploading, setUploading] = useState(false);
 
   const { canDo } = useCurrentUserPermissions();
   const canCreate = canDo('resources', 'create');
@@ -75,7 +86,10 @@ export function FormsWorkspace({
   const canEdit = canDo('resources', 'edit');
   const { confirm, confirmDialog } = useConfirm();
 
-  const library = useMemo(() => forms.filter(isLibraryForm), [forms]);
+  const library = useMemo(
+    () => [...forms.filter(isLibraryForm), ...uploads.forms],
+    [forms, uploads.forms],
+  );
 
   const go = useCallback(
     (place: Place) => {
@@ -125,6 +139,20 @@ export function FormsWorkspace({
 
   // ---- Row actions ----
   const setArchived = async (form: FormDefinition, archived: boolean) => {
+    if (isUploaded(form)) {
+      try {
+        await uploads.setArchived(form.id, archived);
+        toast.success(archived ? 'Form archived' : 'Form restored');
+      } catch (err: unknown) {
+        toast.error(
+          archived ? 'The form could not be archived' : 'The form could not be restored',
+          {
+            description: err instanceof Error ? err.message : undefined,
+          },
+        );
+      }
+      return;
+    }
     try {
       await updateResource(form.id, { status: archived ? 'archived' : 'published' });
     } catch {
@@ -149,7 +177,12 @@ export function FormsWorkspace({
     });
     if (!ok) return;
     try {
-      await deleteResource(form.id);
+      if (isUploaded(form)) {
+        await uploads.remove(form.id);
+        toast.success('Form deleted');
+      } else {
+        await deleteResource(form.id);
+      }
     } catch (err: unknown) {
       console.error('[FormsWorkspace] Delete error:', err);
       toast.error('Delete failed', {
@@ -222,8 +255,10 @@ export function FormsWorkspace({
   // ============================================================================
 
   if (viewIds.length > 0) {
-    if (viewing.length === 0) {
-      if (loading) return <LazyFallback />;
+    // An uploaded PDF opens alone; several open together only when built here.
+    const together = viewing.length > 1 ? viewing.filter((form) => !isUploaded(form)) : viewing;
+    if (together.length === 0) {
+      if (loading || uploads.loading) return <LazyFallback />;
       return (
         <div className="flex flex-col gap-4">
           <BreadcrumbTrail trail={[{ label: rootLabel, onClick: home }, { label: 'Not found' }]} />
@@ -243,11 +278,27 @@ export function FormsWorkspace({
         </div>
       );
     }
+    if (together.length === 1 && isUploaded(together[0])) {
+      return (
+        <ScrollToTop>
+          <Suspense fallback={<LazyFallback />}>
+            <UploadedFormView
+              key={together[0].id}
+              form={together[0]}
+              rootLabel={rootLabel}
+              canEdit={canEdit}
+              startFilling={searchParams.get('fill') === 'client'}
+              onBack={home}
+            />
+          </Suspense>
+        </ScrollToTop>
+      );
+    }
     return (
       <ScrollToTop>
         <FormView
-          key={viewing.map((form) => form.id).join(',')}
-          forms={viewing}
+          key={together.map((form) => form.id).join(',')}
+          forms={together}
           rootLabel={rootLabel}
           canEdit={canEdit}
           startFilling={searchParams.get('fill') === 'client'}
@@ -267,14 +318,17 @@ export function FormsWorkspace({
       <BreadcrumbTrail trail={[{ label: rootLabel }]} />
       <FormsLibrary
         forms={library}
-        loading={loading}
+        loading={loading || uploads.loading}
         error={error}
         onRetry={() => void refresh()}
+        uploadsError={uploads.error}
+        onRetryUploads={() => void uploads.refresh()}
         canCreate={canCreate}
         canEdit={canEdit}
         canDelete={canDelete}
         onBuildForm={() => go({ build: 'form' })}
         onComposeLetter={() => go({ build: 'letter' })}
+        onUploadForm={() => setUploading(true)}
         onOpen={(form) => go({ [VIEW_PARAM]: form.id })}
         onOpenSeveral={(ids, fill) =>
           go({ [VIEW_PARAM]: ids.join(','), fill: fill ? 'client' : undefined })
@@ -284,6 +338,25 @@ export function FormsWorkspace({
         onSetArchived={(form, archived) => void setArchived(form, archived)}
         onDelete={(form) => void remove(form)}
       />
+      {uploading && (
+        <Suspense fallback={null}>
+          <UploadFormDialog
+            open={uploading}
+            onOpenChange={setUploading}
+            upload={uploads.upload}
+            onUploaded={(template) => {
+              const linked = template.fields.filter((field) => field.canonicalKey).length;
+              toast.success('Form uploaded', {
+                description:
+                  template.fields.length === 0
+                    ? 'The PDF has no boxes to fill: it prints as it is.'
+                    : `${linked} of ${template.fields.length} boxes are linked to the client record.`,
+              });
+              go({ [VIEW_PARAM]: template.id });
+            }}
+          />
+        </Suspense>
+      )}
       {confirmDialog}
     </>
   );

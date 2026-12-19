@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FileUp, Loader2, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
@@ -34,6 +35,7 @@ import { PrefillReviewModal } from './PrefillReviewModal';
 import { ErrorState } from '../../layout/page';
 import { ClientPicker } from '../../../shared/ClientPicker';
 import { api } from '../../../../utils/api';
+import { resourceKeys } from '../../../../utils/queryKeys';
 
 interface ClientOption {
   id: string;
@@ -44,15 +46,28 @@ interface ClientOption {
 
 interface FormTemplatesModuleProps {
   selectedClientId?: string;
+  /** The template to open on (an uploaded form's "Link the boxes"). */
+  selectedTemplateId?: string;
 }
 
 export function FormTemplatesModule({
   selectedClientId: selectedClientIdProp,
+  selectedTemplateId: selectedTemplateIdProp,
 }: FormTemplatesModuleProps) {
   const [templates, setTemplates] = useState<FormTemplateRecord[]>([]);
+  const queryClient = useQueryClient();
+  // The forms page lists these templates from its own cache, kept for five
+  // minutes. Drop it after a change here, so going back from "Link the boxes"
+  // shows the boxes as saved and fills them.
+  const forgetFormsPageCopy = useCallback(
+    () => void queryClient.resetQueries({ queryKey: resourceKeys.uploadedForms() }),
+    [queryClient],
+  );
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    selectedTemplateIdProp ?? '',
+  );
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -151,6 +166,7 @@ export function FormTemplatesModule({
       setName('');
       setFile(null);
       setSelectedTemplateId(created.id);
+      forgetFormsPageCopy();
       await loadTemplates();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Upload failed');
@@ -178,6 +194,7 @@ export function FormTemplatesModule({
       setTemplates((prev) =>
         prev.map((template) => (template.id === updated.id ? updated : template)),
       );
+      forgetFormsPageCopy();
       toast.success(`Auto-assigned ${assignedCount} field(s)`);
     } catch {
       toast.error('Failed to auto-assign fields');
@@ -196,6 +213,7 @@ export function FormTemplatesModule({
       setTemplates((prev) =>
         prev.map((template) => (template.id === updated.id ? updated : template)),
       );
+      forgetFormsPageCopy();
       toast.success('Field mapping saved');
     } catch {
       toast.error('Failed to save mapping');

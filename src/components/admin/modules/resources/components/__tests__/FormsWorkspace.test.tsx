@@ -52,6 +52,19 @@ const state = vi.hoisted(() => ({
   duplicateResource: vi.fn(),
   updateResource: vi.fn(),
   refresh: vi.fn(),
+  uploads: {
+    forms: [] as unknown[],
+    loading: false,
+    error: null as string | null,
+    refresh: vi.fn(),
+    upload: vi.fn(),
+    setArchived: vi.fn(),
+    remove: vi.fn(),
+  },
+}));
+
+vi.mock('@/components/admin/modules/resources/hooks/useUploadedForms', () => ({
+  useUploadedForms: () => state.uploads,
 }));
 
 vi.mock('@/components/admin/modules/resources/hooks/useResources', () => ({
@@ -117,6 +130,41 @@ vi.mock('@/components/admin/modules/resources/builder/FormBuilder', () => ({
 vi.mock('@/components/admin/modules/resources/builder/shell/SendFormDialog', () => ({
   SendFormDialog: ({ open, formName }: { open: boolean; formName: string }) =>
     open ? <div role="dialog">Send {formName}</div> : null,
+}));
+vi.mock('@/components/admin/modules/resources/components/library/UploadedFormView', () => ({
+  UploadedFormView: ({ form, startFilling }: { form: { name: string }; startFilling: boolean }) => (
+    <div>
+      Uploaded page: {form.name}
+      {startFilling ? ' (filling)' : ''}
+    </div>
+  ),
+}));
+vi.mock('@/components/admin/modules/resources/components/library/UploadFormDialog', () => ({
+  UploadFormDialog: ({
+    open,
+    onUploaded,
+  }: {
+    open: boolean;
+    onUploaded: (template: unknown) => void;
+  }) =>
+    open ? (
+      <div role="dialog">
+        <button
+          onClick={() =>
+            onUploaded({
+              id: 'up-new',
+              name: 'Discovery application',
+              fields: [
+                { id: 'f1', name: 'first', label: 'first', type: 'text', canonicalKey: 'x' },
+                { id: 'f2', name: 'other', label: 'other', type: 'text' },
+              ],
+            })
+          }
+        >
+          Finish the upload
+        </button>
+      </div>
+    ) : null,
 }));
 vi.mock('@/components/admin/modules/resources/components/DynamicFormRenderer', () => ({
   default: ({ formName, data }: { formName: string; data: Record<string, unknown> }) => (
@@ -185,6 +233,11 @@ beforeEach(() => {
   state.updateResource.mockResolvedValue(undefined);
   state.refresh.mockReset();
   state.refresh.mockResolvedValue(undefined);
+  state.uploads.forms = [];
+  state.uploads.loading = false;
+  state.uploads.error = null;
+  state.uploads.setArchived.mockResolvedValue(undefined);
+  state.uploads.remove.mockResolvedValue(undefined);
 });
 
 describe('FormsWorkspace: the forms page', () => {
@@ -282,6 +335,103 @@ describe('FormsWorkspace: the forms page', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Delete failed', { description: 'In use' }),
     );
+  });
+});
+
+describe('FormsWorkspace: uploaded PDFs', () => {
+  const UPLOADED = form({
+    id: 'up-1',
+    name: 'Allan Gray application',
+    category: 'Uploaded',
+    description: '',
+    renderer: 'uploaded',
+    blocks: undefined,
+    status: 'published',
+    upload: { id: 'up-1', fields: [] },
+  });
+
+  beforeEach(() => {
+    state.uploads.forms = [UPLOADED];
+  });
+
+  it('lists an uploaded PDF with the built forms, to open on its own', async () => {
+    renderWorkspace();
+    const row = screen.getByRole('button', { name: 'Allan Gray application' }).closest('tr')!;
+    expect(within(row).getByText('Uploaded PDF')).toBeTruthy();
+    // It is not built here: no Edit, and it is not ticked with the built forms.
+    expect(within(row).queryByRole('button', { name: /^Edit/ })).toBeNull();
+    expect(within(row).queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Select Client consent form' })).toBeTruthy();
+
+    // Every form ticks the three built ones in use, not the uploaded PDF.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select every form' }));
+    expect(await screen.findByText('3 forms selected')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Clear the selection' })).toBeTruthy();
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Allan Gray application' }));
+    expect(await screen.findByText('Uploaded page: Allan Gray application')).toBeTruthy();
+    expect(where()).toContain('form=up-1');
+  });
+
+  it('archives and deletes an uploaded PDF, which has no Duplicate', async () => {
+    renderWorkspace();
+    let menu = await openMenu('More actions for Allan Gray application');
+    expect(menu.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(state.uploads.setArchived).toHaveBeenCalledWith('up-1', true));
+    expect(state.updateResource).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Form archived'));
+
+    menu = await openMenu('More actions for Allan Gray application');
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Delete' }));
+    const confirm = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(confirm.getByRole('button', { name: 'Delete form' }));
+    await waitFor(() => expect(state.uploads.remove).toHaveBeenCalledWith('up-1'));
+    expect(state.deleteResource).not.toHaveBeenCalled();
+  });
+
+  it('says when archiving fails', async () => {
+    state.uploads.setArchived.mockRejectedValueOnce(new Error('Server down'));
+    renderWorkspace();
+    const menu = await openMenu('More actions for Allan Gray application');
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('The form could not be archived', {
+        description: 'Server down',
+      }),
+    );
+  });
+
+  it('uploads a form and opens its page', async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload a form' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish the upload' }));
+    await waitFor(() => expect(where()).toContain('form=up-new'));
+    expect(toast.success).toHaveBeenCalledWith('Form uploaded', {
+      description: '1 of 2 boxes are linked to the client record.',
+    });
+  });
+
+  it('opens an uploaded PDF ready to fill, and leaves it out of several opened together', async () => {
+    renderWorkspace('/?form=up-1&fill=client');
+    expect(await screen.findByText('Uploaded page: Allan Gray application (filling)')).toBeTruthy();
+  });
+
+  it('opens several forms together without an uploaded PDF among them', async () => {
+    renderWorkspace('/?form=form-1,up-1');
+    expect(await screen.findByText(/Form body: Client consent form/)).toBeTruthy();
+    expect(screen.queryByText(/Uploaded page/)).toBeNull();
+  });
+
+  it('still lists the built forms when the uploaded PDFs cannot load', () => {
+    state.uploads.forms = [];
+    state.uploads.error = 'Forbidden';
+    renderWorkspace();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('The uploaded PDFs could not load');
+    expect(screen.getByText('Client consent form')).toBeTruthy();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(state.uploads.refresh).toHaveBeenCalled();
   });
 });
 

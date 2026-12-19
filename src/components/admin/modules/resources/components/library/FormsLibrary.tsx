@@ -1,18 +1,19 @@
 /**
- * The forms page: every form the practice uses, in one list. Open a form to
- * see it, fill it with a client's details and download it; tick several to do
- * the same with all of them at once, as one PDF.
+ * The forms page: every form the practice uses, in one list, the ones built
+ * here and the PDFs uploaded as a provider made them. Open a form to see it,
+ * fill it with a client's details and download it; tick several built forms
+ * to do the same with all of them at once, as one PDF.
  *
  * Building a form is a page of its own (?build=form), and so is a form
  * (?form=<id>, or several ids joined by commas): this page only lists them.
  */
 import { useMemo, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, Upload } from 'lucide-react';
 import { Skeleton } from '../../../../../ui/skeleton';
 import { DsButton, DsState, ErrorState } from '../../../../layout/page';
 import type { FormDefinition } from '../../types';
 import { FormsTable, type FormRowActions } from './FormsTable';
-import { isArchived } from './formLibrary';
+import { isArchived, isUploaded } from './formLibrary';
 
 interface FormsLibraryProps extends FormRowActions {
   /** The forms to list: the workspace leaves out the legal documents' sources. */
@@ -20,8 +21,12 @@ interface FormsLibraryProps extends FormRowActions {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  /** Why the uploaded PDFs could not load; the built forms still list. */
+  uploadsError?: string | null;
+  onRetryUploads?: () => void;
   onBuildForm: () => void;
   onComposeLetter: () => void;
+  onUploadForm: () => void;
   /** Opens these forms together, ready to fill with a client's details when `fill`. */
   onOpenSeveral: (ids: string[], fill: boolean) => void;
 }
@@ -36,8 +41,11 @@ export function FormsLibrary({
   loading,
   error,
   onRetry,
+  uploadsError,
+  onRetryUploads,
   onBuildForm,
   onComposeLetter,
+  onUploadForm,
   onOpenSeveral,
   ...rowActions
 }: FormsLibraryProps) {
@@ -72,9 +80,10 @@ export function FormsLibrary({
     });
   const toggleAll = () =>
     setSelected((current) => {
-      const allOn = shown.length > 0 && shown.every((form) => current.has(form.id));
+      const tickable = shown.filter((form) => !isUploaded(form));
+      const allOn = tickable.length > 0 && tickable.every((form) => current.has(form.id));
       const next = new Set(current);
-      for (const form of shown) {
+      for (const form of tickable) {
         if (allOn) next.delete(form.id);
         else next.add(form.id);
       }
@@ -103,12 +112,29 @@ export function FormsLibrary({
             <DsButton className="max-sm:min-h-[44px]" onClick={onComposeLetter}>
               Compose letter
             </DsButton>
+            <DsButton className="max-sm:min-h-[44px]" onClick={onUploadForm}>
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Upload a form
+            </DsButton>
             <DsButton variant="primary" className="max-sm:min-h-[44px]" onClick={onBuildForm}>
               Build a form
             </DsButton>
           </div>
         )}
       </div>
+
+      {uploadsError && !error && (
+        <div role="alert" className="ds-notice attn flex-wrap">
+          <span className="grow">
+            The uploaded PDFs could not load, so only the forms built here are listed.
+          </span>
+          {onRetryUploads && (
+            <DsButton size="sm" onClick={onRetryUploads}>
+              Try again
+            </DsButton>
+          )}
+        </div>
+      )}
 
       {error ? (
         <ErrorState title="Unable to load forms" onRetry={onRetry} details={error} />
@@ -185,7 +211,7 @@ export function FormsLibrary({
               {shelved.length > 0
                 ? undefined
                 : onShelf === 'current'
-                  ? 'Forms you build appear here, ready to fill with a client’s details.'
+                  ? 'Forms you build or upload appear here, ready to fill with a client’s details.'
                   : undefined}
             </DsState>
           )}

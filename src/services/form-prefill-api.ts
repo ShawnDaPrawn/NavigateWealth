@@ -83,6 +83,34 @@ export async function uploadFormTemplate(payload: {
   return response.data;
 }
 
+/** The form's PDF as uploaded, unfilled. */
+export async function getFormTemplateFile(
+  templateId: string,
+): Promise<{ base64Content: string; fileName: string }> {
+  const response = await api.get<{
+    success: boolean;
+    data: { base64Content: string; fileName: string };
+  }>(`/form-templates/${templateId}/file`);
+  return response.data;
+}
+
+/** Rename an uploaded form, describe it, or archive and restore it. */
+export async function updateFormTemplate(
+  templateId: string,
+  changes: { name?: string; description?: string; archived?: boolean },
+): Promise<FormTemplateRecord> {
+  const response = await api.patch<{ success: boolean; data: FormTemplateRecord }>(
+    `/form-templates/${templateId}`,
+    changes,
+  );
+  return response.data;
+}
+
+/** Delete an uploaded form and its PDF (a super admin only). */
+export async function deleteFormTemplate(templateId: string): Promise<void> {
+  await api.delete(`/form-templates/${templateId}`);
+}
+
 export async function updateTemplateMappings(
   templateId: string,
   fields: FormTemplateRecord['fields'],

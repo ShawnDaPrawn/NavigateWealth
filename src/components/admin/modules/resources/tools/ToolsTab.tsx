@@ -66,9 +66,11 @@ const TOOLS: Array<{
 interface ToolsTabProps {
   /** Pre-selects a client in the Form Mapping Studio (deep link from a client). */
   formTemplatesClientId?: string;
+  /** Pre-selects an uploaded form in the Form Mapping Studio (from its page on the forms page). */
+  formTemplateId?: string;
 }
 
-export function ToolsTab({ formTemplatesClientId }: ToolsTabProps) {
+export function ToolsTab({ formTemplatesClientId, formTemplateId }: ToolsTabProps) {
   const [toolId, setToolId] = useUrlState<ToolId>('tool', 'none', TOOL_IDS);
   const tool = TOOLS.find((t) => t.id === toolId);
   useBreadcrumbTrail(
@@ -90,7 +92,12 @@ export function ToolsTab({ formTemplatesClientId }: ToolsTabProps) {
           }
         >
           {tool.id === 'vcard' && <VCardBuilder />}
-          {tool.id === 'mapping' && <FormTemplateTool selectedClientId={formTemplatesClientId} />}
+          {tool.id === 'mapping' && (
+            <FormTemplateTool
+              selectedClientId={formTemplatesClientId}
+              selectedTemplateId={formTemplateId}
+            />
+          )}
           {tool.id === 'zip' && <ZipEncryptTool />}
           {tool.id === 'decrypt' && <PdfDecryptTool />}
         </Suspense>

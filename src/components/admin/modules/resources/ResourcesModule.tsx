@@ -41,6 +41,7 @@ export function ResourcesModule() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const formTemplatesClientId = searchParams.get('formTemplatesClientId') ?? undefined;
+  const formTemplateId = searchParams.get('formTemplateId') ?? undefined;
   const requested = searchParams.get('resourcesTab');
   const resourcesTab: ResourcesTab = TABS.includes(requested as ResourcesTab)
     ? (requested as ResourcesTab)
@@ -94,7 +95,10 @@ export function ResourcesModule() {
         {/* Tools Tab */}
         <TabsContent value="tools">
           <Suspense fallback={<LazyFallback />}>
-            <ToolsTab formTemplatesClientId={formTemplatesClientId} />
+            <ToolsTab
+              formTemplatesClientId={formTemplatesClientId}
+              formTemplateId={formTemplateId}
+            />
           </Suspense>
         </TabsContent>
 
