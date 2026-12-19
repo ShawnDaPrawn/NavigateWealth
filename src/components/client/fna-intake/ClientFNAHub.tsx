@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'react';
 import { Button } from '../../ui/button';
-import { Card, CardContent } from '../../ui/card';
+import { BTN_P, BTN_S } from '../../portal/ui/nw';
 import { AlertCircle, CheckCircle, Clock, Eye, PlayCircle } from 'lucide-react';
 import { ClientFNAView } from '../ClientFNAView';
 import { ClientFNAIntakeWizard } from './ClientFNAIntakeWizard';
@@ -88,64 +88,58 @@ export function ClientFNAHub({
         </div>
       )}
 
-      <Card className="border-gray-200">
-        <CardContent className="py-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                {status === 'submitted' || status === 'draft' ? (
-                  <Clock className="h-5 w-5 text-blue-600" />
-                ) : status === 'client_draft' ? (
-                  <PlayCircle className="h-5 w-5 text-purple-600" />
-                ) : (
-                  <AlertCircle className="h-5 w-5 text-amber-600" />
-                )}
-                <h3 className="text-lg font-semibold text-gray-900">
-                  {title ?? 'Financial Needs Discovery'}
-                </h3>
-                <FNAIntakeStatusBadge status={status} mode="client" />
-              </div>
-              <p className="text-sm leading-relaxed text-gray-600">{description}</p>
-              {batchItem?.data && typeof batchItem.data.progressPercent === 'number' && (
-                <p className="text-xs text-gray-500">
-                  Progress: {batchItem.data.progressPercent as number}%
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {(status === 'not_started' || status === 'client_draft') && (
-                <Button
-                  onClick={() => setIntakeMode('edit')}
-                  className="bg-primary text-primary-foreground"
-                >
-                  {status === 'client_draft' ? 'Continue' : 'Start your needs analysis'}
-                </Button>
-              )}
-              {status === 'submitted' && (
-                <Button variant="outline" onClick={() => setIntakeMode('view')}>
-                  <Eye className="mr-2 h-4 w-4" />
-                  View your submission
-                </Button>
-              )}
-              {status === 'submitted' || status === 'draft' ? (
-                <div className="flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                  <CheckCircle className="h-4 w-4" />
-                  With your adviser — not advice until published
-                </div>
-              ) : null}
-            </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            {status === 'submitted' || status === 'draft' ? (
+              <Clock className="h-5 w-5 text-blue-600" />
+            ) : status === 'client_draft' ? (
+              <PlayCircle className="h-5 w-5 text-purple-600" />
+            ) : (
+              <AlertCircle className="h-5 w-5 text-amber-600" />
+            )}
+            <h3 className="text-[15px] font-semibold leading-[22px] text-nw-ink">
+              {title ?? 'Financial Needs Discovery'}
+            </h3>
+            <FNAIntakeStatusBadge status={status} mode="client" />
           </div>
-        </CardContent>
-      </Card>
+          <p className="text-[14px] leading-[21px] text-nw-text">{description}</p>
+          {batchItem?.data && typeof batchItem.data.progressPercent === 'number' && (
+            <p className="text-xs text-gray-500">
+              Progress: {batchItem.data.progressPercent as number}%
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(status === 'not_started' || status === 'client_draft') && (
+            <button type="button" onClick={() => setIntakeMode('edit')} className={BTN_P}>
+              {status === 'client_draft' ? 'Continue' : 'Start your needs analysis'}
+            </button>
+          )}
+          {status === 'submitted' && (
+            <button type="button" onClick={() => setIntakeMode('view')} className={BTN_S}>
+              <Eye aria-hidden="true" className="size-4" />
+              View your submission
+            </button>
+          )}
+          {status === 'submitted' || status === 'draft' ? (
+            <div className="flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              <CheckCircle className="h-4 w-4" />
+              With your adviser — not advice until published
+            </div>
+          ) : null}
+        </div>
+      </div>
 
       {status === 'not_started' && (
-        <Card className="border-purple-100 bg-purple-50/40">
-          <CardContent className="py-4 text-sm text-gray-700">
-            <strong>You prepare. We analyse. Together we plan.</strong> Share your financial facts
-            here so your adviser can review, calculate, and publish your formal needs analysis.
-          </CardContent>
-        </Card>
+        <p className="rounded-md bg-nw-paper-3 px-4 py-3 text-[13px] leading-[19px] text-nw-text">
+          <strong className="font-semibold text-nw-ink">
+            You prepare. We analyse. Together we plan.
+          </strong>{' '}
+          Share your financial facts here so your adviser can review, calculate, and publish your
+          formal needs analysis.
+        </p>
       )}
     </div>
   );

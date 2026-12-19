@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { Briefcase, Calculator, FileText, Users } from 'lucide-react';
+import { Calculator, FileText, Users } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
@@ -68,20 +68,20 @@ export function EmployeeBenefitsDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Review your group benefits',
       icon: Calculator,
       onClick: () => logger.debug('Needs Analysis'),
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Quote for business assurance',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'View Members',
+      label: 'View members',
       description: 'Manage scheme members',
       icon: Users,
       onClick: () => setShowMembersModal(true),
@@ -92,9 +92,9 @@ export function EmployeeBenefitsDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="employee_benefits"
-        title="Employee Benefits"
-        description="Comprehensive group schemes and employee benefit solutions for your business."
-        icon={Briefcase}
+        serviceId="employee-benefits"
+        title="Employee benefits"
+        description="The group schemes your business holds through us, and who they cover."
         themeColor="blue"
         quickActions={quickActions}
         insights={insights}

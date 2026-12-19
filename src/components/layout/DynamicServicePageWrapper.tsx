@@ -11,19 +11,24 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import type { AppUser } from '@/utils/auth/types';
 import {
   ServicePageLayout,
-  type Column,
   type ServicePageAction,
   type ServicePageInsight,
-  type TableSection,
 } from './ServicePageLayout';
+import type { AreaSection, PolicyRecord, SchemaField } from './servicePageView';
+import type { QuoteServiceId } from '../pages/quote/types';
 import { PolicyDetailModal } from '../modals/PolicyDetailModal';
 import { api } from '../../utils/api';
-import { formatCurrency } from '../../utils/currencyFormatter';
 import { BrandPageLoader } from '../ui/brand-loader';
 import { DEFAULT_SCHEMAS } from '../admin/modules/product-management';
-import { structuredFieldText } from '@/shared/policyFieldText';
+import { planRowsFor } from '../admin/modules/client-management';
+import { clientFromUser, useClientPlanAndOverview } from '../portal/home/useClientPlan';
+import {
+  PLAN_AREA_FOR_SERVICE,
+  PLAN_NEEDS_FOR_SERVICE,
+} from '../pages/productsServices/policiesView';
 
 /** Sub-category table definition for multi-table products */
 export interface SubCategoryConfig {
@@ -36,9 +41,10 @@ export interface SubCategoryConfig {
 interface DynamicServicePageWrapperProps {
   /** Primary category ID used for API fetch (e.g. 'retirement_planning', 'investments') */
   categoryId: string;
+  /** The area's id in the portal's services (`risk-management`, ...): finds its rows of the plan. */
+  serviceId: QuoteServiceId;
   title: string;
   description: string;
-  icon: React.ElementType;
   themeColor: 'purple' | 'blue' | 'green' | 'red' | 'orange' | 'indigo';
   quickActions: ServicePageAction[];
   insights: ServicePageInsight[];
@@ -52,26 +58,33 @@ interface DynamicServicePageWrapperProps {
   subCategories?: SubCategoryConfig[];
 }
 
-interface SchemaField {
-  id: string;
-  name: string;
-  type: string;
-  [key: string]: unknown;
-}
+const NO_USER = { id: '' } as AppUser;
 
-type PolicyRecord = Record<string, unknown> & {
-  id?: string;
-  categoryId?: string;
-  providerName?: string;
-  data?: Record<string, unknown>;
-  archived?: boolean;
-};
+/**
+ * The area in the client's plan: its rows a published analysis has measured,
+ * and the area itself, which says whether it is reviewed (an area such as
+ * investments is reviewed without a measured row).
+ */
+function useAreaPlan(user: AppUser | null, serviceId: QuoteServiceId) {
+  const client = useMemo(() => clientFromUser(user ?? NO_USER), [user]);
+  const { plan, overview } = useClientPlanAndOverview(client);
+  const measured = useMemo(() => {
+    const needs = PLAN_NEEDS_FOR_SERVICE[serviceId];
+    if (!overview || !needs) return [];
+    return planRowsFor(overview, 'client').filter(
+      (row) => needs.includes(row.need) && row.status !== 'unmeasured',
+    );
+  }, [overview, serviceId]);
+  const areaId = PLAN_AREA_FOR_SERVICE[serviceId];
+  const planArea = areaId ? plan?.areas.find((a) => a.id === areaId) : undefined;
+  return { measured, planArea };
+}
 
 export function DynamicServicePageWrapper({
   categoryId,
+  serviceId,
   title,
   description,
-  icon,
   themeColor,
   quickActions,
   insights,
@@ -80,6 +93,7 @@ export function DynamicServicePageWrapper({
   topContent,
 }: DynamicServicePageWrapperProps) {
   const { user } = useAuth();
+  const { measured, planArea } = useAreaPlan(user, serviceId);
   // Map of categoryId → schema fields
   const [schemas, setSchemas] = useState<Record<string, SchemaField[]>>({});
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
@@ -156,96 +170,6 @@ export function DynamicServicePageWrapper({
     if (user?.id) fetchData();
   }, [user?.id, categoryId, fetchData]);
 
-  // ── Helpers ──────────────────────────────────────────────────────────
-
-  const formatValue = (type: string, value: unknown) => {
-    if (value === null || value === undefined || value === '') return '-';
-    const listText = structuredFieldText(value);
-    if (listText !== null) return listText || '-';
-    switch (type) {
-      case 'currency':
-        return formatCurrency(Number(value));
-      case 'percentage':
-        return `${value}%`;
-      case 'date':
-      case 'date_inception':
-        try {
-          return new Date(String(value)).toLocaleDateString('en-ZA', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          });
-        } catch {
-          return String(value);
-        }
-      case 'boolean':
-        return value ? 'Yes' : 'No';
-      default:
-        return String(value);
-    }
-  };
-
-  const getProviderStyle = (providerName: string) => {
-    const n = (providerName || '').toLowerCase();
-    if (n.includes('discovery')) return { color: '#EC008C', bg: '#FFF0F8' };
-    if (n.includes('liberty')) return { color: '#003DA5', bg: '#E6F0FF' };
-    if (n.includes('old mutual')) return { color: '#006C44', bg: '#E6F5EF' };
-    if (n.includes('sanlam')) return { color: '#0074C9', bg: '#F0F7FC' };
-    if (n.includes('momentum')) return { color: '#C61E4A', bg: '#FDF2F5' };
-    if (n.includes('brightrock')) return { color: '#FF6B00', bg: '#FFF3E6' };
-    if (n.includes('allan gray')) return { color: '#666666', bg: '#F5F5F5' };
-    return { color: '#6d28d9', bg: '#F5F0FF' };
-  };
-
-  /** Build columns for a given schema */
-  const buildColumns = (schema: SchemaField[]): Column<PolicyRecord>[] => [
-    {
-      header: 'Provider',
-      render: (item) => {
-        const style = getProviderStyle(String(item.providerName || ''));
-        return (
-          <div className="flex items-center gap-2.5">
-            <div
-              className="h-7 w-7 rounded-md flex items-center justify-center border text-[10px] font-bold"
-              style={{
-                borderColor: style.color + '30',
-                backgroundColor: style.bg,
-                color: style.color,
-              }}
-            >
-              {String(item.providerName || '??')
-                .substring(0, 2)
-                .toUpperCase()}
-            </div>
-            <span className="font-medium text-gray-900 text-sm">
-              {String(item.providerName || 'Unknown Provider')}
-            </span>
-          </div>
-        );
-      },
-    },
-    ...schema.map((field) => ({
-      header: field.name,
-      render: (item: PolicyRecord) => {
-        const val = item.data ? (item.data as Record<string, unknown>)[field.id] : null;
-        const isCurrency = field.type === 'currency';
-        const isPolicy =
-          field.id.endsWith('_1') ||
-          field.name.toLowerCase().includes('policy') ||
-          field.name.toLowerCase().includes('number');
-        return (
-          <span
-            className={`text-sm ${isCurrency ? 'font-medium text-gray-900 tabular-nums' : 'text-gray-600'} ${
-              isPolicy ? 'font-mono text-xs' : ''
-            }`}
-          >
-            {formatValue(field.type, val)}
-          </span>
-        );
-      },
-    })),
-  ];
-
   // ── Determine schema for the selected policy in the modal ──
 
   const getSchemaForPolicy = (policy: PolicyRecord): SchemaField[] => {
@@ -263,46 +187,41 @@ export function DynamicServicePageWrapper({
     return <BrandPageLoader title={`Loading ${title}`} />;
   }
 
-  // ── Build table sections ──
+  // ── The groups of policies, each with its own schema ──
 
-  let tableSections: TableSection<PolicyRecord>[] | undefined;
-
-  if (subCategories && subCategories.length > 0) {
-    tableSections = subCategories.map((sc) => {
-      const sectionPolicies = policies.filter((p) => p.categoryId === sc.categoryId);
-      const sectionSchema = schemas[sc.categoryId] || [];
-      return {
-        id: sc.categoryId,
-        title: sc.title,
-        subtitle: sc.subtitle,
-        emptyMessage: sc.emptyMessage || `No ${sc.title.toLowerCase()} policies found.`,
-        data: sectionPolicies,
-        columns: buildColumns(sectionSchema),
-      };
-    });
-  }
-
-  // For single-table products, also check for un-sub-categorised policies
-  const singleTableData = subCategories ? undefined : policies;
-  const singleTableColumns = subCategories
-    ? undefined
-    : buildColumns(schemas[categoryId] || schemas[Object.keys(schemas)[0]] || []);
+  const sections: AreaSection[] =
+    subCategories && subCategories.length > 0
+      ? subCategories.map((sc) => ({
+          id: sc.categoryId,
+          title: sc.title,
+          subtitle: sc.subtitle,
+          emptyMessage: sc.emptyMessage,
+          policies: policies.filter((p) => p.categoryId === sc.categoryId),
+          schema: schemas[sc.categoryId] || [],
+        }))
+      : [
+          {
+            id: categoryId,
+            title: 'Your policies',
+            emptyMessage: `You hold nothing in ${title.toLowerCase()} through us yet.`,
+            policies,
+            schema: schemas[categoryId] || schemas[Object.keys(schemas)[0]] || [],
+          },
+        ];
 
   return (
     <div className="contents">
       <ServicePageLayout
         title={title}
         description={description}
-        icon={icon}
-        themeColor={themeColor}
-        data={singleTableData}
-        columns={singleTableColumns}
-        tableSections={tableSections}
+        sections={sections}
         quickActions={quickActions}
         insights={insights}
         backPath={backPath}
         topContent={topContent}
-        onRowClick={(policy) => {
+        measured={measured}
+        planArea={planArea}
+        onOpenPolicy={(policy) => {
           setSelectedPolicy(policy);
           setShowPolicyModal(true);
         }}

@@ -9,7 +9,7 @@
 
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { TrendingUp, Calculator, FileText, PieChart } from 'lucide-react';
+import { Calculator, FileText, PieChart } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import {
   DynamicServicePageWrapper,
@@ -23,14 +23,14 @@ import { useServiceFnaSection } from '../portal/useServiceFnaSection';
 const SUB_CATEGORIES: SubCategoryConfig[] = [
   {
     categoryId: 'investments_voluntary',
-    title: 'Discretionary Investments',
+    title: 'Discretionary investments',
     subtitle: 'Unit trusts, tax-free savings, offshore investments, and direct shares',
     emptyMessage:
       'No discretionary investments on record. Explore investment options with your adviser.',
   },
   {
     categoryId: 'investments_guaranteed',
-    title: 'Guaranteed Investments',
+    title: 'Guaranteed investments',
     subtitle: 'Endowments, guaranteed plans, and fixed deposits',
     emptyMessage: 'No guaranteed investments on record.',
   },
@@ -44,7 +44,7 @@ export function InvestmentManagementDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'investment',
-    title: 'Investment Goals',
+    title: 'Investment goals',
     description: 'Share your investment goals or view the goals analysis your adviser published',
   });
 
@@ -126,20 +126,20 @@ export function InvestmentManagementDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Determine your investment goals',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Start a new investment',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'View Allocation',
+      label: 'View allocation',
       description: 'Analyse your asset spread',
       icon: PieChart,
       onClick: () => setShowAllocationModal(true),
@@ -150,9 +150,9 @@ export function InvestmentManagementDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="investments"
-        title="Investment Management"
-        description="Grow and protect your wealth with diversified investment strategies tailored to your goals."
-        icon={TrendingUp}
+        serviceId="investment-management"
+        title="Investment management"
+        description="Your investments, what they are worth today, and how they are invested."
         themeColor="green"
         quickActions={quickActions}
         insights={insights}

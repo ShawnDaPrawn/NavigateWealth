@@ -13,7 +13,8 @@ const EYEBROW = 'text-[11px] font-semibold uppercase leading-4 tracking-[0.12em]
 const SERIF = 'font-[family-name:var(--nw-font-serif)] font-medium tabular-nums text-nw-ink';
 const TONE: Record<string, string> = { healthy: 'ok', review: 'warn', shortfall: 'bad' };
 
-function Figure({
+/** One figure of a hero card: a label, a serif amount and a line under it. */
+export function HeroFigure({
   label,
   value,
   meta,
@@ -59,12 +60,12 @@ export function PoliciesHero({
   return (
     <section aria-label="Across your policies" className="ds-card overflow-hidden">
       <dl className="grid grid-cols-2 lg:grid-cols-4 [&>div+div]:border-nw-line-soft max-lg:[&>div:nth-child(n+3)]:border-t lg:[&>div+div]:border-l max-lg:[&>div:nth-child(even)]:border-l">
-        <Figure
+        <HeroFigure
           label="Premiums a month"
           value={rand(totals.premiums)}
           meta={`Across ${countText(totals.count, 'policy', 'policies')}`}
         />
-        <Figure
+        <HeroFigure
           label="Life cover"
           value={lifeCover === null ? '—' : rand(lifeCover)}
           meta={life ? `of ${life.recommended} needed` : 'Your own life cover'}
@@ -78,8 +79,8 @@ export function PoliciesHero({
               <i style={{ width: `${Math.min(Math.max(ratio * 100, 2), 100)}%` }} />
             </span>
           )}
-        </Figure>
-        <Figure
+        </HeroFigure>
+        <HeroFigure
           label="Retirement savings"
           value={totals.retirement.count > 0 ? rand(totals.retirement.value) : '—'}
           meta={
@@ -88,7 +89,7 @@ export function PoliciesHero({
               : 'None held through us'
           }
         />
-        <Figure
+        <HeroFigure
           label="Investments"
           value={totals.investments.count > 0 ? rand(totals.investments.value) : '—'}
           meta={

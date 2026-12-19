@@ -10,7 +10,7 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { Landmark, Calculator, FileText, PenLine, Scroll } from 'lucide-react';
+import { Calculator, FileText, PenLine, Scroll } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
@@ -33,7 +33,7 @@ export function EstatePlanningDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'estate',
-    title: 'Estate Planning Analysis',
+    title: 'Estate planning analysis',
     description: 'Start your discovery or view your published estate analysis',
   });
 
@@ -112,14 +112,14 @@ export function EstatePlanningDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Estate liquidity calculation',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Will drafting & trusts',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
@@ -127,7 +127,7 @@ export function EstatePlanningDashboardPage() {
     ...(willBuilderOffered
       ? [
           {
-            label: 'Draft My Will',
+            label: 'Draft my will',
             description: 'Answer the questions, read your will',
             icon: PenLine,
             onClick: () => navigate(WILL_BUILDER_PATH),
@@ -135,7 +135,7 @@ export function EstatePlanningDashboardPage() {
         ]
       : []),
     {
-      label: 'View Will',
+      label: 'View will',
       description: 'Review or update your Will',
       icon: Scroll,
       onClick: () => setShowWillReviewModal(true),
@@ -146,9 +146,9 @@ export function EstatePlanningDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="estate_planning"
-        title="Estate Planning"
-        description="Preserve your legacy with comprehensive estate planning, wills, and trusts."
-        icon={Landmark}
+        serviceId="estate-planning"
+        title="Estate planning"
+        description="Your will, the policies that pay out to your estate, and what your estate would need."
         themeColor="purple"
         quickActions={quickActions}
         insights={insights}

@@ -9,7 +9,7 @@
 
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { PiggyBank, Calculator, FileText, TrendingUp } from 'lucide-react';
+import { Calculator, FileText, TrendingUp } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import {
   DynamicServicePageWrapper,
@@ -24,20 +24,20 @@ import { useServiceFnaSection } from '../portal/useServiceFnaSection';
 const SUB_CATEGORIES: SubCategoryConfig[] = [
   {
     categoryId: 'retirement_pre',
-    title: 'Pre-Retirement Products',
+    title: 'Saving for retirement',
     subtitle: 'Retirement annuities, pension funds, provident funds, and preservation funds',
     emptyMessage:
       'No pre-retirement products on record. Speak to your adviser about starting a retirement annuity.',
   },
   {
     categoryId: 'retirement_post',
-    title: 'Post-Retirement (Living Annuity)',
+    title: 'Living annuities',
     subtitle: 'Living annuities paying an income drawn from invested capital',
     emptyMessage: 'No living annuities on record.',
   },
   {
     categoryId: 'retirement_post_fixed',
-    title: 'Post-Retirement (Fixed Annuity)',
+    title: 'Fixed (life) annuities',
     subtitle: 'Guaranteed life annuities paying a set income for life',
     emptyMessage: 'No fixed annuities on record.',
   },
@@ -51,7 +51,7 @@ export function RetirementPlanningDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'retirement',
-    title: 'Retirement Planning Analysis',
+    title: 'Retirement planning analysis',
     description: 'Start your discovery or view your published retirement analysis',
   });
 
@@ -121,20 +121,20 @@ export function RetirementPlanningDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Project your retirement income',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Compare retirement annuities',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'Boost Contribution',
+      label: 'Increase contribution',
       description: 'Increase your monthly savings',
       icon: TrendingUp,
       onClick: () => setShowContributionModal(true),
@@ -145,9 +145,9 @@ export function RetirementPlanningDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="retirement_planning"
-        title="Retirement Planning"
-        description="Secure your golden years with tailored retirement solutions and investment strategies."
-        icon={PiggyBank}
+        serviceId="retirement-planning"
+        title="Retirement planning"
+        description="Your retirement savings and annuities, and how they measure up to the income you will need."
         themeColor="orange"
         quickActions={quickActions}
         insights={insights}

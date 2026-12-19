@@ -9,7 +9,7 @@
 
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { Heart, Calculator, FileText, Users } from 'lucide-react';
+import { Calculator, FileText, Users } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
@@ -26,7 +26,7 @@ export function MedicalAidDashboardPage() {
   const { topContent, scrollToPanel } = useServiceFnaSection({
     clientId: user?.id,
     fnaType: 'medical',
-    title: 'Medical Needs Analysis',
+    title: 'Medical needs analysis',
     description: 'Start your discovery or view your published medical aid analysis',
   });
 
@@ -93,20 +93,20 @@ export function MedicalAidDashboardPage() {
 
   const quickActions: ServicePageAction[] = [
     {
-      label: 'Needs Analysis',
+      label: 'Needs analysis',
       description: 'Analyse your healthcare needs',
       icon: Calculator,
       onClick: scrollToPanel,
       primary: true,
     },
     {
-      label: 'Get a Quote',
+      label: 'Get a quote',
       description: 'Compare medical schemes',
       icon: FileText,
       onClick: () => setShowQuoteModal(true),
     },
     {
-      label: 'Add Dependant',
+      label: 'Add a dependant',
       description: 'Update your beneficiaries',
       icon: Users,
       onClick: () => setShowDependantModal(true),
@@ -117,9 +117,9 @@ export function MedicalAidDashboardPage() {
     <div className="contents">
       <DynamicServicePageWrapper
         categoryId="medical_aid"
-        title="Medical Aid"
-        description="Comprehensive healthcare solutions to ensure you and your family have access to the best medical care."
-        icon={Heart}
+        serviceId="medical-aid"
+        title="Medical aid"
+        description="Your medical aid, who is on it, and what it costs each month."
         themeColor="red"
         quickActions={quickActions}
         insights={insights}
