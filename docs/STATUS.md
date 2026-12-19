@@ -591,6 +591,23 @@ stated prerequisite has already caused a production outage once.
   top bar, and every button's label or icon is centred (`.ds-btn`); an icon
   button sat to the left of its square. A form's page now prints a
   conditional section on the blank form, as the builder's Print view did.
+- **Uploaded PDFs are on the forms page (2026-12-19, owner's request).** A
+  provider's form (an Allan Gray or Discovery application) is uploaded with
+  "Upload a form" (a PDF of 10 MB or less) and listed beside the built forms
+  as "Uploaded PDF". Its page shows the pages, blank or filled from a client's
+  record on the server (`POST /form-templates/:id/fill`), says how many of
+  the linked boxes it filled and which details the record lacks, and
+  downloads that copy; it can also save the copy to the client's documents.
+  They are the templates of Resources › Tools › Form Mapping Studio
+  (`form_template:` rows in `kv_store_91ed8379`, the PDF in the documents
+  bucket), and linking a PDF's boxes to the client record is still done
+  there ("Link the boxes" opens it on that PDF). New routes:
+  `GET /form-templates/:id/file`, `PATCH /form-templates/:id` (rename,
+  archive) and `DELETE /form-templates/:id` (a super admin only, as for a
+  built form). An uploaded PDF is not yet ticked with the built forms to
+  download them as one. **Production holds one, "Client Consent" (uploaded
+  2026-05-25, 49 boxes)**, which now shows on the forms page beside the built
+  Client Consent Form.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

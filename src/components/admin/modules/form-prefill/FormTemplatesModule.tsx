@@ -44,15 +44,20 @@ interface ClientOption {
 
 interface FormTemplatesModuleProps {
   selectedClientId?: string;
+  /** The template to open on (an uploaded form's "Link the boxes"). */
+  selectedTemplateId?: string;
 }
 
 export function FormTemplatesModule({
   selectedClientId: selectedClientIdProp,
+  selectedTemplateId: selectedTemplateIdProp,
 }: FormTemplatesModuleProps) {
   const [templates, setTemplates] = useState<FormTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    selectedTemplateIdProp ?? '',
+  );
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);

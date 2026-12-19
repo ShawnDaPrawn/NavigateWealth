@@ -55,6 +55,15 @@ export async function loadTemplatePdfBytes(
   return new Uint8Array(buffer);
 }
 
+/** Removes a template's stored PDF. A file already gone is not an error. */
+export async function removeTemplatePdf(templateId: string, storagePath?: string): Promise<void> {
+  const path = storagePath || `${TEMPLATE_STORAGE_PREFIX}/${templateId}/template.pdf`;
+  const { error } = await getSupabase().storage.from(BUCKET_NAME).remove([path]);
+  if (error) {
+    log.warn('Template PDF storage removal failed', { templateId, path, error });
+  }
+}
+
 export async function attachFilledPdfToClientDocuments(options: {
   clientId: string;
   uploadedBy: string;

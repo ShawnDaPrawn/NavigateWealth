@@ -32,4 +32,29 @@ describe('FormTemplatesModule', () => {
     fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
     await waitFor(() => expect(screen.getByText('No templates uploaded yet.')).toBeTruthy());
   });
+
+  it('opens on the template it was sent to, from an uploaded form’s page', async () => {
+    const template = (id: string, name: string, fields: number) => ({
+      id,
+      name,
+      status: 'draft',
+      fields: Array.from({ length: fields }, (_, i) => ({
+        id: `f${i}`,
+        name: `f${i}`,
+        label: `f${i}`,
+        type: 'text',
+      })),
+    });
+    listFormTemplates.mockResolvedValue([
+      template('t-1', 'Client consent', 2),
+      template('t-2', 'Allan Gray application', 7),
+    ]);
+    render(
+      <MemoryRouter>
+        <FormTemplatesModule selectedTemplateId="t-2" />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('7 fields')).toBeTruthy();
+    expect(screen.queryByText('2 fields')).toBeNull();
+  });
 });
