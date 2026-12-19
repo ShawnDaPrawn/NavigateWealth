@@ -1265,6 +1265,14 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   and message tabs are gone (`AdviserContentTabs.tsx`,
   `myAdviserPageShared.tsx`). No history was ever recorded behind them, so
   they only ever showed empty states.
+- **Sign-in and security reads plainly** (2026-12-19).
+  `SecuritySettingsPage.tsx` names its sections "Sign-in activity", "Change
+  password", "Sign-in email" and "Two-step sign-in". It heads its cards as
+  Profile does. The score ring is now a card, "How well your sign-in is
+  protected". It shows the score, whether two-step sign-in is on and when the
+  password last changed. While two-step sign-in is off, it leads to turning
+  it on. The shared `admin/ActivityLogTable.tsx` heads its card the same way
+  in the admin.
 
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got
