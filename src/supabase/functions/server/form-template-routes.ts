@@ -4,7 +4,6 @@
 
 import { Hono } from 'npm:hono';
 import { PDFDocument } from 'npm:pdf-lib';
-import * as kv from './kv_store.tsx';
 import { authenticateUser, isFnaUnauthorized } from './fna-auth.ts';
 import { FnaIntakeError } from './fna-intake-errors.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -22,24 +21,17 @@ import {
   removeTemplatePdf,
   storeTemplatePdfBytes,
 } from './form-template-document.ts';
+import {
+  addTemplate,
+  getLegacyTemplateFile,
+  getTemplate,
+  listTemplates,
+  removeTemplate,
+  saveTemplate,
+} from './repositories/form-templates-repository.ts';
 
 const routes = new Hono();
 const log = createModuleLogger('form-template-routes');
-
-const TEMPLATE_PREFIX = 'form_template:';
-
-function templateKey(id: string): string {
-  return `${TEMPLATE_PREFIX}${id}`;
-}
-
-function templateListKey(): string {
-  return `${TEMPLATE_PREFIX}list`;
-}
-
-/** Older uploads kept their PDF in the KV store before it moved to storage. */
-function templateFileKey(id: string): string {
-  return `${TEMPLATE_PREFIX}${id}:file`;
-}
 
 /** A template's PDF: from storage, or from the KV copy an older upload kept. */
 async function loadTemplateBytes(
@@ -49,9 +41,9 @@ async function loadTemplateBytes(
   const bytes = await loadTemplatePdfBytes(id, template.storagePath);
   if (bytes) return bytes;
   if (Deno.env.get('FORM_TEMPLATE_ALLOW_KV_FALLBACK') === 'false') return null;
-  const fileRecord = (await kv.get(templateFileKey(id))) as { base64Content?: string } | null;
-  if (!fileRecord?.base64Content) return null;
-  return Uint8Array.from(atob(fileRecord.base64Content), (ch) => ch.charCodeAt(0));
+  const base64Content = await getLegacyTemplateFile(id);
+  if (!base64Content) return null;
+  return Uint8Array.from(atob(base64Content), (ch) => ch.charCodeAt(0));
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -109,10 +101,7 @@ async function extractPdfFields(base64Content: string): Promise<FormTemplateFiel
 routes.get('/', async (c) => {
   try {
     requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
-    const list = (await kv.get(templateListKey())) as string[] | null;
-    const ids = list ?? [];
-    const templates = await Promise.all(ids.map(async (id) => kv.get(templateKey(id))));
-    return c.json({ success: true, data: templates.filter(Boolean) });
+    return c.json({ success: true, data: await listTemplates() });
   } catch (error) {
     return handleRouteError(c, error);
   }
@@ -157,12 +146,7 @@ routes.post('/', async (c) => {
       createdBy: user.id,
     };
 
-    await kv.set(templateKey(id), record);
-    const list = ((await kv.get(templateListKey())) as string[] | null) ?? [];
-    if (!list.includes(id)) {
-      list.push(id);
-      await kv.set(templateListKey(), list);
-    }
+    await addTemplate(record);
 
     return c.json({ success: true, data: record });
   } catch (error) {
@@ -177,7 +161,7 @@ routes.put('/:id/mappings', async (c) => {
     const body = await c.req.json();
     const { fields, status } = body ?? {};
 
-    const existing = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const existing = await getTemplate(id);
     if (!existing) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -195,7 +179,7 @@ routes.put('/:id/mappings', async (c) => {
       updatedAt: new Date().toISOString(),
     };
 
-    await kv.set(templateKey(id), updated);
+    await saveTemplate(updated);
     return c.json({ success: true, data: updated });
   } catch (error) {
     return handleRouteError(c, error);
@@ -218,7 +202,7 @@ routes.post('/:id/preview', async (c) => {
 
     await assertPrefillClientAccess(user, clientId);
 
-    const template = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const template = await getTemplate(id);
     if (!template) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -292,7 +276,7 @@ routes.post('/:id/fill', async (c) => {
 
     await assertPrefillClientAccess(user, clientId);
 
-    const template = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const template = await getTemplate(id);
 
     if (!template) {
       return c.json({ success: false, error: 'Template not found' }, 404);
@@ -364,7 +348,7 @@ routes.get('/:id/file', async (c) => {
   try {
     requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
     const id = c.req.param('id')!;
-    const template = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const template = await getTemplate(id);
     if (!template) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -411,7 +395,7 @@ routes.patch('/:id', async (c) => {
       return c.json({ success: false, error: 'archived must be true or false' }, 400);
     }
 
-    const existing = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const existing = await getTemplate(id);
     if (!existing) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
@@ -423,7 +407,7 @@ routes.patch('/:id', async (c) => {
       ...(typeof archived === 'boolean' ? { archived } : {}),
       updatedAt: new Date().toISOString(),
     };
-    await kv.set(templateKey(id), updated);
+    await saveTemplate(updated);
     return c.json({ success: true, data: updated });
   } catch (error) {
     return handleRouteError(c, error);
@@ -442,20 +426,12 @@ routes.delete('/:id', async (c) => {
       return c.json({ success: false, error: 'Only a super admin can delete a form' }, 403);
     }
     const id = c.req.param('id')!;
-    const existing = (await kv.get(templateKey(id))) as FormTemplateRecord | null;
+    const existing = await getTemplate(id);
     if (!existing) {
       return c.json({ success: false, error: 'Template not found' }, 404);
     }
 
-    const list = ((await kv.get(templateListKey())) as string[] | null) ?? [];
-    if (list.includes(id)) {
-      await kv.set(
-        templateListKey(),
-        list.filter((entry) => entry !== id),
-      );
-    }
-    await kv.del(templateKey(id));
-    await kv.del(templateFileKey(id));
+    await removeTemplate(id);
     await removeTemplatePdf(id, existing.storagePath);
 
     log.info('Form template deleted', { templateId: id, userId: user.id });

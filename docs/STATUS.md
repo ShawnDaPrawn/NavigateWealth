@@ -599,7 +599,8 @@ stated prerequisite has already caused a production outage once.
   the linked boxes it filled and which details the record lacks, and
   downloads that copy; it can also save the copy to the client's documents.
   They are the templates of Resources › Tools › Form Mapping Studio
-  (`form_template:` rows in `kv_store_91ed8379`, the PDF in the documents
+  (`form_template:` rows in `kv_store_91ed8379`, read and written only by
+  `repositories/form-templates-repository.ts`; the PDF in the documents
   bucket), and linking a PDF's boxes to the client record is still done
   there ("Link the boxes" opens it on that PDF). New routes:
   `GET /form-templates/:id/file`, `PATCH /form-templates/:id` (rename,
