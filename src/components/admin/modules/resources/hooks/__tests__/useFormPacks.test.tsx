@@ -32,10 +32,10 @@ function renderPacks() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.formPacksApi.list.mockResolvedValue([
-    pack('p-1', 'Annual review'),
-    pack('p-3', 'Retirement'),
-  ]);
+  api.formPacksApi.list.mockResolvedValue({
+    packs: [pack('p-1', 'Annual review'), pack('p-3', 'Retirement')],
+    truncated: false,
+  });
 });
 
 describe('useFormPacks', () => {
@@ -85,6 +85,21 @@ describe('useFormPacks', () => {
 
     await expect(result.current.create('Retirement', ['a', 'b'])).rejects.toThrow('already exists');
     expect(result.current.packs.map((p) => p.id)).toEqual(['p-1', 'p-3']);
+  });
+
+  it('keeps whether the server stopped short of every pack, through a change', async () => {
+    api.formPacksApi.list.mockResolvedValue({
+      packs: [pack('p-1', 'Annual review')],
+      truncated: true,
+    });
+    api.formPacksApi.remove.mockResolvedValue(undefined);
+    const { result } = renderPacks();
+    await waitFor(() => expect(result.current.truncated).toBe(true));
+    await act(async () => {
+      await result.current.remove('p-1');
+    });
+    await waitFor(() => expect(result.current.packs).toEqual([]));
+    expect(result.current.truncated).toBe(true);
   });
 
   it('says why the packs could not load', async () => {

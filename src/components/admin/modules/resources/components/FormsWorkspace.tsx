@@ -374,7 +374,9 @@ export function FormsWorkspace({
             description={
               pack
                 ? 'Its forms have been deleted. Delete the pack from the forms page.'
-                : 'It may have been deleted, or the link is out of date.'
+                : packs.truncated
+                  ? `Only the first ${packs.packs.length} packs by name could be read, and it is not among them. Delete packs no longer used, then try again.`
+                  : 'It may have been deleted, or the link is out of date.'
             }
           />
         </NotOpened>
@@ -506,6 +508,7 @@ export function FormsWorkspace({
         packs={
           <PacksList
             packs={packs.packs}
+            truncated={packs.truncated}
             forms={library}
             formsReady={!loading && !uploads.loading && !error && !uploads.error}
             error={packs.error}

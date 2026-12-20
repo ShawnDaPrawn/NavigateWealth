@@ -6,6 +6,9 @@
  *   POST   /form-packs       admin: keep the forms ticked as a pack
  *   DELETE /form-packs/:id   admin: delete a pack (its forms stay)
  *
+ * The practice keeps at most FORM_PACKS_LIMIT packs, as many as one read
+ * lists, so the forms page always has every pack and every pack's link works.
+ *
  * A pack holds the forms' ids in the order they print. Nothing here checks
  * that a form still exists: the forms page opens the forms still there and
  * says how many are not, and a pack whose form is deleted keeps working.
@@ -18,7 +21,9 @@ import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import {
+  countFormPacks,
   deleteFormPack,
+  FORM_PACKS_LIMIT,
   FormPackNameTaken,
   insertFormPack,
   listFormPacks,
@@ -76,6 +81,15 @@ app.post(
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
     const { name, formIds } = parsed.data;
+    if ((await countFormPacks()) >= FORM_PACKS_LIMIT) {
+      return c.json(
+        {
+          error: `The practice keeps at most ${FORM_PACKS_LIMIT} packs. Delete one no longer used, then save this one.`,
+          code: 'TOO_MANY_PACKS',
+        },
+        409,
+      );
+    }
     try {
       const row = await insertFormPack({
         name,

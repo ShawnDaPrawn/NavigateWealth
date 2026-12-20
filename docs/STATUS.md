@@ -636,7 +636,10 @@ stated prerequisite has already caused a production outage once.
   (migration `20261220073136`, RLS on and no policies, `service_role` only),
   read and written only by `repositories/form-packs-repository.ts` through
   `GET`, `POST /form-packs` and `DELETE /form-packs/:id` (admins). Two packs
-  may not share a name, whatever its case. Not yet: changing a pack's forms
+  may not share a name, whatever its case. The practice keeps at most 200
+  packs, as many as one read of the list returns (`TOO_MANY_PACKS` past it),
+  so no pack is hidden past the list; should a read still stop short, the
+  list and a pack's page say so. Not yet: changing a pack's forms
   or its name (delete it and save it again), the next slice.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks

@@ -5,7 +5,9 @@
  *   1. Only an admin lists, makes or deletes a pack.
  *   2. A pack keeps its forms in the order given, each once, at least two of
  *      them, under a trimmed name; another pack's name is refused with 409.
- *   3. Deleting reports a pack that is not there.
+ *   3. The practice keeps at most as many packs as one read lists, so the
+ *      forms page always has them all.
+ *   4. Deleting reports a pack that is not there.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +18,7 @@ vi.hoisted(() => {
 const store = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
   truncated: false,
+  count: null as number | null,
 }));
 
 vi.mock('../repositories/form-packs-repository.ts', () => {
@@ -24,6 +27,8 @@ vi.mock('../repositories/form-packs-repository.ts', () => {
   }
   return {
     FormPackNameTaken,
+    FORM_PACKS_LIMIT: 200,
+    countFormPacks: vi.fn(async () => store.count ?? store.rows.length),
     listFormPacks: vi.fn(async () => ({ packs: store.rows, truncated: store.truncated })),
     insertFormPack: vi.fn(async (row: Record<string, unknown>) => {
       const name = String(row.name).toLowerCase();
@@ -69,6 +74,7 @@ function make(body: unknown, headers: Record<string, string> = admin) {
 beforeEach(() => {
   store.rows = [];
   store.truncated = false;
+  store.count = null;
   vi.clearAllMocks();
 });
 
@@ -126,6 +132,19 @@ describe('form packs routes', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'NAME_TAKEN' });
     expect(store.rows).toHaveLength(1);
+  });
+
+  it('keeps no more packs than the forms page lists, so none is out of reach', async () => {
+    store.count = 199;
+    expect((await make({ name: 'The last', formIds: ['a', 'b'] })).status).toBe(201);
+    store.count = 200;
+    const res = await make({ name: 'One more', formIds: ['a', 'b'] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'The practice keeps at most 200 packs. Delete one no longer used, then save this one.',
+      code: 'TOO_MANY_PACKS',
+    });
+    expect(insertFormPack).toHaveBeenCalledTimes(1);
   });
 
   it('lists the packs and says when the list stops short', async () => {

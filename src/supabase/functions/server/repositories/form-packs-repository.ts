@@ -14,7 +14,10 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.4
 
 export const FORM_PACKS_TABLE = 'form_packs';
 
-/** The most packs one read returns: the forms page lists them all. */
+/**
+ * The most packs one read returns, and the most the practice keeps (the route
+ * refuses one more), so the forms page always lists them all.
+ */
 export const FORM_PACKS_LIMIT = 200;
 
 export interface FormPackRow {
@@ -61,6 +64,15 @@ export async function listFormPacks(): Promise<{ packs: FormPackRow[]; truncated
   if (error) throw new Error('Could not read the packs');
   const rows = (data ?? []) as FormPackRow[];
   return { packs: rows.slice(0, FORM_PACKS_LIMIT), truncated: rows.length > FORM_PACKS_LIMIT };
+}
+
+/** How many packs there are, without reading them. */
+export async function countFormPacks(): Promise<number> {
+  const { count, error } = await db()
+    .from(FORM_PACKS_TABLE)
+    .select('id', { count: 'exact', head: true });
+  if (error || typeof count !== 'number') throw new Error('Could not count the packs');
+  return count;
 }
 
 export async function insertFormPack(row: NewFormPack): Promise<FormPackRow> {

@@ -186,6 +186,22 @@ describe('FormsWorkspace: packs', () => {
     ).toBeTruthy();
   });
 
+  it('says when the server stopped short of every pack, on the list and a link past it', async () => {
+    state.packs.packs = [PACK];
+    state.packs.truncated = true;
+    const { unmount } = renderWorkspace();
+    expect(
+      within(screen.getByRole('region', { name: 'Packs' })).getByText(
+        'Only the first 1 packs by name are listed. Delete packs no longer used to see the rest.',
+      ),
+    ).toBeTruthy();
+    unmount();
+
+    renderWorkspace('/?pack=pack-9');
+    expect(await screen.findByText('Pack not found')).toBeTruthy();
+    expect(screen.getByText(/Only the first 1 packs by name could be read/)).toBeTruthy();
+  });
+
   it('shows no packs section until there is a pack', () => {
     renderWorkspace();
     expect(screen.queryByRole('region', { name: 'Packs' })).toBeNull();

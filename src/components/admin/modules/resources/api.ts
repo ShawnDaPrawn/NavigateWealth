@@ -60,9 +60,10 @@ export interface FormPack {
 }
 
 export const formPacksApi = {
-  async list(): Promise<FormPack[]> {
-    const response = await api.get<{ packs: FormPack[] }>('/form-packs');
-    return response.packs ?? [];
+  /** Every pack by name; `truncated` when the server stopped short of them all. */
+  async list(): Promise<{ packs: FormPack[]; truncated: boolean }> {
+    const response = await api.get<{ packs?: FormPack[]; truncated?: boolean }>('/form-packs');
+    return { packs: response.packs ?? [], truncated: response.truncated === true };
   },
   /** Keeps these forms, in this order, under a name no other pack has. */
   async create(name: string, formIds: string[]): Promise<FormPack> {

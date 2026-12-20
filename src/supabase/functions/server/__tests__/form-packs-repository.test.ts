@@ -19,7 +19,10 @@ vi.hoisted(() => {
 
 const db = vi.hoisted(() => {
   const calls: Array<[string, ...unknown[]]> = [];
-  let result: { data: unknown; error: unknown } = { data: null, error: null };
+  let result: { data: unknown; error: unknown; count?: number | null } = {
+    data: null,
+    error: null,
+  };
   const builder: Record<string, unknown> = {};
   for (const name of ['from', 'insert', 'delete', 'select', 'eq', 'order', 'limit', 'single']) {
     builder[name] = (...args: unknown[]) => {
@@ -31,7 +34,7 @@ const db = vi.hoisted(() => {
   return {
     calls,
     builder,
-    answer(next: { data: unknown; error: unknown }) {
+    answer(next: { data: unknown; error: unknown; count?: number | null }) {
       result = next;
     },
   };
@@ -39,6 +42,7 @@ const db = vi.hoisted(() => {
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => db.builder }));
 
 import {
+  countFormPacks,
   deleteFormPack,
   FORM_PACKS_LIMIT,
   FormPackNameTaken,
@@ -70,6 +74,17 @@ describe('form packs repository', () => {
     const read = await listFormPacks();
     expect(read.truncated).toBe(true);
     expect(read.packs).toHaveLength(FORM_PACKS_LIMIT);
+  });
+
+  it('counts the packs without reading them', async () => {
+    db.answer({ data: null, error: null, count: 12 });
+    expect(await countFormPacks()).toBe(12);
+    expect(db.calls).toEqual([
+      ['from', 'form_packs'],
+      ['select', 'id', { count: 'exact', head: true }],
+    ]);
+    db.answer({ data: null, error: { message: 'boom' }, count: null });
+    await expect(countFormPacks()).rejects.toThrow('Could not count the packs');
   });
 
   it('says when another pack has the name', async () => {

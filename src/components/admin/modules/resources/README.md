@@ -31,6 +31,7 @@ Compliance module**, where staff now find them (moved 2026-11):
   (`library/PacksList.tsx`, `hooks/useFormPacks.ts`, the `/form-packs`
   routes and `public.form_packs`), and a pack's page (`?pack=<id>`) opens its
   forms on the forms' page (`library/FormView.tsx`) under the pack's name.
+  The practice keeps at most 200 packs, as many as one read lists.
 - **Legal documents** (`legal-documents/LegalDocumentsManager.tsx`): each
   document's draft, live version and history. Mounted by
   `compliance/LegalTab.tsx`. `?legalDoc=<slug>` opens one, `?legalView=` picks

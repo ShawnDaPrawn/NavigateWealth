@@ -4,12 +4,16 @@
  * Allan Gray" is the compliance forms and the Allan Gray application).
  *
  * The list is replaced in place when a pack is made or deleted, so the forms
- * page shows the change without reading the packs again.
+ * page shows the change without reading the packs again. The server keeps no
+ * more packs than one read lists; should a read still stop short, `truncated`
+ * says so and the forms page shows it.
  */
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formPacksApi, type FormPack } from '../api';
 import { resourceKeys } from './queryKeys';
+
+type PackList = { packs: FormPack[]; truncated: boolean };
 
 const byName = (a: FormPack, b: FormPack) =>
   a.name.localeCompare(b.name, 'en-ZA', { sensitivity: 'base' });
@@ -31,9 +35,10 @@ export function useFormPacks() {
   const create = useCallback(
     async (name: string, formIds: string[]) => {
       const pack = await formPacksApi.create(name, formIds);
-      queryClient.setQueryData<FormPack[]>(resourceKeys.formPacks(), (old) =>
-        [...(old ?? []).filter((p) => p.id !== pack.id), pack].sort(byName),
-      );
+      queryClient.setQueryData<PackList>(resourceKeys.formPacks(), (old) => ({
+        truncated: old?.truncated ?? false,
+        packs: [...(old?.packs ?? []).filter((p) => p.id !== pack.id), pack].sort(byName),
+      }));
       return pack;
     },
     [queryClient],
@@ -42,15 +47,17 @@ export function useFormPacks() {
   const remove = useCallback(
     async (id: string) => {
       await formPacksApi.remove(id);
-      queryClient.setQueryData<FormPack[]>(resourceKeys.formPacks(), (old) =>
-        old?.filter((pack) => pack.id !== id),
+      queryClient.setQueryData<PackList>(
+        resourceKeys.formPacks(),
+        (old) => old && { ...old, packs: old.packs.filter((pack) => pack.id !== id) },
       );
     },
     [queryClient],
   );
 
   return {
-    packs: query.data ?? [],
+    packs: query.data?.packs ?? [],
+    truncated: query.data?.truncated ?? false,
     loading: query.isLoading,
     error: query.error
       ? query.error instanceof Error

@@ -62,6 +62,7 @@ export const state = {
   },
   packs: {
     packs: [] as Array<{ id: string; name: string; formIds: string[] }>,
+    truncated: false,
     loading: false,
     error: null as string | null,
     refresh: vi.fn(),
@@ -94,6 +95,7 @@ export function resetState() {
   state.uploads.remove.mockResolvedValue(undefined);
   state.uploads.link.mockImplementation(async (id: string, fields: unknown[]) => ({ id, fields }));
   state.packs.packs = [];
+  state.packs.truncated = false;
   state.packs.loading = false;
   state.packs.error = null;
   state.packs.create.mockImplementation(async (name: string, formIds: string[]) => ({

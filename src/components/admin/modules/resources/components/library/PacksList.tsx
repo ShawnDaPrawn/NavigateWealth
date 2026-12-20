@@ -18,6 +18,8 @@ import { packSummary } from './formLibrary';
 
 interface PacksListProps {
   packs: FormPack[];
+  /** The server stopped short of every pack: say so, not list part as all. */
+  truncated?: boolean;
   /** Every form on the forms page, to name a pack's forms. */
   forms: FormDefinition[];
   /** The forms have loaded, so a pack's form not among them is gone. */
@@ -32,6 +34,7 @@ interface PacksListProps {
 
 export function PacksList({
   packs,
+  truncated = false,
   forms,
   formsReady,
   error,
@@ -63,6 +66,12 @@ export function PacksList({
           {packs.length} {packs.length === 1 ? 'pack' : 'packs'}
         </span>
       </div>
+      {truncated && (
+        <p role="status" className="ds-notice attn m-3">
+          Only the first {packs.length} packs by name are listed. Delete packs no longer used to see
+          the rest.
+        </p>
+      )}
       <ul className="divide-y divide-nw-line">
         {packs.map((pack) => {
           const { meta, names } = packSummary(pack, forms, formsReady);
