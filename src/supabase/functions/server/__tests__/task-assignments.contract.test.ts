@@ -349,8 +349,50 @@ describe('Task follow-ups', () => {
     const moved = await call('POST', path + '/move', { status: 'in_progress', sort_order: 0 });
     expect(await moved.json()).toMatchObject(reopened);
     kvStore.set(key, done);
-    const patched = await patch({ status: 'in_progress', completed_at: null });
+    const patched = await patch({ status: 'in_progress' });
     expect(await patched.json()).toMatchObject(reopened);
+  });
+
+  it('forgets an old completion once the task goes back to To do or is archived unfinished', async () => {
+    const shelved = {
+      ...seed,
+      status: 'archived',
+      completed_at: '2026-03-01',
+      approved_by: 'peer',
+      approved_at: '2026-03-01',
+      waiting_reason: 'Filed',
+    };
+    const reopened = { completed_at: null, approved_by: null, waiting_reason: null };
+    kvStore.set(key, shelved);
+    expect(await (await patch({ status: 'in_progress' })).json()).toMatchObject(reopened);
+    kvStore.set(key, shelved);
+    const restored = await call('POST', path + '/unarchive', { status: 'in_progress' });
+    expect(await restored.json()).toMatchObject({ status: 'in_progress', ...reopened });
+
+    // Archived again before it was finished, it no longer qualifies for Completed.
+    expect((await call('POST', path + '/archive')).status).toBe(200);
+    expect((await patch({ status: 'completed' })).status).toBe(400);
+    expect((await call('POST', path + '/unarchive', { status: 'completed' })).status).toBe(400);
+    // Nor can a client write a completion time onto it.
+    expect((await patch({ completed_at: '2026-03-05' })).status).toBe(400);
+
+    // A stale completion time on unfinished work goes when it is archived, by either route.
+    const stale = { ...seed, status: 'in_progress', completed_at: '2026-03-01' };
+    kvStore.set(key, stale);
+    expect(await (await patch({ status: 'archived' })).json()).toMatchObject({
+      completed_at: null,
+    });
+    kvStore.set(key, stale);
+    expect(await (await call('POST', path + '/archive')).json()).toMatchObject({
+      completed_at: null,
+    });
+
+    // Completed work keeps it, so it can be restored to Completed.
+    kvStore.set(key, { ...seed, status: 'completed', completed_at: '2026-03-01' });
+    expect(await (await call('POST', path + '/archive')).json()).toMatchObject({
+      status: 'archived',
+      completed_at: '2026-03-01',
+    });
   });
 
   it('lets a super admin approve any task in review, and the note of what was done stays', async () => {

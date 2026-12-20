@@ -28,6 +28,7 @@ export async function transition(
   const schedule = input.follow_up_date !== undefined || input.waiting_reason !== undefined;
   // A task archived after it was completed may be restored to Completed.
   const restoring = task.status === 'archived' && !!task.completed_at;
+  if (input.completed_at) return { status: 400, error: 'Completion is recorded by the server.' };
   if (entering && next === 'completed' && task.status !== approval && !restoring) {
     return { status: 400, error: 'Send this task for review first.' };
   }
@@ -42,9 +43,13 @@ export async function transition(
           JSON.stringify(input[key as keyof TaskUpdate]) !==
             JSON.stringify(task[key as keyof KvTask]),
       );
-    // Reopening a completed task clears its approval and its review note.
+    // Reopening a completed task clears its approval, its review note and its
+    // completion, so it cannot be restored to Completed without a new review.
     if (entering && (next === 'new' || next === 'in_progress'))
-      return { fields: { ...noApproval, ...noWait } };
+      return { fields: { ...noApproval, ...noWait, completed_at: null } };
+    // Only work archived straight from Completed keeps its completion time.
+    if (entering && next === 'archived' && task.status !== 'completed')
+      return { fields: { ...(revised ? noApproval : {}), completed_at: null } };
     return { fields: revised ? noApproval : {} };
   }
   if (
@@ -63,7 +68,6 @@ export async function transition(
   ) {
     return { status: 400, error: 'Save the reviewer before sending the task for review.' };
   }
-  if (input.completed_at) return { status: 400, error: 'Completion is recorded by the server.' };
   if (!entering && !schedule) return { fields: {} };
   if (task.updated_at !== input.expected_updated_at) {
     return { status: 409, error: 'Refresh this task before changing its status.' };

@@ -228,9 +228,12 @@ authorise a client transaction.
 One task skips Review: a compliance alert closes itself once its item is dealt
 with in Compliance, where that decision is recorded.
 
-Reopening a completed task clears its approval and the note. A task archived
-after it was completed can be restored straight to Completed; any other
-archived task returns to To do.
+Reopening a completed task clears its approval, the note and its completion
+time. A task archived straight from Completed can be restored straight to
+Completed; any other archived task returns to To do. Restoring it to To do,
+or archiving unfinished work, clears the completion time, so a task once
+completed cannot return to Completed later without a new review. Only the
+server records a completion time.
 
 Waiting and review pause Start and prevent agent pickup or completion.
 Resuming does not renew an old agent's permission. Check the run before

@@ -98,14 +98,15 @@ export function useCreateTask() {
  *   const handleUpdate = async () => {
  *     await updateTask.mutateAsync({
  *       id: task.id,
- *       status: 'completed',
- *       completed_at: new Date().toISOString(),
+ *       status: 'awaiting_approval',
+ *       waiting_reason: 'What was done',
+ *       expected_updated_at: task.updated_at,
  *     });
  *   };
  *
  *   return (
  *     <button onClick={handleUpdate}>
- *       Mark Complete
+ *       Send for review
  *     </button>
  *   );
  * }

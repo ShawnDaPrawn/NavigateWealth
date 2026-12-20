@@ -624,6 +624,8 @@ app.post(
 
       const updated = {
         ...normaliseTask(existing as RawKvTask),
+        // Only work archived straight from Completed may be restored to Completed.
+        ...(existing.status !== 'completed' && { completed_at: null }),
         status: 'archived',
         updated_at: nextStamp(existing),
       };
@@ -673,7 +675,8 @@ app.post(
 
       const updated = {
         ...current,
-        ...(newStatus !== 'completed' && noApproval),
+        // Back in To do it is open work: no approval, review note or completion.
+        ...(newStatus !== 'completed' && { ...noApproval, ...noWait, completed_at: null }),
         status: newStatus,
         sort_order: nextSort,
         updated_at: nextStamp(existing),
