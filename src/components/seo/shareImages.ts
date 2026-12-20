@@ -8,11 +8,15 @@
  * hero kicker, heading and description — and rendered with the canvas's
  * runtime, so they are static files, not generated per request.
  *
+ * Every card is named with its fingerprint (`?v=…`, versionShareImageUrl), as
+ * the prerendered head names it.
+ *
  * The older brand-assets/navigate-wealth-og.png stays where it is: the build's
  * static SEO (scripts/seo) still names it.
  */
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import publicCalculators from '../../shared/calculators/public-calculators.json';
+import shareImageVersions from '../../shared/brand/share-image-versions.json';
 
 export const SHARE_IMAGE_DIR = '/brand-assets/share';
 
@@ -73,6 +77,26 @@ export const PAGE_SHARE_IMAGE_PATHS: Readonly<Record<string, string>> = {
 export const NEWSLETTER_SHARE_IMAGE_PATH = `${SHARE_IMAGE_DIR}/newsletter.png`;
 
 /**
+ * One of the cards, named with its fingerprint (`…/about.png?v=053aa6fa9d`,
+ * from src/shared/brand/share-image-versions.json). WhatsApp, LinkedIn and
+ * Facebook keep a preview's picture under its address, so a card redrawn
+ * under the same bare name went on showing the old picture. Anything that is
+ * not a card, or already has a query, is returned as given. As
+ * versionShareImageUrl in scripts/seo/seo-static-data.mjs.
+ */
+export function versionShareImageUrl(url: string): string {
+  const prefix = `${SITE_ORIGIN}${SHARE_IMAGE_DIR}/`;
+  if (!url.startsWith(prefix) || /[?#]/.test(url)) return url;
+  const version = (shareImageVersions as Record<string, string>)[url.slice(prefix.length)];
+  return version ? `${url}?v=${version}` : url;
+}
+
+/** The absolute, fingerprinted URL of a card, from its path. */
+export function shareImageUrl(path: string): string {
+  return versionShareImageUrl(`${SITE_ORIGIN}${path}`);
+}
+
+/**
  * The absolute URL of the card for a page, from its canonical URL (or path),
  * if the page has one of its own.
  */
@@ -83,9 +107,9 @@ export function pageShareImage(canonicalUrlOrPath: string | undefined): string |
     : canonicalUrlOrPath;
   const normalised = path.length > 1 ? path.replace(/\/+$/, '') : path;
   const image = PAGE_SHARE_IMAGE_PATHS[normalised];
-  if (image) return `${SITE_ORIGIN}${image}`;
+  if (image) return shareImageUrl(image);
   if (normalised.startsWith('/resources/newsletter/')) {
-    return `${SITE_ORIGIN}${NEWSLETTER_SHARE_IMAGE_PATH}`;
+    return shareImageUrl(NEWSLETTER_SHARE_IMAGE_PATH);
   }
   return undefined;
 }
@@ -93,7 +117,7 @@ export function pageShareImage(canonicalUrlOrPath: string | undefined): string |
 /** The absolute URL of a service page's share image, if it has one. */
 export function serviceShareImage(seoKey: string): string | undefined {
   const path = SERVICE_SHARE_IMAGE_PATHS[seoKey];
-  return path ? `${SITE_ORIGIN}${path}` : undefined;
+  return path ? shareImageUrl(path) : undefined;
 }
 
 /** True for any of the share images above, whose dimensions are known. */

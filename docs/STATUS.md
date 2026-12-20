@@ -754,7 +754,13 @@ stated prerequisite has already caused a production outage once.
   (`src/middleware/share-meta.ts`); browsers are left alone. The edge port and
   the build must write the same tags: `share-meta-parity.test.ts`. WhatsApp
   caches a preview per URL, so a link shared before a fix keeps its old card
-  for a while.
+  for a while. It also keeps the picture under the picture's own address, so
+  every card is named with a fingerprint of its contents
+  (`…/about.png?v=053aa6fa9d`, `src/shared/brand/share-image-versions.json`):
+  a redrawn card is a new address. Before that, WhatsApp went on showing the
+  sail logo after the True North change (2026-12-20). `npm run share:versions`
+  refreshes the fingerprints; `shareImageVersions.test.ts` and the build's
+  `verify-seo-build.mjs` fail while one is stale or missing.
 - **Tooling changes ship separately from runtime fixes.** New hooks, required
   scripts, CI checks and formatter sweeps change how every future change is
   made, and have blocked a hotfix before.
