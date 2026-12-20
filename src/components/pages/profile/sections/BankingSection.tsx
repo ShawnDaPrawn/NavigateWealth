@@ -61,15 +61,12 @@ export function BankingSection({
   return (
     <div className="contents">
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-nw-line-soft">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-                <CreditCard className="h-5 w-5 text-[#6d28d9]" />
-              </div>
               <div>
-                <CardTitle>Banking Details</CardTitle>
-                <CardDescription>Your bank account information</CardDescription>
+                <CardTitle className="ds-h2">Banking details</CardTitle>
+                <CardDescription className="ds-meta">Your bank account information</CardDescription>
               </div>
             </div>
             <Button

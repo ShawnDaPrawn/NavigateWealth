@@ -1,28 +1,13 @@
 import { useState } from 'react';
-import { Card, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
 import { Avatar, AvatarFallback } from '../ui/avatar';
 import { ImageWithFallback } from '../shared/ImageWithFallback';
 import { useAuth } from '../auth/AuthContext';
-import {
-  User,
-  Phone,
-  Mail,
-  Clock,
-  Award,
-  UserCheck,
-  MapPin,
-  Globe,
-  Briefcase,
-  Info,
-} from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 
-import type { AdviserCommunication, AdviserMeeting } from './myAdviserPageShared';
 import { COMPANY, FOUNDER } from '@/config/companyFacts';
 import { getOptimizedImageUrl } from '../../utils/optimizedImages';
 import { AdviserQuickActionDialogs } from './AdviserQuickActionDialogs';
-import { AdviserContentTabs } from './AdviserContentTabs';
+import { H1, H2, LEDE, PAGE } from '../portal/ui/nw';
 
 export function MyAdviserPage() {
   const { user } = useAuth();
@@ -31,7 +16,6 @@ export function MyAdviserPage() {
   const [selectedTimeSlots, setSelectedTimeSlots] = useState<string[]>([]);
   const [meetingPurpose, setMeetingPurpose] = useState('');
   const [messageContent, setMessageContent] = useState('');
-  const [activeTab, setActiveTab] = useState('overview');
 
   // Navigate Wealth is founder-led: an assigned client's adviser is the
   // founder. Every detail comes from companyFacts — this page used to show a
@@ -58,12 +42,6 @@ export function MyAdviserPage() {
     officeHours: COMPANY.officeHours.label,
     bio: FOUNDER.note[1],
   };
-
-  // Meeting and message history will appear here once it is recorded against
-  // the client; until then the tabs show their empty states rather than
-  // invented meetings.
-  const meetingHistory: AdviserMeeting[] = [];
-  const communicationHistory: AdviserCommunication[] = [];
 
   // Generate time slots for next week
   const generateTimeSlots = () => {
@@ -128,255 +106,148 @@ export function MyAdviserPage() {
     }
   };
 
+  const initials = adviserData.name
+    .split(' ')
+    .map((n) => n[0])
+    .join('');
+
   return (
     <div className="min-h-full">
-      <div className="max-w-[1264px] mx-auto px-4 sm:px-8 py-8">
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-black">My Adviser</h1>
-          <p className="text-gray-600 mt-2">
-            Your dedicated financial adviser and professional relationship hub
-          </p>
-        </div>
+      <div className={PAGE}>
+        <header className="flex min-w-0 flex-col gap-1.5">
+          <h1 className={H1}>My adviser</h1>
+          <p className={LEDE}>Who looks after your plan, and how to reach them.</p>
+        </header>
 
-        {/* Adviser Profile Card - Top Section */}
-        <Card className="border-gray-200 mb-8">
-          <CardContent className="pt-6">
-            {!isAdviserAssigned ? (
-              /* No Adviser Assigned State */
-              <div className="text-center py-12">
-                <div className="w-24 h-24 bg-gray-100 rounded-full mx-auto mb-6 flex items-center justify-center">
-                  <User className="h-12 w-12 text-gray-400" />
-                </div>
-                <h2 className="text-2xl font-bold text-black mb-4">
-                  Adviser Assignment in Progress
+        {!isAdviserAssigned ? (
+          <section aria-labelledby="adviser-pending" className="ds-card min-w-0 overflow-hidden">
+            <div className="ds-card-h">
+              <div className="min-w-0">
+                <h2 id="adviser-pending" className="ds-h2">
+                  Your adviser is being assigned
                 </h2>
-                <p className="text-gray-600 mb-6 max-w-md mx-auto">
-                  You have not been assigned a financial adviser yet. One will be allocated to you
-                  shortly.
+                <p className="ds-meta">
+                  Usually within 24 to 48 hours of your account being approved
                 </p>
-                <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 max-w-lg mx-auto">
-                  <div className="flex items-center space-x-2 text-blue-800 mb-2">
-                    <Info className="h-4 w-4" />
-                    <span className="text-sm font-medium">What happens next?</span>
+              </div>
+            </div>
+            <p className="px-5 py-4 text-[14px] leading-[21px] text-nw-text">
+              You have not been assigned a financial adviser yet. One will be allocated to you
+              shortly, and their details will show here.
+            </p>
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <section aria-labelledby="adviser-name" className="ds-card min-w-0 overflow-hidden">
+              <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-6">
+                <Avatar className="size-20 shrink-0">
+                  <ImageWithFallback
+                    src={adviserData.photo}
+                    alt={adviserData.name}
+                    className="size-full object-cover"
+                  />
+                  <AvatarFallback className="bg-nw-violet-tint text-xl text-nw-violet">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 id="adviser-name" className={H2}>
+                      {adviserData.name}
+                    </h2>
+                    <span className="ds-pill info">Your adviser</span>
                   </div>
-                  <p className="text-sm text-blue-700">
-                    We are setting up your adviser relationship. This typically takes 24–48 hours
-                    after account approval.
-                  </p>
+                  <p className="ds-meta">{adviserData.title}</p>
+                  <p className="mt-2 text-[14px] leading-[22px] text-nw-text">{adviserData.bio}</p>
                 </div>
               </div>
-            ) : (
-              /* Adviser Assigned State */
-              <div className="grid lg:grid-cols-3 gap-8">
-                {/* Adviser Details */}
-                <div className="lg:col-span-2">
-                  <div className="flex items-start space-x-6">
-                    <div className="relative">
-                      <Avatar className="h-24 w-24">
-                        <ImageWithFallback
-                          src={adviserData.photo}
-                          alt={adviserData.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <AvatarFallback className="bg-purple-100 text-purple-700 text-xl">
-                          {adviserData.name
-                            .split(' ')
-                            .map((n) => n[0])
-                            .join('')}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-green-500 rounded-full border-2 border-white flex items-center justify-center">
-                        <UserCheck className="h-3 w-3 text-white" />
-                      </div>
-                    </div>
+              <dl className="grid grid-cols-1 border-t border-nw-line-soft sm:grid-cols-2 [&>div]:border-nw-line-soft [&>div]:px-5 [&>div]:py-3.5 sm:[&>div]:px-6 [&>div+div]:border-t sm:[&>div:nth-child(2)]:border-t-0 sm:[&>div:nth-child(even)]:border-l">
+                {[
+                  ['Regulation', `FSCA-authorised FSP ${COMPANY.fspNumber}`],
+                  ['Office', adviserData.location],
+                  ['Office hours', adviserData.officeHours],
+                  ['Languages', adviserData.languages.join(' and ')],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex min-w-0 flex-col gap-0.5">
+                    <dt className="text-[11px] font-semibold uppercase leading-4 tracking-[0.12em] text-nw-muted">
+                      {label}
+                    </dt>
+                    <dd className="text-[14px] text-nw-ink">{value}</dd>
+                  </div>
+                ))}
+                <div className="flex min-w-0 flex-col gap-0.5 sm:col-span-2 sm:!border-l-0">
+                  <dt className="text-[11px] font-semibold uppercase leading-4 tracking-[0.12em] text-nw-muted">
+                    What we look at with you
+                  </dt>
+                  <dd className="text-[14px] text-nw-ink">
+                    {adviserData.specializations.join(', ')}
+                  </dd>
+                </div>
+              </dl>
+            </section>
 
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-3 mb-2">
-                        <h2 className="text-2xl font-bold text-black">{adviserData.name}</h2>
-                        <Badge className="bg-purple-100 text-purple-800">Your Adviser</Badge>
-                      </div>
-
-                      <p className="text-lg text-gray-700 mb-3">{adviserData.title}</p>
-
-                      <div className="grid md:grid-cols-2 gap-4 mb-4">
-                        <div className="flex items-center space-x-2">
-                          <MapPin className="h-4 w-4 text-gray-600" />
-                          <span className="text-sm text-gray-600">{adviserData.location}</span>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <Clock className="h-4 w-4 text-orange-600" />
-                          <span className="text-sm text-gray-600">{adviserData.officeHours}</span>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <Globe className="h-4 w-4 text-green-600" />
-                          <span className="text-sm text-gray-600">
-                            {adviserData.languages.join(' and ')}
-                          </span>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <Award className="h-4 w-4 text-purple-600" />
-                          <span className="text-sm text-gray-600">
-                            FSCA-authorised FSP {COMPANY.fspNumber}
-                          </span>
-                        </div>
-                      </div>
-
-                      <p className="text-sm text-gray-600 leading-relaxed mb-4">
-                        {adviserData.bio}
-                      </p>
-                    </div>
+            <aside aria-label="Reach your adviser" className="grid min-w-0 gap-4 sm:gap-5">
+              <section aria-labelledby="adviser-reach" className="ds-card min-w-0 overflow-hidden">
+                <div className="ds-card-h">
+                  <div className="min-w-0">
+                    <h2 id="adviser-reach" className="ds-h2">
+                      Reach us
+                    </h2>
+                    <p className="ds-meta">{adviserData.officeHours}</p>
                   </div>
                 </div>
-
-                {/* Contact & Actions */}
-                <div className="space-y-6">
-                  {/* Contact Information */}
-                  <div className="space-y-4">
-                    <h3 className="font-medium text-black flex items-center">
-                      <Phone className="h-4 w-4 mr-2 text-purple-600" />
-                      Contact Information
-                    </h3>
-
-                    <div className="space-y-3">
-                      <div className="flex items-center space-x-3">
-                        <Phone className="h-4 w-4 text-purple-600" />
-                        <div>
-                          <p className="text-sm font-medium text-black">{adviserData.phone}</p>
-                          <p className="text-xs text-gray-500">Office line</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-3">
-                        <Mail className="h-4 w-4 text-blue-600" />
-                        <div>
-                          <p className="text-sm font-medium text-black">{adviserData.email}</p>
-                          <p className="text-xs text-gray-500">Email</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-3">
-                        <Clock className="h-4 w-4 text-orange-600" />
-                        <div>
-                          <p className="text-sm font-medium text-black">
-                            {adviserData.officeHours}
-                          </p>
-                          <p className="text-xs text-gray-500">Office hours</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Actions */}
-                  <div className="space-y-3">
-                    <AdviserQuickActionDialogs
-                      adviserData={adviserData}
-                      scheduleMeetingOpen={scheduleMeetingOpen}
-                      setScheduleMeetingOpen={setScheduleMeetingOpen}
-                      messageAdviserOpen={messageAdviserOpen}
-                      setMessageAdviserOpen={setMessageAdviserOpen}
-                      timeSlots={timeSlots}
-                      selectedTimeSlots={selectedTimeSlots}
-                      handleTimeSlotToggle={handleTimeSlotToggle}
-                      meetingPurpose={meetingPurpose}
-                      setMeetingPurpose={setMeetingPurpose}
-                      messageContent={messageContent}
-                      setMessageContent={setMessageContent}
-                      handleScheduleMeeting={handleScheduleMeeting}
-                      handleSendMessage={handleSendMessage}
-                    />
-
-                    <Button
-                      variant="outline"
-                      className="w-full border-gray-300 text-gray-700 hover:bg-gray-50"
-                      asChild
+                <ul className="divide-y divide-nw-line-soft">
+                  <li>
+                    <a
+                      href={adviserData.phoneHref}
+                      className="flex min-h-[44px] items-center gap-3 px-5 py-3 hover:bg-nw-paper-3"
                     >
-                      <a href={adviserData.phoneHref}>
-                        <Phone className="h-4 w-4 mr-2" />
-                        Call the Office
-                      </a>
-                    </Button>
-                  </div>
+                      <Phone aria-hidden="true" className="size-4 shrink-0 text-nw-muted" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="text-[14px] font-semibold text-nw-ink">
+                          {adviserData.phone}
+                        </span>
+                        <span className="ds-meta">Office line</span>
+                      </span>
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href={`mailto:${adviserData.email}`}
+                      className="flex min-h-[44px] items-center gap-3 px-5 py-3 hover:bg-nw-paper-3"
+                    >
+                      <Mail aria-hidden="true" className="size-4 shrink-0 text-nw-muted" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="text-[14px] font-semibold text-nw-ink wrap-anywhere">
+                          {adviserData.email}
+                        </span>
+                        <span className="ds-meta">Email</span>
+                      </span>
+                    </a>
+                  </li>
+                </ul>
+                <div className="flex flex-col gap-2 border-t border-nw-line-soft p-5">
+                  <AdviserQuickActionDialogs
+                    adviserData={adviserData}
+                    scheduleMeetingOpen={scheduleMeetingOpen}
+                    setScheduleMeetingOpen={setScheduleMeetingOpen}
+                    messageAdviserOpen={messageAdviserOpen}
+                    setMessageAdviserOpen={setMessageAdviserOpen}
+                    timeSlots={timeSlots}
+                    selectedTimeSlots={selectedTimeSlots}
+                    handleTimeSlotToggle={handleTimeSlotToggle}
+                    meetingPurpose={meetingPurpose}
+                    setMeetingPurpose={setMeetingPurpose}
+                    messageContent={messageContent}
+                    setMessageContent={setMessageContent}
+                    handleScheduleMeeting={handleScheduleMeeting}
+                    handleSendMessage={handleSendMessage}
+                  />
                 </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Professional Credentials - Show with appropriate content */}
-        <div className="grid md:grid-cols-4 gap-6 mb-8">
-          <Card className="border-gray-200">
-            <CardContent className="pt-6 text-center">
-              <Award className="h-8 w-8 text-purple-600 mx-auto mb-3" />
-              <h3 className="font-medium text-black mb-2">Regulation</h3>
-              <div className="space-y-1">
-                <p className="text-xs text-gray-600">FSCA-authorised</p>
-                <p className="text-xs text-gray-600">FSP {COMPANY.fspNumber}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-gray-200">
-            <CardContent className="pt-6 text-center">
-              <Briefcase className="h-8 w-8 text-blue-600 mx-auto mb-3" />
-              <h3 className="font-medium text-black mb-2">Specializations</h3>
-              <div className="space-y-1">
-                {isAdviserAssigned ? (
-                  <div className="contents">
-                    {adviserData.specializations.slice(0, 2).map((spec, index) => (
-                      <p key={index} className="text-xs text-gray-600">
-                        {spec}
-                      </p>
-                    ))}
-                    {adviserData.specializations.length > 2 && (
-                      <p className="text-xs text-purple-600">
-                        +{adviserData.specializations.length - 2} more
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-gray-500">Available once adviser is assigned</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-gray-200">
-            <CardContent className="pt-6 text-center">
-              <Globe className="h-8 w-8 text-green-600 mx-auto mb-3" />
-              <h3 className="font-medium text-black mb-2">Languages</h3>
-              <div className="space-y-1">
-                {isAdviserAssigned ? (
-                  adviserData.languages.map((lang, index) => (
-                    <p key={index} className="text-xs text-gray-600">
-                      {lang}
-                    </p>
-                  ))
-                ) : (
-                  <p className="text-xs text-gray-500">Available once adviser is assigned</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-gray-200">
-            <CardContent className="pt-6 text-center">
-              <Clock className="h-8 w-8 text-orange-600 mx-auto mb-3" />
-              <h3 className="font-medium text-black mb-2">Office Hours</h3>
-              <div className="space-y-1">
-                <p className="text-xs text-gray-600">{adviserData.officeHours}</p>
-                <p className="text-xs text-gray-600">In person or online</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Main Content Tabs - Show appropriate content */}
-        <AdviserContentTabs
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          isAdviserAssigned={isAdviserAssigned}
-          meetingHistory={meetingHistory}
-          communicationHistory={communicationHistory}
-        />
+              </section>
+            </aside>
+          </div>
+        )}
       </div>
     </div>
   );

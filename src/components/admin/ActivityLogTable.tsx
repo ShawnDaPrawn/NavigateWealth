@@ -53,18 +53,11 @@ export function ActivityLogTable({
 
   return (
     <Card className="border-gray-200">
-      <CardHeader className="bg-gradient-to-br from-gray-50 to-white">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-            <Clock className="h-5 w-5 text-[#6d28d9]" />
-          </div>
-          <div>
-            <CardTitle>{title}</CardTitle>
-            <CardDescription>{description}</CardDescription>
-          </div>
-        </div>
+      <CardHeader className="border-b border-nw-line-soft">
+        <CardTitle className="ds-h2">{title}</CardTitle>
+        <CardDescription className="ds-meta">{description}</CardDescription>
       </CardHeader>
-      <CardContent className="pt-0">
+      <CardContent className="pt-2">
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading activity...</div>
         ) : logs.length === 0 ? (
