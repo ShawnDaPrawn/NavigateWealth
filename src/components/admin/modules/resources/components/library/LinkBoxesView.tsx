@@ -2,7 +2,9 @@
  * Linking an uploaded PDF's boxes to the client record, on a page of its own
  * (?link=<id>): which detail of a client's record fills each box. A box not
  * linked prints blank, to be written in. Once saved, the form's page counts
- * the boxes linked and fills them.
+ * the boxes linked and fills them. Leaving with links not saved, however the
+ * page is left (its links, the browser's Back, another tab, a reload), asks
+ * first, through the app's unsaved-changes guard.
  *
  * The page is a long form (a provider's application can have fifty boxes), so
  * it is a page and not a dialog (GUIDELINES §8.5). Resources › Tools › Form
@@ -11,7 +13,11 @@
 import { useMemo, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { DsButton, ErrorState, useConfirm } from '../../../../layout/page';
+import { DsButton, ErrorState } from '../../../../layout/page';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../../../../shared/unsaved-changes';
 import {
   autoMapTemplateFields,
   TEMPLATE_MAPPING_OPTIONS,
@@ -119,7 +125,6 @@ function LinkBoxesEditor({
 }) {
   const [fields, setFields] = useState(template.fields);
   const [saving, setSaving] = useState(false);
-  const { confirm, confirmDialog } = useConfirm();
 
   const changed = fields.some(
     (field, index) => (field.canonicalKey ?? '') !== (template.fields[index]?.canonicalKey ?? ''),
@@ -158,48 +163,49 @@ function LinkBoxesEditor({
     });
   };
 
-  const leave = (to: () => void) => async () => {
-    if (
-      changed &&
-      !(await confirm({
-        title: 'Leave without saving?',
-        description: 'The links chosen on this page are not saved.',
-        confirmLabel: 'Leave',
-        cancelLabel: 'Stay',
-        destructive: true,
-      }))
-    ) {
-      return;
-    }
-    to();
-  };
-
-  const submit = async () => {
+  /** Saves the links; says whether they were saved. */
+  const persist = async () => {
     setSaving(true);
     try {
       const updated = await save(template.id, fields);
       toast.success('Boxes linked', {
         description: `${linkedOf(updated.fields).length} of ${boxes(updated.fields.length)} are linked to the client record.`,
       });
-      onBack();
+      return true;
     } catch (error) {
       toast.error('The links could not be saved', {
         description: error instanceof Error ? error.message : undefined,
       });
+      return false;
+    } finally {
       setSaving(false);
     }
+  };
+
+  // Every way of leaving changes the address, so the router asks first.
+  const guard = useUnsavedChangesGuard({
+    isDirty: changed,
+    onSave: persist,
+    onDiscard: () => setFields(template.fields),
+    message: 'The links chosen on this page are not saved. Save them before leaving?',
+  });
+
+  const submit = async () => {
+    if (!(await persist())) return;
+    guard.markResolved();
+    onBack();
   };
 
   return (
     <div className="flex flex-col gap-5">
       <BreadcrumbTrail
         trail={[
-          { label: rootLabel, onClick: () => void leave(onHome)() },
-          { label: form.name, onClick: () => void leave(onBack)() },
+          { label: rootLabel, onClick: onHome },
+          { label: form.name, onClick: onBack },
           { label: 'Link the boxes' },
         ]}
       />
-      <BackLink label={`Back to ${form.name}`} onClick={() => void leave(onBack)()} />
+      <BackLink label={`Back to ${form.name}`} onClick={onBack} />
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 grow basis-[18rem]">
@@ -289,7 +295,7 @@ function LinkBoxesEditor({
           </section>
         ))
       )}
-      {confirmDialog}
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   );
 }

@@ -601,7 +601,9 @@ stated prerequisite has already caused a production outage once.
   "Link the boxes" opens a page of its own (`?link=<id>`,
   `library/LinkBoxesView.tsx`, since 2026-12-20): each box under the page of
   the PDF it is on, with the detail of the client record that fills it, and
-  "Link what matches" to link the boxes whose names match a detail. Saved
+  "Link what matches" to link the boxes whose names match a detail. Leaving
+  with links not saved, by any route (browser Back, another tab, a reload),
+  asks first (the shared `useUnsavedChangesGuard`). Saved
   (`PUT /form-templates/:id/mappings`), the form's page counts the boxes and
   fills them at once. An uploaded PDF also ticks with the built forms, and
   they download as one PDF: the built forms first, as the browser prints

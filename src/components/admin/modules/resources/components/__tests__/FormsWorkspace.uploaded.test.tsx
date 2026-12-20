@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
-import { MemoryRouter, useLocation } from 'react-router';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { printPdfPreview } from '@/components/shared/pdf/pdfPrint';
 import { form, resetState, sheetState, state } from './formsWorkspaceStubs';
@@ -62,13 +62,23 @@ function LocationProbe() {
   return <div data-testid="location">{location.search}</div>;
 }
 
+// A data router, as the app's: the link page asks before unsaved links are lost.
 function renderWorkspace(initial = '/') {
-  return renderWithQueryClient(
-    <MemoryRouter initialEntries={[initial]}>
-      <FormsWorkspace />
-      <LocationProbe />
-    </MemoryRouter>,
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/',
+        element: (
+          <>
+            <FormsWorkspace />
+            <LocationProbe />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [initial] },
   );
+  return renderWithQueryClient(<RouterProvider router={router} />);
 }
 
 const where = () => screen.getByTestId('location').textContent ?? '';

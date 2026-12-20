@@ -1,10 +1,12 @@
 /**
  * Linking an uploaded PDF's boxes to the client record, on its own page: each
  * box by the page it is on, the detail that fills it, "Link what matches", and
- * saving, which returns to the form's page. Leaving unsaved links asks first.
+ * saving, which returns to the form's page. Leaving unsaved links asks first,
+ * however the page is left: its own links or the browser's Back.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import type { FormTemplateRecord } from '@/shared/form-prefill/types';
 import { uploadedToForm } from '../../../hooks/useUploadedForms';
@@ -41,24 +43,43 @@ const onBack = vi.fn();
 const onHome = vi.fn();
 const onRetry = vi.fn();
 
+// The form's page was open before this one, so the browser's Back returns to it.
 function renderPage(
   over: Partial<Parameters<typeof LinkBoxesView>[0]> = {},
   template: FormTemplateRecord = TEMPLATE,
 ) {
-  return render(
-    <LinkBoxesView
-      form={uploadedToForm(template)}
-      loading={false}
-      error={null}
-      onRetry={onRetry}
-      canEdit
-      rootLabel="Forms"
-      save={save}
-      onBack={onBack}
-      onHome={onHome}
-      {...over}
-    />,
-  );
+  function Page() {
+    const navigate = useNavigate();
+    return (
+      <LinkBoxesView
+        form={uploadedToForm(template)}
+        loading={false}
+        error={null}
+        onRetry={onRetry}
+        canEdit
+        rootLabel="Forms"
+        save={save}
+        onBack={() => {
+          onBack();
+          navigate('/?form=t-1');
+        }}
+        onHome={() => {
+          onHome();
+          navigate('/');
+        }}
+        {...over}
+      />
+    );
+  }
+  function Screen() {
+    const { search } = useLocation();
+    return search.startsWith('?link=') ? <Page /> : <p>Left for {search || 'the forms'}</p>;
+  }
+  const router = createMemoryRouter([{ path: '/', element: <Screen /> }], {
+    initialEntries: ['/?form=t-1', '/?link=t-1'],
+    initialIndex: 1,
+  });
+  return { router, ...render(<RouterProvider router={router} />) };
 }
 
 const box = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
@@ -98,7 +119,9 @@ describe('LinkBoxesView', () => {
       screen.getByText('Allan Gray application · 1 of 4 boxes linked to the client record'),
     ).toBeTruthy();
     fireEvent.click(saveButton());
-    await waitFor(() => expect(onBack).toHaveBeenCalled());
+    // Saved, nothing is left unsaved: it leaves without asking.
+    expect(await screen.findByText('Left for ?form=t-1')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     const [id, fields] = save.mock.calls[0];
     expect(id).toBe('t-1');
     expect(fields.map((field: { canonicalKey?: string }) => field.canonicalKey)).toEqual([
@@ -144,25 +167,44 @@ describe('LinkBoxesView', () => {
     expect(saveButton().disabled).toBe(false);
   });
 
-  it('asks before leaving links that are not saved', async () => {
+  it('leaves at once when nothing has changed', async () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Allan Gray application' }));
-    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Left for ?form=t-1')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 
+  it('asks before leaving links not saved, by its own link or the browser’s Back', async () => {
+    const { router } = renderPage();
     fireEvent.change(box('Surname'), { target: { value: 'profile_last_name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Allan Gray application' }));
-    const ask = within(await screen.findByRole('alertdialog'));
-    expect(ask.getByText('Leave without saving?')).toBeTruthy();
-    fireEvent.click(ask.getByRole('button', { name: 'Stay' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(onBack).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Allan Gray application' }));
-    fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }),
-    );
-    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(2));
+    let ask = within(await screen.findByRole('alertdialog'));
+    expect(ask.getByText(/The links chosen on this page are not saved/)).toBeTruthy();
+    fireEvent.click(ask.getByRole('button', { name: 'Stay on Page' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(box('Surname').value).toBe('profile_last_name');
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    ask = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(ask.getByRole('button', { name: 'Discard Changes' }));
+    expect(await screen.findByText('Left for ?form=t-1')).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves the links and leaves, when asked on the way out (a tab changed)', async () => {
+    const { router } = renderPage();
+    fireEvent.change(box('Surname'), { target: { value: 'profile_last_name' } });
+    await act(async () => {
+      await router.navigate('/?tab=legal');
+    });
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Save & Leave/ }),
+    );
+    expect(await screen.findByText('Left for ?tab=legal')).toBeTruthy();
+    expect(save).toHaveBeenCalledWith('t-1', expect.any(Array));
   });
 
   it('keeps a link to a detail it does not list', () => {
