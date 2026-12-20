@@ -100,16 +100,20 @@ describe('FormsWorkspace: the forms page', () => {
     expect(within(rows[0]).getByText('Built form')).toBeTruthy();
     expect(within(rows[2]).getByText('Letter')).toBeTruthy();
     expect(within(rows[0]).getByText('17 Dec 2026')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Compose letter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Letterhead' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Build a form' })).toBeTruthy();
+    // Letters are composed from the letterhead's page, not from here.
+    expect(screen.queryByRole('button', { name: 'Compose letter' })).toBeNull();
   });
 
   it('hides creating, editing and deleting from someone who may not', () => {
     state.can = false;
     renderWorkspace();
     expect(screen.queryByRole('button', { name: 'Build a form' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Compose letter' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Upload a form' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit Client consent form' })).toBeNull();
+    // Anyone who sees the forms may download the letterhead.
+    expect(screen.getByRole('button', { name: 'Letterhead' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /More actions/ })).toBeNull();
   });
 
@@ -192,9 +196,6 @@ describe('FormsWorkspace: the builder', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leave builder' }));
     await waitFor(() => expect(screen.getByText('Client consent form')).toBeTruthy());
     expect(where()).toBe('');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Compose letter' }));
-    expect(await screen.findByText('Builder stub: letter')).toBeTruthy();
   });
 
   it('edits a form from its row, and leaving returns to that form’s page', async () => {

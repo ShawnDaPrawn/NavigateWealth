@@ -143,6 +143,8 @@ export const pdfPrintModule = { printPdfPreview: vi.fn(() => true) };
 
 export const letterDocxModule = { exportLetterAsDocx: vi.fn() };
 
+export const letterheadDocxModule = { downloadBlankLetterhead: vi.fn(async () => {}) };
+
 // Leaving passes the form as saved, as the builder does: the one it opened
 // with, or nothing for a new form left empty. "Leave with a new form" is a
 // new form saved as `form-new`.

@@ -30,6 +30,11 @@ const LETTER_PAGE_CSS = `
     /* ====== LETTERHEAD OVERRIDES ====== */
 
     .letter-page {
+      /* The page's own colours: on screen the admin theme sets these names on
+         the document for its components (--muted is a background there). */
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
       width: var(--a4-w);
       height: var(--a4-h);
       background: #ffffff;
@@ -425,35 +430,7 @@ const LetterPage = ({
         {/* ======= PAGE 1: Full Letterhead ======= */}
         {isFirstPage && (
           <div className="contents">
-            {/* Company Letterhead */}
-            <div className="letterhead-block">
-              <div className="letterhead-brand">
-                <div className="letterhead-logo">
-                  <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
-                </div>
-                <div className="letterhead-tagline">Independent Financial Advisory Services</div>
-                <div className="letterhead-fsp">
-                  Authorised Financial Services Provider &mdash; FSP 54606
-                </div>
-              </div>
-
-              <div className="letterhead-contact">
-                <strong>Wealthfront (Pty) Ltd</strong>
-                <br />
-                t/a Navigate Wealth
-                <br />
-                First Floor, Milestone Place Block A
-                <br />
-                25 Sovereign Drive, Route 21 Business Park
-                <br />
-                Pretoria, 0157
-                <br />
-                <br />
-                Tel: (012) 667 2505
-                <br />
-                Email: info@navigatewealth.co
-              </div>
-            </div>
+            <LetterheadBlock />
 
             {/* Date */}
             <div className="letter-date">{formatLetterDate(meta.date)}</div>
@@ -547,27 +524,73 @@ const LetterPage = ({
             );
           })()}
 
-        {/* ======= FOOTER ======= */}
-        <footer className="letter-footer">
-          <div className="letter-footer-cols">
-            <div className="lf-col">
-              <span className="footer-company">Wealthfront (Pty) Ltd</span> trading as Navigate
-              Wealth is an Authorised Financial Services Provider &ndash; FSP 54606. Registration
-              Number: 2024/071953/07.
-            </div>
-            <div className="lf-col">
-              First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park,
-              Pretoria, 0157. Tel: (012) 667 2505 | Email: info@navigatewealth.co
-            </div>
-            <div className="lf-page">
-              Page {pageNum}/{totalPages}
-            </div>
-          </div>
-        </footer>
+        <LetterFooter page={`Page ${pageNum}/${totalPages}`} />
       </div>
     </div>
   );
 };
+
+/**
+ * The firm's letterhead at the top of a letter's first page: the logo, and
+ * the registered name, address and contact details. The legal letterhead
+ * (BlankLetterhead) carries the same block, so the two stay one design.
+ */
+export function LetterheadBlock() {
+  return (
+    <div className="letterhead-block">
+      <div className="letterhead-brand">
+        <div className="letterhead-logo">
+          <DocumentLogo heightMm={FORM_PAGE_MM.logo} />
+        </div>
+        <div className="letterhead-tagline">Independent Financial Advisory Services</div>
+        <div className="letterhead-fsp">
+          Authorised Financial Services Provider &mdash; FSP 54606
+        </div>
+      </div>
+
+      <div className="letterhead-contact">
+        <strong>Wealthfront (Pty) Ltd</strong>
+        <br />
+        t/a Navigate Wealth
+        <br />
+        First Floor, Milestone Place Block A
+        <br />
+        25 Sovereign Drive, Route 21 Business Park
+        <br />
+        Pretoria, 0157
+        <br />
+        <br />
+        Tel: (012) 667 2505
+        <br />
+        Email: info@navigatewealth.co
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The firm's particulars along the bottom of every letter page. `page` is the
+ * page number as printed; a blank letterhead has none, as its sheets print
+ * any number of times.
+ */
+export function LetterFooter({ page }: { page?: string }) {
+  return (
+    <footer className="letter-footer">
+      <div className="letter-footer-cols">
+        <div className="lf-col">
+          <span className="footer-company">Wealthfront (Pty) Ltd</span> trading as Navigate Wealth
+          is an Authorised Financial Services Provider &ndash; FSP 54606. Registration Number:
+          2024/071953/07.
+        </div>
+        <div className="lf-col">
+          First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park,
+          Pretoria, 0157. Tel: (012) 667 2505 | Email: info@navigatewealth.co
+        </div>
+        {page && <div className="lf-page">{page}</div>}
+      </div>
+    </footer>
+  );
+}
 
 // ============================================================================
 // MAIN LETTERHEAD LAYOUT

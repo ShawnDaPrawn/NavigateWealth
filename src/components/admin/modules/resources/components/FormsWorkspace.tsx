@@ -9,9 +9,11 @@
  * - a pack's page: a named set of forms opened together, as a form's page
  *   opens several (?pack=<id>, &fill=client too);
  * - an uploaded PDF's boxes, linked to the client record (?link=<id>);
+ * - the firm's letterhead, blank, to download (?letterhead=everyday or
+ *   ?letterhead=legal), where a letter is composed from;
  * - the builder, where a form is made or changed (?build=form, ?build=letter
  *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
- *   a new form's too.
+ *   a new form's too; a letter left unsaved returns to the letterhead.
  *
  * It is self-contained so it can be mounted anywhere: it lives in the
  * Compliance module's Forms tab. It was the "Forms & documents" tab of
@@ -36,6 +38,7 @@ import { FormsLibrary } from './library/FormsLibrary';
 import { FormView } from './library/FormView';
 import { PacksList } from './library/PacksList';
 import { isLibraryForm, isUploaded, parseIds, VIEW_PARAM } from './library/formLibrary';
+import { letterheadVersion } from '../templates/letterheadParticulars';
 import type { SavedForm } from '../builder/FormBuilder';
 
 const UploadedFormView = React.lazy(() =>
@@ -49,6 +52,9 @@ const UploadFormDialog = React.lazy(() =>
 );
 const EditPackDialog = React.lazy(() =>
   import('./library/EditPackDialog').then((m) => ({ default: m.EditPackDialog })),
+);
+const LetterheadView = React.lazy(() =>
+  import('./library/LetterheadView').then((m) => ({ default: m.LetterheadView })),
 );
 
 // The builder is heavy: it loads only when it is opened.
@@ -78,7 +84,7 @@ function ScrollToTop({ children }: { children: React.ReactNode }) {
 }
 
 /** The address keys this workspace owns; each page sets the ones it needs. */
-type Place = Partial<Record<'build' | 'form' | 'fill' | 'link' | 'pack', string>>;
+type Place = Partial<Record<'build' | 'form' | 'fill' | 'link' | 'pack' | 'letterhead', string>>;
 
 /** A page that could not open what its address asks for: the way back, and why. */
 function NotOpened({
@@ -132,7 +138,9 @@ export function FormsWorkspace({
     (place: Place) => {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
-        for (const key of ['build', VIEW_PARAM, 'fill', 'link', 'pack']) next.delete(key);
+        for (const key of ['build', VIEW_PARAM, 'fill', 'link', 'pack', 'letterhead']) {
+          next.delete(key);
+        }
         for (const [key, value] of Object.entries(place)) if (value) next.set(key, value);
         return next;
       });
@@ -141,18 +149,25 @@ export function FormsWorkspace({
   );
   const home = useCallback(() => go({}), [go]);
 
+  // ---- The builder: ?build=form, ?build=letter or ?build=<form id> ----
+  const buildParam = searchParams.get('build');
+
   // The builder has saved what it changed: the list is read again before its
-  // page opens, so the page shows the form as saved, a new one included.
+  // page opens, so the page shows the form as saved, a new one included. A new
+  // letter left unsaved goes back to the letterhead it was composed from.
   const leaveBuilder = useCallback(
     async (saved?: SavedForm) => {
       if (saved) await refresh();
-      go(saved && isLibraryForm(saved) ? { [VIEW_PARAM]: saved.id } : {});
+      go(
+        saved && isLibraryForm(saved)
+          ? { [VIEW_PARAM]: saved.id }
+          : !saved && buildParam === 'letter'
+            ? { letterhead: 'legal' }
+            : {},
+      );
     },
-    [go, refresh],
+    [go, refresh, buildParam],
   );
-
-  // ---- The builder: ?build=form, ?build=letter or ?build=<form id> ----
-  const buildParam = searchParams.get('build');
   const formToEdit =
     buildParam && buildParam !== 'form' && buildParam !== 'letter'
       ? (forms.find((f) => f.id === buildParam) ?? null)
@@ -300,10 +315,12 @@ export function FormsWorkspace({
         <BreadcrumbTrail
           trail={[
             { label: rootLabel, onClick: home },
-            {
-              label:
-                formToEdit?.name ?? (builderMode === 'letter' ? 'Compose letter' : 'Build a form'),
-            },
+            ...(buildParam === 'letter'
+              ? [
+                  { label: 'Letterhead', onClick: () => go({ letterhead: 'legal' }) },
+                  { label: 'Compose letter' },
+                ]
+              : [{ label: formToEdit?.name ?? 'Build a form' }]),
           ]}
         />
         <ScrollToTop>
@@ -343,6 +360,28 @@ export function FormsWorkspace({
             save={uploads.link}
             onBack={() => go({ [VIEW_PARAM]: linkParam })}
             onHome={home}
+          />
+        </Suspense>
+      </ScrollToTop>
+    );
+  }
+
+  // ============================================================================
+  // THE LETTERHEAD: ?letterhead=everyday or ?letterhead=legal
+  // ============================================================================
+
+  const letterheadParam = searchParams.get('letterhead');
+  if (letterheadParam !== null) {
+    return (
+      <ScrollToTop>
+        <Suspense fallback={<LazyFallback />}>
+          <LetterheadView
+            version={letterheadVersion(letterheadParam)}
+            rootLabel={rootLabel}
+            canCompose={canCreate}
+            onVersion={(version) => go({ letterhead: version })}
+            onCompose={() => go({ build: 'letter' })}
+            onBack={home}
           />
         </Suspense>
       </ScrollToTop>
@@ -527,7 +566,7 @@ export function FormsWorkspace({
         canEdit={canEdit}
         canDelete={canDelete}
         onBuildForm={() => go({ build: 'form' })}
-        onComposeLetter={() => go({ build: 'letter' })}
+        onOpenLetterhead={() => go({ letterhead: 'everyday' })}
         onUploadForm={() => setUploading(true)}
         onOpen={(form) => go({ [VIEW_PARAM]: form.id })}
         onOpenSeveral={(ids, fill) =>
