@@ -117,10 +117,8 @@ describe('ProductManagementModule', () => {
     );
   });
 
-  it('sends the old Renewal alerts link to To-Do', async () => {
+  it('sends the old Renewal alerts link to the Calendar', async () => {
     renderAt('/?module=product-management&tab=document-ai&docai=renewals');
-    await waitFor(() =>
-      expect(screen.getByTestId('where').textContent).toBe('?module=tasks&tab=renewals'),
-    );
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?module=calendar'));
   });
 });
