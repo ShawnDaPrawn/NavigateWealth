@@ -18,6 +18,7 @@ const stub = vi.hoisted(
   () => (name: keyof Stubs) => async () => (await import('./formsWorkspaceStubs'))[name],
 );
 vi.mock('@/components/admin/modules/resources/hooks/useUploadedForms', stub('uploadedFormsModule'));
+vi.mock('@/components/admin/modules/resources/hooks/useFormPacks', stub('formPacksModule'));
 vi.mock('@/components/admin/modules/resources/hooks/useResources', stub('resourcesModule'));
 vi.mock('@/components/admin/modules/personnel/hooks/usePermissions', stub('permissionsModule'));
 vi.mock('sonner', stub('sonnerModule'));

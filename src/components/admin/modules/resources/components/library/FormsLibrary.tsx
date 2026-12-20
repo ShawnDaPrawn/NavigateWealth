@@ -2,18 +2,25 @@
  * The forms page: every form the practice uses, in one list, the ones built
  * here and the PDFs uploaded as a provider made them. Open a form to see it,
  * fill it with a client's details and download it; tick several, built or
- * uploaded, to do the same with all of them at once, as one PDF.
+ * uploaded, to do the same with all of them at once, as one PDF, or to keep
+ * them as a pack that opens them together again in one step.
  *
  * Building a form is a page of its own (?build=form), and so is a form
  * (?form=<id>, or several ids joined by commas): this page only lists them.
  */
-import { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { FileText, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 import { Skeleton } from '../../../../../ui/skeleton';
 import { DsButton, DsState, ErrorState } from '../../../../layout/page';
+import type { FormPack } from '../../api';
 import type { FormDefinition } from '../../types';
 import { FormsTable, type FormRowActions } from './FormsTable';
 import { isArchived, isUploaded } from './formLibrary';
+
+const SavePackDialog = React.lazy(() =>
+  import('./SavePackDialog').then((m) => ({ default: m.SavePackDialog })),
+);
 
 interface FormsLibraryProps extends FormRowActions {
   /** The forms to list: the workspace leaves out the legal documents' sources. */
@@ -29,6 +36,10 @@ interface FormsLibraryProps extends FormRowActions {
   onUploadForm: () => void;
   /** Opens these forms together, ready to fill with a client's details when `fill`. */
   onOpenSeveral: (ids: string[], fill: boolean) => void;
+  /** The packs, shown above the forms. */
+  packs?: React.ReactNode;
+  /** Keeps the ticked forms as a pack; left out for those who may not. */
+  savePack?: (name: string, formIds: string[]) => Promise<FormPack>;
 }
 
 type Shelf = 'current' | 'archived';
@@ -47,11 +58,14 @@ export function FormsLibrary({
   onComposeLetter,
   onUploadForm,
   onOpenSeveral,
+  packs,
+  savePack,
   ...rowActions
 }: FormsLibraryProps) {
   const [search, setSearch] = useState('');
   const [shelf, setShelf] = useState<Shelf>('current');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [packing, setPacking] = useState(false);
 
   const archivedCount = forms.filter(isArchived).length;
   const onShelf = shelf === 'archived' && archivedCount > 0 ? 'archived' : 'current';
@@ -71,9 +85,8 @@ export function FormsLibrary({
   // Only forms still on the list count: one deleted or archived drops out.
   // The practice's own forms print first, then the providers' uploaded PDFs.
   const ticked = shelved.filter((form) => selected.has(form.id));
-  const picked = [...ticked.filter((form) => !isUploaded(form)), ...ticked.filter(isUploaded)].map(
-    (form) => form.id,
-  );
+  const pickedForms = [...ticked.filter((form) => !isUploaded(form)), ...ticked.filter(isUploaded)];
+  const picked = pickedForms.map((form) => form.id);
 
   const toggle = (id: string) =>
     setSelected((current) => {
@@ -107,7 +120,7 @@ export function FormsLibrary({
           <h2 className="ds-h2">Forms</h2>
           <p className="ds-meta mt-0.5">
             Open a form to fill it with a client’s details and download it, or tick several to
-            download them as one PDF.
+            download them as one PDF or keep them as a pack.
           </p>
         </div>
         {canCreate && (
@@ -138,6 +151,8 @@ export function FormsLibrary({
           )}
         </div>
       )}
+
+      {packs}
 
       {error ? (
         <ErrorState title="Unable to load forms" onRetry={onRetry} details={error} />
@@ -239,6 +254,15 @@ export function FormsLibrary({
           >
             Clear
           </DsButton>
+          {savePack && picked.length >= 2 && (
+            <DsButton
+              size="sm"
+              className="border-white/50 text-white hover:border-white hover:bg-white/10 hover:text-white"
+              onClick={() => setPacking(true)}
+            >
+              Save as a pack
+            </DsButton>
+          )}
           <DsButton
             size="sm"
             className="border-white/50 text-white hover:border-white hover:bg-white/10 hover:text-white"
@@ -250,6 +274,23 @@ export function FormsLibrary({
             Preview and download
           </DsButton>
         </div>
+      )}
+
+      {packing && savePack && (
+        <Suspense fallback={null}>
+          <SavePackDialog
+            forms={pickedForms}
+            save={savePack}
+            onClose={() => setPacking(false)}
+            onSaved={(pack) => {
+              setPacking(false);
+              setSelected(new Set());
+              toast.success('Pack saved', {
+                description: `“${pack.name}” opens its ${pack.formIds.length} forms together, at the top of this page.`,
+              });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
