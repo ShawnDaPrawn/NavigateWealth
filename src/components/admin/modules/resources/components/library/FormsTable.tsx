@@ -3,8 +3,8 @@
  * together, open one by its name, or edit it in the builder. On a phone the
  * kind and date sit under the name, and Edit moves into the row's menu.
  *
- * An uploaded PDF is not built here, so it has no Edit or Duplicate, and it
- * opens on its own page: it is not ticked with the built forms (yet).
+ * An uploaded PDF is not built here, so it has no Edit or Duplicate. It ticks
+ * like any other form: its pages download after the built forms' in one PDF.
  */
 import { MoreHorizontal } from 'lucide-react';
 import { Checkbox } from '../../../../../ui/checkbox';
@@ -92,16 +92,15 @@ export function FormsTable({
   onToggleAll,
   ...actions
 }: FormsTableProps) {
-  const tickable = forms.filter((form) => !isUploaded(form));
-  const picked = tickable.filter((form) => selected.has(form.id)).length;
-  const all = picked > 0 && picked === tickable.length;
+  const picked = forms.filter((form) => selected.has(form.id)).length;
+  const all = picked > 0 && picked === forms.length;
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead className="w-10">
-            {tickable.length > 0 && (
+            {forms.length > 0 && (
               <Checkbox
                 aria-label={all ? 'Clear the selection' : 'Select every form'}
                 checked={all ? true : picked > 0 ? 'indeterminate' : false}
@@ -120,18 +119,16 @@ export function FormsTable({
       <TableBody>
         {forms.map((form) => {
           const uploaded = isUploaded(form);
-          const on = !uploaded && selected.has(form.id);
+          const on = selected.has(form.id);
           const updated = formatDay(form.updatedAt);
           return (
             <TableRow key={form.id} data-state={on ? 'selected' : undefined}>
               <TableCell className="w-10">
-                {!uploaded && (
-                  <Checkbox
-                    aria-label={`Select ${form.name}`}
-                    checked={on}
-                    onCheckedChange={() => onToggle(form.id)}
-                  />
-                )}
+                <Checkbox
+                  aria-label={`Select ${form.name}`}
+                  checked={on}
+                  onCheckedChange={() => onToggle(form.id)}
+                />
               </TableCell>
               <TableCell className="min-w-0 whitespace-normal">
                 <button

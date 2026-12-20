@@ -13,6 +13,10 @@ vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'pdf.worker.js' },
   getDocument: ({ data }: { data: Uint8Array }) => {
     const numPages = [...pageCounts].find(([bytes]) => bytes[0] === data[0])?.[1] ?? 1;
+    // A count below one: a PDF pdf.js cannot open.
+    if (numPages < 1) {
+      return { promise: Promise.reject(new Error('Invalid PDF')), destroy: async () => undefined };
+    }
     return {
       promise: Promise.resolve({
         numPages,
@@ -86,5 +90,47 @@ describe('PdfPreview', () => {
     for (const img of shown) {
       expect(revoked.has(img.getAttribute('src') ?? '')).toBe(false);
     }
+  });
+
+  it('as sheets, puts each page on a sheet and says when every page is drawn', async () => {
+    const application = new Uint8Array([3]);
+    pageCounts.set(application, 2);
+    const states: string[] = [];
+    const view = render(
+      <PdfPreview
+        bytes={application}
+        title="Allan Gray application"
+        sheets
+        onStateChange={(state) => states.push(state)}
+      />,
+    );
+
+    await waitFor(() => expect(states.at(-1)).toBe('drawn'));
+    expect(states[0]).toBe('drawing');
+    const sheets = view.container.querySelectorAll('.nw-pdf-sheets > .nw-pdf-sheet');
+    expect(sheets).toHaveLength(2);
+    expect(sheets[1].querySelector('img')?.getAttribute('alt')).toBe(
+      'Allan Gray application, page 2 of 2',
+    );
+  });
+
+  it('as sheets, says it failed when the PDF cannot be drawn, and why the forms cannot download', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = new Uint8Array([4]);
+    pageCounts.set(broken, 0);
+    const states: string[] = [];
+    render(
+      <PdfPreview
+        bytes={broken}
+        title="Allan Gray application"
+        sheets
+        onStateChange={(state) => states.push(state)}
+      />,
+    );
+
+    await waitFor(() => expect(states.at(-1)).toBe('failed'));
+    expect(screen.getByRole('status').textContent).toBe(
+      'The pages of Allan Gray application could not be drawn, so the forms cannot download together. Open it on its own page to download it.',
+    );
   });
 });

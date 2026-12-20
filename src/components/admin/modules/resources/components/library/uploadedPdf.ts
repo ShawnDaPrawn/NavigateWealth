@@ -1,0 +1,82 @@
+/**
+ * An uploaded form's PDF as it is shown and downloaded: blank, or filled on
+ * the server from the boxes linked to a client's record, with the details that
+ * client's record does not hold.
+ *
+ * The form's own page and several forms opened together read it through the
+ * same cache keys, so a form is fetched once for both.
+ */
+import { useQuery } from '@tanstack/react-query';
+import {
+  fillFormTemplate,
+  getFormTemplateFile,
+  previewTemplatePrefill,
+} from '../../../../../../services/form-prefill-api';
+import { TEMPLATE_MAPPING_OPTIONS } from '../../../../../../shared/form-prefill/template-field-mapping';
+import type { FormTemplateRecord } from '../../../../../../shared/form-prefill/types';
+import { resourceKeys } from '../../hooks/queryKeys';
+import type { FormDefinition } from '../../types';
+import type { PickedClient } from './clientRecord';
+
+export const fromBase64 = (base64: string) =>
+  Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+
+const detailLabel = new Map(
+  TEMPLATE_MAPPING_OPTIONS.map((option) => [option.canonicalKey, option.label]),
+);
+
+/** An uploaded form's PDF, blank or filled for `client` when it has boxes linked. */
+export function useUploadedPdf(form: FormDefinition, client: PickedClient | null) {
+  const template = form.upload as FormTemplateRecord;
+  const version = template.updatedAt || template.createdAt;
+  const linked = template.fields.filter((field) => field.canonicalKey);
+  const filling = !!client && linked.length > 0;
+
+  const blank = useQuery({
+    queryKey: resourceKeys.uploadedFormFile(template.id, version),
+    queryFn: async () => fromBase64((await getFormTemplateFile(template.id)).base64Content),
+    staleTime: Infinity,
+  });
+
+  // The filled copy holds the client's details: kept only briefly.
+  const filled = useQuery({
+    queryKey: resourceKeys.uploadedFormFill(template.id, version, client?.id ?? ''),
+    queryFn: async () => {
+      const clientId = client?.id ?? '';
+      const [result, preview] = await Promise.all([
+        fillFormTemplate(template.id, clientId),
+        previewTemplatePrefill(template.id, clientId),
+      ]);
+      return { bytes: fromBase64(result.filledBase64), preview };
+    },
+    enabled: filling,
+    staleTime: 60 * 1000,
+    gcTime: 60 * 1000,
+  });
+
+  const query = filling ? filled : blank;
+  const preview = filling ? filled.data?.preview : undefined;
+  // The details the record lacks, by the names the studio links them by.
+  const missing = preview
+    ? [
+        ...new Set(
+          linked
+            .filter((field) => preview.unmatchedFormFields.includes(field.name))
+            .map((field) => detailLabel.get(field.canonicalKey ?? '') ?? field.label),
+        ),
+      ]
+    : [];
+
+  return {
+    template,
+    version,
+    linked,
+    filling,
+    /** The query whose bytes are shown: the filled copy when filling, else the blank. */
+    query,
+    bytes: filling ? filled.data?.bytes : blank.data,
+    /** How many linked boxes the client's record filled, once filled. */
+    filledCount: preview?.matches.length,
+    missing,
+  };
+}

@@ -14,6 +14,36 @@ import { getPdfDimensions, type PdfOrientation, type PdfPageSize } from './BaseP
 import { resolvePdfPreviewContainer } from './pdfExport';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../utils/pdfPrintTitle';
 
+/** The longest a print waits for its pictures before printing without them. */
+const PICTURE_WAIT_MS = 15_000;
+
+/**
+ * Resolves once every picture in the print window has loaded or failed, or the
+ * wait is over: a page that is a picture (an uploaded PDF's page) must not
+ * print blank because print() came before it had loaded.
+ */
+async function picturesLoaded(doc: Document): Promise<void> {
+  const pending = Array.from(doc.images ?? []).filter((image) => !image.complete);
+  if (pending.length === 0) return;
+  let timer: number | undefined;
+  const waited = new Promise<'timeout'>((done) => {
+    timer = window.setTimeout(() => done('timeout'), PICTURE_WAIT_MS);
+  });
+  const loaded = Promise.all(
+    pending.map(
+      (image) =>
+        new Promise<void>((done) => {
+          image.addEventListener('load', () => done(), { once: true });
+          image.addEventListener('error', () => done(), { once: true });
+        }),
+    ),
+  );
+  if ((await Promise.race([loaded, waited])) === 'timeout') {
+    console.warn('[printPdfPreview] Printing before every picture had loaded');
+  }
+  window.clearTimeout(timer);
+}
+
 /**
  * Opens the preview in a new window and prints it. Returns false when there
  * was nothing to print or the browser refused the window.
@@ -255,6 +285,7 @@ export function printPdfPreview({
     } catch (error) {
       console.warn('[printPdfPreview] Waiting for print fonts failed', error);
     }
+    await picturesLoaded(printWindow.document);
 
     window.setTimeout(() => {
       printWindow.focus();

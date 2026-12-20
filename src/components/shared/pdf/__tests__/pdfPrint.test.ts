@@ -68,4 +68,43 @@ describe('printPdfPreview', () => {
     expect(open).not.toHaveBeenCalled();
     expect(print(false)).toBe(false);
   });
+
+  it('prints only once the page pictures have loaded', async () => {
+    vi.useFakeTimers();
+    try {
+      const { win } = fakeWindow();
+      const picture = document.createElement('img');
+      Object.defineProperty(picture, 'complete', { value: false, configurable: true });
+      Object.assign(win.document, { images: [picture] });
+      vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+
+      expect(print(false)).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(win.print).not.toHaveBeenCalled();
+
+      picture.dispatchEvent(new Event('load'));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(win.print).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prints anyway when a picture never loads, rather than waiting for ever', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { win } = fakeWindow();
+      const picture = document.createElement('img');
+      Object.defineProperty(picture, 'complete', { value: false, configurable: true });
+      Object.assign(win.document, { images: [picture] });
+      vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+
+      expect(print(false)).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(win.print).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

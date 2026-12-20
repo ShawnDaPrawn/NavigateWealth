@@ -20,7 +20,11 @@ Compliance module**, where staff now find them (moved 2026-11):
   its own page (`library/UploadedFormView.tsx`), which draws the PDF with
   pdf.js (`library/PdfPreview.tsx`) and fills it from a client's record on
   the server. Their boxes are linked to the record in Tools › Form Mapping
-  Studio, which `&formTemplateId=<id>` opens on that PDF.
+  Studio, which `&formTemplateId=<id>` opens on that PDF. Ticked with built
+  forms, an uploaded PDF downloads in the same PDF after them: its pages are
+  drawn as A4 page pictures (`library/UploadedSheets.tsx`, filled for the
+  same client through `library/uploadedPdf.ts`), and `library/FormPages.tsx`
+  says the download is ready only once every page is drawn.
 - **Legal documents** (`legal-documents/LegalDocumentsManager.tsx`): each
   document's draft, live version and history. Mounted by
   `compliance/LegalTab.tsx`. `?legalDoc=<slug>` opens one, `?legalView=` picks

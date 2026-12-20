@@ -605,8 +605,15 @@ stated prerequisite has already caused a production outage once.
   there ("Link the boxes" opens it on that PDF). New routes:
   `GET /form-templates/:id/file`, `PATCH /form-templates/:id` (rename,
   archive) and `DELETE /form-templates/:id` (a super admin only, as for a
-  built form). An uploaded PDF is not yet ticked with the built forms to
-  download them as one. **Production holds one, "Client Consent" (uploaded
+  built form). **Since 2026-12-19 an uploaded PDF ticks with the built
+  forms** and they download as one PDF: the built forms first, as the
+  browser prints them (real text), then each uploaded PDF's pages as page
+  pictures drawn by pdf.js (`library/UploadedSheets.tsx`), filled for the
+  same client. Download waits until every page is drawn, and the print waits
+  for the pictures to load (`pdfPrint.ts`), so no page prints blank. A
+  picture is not text: the uploaded pages of that PDF cannot be searched or
+  copied from, as they can on the PDF's own page. **Production holds one,
+  "Client Consent" (uploaded
   2026-05-25, 49 boxes)**, which now shows on the forms page beside the built
   Client Consent Form.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable

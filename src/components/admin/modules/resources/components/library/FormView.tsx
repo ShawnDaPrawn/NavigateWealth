@@ -5,7 +5,9 @@
  * the builder.
  *
  * Several forms open here together (?form=<id>,<id>): they fill from the same
- * client and download as one PDF, each starting on a new page.
+ * client and download as one PDF, each starting on a new page. An uploaded
+ * PDF among them prints its pages after the forms built here, filled on the
+ * server from the same client.
  */
 import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Download, FileText, Keyboard, Loader2, PencilLine, Send } from 'lucide-react';
@@ -22,11 +24,14 @@ import { recordBoxes } from './clientRecord';
 import { FillSummary } from './FillSummary';
 import { FitToWidth, FormPages } from './FormPages';
 import { givenAnswers } from './givenAnswers';
+import type { DrawState } from './PdfPreview';
 import { TypedAnswers } from './TypedAnswers';
+import { UploadedFormFillNote } from './UploadedFillNote';
 import {
   downloadTitle,
   formatDay,
   isArchived,
+  isUploaded,
   kindOf,
   prefillData,
   type PickedClient,
@@ -75,8 +80,8 @@ export function FormView({
   const [sending, setSending] = useState(false);
   const [wordBusy, setWordBusy] = useState(false);
   const pages = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
-  const markReady = useCallback(() => setReady(true), []);
+  const [drawState, setDrawState] = useState<DrawState>('drawing');
+  const ready = drawState === 'drawn';
   const { isSuperAdmin } = useCurrentUserPermissions();
 
   const filledFor = fill === 'client' ? client : null;
@@ -108,7 +113,16 @@ export function FormView({
   const shown = useMemo(() => ({ ...data, ...typed }), [data, typed]);
   const answers = givenAnswers(typed).length > 0 ? typed : undefined;
   const hasLetter = forms.some((form) => form.renderer === 'letter');
-  const boxes = useMemo(() => recordBoxes(forms.map((form) => form.blocks ?? [])), [forms]);
+  const built = useMemo(() => forms.filter((form) => !isUploaded(form)), [forms]);
+  const uploaded = useMemo(() => forms.filter(isUploaded), [forms]);
+  const boxes = useMemo(() => recordBoxes(built.map((form) => form.blocks ?? [])), [built]);
+  // With uploaded PDFs in the download, each fill note says which forms it is about.
+  const builtLabel =
+    uploaded.length === 0
+      ? undefined
+      : built.length === 1
+        ? built[0].name
+        : `The ${built.length} forms built here`;
   const letter = single?.renderer === 'letter' ? single : null;
   // A sent form is filled in online; an archived one may not be sent.
   const sendable = isSuperAdmin && !!single && !letter && !isArchived(single);
@@ -203,10 +217,16 @@ export function FormView({
             variant="primary"
             className="max-sm:min-h-[44px]"
             disabled={!ready}
-            title={ready ? undefined : 'The forms are still loading'}
+            title={
+              ready
+                ? undefined
+                : drawState === 'failed'
+                  ? 'A form could not be drawn: see below'
+                  : 'The forms are still loading'
+            }
             onClick={download}
           >
-            {ready ? (
+            {drawState !== 'drawing' ? (
               <Download className="h-4 w-4" aria-hidden="true" />
             ) : (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -246,15 +266,20 @@ export function FormView({
             <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin text-nw-violet" />}>
               <ClientPicker selectedClient={client} onSelect={setClient} />
             </Suspense>
-            {client && (
+            {client && built.length > 0 && (
               <FillSummary
                 client={client}
                 boxes={boxes}
                 data={data}
                 hasLetter={hasLetter}
-                several={!single}
+                several={built.length > 1}
+                label={builtLabel}
               />
             )}
+            {client &&
+              uploaded.map((form) => (
+                <UploadedFormFillNote key={form.id} form={form} client={client} />
+              ))}
           </div>
         )}
       </section>
@@ -272,7 +297,13 @@ export function FormView({
 
       <div ref={pages} className="rounded-lg bg-nw-paper-3 p-3 sm:p-6">
         <FitToWidth>
-          <FormPages forms={forms} data={shown} answers={answers} onReady={markReady} />
+          <FormPages
+            forms={forms}
+            data={shown}
+            answers={answers}
+            client={filledFor}
+            onStateChange={setDrawState}
+          />
         </FitToWidth>
       </div>
 
