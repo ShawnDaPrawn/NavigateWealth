@@ -1298,6 +1298,12 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   password last changed. While two-step sign-in is off, it leads to turning
   it on. The shared `admin/ActivityLogTable.tsx` heads its card the same way
   in the admin.
+- **Ask Vasco is laid out as Home** (2026-12-19). `AIAdvisorPage.tsx` puts
+  the conversation in the main column. Beside it, the rail holds three
+  cards: "Start with a question" (the six suggested questions, each a
+  full-width row), "What Vasco reads" and "Your adviser decides with you".
+  On a phone the rail now follows the chat, where before it pushed the chat
+  below three cards.
 
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got

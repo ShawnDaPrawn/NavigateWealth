@@ -13,17 +13,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Dialog, DialogContent } from '../ui/dialog';
 import {
-  Sparkles,
-  Zap,
   AlertCircle,
   BookOpen,
   ChevronRight,
   ClipboardList,
-  Compass,
   Shield,
   TrendingUp,
   FileText,
@@ -31,7 +27,7 @@ import {
 import { api } from '../../utils/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { advisorKeys } from '../../utils/queryKeys';
-import { PortalPageHeader } from '../portal/PortalPageHeader';
+import { H1, LEDE, PAGE } from '../portal/ui/nw';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '../admin/modules/publications';
 import { VascoInlineChatCard, VascoSessionWorkspace, useVascoStream } from '../shared/vasco-chat';
@@ -358,86 +354,16 @@ export function AIAdvisorPage() {
 
   return (
     <div className="min-h-full">
-      <PortalPageHeader
-        title="Ask Vasco"
-        subtitle="Your whole financial life, one question away — with your adviser behind it"
-        icon={Sparkles}
-        compact
-      />
+      <div className={PAGE}>
+        <header className="flex min-w-0 flex-col gap-1.5">
+          <h1 className={H1}>Ask Vasco</h1>
+          <p className={LEDE}>
+            Your whole financial life, one question away, with your adviser behind it.
+          </p>
+        </header>
 
-      <div className="mx-auto max-w-[1264px] px-4 py-6 sm:px-8 lg:py-8">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-          <div className="space-y-6 lg:col-span-1">
-            <Card className="border-gray-200 bg-gradient-to-br from-purple-50 to-white shadow-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Compass className="h-4 w-4 text-[#6d28d9]" />
-                  One place to ask
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm leading-relaxed text-gray-600">
-                  Vasco reads your own record before answering, so you get your figures, joined up
-                  across cover, savings and planning, in plain language.
-                </p>
-                <ul className="space-y-3">
-                  {VASCO_READS.map((item) => (
-                    <li key={item.name} className="flex items-center gap-3 text-sm text-gray-600">
-                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-white">
-                        <item.icon className="h-4 w-4 text-[#6d28d9]" />
-                      </div>
-                      <span>{item.name}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="text-xs leading-relaxed text-gray-500">
-                  Your ID number, tax number and bank details are never shown to Vasco.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-gray-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Zap className="h-4 w-4 text-amber-500" />
-                  Start with a question
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {SUGGESTED_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      onClick={() => void handleSendMessage(prompt)}
-                      disabled={isStreaming}
-                      className="group flex w-full items-center justify-between gap-2 rounded-lg border border-transparent bg-gray-50 p-2.5 text-left text-xs text-gray-600 transition-colors hover:border-purple-100 hover:bg-purple-50 hover:text-[#6d28d9]"
-                    >
-                      {prompt}
-                      <ChevronRight className="h-3 w-3 flex-shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
-                    </button>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-              <div className="mb-2 flex gap-2">
-                <AlertCircle className="h-4 w-4 flex-shrink-0 text-gray-400" />
-                <h4 className="text-xs font-semibold text-gray-700">
-                  Your adviser decides with you
-                </h4>
-              </div>
-              <p className="text-[11px] leading-relaxed text-gray-500">
-                Vasco explains and analyses what Navigate Wealth holds for you. It does not give
-                financial advice: any decision to buy, change or cancel a product is one to make
-                with your Navigate Wealth adviser. Press &ldquo;Ask my adviser to look at
-                this&rdquo; under any answer and it goes to them with your question, so they can
-                come back to you.
-              </p>
-            </div>
-          </div>
-
-          <div className="lg:col-span-3">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0">
             <VascoInlineChatCard
               sessionTitle={activeSession?.title || 'Ask Vasco'}
               sessionSubtitle={
@@ -469,6 +395,82 @@ export function AIAdvisorPage() {
               }
             />
           </div>
+
+          <aside
+            aria-label="About Vasco"
+            className="grid min-w-0 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1"
+          >
+            <section aria-labelledby="vasco-start" className="ds-card min-w-0 overflow-hidden">
+              <div className="ds-card-h">
+                <div>
+                  <h2 id="vasco-start" className="ds-h2">
+                    Start with a question
+                  </h2>
+                  <p className="ds-meta">Vasco answers from your own record</p>
+                </div>
+              </div>
+              <ul className="divide-y divide-nw-line-soft">
+                {SUGGESTED_PROMPTS.map((prompt) => (
+                  <li key={prompt}>
+                    <button
+                      type="button"
+                      onClick={() => void handleSendMessage(prompt)}
+                      disabled={isStreaming}
+                      className="group flex min-h-[44px] w-full items-center justify-between gap-3 px-5 py-2.5 text-left text-sm text-nw-text transition-colors hover:bg-nw-violet-tint hover:text-nw-violet disabled:opacity-60"
+                    >
+                      {prompt}
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="h-4 w-4 flex-shrink-0 text-nw-muted group-hover:text-nw-violet"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section aria-labelledby="vasco-reads" className="ds-card min-w-0 overflow-hidden">
+              <div className="ds-card-h">
+                <div>
+                  <h2 id="vasco-reads" className="ds-h2">
+                    What Vasco reads
+                  </h2>
+                  <p className="ds-meta">Before it answers, so you get your own figures</p>
+                </div>
+              </div>
+              <div className="grid gap-3 px-5 py-4 text-sm text-nw-text">
+                <ul className="grid gap-2.5">
+                  {VASCO_READS.map((item) => (
+                    <li key={item.name} className="flex items-center gap-3">
+                      <item.icon
+                        aria-hidden="true"
+                        className="h-4 w-4 flex-shrink-0 text-nw-violet"
+                      />
+                      <span>{item.name}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="ds-meta">
+                  Your ID number, tax number and bank details are never shown to Vasco.
+                </p>
+              </div>
+            </section>
+
+            <section aria-labelledby="vasco-adviser" className="ds-card min-w-0 overflow-hidden">
+              <div className="ds-card-h">
+                <h2 id="vasco-adviser" className="ds-h2">
+                  Your adviser decides with you
+                </h2>
+              </div>
+              <p className="px-5 py-4 text-sm leading-relaxed text-nw-text">
+                Vasco explains and analyses what Navigate Wealth holds for you. It does not give
+                financial advice: any decision to buy, change or cancel a product is one to make
+                with your Navigate Wealth adviser. Press &ldquo;Ask my adviser to look at
+                this&rdquo; under any answer and it goes to them with your question, so they can
+                come back to you.
+              </p>
+            </section>
+          </aside>
         </div>
       </div>
 
