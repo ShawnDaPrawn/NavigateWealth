@@ -3,16 +3,21 @@
  * built ones: an Allan Gray or Discovery application kept exactly as the
  * provider made it.
  *
- * They are the form templates of Resources › Tools › Form Mapping Studio,
- * which links their boxes to the client record (GET /form-templates).
+ * They are the form templates of Resources › Tools › Form Mapping Studio
+ * (GET /form-templates). Their boxes are linked to the client record on their
+ * own page here, or in the studio.
  */
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormTemplateRecord } from '../../../../../shared/form-prefill/types';
+import type {
+  FormTemplateField,
+  FormTemplateRecord,
+} from '../../../../../shared/form-prefill/types';
 import {
   deleteFormTemplate,
   listFormTemplates,
   updateFormTemplate,
+  updateTemplateMappings,
   uploadFormTemplate,
 } from '../../../../../services/form-prefill-api';
 import type { FormDefinition } from '../types';
@@ -85,6 +90,22 @@ export function useUploadedForms() {
     [refresh],
   );
 
+  /**
+   * Saves which detail of the client record fills each box. The form in the
+   * list is replaced at once, so its page counts the boxes linked and fills
+   * them without reading the list again.
+   */
+  const link = useCallback(
+    async (id: string, fields: FormTemplateField[]) => {
+      const updated = await updateTemplateMappings(id, fields);
+      queryClient.setQueryData<FormDefinition[]>(resourceKeys.uploadedForms(), (old) =>
+        old?.map((form) => (form.id === id ? uploadedToForm(updated) : form)),
+      );
+      return updated;
+    },
+    [queryClient],
+  );
+
   const remove = useCallback(
     async (id: string) => {
       await deleteFormTemplate(id);
@@ -104,6 +125,7 @@ export function useUploadedForms() {
     refresh,
     upload,
     setArchived,
+    link,
     remove,
   };
 }

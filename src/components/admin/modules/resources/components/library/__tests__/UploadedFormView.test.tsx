@@ -56,17 +56,22 @@ const TEMPLATE: FormTemplateRecord = {
 const b64 = (text: string) => btoa(text);
 const saved: Array<{ name: string; text: string }> = [];
 
+const onLinkBoxes = vi.fn();
+
+const page = (template: FormTemplateRecord, canEdit: boolean) => (
+  <MemoryRouter>
+    <UploadedFormView
+      form={uploadedToForm(template)}
+      rootLabel="Forms"
+      canEdit={canEdit}
+      onBack={vi.fn()}
+      onLinkBoxes={onLinkBoxes}
+    />
+  </MemoryRouter>
+);
+
 function renderPage(template: FormTemplateRecord = TEMPLATE, canEdit = true) {
-  return renderWithQueryClient(
-    <MemoryRouter>
-      <UploadedFormView
-        form={uploadedToForm(template)}
-        rootLabel="Forms"
-        canEdit={canEdit}
-        onBack={vi.fn()}
-      />
-    </MemoryRouter>,
-  );
+  return renderWithQueryClient(page(template, canEdit));
 }
 
 const pickThandi = async () => {
@@ -214,13 +219,38 @@ describe('UploadedFormView', () => {
     expect(await screen.findByText('Pages of Allan Gray application: %PDF-blank')).toBeTruthy();
   });
 
-  it('links the boxes in Form Mapping Studio, for those who may edit', () => {
-    const { unmount } = renderPage();
-    expect(screen.getByRole('link', { name: 'Link the boxes' }).getAttribute('href')).toBe(
-      '/admin?module=resources&resourcesTab=tools&tool=mapping&formTemplateId=t-1',
-    );
-    unmount();
-    renderPage(TEMPLATE, false);
-    expect(screen.queryByRole('link', { name: 'Link the boxes' })).toBeNull();
+  it('opens the page that links the boxes, for those who may edit', () => {
+    const editor = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Link the boxes' }));
+    expect(onLinkBoxes).toHaveBeenCalled();
+    editor.unmount();
+
+    const reader = renderPage(TEMPLATE, false);
+    expect(screen.queryByRole('button', { name: 'Link the boxes' })).toBeNull();
+    reader.unmount();
+
+    // A PDF with no boxes has nothing to link.
+    renderPage({ ...TEMPLATE, fields: [] });
+    expect(screen.queryByRole('button', { name: 'Link the boxes' })).toBeNull();
+  });
+
+  it('fills again once the links are saved, without fetching the PDF again', async () => {
+    const { rerender } = renderPage();
+    await pickThandi();
+    expect(await screen.findByText(/Filled 1 of 2 linked boxes/)).toBeTruthy();
+    expect(api.fillFormTemplate).toHaveBeenCalledTimes(1);
+
+    // The links are saved: the form is the same upload, changed later.
+    const linked: FormTemplateRecord = {
+      ...TEMPLATE,
+      fields: TEMPLATE.fields.map((field) =>
+        field.id === 'f3' ? { ...field, canonicalKey: 'profile_last_name' } : field,
+      ),
+      updatedAt: '2026-12-20T09:00:00.000Z',
+    };
+    rerender(page(linked, true));
+    await waitFor(() => expect(api.fillFormTemplate).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/3 of 3 boxes linked to the client record/)).toBeTruthy();
+    expect(api.getFormTemplateFile).toHaveBeenCalledTimes(1);
   });
 });

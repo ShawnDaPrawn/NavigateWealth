@@ -57,6 +57,7 @@ export const state = {
     refresh: vi.fn(),
     upload: vi.fn(),
     setArchived: vi.fn(),
+    link: vi.fn(),
     remove: vi.fn(),
   },
 };
@@ -83,6 +84,7 @@ export function resetState() {
   state.uploads.error = null;
   state.uploads.setArchived.mockResolvedValue(undefined);
   state.uploads.remove.mockResolvedValue(undefined);
+  state.uploads.link.mockImplementation(async (id: string, fields: unknown[]) => ({ id, fields }));
   sheetState.value = 'drawn';
 }
 
@@ -155,10 +157,19 @@ export const sendDialogModule = {
 };
 
 export const uploadedViewModule = {
-  UploadedFormView: ({ form, startFilling }: { form: { name: string }; startFilling: boolean }) => (
+  UploadedFormView: ({
+    form,
+    startFilling,
+    onLinkBoxes,
+  }: {
+    form: { name: string };
+    startFilling: boolean;
+    onLinkBoxes?: () => void;
+  }) => (
     <div>
       Uploaded page: {form.name}
       {startFilling ? ' (filling)' : ''}
+      {onLinkBoxes && <button onClick={onLinkBoxes}>Link the boxes</button>}
     </div>
   ),
 };
