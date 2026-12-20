@@ -646,6 +646,28 @@ stated prerequisite has already caused a production outage once.
   packs, as many as one read of the list returns (`TOO_MANY_PACKS` past it),
   so no pack is hidden past the list; should a read still stop short, the
   list and a pack's page say so.
+- **Letterhead (2026-12-20, owner's request).** The firm's letterhead, blank,
+  has a page of its own: "Letterhead" on the forms page, for anyone who sees
+  the forms (`?letterhead=everyday` or `?letterhead=legal`,
+  `library/LetterheadView.tsx`). Two versions, chosen by the owner:
+  Everyday (the logo and how to reach us at the top; the registered name,
+  licence, registration and address along the bottom, as a form carries
+  them) and Legal (the letterhead composed letters print on: the registered
+  name and full address at the top, lines for the date and both references,
+  the full particulars along the bottom of every page). Each shows page one
+  and a sheet for the pages after it, and downloads as a PDF of both sheets
+  (the print window, `templates/BlankLetterhead.tsx`, no page numbers, as a
+  blank sheet prints any number of times) or as a Word file to type on
+  (`templates/letterheadDocx.ts`: a different first page, every page
+  numbered). The words come from `src/config/companyFacts.ts` or the
+  composed letter's existing ones (`templates/letterheadParticulars.ts`); no
+  new regulated wording. **Not on it: the directors' names**, which the
+  owner has yet to give. "Compose letter" moved from the forms page to the
+  letterhead's page; a new letter left unsaved returns there. A letter's and
+  a form's preview now set their own text, muted and border colours: on
+  screen the admin theme's `--muted` (a background colour) had been
+  drawing a letter's tagline, licence line and "RE:" label near white,
+  though they printed fine.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

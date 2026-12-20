@@ -48,6 +48,11 @@ export const FORM_PAGE_MM = {
  */
 export const FORM_DOC_CSS = `
     .nw-form-page {
+      /* The page's own colours: on screen the admin theme sets these names on
+         the document for its components (--muted is a background there). */
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
       --margin-top: ${FORM_PAGE_MM.top}mm;
       --margin-left: ${FORM_PAGE_MM.side}mm;
       --margin-right: ${FORM_PAGE_MM.side}mm;
