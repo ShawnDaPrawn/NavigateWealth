@@ -8,6 +8,8 @@
  * client and download as one PDF, each starting on a new page. An uploaded
  * PDF among them prints its pages after the forms built here, filled on the
  * server from the same client.
+ *
+ * A pack opens here too (?pack=<id>): its forms, under its name.
  */
 import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Download, FileText, Keyboard, Loader2, PencilLine, Send } from 'lucide-react';
@@ -61,6 +63,11 @@ interface FormViewProps {
   startFilling?: boolean;
   onBack: () => void;
   onEdit: (form: FormDefinition) => void;
+  /**
+   * The pack these forms are, by name, and how many of its forms are no
+   * longer on the forms page (the PDF leaves them out).
+   */
+  pack?: { name: string; missing: number };
 }
 
 export function FormView({
@@ -70,9 +77,11 @@ export function FormView({
   startFilling = false,
   onBack,
   onEdit,
+  pack,
 }: FormViewProps) {
-  const single = forms.length === 1 ? forms[0] : null;
-  const title = single ? single.name : `${forms.length} forms`;
+  // A pack is its forms together, even when only one of them is left.
+  const single = !pack && forms.length === 1 ? forms[0] : null;
+  const title = pack?.name ?? (single ? single.name : `${forms.length} forms`);
   const [fill, setFill] = useState<Fill>(startFilling ? 'client' : 'blank');
   const [client, setClient] = useState<PickedClient | null>(null);
   const [typing, setTyping] = useState(false);
@@ -130,7 +139,7 @@ export function FormView({
   const download = () => {
     const opened = printPdfPreview({
       root: pages.current,
-      title: downloadTitle(forms, filledFor),
+      title: downloadTitle(forms, filledFor, pack?.name),
       pageSize: 'A4',
       orientation: 'portrait',
       layoutCss: hasLetter ? LETTER_CSS : BASE_PDF_CSS,
@@ -161,7 +170,7 @@ export function FormView({
     ? [kindOf(single), single.updatedAt && `updated ${formatDay(single.updatedAt)}`]
         .filter(Boolean)
         .join(' · ')
-    : 'They download as one PDF, each form starting on a new page.';
+    : `${pack ? `A pack of ${forms.length} ${forms.length === 1 ? 'form' : 'forms'}. ` : ''}They download as one PDF, each form starting on a new page.`;
 
   return (
     <div className="flex flex-col gap-5">
@@ -177,6 +186,13 @@ export function FormView({
             {single && isArchived(single) && <DsPill>Archived</DsPill>}
           </div>
           <p className="mt-1 text-[13px] text-nw-text-3">{meta}</p>
+          {pack && pack.missing > 0 && (
+            <p role="status" className="ds-notice attn mt-2">
+              {pack.missing === 1
+                ? 'One form in this pack is no longer on the forms page, so the PDF leaves it out.'
+                : `${pack.missing} forms in this pack are no longer on the forms page, so the PDF leaves them out.`}
+            </p>
+          )}
           {!single && (
             <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm text-nw-text-2">
               {forms.map((form) => (

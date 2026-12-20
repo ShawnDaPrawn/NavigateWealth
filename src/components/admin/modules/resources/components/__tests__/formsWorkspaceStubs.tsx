@@ -60,6 +60,15 @@ export const state = {
     link: vi.fn(),
     remove: vi.fn(),
   },
+  packs: {
+    packs: [] as Array<{ id: string; name: string; formIds: string[] }>,
+    truncated: false,
+    loading: false,
+    error: null as string | null,
+    refresh: vi.fn(),
+    create: vi.fn(),
+    remove: vi.fn(),
+  },
 };
 
 // An uploaded PDF among several: its sheets draw at once, filled for the client,
@@ -85,10 +94,22 @@ export function resetState() {
   state.uploads.setArchived.mockResolvedValue(undefined);
   state.uploads.remove.mockResolvedValue(undefined);
   state.uploads.link.mockImplementation(async (id: string, fields: unknown[]) => ({ id, fields }));
+  state.packs.packs = [];
+  state.packs.truncated = false;
+  state.packs.loading = false;
+  state.packs.error = null;
+  state.packs.create.mockImplementation(async (name: string, formIds: string[]) => ({
+    id: 'pack-new',
+    name,
+    formIds,
+  }));
+  state.packs.remove.mockResolvedValue(undefined);
   sheetState.value = 'drawn';
 }
 
 export const uploadedFormsModule = { useUploadedForms: () => state.uploads };
+
+export const formPacksModule = { useFormPacks: () => state.packs };
 
 export const resourcesModule = {
   useResources: () => ({

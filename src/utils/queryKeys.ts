@@ -518,6 +518,8 @@ export const resourceKeys = {
     [...resourceKeys.all, 'calculator-scenarios', calculatorId, clientId] as const,
   calculatorPrefill: (source: string, clientId: string) =>
     [...resourceKeys.all, 'calculator-prefill', source, clientId] as const,
+  /** The packs on the forms page: named sets of forms that open together. */
+  formPacks: () => [...resourceKeys.all, 'form-packs'] as const,
   /** The PDFs uploaded to the forms page (the form templates). */
   uploadedForms: () => [...resourceKeys.all, 'uploaded-forms'] as const,
   /** An uploaded form's PDF, unfilled, as at its last change. */

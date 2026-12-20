@@ -6,6 +6,8 @@
  * - a form's own page, to fill and download it, or several forms together,
  *   built or uploaded (?form=<id>, or ids joined by commas; &fill=client opens
  *   ready to pick a client). An uploaded PDF alone has a page of its own;
+ * - a pack's page: a named set of forms opened together, as a form's page
+ *   opens several (?pack=<id>, &fill=client too);
  * - an uploaded PDF's boxes, linked to the client record (?link=<id>);
  * - the builder, where a form is made or changed (?build=form, ?build=letter
  *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
@@ -23,6 +25,8 @@ import { toast } from 'sonner';
 
 import { useResources } from '../hooks/useResources';
 import { useUploadedForms } from '../hooks/useUploadedForms';
+import { useFormPacks } from '../hooks/useFormPacks';
+import type { FormPack } from '../api';
 import type { FormDefinition } from '../types';
 import { useCurrentUserPermissions } from '../../personnel';
 import { ErrorState, useConfirm } from '../../../layout/page';
@@ -30,6 +34,7 @@ import { BackLink } from './BackLink';
 import { BreadcrumbTrail } from './BreadcrumbTrail';
 import { FormsLibrary } from './library/FormsLibrary';
 import { FormView } from './library/FormView';
+import { PacksList } from './library/PacksList';
 import { isLibraryForm, isUploaded, parseIds, VIEW_PARAM } from './library/formLibrary';
 import type { SavedForm } from '../builder/FormBuilder';
 
@@ -70,7 +75,28 @@ function ScrollToTop({ children }: { children: React.ReactNode }) {
 }
 
 /** The address keys this workspace owns; each page sets the ones it needs. */
-type Place = Partial<Record<'build' | 'form' | 'fill' | 'link', string>>;
+type Place = Partial<Record<'build' | 'form' | 'fill' | 'link' | 'pack', string>>;
+
+/** A page that could not open what its address asks for: the way back, and why. */
+function NotOpened({
+  rootLabel,
+  crumb,
+  onHome,
+  children,
+}: {
+  rootLabel: string;
+  crumb: string;
+  onHome: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <BreadcrumbTrail trail={[{ label: rootLabel, onClick: onHome }, { label: crumb }]} />
+      <BackLink label="Back to forms" onClick={onHome} />
+      {children}
+    </div>
+  );
+}
 
 export function FormsWorkspace({
   rootLabel = 'Forms',
@@ -82,6 +108,7 @@ export function FormsWorkspace({
   const { forms, error, loading, deleteResource, duplicateResource, updateResource, refresh } =
     useResources();
   const uploads = useUploadedForms();
+  const packs = useFormPacks();
   const [uploading, setUploading] = useState(false);
 
   const { canDo } = useCurrentUserPermissions();
@@ -99,7 +126,7 @@ export function FormsWorkspace({
     (place: Place) => {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
-        for (const key of ['build', VIEW_PARAM, 'fill', 'link']) next.delete(key);
+        for (const key of ['build', VIEW_PARAM, 'fill', 'link', 'pack']) next.delete(key);
         for (const [key, value] of Object.entries(place)) if (value) next.set(key, value);
         return next;
       });
@@ -195,6 +222,24 @@ export function FormsWorkspace({
     }
   };
 
+  const removePack = async (pack: FormPack) => {
+    const ok = await confirm({
+      title: 'Delete pack',
+      description: `This deletes the pack “${pack.name}”. Its forms stay on the forms page.`,
+      confirmLabel: 'Delete pack',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await packs.remove(pack.id);
+      toast.success('Pack deleted');
+    } catch (err: unknown) {
+      toast.error('The pack could not be deleted', {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  };
+
   // ============================================================================
   // THE BUILDER
   // ============================================================================
@@ -281,6 +326,79 @@ export function FormsWorkspace({
   }
 
   // ============================================================================
+  // A PACK'S PAGE: ?pack=<id>
+  // ============================================================================
+
+  const packParam = searchParams.get('pack');
+  if (packParam) {
+    const pack = packs.packs.find((p) => p.id === packParam);
+    const inPack = pack
+      ? pack.formIds.flatMap((id) => {
+          const form = library.find((f) => f.id === id);
+          return form ? [form] : [];
+        })
+      : [];
+    const short = !!pack && inPack.length < pack.formIds.length;
+    // As on a form's page, every form opens at once, or the page says why not.
+    if (packs.loading || (short && (loading || uploads.loading))) return <LazyFallback />;
+    const failed = packs.error ?? (short ? (error ?? uploads.error) : null);
+    if (failed) {
+      return (
+        <NotOpened rootLabel={rootLabel} crumb="Could not load" onHome={home}>
+          <ErrorState
+            title={
+              packs.error || inPack.length === 0
+                ? 'Unable to open the pack'
+                : 'Not every form in the pack could load'
+            }
+            description={
+              packs.error || inPack.length === 0
+                ? undefined
+                : 'The forms open together only once every one of them has loaded, so the PDF is not missing any.'
+            }
+            onRetry={() => {
+              void packs.refresh();
+              void refresh();
+              void uploads.refresh();
+            }}
+            details={failed}
+          />
+        </NotOpened>
+      );
+    }
+    if (!pack || inPack.length === 0) {
+      return (
+        <NotOpened rootLabel={rootLabel} crumb={pack?.name ?? 'Not found'} onHome={home}>
+          <ErrorState
+            title={pack ? 'None of the pack’s forms is on the forms page' : 'Pack not found'}
+            description={
+              pack
+                ? 'Its forms have been deleted. Delete the pack from the forms page.'
+                : packs.truncated
+                  ? `Only the first ${packs.packs.length} packs by name could be read, and it is not among them. Delete packs no longer used, then try again.`
+                  : 'It may have been deleted, or the link is out of date.'
+            }
+          />
+        </NotOpened>
+      );
+    }
+    return (
+      <ScrollToTop>
+        <FormView
+          key={pack.id}
+          forms={inPack}
+          pack={{ name: pack.name, missing: pack.formIds.length - inPack.length }}
+          rootLabel={rootLabel}
+          canEdit={canEdit}
+          startFilling={searchParams.get('fill') === 'client'}
+          onBack={home}
+          onEdit={(form) => go({ build: form.id })}
+        />
+      </ScrollToTop>
+    );
+  }
+
+  // ============================================================================
   // A FORM'S PAGE
   // ============================================================================
 
@@ -296,14 +414,11 @@ export function FormsWorkspace({
     const failed = together.length < viewIds.length ? (error ?? uploads.error) : null;
     if (together.length === 0 || failed) {
       return (
-        <div className="flex flex-col gap-4">
-          <BreadcrumbTrail
-            trail={[
-              { label: rootLabel, onClick: home },
-              { label: failed ? 'Could not load' : 'Not found' },
-            ]}
-          />
-          <BackLink label="Back to forms" onClick={home} />
+        <NotOpened
+          rootLabel={rootLabel}
+          crumb={failed ? 'Could not load' : 'Not found'}
+          onHome={home}
+        >
           {failed ? (
             <ErrorState
               title={
@@ -326,7 +441,7 @@ export function FormsWorkspace({
               description="It may have been deleted, or the link is out of date."
             />
           )}
-        </div>
+        </NotOpened>
       );
     }
     if (together.length === 1 && isUploaded(together[0])) {
@@ -389,6 +504,20 @@ export function FormsWorkspace({
         onDuplicate={(form) => void duplicate(form)}
         onSetArchived={(form, archived) => void setArchived(form, archived)}
         onDelete={(form) => void remove(form)}
+        savePack={canCreate ? packs.create : undefined}
+        packs={
+          <PacksList
+            packs={packs.packs}
+            truncated={packs.truncated}
+            forms={library}
+            formsReady={!loading && !uploads.loading && !error && !uploads.error}
+            error={packs.error}
+            onRetry={() => void packs.refresh()}
+            canDelete={canDelete}
+            onOpen={(pack, fill) => go({ pack: pack.id, fill: fill ? 'client' : undefined })}
+            onDelete={(pack) => void removePack(pack)}
+          />
+        }
       />
       {uploading && (
         <Suspense fallback={null}>

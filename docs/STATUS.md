@@ -622,6 +622,25 @@ stated prerequisite has already caused a production outage once.
   **Production holds one, "Client Consent" (uploaded 2026-05-25, 49
   boxes)**, which shows on the forms page beside the built Client Consent
   Form.
+- **Packs (2026-12-20, owner's request).** Forms ticked together, built or
+  uploaded, are kept under a name with "Save as a pack" ("New business Allan
+  Gray": the compliance forms and the Allan Gray application). The packs
+  list above the forms, each naming its forms in the order they print (the
+  built forms first, then the uploaded PDFs). A pack's page (`?pack=<id>`,
+  `&fill=client` to start with the client) is the forms' page under the
+  pack's name: they fill from one client and download as one PDF named for
+  the pack. A pack keeps its forms' ids, not the forms: one deleted later
+  drops out, and the list and the pack's page say how many have; a pack
+  opens only once both lists of forms have loaded, so a failed load is not
+  mistaken for a deleted form. Packs are rows of `public.form_packs`
+  (migration `20261220073136`, RLS on and no policies, `service_role` only),
+  read and written only by `repositories/form-packs-repository.ts` through
+  `GET`, `POST /form-packs` and `DELETE /form-packs/:id` (admins). Two packs
+  may not share a name, whatever its case. The practice keeps at most 200
+  packs, as many as one read of the list returns (`TOO_MANY_PACKS` past it),
+  so no pack is hidden past the list; should a read still stop short, the
+  list and a pack's page say so. Not yet: changing a pack's forms
+  or its name (delete it and save it again), the next slice.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

@@ -46,6 +46,37 @@ export const formRequestsApi = {
 };
 
 // ============================================================================
+// FORM PACKS
+// ============================================================================
+
+/** A named set of forms that open, fill from one client and download together. */
+export interface FormPack {
+  id: string;
+  name: string;
+  /** The forms in the order they print: built forms' and uploaded PDFs' ids. */
+  formIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const formPacksApi = {
+  /** Every pack by name; `truncated` when the server stopped short of them all. */
+  async list(): Promise<{ packs: FormPack[]; truncated: boolean }> {
+    const response = await api.get<{ packs?: FormPack[]; truncated?: boolean }>('/form-packs');
+    return { packs: response.packs ?? [], truncated: response.truncated === true };
+  },
+  /** Keeps these forms, in this order, under a name no other pack has. */
+  async create(name: string, formIds: string[]): Promise<FormPack> {
+    const response = await api.post<{ pack: FormPack }>('/form-packs', { name, formIds });
+    return response.pack;
+  },
+  /** Deletes the pack; its forms stay on the forms page. */
+  async remove(id: string): Promise<void> {
+    await api.delete(`/form-packs/${encodeURIComponent(id)}`);
+  },
+};
+
+// ============================================================================
 // CALCULATOR SCENARIOS
 // ============================================================================
 

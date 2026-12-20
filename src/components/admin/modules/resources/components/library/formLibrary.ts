@@ -3,6 +3,7 @@
  * what each is called, its date, the address of a form's page, and the
  * details a chosen client fills in.
  */
+import type { FormPack } from '../../api';
 import type { FormDefinition } from '../../types';
 import { generatePreviewData } from '../../utils';
 import { recordValues, type PickedClient } from './clientRecord';
@@ -69,8 +70,13 @@ export function ledBy(label: string | undefined, sentence: string): string {
 }
 
 /** A file name for a download of these forms. */
-export function downloadTitle(forms: FormDefinition[], client: PickedClient | null): string {
-  const what = forms.length === 1 ? forms[0].name : `${forms.length} forms`;
+export function downloadTitle(
+  forms: FormDefinition[],
+  client: PickedClient | null,
+  /** A pack's name, which names its PDF. */
+  packName?: string,
+): string {
+  const what = packName ?? (forms.length === 1 ? forms[0].name : `${forms.length} forms`);
   const who = client ? ` - ${`${client.firstName} ${client.lastName}`.trim()}` : '';
   return `${what}${who}`;
 }
@@ -110,5 +116,19 @@ export function prefillData(client: PickedClient | null): Record<string, unknown
       { name: '', email: '', phone: '', title: '', licenseNumber: '' },
     ),
     ...record,
+  };
+}
+
+/** What a pack holds, as its row says it. */
+export function packSummary(pack: FormPack, forms: FormDefinition[], formsReady: boolean) {
+  const named = pack.formIds.flatMap((id) => {
+    const form = forms.find((f) => f.id === id);
+    return form ? [form.name] : [];
+  });
+  const gone = formsReady ? pack.formIds.length - named.length : 0;
+  const count = `${pack.formIds.length} forms`;
+  return {
+    meta: gone > 0 ? `${count} · ${gone} no longer on the forms page` : count,
+    names: named.join(', '),
   };
 }
