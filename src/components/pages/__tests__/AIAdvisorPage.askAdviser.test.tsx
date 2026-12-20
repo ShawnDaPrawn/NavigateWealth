@@ -166,3 +166,21 @@ describe('Ask Vasco, client portal: handing an answer to the adviser', () => {
     expect(within(note).getByText(/Ask my adviser to look at\s+this/)).toBeTruthy();
   });
 });
+
+describe('Ask Vasco, client portal: layout', () => {
+  it('puts the conversation first and the questions beside it, each a full-size tap', async () => {
+    serve({ sessions: [] });
+    renderPage();
+
+    await screen.findByText(/Where would you like to start/);
+    const rail = screen.getByRole('complementary', { name: 'About Vasco' });
+    const chatBox = screen.getByPlaceholderText(/Ask about your cover/);
+    // On a phone the rail stacks under the chat, not above it.
+    expect(chatBox.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const start = within(rail).getByRole('region', { name: 'Start with a question' });
+    const asks = within(start).getAllByRole('button');
+    expect(asks).toHaveLength(6);
+    for (const ask of asks) expect(ask.className).toContain('min-h-[44px]');
+    expect(within(rail).getByRole('region', { name: 'What Vasco reads' })).toBeTruthy();
+  });
+});
