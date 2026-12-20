@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient as render, screen, waitFor, within } from '@/test/utils';
 import type { Task } from '../../types';
 import { TaskPage } from '../TaskPage';
 
@@ -157,30 +157,39 @@ describe('Task follow-ups', () => {
     });
     expect(screen.getByDisplayValue('Unsaved title')).toBeTruthy();
   });
-  it('requires the saved reviewer to be eligible and someone else', async () => {
-    const { rerender } = render(page({ ...task, reviewer_id: 'ava' }));
+  it('sends a task for review with what was done, to whoever assigned it', async () => {
+    render(page({ ...task, status: 'in_progress', assigned_by: 'ben' }));
     await screen.findByText('Set follow-up');
     click('Set follow-up');
-    choose('Waiting for', 'awaiting_approval');
-    choose('Follow-up date', date);
-    expect(locked('Request approval')).toBe(true);
-    rerender(page({ ...task, reviewer_id: 'ben' }));
-    await waitFor(() => expect(locked('Request approval')).toBe(false));
+    const choices = Array.from((screen.getByLabelText('Waiting for') as HTMLSelectElement).options);
+    expect(choices.map((option) => option.value)).not.toContain('awaiting_approval');
+    click('Discard follow-up');
     choose('Description', 'Unsaved change');
-    expect(locked('Request approval')).toBe(true);
+    expect(locked('Send for review')).toBe(true);
     choose('Description', '');
-    choose('Reviewer', 'kim');
-    expect(locked('Request approval')).toBe(true);
-    click('Reset people');
-    click('Request approval');
+    // A task reaches Completed only by approval on its review card.
+    expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+    click('Send for review');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('Reviewer · Ben')).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText('What was done'), {
+      target: { value: ' Proposal drafted ' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send for review' }));
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/tasks/task', {
         ...stamp,
         status: 'awaiting_approval',
-        follow_up_date: date,
-        waiting_reason: null,
+        waiting_reason: 'Proposal drafted',
       }),
     );
+  });
+  it('sends self-assigned work to its sender for approval', async () => {
+    render(page({ ...task, status: 'in_progress', assigned_by: 'ava' }));
+    await screen.findByText('Set follow-up');
+    click('Send for review');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('Reviewer · You. You approve it yourself.')).toBeTruthy();
   });
   it('never approves local drafts or an unseen update to the task', async () => {
     const review = { ...waiting, reviewer_id: 'ava' };
@@ -197,16 +206,39 @@ describe('Task follow-ups', () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
   it.each([
-    ['ben', 'Withdraw request', 'in_progress'],
-    ['ava', 'Approve and complete', 'completed'],
-  ])('reserves approval for the saved reviewer %s', async (reviewer_id, action, status) => {
-    render(page({ ...waiting, reviewer_id }));
-    await screen.findByText(/Follow up 04 Jan 2099 ·/);
+    ['ben', 'Take it back', 'in_progress', 'Waiting for Ben'],
+    ['ava', 'Approve and complete', 'completed', 'Waiting for you'],
+  ])('reserves approval for the reviewer %s', async (reviewer_id, action, status, pill) => {
+    render(page({ ...waiting, reviewer_id, waiting_reason: 'Proposal drafted' }));
+    await screen.findByText(pill);
+    expect(screen.getByRole('heading', { name: 'In review' })).toBeTruthy();
+    expect(screen.getByText('Proposal drafted')).toBeTruthy();
     expect(screen.getByLabelText('Reviewer').matches(':disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Send for review' })).toBeNull();
     if (reviewer_id !== 'ava') expect(screen.queryByText('Approve and complete')).toBeNull();
     click(action);
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/tasks/task', { ...stamp, status }),
+    );
+  });
+  it('sends a task back to To do with what still needs doing, saved as an update', async () => {
+    api.post.mockImplementation(async (path: string) =>
+      path === '/task-comments/task' ? { comment: { id: 'c1', taskId: 'task' } } : task,
+    );
+    render(page({ ...waiting, reviewer_id: 'ava', created_at: '2026-01-01' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send back' }));
+    expect(locked('Send back')).toBe(true);
+    choose('What still needs doing', 'Add the fee table');
+    click('Send back');
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/tasks/task', { ...stamp, status: 'in_progress' }),
+    );
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/task-comments/task',
+        { comment: { text: 'Sent back: Add the fee table' }, expectedCreatedAt: '2026-01-01' },
+        expect.anything(),
+      ),
     );
   });
 });

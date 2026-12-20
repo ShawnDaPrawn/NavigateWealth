@@ -144,7 +144,7 @@ describe('TaskPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Test Task' })).toBeTruthy();
     });
-    expect(screen.getByText('Task · To do')).toBeTruthy();
+    expect(screen.getByText('Task · To do · Not started')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'More task actions' })).toBeTruthy();
@@ -160,7 +160,7 @@ describe('TaskPage', () => {
         canDelete={false}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send for review' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More task actions' })).toBeNull();
   });
 

@@ -2,15 +2,15 @@
  * Task Management Module - Task Column Component
  * Navigate Wealth Admin Dashboard
  *
- * Kanban column for displaying tasks of a specific status
+ * One of the board's three columns: To do, Review or Completed.
  * Includes droppable area for drag-and-drop functionality
  *
  * @module tasks/components/TaskColumn
  */
 
 import { Droppable } from '@hello-pangea/dnd';
-import type { Task, TaskStatus } from '../types';
-import { STATUS_DISPLAY_LABELS } from '../constants';
+import type { Task } from '../types';
+import { COLUMN_LABELS, type BoardColumn } from '../taskReview';
 import { TaskCard } from './TaskCard';
 
 // ============================================================================
@@ -18,8 +18,10 @@ import { TaskCard } from './TaskCard';
 // ============================================================================
 
 interface TaskColumnProps {
-  status: TaskStatus;
+  column: BoardColumn;
   tasks: Task[];
+  /** The signed-in person, for "Waiting for you". */
+  selfId?: string;
   owners: ReadonlyMap<string, { name: string }>;
   canCreate: boolean;
   canDrag: boolean;
@@ -28,6 +30,7 @@ interface TaskColumnProps {
   /** Whether current user can edit tasks */
   canEdit?: boolean;
   onStart: (task: Task) => void;
+  onSendForReview: (task: Task) => void;
   /** Whether current user can delete tasks */
   canDelete?: boolean;
 }
@@ -41,25 +44,27 @@ interface TaskColumnProps {
  * Displays tasks in a droppable Kanban column
  */
 export function TaskColumn({
-  status,
+  column,
   tasks,
+  selfId,
   owners,
   canCreate,
   canDrag,
   onEditTask,
   onViewTask,
   onStart,
+  onSendForReview,
   canEdit,
   canDelete,
 }: TaskColumnProps) {
   return (
     <div className="ds-col">
       <div className="ds-col-h">
-        <span>{STATUS_DISPLAY_LABELS[status]}</span>
+        <span>{COLUMN_LABELS[column]}</span>
         <span className="ds-count">{tasks.length}</span>
       </div>
 
-      <Droppable droppableId={status}>
+      <Droppable droppableId={column}>
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}
@@ -69,20 +74,21 @@ export function TaskColumn({
             }`}
           >
             {tasks.length === 0 ? (
-              <p className="ds-meta px-1 py-6 text-center">
-                No tasks here.{canDrag && ' Drag one in.'}
-              </p>
+              <p className="ds-meta px-1 py-6 text-center">{EMPTY[column]}</p>
             ) : (
               tasks.map((task, index) => (
                 <TaskCard
                   key={task.id}
                   task={task}
                   ownerName={task.assignee_id ? owners.get(task.assignee_id)?.name : undefined}
+                  owners={owners}
+                  selfId={selfId}
                   canCreate={canCreate}
                   canDrag={canDrag}
                   index={index}
                   onEdit={onEditTask}
                   onStart={onStart}
+                  onSendForReview={onSendForReview}
                   onViewDetails={onViewTask}
                   canEdit={canEdit}
                   canDelete={canDelete}
@@ -96,3 +102,9 @@ export function TaskColumn({
     </div>
   );
 }
+
+const EMPTY: Record<BoardColumn, string> = {
+  todo: 'Nothing to do.',
+  review: 'Nothing waiting for review.',
+  completed: 'Nothing completed yet.',
+};

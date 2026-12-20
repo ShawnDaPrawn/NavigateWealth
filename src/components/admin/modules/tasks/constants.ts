@@ -62,7 +62,7 @@ const waitingLabels = {
   waiting_client: 'Waiting on client',
   waiting_provider: 'Waiting on provider',
   blocked: 'Blocked',
-  awaiting_approval: 'Awaiting approval',
+  awaiting_approval: 'In review',
 };
 
 export const ACTIVITY_LABELS: Record<NonNullable<TaskComment['kind']>, string> = {
@@ -85,11 +85,14 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   archived: 'Archived',
 };
 
-/** Status names as people read them on the board and the task page. */
+/**
+ * Status names as people read them on a card and the task page. The board's
+ * columns are named in `taskReview.ts`: To do holds new, started and waiting.
+ */
 export const STATUS_DISPLAY_LABELS: Record<TaskStatus, string> = {
   ...waitingLabels,
-  new: 'To do',
-  in_progress: 'In progress',
+  new: 'Not started',
+  in_progress: 'Started',
   completed: 'Completed',
   archived: 'Archived',
 };
@@ -170,9 +173,6 @@ export const PRIORITY_OPTIONS: TaskPriority[] = ['low', 'medium', 'high', 'criti
 
 /** Available status options (for forms — excludes archived) */
 export const STATUS_OPTIONS: TaskStatus[] = ['new', 'in_progress', 'completed'];
-
-/** Board columns (excludes archived) */
-export const BOARD_COLUMNS: TaskStatus[] = ['new', 'in_progress', 'completed'];
 
 // ============================================================================
 // API ENDPOINTS (module-local)

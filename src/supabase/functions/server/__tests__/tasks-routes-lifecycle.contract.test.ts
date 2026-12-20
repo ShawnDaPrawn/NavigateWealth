@@ -463,18 +463,16 @@ describe('DELETE /:id', () => {
 });
 
 describe('POST /:id/move', () => {
-  it('moves the task and stamps completed_at when it lands in completed', async () => {
+  it('refuses to move a task to Completed: it is approved in Review instead', async () => {
     seedTask('t1');
 
-    const body = await json(
-      await call('/t1/move', {
-        method: 'POST',
-        body: JSON.stringify({ status: 'completed', sort_order: 3 }),
-      }),
-    );
+    const res = await call('/t1/move', {
+      method: 'POST',
+      body: JSON.stringify({ status: 'completed', sort_order: 3 }),
+    });
 
-    expect(body).toMatchObject({ status: 'completed', sort_order: 3 });
-    expect(body.completed_at).toBeTruthy();
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ error: 'Send this task for review first.' });
   });
 
   it('clears completed_at when the task moves back out of completed', async () => {

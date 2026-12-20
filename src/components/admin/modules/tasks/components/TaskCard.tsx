@@ -11,8 +11,10 @@
 import { Draggable } from '@hello-pangea/dnd';
 import { MoreHorizontal } from 'lucide-react';
 import { format } from 'date-fns';
-import type { Task, TaskStatus } from '../types';
-import { PRIORITY_LABELS } from '../constants';
+import type { Task } from '../types';
+import { isWaiting } from '../types';
+import { PRIORITY_LABELS, STATUS_DISPLAY_LABELS } from '../constants';
+import { canSendForReview } from '../taskReview';
 import { useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { getOverdueDays, getTaskDescriptionPreview, isIssueManagerTask } from '../utils';
 import {
@@ -32,6 +34,10 @@ import { cn } from '../../../../ui/utils';
 interface TaskCardProps {
   task: Task;
   ownerName?: string;
+  /** Staff names by id, for the reviewer and the approver. */
+  owners?: ReadonlyMap<string, { name: string }>;
+  /** The signed-in person, for "Waiting for you". */
+  selfId?: string;
   canCreate: boolean;
   canDrag: boolean;
   index: number;
@@ -40,6 +46,7 @@ interface TaskCardProps {
   /** Whether current user can edit tasks. Defaults to true for backwards compat. */
   canEdit?: boolean;
   onStart: (task: Task) => void;
+  onSendForReview?: (task: Task) => void;
   /** Whether current user can delete tasks. Defaults to true for backwards compat. */
   canDelete?: boolean;
 }
@@ -55,10 +62,13 @@ interface TaskCardProps {
 export function TaskCard({
   task,
   ownerName,
+  owners,
+  selfId,
   canCreate,
   canDrag,
   index,
   onStart,
+  onSendForReview,
   onEdit,
   onViewDetails,
   canEdit = true,
@@ -78,12 +88,8 @@ export function TaskCard({
   // EVENT HANDLERS
   // ============================================================================
 
-  const handleStatusChange = (newStatus: TaskStatus) => {
-    updateTask.mutate({
-      id: task.id,
-      status: newStatus,
-      completed_at: newStatus === 'completed' ? new Date().toISOString() : null,
-    });
+  const reopen = () => {
+    updateTask.mutate({ id: task.id, status: 'in_progress', completed_at: null });
   };
 
   const handleArchive = async (e?: React.MouseEvent) => {
@@ -121,10 +127,37 @@ export function TaskCard({
   // ============================================================================
 
   const isDone = task.status === 'completed';
+  const inReview = task.status === 'awaiting_approval';
+  const mine = inReview && !!selfId && task.reviewer_id === selfId;
+  const nameOf = (id?: string | null) => (id ? owners?.get(id)?.name : undefined);
+  const day = (value?: string | null) => (value ? format(new Date(value), 'd MMM') : '');
+  const sendable = canEdit && canSendForReview(task) && !!onSendForReview;
+  const badge = inReview
+    ? {
+        tone: mine ? ('warn' as const) : ('neutral' as const),
+        text: mine
+          ? 'Waiting for you'
+          : nameOf(task.reviewer_id)
+            ? 'Waiting for ' + nameOf(task.reviewer_id)
+            : STATUS_DISPLAY_LABELS.awaiting_approval,
+      }
+    : isWaiting(task.status)
+      ? {
+          tone: task.status === 'blocked' ? ('bad' as const) : ('info' as const),
+          text:
+            STATUS_DISPLAY_LABELS[task.status] +
+            (task.follow_up_date ? ' · follow up ' + day(task.follow_up_date) : ''),
+        }
+      : task.status === 'in_progress'
+        ? { tone: 'info' as const, text: STATUS_DISPLAY_LABELS.in_progress }
+        : null;
+  const approver = nameOf(task.approved_by);
   const when = isDone
-    ? task.completed_at
-      ? `Completed ${format(new Date(task.completed_at), 'd MMM')}`
-      : 'Completed'
+    ? approver
+      ? `Approved by ${approver} · ${day(task.approved_at || task.completed_at)}`
+      : task.completed_at
+        ? `Completed ${day(task.completed_at)}`
+        : 'Completed'
     : task.due_date
       ? `Due ${format(new Date(task.due_date), 'd MMM')}${overdueDays > 0 ? ` · ${overdueDays}d overdue` : ''}`
       : 'No due date';
@@ -137,9 +170,11 @@ export function TaskCard({
         ? null
         : task.status === 'new'
           ? 'Start'
-          : task.status === 'in_progress'
-            ? 'Resume'
-            : null;
+          : sendable
+            ? 'Send for review'
+            : mine
+              ? 'Review'
+              : null;
 
   return (
     <div className="contents">
@@ -175,6 +210,7 @@ export function TaskCard({
               <DsPill tone={isDone ? 'ok' : (PRIORITY_TONE[task.priority] ?? 'neutral')}>
                 {isDone ? 'Done' : (PRIORITY_LABELS[task.priority] ?? task.priority)}
               </DsPill>
+              {badge && <DsPill tone={badge.tone}>{badge.text}</DsPill>}
               {issueManagerTask && <DsPill tone="info">Issue Manager</DsPill>}
               {task.is_template && <DsPill tone="brand">Template</DsPill>}
             </div>
@@ -198,14 +234,14 @@ export function TaskCard({
                 >
                   View
                 </DropdownMenuItem>
-                {canEdit && (task.status === 'new' || task.status === 'in_progress') && (
+                {sendable && (
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleStatusChange('completed');
+                      onSendForReview?.(task);
                     }}
                   >
-                    Complete
+                    Send for review
                   </DropdownMenuItem>
                 )}
                 {canCreate && (
@@ -261,8 +297,9 @@ export function TaskCard({
                   onClick={(e) => {
                     e.stopPropagation();
                     if (primary === 'Start') onStart(task);
-                    else if (primary === 'Resume') onViewDetails(task);
-                    else handleStatusChange('in_progress');
+                    else if (primary === 'Send for review') onSendForReview?.(task);
+                    else if (primary === 'Review') onViewDetails(task);
+                    else reopen();
                   }}
                 >
                   {primary}

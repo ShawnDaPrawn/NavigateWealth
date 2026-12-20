@@ -125,7 +125,7 @@ describe('Start and resume work', () => {
   it('opens the working task, advances the first unfinished step and resumes without another start', async () => {
     renderPage();
     await click('Start');
-    await screen.findByText('Task · In progress');
+    await screen.findByText('Task · To do · Started');
     expect(api.post).toHaveBeenCalledWith(
       endpoint + '/start',
       { createdAt: initial.created_at, updatedAt: initial.updated_at },
@@ -144,7 +144,9 @@ describe('Start and resume work', () => {
       checklist: [steps[0], { ...steps[1], completed: true }, steps[2]],
     });
     await click('Back to board');
-    await click('Resume');
+    // A started card opens where the work left off; its own button sends it for review.
+    expect(await screen.findByRole('button', { name: 'Send for review' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Prepare report'));
     await screen.findByText('Next step');
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(api.patch).not.toHaveBeenCalled();
@@ -161,10 +163,10 @@ describe('Start and resume work', () => {
     expect(api.post).not.toHaveBeenCalled();
     await click('Start');
     await screen.findByText('Could not start task.');
-    expect(screen.getByText('Task · To do')).toBeTruthy();
+    expect(screen.getByText('Task · To do · Not started')).toBeTruthy();
     expect(api.post).toHaveBeenCalledTimes(1);
     await click('Retry start');
-    await screen.findByText('Task · In progress');
+    await screen.findByText('Task · To do · Started');
     expect(await screen.findByText('Add your first step')).toBeTruthy();
     expect(screen.getByText('Choose skill')).toBeTruthy();
     expect(screen.getByDisplayValue('New local title')).toBeTruthy();
@@ -246,7 +248,7 @@ describe('Start and resume work', () => {
       pending.resolve(active);
       await pending.promise;
     });
-    await screen.findByText('Task · In progress');
+    await screen.findByText('Task · To do · Started');
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.patch).not.toHaveBeenCalled();
   });
@@ -262,7 +264,7 @@ describe('Start and resume work', () => {
     expect(screen.getByText('Could not start task.')).toBeTruthy();
     expect(screen.getByDisplayValue('My draft')).toBeTruthy();
     await click('Retry start');
-    await screen.findByText('Task · In progress');
+    await screen.findByText('Task · To do · Started');
     expect(api.post).toHaveBeenLastCalledWith(
       endpoint + '/start',
       { createdAt: initial.created_at, updatedAt: '2026-12-12' },
@@ -293,7 +295,7 @@ describe('Start and resume work', () => {
     renderPage();
     await click('Start');
     await screen.findByText('An agent is already assigned.');
-    expect(screen.getByText('Task · To do')).toBeTruthy();
+    expect(screen.getByText('Task · To do · Not started')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
     const title = screen.getByLabelText(/Title/) as HTMLInputElement;
@@ -316,7 +318,7 @@ describe('Start and resume work', () => {
     const card = await screen.findByText(initial.title);
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     fireEvent.click(card);
-    await screen.findByText('Task · To do');
+    await screen.findByText('Task · To do · Not started');
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(api.post).not.toHaveBeenCalled();
   });

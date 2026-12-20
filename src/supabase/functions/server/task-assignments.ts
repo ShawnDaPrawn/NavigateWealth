@@ -41,7 +41,8 @@ export async function assignmentChange(
   }
   if (!changed) return { fields: current ? {} : unassigned };
 
-  const ids = [...collaborators, ...(to ? [to] : []), ...(review ? [review] : [])];
+  // The reviewer may also own the task: self-assigned work is self-approved.
+  const ids = [...collaborators, ...(to ? [to] : [])];
   if (new Set(ids).size !== ids.length) {
     return { status: 400, error: 'Choose a different person for each role.' };
   }

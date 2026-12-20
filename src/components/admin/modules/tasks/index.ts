@@ -50,8 +50,8 @@ export {
   PRIORITY_OPTIONS,
   STATUS_OPTIONS,
   CATEGORY_OPTIONS,
-  BOARD_COLUMNS,
 } from './constants';
+export { BOARD_COLUMNS, COLUMN_LABELS, columnOf } from './taskReview';
 
 export { isTaskStatus, isTaskPriority, isTaskCategory, isTask } from './types';
 
