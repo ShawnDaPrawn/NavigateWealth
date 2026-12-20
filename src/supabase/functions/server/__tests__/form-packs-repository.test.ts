@@ -5,8 +5,11 @@
  * Pinned here:
  *   1. The list is one bounded read by name, and says when it stopped short.
  *   2. A name another pack has comes back as FormPackNameTaken, not a 500.
- *   3. An id that is not a UUID is never deleted, and a failed write throws.
- *   4. The migration keeps the table to the Edge Function, RLS on.
+ *   3. An id that is not a UUID is never changed or deleted, and a failed
+ *      write throws.
+ *   4. A change replaces the name and forms, stamps who made it and when, and
+ *      reports a pack that is not there as null.
+ *   5. The migration keeps the table to the Edge Function, RLS on.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -24,7 +27,17 @@ const db = vi.hoisted(() => {
     error: null,
   };
   const builder: Record<string, unknown> = {};
-  for (const name of ['from', 'insert', 'delete', 'select', 'eq', 'order', 'limit', 'single']) {
+  for (const name of [
+    'from',
+    'insert',
+    'update',
+    'delete',
+    'select',
+    'eq',
+    'order',
+    'limit',
+    'single',
+  ]) {
     builder[name] = (...args: unknown[]) => {
       calls.push([name, ...args]);
       return builder;
@@ -49,6 +62,7 @@ import {
   insertFormPack,
   isFormPackId,
   listFormPacks,
+  updateFormPack,
 } from '../repositories/form-packs-repository.ts';
 
 const ID = '5e2f3a4b-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -92,6 +106,32 @@ describe('form packs repository', () => {
     await expect(insertFormPack(NEW)).rejects.toBeInstanceOf(FormPackNameTaken);
     db.answer({ data: null, error: { code: '23514', message: 'check' } });
     await expect(insertFormPack(NEW)).rejects.toThrow('Could not save the pack');
+  });
+
+  it('changes a pack by id only, and says whether there was one', async () => {
+    const change = { name: 'Renamed', form_ids: ['b', 'a'], updated_by: 'v' };
+    expect(await updateFormPack('pack-1', change)).toBeNull();
+    expect(db.calls).toEqual([]);
+
+    vi.useFakeTimers({ now: new Date('2026-12-21T07:30:00Z') });
+    try {
+      db.answer({ data: [{ id: ID, name: 'Renamed' }], error: null });
+      expect(await updateFormPack(ID, change)).toEqual({ id: ID, name: 'Renamed' });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(db.calls).toEqual([
+      ['from', 'form_packs'],
+      ['update', { ...change, updated_at: '2026-12-21T07:30:00.000Z' }],
+      ['eq', 'id', ID],
+      ['select', '*'],
+    ]);
+    db.answer({ data: [], error: null });
+    expect(await updateFormPack(ID, change)).toBeNull();
+    db.answer({ data: null, error: { code: '23505', message: 'duplicate key' } });
+    await expect(updateFormPack(ID, change)).rejects.toBeInstanceOf(FormPackNameTaken);
+    db.answer({ data: null, error: { message: 'boom' } });
+    await expect(updateFormPack(ID, change)).rejects.toThrow('Could not save the pack');
   });
 
   it('deletes by id only, and says whether there was a pack', async () => {

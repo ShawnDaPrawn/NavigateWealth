@@ -22,6 +22,23 @@ export const isArchived = (form: FormDefinition) => form.status === 'archived';
 /** A PDF uploaded as the provider made it, not built here. */
 export const isUploaded = (form: Pick<FormDefinition, 'renderer'>) => form.renderer === 'uploaded';
 
+const byName = (a: FormDefinition, b: FormDefinition) =>
+  a.name.localeCompare(b.name, 'en-ZA', { sensitivity: 'base' });
+
+/**
+ * Forms in the order they print together, in one PDF or a pack: the
+ * practice's own first, then the providers' uploaded PDFs, each by name.
+ */
+export function inPrintOrder(forms: FormDefinition[]): FormDefinition[] {
+  const named = [...forms].sort(byName);
+  return [...named.filter((form) => !isUploaded(form)), ...named.filter(isUploaded)];
+}
+
+/** A pack's name, and how many forms it holds: as the server keeps them. */
+export const PACK_NAME_MAX = 120;
+export const PACK_FORMS_MIN = 2;
+export const PACK_FORMS_MAX = 40;
+
 /** What a form is, in a word or two. */
 export const kindOf = (form: FormDefinition) =>
   form.renderer === 'letter' ? 'Letter' : isUploaded(form) ? 'Uploaded PDF' : 'Built form';

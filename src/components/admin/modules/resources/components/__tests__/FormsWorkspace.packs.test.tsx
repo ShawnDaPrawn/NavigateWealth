@@ -1,7 +1,8 @@
 /**
  * FormsWorkspace's packs: forms ticked together kept under a name, listed
  * above the forms, opened in one step to fill from one client and download
- * as one PDF, and deleted. A pack whose form has gone still opens, and says so.
+ * as one PDF, renamed or given other forms, and deleted. A pack whose form has
+ * gone still opens, and says so.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
@@ -336,6 +337,135 @@ describe('FormsWorkspace: packs', () => {
       expect(toast.error).toHaveBeenCalledWith('The pack could not be deleted', {
         description: 'Server down',
       }),
+    );
+  });
+});
+
+describe('FormsWorkspace: changing a pack', () => {
+  const editDialog = async () => within(await screen.findByRole('dialog', { name: 'Edit pack' }));
+  // Each form the dialog offers: its label, and whether it is ticked.
+  const listed = (dialog: ReturnType<typeof within>) =>
+    dialog.getAllByRole('checkbox').map((box: HTMLElement) => ({
+      name: document.querySelector(`label[for="${box.id}"]`)?.textContent,
+      on: box.getAttribute('aria-checked') === 'true',
+    }));
+
+  it('renames a pack and changes its forms from its page, in the order they print', async () => {
+    state.packs.packs = [PACK];
+    renderWorkspace('/?pack=pack-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit pack' }));
+
+    const dialog = await editDialog();
+    expect((dialog.getByLabelText('Name') as HTMLInputElement).value).toBe(
+      'New business Allan Gray',
+    );
+    // Every form on the forms page but the archived one, the pack's ticked.
+    expect(listed(dialog)).toEqual([
+      { name: 'Client consent formBuilt form', on: true },
+      { name: 'POPIA noticeBuilt form', on: true },
+      { name: 'Welcome letterLetter', on: false },
+      { name: 'Allan Gray applicationUploaded PDF', on: true },
+    ]);
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+    expect(save.hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(dialog.getByLabelText(/^POPIA notice/));
+    fireEvent.click(dialog.getByLabelText(/^Welcome letter/));
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: ' New business AG ' } });
+    expect(dialog.getByText('3 forms ticked.')).toBeTruthy();
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(state.packs.update).toHaveBeenCalledWith('pack-1', 'New business AG', [
+        'form-1',
+        'letter-1',
+        'up-1',
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith('Pack saved', {
+      description: '“New business AG” opens its 3 forms together.',
+    });
+    expect(where()).toBe('?pack=pack-1');
+  });
+
+  it('keeps at least two forms, and says why a change could not be saved', async () => {
+    state.packs.packs = [PACK];
+    state.packs.update.mockRejectedValueOnce(
+      new Error('A pack called “Annual review” already exists. Choose another name.'),
+    );
+    renderWorkspace('/?pack=pack-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit pack' }));
+    const dialog = await editDialog();
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+
+    fireEvent.click(dialog.getByLabelText(/^POPIA notice/));
+    fireEvent.click(dialog.getByLabelText(/^Allan Gray application/));
+    expect(dialog.getByText('Tick at least 2 forms.')).toBeTruthy();
+    expect(save.hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(dialog.getByLabelText(/^POPIA notice/));
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Annual review' } });
+    fireEvent.click(save);
+    expect((await dialog.findByRole('alert')).textContent).toBe(
+      'A pack called “Annual review” already exists. Choose another name.',
+    );
+    expect((dialog.getByLabelText('Name') as HTMLInputElement).value).toBe('Annual review');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a form no longer on the forms page, and keeps an archived one the pack has', async () => {
+    state.packs.packs = [{ ...PACK, formIds: ['form-1', 'old-1', 'gone-1'] }];
+    renderWorkspace();
+    const menu = await openMenu('More actions for New business Allan Gray');
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Edit pack' }));
+
+    const dialog = await editDialog();
+    expect(listed(dialog)).toEqual([
+      { name: 'Client consent formBuilt form', on: true },
+      { name: 'Old risk formBuilt form · archived', on: true },
+      { name: 'POPIA noticeBuilt form', on: false },
+      { name: 'Welcome letterLetter', on: false },
+      { name: 'Allan Gray applicationUploaded PDF', on: false },
+    ]);
+    expect(
+      dialog.getByText(
+        'One form in this pack is no longer on the forms page. Saving leaves it out.',
+      ),
+    ).toBeTruthy();
+    // Leaving it out is a change, so the pack may be saved as it stands.
+    fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(state.packs.update).toHaveBeenCalledWith('pack-1', 'New business Allan Gray', [
+        'form-1',
+        'old-1',
+      ]),
+    );
+  });
+
+  it('offers a change only to those who may edit, once every form has loaded', async () => {
+    const builtOnly = { ...PACK, formIds: ['form-1', 'form-2'] };
+    state.packs.packs = [builtOnly];
+    state.can = false;
+    const first = renderWorkspace('/?pack=pack-1');
+    expect(await screen.findByRole('heading', { name: 'New business Allan Gray' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit pack' })).toBeNull();
+    first.unmount();
+
+    // The uploaded PDFs could not load: the pack opens, but a change could
+    // take out forms that are only not loaded, so none is offered.
+    state.can = true;
+    state.uploads.forms = [];
+    state.uploads.error = 'Server down';
+    const second = renderWorkspace('/?pack=pack-1');
+    expect(await screen.findByRole('heading', { name: 'New business Allan Gray' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit pack' })).toBeNull();
+    second.unmount();
+
+    renderWorkspace();
+    const menu = await openMenu('More actions for New business Allan Gray');
+    expect(menu.getByRole('menuitem', { name: 'Edit pack' }).getAttribute('aria-disabled')).toBe(
+      'true',
     );
   });
 });

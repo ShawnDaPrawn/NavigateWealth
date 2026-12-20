@@ -67,6 +67,7 @@ export const state = {
     error: null as string | null,
     refresh: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     remove: vi.fn(),
   },
 };
@@ -100,6 +101,11 @@ export function resetState() {
   state.packs.error = null;
   state.packs.create.mockImplementation(async (name: string, formIds: string[]) => ({
     id: 'pack-new',
+    name,
+    formIds,
+  }));
+  state.packs.update.mockImplementation(async (id: string, name: string, formIds: string[]) => ({
+    id,
     name,
     formIds,
   }));

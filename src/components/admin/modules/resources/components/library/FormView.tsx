@@ -65,9 +65,10 @@ interface FormViewProps {
   onEdit: (form: FormDefinition) => void;
   /**
    * The pack these forms are, by name, and how many of its forms are no
-   * longer on the forms page (the PDF leaves them out).
+   * longer on the forms page (the PDF leaves them out). `onEdit` renames it
+   * or changes its forms, for those who may.
    */
-  pack?: { name: string; missing: number };
+  pack?: { name: string; missing: number; onEdit?: () => void };
 }
 
 export function FormView({
@@ -202,6 +203,12 @@ export function FormView({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {pack?.onEdit && (
+            <DsButton className="max-sm:min-h-[44px]" onClick={pack.onEdit}>
+              <PencilLine className="h-4 w-4" aria-hidden="true" />
+              Edit pack
+            </DsButton>
+          )}
           {single && canEdit && (
             <DsButton className="max-sm:min-h-[44px]" onClick={() => onEdit(single)}>
               <PencilLine className="h-4 w-4" aria-hidden="true" />
