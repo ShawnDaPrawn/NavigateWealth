@@ -36,6 +36,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
+import { writeShareImageVersions } from './share-image-versions.mjs';
 
 const ROOT = path.resolve('.');
 const SHARE_DIR = path.join(ROOT, 'public/brand-assets/share');
@@ -380,6 +381,8 @@ async function main() {
   const cards = only.size ? SHARE_CARDS.filter((card) => only.has(card.file)) : SHARE_CARDS;
   if (!cards.length) throw new Error(`No card matches ${[...only].join(', ')}`);
   await renderCards(cards);
+  // A redrawn card needs a new address, or WhatsApp keeps its old copy.
+  writeShareImageVersions();
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
