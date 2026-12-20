@@ -620,8 +620,9 @@ stated prerequisite has already caused a production outage once.
   `PATCH /form-templates/:id` (rename, archive) and
   `DELETE /form-templates/:id` (a super admin only, as for a built form).
   **Production holds one, "Client Consent" (uploaded 2026-05-25, 49
-  boxes)**, which shows on the forms page beside the built Client Consent
-  Form.
+  boxes), archived on 2026-12-20 at the owner's request**, as the built
+  Client Consent Form replaces it. It is on the forms page's Archived shelf,
+  PDF and boxes kept, and can be restored there.
 - **Packs (2026-12-20, owner's request).** Forms ticked together, built or
   uploaded, are kept under a name with "Save as a pack" ("New business Allan
   Gray": the compliance forms and the Allan Gray application). The packs
