@@ -409,8 +409,10 @@ export function FormsWorkspace({
     return (
       <>
         <ScrollToTop>
+          {/* Keyed by its forms, as a form's page is: a pack given other forms
+              opens afresh, so Download PDF waits for them to draw. */}
           <FormView
-            key={pack.id}
+            key={`${pack.id}:${inPack.map((form) => form.id).join(',')}`}
             forms={inPack}
             pack={{
               name: pack.name,
