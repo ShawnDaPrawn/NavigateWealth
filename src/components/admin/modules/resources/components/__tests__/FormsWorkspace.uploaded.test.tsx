@@ -240,6 +240,45 @@ describe('FormsWorkspace: uploaded PDFs', () => {
     expect(screen.getByRole('alert').textContent).toContain('Unable to open the form');
   });
 
+  it('links an uploaded PDF’s boxes on a page of its own, then returns to the form', async () => {
+    state.uploads.forms = [
+      {
+        ...UPLOADED,
+        upload: {
+          id: 'up-1',
+          fields: [{ id: 'f1', name: 'Surname', label: 'Surname', type: 'text' }],
+        },
+      },
+    ];
+    renderWorkspace('/?form=up-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Link the boxes' }));
+    await waitFor(() => expect(where()).toBe('?link=up-1'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Link the boxes' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'profile_last_name' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(where()).toBe('?form=up-1'));
+    expect(state.uploads.link).toHaveBeenCalledWith('up-1', [
+      {
+        id: 'f1',
+        name: 'Surname',
+        label: 'Surname',
+        type: 'text',
+        canonicalKey: 'profile_last_name',
+      },
+    ]);
+  });
+
+  it('waits for the uploaded PDFs before opening a link page', async () => {
+    state.uploads.forms = [];
+    state.uploads.loading = true;
+    renderWorkspace('/?link=up-1');
+    expect(await screen.findByText('Opening the form')).toBeTruthy();
+    expect(screen.queryByText('Form not found')).toBeNull();
+  });
+
   it('still lists the built forms when the uploaded PDFs cannot load', () => {
     state.uploads.forms = [];
     state.uploads.error = 'Forbidden';

@@ -6,6 +6,7 @@
  * - a form's own page, to fill and download it, or several forms together,
  *   built or uploaded (?form=<id>, or ids joined by commas; &fill=client opens
  *   ready to pick a client). An uploaded PDF alone has a page of its own;
+ * - an uploaded PDF's boxes, linked to the client record (?link=<id>);
  * - the builder, where a form is made or changed (?build=form, ?build=letter
  *   or ?build=<id>). Leaving it saves the changes and opens the form's page,
  *   a new form's too.
@@ -34,6 +35,9 @@ import type { SavedForm } from '../builder/FormBuilder';
 
 const UploadedFormView = React.lazy(() =>
   import('./library/UploadedFormView').then((m) => ({ default: m.UploadedFormView })),
+);
+const LinkBoxesView = React.lazy(() =>
+  import('./library/LinkBoxesView').then((m) => ({ default: m.LinkBoxesView })),
 );
 const UploadFormDialog = React.lazy(() =>
   import('./library/UploadFormDialog').then((m) => ({ default: m.UploadFormDialog })),
@@ -66,7 +70,7 @@ function ScrollToTop({ children }: { children: React.ReactNode }) {
 }
 
 /** The address keys this workspace owns; each page sets the ones it needs. */
-type Place = Partial<Record<'build' | 'form' | 'fill', string>>;
+type Place = Partial<Record<'build' | 'form' | 'fill' | 'link', string>>;
 
 export function FormsWorkspace({
   rootLabel = 'Forms',
@@ -95,7 +99,7 @@ export function FormsWorkspace({
     (place: Place) => {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
-        for (const key of ['build', VIEW_PARAM, 'fill']) next.delete(key);
+        for (const key of ['build', VIEW_PARAM, 'fill', 'link']) next.delete(key);
         for (const [key, value] of Object.entries(place)) if (value) next.set(key, value);
         return next;
       });
@@ -251,6 +255,32 @@ export function FormsWorkspace({
   }
 
   // ============================================================================
+  // AN UPLOADED PDF'S BOXES: ?link=<id>
+  // ============================================================================
+
+  const linkParam = searchParams.get('link');
+  if (linkParam) {
+    return (
+      <ScrollToTop>
+        <Suspense fallback={<LazyFallback />}>
+          <LinkBoxesView
+            key={linkParam}
+            form={uploads.forms.find((form) => form.id === linkParam)}
+            loading={uploads.loading}
+            error={uploads.error}
+            onRetry={() => void uploads.refresh()}
+            canEdit={canEdit}
+            rootLabel={rootLabel}
+            save={uploads.link}
+            onBack={() => go({ [VIEW_PARAM]: linkParam })}
+            onHome={home}
+          />
+        </Suspense>
+      </ScrollToTop>
+    );
+  }
+
+  // ============================================================================
   // A FORM'S PAGE
   // ============================================================================
 
@@ -310,6 +340,7 @@ export function FormsWorkspace({
               canEdit={canEdit}
               startFilling={searchParams.get('fill') === 'client'}
               onBack={home}
+              onLinkBoxes={() => go({ link: together[0].id })}
             />
           </Suspense>
         </ScrollToTop>

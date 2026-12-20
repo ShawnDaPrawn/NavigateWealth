@@ -3,12 +3,11 @@
  * shown as it is, blank or filled from a client's record, and downloaded.
  *
  * The PDF's own boxes are filled on the server (POST /form-templates/:id/fill),
- * from the boxes linked to the client record. Linking them is done in Form
- * Mapping Studio for now; the page says how many are linked and which details
- * the client's record does not hold.
+ * from the boxes linked to the client record. "Link the boxes" opens the page
+ * that links them (LinkBoxesView); this page says how many are linked and
+ * which details the client's record does not hold.
  */
 import React, { Suspense, useState } from 'react';
-import { Link } from 'react-router';
 import { Download, Link2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Checkbox } from '../../../../../ui/checkbox';
@@ -19,7 +18,7 @@ import type { FormDefinition } from '../../types';
 import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
 import type { PickedClient } from './clientRecord';
-import { downloadTitle, formatDay, isArchived, kindOf, linkBoxesHref } from './formLibrary';
+import { downloadTitle, formatDay, isArchived, kindOf } from './formLibrary';
 import { PdfPreview } from './PdfPreview';
 import { UploadedFillNote } from './UploadedFillNote';
 import { fromBase64, useUploadedPdf } from './uploadedPdf';
@@ -54,6 +53,8 @@ interface UploadedFormViewProps {
   /** Opens ready to pick the client whose details fill it. */
   startFilling?: boolean;
   onBack: () => void;
+  /** Opens the page that links the PDF's boxes to the client record. */
+  onLinkBoxes?: () => void;
 }
 
 export function UploadedFormView({
@@ -62,6 +63,7 @@ export function UploadedFormView({
   canEdit,
   startFilling = false,
   onBack,
+  onLinkBoxes,
 }: UploadedFormViewProps) {
   const [fill, setFill] = useState<Fill>(startFilling ? 'client' : 'blank');
   const [client, setClient] = useState<PickedClient | null>(null);
@@ -129,11 +131,11 @@ export function UploadedFormView({
           {form.description && <p className="mt-1 text-sm text-nw-text-2">{form.description}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canEdit && (
-            <Link to={linkBoxesHref(template.id)} className="ds-btn max-sm:min-h-[44px]">
+          {canEdit && onLinkBoxes && template.fields.length > 0 && (
+            <DsButton className="max-sm:min-h-[44px]" onClick={onLinkBoxes}>
               <Link2 className="h-4 w-4" aria-hidden="true" />
               Link the boxes
-            </Link>
+            </DsButton>
           )}
           <DsButton
             variant="primary"

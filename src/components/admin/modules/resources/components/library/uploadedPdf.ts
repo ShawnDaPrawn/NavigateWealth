@@ -28,12 +28,14 @@ const detailLabel = new Map(
 /** An uploaded form's PDF, blank or filled for `client` when it has boxes linked. */
 export function useUploadedPdf(form: FormDefinition, client: PickedClient | null) {
   const template = form.upload as FormTemplateRecord;
+  // The links change the filled copy; only a new upload changes the PDF itself.
   const version = template.updatedAt || template.createdAt;
+  const fileVersion = template.createdAt || version;
   const linked = template.fields.filter((field) => field.canonicalKey);
   const filling = !!client && linked.length > 0;
 
   const blank = useQuery({
-    queryKey: resourceKeys.uploadedFormFile(template.id, version),
+    queryKey: resourceKeys.uploadedFormFile(template.id, fileVersion),
     queryFn: async () => fromBase64((await getFormTemplateFile(template.id)).base64Content),
     staleTime: Infinity,
   });

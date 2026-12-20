@@ -598,24 +598,28 @@ stated prerequisite has already caused a production outage once.
   record on the server (`POST /form-templates/:id/fill`), says how many of
   the linked boxes it filled and which details the record lacks, and
   downloads that copy; it can also save the copy to the client's documents.
-  They are the templates of Resources › Tools › Form Mapping Studio
-  (`form_template:` rows in `kv_store_91ed8379`, read and written only by
+  "Link the boxes" opens a page of its own (`?link=<id>`,
+  `library/LinkBoxesView.tsx`, since 2026-12-20): each box under the page of
+  the PDF it is on, with the detail of the client record that fills it, and
+  "Link what matches" to link the boxes whose names match a detail. Saved
+  (`PUT /form-templates/:id/mappings`), the form's page counts the boxes and
+  fills them at once. An uploaded PDF also ticks with the built forms, and
+  they download as one PDF: the built forms first, as the browser prints
+  them (real text), then each uploaded PDF's pages as page pictures drawn by
+  pdf.js (`library/UploadedSheets.tsx`), filled for the same client.
+  Download waits until every page is drawn, and the print waits for the
+  pictures to load (`pdfPrint.ts`), so no page prints blank. A picture is not
+  text: the uploaded pages of that PDF cannot be searched or copied from, as
+  they can on the PDF's own page. They are the templates of Resources › Tools
+  › Form Mapping Studio, which still links boxes too (`form_template:` rows in
+  `kv_store_91ed8379`, read and written only by
   `repositories/form-templates-repository.ts`; the PDF in the documents
-  bucket), and linking a PDF's boxes to the client record is still done
-  there ("Link the boxes" opens it on that PDF). New routes:
-  `GET /form-templates/:id/file`, `PATCH /form-templates/:id` (rename,
-  archive) and `DELETE /form-templates/:id` (a super admin only, as for a
-  built form). **Since 2026-12-19 an uploaded PDF ticks with the built
-  forms** and they download as one PDF: the built forms first, as the
-  browser prints them (real text), then each uploaded PDF's pages as page
-  pictures drawn by pdf.js (`library/UploadedSheets.tsx`), filled for the
-  same client. Download waits until every page is drawn, and the print waits
-  for the pictures to load (`pdfPrint.ts`), so no page prints blank. A
-  picture is not text: the uploaded pages of that PDF cannot be searched or
-  copied from, as they can on the PDF's own page. **Production holds one,
-  "Client Consent" (uploaded
-  2026-05-25, 49 boxes)**, which now shows on the forms page beside the built
-  Client Consent Form.
+  bucket). Routes added for the forms page: `GET /form-templates/:id/file`,
+  `PATCH /form-templates/:id` (rename, archive) and
+  `DELETE /form-templates/:id` (a super admin only, as for a built form).
+  **Production holds one, "Client Consent" (uploaded 2026-05-25, 49
+  boxes)**, which shows on the forms page beside the built Client Consent
+  Form.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,

@@ -42,10 +42,6 @@ export function parseIds(value: string | null): string[] {
   return [...new Set(value.split(',').map((id) => id.trim()))].filter(Boolean);
 }
 
-/** Where an uploaded form's boxes are linked to the client record, for now. */
-export const linkBoxesHref = (id: string) =>
-  `/admin?module=resources&resourcesTab=tools&tool=mapping&formTemplateId=${encodeURIComponent(id)}`;
-
 /** The largest PDF upload: the request carries it as base64, a third larger. */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
