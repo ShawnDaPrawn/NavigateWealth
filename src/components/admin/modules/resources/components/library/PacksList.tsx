@@ -26,9 +26,12 @@ interface PacksListProps {
   formsReady: boolean;
   error: string | null;
   onRetry: () => void;
+  /** Renames a pack or changes its forms, once the forms have loaded. */
+  canEdit: boolean;
   canDelete: boolean;
   /** Opens the pack's forms together, ready to pick a client when `fill`. */
   onOpen: (pack: FormPack, fill: boolean) => void;
+  onEdit: (pack: FormPack) => void;
   onDelete: (pack: FormPack) => void;
 }
 
@@ -39,8 +42,10 @@ export function PacksList({
   formsReady,
   error,
   onRetry,
+  canEdit,
   canDelete,
   onOpen,
+  onEdit,
   onDelete,
 }: PacksListProps) {
   if (error) {
@@ -97,7 +102,7 @@ export function PacksList({
                 >
                   Fill with a client’s details
                 </DsButton>
-                {canDelete && (
+                {(canEdit || canDelete) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <DsButton
@@ -110,9 +115,16 @@ export function PacksList({
                       </DsButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem variant="destructive" onClick={() => onDelete(pack)}>
-                        Delete pack
-                      </DropdownMenuItem>
+                      {canEdit && (
+                        <DropdownMenuItem disabled={!formsReady} onClick={() => onEdit(pack)}>
+                          Edit pack
+                        </DropdownMenuItem>
+                      )}
+                      {canDelete && (
+                        <DropdownMenuItem variant="destructive" onClick={() => onDelete(pack)}>
+                          Delete pack
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}

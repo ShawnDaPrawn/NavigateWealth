@@ -16,7 +16,7 @@ import { DsButton, DsState, ErrorState } from '../../../../layout/page';
 import type { FormPack } from '../../api';
 import type { FormDefinition } from '../../types';
 import { FormsTable, type FormRowActions } from './FormsTable';
-import { isArchived, isUploaded } from './formLibrary';
+import { inPrintOrder, isArchived } from './formLibrary';
 
 const SavePackDialog = React.lazy(() =>
   import('./SavePackDialog').then((m) => ({ default: m.SavePackDialog })),
@@ -84,8 +84,7 @@ export function FormsLibrary({
 
   // Only forms still on the list count: one deleted or archived drops out.
   // The practice's own forms print first, then the providers' uploaded PDFs.
-  const ticked = shelved.filter((form) => selected.has(form.id));
-  const pickedForms = [...ticked.filter((form) => !isUploaded(form)), ...ticked.filter(isUploaded)];
+  const pickedForms = inPrintOrder(shelved.filter((form) => selected.has(form.id)));
   const picked = pickedForms.map((form) => form.id);
 
   const toggle = (id: string) =>

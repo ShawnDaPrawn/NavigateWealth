@@ -17,9 +17,7 @@ import { Input } from '../../../../../ui/input';
 import { Label } from '../../../../../ui/label';
 import type { FormPack } from '../../api';
 import type { FormDefinition } from '../../types';
-
-/** The longest name the server keeps. */
-export const PACK_NAME_MAX = 120;
+import { PACK_NAME_MAX } from './formLibrary';
 
 interface SavePackDialogProps {
   /** The forms to keep, in the order they print. */

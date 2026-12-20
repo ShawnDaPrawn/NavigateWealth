@@ -32,6 +32,8 @@ export interface FormPackRow {
 
 export type NewFormPack = Pick<FormPackRow, 'name' | 'form_ids' | 'created_by' | 'updated_by'>;
 
+export type FormPackChange = Pick<FormPackRow, 'name' | 'form_ids' | 'updated_by'>;
+
 /** Another pack already has the name. */
 export class FormPackNameTaken extends Error {
   readonly code = 'NAME_TAKEN';
@@ -80,6 +82,23 @@ export async function insertFormPack(row: NewFormPack): Promise<FormPackRow> {
   if (error?.code === '23505') throw new FormPackNameTaken('A pack already has this name');
   if (error || !data) throw new Error('Could not save the pack');
   return data as FormPackRow;
+}
+
+/** Gives the pack a new name and forms; null when there is no such pack. */
+export async function updateFormPack(
+  id: string,
+  change: FormPackChange,
+): Promise<FormPackRow | null> {
+  if (!isFormPackId(id)) return null;
+  const { data, error } = await db()
+    .from(FORM_PACKS_TABLE)
+    .update({ ...change, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('*');
+  if (error?.code === '23505') throw new FormPackNameTaken('A pack already has this name');
+  if (error) throw new Error('Could not save the pack');
+  const rows = (data ?? []) as FormPackRow[];
+  return rows[0] ?? null;
 }
 
 /** Deletes the pack; false when there was none. */

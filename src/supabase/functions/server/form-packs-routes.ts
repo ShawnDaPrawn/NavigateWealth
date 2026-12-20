@@ -4,6 +4,7 @@
  *
  *   GET    /form-packs       admin: every pack, by name
  *   POST   /form-packs       admin: keep the forms ticked as a pack
+ *   PATCH  /form-packs/:id   admin: rename a pack, or change its forms
  *   DELETE /form-packs/:id   admin: delete a pack (its forms stay)
  *
  * The practice keeps at most FORM_PACKS_LIMIT packs, as many as one read
@@ -14,7 +15,7 @@
  * says how many are not, and a pack whose form is deleted keeps working.
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -27,6 +28,7 @@ import {
   FormPackNameTaken,
   insertFormPack,
   listFormPacks,
+  updateFormPack,
   type FormPackRow,
 } from './repositories/form-packs-repository.ts';
 
@@ -37,7 +39,8 @@ const log = createModuleLogger('form-packs');
 export const MIN_PACK_FORMS = 2;
 export const MAX_PACK_FORMS = 40;
 
-const CreateSchema = z.object({
+/** A pack's name and forms, as made or changed: the whole pack, never a part. */
+const PackSchema = z.object({
   name: z.string().trim().min(1).max(120),
   formIds: z
     .array(z.string().trim().min(1).max(200))
@@ -48,6 +51,14 @@ const CreateSchema = z.object({
       message: `A pack holds at least ${MIN_PACK_FORMS} forms`,
     }),
 });
+
+/** Another pack already has the name, whatever its case. */
+function nameTaken(c: Context, name: string) {
+  return c.json(
+    { error: `A pack called “${name}” already exists. Choose another name.`, code: 'NAME_TAKEN' },
+    409,
+  );
+}
 
 /** A pack as the forms page reads it. */
 function toPack(row: FormPackRow) {
@@ -76,7 +87,7 @@ app.post(
   requireAdmin,
   asyncHandler(async (c) => {
     const userId = c.get('userId') as string;
-    const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
+    const parsed = PackSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
@@ -100,15 +111,35 @@ app.post(
       log.info('Form pack made', { formPackId: row.id, forms: formIds.length });
       return c.json({ success: true, pack: toPack(row) }, 201);
     } catch (error) {
-      if (error instanceof FormPackNameTaken) {
-        return c.json(
-          {
-            error: `A pack called “${name}” already exists. Choose another name.`,
-            code: 'NAME_TAKEN',
-          },
-          409,
-        );
-      }
+      if (error instanceof FormPackNameTaken) return nameTaken(c, name);
+      throw error;
+    }
+  }),
+);
+
+/**
+ * PATCH /form-packs/:id — the pack's new name and forms, in the order they
+ * print. The forms page sends the whole pack, so a form deleted since it was
+ * saved leaves the pack here.
+ */
+app.patch(
+  '/:id',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const userId = c.get('userId') as string;
+    const id = c.req.param('id')!;
+    const parsed = PackSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
+    }
+    const { name, formIds } = parsed.data;
+    try {
+      const row = await updateFormPack(id, { name, form_ids: formIds, updated_by: userId });
+      if (!row) return c.json({ error: 'Pack not found' }, 404);
+      log.info('Form pack changed', { formPackId: row.id, forms: formIds.length });
+      return c.json({ success: true, pack: toPack(row) });
+    } catch (error) {
+      if (error instanceof FormPackNameTaken) return nameTaken(c, name);
       throw error;
     }
   }),

@@ -1,5 +1,5 @@
 /**
- * The packs as the forms page lists them. Making or deleting a pack changes
+ * The packs as the forms page lists them. Making, changing or deleting a pack changes
  * the list at once, in name order, without reading the packs again; a pack
  * refused by the server leaves the list as it was.
  */
@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFormPacks } from '../useFormPacks';
 
 const api = vi.hoisted(() => ({
-  formPacksApi: { list: vi.fn(), create: vi.fn(), remove: vi.fn() },
+  formPacksApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() },
 }));
 vi.mock('@/components/admin/modules/resources/api', () => api);
 
@@ -59,6 +59,32 @@ describe('useFormPacks', () => {
         'Retirement',
       ]),
     );
+    expect(api.formPacksApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a changed pack in its new place by name, without reading the packs again', async () => {
+    api.formPacksApi.update.mockResolvedValue({
+      ...pack('p-1', 'Zero-based budget'),
+      formIds: ['up-1', 'form-2'],
+    });
+    const { result } = renderPacks();
+    await waitFor(() => expect(result.current.packs).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.update('p-1', 'Zero-based budget', ['up-1', 'form-2']);
+    });
+
+    expect(api.formPacksApi.update).toHaveBeenCalledWith('p-1', 'Zero-based budget', [
+      'up-1',
+      'form-2',
+    ]);
+    await waitFor(() =>
+      expect(result.current.packs.map((p) => [p.id, p.name])).toEqual([
+        ['p-3', 'Retirement'],
+        ['p-1', 'Zero-based budget'],
+      ]),
+    );
+    expect(result.current.packs[1].formIds).toEqual(['up-1', 'form-2']);
     expect(api.formPacksApi.list).toHaveBeenCalledTimes(1);
   });
 

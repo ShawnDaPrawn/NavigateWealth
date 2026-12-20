@@ -70,6 +70,14 @@ export const formPacksApi = {
     const response = await api.post<{ pack: FormPack }>('/form-packs', { name, formIds });
     return response.pack;
   },
+  /** Gives the pack a new name and forms, in the order they print: the whole pack. */
+  async update(id: string, name: string, formIds: string[]): Promise<FormPack> {
+    const response = await api.patch<{ pack: FormPack }>(`/form-packs/${encodeURIComponent(id)}`, {
+      name,
+      formIds,
+    });
+    return response.pack;
+  },
   /** Deletes the pack; its forms stay on the forms page. */
   async remove(id: string): Promise<void> {
     await api.delete(`/form-packs/${encodeURIComponent(id)}`);

@@ -2,12 +2,15 @@
  * form-packs-routes.ts — named sets of forms that open and download together.
  *
  * Pinned here:
- *   1. Only an admin lists, makes or deletes a pack.
+ *   1. Only an admin lists, makes, changes or deletes a pack.
  *   2. A pack keeps its forms in the order given, each once, at least two of
  *      them, under a trimmed name; another pack's name is refused with 409.
  *   3. The practice keeps at most as many packs as one read lists, so the
  *      forms page always has them all.
- *   4. Deleting reports a pack that is not there.
+ *   4. A change replaces the pack's name and forms, under the same rules as
+ *      making one, and is refused for a name another pack has; a pack may
+ *      keep its own name in another case.
+ *   5. Changing or deleting reports a pack that is not there.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -44,6 +47,16 @@ vi.mock('../repositories/form-packs-repository.ts', () => {
       store.rows.push(saved);
       return saved;
     }),
+    updateFormPack: vi.fn(async (id: string, change: Record<string, unknown>) => {
+      const row = store.rows.find((r) => r.id === id);
+      if (!row) return null;
+      const name = String(change.name).toLowerCase();
+      if (store.rows.some((r) => r !== row && String(r.name).toLowerCase() === name)) {
+        throw new FormPackNameTaken('taken');
+      }
+      Object.assign(row, change, { updated_at: '2026-12-21T07:30:00Z' });
+      return row;
+    }),
     deleteFormPack: vi.fn(async (id: string) => {
       const before = store.rows.length;
       store.rows = store.rows.filter((r) => r.id !== id);
@@ -62,13 +75,17 @@ vi.mock('../auth-mw.ts', async () => ({
 }));
 
 import app, { MAX_PACK_FORMS } from '../form-packs-routes.ts';
-import { insertFormPack } from '../repositories/form-packs-repository.ts';
+import { insertFormPack, updateFormPack } from '../repositories/form-packs-repository.ts';
 
 const ID = '5e2f3a4b-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const admin = { Authorization: 'Bearer t', 'Content-Type': 'application/json' };
 
 function make(body: unknown, headers: Record<string, string> = admin) {
   return app.request('/', { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
+function change(id: string, body: unknown, headers: Record<string, string> = admin) {
+  return app.request(`/${id}`, { method: 'PATCH', headers, body: JSON.stringify(body) });
 }
 
 beforeEach(() => {
@@ -87,7 +104,10 @@ describe('form packs routes', () => {
     expect((await make({ name: 'P', formIds: ['a', 'b'] }, anon)).status).toBe(401);
     expect((await make({ name: 'P', formIds: ['a', 'b'] }, client)).status).toBe(403);
     expect((await app.request(`/${ID}`, { method: 'DELETE', headers: client })).status).toBe(403);
+    expect((await change(ID, { name: 'P', formIds: ['a', 'b'] }, anon)).status).toBe(401);
+    expect((await change(ID, { name: 'P', formIds: ['a', 'b'] }, client)).status).toBe(403);
     expect(insertFormPack).not.toHaveBeenCalled();
+    expect(updateFormPack).not.toHaveBeenCalled();
   });
 
   it('keeps the forms in the order given, each once, under a trimmed name', async () => {
@@ -158,6 +178,65 @@ describe('form packs routes', () => {
       expect.objectContaining({ name: 'New business', formIds: ['a', 'b'] }),
     ]);
     expect(body.packs[0]).not.toHaveProperty('created_by');
+  });
+
+  it('renames a pack and changes its forms, in the order given, each once', async () => {
+    await make({ name: 'New business', formIds: ['a', 'b'] });
+    const res = await change(ID, {
+      name: ' New business Allan Gray  ',
+      formIds: ['consent', 'disclosure', 'consent', 'allan-gray'],
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).pack).toEqual({
+      id: ID,
+      name: 'New business Allan Gray',
+      formIds: ['consent', 'disclosure', 'allan-gray'],
+      createdAt: '2026-12-20T08:00:00Z',
+      updatedAt: '2026-12-21T07:30:00Z',
+    });
+    expect(updateFormPack).toHaveBeenCalledWith(ID, {
+      name: 'New business Allan Gray',
+      form_ids: ['consent', 'disclosure', 'allan-gray'],
+      updated_by: 'test-user',
+    });
+  });
+
+  it('changes a pack under the rules it was made by', async () => {
+    await make({ name: 'New business', formIds: ['a', 'b'] });
+    for (const body of [
+      { name: 'One', formIds: ['a'] },
+      { name: 'Many', formIds: Array.from({ length: MAX_PACK_FORMS + 1 }, (_, i) => `f${i}`) },
+      { name: '', formIds: ['a', 'b'] },
+      { name: 'No forms' },
+      null,
+    ]) {
+      expect((await change(ID, body)).status).toBe(400);
+    }
+    expect(updateFormPack).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name another pack has, but lets a pack keep its own', async () => {
+    store.rows.push({
+      id: 'a7c1d2e3-0000-4000-8000-000000000001',
+      name: 'Annual review',
+      form_ids: ['x', 'y'],
+      created_at: '2026-12-19T08:00:00Z',
+      updated_at: '2026-12-19T08:00:00Z',
+    });
+    await make({ name: 'New business', formIds: ['a', 'b'] });
+    const taken = await change(ID, { name: 'annual REVIEW', formIds: ['a', 'b'] });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toEqual({
+      error: 'A pack called “annual REVIEW” already exists. Choose another name.',
+      code: 'NAME_TAKEN',
+    });
+    expect((await change(ID, { name: 'NEW BUSINESS', formIds: ['b', 'a'] })).status).toBe(200);
+  });
+
+  it('says when the pack to change is not there', async () => {
+    const res = await change(ID, { name: 'Gone', formIds: ['a', 'b'] });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Pack not found' });
   });
 
   it('deletes a pack, and says when there is none', async () => {

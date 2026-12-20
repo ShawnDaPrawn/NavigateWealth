@@ -47,6 +47,9 @@ const LinkBoxesView = React.lazy(() =>
 const UploadFormDialog = React.lazy(() =>
   import('./library/UploadFormDialog').then((m) => ({ default: m.UploadFormDialog })),
 );
+const EditPackDialog = React.lazy(() =>
+  import('./library/EditPackDialog').then((m) => ({ default: m.EditPackDialog })),
+);
 
 // The builder is heavy: it loads only when it is opened.
 const FormBuilder = React.lazy(() =>
@@ -110,6 +113,7 @@ export function FormsWorkspace({
   const uploads = useUploadedForms();
   const packs = useFormPacks();
   const [uploading, setUploading] = useState(false);
+  const [editingPack, setEditingPack] = useState<FormPack | null>(null);
 
   const { canDo } = useCurrentUserPermissions();
   const canCreate = canDo('resources', 'create');
@@ -121,6 +125,8 @@ export function FormsWorkspace({
     () => [...forms.filter(isLibraryForm), ...uploads.forms],
     [forms, uploads.forms],
   );
+  // Both lists are in, so a form missing from them is gone, not still loading.
+  const formsReady = !loading && !uploads.loading && !error && !uploads.error;
 
   const go = useCallback(
     (place: Place) => {
@@ -239,6 +245,24 @@ export function FormsWorkspace({
       });
     }
   };
+
+  // Renaming a pack or changing its forms: a dialog over the page it opened on.
+  const packEditor = editingPack && (
+    <Suspense fallback={null}>
+      <EditPackDialog
+        pack={editingPack}
+        forms={library}
+        onClose={() => setEditingPack(null)}
+        save={(name, formIds) => packs.update(editingPack.id, name, formIds)}
+        onSaved={(pack) => {
+          setEditingPack(null);
+          toast.success('Pack saved', {
+            description: `“${pack.name}” opens its ${pack.formIds.length} forms together.`,
+          });
+        }}
+      />
+    </Suspense>
+  );
 
   // ============================================================================
   // THE BUILDER
@@ -383,18 +407,27 @@ export function FormsWorkspace({
       );
     }
     return (
-      <ScrollToTop>
-        <FormView
-          key={pack.id}
-          forms={inPack}
-          pack={{ name: pack.name, missing: pack.formIds.length - inPack.length }}
-          rootLabel={rootLabel}
-          canEdit={canEdit}
-          startFilling={searchParams.get('fill') === 'client'}
-          onBack={home}
-          onEdit={(form) => go({ build: form.id })}
-        />
-      </ScrollToTop>
+      <>
+        <ScrollToTop>
+          {/* Keyed by its forms, as a form's page is: a pack given other forms
+              opens afresh, so Download PDF waits for them to draw. */}
+          <FormView
+            key={`${pack.id}:${inPack.map((form) => form.id).join(',')}`}
+            forms={inPack}
+            pack={{
+              name: pack.name,
+              missing: pack.formIds.length - inPack.length,
+              onEdit: canEdit && formsReady ? () => setEditingPack(pack) : undefined,
+            }}
+            rootLabel={rootLabel}
+            canEdit={canEdit}
+            startFilling={searchParams.get('fill') === 'client'}
+            onBack={home}
+            onEdit={(form) => go({ build: form.id })}
+          />
+        </ScrollToTop>
+        {packEditor}
+      </>
     );
   }
 
@@ -510,11 +543,13 @@ export function FormsWorkspace({
             packs={packs.packs}
             truncated={packs.truncated}
             forms={library}
-            formsReady={!loading && !uploads.loading && !error && !uploads.error}
+            formsReady={formsReady}
             error={packs.error}
             onRetry={() => void packs.refresh()}
+            canEdit={canEdit}
             canDelete={canDelete}
             onOpen={(pack, fill) => go({ pack: pack.id, fill: fill ? 'client' : undefined })}
+            onEdit={setEditingPack}
             onDelete={(pack) => void removePack(pack)}
           />
         }
@@ -538,6 +573,7 @@ export function FormsWorkspace({
           />
         </Suspense>
       )}
+      {packEditor}
       {confirmDialog}
     </>
   );

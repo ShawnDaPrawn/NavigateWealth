@@ -620,8 +620,9 @@ stated prerequisite has already caused a production outage once.
   `PATCH /form-templates/:id` (rename, archive) and
   `DELETE /form-templates/:id` (a super admin only, as for a built form).
   **Production holds one, "Client Consent" (uploaded 2026-05-25, 49
-  boxes)**, which shows on the forms page beside the built Client Consent
-  Form.
+  boxes), archived on 2026-12-20 at the owner's request**, as the built
+  Client Consent Form replaces it. It is on the forms page's Archived shelf,
+  PDF and boxes kept, and can be restored there.
 - **Packs (2026-12-20, owner's request).** Forms ticked together, built or
   uploaded, are kept under a name with "Save as a pack" ("New business Allan
   Gray": the compliance forms and the Allan Gray application). The packs
@@ -635,12 +636,16 @@ stated prerequisite has already caused a production outage once.
   mistaken for a deleted form. Packs are rows of `public.form_packs`
   (migration `20261220073136`, RLS on and no policies, `service_role` only),
   read and written only by `repositories/form-packs-repository.ts` through
-  `GET`, `POST /form-packs` and `DELETE /form-packs/:id` (admins). Two packs
-  may not share a name, whatever its case. The practice keeps at most 200
+  `GET`, `POST /form-packs`, `PATCH` and `DELETE /form-packs/:id` (admins).
+  Two packs may not share a name, whatever its case. "Edit pack", on a
+  pack's page and in its row's menu, for those who may edit forms, renames
+  the pack and ticks its forms among every form on the forms page, in the
+  order they print; saving keeps the pack as shown, so a form deleted since
+  leaves it. It is offered only once both lists of forms have loaded, so a
+  form not yet loaded is never taken out. The practice keeps at most 200
   packs, as many as one read of the list returns (`TOO_MANY_PACKS` past it),
   so no pack is hidden past the list; should a read still stop short, the
-  list and a pack's page say so. Not yet: changing a pack's forms
-  or its name (delete it and save it again), the next slice.
+  list and a pack's page say so.
 - **Honeycomb/Beeswax is gone (owner's decision, 2026-11-24): "not a workable
   solution."** The client drawer's Compliance tab used to run Honeycomb checks
   (registration, identity, CDD, financial intelligence, corporate, sanctions,
