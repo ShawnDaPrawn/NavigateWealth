@@ -286,6 +286,8 @@ app.post(
       const now = new Date().toISOString();
       const id = input.id || crypto.randomUUID();
       const status = input.status;
+      // A task reaches Completed only by approval in Review.
+      if (status === 'completed') return c.json({ error: 'A new task starts in To do.' }, 400);
       const actor = c.get('userId');
       const assignment = await assignmentChange(input, actor, now);
       if ('error' in assignment) return c.json({ error: assignment.error }, assignment.status);
@@ -364,7 +366,8 @@ app.patch(
       if (expected_updated_at && !existing.updated_at && !existing.updatedAt) {
         return c.json({ error: 'Save this legacy task before scheduling or assigning it.' }, 409);
       }
-      const result = await transition(current, parsed.data, c.get('userId'), now);
+      const superAdmin = ['super-admin', 'super_admin'].includes(c.get('userRole'));
+      const result = await transition(current, parsed.data, c.get('userId'), now, superAdmin);
       if ('error' in result) return c.json({ error: result.error }, result.status);
       const assignment = await assignmentChange(
         { assignee_id, collaborator_ids, reviewer_id, expected_updated_at },
@@ -467,11 +470,16 @@ app.post(
       }
 
       const { status, sort_order } = parsed.data;
+      // A task reaches Completed only by approval in Review (PATCH).
+      if (status === 'completed' && existing.status !== 'completed') {
+        return c.json({ error: 'Send this task for review first.' }, 400);
+      }
       const now = nextStamp(existing);
 
       const updates = {
         ...normaliseTask(existing as RawKvTask),
-        ...((status === 'new' || status === 'in_progress') && noApproval),
+        // Reopening a completed task clears its approval and its review note.
+        ...((status === 'new' || status === 'in_progress') && { ...noApproval, ...noWait }),
         status,
         sort_order,
         updated_at: now,
@@ -559,7 +567,8 @@ app.post(
       }
 
       const norm = normaliseTask(original as RawKvTask);
-      if (isWaiting(norm.status)) norm.status = 'new';
+      // A copy starts in To do: it has not been reviewed.
+      if (isWaiting(norm.status) || norm.status === 'completed') norm.status = 'new';
       delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();
@@ -653,12 +662,17 @@ app.post(
         return c.json({ error: 'Set the follow-up after restoring the task.' }, 400);
       const parsed = UnarchiveTaskSchema.safeParse(body);
       const newStatus = parsed.success ? parsed.data.status : 'new';
+      const current = normaliseTask(existing as RawKvTask);
+      // Only a task that was completed before it was archived returns to Completed.
+      if (newStatus === 'completed' && !current.completed_at) {
+        return c.json({ error: 'Send this task for review first.' }, 400);
+      }
 
       // Get next sort_order
       const nextSort = await nextTaskOrder(newStatus);
 
       const updated = {
-        ...normaliseTask(existing as RawKvTask),
+        ...current,
         ...(newStatus !== 'completed' && noApproval),
         status: newStatus,
         sort_order: nextSort,

@@ -33,17 +33,33 @@ import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
 import { ArchivedTasksView } from './components/ArchivedTasksView';
 import { TaskBoardBodySkeleton } from './components/TasksSkeleton';
-import { BOARD_COLUMNS, STATUS_DISPLAY_LABELS } from './constants';
-import { WAITING_STATUSES } from './types';
+import { STATUS_DISPLAY_LABELS } from './constants';
 import { useTaskToday } from './hooks/useTaskToday';
-import { WaitingTasks } from './components/WaitingTasks';
+import { SendForReview } from './components/SendForReview';
+import { BOARD_COLUMNS, COLUMN_LABELS, type BoardColumn } from './taskReview';
+import { getOverdueDays } from './utils';
+import type { Task } from './types';
 import { useCurrentUserPermissions } from '../personnel';
 
 const TASK_TABS = ['board', 'skills', 'archived'] as const;
-/** The board's status filter: a stat card or the Status chip sets it. */
-const BOARD_STATES = [...BOARD_COLUMNS, ...WAITING_STATUSES];
-const TASK_STATUS_FILTERS = ['all', 'open', ...BOARD_STATES, 'follow_up'] as const;
+/** The states a task in To do can be in. */
+const TO_DO_STATES = [
+  'new',
+  'in_progress',
+  'waiting_client',
+  'waiting_provider',
+  'blocked',
+] as const;
+/**
+ * The board's filter: a stat card or the Status chip sets it. A column filter
+ * shows whole columns; any other filter picks cards, and the cards then stay
+ * where they are (dragging would reorder a partial column).
+ */
+const COLUMN_FILTERS = ['all', 'open', ...BOARD_COLUMNS] as const;
+const TASK_STATUS_FILTERS = [...COLUMN_FILTERS, ...TO_DO_STATES, 'overdue', 'follow_up'] as const;
 type TaskStatusFilter = (typeof TASK_STATUS_FILTERS)[number];
+const isColumnFilter = (value: TaskStatusFilter) =>
+  (COLUMN_FILTERS as readonly string[]).includes(value);
 
 /** The address names a new task with this id. */
 const NEW_TASK = 'new';
@@ -75,6 +91,9 @@ export function TaskManagementModule() {
     selectedTask,
     modalMode,
     tasksByStatus,
+    tasksByColumn,
+    sending,
+    setSending,
     canReorder,
     handleDragEnd,
     handleCreateTask,
@@ -97,12 +116,6 @@ export function TaskManagementModule() {
     TASK_STATUS_FILTERS,
   );
   const today = useTaskToday();
-  const visibleColumns = BOARD_COLUMNS.filter(
-    (status) =>
-      statusFilter === 'all' ||
-      statusFilter === status ||
-      (statusFilter === 'open' && status !== 'completed'),
-  );
   const archivedTasks = useMemo(() => tasks.filter((t) => t.status === 'archived'), [tasks]);
 
   // The open task (or the new-task page) lives in the address. The
@@ -164,22 +177,35 @@ export function TaskManagementModule() {
     );
   }
 
-  const stats = {
-    new: tasksByStatus.new.length,
-    in_progress: tasksByStatus.in_progress.length,
-    completed: tasksByStatus.completed.length,
-  };
-  const waiting = WAITING_STATUSES.flatMap((status) => tasksByStatus[status]).sort((a, b) =>
-    (a.follow_up_date || '9999').localeCompare(b.follow_up_date || '9999'),
+  const { todo, review, completed } = tasksByColumn;
+  const open = [...todo, ...review];
+  const started = todo.filter((task) => task.status !== 'new').length;
+  const waitingForMe = review.filter((task) => selfId && task.reviewer_id === selfId).length;
+  const late = open.map(getOverdueDays).filter((days) => days > 0);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+  const completedThisWeek = completed.filter((task) => (task.completed_at ?? '') >= weekAgo).length;
+  const followUpDue = (task: Task) => !!task.follow_up_date && task.follow_up_date <= today;
+  const due = open.filter(followUpDue);
+  const columnFilter = isColumnFilter(statusFilter);
+  const visibleColumns = BOARD_COLUMNS.filter((column) =>
+    statusFilter === 'all'
+      ? true
+      : statusFilter === 'open' || statusFilter === 'overdue' || statusFilter === 'follow_up'
+        ? column !== 'completed'
+        : columnFilter
+          ? column === statusFilter
+          : column === 'todo',
   );
-  const due = waiting.filter((task) => task.follow_up_date && task.follow_up_date <= today);
-  const visibleWaiting =
-    statusFilter === 'all' || statusFilter === 'open'
-      ? waiting
+  const picked = (task: Task) =>
+    columnFilter ||
+    (statusFilter === 'overdue'
+      ? getOverdueDays(task) > 0
       : statusFilter === 'follow_up'
-        ? due
-        : waiting.filter((task) => task.status === statusFilter);
-  const openCount = stats.new + stats.in_progress + waiting.length;
+        ? followUpDue(task)
+        : task.status === statusFilter);
+  const shown = Object.fromEntries(
+    BOARD_COLUMNS.map((column) => [column, tasksByColumn[column].filter(picked)]),
+  ) as Record<BoardColumn, Task[]>;
   const toggleStatus = (next: TaskStatusFilter) => {
     setStatusFilter(statusFilter === next ? 'all' : next);
     if (tab !== 'board') setTab('board');
@@ -283,31 +309,36 @@ export function TaskManagementModule() {
               )}
               <div role="group" aria-label="Filter tasks by status" className="ds-stats">
                 <FilterStatCard
-                  label="Open"
-                  value={openCount}
-                  meta={`${waiting.length} waiting or in review`}
-                  active={statusFilter === 'open'}
-                  onClick={() => toggleStatus('open')}
+                  label={COLUMN_LABELS.todo}
+                  value={todo.length}
+                  meta={`${started} started`}
+                  active={statusFilter === 'todo'}
+                  onClick={() => toggleStatus('todo')}
                 />
                 <FilterStatCard
-                  label="To do"
-                  value={stats.new}
-                  meta="Needs attention"
-                  tone={stats.new > 0 ? 'attention' : 'default'}
-                  active={statusFilter === 'new'}
-                  onClick={() => toggleStatus('new')}
+                  label="In review"
+                  value={review.length}
+                  meta={`${waitingForMe} waiting for you`}
+                  tone={waitingForMe > 0 ? 'attention' : 'default'}
+                  active={statusFilter === 'review'}
+                  onClick={() => toggleStatus('review')}
                 />
                 <FilterStatCard
-                  label="In progress"
-                  value={stats.in_progress}
-                  meta="Currently active"
-                  active={statusFilter === 'in_progress'}
-                  onClick={() => toggleStatus('in_progress')}
+                  label="Overdue"
+                  value={late.length}
+                  meta={
+                    late.length
+                      ? `Oldest is ${Math.max(...late)} ${Math.max(...late) === 1 ? 'day' : 'days'} late`
+                      : 'Nothing late'
+                  }
+                  tone={late.length > 0 ? 'attention' : 'default'}
+                  active={statusFilter === 'overdue'}
+                  onClick={() => toggleStatus('overdue')}
                 />
                 <FilterStatCard
-                  label="Completed"
-                  value={stats.completed}
-                  meta="Finished tasks"
+                  label={COLUMN_LABELS.completed}
+                  value={completed.length}
+                  meta={`${completedThisWeek} this week`}
                   active={statusFilter === 'completed'}
                   onClick={() => toggleStatus('completed')}
                 />
@@ -329,12 +360,20 @@ export function TaskManagementModule() {
                     allValue="all"
                     onChange={setStatusFilter}
                     options={[
-                      { value: 'open', label: 'Open', count: openCount },
-                      ...BOARD_STATES.map((value) => ({
+                      { value: 'open', label: 'Open', count: open.length },
+                      { value: 'todo', label: COLUMN_LABELS.todo, count: todo.length },
+                      ...TO_DO_STATES.map((value) => ({
                         value,
                         label: STATUS_DISPLAY_LABELS[value],
                         count: tasksByStatus[value].length,
                       })),
+                      { value: 'review', label: 'In review', count: review.length },
+                      {
+                        value: 'completed',
+                        label: COLUMN_LABELS.completed,
+                        count: completed.length,
+                      },
+                      { value: 'overdue', label: 'Overdue', count: late.length },
                       { value: 'follow_up', label: 'Follow-ups due', count: due.length },
                     ]}
                   />
@@ -350,31 +389,20 @@ export function TaskManagementModule() {
                 </div>
               </div>
 
-              {visibleWaiting.length > 0 && (
-                <WaitingTasks
-                  tasks={visibleWaiting}
-                  today={today}
-                  owners={owners}
-                  onOpen={handleViewTask}
-                />
+              {filtersActive && visibleColumns.every((column) => shown[column].length === 0) && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-nw-line bg-white px-4 py-3 text-sm text-nw-text-2"
+                >
+                  <span className="flex-1">No tasks match your filters.</span>
+                  <ClearFiltersButton onClick={clearFilters} />
+                </div>
               )}
-
-              {filtersActive &&
-                !visibleWaiting.length &&
-                visibleColumns.every((status) => (tasksByStatus[status] ?? []).length === 0) && (
-                  <div
-                    role="status"
-                    className="flex flex-wrap items-center gap-3 rounded-xl border border-nw-line bg-white px-4 py-3 text-sm text-nw-text-2"
-                  >
-                    <span className="flex-1">No tasks match your filters.</span>
-                    <ClearFiltersButton onClick={clearFilters} />
-                  </div>
-                )}
 
               {visibleColumns.length > 0 && (
                 <DragDropContext
                   onDragEnd={(result) => {
-                    if (canEditTask) void handleDragEnd(result);
+                    if (canEditTask && columnFilter) void handleDragEnd(result);
                   }}
                 >
                   <div
@@ -387,19 +415,23 @@ export function TaskManagementModule() {
                         : undefined
                     }
                   >
-                    {visibleColumns.map((status) => (
+                    {visibleColumns.map((column) => (
                       <TaskColumn
-                        key={status}
-                        status={status}
-                        tasks={tasksByStatus[status]}
+                        key={column}
+                        column={column}
+                        tasks={shown[column]}
+                        selfId={selfId}
                         owners={owners}
                         canCreate={canCreate}
-                        canDrag={canEditTask && canReorder}
+                        canDrag={canEditTask && canReorder && columnFilter}
                         onEditTask={handleEditTask}
                         onStart={(task) => {
                           if (!canEditTask) return;
                           start.begin(task);
                           handleViewTask(task);
+                        }}
+                        onSendForReview={(task) => {
+                          if (canEditTask) setSending(task);
                         }}
                         onViewTask={handleViewTask}
                         canEdit={canEditTask}
@@ -409,6 +441,7 @@ export function TaskManagementModule() {
                   </div>
                 </DragDropContext>
               )}
+              <SendForReview task={sending} onClose={() => setSending(null)} />
             </TabsContent>
           </>
         )}

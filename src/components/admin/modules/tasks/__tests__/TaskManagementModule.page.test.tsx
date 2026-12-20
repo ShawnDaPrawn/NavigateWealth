@@ -53,6 +53,7 @@ vi.mock('sonner', () => ({
 }));
 
 const perms = vi.hoisted(() => ({ create: true }));
+const update = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => ({ error: null as Error | null, refetch: vi.fn() }));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({
@@ -73,6 +74,7 @@ vi.mock('../hooks', async (importOriginal) => {
       isFetching: false,
     }),
     useTaskPeople: () => ({
+      isSuccess: true,
       data: {
         selfId: 'a',
         people: [
@@ -81,7 +83,7 @@ vi.mock('../hooks', async (importOriginal) => {
         ],
       },
     }),
-    useUpdateTask: mutation,
+    useUpdateTask: () => ({ mutate: update, isPending: false }),
     useDeleteTask: mutation,
     useMoveTask: mutation,
     useReorderTasks: mutation,
@@ -93,12 +95,18 @@ vi.mock('@hello-pangea/dnd', () => ({
 }));
 vi.mock('../components/TaskAlerts', () => ({ TaskAlerts: () => null }));
 vi.mock('../components/TaskColumn', () => ({
-  TaskColumn: (props: { status: string; tasks: Task[]; onViewTask: (t: Task) => void }) => (
-    <section aria-label={`column ${props.status}`}>
+  TaskColumn: (props: {
+    column: string;
+    tasks: Task[];
+    onViewTask: (t: Task) => void;
+    onSendForReview: (t: Task) => void;
+  }) => (
+    <section aria-label={`column ${props.column}`}>
       {props.tasks.map((t) => (
-        <button key={t.id} onClick={() => props.onViewTask(t)}>
-          {t.title}
-        </button>
+        <div key={t.id}>
+          <button onClick={() => props.onViewTask(t)}>{t.title}</button>
+          <button onClick={() => props.onSendForReview(t)}>Send {t.title}</button>
+        </div>
       ))}
     </section>
   ),
@@ -124,6 +132,7 @@ afterEach(() => {
   tasks = baseTasks;
   vi.useRealTimers();
   toastError.mockClear();
+  update.mockClear();
   perms.create = true;
   load.error = null;
   load.refetch.mockClear();
@@ -145,35 +154,79 @@ function renderAt(url = '/admin?module=tasks') {
 }
 
 describe('To-Do page', () => {
-  it('shows the header, the four status cards and the board', () => {
+  it('shows the header, the four status cards and the three columns', () => {
     renderAt();
     expect(screen.getByRole('heading', { level: 1, name: 'To-Do' })).toBeDefined();
-    for (const label of ['Open', 'To do', 'In progress', 'Completed']) {
+    for (const label of ['To do', 'In review', 'Overdue', 'Completed']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeDefined();
     }
-    expect(screen.getByRole('region', { name: 'column new' })).toBeDefined();
+    const todo = within(screen.getByRole('region', { name: 'column todo' }));
+    expect(todo.getByText('Send quote')).toBeDefined();
+    expect(todo.getByText('Chase transfer')).toBeDefined();
+    expect(screen.getByRole('region', { name: 'column review' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'column completed' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^To do/ }).textContent).toContain('1 started');
   });
 
   it('filters the board from a stat card and keeps the filter in the address', () => {
     renderAt();
-    const open = screen.getByRole('button', { name: /^Open/ });
-    fireEvent.click(open);
-    expect(open.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&status=open');
-    expect(screen.getByRole('region', { name: 'column in_progress' })).toBeDefined();
+    const review = screen.getByRole('button', { name: /^In review/ });
+    fireEvent.click(review);
+    expect(review.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&status=review');
+    expect(screen.getByRole('region', { name: 'column review' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'column todo' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'column completed' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Status: Open' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Status: In review' })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
+  });
+
+  it('counts overdue work and filters to it', () => {
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    tasks = [
+      { ...baseTasks[0], due_date: '2026-12-10' },
+      { ...baseTasks[1], due_date: '2026-12-13' },
+      ...baseTasks.slice(2),
+    ];
+    renderAt();
+    const overdue = screen.getByRole('button', { name: /^Overdue/ });
+    expect(overdue.textContent).toContain('2');
+    expect(overdue.textContent).toContain('Oldest is 4 days late');
+    fireEvent.click(overdue);
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&status=overdue');
+    expect(screen.getByText('Send quote')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'column completed' })).toBeNull();
+  });
+
+  it('sends a card for review from the board, with what was done', async () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Send Chase transfer' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('Chase transfer')).toBeDefined();
+    // Alex assigned it and is signed in, so Alex approves it.
+    expect(dialog.getByText('Reviewer · You. You approve it yourself.')).toBeDefined();
+    fireEvent.change(dialog.getByLabelText('What was done'), {
+      target: { value: ' Transfer form sent ' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send for review' }));
+    expect(update).toHaveBeenCalledWith(
+      {
+        id: 't-prog',
+        status: 'awaiting_approval',
+        waiting_reason: 'Transfer form sent',
+        expected_updated_at: undefined,
+      },
+      expect.anything(),
+    );
   });
 
   it('scopes status totals, workload and ownership without losing the board size', async () => {
     renderAt();
     fireEvent.click(screen.getByRole('button', { name: 'My tasks' }));
     expect(screen.queryByText('Chase transfer')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('1');
+    expect(screen.getByRole('button', { name: /^To do/ }).textContent).toContain('1');
     expect(screen.getByRole('tab', { name: /Board/ }).textContent).toContain('3');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delegated by me' }));
@@ -189,12 +242,12 @@ describe('To-Do page', () => {
     expect(screen.getByTestId('search').textContent).toContain('scope=owner-a');
     expect(screen.getByText('Send quote')).toBeDefined();
     expect(screen.queryByText('Chase transfer')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Open/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getByRole('button', { name: /^To do/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(screen.getByTestId('search').textContent).toBe('?module=tasks');
   });
 
-  it('surfaces follow-ups in date order, including overnight changes, and opens from the due filter', async () => {
+  it('keeps waiting cards in To do, review cards in Review, and filters the follow-ups due', async () => {
     vi.setSystemTime(new Date('2026-12-14T21:59:00Z'));
     tasks = [
       ...baseTasks,
@@ -230,25 +283,29 @@ describe('To-Do page', () => {
       },
     ];
     renderAt('/admin?module=tasks&status=open&scope=mine');
-    const panel = within(screen.getByRole('region', { name: 'Waiting and review' }));
-    const rows = panel.getAllByRole('button');
-    expect(rows[0].textContent).toContain('Overdue · 13 Dec 2026');
-    expect(rows[1].textContent).toContain('Today · 14 Dec 2026');
-    expect(rows[2].textContent).toContain('Client documents');
-    expect(rows[3].textContent).toContain('Review by Alex');
-    expect(screen.getByRole('button', { name: /^Open/ }).textContent).toContain('5');
+    const todo = within(screen.getByRole('region', { name: 'column todo' }));
+    for (const title of ['Send quote', 'Client documents', 'Provider reply', 'Find documents'])
+      expect(todo.getByText(title)).toBeDefined();
+    const review = within(screen.getByRole('region', { name: 'column review' }));
+    expect(review.getByText('Draft advice')).toBeDefined();
+    const inReview = screen.getByRole('button', { name: /^In review/ });
+    expect(inReview.textContent).toContain('1 waiting for you');
+    expect(screen.getByRole('button', { name: /^To do/ }).textContent).toContain('3 started');
+
     fireEvent.click(screen.getByRole('button', { name: 'Follow-ups due (2)' }));
     expect(screen.getByTestId('search').textContent).toContain('status=follow_up');
-    expect(screen.queryByRole('region', { name: 'column new' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'column completed' })).toBeNull();
     expect(screen.queryByText('Client documents')).toBeNull();
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(screen.getByText('Provider reply')).toBeDefined();
     vi.setSystemTime(new Date('2026-12-14T22:01:00Z'));
     fireEvent(document, new Event('visibilitychange'));
-    expect(panel.getByText('Client documents')).toBeDefined();
+    expect(screen.getByText('Client documents')).toBeDefined();
     fireEvent.change(screen.getByLabelText('Search tasks'), {
       target: { value: 'missing record' },
     });
-    expect(panel.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(panel.getByRole('button'));
+    expect(screen.queryByText('Client documents')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Find documents' }));
     await screen.findByRole('heading', { name: 'Find documents' });
   });
 
@@ -388,6 +445,6 @@ describe('To-Do without Renewals', () => {
     renderAt('/admin?module=tasks&tab=renewals');
     expect(screen.queryByRole('tab', { name: 'Renewals' })).toBeNull();
     expect(screen.getByRole('tab', { name: /Board/ }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('region', { name: 'column new' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'column todo' })).toBeDefined();
   });
 });

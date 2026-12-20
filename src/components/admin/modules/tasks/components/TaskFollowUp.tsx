@@ -3,31 +3,30 @@ import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { DsButton, DsMeta, Notice } from '../../../layout/page';
 import { STATUS_DISPLAY_LABELS } from '../constants';
-import { useTaskPeople } from '../hooks/useTaskQueries';
 import { useTaskToday } from '../hooks/useTaskToday';
-import { isWaiting, WAITING_STATUSES } from '../types';
+import { WAITING_STATUSES } from '../types';
 import type { Task, UpdateTaskInput, WaitingStatus } from '../types';
 
-export type FollowUpDraft = { status: WaitingStatus; date: string; reason: string; stamp: string };
+/** What a task in To do can wait for. Review has its own card. */
+type FollowUpStatus = Exclude<WaitingStatus, 'awaiting_approval'>;
+const FOLLOW_UP_STATUSES = WAITING_STATUSES.filter(
+  (status): status is FollowUpStatus => status !== 'awaiting_approval',
+);
+const waitingFor = (status: Task['status']) => FOLLOW_UP_STATUSES.find((item) => item === status);
+
+export type FollowUpDraft = { status: FollowUpStatus; date: string; reason: string; stamp: string };
 interface Props {
   task: Task;
   editable: boolean;
   busy: boolean;
-  approvalIssue: string | null;
   draft?: FollowUpDraft;
   edit: (value?: FollowUpDraft) => void;
   save: (input: UpdateTaskInput) => void;
 }
 
-export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit, save }: Props) {
+export function TaskFollowUp({ task, editable, busy, draft, edit, save }: Props) {
   const today = useTaskToday();
-  const directory = useTaskPeople();
-  const waiting = isWaiting(task.status) ? task.status : undefined;
-  const approval = task.status === 'awaiting_approval';
-  const reviewer = directory.data?.people?.find(
-    (person) => person.id === task.reviewer_id && person.canReview !== false,
-  );
-  const mine = reviewer && reviewer.id === directory.data?.selfId;
+  const waiting = waitingFor(task.status);
   const base = { id: task.id, expected_updated_at: task.updated_at };
   const initial: FollowUpDraft = {
     status: waiting ?? 'waiting_client',
@@ -36,14 +35,10 @@ export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit,
     stamp: task.updated_at,
   };
   if (editable && draft) {
-    const request = draft.status === 'awaiting_approval' && !approval;
     const stale = draft.stamp !== task.updated_at;
     const reason = draft.reason.trim();
-    const reviewerReady = reviewer && !mine && directory.isSuccess && directory.data.selfId;
-    const issue = stale
-      ? 'The task changed. Discard this follow-up draft and check the latest details.'
-      : request &&
-        (approvalIssue || (!reviewerReady && 'Save a reviewer other than yourself first.'));
+    const issue =
+      stale && 'The task changed. Discard this follow-up draft and check the latest details.';
     const invalid =
       issue ||
       !draft.date ||
@@ -70,10 +65,9 @@ export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit,
               aria-label="Waiting for"
               className="w-full min-w-0 rounded border bg-white p-2"
               value={draft.status}
-              disabled={approval}
-              onChange={(event) => edit({ ...draft, status: event.target.value as WaitingStatus })}
+              onChange={(event) => edit({ ...draft, status: event.target.value as FollowUpStatus })}
             >
-              {WAITING_STATUSES.map((value) => (
+              {FOLLOW_UP_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {STATUS_DISPLAY_LABELS[value]}
                 </option>
@@ -103,14 +97,13 @@ export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit,
           />
         </label>
         {draft.date && draft.date < today && <DsMeta>Choose today or a later date.</DsMeta>}
-        {request && !issue && <DsMeta>Reviewer · {reviewer?.name}</DsMeta>}
         {draft.status === 'blocked' && !reason && (
           <DsMeta>Add the reason this task is blocked.</DsMeta>
         )}
         {issue && <Notice kind="attention" title={issue} />}
         <div className="ds-toolbar">
           <DsButton type="button" disabled={!!invalid} onClick={() => save(input)}>
-            {request ? 'Request approval' : 'Save follow-up'}
+            Save follow-up
           </DsButton>
           <DsButton type="button" onClick={() => edit()}>
             Discard follow-up
@@ -125,7 +118,6 @@ export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit,
         <>
           <strong>
             Follow up {task.follow_up_date && format(parseISO(task.follow_up_date), 'dd MMM yyyy')}
-            {approval && reviewer && ' · ' + reviewer.name}
           </strong>
           {task.waiting_reason && <p className="whitespace-pre-wrap">{task.waiting_reason}</p>}
         </>
@@ -137,20 +129,8 @@ export function TaskFollowUp({ task, editable, busy, approvalIssue, draft, edit,
           </DsButton>
           {waiting && (
             <DsButton type="button" onClick={() => save({ ...base, status: 'in_progress' })}>
-              {approval ? 'Withdraw request' : 'Resume task'}
+              Resume task
             </DsButton>
-          )}
-          {approval && mine && directory.isSuccess && (
-            <>
-              <DsButton
-                type="button"
-                disabled={!!approvalIssue}
-                onClick={() => save({ ...base, status: 'completed' })}
-              >
-                Approve and complete
-              </DsButton>
-              {approvalIssue && <DsMeta>{approvalIssue}</DsMeta>}
-            </>
           )}
         </fieldset>
       )}

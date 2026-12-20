@@ -34,6 +34,9 @@ vi.mock('../useTaskMutations', () => ({
   }),
 }));
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError } }));
+
 vi.mock('../../utils', () => ({
   applyFilters: (...args: unknown[]) => mockApplyFilters(...args),
   groupByStatus: (...args: unknown[]) => mockGroupByStatus(...args),
@@ -96,7 +99,9 @@ describe('useTaskBoard – return structure', () => {
       'showArchived',
       'setShowArchived',
       'tasksByStatus',
-      'visibleColumns',
+      'tasksByColumn',
+      'sending',
+      'setSending',
       'handleDragEnd',
       'handleCreateTask',
       'handleEditTask',
@@ -145,20 +150,25 @@ describe('setFilters', () => {
 
     expect(result.current.filters).toEqual({ search: 'hello', status: 'new' });
   });
+});
 
-  it('updates visibleColumns to the filtered status when status is not "all"', () => {
-    const { result } = renderHook(() => useTaskBoard([]));
-
-    act(() => {
-      result.current.setFilters({ search: '', status: 'in_progress' });
-    });
-
-    expect(result.current.visibleColumns).toEqual(['in_progress']);
-  });
-
-  it('shows all three columns when status is "all"', () => {
-    const { result } = renderHook(() => useTaskBoard([]));
-    expect(result.current.visibleColumns).toEqual(['new', 'in_progress', 'completed']);
+describe('tasksByColumn', () => {
+  it('puts new, started and waiting tasks in To do, in their saved order', () => {
+    const tasks = [
+      makeTask('waiting', 'waiting_client', 2),
+      makeTask('started', 'in_progress', 1),
+      makeTask('fresh', 'new', 3),
+      makeTask('blocked', 'blocked', 0),
+      makeTask('review', 'awaiting_approval'),
+      makeTask('done', 'completed'),
+      makeTask('gone', 'archived'),
+    ];
+    const { result } = renderHook(() => useTaskBoard(tasks));
+    const ids = (column: 'todo' | 'review' | 'completed') =>
+      result.current.tasksByColumn[column].map((task) => task.id);
+    expect(ids('todo')).toEqual(['blocked', 'started', 'waiting', 'fresh']);
+    expect(ids('review')).toEqual(['review']);
+    expect(ids('completed')).toEqual(['done']);
   });
 });
 
@@ -342,6 +352,16 @@ describe('filteredTasks (via applyFilters)', () => {
 // handleDragEnd
 // ============================================================================
 
+const drag = (draggableId: string, from: string, index: number, to: string | null, at = 0) => ({
+  draggableId,
+  type: 'DEFAULT',
+  source: { droppableId: from, index },
+  destination: to ? { droppableId: to, index: at } : null,
+  reason: 'DROP' as const,
+  mode: 'FLUID' as const,
+  combine: null,
+});
+
 describe('handleDragEnd', () => {
   it('shows participants once, excludes unassigned work and never reorders hidden rows', async () => {
     const tasks = [
@@ -352,104 +372,81 @@ describe('handleDragEnd', () => {
     const { result } = renderHook(() => useTaskBoard(tasks, 'mine', 'me'));
     expect(mockApplyFilters).toHaveBeenCalledWith(tasks.slice(1), expect.anything());
     expect(result.current.canReorder).toBe(false);
-    await act(async () =>
-      result.current.handleDragEnd({
-        draggableId: 'one',
-        type: 'DEFAULT',
-        source: { droppableId: 'new', index: 0 },
-        destination: { droppableId: 'new', index: 1 },
-        reason: 'DROP',
-        mode: 'FLUID',
-        combine: null,
-      }),
-    );
+    await act(async () => result.current.handleDragEnd(drag('one', 'todo', 0, 'todo', 1)));
     expect(mockMutateAsync).not.toHaveBeenCalled();
   });
 
-  it('does nothing when destination is null', async () => {
-    const { result } = renderHook(() => useTaskBoard([]));
-
-    await act(async () => {
-      await result.current.handleDragEnd({
-        draggableId: 't1',
-        type: 'DEFAULT',
-        source: { droppableId: 'new', index: 0 },
-        destination: null,
-        reason: 'DROP',
-        mode: 'FLUID',
-        combine: null,
-      });
-    });
-
-    expect(mockMutateAsync).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when source and destination are the same position', async () => {
+  it('does nothing when destination is null or the position is the same', async () => {
     const tasks = [makeTask('t1', 'new', 0), makeTask('t2', 'new', 1)];
-    mockApplyFilters.mockReturnValue(tasks);
-    mockGroupByStatus.mockReturnValue({ new: tasks, in_progress: [], completed: [] });
-
     const { result } = renderHook(() => useTaskBoard(tasks));
-
-    await act(async () => {
-      await result.current.handleDragEnd({
-        draggableId: 't1',
-        type: 'DEFAULT',
-        source: { droppableId: 'new', index: 0 },
-        destination: { droppableId: 'new', index: 0 },
-        reason: 'DROP',
-        mode: 'FLUID',
-        combine: null,
-      });
-    });
-
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, null)));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, 'todo', 0)));
     expect(mockMutateAsync).not.toHaveBeenCalled();
   });
 
-  it('calls moveTask.mutateAsync when moving between columns', async () => {
-    const task = makeTask('t1', 'new', 0);
-    mockApplyFilters.mockReturnValue([task]);
-    mockGroupByStatus.mockReturnValue({ new: [task], in_progress: [], completed: [] });
+  it('reorders a column holding new, started and waiting tasks', async () => {
+    const tasks = [makeTask('t1', 'new', 0), makeTask('t2', 'waiting_client', 1)];
+    const { result } = renderHook(() => useTaskBoard(tasks));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, 'todo', 1)));
+    expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    expect(mockMutateAsync).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 't2', sort_order: 0 }),
+      expect.objectContaining({ id: 't1', sort_order: 1 }),
+    ]);
+  });
 
+  it('opens Send for review when a card is dragged from To do to Review, and moves nothing', async () => {
+    const task = makeTask('t1', 'in_progress');
     const { result } = renderHook(() => useTaskBoard([task]));
-
-    await act(async () => {
-      await result.current.handleDragEnd({
-        draggableId: 't1',
-        type: 'DEFAULT',
-        source: { droppableId: 'new', index: 0 },
-        destination: { droppableId: 'in_progress', index: 0 },
-        reason: 'DROP',
-        mode: 'FLUID',
-        combine: null,
-      });
-    });
-
-    expect(mockMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId: 't1', newStatus: 'in_progress', newSortOrder: 0 }),
-    );
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, 'review')));
+    expect(result.current.sending).toEqual(task);
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    act(() => result.current.setSending(null));
+    expect(result.current.sending).toBeNull();
   });
 
-  it('calls reorderTasks.mutateAsync when reordering within the same column', async () => {
-    const tasks = [makeTask('t1', 'new', 0), makeTask('t2', 'new', 1)];
-    mockApplyFilters.mockReturnValue(tasks);
-    mockGroupByStatus.mockReturnValue({ new: tasks, in_progress: [], completed: [] });
+  it('does not send a template for review', async () => {
+    const { result } = renderHook(() => useTaskBoard([{ ...makeTask('t1'), is_template: true }]));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, 'review')));
+    expect(result.current.sending).toBeNull();
+    expect(toastError).toHaveBeenCalledWith('A template is not sent for review');
+  });
 
+  it('refuses to move a card straight to Completed', async () => {
+    const { result } = renderHook(() => useTaskBoard([makeTask('t1', 'in_progress')]));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'todo', 0, 'completed')));
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/^Send it for review first/));
+  });
+
+  it('reopens a completed card dragged back to To do as started', async () => {
+    const tasks = [makeTask('open', 'new', 0), makeTask('done', 'completed', 0)];
     const { result } = renderHook(() => useTaskBoard(tasks));
-
-    await act(async () => {
-      await result.current.handleDragEnd({
-        draggableId: 't1',
-        type: 'DEFAULT',
-        source: { droppableId: 'new', index: 0 },
-        destination: { droppableId: 'new', index: 1 },
-        reason: 'DROP',
-        mode: 'FLUID',
-        combine: null,
-      });
+    await act(async () => result.current.handleDragEnd(drag('done', 'completed', 0, 'todo', 0)));
+    expect(mockMutateAsync).toHaveBeenNthCalledWith(1, {
+      taskId: 'done',
+      newStatus: 'in_progress',
+      newSortOrder: 0,
     });
+    expect(mockMutateAsync).toHaveBeenNthCalledWith(2, [
+      expect.objectContaining({ id: 'done', status: 'in_progress', sort_order: 0 }),
+      expect.objectContaining({ id: 'open', sort_order: 1 }),
+    ]);
+  });
 
-    // reorderTasks is called (moveTask is not called separately for same-column drags)
-    expect(mockMutateAsync).toHaveBeenCalled();
+  it('opens a card in Review instead of moving it, to be approved or sent back there', async () => {
+    const task = makeTask('t1', 'awaiting_approval');
+    const { result } = renderHook(() => useTaskBoard([task]));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'review', 0, 'completed')));
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(result.current.isModalOpen).toBe(true);
+    expect(result.current.selectedTask).toEqual(task);
+  });
+
+  it('refuses to move a completed card into Review', async () => {
+    const { result } = renderHook(() => useTaskBoard([makeTask('t1', 'completed')]));
+    await act(async () => result.current.handleDragEnd(drag('t1', 'completed', 0, 'review')));
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith('Reopen it in To do first.');
   });
 });

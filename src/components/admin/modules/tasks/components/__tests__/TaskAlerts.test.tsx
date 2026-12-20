@@ -103,7 +103,7 @@ it('identifies blockers and requests approval only from the designated reviewer'
   ];
   render(<TaskAlerts tasks={tasks} selfId="me" onOpen={vi.fn()} />);
   fireEvent.click(screen.getByText('Alerts (4)'));
-  expect(screen.getByText(/Awaiting approval · Assigned to you/)).toBeTruthy();
+  expect(screen.getByText(/In review · Assigned to you/)).toBeTruthy();
   expect(screen.getByText(/Your approval needed/)).toBeTruthy();
   expect(screen.getByText(/Blocked · Assigned to you/)).toBeTruthy();
   expect(screen.getByText(/Waiting on provider · Collaborating/)).toBeTruthy();

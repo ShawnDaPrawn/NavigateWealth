@@ -119,7 +119,7 @@ describe('To-Do ownership', () => {
       { assignee_id: 'missing' },
       { reviewer_id: 'missing' },
       { collaborator_ids: ['missing'] },
-      { assignee_id: 'owner', reviewer_id: 'owner' },
+      { assignee_id: 'owner', collaborator_ids: ['owner'] },
       { collaborator_ids: ['peer', 'peer'] },
       { collaborator_ids: Array(21).fill('peer') },
     ])
@@ -263,19 +263,120 @@ describe('Task follow-ups', () => {
     });
   });
 
-  it('requests approval only from a different eligible saved reviewer and never on an ordinary edit', async () => {
-    expect((await patch(review)).status).toBe(400);
-    expect((await patch({ ...review, reviewer_id: 'peer' })).status).toBe(400);
-    kvStore.set(key, { ...seed, reviewer_id: 'editor' });
-    expect((await patch(review)).status).toBe(400);
+  it('sends a task for review to its saved reviewer, else whoever assigned it, else the sender', async () => {
+    const send = { status: 'awaiting_approval', expected_updated_at, waiting_reason: ' Filed ' };
+    const sent = await (await patch(send)).json();
+    expect(sent).toMatchObject({
+      status: 'awaiting_approval',
+      reviewer_id: 'editor',
+      waiting_reason: 'Filed',
+      follow_up_date: null,
+    });
+    kvStore.set(key, { ...seed, assignee_id: 'editor', assigned_by: 'peer' });
+    expect(await (await patch(send)).json()).toMatchObject({ reviewer_id: 'peer' });
+    kvStore.set(key, { ...seed, assignee_id: 'editor', assigned_by: 'peer' });
+    directory.mockResolvedValueOnce({ people: [{ id: 'peer', canReview: false }] });
+    expect(await (await patch(send)).json()).toMatchObject({ reviewer_id: 'editor' });
+    kvStore.set(key, { ...seed, reviewer_id: 'owner', assigned_by: 'peer' });
+    expect(await (await patch(send)).json()).toMatchObject({ reviewer_id: 'owner' });
     kvStore.set(key, { ...seed, reviewer_id: 'peer' });
     directory.mockResolvedValueOnce({ people: [{ id: 'peer', canReview: false }] });
-    expect((await patch(review)).status).toBe(403);
-    expect((await patch(review)).status).toBe(200);
+    expect((await patch(send)).status).toBe(403);
+    expect((await patch({ ...send, reviewer_id: 'owner' })).status).toBe(400);
+    expect((await patch({ ...send, follow_up_date: '2000-01-01' })).status).toBe(400);
+    expect(kvStore.get(key)).toEqual({ ...seed, reviewer_id: 'peer' });
     directory.mockClear();
     expect((await patch({ title: 'Updated' })).status).toBe(200);
     expect(directory).not.toHaveBeenCalled();
-    expect((await patch(complete)).status).toBe(409);
+  });
+
+  it('completes a task only from review, never straight from To do', async () => {
+    expect((await patch(complete)).status).toBe(400);
+    expect((await call('POST', path + '/move', { status: 'completed' })).status).toBe(400);
+    kvStore.set(key, { ...seed, status: 'in_progress' });
+    expect((await patch({ status: 'completed' })).status).toBe(400);
+    expect(kvStore.get(key)).toEqual({ ...seed, status: 'in_progress' });
+    const archived = { ...seed, status: 'archived' };
+    kvStore.set(key, archived);
+    expect((await patch({ status: 'completed' })).status).toBe(400);
+    expect((await call('POST', path + '/unarchive', { status: 'completed' })).status).toBe(400);
+    expect(kvStore.get(key)).toEqual(archived);
+  });
+
+  it('never creates or copies a task into Completed', async () => {
+    kvStore.clear();
+    expect((await call('POST', '/', { ...create, status: 'completed' })).status).toBe(400);
+    expect(kvStore.size).toBe(0);
+    kvStore.set(key, { ...seed, status: 'completed', completed_at: '2026-03-01' });
+    const copy = await (await call('POST', path + '/duplicate')).json();
+    expect(copy).toMatchObject({ status: 'new', completed_at: null, approved_by: null });
+  });
+
+  it('restores a task archived after completion straight to Completed', async () => {
+    const done = { ...seed, status: 'archived', completed_at: '2026-03-01', approved_by: 'peer' };
+    kvStore.set(key, done);
+    expect(await (await patch({ status: 'completed' })).json()).toMatchObject({
+      status: 'completed',
+      completed_at: '2026-03-01',
+      approved_by: 'peer',
+    });
+    kvStore.set(key, done);
+    const restored = call('POST', path + '/unarchive', { status: 'completed' });
+    expect(await (await restored).json()).toMatchObject({
+      status: 'completed',
+      approved_by: 'peer',
+    });
+  });
+
+  it('reopens a completed task into To do without its approval or review note', async () => {
+    kvStore.set(key, {
+      ...seed,
+      status: 'completed',
+      completed_at: '2026-03-01',
+      approved_by: 'peer',
+      approved_at: '2026-03-01',
+      waiting_reason: 'Filed',
+    });
+    const done = kvStore.get(key);
+    const reopened = {
+      status: 'in_progress',
+      completed_at: null,
+      approved_by: null,
+      approved_at: null,
+      waiting_reason: null,
+      follow_up_date: null,
+    };
+    const moved = await call('POST', path + '/move', { status: 'in_progress', sort_order: 0 });
+    expect(await moved.json()).toMatchObject(reopened);
+    kvStore.set(key, done);
+    const patched = await patch({ status: 'in_progress', completed_at: null });
+    expect(await patched.json()).toMatchObject(reopened);
+  });
+
+  it('lets a super admin approve any task in review, and the note of what was done stays', async () => {
+    kvStore.set(key, { ...pending, reviewer_id: 'peer', waiting_reason: 'Statement filed' });
+    expect((await patch(complete)).status).toBe(403);
+    directory.mockClear();
+    const approved = await (await call('PATCH', path, complete, 'super_admin')).json();
+    expect(approved).toMatchObject({
+      status: 'completed',
+      approved_by: 'editor',
+      reviewer_id: 'peer',
+      waiting_reason: 'Statement filed',
+      follow_up_date: null,
+    });
+    expect(directory).not.toHaveBeenCalled();
+  });
+
+  it('sends a task back to To do from review, clearing its note', async () => {
+    kvStore.set(key, { ...pending, waiting_reason: 'Done' });
+    const back = await (await patch({ status: 'in_progress', expected_updated_at })).json();
+    expect(back).toMatchObject({
+      status: 'in_progress',
+      reviewer_id: 'editor',
+      waiting_reason: null,
+      follow_up_date: null,
+    });
   });
 
   it('locks the reviewer and restricts approval to a separate, authenticated decision', async () => {

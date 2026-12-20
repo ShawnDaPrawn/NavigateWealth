@@ -4,7 +4,8 @@ import { tasksKeys } from '../../../../../utils/queryKeys';
 import { useTaskWork, type StartTask } from '../hooks/useStartTask';
 import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency } from '../types';
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
-import { STATUS_DISPLAY_LABELS, PRIORITY_LABELS } from '../constants';
+import { PRIORITY_LABELS } from '../constants';
+import { canSendForReview, COLUMN_LABELS, statusLine } from '../taskReview';
 import { communicationApi } from '../../communication';
 import { api } from '../../../../../utils/api';
 import { Button } from '../../../../ui/button';
@@ -18,15 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import {
-  Loader2,
-  AlignLeft,
-  Bell,
-  MoreHorizontal,
-  ArrowRight,
-  CheckCircle2,
-  RotateCw,
-} from 'lucide-react';
+import { Loader2, AlignLeft, Bell, MoreHorizontal, ArrowRight, RotateCw, Send } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,31 +37,12 @@ import { useTaskChecklist } from '../hooks/useTaskChecklist';
 import { TaskWork } from './TaskWork';
 import { isWaiting } from '../types';
 import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
-import { TaskAssignments, type Roles } from './TaskAssignments';
+import { TaskAssignments } from './TaskAssignments';
+import { assignments, roleChanges, type AssignmentEdit } from './taskRoles';
 import { TaskClient } from './TaskClient';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
-
-function assignments(task?: Task | null): Roles {
-  return {
-    // Undefined preserves an initials-only record. Null explicitly clears it.
-    assignee_id: task?.assignee_id ?? (task?.assignee_initials ? undefined : null),
-    collaborator_ids: task?.collaborator_ids ?? [],
-    reviewer_id: task?.reviewer_id ?? null,
-  };
-}
-
-type AssignmentEdit = { base: Roles; value: Roles };
-
-function roleChanges(base: Roles, value: Roles) {
-  const sameTeam =
-    base.collaborator_ids.length === value.collaborator_ids.length &&
-    base.collaborator_ids.every((id) => value.collaborator_ids.includes(id));
-  return {
-    ...(value.assignee_id !== base.assignee_id && { assignee_id: value.assignee_id }),
-    ...(value.reviewer_id !== base.reviewer_id && { reviewer_id: value.reviewer_id }),
-    ...(!sameTeam && { collaborator_ids: value.collaborator_ids }),
-  };
-}
+import { SendForReview } from './SendForReview';
+import { TaskReview } from './TaskReview';
 
 interface TaskPageProps {
   /** Leaves the page (back to the board or the archive). */
@@ -120,6 +94,7 @@ function TaskEditor({
   const linking = useIsMutating({ mutationKey: tasksKeys.skill(targetId) }) > 0;
   const linkingClient = useIsMutating({ mutationKey: tasksKeys.client(targetId) }) > 0;
   const [follow, setFollow] = useState<FollowUpDraft>();
+  const [sending, setSending] = useState(false);
   const busy = checklist.saving || activity.saving || linking || linkingClient || work.pending;
   const savingDetails = busy || !!follow;
 
@@ -353,15 +328,12 @@ function TaskEditor({
     duplicateTask.mutate(task.id);
   };
 
-  // Starting work is guarded separately to preserve active delegations.
+  // Starting work is guarded separately to preserve active delegations. A
+  // task reaches Completed only by approval on its review card.
   const handleStatusChange = (newStatus: TaskStatus) => {
     if (!task || !editable || savingDetails || isWaiting(task.status)) return;
     if (task.status === 'new') return work.begin(task);
-    updateTask.mutate({
-      id: task.id,
-      status: newStatus,
-      completed_at: newStatus === 'completed' ? new Date().toISOString() : null,
-    });
+    updateTask.mutate({ id: task.id, status: newStatus, completed_at: null });
   };
 
   const isSaving = createTask.isPending || updateTask.isPending;
@@ -372,11 +344,11 @@ function TaskEditor({
       ? null
       : status === 'new'
         ? { label: 'Start', to: 'in_progress', icon: ArrowRight }
-        : status === 'in_progress'
-          ? { label: 'Complete', to: 'completed', icon: CheckCircle2 }
-          : status === 'completed'
-            ? { label: 'Reopen', to: 'in_progress', icon: RotateCw }
-            : null;
+        : status === 'completed'
+          ? { label: 'Reopen', to: 'in_progress', icon: RotateCw }
+          : null;
+  const sendable = !!task && canEdit && canSendForReview(task);
+  const inReview = !!task && status === 'awaiting_approval';
   const archive = canEdit && status !== 'archived' && !isWaiting(status);
   const remove = canDelete && status !== 'awaiting_approval';
   const showMenu = !!task && (archive || canCreate || remove);
@@ -400,9 +372,7 @@ function TaskEditor({
             {mode === 'create' ? 'New task' : task?.title || 'Untitled task'}
           </h1>
           <p className="mt-1 text-sm text-nw-text-3">
-            {mode === 'create'
-              ? `Goes into ${STATUS_DISPLAY_LABELS.new}`
-              : `Task · ${STATUS_DISPLAY_LABELS[status] || status}`}
+            {mode === 'create' ? `Goes into ${COLUMN_LABELS.todo}` : `Task · ${statusLine(status)}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -417,6 +387,17 @@ function TaskEditor({
             >
               <quickMove.icon className="h-4 w-4" aria-hidden="true" />
               {quickMove.label}
+            </Button>
+          )}
+          {sendable && (
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setSending(true)}
+              disabled={updateTask.isPending || savingDetails || !unchanged}
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Send for review
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
@@ -473,7 +454,20 @@ function TaskEditor({
         </div>
       </div>
 
+      {task && inReview && (
+        <TaskReview
+          task={task}
+          checklist={checklist.checklistItems}
+          files={attachments.length}
+          updates={activity.comments.filter((item) => !item.kind || item.kind === 'update').length}
+          editable={editable}
+          busy={busy || isSaving}
+          approvalIssue={approvalIssue}
+          save={(input, done) => updateTask.mutate(input, { onSuccess: () => done?.() })}
+        />
+      )}
       {task &&
+        !inReview &&
         (follow ||
           isWaiting(status) ||
           (canEdit && !task.is_template && (status === 'new' || status === 'in_progress'))) && (
@@ -481,7 +475,6 @@ function TaskEditor({
             task={task}
             editable={editable}
             busy={busy || isSaving}
-            approvalIssue={approvalIssue}
             draft={follow}
             edit={setFollow}
             save={(input) => updateTask.mutate(input, { onSuccess: () => setFollow(undefined) })}
@@ -644,6 +637,7 @@ function TaskEditor({
         />
       </form>
 
+      <SendForReview task={sending && task ? task : null} onClose={() => setSending(false)} />
       {confirmDialog}
     </div>
   );

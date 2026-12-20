@@ -6,7 +6,8 @@ recurs can reopen an archived task. Deleting one has different consequences.
 ## People and workload
 
 Choose one owner, up to 20 collaborators and one reviewer from Personnel.
-Each person has one role per task. Only active staff with To-Do access appear.
+A collaborator is never also the owner or the reviewer, but the reviewer may
+own the task. Only active staff with To-Do access appear.
 A change in Personnel never silently removes someone from an existing task.
 Unassigned includes older tasks identified only by initials. Duplicating a
 task starts with no assignments. The server records who assigned each role and
@@ -178,31 +179,63 @@ Start opens the work area from the board or a saved task. The To-Do edit
 permission is checked on the server. The start operation locks the current
 task and checks its creation and update timestamps before moving it into
 progress. It leaves live delegations alone because agent access is tied
-to the saved task timestamp. Resume opens existing work without writing.
+to the saved task timestamp. Opening a started card resumes the work without
+writing.
 Neither action performs a procedure or delegates it to an agent.
 
 After a release, run `scripts/ops/check-start-task-work.sql` in one transaction.
 It exercises stale cards, repeated starts, agent work and closed tasks with
 disposable rows and rolls back.
 
-## Waiting and review
+## The board
 
-Use Set follow-up on a saved open task. Keep the original deadline and
-choose a follow-up day in Johannesburg. A blocked task also needs a reason.
-Follow-ups due includes today and earlier. Ask Vasco can list due follow-ups
-for the team or for staff in any of the three roles. Waiting does not send
-a message to the client or provider.
+The board has three columns: To do, Review and Completed. The stored statuses
+did not change. To do holds a task that is not started (`new`), started
+(`in_progress`) or waiting (`waiting_client`, `waiting_provider`, `blocked`);
+the card says which. Review holds `awaiting_approval`. The columns are named
+in [taskReview.ts](taskReview.ts).
 
-Save a different reviewer with To-Do edit access before requesting approval.
-Only that reviewer can approve and complete the requested review. An editor
-can withdraw a request to resume work, including if the reviewer has left.
-This is an internal task decision. It cannot authorise a client transaction.
-An assignment alone does not require every task to go through review.
+Drag a card within its column to reorder it. Drag it from To do to Review to
+send it for review, or from Completed back to To do to reopen it. A card in
+Review opens instead of moving: it is approved or sent back there. Nothing
+moves straight to Completed. Dragging is off while a filter picks cards, such
+as Overdue or a waiting state, because a partial column cannot be reordered.
 
-Waiting pauses Start and prevents agent pickup or completion. Resuming does
-not renew an old agent's permission. Check the run before delegating again.
-The rollback check in `scripts/ops/check-start-task-work.sql` covers all
-four waiting states with an existing agent run.
+## Waiting
+
+Use Set follow-up on a saved open task in To do. Keep the original deadline
+and choose a follow-up day in Johannesburg. A blocked task also needs a
+reason. Follow-ups due includes today and earlier. Ask Vasco can list due
+follow-ups for the team or for staff in any of the three roles. Waiting does
+not send a message to the client or provider.
+
+## Review
+
+Every task reaches Completed through Review. Send for review asks what was
+done; the note is kept on the task (`waiting_reason`, up to 500 characters)
+and stays after approval. The reviewer is the saved one, else whoever assigned
+the task, else the person sending it: self-assigned work is self-approved.
+The server chooses, in [task-transitions.ts](../../../../supabase/functions/server/task-transitions.ts),
+and the dialog shows its choice.
+
+The reviewer, or any super admin, approves it or sends it back. Sending back
+needs a note of what still needs doing, saved as an update on the task, and
+returns the task to To do as started. Anyone else with edit access can take
+it back to To do, including if the reviewer has left. Approval waits until
+the page has no unsaved edits. This is an internal task decision. It cannot
+authorise a client transaction.
+
+One task skips Review: a compliance alert closes itself once its item is dealt
+with in Compliance, where that decision is recorded.
+
+Reopening a completed task clears its approval and the note. A task archived
+after it was completed can be restored straight to Completed; any other
+archived task returns to To do.
+
+Waiting and review pause Start and prevent agent pickup or completion.
+Resuming does not renew an old agent's permission. Check the run before
+delegating again. The rollback check in `scripts/ops/check-start-task-work.sql`
+covers all four waiting states with an existing agent run.
 
 ## Renewals
 

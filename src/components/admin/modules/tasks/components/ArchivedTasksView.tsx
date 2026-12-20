@@ -13,7 +13,7 @@ import { format } from 'date-fns';
 import { ChevronDown, MoreHorizontal, Search } from 'lucide-react';
 import type { Task, TaskPriority, TaskStatus } from '../types';
 import { useUpdateTask, useDeleteTask } from '../hooks';
-import { PRIORITY_LABELS, STATUS_DISPLAY_LABELS } from '../constants';
+import { PRIORITY_LABELS } from '../constants';
 import { isIssueManagerTask } from '../utils';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -36,12 +36,13 @@ interface ArchivedTasksViewProps {
 
 type PriorityFilter = 'all' | TaskPriority;
 const PRIORITIES: TaskPriority[] = ['critical', 'high', 'medium', 'low'];
-const RESTORE_TO: TaskStatus[] = ['new', 'in_progress', 'completed'];
-/** The board's column names, as the restore menu reads them. */
+/** Where a task can return. Only one completed before it was archived goes back to Completed. */
+const restoreTo = (task: Task): TaskStatus[] =>
+  task.completed_at ? ['new', 'in_progress', 'completed'] : ['new', 'in_progress'];
 const RESTORE_LABELS: Partial<Record<TaskStatus, string>> = {
-  new: 'New',
-  in_progress: STATUS_DISPLAY_LABELS.in_progress,
-  completed: STATUS_DISPLAY_LABELS.completed,
+  new: 'Restore to To do',
+  in_progress: 'Restore to To do, started',
+  completed: 'Restore to Completed',
 };
 
 const PRIORITY_PILL: Record<TaskPriority, string> = {
@@ -225,12 +226,12 @@ export function ArchivedTasksView({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            {RESTORE_TO.map((status) => (
+                            {restoreTo(task).map((status) => (
                               <DropdownMenuItem
                                 key={status}
                                 onSelect={() => handleRestore(task, status)}
                               >
-                                Restore to {RESTORE_LABELS[status]}
+                                {RESTORE_LABELS[status]}
                               </DropdownMenuItem>
                             ))}
                           </DropdownMenuContent>
@@ -252,12 +253,12 @@ export function ArchivedTasksView({
                             View details
                           </DropdownMenuItem>
                           {canEdit &&
-                            RESTORE_TO.map((status) => (
+                            restoreTo(task).map((status) => (
                               <DropdownMenuItem
                                 key={status}
                                 onSelect={() => handleRestore(task, status)}
                               >
-                                Restore to {RESTORE_LABELS[status]}
+                                {RESTORE_LABELS[status]}
                               </DropdownMenuItem>
                             ))}
                           {canDelete && (
