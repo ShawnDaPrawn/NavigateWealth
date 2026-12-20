@@ -7,6 +7,8 @@
  *
  * Building a form is a page of its own (?build=form), and so is a form
  * (?form=<id>, or several ids joined by commas): this page only lists them.
+ * The firm's letterhead has a page too (?letterhead=…): letters are composed
+ * from there.
  */
 import React, { Suspense, useMemo, useState } from 'react';
 import { FileText, Upload } from 'lucide-react';
@@ -32,7 +34,8 @@ interface FormsLibraryProps extends FormRowActions {
   uploadsError?: string | null;
   onRetryUploads?: () => void;
   onBuildForm: () => void;
-  onComposeLetter: () => void;
+  /** The letterhead's page, where a letter is composed. */
+  onOpenLetterhead: () => void;
   onUploadForm: () => void;
   /** Opens these forms together, ready to fill with a client's details when `fill`. */
   onOpenSeveral: (ids: string[], fill: boolean) => void;
@@ -55,7 +58,7 @@ export function FormsLibrary({
   uploadsError,
   onRetryUploads,
   onBuildForm,
-  onComposeLetter,
+  onOpenLetterhead,
   onUploadForm,
   onOpenSeveral,
   packs,
@@ -122,20 +125,22 @@ export function FormsLibrary({
             download them as one PDF or keep them as a pack.
           </p>
         </div>
-        {canCreate && (
-          <div className="flex flex-wrap items-center gap-2">
-            <DsButton className="max-sm:min-h-[44px]" onClick={onComposeLetter}>
-              Compose letter
-            </DsButton>
-            <DsButton className="max-sm:min-h-[44px]" onClick={onUploadForm}>
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Upload a form
-            </DsButton>
-            <DsButton variant="primary" className="max-sm:min-h-[44px]" onClick={onBuildForm}>
-              Build a form
-            </DsButton>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <DsButton className="max-sm:min-h-[44px]" onClick={onOpenLetterhead}>
+            Letterhead
+          </DsButton>
+          {canCreate && (
+            <>
+              <DsButton className="max-sm:min-h-[44px]" onClick={onUploadForm}>
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Upload a form
+              </DsButton>
+              <DsButton variant="primary" className="max-sm:min-h-[44px]" onClick={onBuildForm}>
+                Build a form
+              </DsButton>
+            </>
+          )}
+        </div>
       </div>
 
       {uploadsError && !error && (

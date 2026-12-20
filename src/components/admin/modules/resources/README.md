@@ -35,6 +35,13 @@ Compliance module**, where staff now find them (moved 2026-11):
   forms, in print order (`inPrintOrder` in `library/formLibrary.ts`); it
   opens only once both lists of forms have loaded. The practice keeps at
   most 200 packs, as many as one read lists.
+  The firm's letterhead, blank, has a page too (`?letterhead=everyday` or
+  `?letterhead=legal`, `library/LetterheadView.tsx`): page one and the
+  pages after it as they print (`templates/BlankLetterhead.tsx`), and as a
+  Word file (`templates/letterheadDocx.ts`), both worded from
+  `templates/letterheadParticulars.ts`. The legal version is the composed
+  letter's own letterhead and footer (`LetterheadBlock`, `LetterFooter`).
+  Letters are composed from that page (`?build=letter`).
 - **Legal documents** (`legal-documents/LegalDocumentsManager.tsx`): each
   document's draft, live version and history. Mounted by
   `compliance/LegalTab.tsx`. `?legalDoc=<slug>` opens one, `?legalView=` picks
