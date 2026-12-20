@@ -526,10 +526,12 @@ stated prerequisite has already caused a production outage once.
   Box 41, Menlyn Park, 0063 (it was Lynnwood Ridge); the representative's
   business address is the one in `src/config/companyFacts.ts`; the waiver and
   the services form name themselves in their copy line; and stray quotes and
-  numbers in Disclosure headings are gone. Still as the PDFs had them, for
-  the owner to decide: "his three administrative assistants" and "store and
-  dispose" in the Consent form, and the FAIS Ombud's older telephone and fax
-  numbers (012 470 9080, 012 348 3447) in the Disclosure Notice.
+  numbers in Disclosure headings are gone. On 2026-12-20 the owner chose to
+  keep the Consent form's "his three administrative assistants" and "store
+  and dispose" as written; do not change them without a new request. Still
+  as the PDFs had them, for the owner to decide: the FAIS Ombud's older
+  telephone and fax numbers (012 470 9080, 012 348 3447) in the Disclosure
+  Notice.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries
