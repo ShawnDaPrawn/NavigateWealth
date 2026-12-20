@@ -19,18 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../ui/alert-dialog';
-import {
-  Shield,
-  Plus,
-  Edit2,
-  Trash2,
-  CheckCircle,
-  Upload,
-  FileText,
-  Info,
-  X,
-  Check,
-} from 'lucide-react';
+import { Plus, Edit2, Trash2, CheckCircle, Upload, FileText, Info, X, Check } from 'lucide-react';
 
 interface IdentitySectionProps {
   profileData: ProfileData;
@@ -73,15 +62,14 @@ export function IdentitySection({
   return (
     <div className="contents">
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-nw-line-soft">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-                <Shield className="h-5 w-5 text-[#6d28d9]" />
-              </div>
               <div>
-                <CardTitle>Identity Verification</CardTitle>
-                <CardDescription>Upload your identity documents</CardDescription>
+                <CardTitle className="ds-h2">Identity verification</CardTitle>
+                <CardDescription className="ds-meta">
+                  Upload your identity documents
+                </CardDescription>
               </div>
             </div>
             <div className="flex gap-2">

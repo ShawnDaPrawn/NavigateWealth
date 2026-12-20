@@ -76,14 +76,11 @@ export function EmploymentSection({
   return (
     <div className="contents">
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-nw-line-soft">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-              <Briefcase className="h-5 w-5 text-[#6d28d9]" />
-            </div>
             <div>
-              <CardTitle>Employment Information</CardTitle>
-              <CardDescription>Your work and income details</CardDescription>
+              <CardTitle className="ds-h2">Employment information</CardTitle>
+              <CardDescription className="ds-meta">Your work and income details</CardDescription>
             </div>
           </div>
         </CardHeader>

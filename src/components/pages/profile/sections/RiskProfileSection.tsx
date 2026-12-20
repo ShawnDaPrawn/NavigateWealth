@@ -180,14 +180,11 @@ export function RiskProfileSection({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="border-b border-nw-line-soft">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-            <Target className="h-5 w-5 text-[#6d28d9]" />
-          </div>
           <div>
-            <CardTitle>Risk Profile Assessment</CardTitle>
-            <CardDescription>
+            <CardTitle className="ds-h2">Risk profile assessment</CardTitle>
+            <CardDescription className="ds-meta">
               Complete the questionnaire to determine your risk tolerance
             </CardDescription>
           </div>

@@ -88,7 +88,9 @@ export function AssetsPanel({
             </div>
             <div>
               <CardTitle className="text-xl">Assets</CardTitle>
-              <CardDescription>What you own and what is linked from policies</CardDescription>
+              <CardDescription className="ds-meta">
+                What you own and what is linked from policies
+              </CardDescription>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

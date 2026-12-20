@@ -1270,6 +1270,25 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   filters (search, category, date) sit in one "Inbox" card, with the count
   and unread in its header. The reader beside it is a card too, and with no
   message chosen it says how many are unread.
+- **Profile's section cards match** (2026-12-19). Each section of
+  `pages/profile/sections/` heads its card the way Home does: a sentence-case
+  title and a line under it, over a rule. The decorative icon circles are
+  gone. The fields are unchanged.
+- **My adviser is laid out as Home** (2026-12-19). `MyAdviserPage.tsx`
+  shows the adviser's card: photo, title, note, regulation, office, hours,
+  languages and what we look at. Beside it, "Reach us" holds the office
+  line, email, "Schedule a meeting" and "Message your adviser". The meeting
+  and message tabs are gone (`AdviserContentTabs.tsx`,
+  `myAdviserPageShared.tsx`). No history was ever recorded behind them, so
+  they only ever showed empty states.
+- **Sign-in and security reads plainly** (2026-12-19).
+  `SecuritySettingsPage.tsx` names its sections "Sign-in activity", "Change
+  password", "Sign-in email" and "Two-step sign-in". It heads its cards as
+  Profile does. The score ring is now a card, "How well your sign-in is
+  protected". It shows the score, whether two-step sign-in is on and when the
+  password last changed. While two-step sign-in is off, it leads to turning
+  it on. The shared `admin/ActivityLogTable.tsx` heads its card the same way
+  in the admin.
 
 - **2FA sign-in order.** The login page installed the session before the
   challenge, so AuthContext hydrated with an unverified session, got

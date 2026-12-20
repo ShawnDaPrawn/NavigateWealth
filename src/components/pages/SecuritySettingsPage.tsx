@@ -51,10 +51,10 @@ import {
 // ── Section Navigation ────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { id: 'activity', label: 'System Activity', icon: Clock },
-  { id: 'password', label: 'Change Password', icon: Lock },
-  { id: 'email', label: 'Email Address', icon: Mail },
-  { id: 'two-factor', label: 'Two-Factor Auth', icon: Key },
+  { id: 'activity', label: 'Sign-in activity', icon: Clock },
+  { id: 'password', label: 'Change password', icon: Lock },
+  { id: 'email', label: 'Sign-in email', icon: Mail },
+  { id: 'two-factor', label: 'Two-step sign-in', icon: Key },
 ] as const;
 
 type SectionId = (typeof NAV_ITEMS)[number]['id'];
@@ -111,26 +111,9 @@ function computeSecurityScore(
 }
 
 function getScoreConfig(score: number) {
-  if (score >= 80)
-    return {
-      label: 'Excellent',
-      color: 'text-green-600',
-      bg: 'bg-green-500',
-      ringColor: 'stroke-green-500',
-    };
-  if (score >= 60)
-    return {
-      label: 'Good',
-      color: 'text-amber-600',
-      bg: 'bg-amber-500',
-      ringColor: 'stroke-amber-500',
-    };
-  return {
-    label: 'Needs Attention',
-    color: 'text-red-600',
-    bg: 'bg-red-500',
-    ringColor: 'stroke-red-500',
-  };
+  if (score >= 80) return { label: 'Well protected', tone: 'ok' };
+  if (score >= 60) return { label: 'Good', tone: 'warn' };
+  return { label: 'Could be stronger', tone: 'bad' };
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -201,9 +184,46 @@ export function SecuritySettingsPage() {
     }
   };
 
-  // ── Circumference for SVG ring (radius = 40) ─────────────────────────────
-  const circumference = 2 * Math.PI * 40;
-  const strokeDashoffset = circumference - (securityScore / 100) * circumference;
+  const scoreCard = (
+    <section aria-labelledby="sign-in-score" className="ds-card">
+      <div className="ds-card-h">
+        <div>
+          <h2 id="sign-in-score" className="ds-h2">
+            How well your sign-in is protected
+          </h2>
+        </div>
+      </div>
+      <div className="grid gap-3 px-5 py-4 text-sm text-nw-text">
+        <p className="flex flex-wrap items-center justify-between gap-2">
+          <span className={`ds-pill ${scoreConfig.tone}`}>{scoreConfig.label}</span>
+          <span className="ds-meta">{securityScore} out of 100</span>
+        </p>
+        <span className={`ds-meter block ${scoreConfig.tone}`} aria-hidden="true">
+          <i style={{ width: `${securityScore}%` }} />
+        </span>
+        <p>
+          Two-step sign-in: <b>{securitySettings.twoFactorEnabled ? 'on' : 'off'}</b>
+        </p>
+        <p>
+          Password last changed:{' '}
+          <b>
+            {securitySettings.passwordLastChanged
+              ? new Date(securitySettings.passwordLastChanged).toLocaleDateString('en-ZA')
+              : 'not recorded'}
+          </b>
+        </p>
+        {!securitySettings.twoFactorEnabled && (
+          <button
+            type="button"
+            onClick={() => setActiveSection('two-factor')}
+            className="min-h-[44px] text-left font-semibold text-nw-violet hover:underline"
+          >
+            Turn on two-step sign-in
+          </button>
+        )}
+      </div>
+    </section>
+  );
 
   return (
     <div className="min-h-full">
@@ -240,35 +260,7 @@ export function SecuritySettingsPage() {
                 ))}
               </nav>
 
-              {/* Security Score Card (Desktop) */}
-              <Card className="border-gray-200">
-                <CardContent className="pt-6 pb-5 flex flex-col items-center">
-                  <div className="relative w-24 h-24 mb-3">
-                    <svg className="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
-                      <circle cx="48" cy="48" r="40" fill="none" stroke="#e5e7eb" strokeWidth="6" />
-                      <circle
-                        cx="48"
-                        cy="48"
-                        r="40"
-                        fill="none"
-                        className={scoreConfig.ringColor}
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={strokeDashoffset}
-                        style={{ transition: 'stroke-dashoffset 0.6s ease' }}
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-xl font-bold text-gray-900">{securityScore}</span>
-                    </div>
-                  </div>
-                  <p className={`text-sm font-semibold ${scoreConfig.color}`}>
-                    {scoreConfig.label}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1 text-center">Security Score</p>
-                </CardContent>
-              </Card>
+              {scoreCard}
             </div>
           </div>
 
@@ -293,50 +285,13 @@ export function SecuritySettingsPage() {
             {/* ════════════════════ SYSTEM ACTIVITY ════════════════════ */}
             {activeSection === 'activity' && (
               <div className="space-y-6">
-                {/* Security Score (Mobile only — desktop score lives in sidebar) */}
-                <Card className="lg:hidden border-gray-200">
-                  <CardContent className="py-5 flex items-center gap-5">
-                    <div className="relative w-20 h-20 flex-shrink-0">
-                      <svg className="w-20 h-20 -rotate-90" viewBox="0 0 96 96">
-                        <circle
-                          cx="48"
-                          cy="48"
-                          r="40"
-                          fill="none"
-                          stroke="#e5e7eb"
-                          strokeWidth="6"
-                        />
-                        <circle
-                          cx="48"
-                          cy="48"
-                          r="40"
-                          fill="none"
-                          className={scoreConfig.ringColor}
-                          strokeWidth="6"
-                          strokeLinecap="round"
-                          strokeDasharray={circumference}
-                          strokeDashoffset={strokeDashoffset}
-                          style={{ transition: 'stroke-dashoffset 0.6s ease' }}
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-lg font-bold text-gray-900">{securityScore}</span>
-                      </div>
-                    </div>
-                    <div>
-                      <p className={`text-sm font-semibold ${scoreConfig.color}`}>
-                        {scoreConfig.label}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">Security Score</p>
-                    </div>
-                  </CardContent>
-                </Card>
+                <div className="lg:hidden">{scoreCard}</div>
 
                 <ActivityLogTable
                   logs={activityLogs}
                   isLoading={activityLoading}
-                  title="Account Activity"
-                  description="Recent security events and login history"
+                  title="Sign-in activity"
+                  description="Recent sign-ins and changes to your security settings"
                 />
               </div>
             )}
@@ -344,20 +299,11 @@ export function SecuritySettingsPage() {
             {/* ════════════════════ CHANGE PASSWORD ════════════════════ */}
             {activeSection === 'password' && (
               <Card className="border-gray-200">
-                <CardHeader>
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-[#6d28d9]/10 flex items-center justify-center">
-                      <Lock className="h-5 w-5 text-[#6d28d9]" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-semibold text-gray-900">
-                        Change Password
-                      </CardTitle>
-                      <CardDescription className="text-sm text-gray-500">
-                        Update your password to keep your account secure
-                      </CardDescription>
-                    </div>
-                  </div>
+                <CardHeader className="border-b border-nw-line-soft">
+                  <CardTitle className="ds-h2">Change password</CardTitle>
+                  <CardDescription className="ds-meta">
+                    Use a password you do not use anywhere else.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* Current Password */}
@@ -547,20 +493,11 @@ export function SecuritySettingsPage() {
             {/* ════════════════════ TWO-FACTOR AUTH ════════════════════ */}
             {activeSection === 'email' && (
               <Card className="border-gray-200">
-                <CardHeader>
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-[#6d28d9]/10 flex items-center justify-center">
-                      <Mail className="h-5 w-5 text-[#6d28d9]" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-semibold text-gray-900">
-                        Change Sign-In Email
-                      </CardTitle>
-                      <CardDescription className="text-sm text-gray-500">
-                        Update the email address used for authentication and security alerts.
-                      </CardDescription>
-                    </div>
-                  </div>
+                <CardHeader className="border-b border-nw-line-soft">
+                  <CardTitle className="ds-h2">Change your sign-in email</CardTitle>
+                  <CardDescription className="ds-meta">
+                    The address you sign in with and where security alerts are sent.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <Alert className="border-amber-200 bg-amber-50">
@@ -750,30 +687,14 @@ export function SecuritySettingsPage() {
 
             {activeSection === 'two-factor' && (
               <Card className="border-gray-200">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-[#6d28d9]/10 flex items-center justify-center">
-                        <Key className="h-5 w-5 text-[#6d28d9]" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <CardTitle className="text-base font-semibold text-gray-900">
-                            Two-Factor Authentication
-                          </CardTitle>
-                          {securitySettings.twoFactorEnabled && (
-                            <Badge className="bg-green-100 text-green-700 border-green-200 text-xs">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              Active
-                            </Badge>
-                          )}
-                        </div>
-                        <CardDescription className="text-sm text-gray-500">
-                          Add an extra layer of security to your account
-                        </CardDescription>
-                      </div>
-                    </div>
+                <CardHeader className="flex-row items-start justify-between gap-3 border-b border-nw-line-soft">
+                  <div>
+                    <CardTitle className="ds-h2">Two-step sign-in</CardTitle>
+                    <CardDescription className="ds-meta">
+                      A code as well as your password each time you sign in.
+                    </CardDescription>
                   </div>
+                  {securitySettings.twoFactorEnabled && <span className="ds-pill ok">On</span>}
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <Alert className="border-blue-200 bg-blue-50">

@@ -6,7 +6,7 @@ import { Label } from '../../../ui/label';
 import { Button } from '../../../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { Separator } from '../../../ui/separator';
-import { MapPin, Home, Briefcase, Upload, Edit2, Trash2, CheckCircle, Check } from 'lucide-react';
+import { Home, Briefcase, Upload, Edit2, Trash2, CheckCircle, Check } from 'lucide-react';
 import { PostalAddressFields } from '../../../shared/client-profile';
 import {
   AlertDialog,
@@ -47,14 +47,13 @@ export function AddressSection({
   return (
     <div className="contents">
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-nw-line-soft">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-              <MapPin className="h-5 w-5 text-[#6d28d9]" />
-            </div>
             <div>
-              <CardTitle>Address Information</CardTitle>
-              <CardDescription>Your residential address details</CardDescription>
+              <CardTitle className="ds-h2">Address information</CardTitle>
+              <CardDescription className="ds-meta">
+                Your residential address details
+              </CardDescription>
             </div>
           </div>
         </CardHeader>

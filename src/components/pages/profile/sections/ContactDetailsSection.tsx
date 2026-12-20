@@ -4,7 +4,7 @@ import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { Separator } from '../../../ui/separator';
-import { Mail, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 interface ContactDetailsSectionProps {
   profileData: ProfileData;
@@ -17,14 +17,11 @@ export function ContactDetailsSection({
 }: ContactDetailsSectionProps) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="border-b border-nw-line-soft">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-[#6d28d9]/10 flex items-center justify-center">
-            <Mail className="h-5 w-5 text-[#6d28d9]" />
-          </div>
           <div>
-            <CardTitle>Contact Details</CardTitle>
-            <CardDescription>How we can reach you</CardDescription>
+            <CardTitle className="ds-h2">Contact details</CardTitle>
+            <CardDescription className="ds-meta">How we can reach you</CardDescription>
           </div>
         </div>
       </CardHeader>
