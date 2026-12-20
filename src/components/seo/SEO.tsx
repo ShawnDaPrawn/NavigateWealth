@@ -15,6 +15,8 @@ import {
   SHARE_IMAGE_SIZE,
   isShareImage,
   pageShareImage,
+  shareImageUrl,
+  versionShareImageUrl,
 } from './shareImages';
 
 /* -------------------------------------------------------------------------- */
@@ -66,7 +68,7 @@ const BASE_URL = SITE_ORIGIN;
  * the brand share image (shareImages.ts). The previous default,
  * /brand-assets/navigate-wealth-og.png, stays in public/ for the static SEO.
  */
-const DEFAULT_OG_IMAGE = `${BASE_URL}${BRAND_SHARE_IMAGE_PATH}`;
+const DEFAULT_OG_IMAGE = shareImageUrl(BRAND_SHARE_IMAGE_PATH);
 
 /* -------------------------------------------------------------------------- */
 /*  SEO Component                                                             */
@@ -115,8 +117,11 @@ export function SEO({
     };
 
     // Open Graph. A page without an image of its own gets its card (the
-    // same file its prerendered head names), else the brand card.
-    const resolvedImage = ogImage || pageShareImage(canonicalUrl) || DEFAULT_OG_IMAGE;
+    // same file its prerendered head names), else the brand card. A card is
+    // always named with its fingerprint, as in the prerendered head.
+    const resolvedImage = versionShareImageUrl(
+      ogImage || pageShareImage(canonicalUrl) || DEFAULT_OG_IMAGE,
+    );
     setMeta('property', 'og:title', title);
     setMeta('property', 'og:description', description);
     setMeta('property', 'og:type', ogType);

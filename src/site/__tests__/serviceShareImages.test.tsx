@@ -12,6 +12,7 @@ import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import shareImageVersions from '../../shared/brand/share-image-versions.json';
 
 let design: 'navigator' | 'legacy' = 'navigator';
 vi.mock('../design', () => ({
@@ -97,6 +98,13 @@ function pngSize(file: string) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
+/** A card's address as the share tags name it: with its fingerprint. */
+function cardUrl(path: string) {
+  const file = path.split('/').pop() as keyof typeof shareImageVersions;
+  expect(shareImageVersions[file], `fingerprint for ${file}`).toBeTruthy();
+  return `${SITE_ORIGIN}${path}?v=${shareImageVersions[file]}`;
+}
+
 function expectShareFile(path: string) {
   const file = resolve(PUBLIC_DIR, `.${path}`);
   expect(existsSync(file), file).toBe(true);
@@ -134,7 +142,7 @@ describe('service share images', () => {
             <Page />
           </MemoryRouter>,
         );
-        const expected = `${SITE_ORIGIN}${SERVICE_SHARE_IMAGE_PATHS[page.seoKey]}`;
+        const expected = cardUrl(SERVICE_SHARE_IMAGE_PATHS[page.seoKey]);
         expect(SERVICE_SHARE_IMAGE_PATHS[page.seoKey]).toBe(
           `/brand-assets/share/${page.seoKey}.png`,
         );
@@ -150,7 +158,7 @@ describe('the default share image', () => {
   it('is the brand share image, and the previous default is still served', () => {
     design = 'navigator';
     render(<SEO title="A page" description="Without an image of its own." />);
-    expect(meta('og:image')).toBe(`${SITE_ORIGIN}${BRAND_SHARE_IMAGE_PATH}`);
+    expect(meta('og:image')).toBe(cardUrl(BRAND_SHARE_IMAGE_PATH));
     expect(meta('og:image:width')).toBe('1200');
     expect(meta('og:image:height')).toBe('630');
     expectShareFile(BRAND_SHARE_IMAGE_PATH);

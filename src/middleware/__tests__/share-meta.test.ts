@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import shareImageVersions from '../../shared/brand/share-image-versions.json';
 import type { SeoRouteManifest } from '../route-policy';
 import {
   FUNCTIONS_BASE_URL,
@@ -152,7 +153,9 @@ describe('newsletterShareMeta', () => {
     })!;
     expect(meta.title).toBe('November 2026 | The Wealth Compass: Year end');
     expect(meta.shareTitle).toBe('Navigate Wealth | November 2026 | The Wealth Compass: Year end');
-    expect(meta.image.url).toBe('https://www.navigatewealth.co/brand-assets/share/newsletter.png');
+    expect(meta.image.url).toBe(
+      `https://www.navigatewealth.co/brand-assets/share/newsletter.png?v=${shareImageVersions['newsletter.png']}`,
+    );
     expect(meta.image.width).toBe(1200);
   });
 });
