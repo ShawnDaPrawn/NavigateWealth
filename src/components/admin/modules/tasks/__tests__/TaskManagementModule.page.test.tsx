@@ -92,9 +92,6 @@ vi.mock('@hello-pangea/dnd', () => ({
   DragDropContext: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('../components/TaskAlerts', () => ({ TaskAlerts: () => null }));
-vi.mock('../components/RenewalAlertScanner', () => ({
-  RenewalAlertScanner: () => <p>renewal scanner</p>,
-}));
 vi.mock('../components/TaskColumn', () => ({
   TaskColumn: (props: { status: string; tasks: Task[]; onViewTask: (t: Task) => void }) => (
     <section aria-label={`column ${props.status}`}>
@@ -386,22 +383,11 @@ describe('To-Do page', () => {
   });
 });
 
-describe('To-Do › Renewals', () => {
-  it('opens the renewal scan from its tab, without the New task button', () => {
-    renderAt();
-    const renewals = screen.getByRole('tab', { name: 'Renewals' });
-    fireEvent.mouseDown(renewals);
-    fireEvent.click(renewals);
-    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&tab=renewals');
-    expect(screen.getByText('renewal scanner')).toBeDefined();
-    expect(screen.queryByRole('button', { name: /New task/ })).toBeNull();
-  });
-
-  it('is not offered to staff who cannot make tasks', () => {
-    perms.create = false;
+describe('To-Do without Renewals', () => {
+  it('has no Renewals tab, and an old Renewals link opens the board', () => {
     renderAt('/admin?module=tasks&tab=renewals');
     expect(screen.queryByRole('tab', { name: 'Renewals' })).toBeNull();
-    expect(screen.queryByText('renewal scanner')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Board/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('region', { name: 'column new' })).toBeDefined();
   });
 });

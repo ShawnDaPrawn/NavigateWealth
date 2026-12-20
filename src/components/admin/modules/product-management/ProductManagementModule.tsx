@@ -44,10 +44,9 @@ export function ProductManagementModule() {
     searchParams.get('tab') === 'document-ai' ? searchParams.get('docai') || 'extraction' : null;
   useEffect(() => {
     if (!oldDocAi) return;
+    // Policy anniversaries are on the Calendar; To-Do no longer scans for them.
     if (oldDocAi === 'renewals') {
-      const tasks = moduleSearchParams('tasks');
-      tasks.set('tab', 'renewals');
-      setSearchParams(tasks, { replace: true });
+      setSearchParams(moduleSearchParams('calendar'), { replace: true });
       return;
     }
     setSearchParams(

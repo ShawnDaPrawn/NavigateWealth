@@ -2,8 +2,7 @@
  * Which policies renew, and when: every active policy with an inception date
  * (a field typed `date_inception`, or named like inception, commencement or
  * start date), read against each product's structure. The calendar
- * (`GET /integrations/policy-renewals`) and the renewal alerts in To-Do
- * (`POST /tasks/renewal-alerts/scan`) both read it.
+ * (`GET /integrations/policy-renewals`) reads it.
  */
 import { DEFAULT_SCHEMAS } from './default-schemas.ts';
 import { isValidDate } from './integrations-field-utils.ts';
