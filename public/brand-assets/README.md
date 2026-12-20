@@ -74,6 +74,14 @@ their footer. `scripts/brand/swap-share-image-logo.mjs` refilled that box and
 drew the True North logo in its place; `scripts/seo/generate-share-images.mjs`
 draws on top of two of the cards, so new cards carry it too.
 
+Every share tag names a card with a fingerprint of its picture
+(`share/about.png?v=053aa6fa9d`), from `src/shared/brand/share-image-versions.json`.
+WhatsApp, LinkedIn and Facebook keep a preview's picture under its address, and
+after the logo swap WhatsApp went on showing the sail logo because the
+addresses had not changed. Both scripts above refresh the fingerprints; after
+changing a card any other way, run `npm run share:versions`.
+`src/components/seo/__tests__/shareImageVersions.test.ts` fails until you do.
+
 ## Retired files
 
 The sail identity's files (`navigate-wealth-primary.svg`, `-reversed`,

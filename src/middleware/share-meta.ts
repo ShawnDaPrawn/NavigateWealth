@@ -27,6 +27,7 @@
  * of the few helpers it needs; src/__tests__/share-meta-parity.test.ts fails
  * if the two ever produce different tags.
  */
+import shareImageVersions from '../shared/brand/share-image-versions.json';
 import type { SeoRouteManifest } from './route-policy';
 import { normalizePathname } from './route-policy';
 
@@ -203,6 +204,17 @@ function imageTypeFor(url: string): string | undefined {
   return match ? IMAGE_TYPES[match[1].toLowerCase()] : undefined;
 }
 
+/**
+ * As versionShareImageUrl in seo-static-data.mjs: one of our cards, named
+ * with its fingerprint, so a redrawn card is a new address to WhatsApp.
+ */
+export function versionShareImageUrl(url: string, siteUrl = SITE_URL): string {
+  const prefix = `${siteUrl}${SHARE_IMAGE_DIR}`;
+  if (!url.startsWith(prefix) || /[?#]/.test(url)) return url;
+  const version = (shareImageVersions as Record<string, string>)[url.slice(prefix.length)];
+  return version ? `${url}?v=${version}` : url;
+}
+
 /** As resolveShareImage in seo-static-data.mjs. */
 export function resolveShareImage(
   value: string | null | undefined,
@@ -214,7 +226,7 @@ export function resolveShareImage(
     : `${siteUrl}${raw.startsWith('/') ? raw : `/${raw}`}`;
   const type = imageTypeFor(url);
   if (url.startsWith(`${siteUrl}${SHARE_IMAGE_DIR}`)) {
-    return { url, type, width: 1200, height: 630 };
+    return { url: versionShareImageUrl(url, siteUrl), type, width: 1200, height: 630 };
   }
   const supabase = SUPABASE_PUBLIC_OBJECT.exec(url);
   if (supabase) {

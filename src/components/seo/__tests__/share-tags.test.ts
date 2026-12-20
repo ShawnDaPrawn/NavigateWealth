@@ -17,6 +17,7 @@ import {
 } from '../shareImages';
 // Plain-JS build script module (no type declarations).
 import * as seoStaticData from '../../../../scripts/seo/seo-static-data.mjs';
+import shareImageVersions from '../../../shared/brand/share-image-versions.json';
 
 type Route = Record<string, any>;
 const {
@@ -50,6 +51,13 @@ function escaped(value: string) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** A card's address as the share tags name it: with its fingerprint. */
+function cardUrl(path: string) {
+  const file = path.split('/').pop() as keyof typeof shareImageVersions;
+  expect(shareImageVersions[file], `fingerprint for ${file}`).toBeTruthy();
+  return `${DEFAULT_SITE_URL}${path}?v=${shareImageVersions[file]}`;
+}
+
 function tag(head: string, key: string) {
   return head.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1];
 }
@@ -75,7 +83,8 @@ describe('every public page', () => {
         expect(existsSync(file), file).toBe(true);
         expect(pngSize(file)).toEqual({ width: 1200, height: 630 });
         expect(statSync(file).size).toBeLessThan(300 * 1024);
-        expect(tag(head, 'og:image')).toBe(`${DEFAULT_SITE_URL}${imagePath}`);
+        expect(tag(head, 'og:image')).toBe(cardUrl(imagePath));
+        expect(tag(head, 'twitter:image')).toBe(cardUrl(imagePath));
         expect(tag(head, 'og:image:width')).toBe('1200');
         expect(tag(head, 'og:image:height')).toBe('630');
         expect(tag(head, 'og:image:type')).toBe('image/png');
@@ -116,12 +125,11 @@ describe('the app and the prerender name the same pictures', () => {
   });
 
   it('pageShareImage finds a page by canonical URL or path', () => {
-    expect(pageShareImage(`${SITE_ORIGIN}/about`)).toBe(
-      `${SITE_ORIGIN}/brand-assets/share/about.png`,
-    );
-    expect(pageShareImage('/why-us/')).toBe(`${SITE_ORIGIN}/brand-assets/share/why-us.png`);
+    expect(SITE_ORIGIN).toBe(DEFAULT_SITE_URL);
+    expect(pageShareImage(`${SITE_ORIGIN}/about`)).toBe(cardUrl('/brand-assets/share/about.png'));
+    expect(pageShareImage('/why-us/')).toBe(cardUrl('/brand-assets/share/why-us.png'));
     expect(pageShareImage(`${SITE_ORIGIN}/resources/newsletter/2026-10-issue`)).toBe(
-      `${SITE_ORIGIN}/brand-assets/share/newsletter.png`,
+      cardUrl('/brand-assets/share/newsletter.png'),
     );
     expect(pageShareImage(`${SITE_ORIGIN}/`)).toBeUndefined();
     expect(pageShareImage(undefined)).toBeUndefined();

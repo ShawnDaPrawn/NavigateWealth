@@ -31,6 +31,14 @@ const publicCalculatorData = JSON.parse(
   fs.readFileSync(path.resolve('src/shared/calculators/public-calculators.json'), 'utf8'),
 );
 
+/**
+ * Each share card's fingerprint, by file name (scripts/seo/share-image-versions.mjs).
+ * The edge middleware and the SPA read the same file.
+ */
+const shareImageVersions = JSON.parse(
+  fs.readFileSync(path.resolve('src/shared/brand/share-image-versions.json'), 'utf8'),
+);
+
 /** A prerendered route for the calculators index or one public calculator. */
 function calculatorRoute(entry, routePath, ogImage) {
   return {
@@ -739,16 +747,37 @@ function imageTypeFor(url) {
 }
 
 /**
+ * One of our share cards, named with its fingerprint (`…/about.png?v=053aa6fa9d`).
+ * WhatsApp, LinkedIn and Facebook keep a preview's picture under its address,
+ * so a card redrawn under the same bare name went on showing the old picture
+ * (the sail logo, after the True North change of 2026-12-12). With the
+ * fingerprint in the address, a redrawn card is fetched again. Anything that
+ * is not a card, or already has a query, is returned as given.
+ */
+export function versionShareImageUrl(siteUrl, url) {
+  const prefix = `${siteUrl}${SHARE_IMAGE_DIR}`;
+  if (!url.startsWith(prefix) || /[?#]/.test(url)) return url;
+  const version = shareImageVersions[url.slice(prefix.length)];
+  return version ? `${url}?v=${version}` : url;
+}
+
+/**
  * The share picture for an og:image value: `{ url, type?, width?, height? }`.
- * Our own share images are 1200×630; a Supabase Storage picture (an article
- * hero) is sent through the image endpoint at that size; anything else is
- * used as given, without claiming dimensions we do not know.
+ * Our own share images are 1200×630 and named with their fingerprint; a
+ * Supabase Storage picture (an article hero) is sent through the image
+ * endpoint at that size; anything else is used as given, without claiming
+ * dimensions we do not know.
  */
 export function resolveShareImage(siteUrl, value) {
   const url = resolveImageUrl(siteUrl, value || DEFAULT_OG_IMAGE_PATH);
   const type = imageTypeFor(url);
   if (url.startsWith(`${siteUrl}${SHARE_IMAGE_DIR}`)) {
-    return { url, type, width: DEFAULT_OG_IMAGE_WIDTH, height: DEFAULT_OG_IMAGE_HEIGHT };
+    return {
+      url: versionShareImageUrl(siteUrl, url),
+      type,
+      width: DEFAULT_OG_IMAGE_WIDTH,
+      height: DEFAULT_OG_IMAGE_HEIGHT,
+    };
   }
   const supabase = SUPABASE_PUBLIC_OBJECT.exec(url);
   if (supabase) {

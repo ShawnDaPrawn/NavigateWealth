@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_OG_IMAGE_PATH,
+  SHARE_IMAGE_DIR,
   DEFAULT_SITE_URL,
   SEO_TITLE_MAX,
   absoluteUrl,
@@ -171,7 +172,8 @@ function verifyStaticHtml() {
       failures.push(`${route.path} is missing initial Open Graph title metadata`);
     }
     if (
-      html.includes(`content="${siteUrl}${DEFAULT_OG_IMAGE_PATH}"`) &&
+      // No closing quote: the card is named with `?v=<fingerprint>`.
+      html.includes(`content="${siteUrl}${DEFAULT_OG_IMAGE_PATH}`) &&
       !/<meta\s+property=["']og:image:width["']/i.test(html)
     ) {
       failures.push(`${route.path} uses the default OG image but omits its dimensions`);
@@ -183,9 +185,17 @@ function verifyStaticHtml() {
     if (!ogImage) {
       failures.push(`${route.path} is missing og:image`);
     } else if (ogImage.startsWith(`${siteUrl}/`)) {
-      const file = path.join(distDir, ...ogImage.slice(siteUrl.length + 1).split('/'));
+      const filePath = ogImage.slice(siteUrl.length + 1).split(/[?#]/)[0];
+      const file = path.join(distDir, ...filePath.split('/'));
       if (!fs.existsSync(file)) {
         failures.push(`${route.path} names og:image ${ogImage}, which the build does not contain`);
+      }
+      // WhatsApp keeps a picture under its address: a card without its
+      // fingerprint would go on showing an old drawing of itself.
+      if (ogImage.startsWith(`${siteUrl}${SHARE_IMAGE_DIR}`) && !/\?v=[0-9a-f]+$/.test(ogImage)) {
+        failures.push(
+          `${route.path} names its share card ${ogImage} without ?v=<fingerprint>; run npm run share:versions`,
+        );
       }
     }
     const titleText = decodeXml(html.match(/<title>([^<]+)<\/title>/i)?.[1] ?? '');

@@ -22,6 +22,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { writeShareImageVersions } from '../seo/share-image-versions.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const shareDir = path.join(root, 'public/brand-assets/share');
@@ -85,3 +86,5 @@ for (const file of (await fs.readdir(shareDir)).filter((f) => f.endsWith('.png')
   console.log(`${file}: logo swapped (${Math.round(out.length / 1024)} KB)`);
 }
 console.log(`${changed} card(s) changed`);
+// A redrawn card needs a new address, or WhatsApp keeps its old copy.
+if (changed) writeShareImageVersions();
