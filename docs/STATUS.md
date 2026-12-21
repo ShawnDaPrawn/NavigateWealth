@@ -540,6 +540,25 @@ stated prerequisite has already caused a production outage once.
   +27 12 470 9099, Fax +27 12 348 3447 or 0860 324 766) now reads "The FAIS
   Ombud gives the following contact details: Tel. +27 12 762 5000, Sharecall
   086 066 3274," and nothing else changed. Version 1.1 is archived.
+- **Four more compliance forms are in the form builder (2026-12-21, owner's
+  request):** Risk Portrait, Client Data Capture Sheet, General Mandate, and
+  Record of Advice – Disclosure & Client Acceptance, category Forms, built
+  word for word from the owner's PDFs and, like the first five, kept only in
+  `kv_store_91ed8379` (`resource:<id>`). Their name, identity number, phone
+  and email boxes fill from the client record. The Risk Portrait's scored
+  questions are tick lists, one to a question, with each option's score in
+  brackets after it ("a) Under 30 (Score: 17)"), as the builder has no score
+  column. The notes and goal boxes are long answers, and the mandate's
+  products and the Data Capture Sheet's other assets are lists that print 5
+  and 9 blank rows, both added to the builder for these forms. Wording left as
+  the PDFs have it until the owner decides (§23.1): the Data Capture Sheet's
+  copy line names "this legislated disclosure notice"; the mandate names
+  "Navigate Wealth (Pty) Ltd" and the Record of Advice "Wealthfront Pty Ltd",
+  where the registered name is Wealthfront (Pty) Ltd; the Risk Portrait's
+  Conservative investor accepts "lower investment terms"; and its score bands
+  "47 – 56" and "56+" both take 56. The PDFs' footers give the address as Route
+  21 Corporate Park, Centurion, 0178; the printed forms take the footer from
+  `src/config/companyFacts.ts`, as every form does.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries

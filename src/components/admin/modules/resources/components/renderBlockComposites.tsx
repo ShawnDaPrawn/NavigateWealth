@@ -9,8 +9,18 @@ import type { ResolveFunction } from './renderBlockShared';
 import { SheetGrid, type SheetCell } from './formSheetParts';
 import { windowed, type RowWindow } from '../templates/formSplit';
 
-/** Rows left blank under a list's headings when there is nothing to list yet. */
+/** Rows left blank under a list's headings when there is nothing to list yet, unless it says. */
 const BLANK_ROWS = 3;
+const MAX_BLANK_ROWS = 20;
+
+/** The blank rows a list asks for, whole, from one to MAX_BLANK_ROWS; three when it does not say. */
+export function blankRowsOf(data: { blankRows?: unknown }): number {
+  const rows = Number(data.blankRows);
+  if (data.blankRows === undefined || data.blankRows === null || !Number.isFinite(rows)) {
+    return BLANK_ROWS;
+  }
+  return Math.min(MAX_BLANK_ROWS, Math.max(1, Math.floor(rows)));
+}
 
 /**
  * A list with a row per item (policies, assets, dependants): headings shaded,
@@ -26,7 +36,7 @@ export function renderRepeater(
   if (columns.length === 0) return null;
   const arrayData = data.variableName ? resolveNestedKey(formData, data.variableName) : null;
   const items: Record<string, unknown>[] = Array.isArray(arrayData) ? arrayData : [];
-  const blank = items.length === 0 ? BLANK_ROWS : 0;
+  const blank = items.length === 0 ? blankRowsOf(data) : 0;
   const rows: Array<Record<string, unknown> | null> = [
     ...items,
     ...Array.from({ length: blank }, () => null),

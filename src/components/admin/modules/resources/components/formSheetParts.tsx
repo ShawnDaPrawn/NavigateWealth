@@ -25,6 +25,8 @@ export interface SheetCell {
   /** Columns the cell spans; a pair is two columns. */
   span?: number;
   className?: string;
+  /** The cell's height on paper, as a CSS length, for an answer written at length. */
+  height?: string;
 }
 
 /** The share of each pair, in per cent, that the label cell takes. */
@@ -66,7 +68,12 @@ export function SheetGrid({
                   {cell.content}
                 </th>
               ) : (
-                <td key={c} colSpan={cell.span} className={cell.className}>
+                <td
+                  key={c}
+                  colSpan={cell.span}
+                  className={cell.className}
+                  style={cell.height ? { height: cell.height } : undefined}
+                >
                   {cell.content}
                 </td>
               ),

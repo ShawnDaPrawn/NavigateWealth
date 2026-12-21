@@ -157,8 +157,12 @@ in the same cell.
   footer (`FORM_FOOTER_TEXT`) and its page number.
 - **The grid** (`templates/formSheet.ts`, `components/formSheetParts.tsx`): a
   section opens with a navy bar; each question sits in a shaded label cell and
-  its answer in the white cell beside it, one to four pairs to a row. Blocks
-  drawn as grids (`GRID_BLOCK_TYPES`) that follow one another join into one
+  its answer in the white cell beside it, one to four pairs to a row. A
+  question marked "Long answer" (`lines` on the field,
+  `src/shared/forms/longAnswer.ts`) has its label across the grid and a box
+  under it as tall as its lines, and is typed in a text box on screen. A list
+  (repeater) with nothing in it prints its `blankRows` empty rows, 3 unless it
+  says. Blocks drawn as grids (`GRID_BLOCK_TYPES`) that follow one another join into one
   table. Every rule hangs off `.nw-form-page`, so nothing reaches another
   document, and `BASE_PDF_CSS` is not changed.
 - **One drawing everywhere**: the preview, the print window, the PDF export and

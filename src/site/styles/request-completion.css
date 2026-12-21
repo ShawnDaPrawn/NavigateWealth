@@ -354,6 +354,8 @@
   font-size: 14px;
   line-height: 1.6;
   color: var(--nw-text);
+  /* A declaration's "I ______ confirm" line is one run wider than a phone. */
+  overflow-wrap: anywhere;
 }
 .nw-site .nwrc-para.nwrc-para--lead {
   margin: -8px 0 0;
@@ -400,6 +402,10 @@
 }
 .nw-site .nwrc-grid--4 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+/* A long answer takes the grid's whole width. */
+.nw-site .nwrc-field--wide {
+  grid-column: 1 / -1;
 }
 .nw-site .nwrc-label-row {
   display: flex;
