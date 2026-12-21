@@ -287,8 +287,9 @@ function TaskEditor({
           ...formData,
           tags,
           ...rolePatch,
-          // Say who owns it, even the creator: the server cannot tell "you" from no choice.
-          assignee_id: roles.assignee_id ?? null,
+          // Say who owns it once that is known, even the creator, so Unassigned
+          // stays unassigned. Until then the server gives it to the creator.
+          ...((directory || edit) && { assignee_id: roles.assignee_id ?? null }),
         } as CreateTaskInput);
       }
     } catch {
