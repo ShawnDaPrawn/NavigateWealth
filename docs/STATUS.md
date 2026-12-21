@@ -1667,8 +1667,13 @@ is work not yet done, not budget.
   signing screen one field is open at a time (`useOpenField`, run by both
   designs through `useSigningWorkflow`), and its editor is drawn at the
   field's own size in the type `fieldText.ts` gives it, so on a dense form the
-  row being typed in stays where it is. Two rules live in shared code; change
-  them there, not in a renderer or route:
+  row being typed in stays where it is. Each page is one box at the PDF
+  page's size times the zoom (`usePageZoom`), with its drawing filling it and
+  its fields as percentages of it; a page wider than the screen scrolls
+  sideways. Until December 2026 the box was capped at the screen's width
+  while the drawing kept its zoomed size, so zooming in on a phone moved the
+  fields off their lines; `e2e/isolated/signing-zoom.pw.ts` pins it. Two rules
+  live in shared code; change them there, not in a renderer or route:
   - `shared/esign/fieldText.ts` — how a value sits in its box, on the signing
     screen and in the PDF.
   - `shared/esign/fieldReferences.ts` — re-pointing conditional rules and

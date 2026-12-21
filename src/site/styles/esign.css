@@ -1099,18 +1099,21 @@
   color: var(--nw-ink);
 }
 
-/* One sheet of the PDF: the board's paper card, the page drawn inside. */
+/* One sheet of the PDF: the board's paper card, the page drawn inside.
+   The page is sized by the workspace to the PDF page at the zoom, and its
+   drawing and fields are sized from it. Do not cap its width (max-width) or
+   animate it: a page held narrower than its drawing crops the drawing while
+   the fields shrink with the box, and they leave their lines. A page wider
+   than the screen scrolls sideways in .nwes-docmain instead. */
 .nw-site .nwes-pagewrap + .nwes-pagewrap {
   margin-top: 24px;
 }
 .nw-site .nwes-page {
   position: relative;
-  max-width: 100%;
   margin: 0 auto;
   background: var(--nw-white);
   border-radius: var(--nw-r-sm);
   box-shadow: 0 0 0 1px var(--nw-line);
-  transition: width 0.3s;
 }
 .nw-site .nwes-page-paper {
   position: absolute;
@@ -2160,7 +2163,6 @@
   .nw-site .nwes-page-skel {
     animation: none;
   }
-  .nw-site .nwes-page,
   .nw-site .nwes-progress-fill {
     transition: none;
   }

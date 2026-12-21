@@ -10,13 +10,22 @@ import { Button } from '../ui/button';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 
 interface SigningZoomControlsProps {
-  /** Current zoom percentage (50–200). */
+  /** Current zoom percentage. */
   zoom: number;
+  /** The zoom range (usePageZoom): 50–200%, lower when a wide page was fitted. */
+  zoomMin: number;
+  zoomMax: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
 }
 
-export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomControlsProps) {
+export function SigningZoomControls({
+  zoom,
+  zoomMin,
+  zoomMax,
+  onZoomIn,
+  onZoomOut,
+}: SigningZoomControlsProps) {
   return (
     <>
       {/* Floating zoom controls — desktop */}
@@ -27,7 +36,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           className="h-8 w-8 rounded-full"
           aria-label="Zoom out"
           onClick={onZoomOut}
-          disabled={zoom <= 50}
+          disabled={zoom <= zoomMin}
         >
           <ZoomOut className="h-4 w-4" />
         </Button>
@@ -38,7 +47,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           className="h-8 w-8 rounded-full"
           aria-label="Zoom in"
           onClick={onZoomIn}
-          disabled={zoom >= 200}
+          disabled={zoom >= zoomMax}
         >
           <ZoomIn className="h-4 w-4" />
         </Button>
@@ -52,7 +61,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           className="h-8 w-8 rounded-full"
           aria-label="Zoom out"
           onClick={onZoomOut}
-          disabled={zoom <= 50}
+          disabled={zoom <= zoomMin}
         >
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
@@ -63,7 +72,7 @@ export function SigningZoomControls({ zoom, onZoomIn, onZoomOut }: SigningZoomCo
           className="h-8 w-8 rounded-full"
           aria-label="Zoom in"
           onClick={onZoomIn}
-          disabled={zoom >= 200}
+          disabled={zoom >= zoomMax}
         >
           <ZoomIn className="h-3.5 w-3.5" />
         </Button>

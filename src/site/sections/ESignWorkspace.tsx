@@ -56,6 +56,9 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
   const workflow = useSigningWorkflow(props);
   const {
     zoom,
+    zoomMin,
+    zoomMax,
+    docRef,
     isSubmitting,
     error,
     isFieldsLocked,
@@ -140,7 +143,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         )}
       </header>
 
-      <main className="nwes-docmain" aria-label="Document">
+      <main ref={docRef} className="nwes-docmain" aria-label="Document">
         {error && (
           <div className="nwes-alert nwes-docnote" role="alert">
             <ESignIcon name="alert" size={17} className="nwes-alert-icon" />
@@ -187,18 +190,17 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
           !pdfError &&
           Array.from({ length: displayPageCount }).map((_, index) => {
             const pageNumber = index + 1;
-            const { pageFields, priorEntries, dim, pageW } = pageView(pageNumber);
+            const { pageFields, priorEntries, dim, pageW, pageH } = pageView(pageNumber);
             return (
               <div key={pageNumber} className="nwes-pagewrap">
                 <article
                   className="nwes-page"
                   aria-label={`Page ${pageNumber} of ${displayPageCount}`}
+                  // The PDF page at the zoom, exactly, and never squeezed to the
+                  // screen: a wider page scrolls sideways (usePageZoom).
                   style={
-                    pageW && dim
-                      ? {
-                          width: `${pageW}px`,
-                          aspectRatio: `${dim.width} / ${dim.height}`,
-                        }
+                    pageW && pageH
+                      ? { width: `${pageW}px`, height: `${pageH}px` }
                       : {
                           width: `${zoom}%`,
                           maxWidth: '1000px',
@@ -280,7 +282,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
             className="nwes-ghost nwes-zoom-btn"
             aria-label="Zoom out"
             onClick={handleZoomOut}
-            disabled={zoom <= 50}
+            disabled={zoom <= zoomMin}
           >
             <ESignIcon name="minus" size={16} />
           </button>
@@ -290,7 +292,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
             className="nwes-ghost nwes-zoom-btn"
             aria-label="Zoom in"
             onClick={handleZoomIn}
-            disabled={zoom >= 200}
+            disabled={zoom >= zoomMax}
           >
             <ESignIcon name="plus" size={16} />
           </button>

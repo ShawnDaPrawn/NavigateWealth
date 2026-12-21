@@ -55,6 +55,13 @@ test passes the resulting coordinates to the server's drawing conversion.
 It never sends an envelope. Preparation uses a wide workspace on both
 device profiles. The read-only retry case uses the actual phone viewport.
 
+[Signing zoom](isolated/signing-zoom.pw.ts) opens the signer's page with a
+local session and a generated PDF that has a coloured block under each field.
+At each zoom it reads the drawing's pixel under the middle of each field, as
+the screen shows it, and checks that each page's drawing fills its page box,
+that a page wider than the screen scrolls sideways, and that zooming keeps
+the spot in the middle of the view. It never submits.
+
 ## Tests using a running app
 
 The separate `*.spec.ts` tests use [the standard configuration](../playwright.config.ts).
