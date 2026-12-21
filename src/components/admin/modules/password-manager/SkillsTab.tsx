@@ -33,6 +33,7 @@ import {
   useProcedures,
   useServices,
   useSkills,
+  useProcedureSuggestions,
   useSuggestions,
 } from './hooks';
 import { errorText } from './api';
@@ -107,7 +108,7 @@ export function SkillsTab({
 }: {
   onOpenSkill: (id: string, from?: { serviceId?: string }) => void;
   onOpenProcedure: (id: string) => void;
-  onOpenSuggestion: (id: string) => void;
+  onOpenSuggestion: (id: string, kind: SkillRow['kind']) => void;
 }) {
   const [query, setQuery] = useState('');
   // Past the server's limit the full list is cut short, so words go to the
@@ -118,6 +119,7 @@ export function SkillsTab({
   const procedures = library.data?.more && settled ? searched : library;
   const skills = useSkills();
   const suggestions = useSuggestions();
+  const procedureSuggestions = useProcedureSuggestions();
   const services = useServices();
   const logins = useLogins();
   const agents = useAgents();
@@ -125,18 +127,27 @@ export function SkillsTab({
   const [system, setSystem] = useState(ALL_SYSTEMS);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  const sources = [procedures, skills, suggestions, services, logins, agents];
+  const sources = [procedures, skills, suggestions, procedureSuggestions, services, logins, agents];
   const rows = useMemo(
     () =>
       skillRows({
         procedures: procedures.data?.items ?? [],
         skills: skills.data ?? [],
         suggestions: suggestions.data?.items ?? [],
+        procedureSuggestions: procedureSuggestions.data?.items ?? [],
         services: services.data ?? [],
         logins: logins.data ?? [],
         agents: agents.data?.items ?? [],
       }),
-    [procedures.data, skills.data, suggestions.data, services.data, logins.data, agents.data],
+    [
+      procedures.data,
+      skills.data,
+      suggestions.data,
+      procedureSuggestions.data,
+      services.data,
+      logins.data,
+      agents.data,
+    ],
   );
 
   if (sources.some((s) => s.isLoading)) return <Loading what="skills" />;
@@ -285,11 +296,11 @@ export function SkillsTab({
           <ul className="divide-y divide-nw-line">
             {visible.map((row) => (
               <Row
-                key={(row.waiting ? 'suggestion' : row.kind) + row.id}
+                key={(row.waiting ? 'suggestion-' : '') + row.kind + row.id}
                 row={row}
                 onOpen={() =>
                   row.waiting
-                    ? onOpenSuggestion(row.id)
+                    ? onOpenSuggestion(row.id, row.kind)
                     : row.kind === 'procedure'
                       ? onOpenProcedure(row.id)
                       : onOpenSkill(row.id)

@@ -36,6 +36,10 @@ import {
   publishSuggestion,
   type Refusal,
 } from './vault-suggestions.ts';
+import {
+  listProcedureSuggestions,
+  settleProcedureSuggestion,
+} from './vault-procedure-suggestions.ts';
 
 const callback = z
   .string()
@@ -259,6 +263,36 @@ app.delete('/suggestions/:sid', async (c) => {
     ...none,
     action: 'Discarded suggestion',
     detail: out.suggestion.name + ' from ' + out.suggestion.connectionName,
+    outcome: 'ok',
+  });
+  return c.json({ success: true });
+});
+
+// ── Suggested procedures ─────────────────────────────────────────────────────
+// The reviewer publishes or drafts one through the operating manual's editor
+// (`POST /operating-manual/skills`), which keeps versions and sharing; then
+// this removes the suggestion they worked from. Newer text stays waiting.
+const settled = z
+  .object({
+    revision: z.string().min(1).max(100),
+    outcome: z.enum(['published', 'draft', 'discarded']),
+  })
+  .strict();
+const SETTLED = {
+  published: 'Published suggestion',
+  draft: 'Saved suggestion as a draft',
+  discarded: 'Discarded suggestion',
+} as const;
+app.get('/procedure-suggestions', async (c) => c.json(await listProcedureSuggestions()));
+app.post('/procedure-suggestions/:sid/settled', validateBody(settled), async (c) => {
+  const { revision, outcome } = body(c, settled);
+  const out = await settleProcedureSuggestion(c.req.param('sid')!, revision);
+  if (!out.ok) return refused(c, out.reason);
+  await recordEvent({
+    ...me(c),
+    ...none,
+    action: SETTLED[outcome],
+    detail: out.suggestion.title + ' from ' + out.suggestion.connectionName,
     outcome: 'ok',
   });
   return c.json({ success: true });

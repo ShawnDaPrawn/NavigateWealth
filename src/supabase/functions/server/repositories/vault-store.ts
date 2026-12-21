@@ -6,6 +6,7 @@
 import type {
   Service,
   Skill,
+  ProcedureSuggestion,
   SkillSuggestion,
   VaultApproval,
   VaultConnection,
@@ -36,6 +37,10 @@ export const services = createKvRepository<Service>('pvault-service:');
 export const skills = createKvRepository<Skill>('pvault-skill:');
 /** Drafts awaiting review (GUIDELINES §21.1), removed when published or discarded. */
 export const suggestions = createKvRepository<SkillSuggestion>('pvault-suggestion:');
+/** Procedures agents suggested, waiting the same way (vault-procedure-suggestions.ts). */
+export const procedureSuggestions = createKvRepository<ProcedureSuggestion>(
+  'pvault-procedure-suggestion:',
+);
 export const approvals = createKvRepository<StoredApproval>('pvault-approval:');
 export const events = createKvRepository<VaultEvent>('pvault-event:');
 export const unlocks = createKvRepository<UnlockRecord>('pvault-unlock:');
