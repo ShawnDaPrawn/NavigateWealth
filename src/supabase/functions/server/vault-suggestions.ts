@@ -14,7 +14,9 @@
  * that, and an agent's newer text (a new revision) makes it fail instead of
  * being removed unseen. Agents write only over the revision they read, so
  * nothing changes a claimed suggestion; a claim left by a request that died
- * lapses after CLAIM_TTL_MS. (Codex review on #876.)
+ * lapses after CLAIM_TTL_MS. (Codex review on #876.) Procedures agents
+ * suggest (`vault-procedure-suggestions.ts`) wait the same way, with the
+ * helpers exported here.
  */
 import type {
   Skill,
@@ -23,7 +25,13 @@ import type {
   SuggestionPublish,
 } from '../../../shared/password-manager.ts';
 import { entries, revealSecret, summary } from './repositories/password-vault.ts';
-import { skills, suggestions, type StoredConnection } from './repositories/vault-store.ts';
+import type { KvRepository } from './repositories/kv-repository.ts';
+import {
+  procedureSuggestions,
+  skills,
+  suggestions,
+  type StoredConnection,
+} from './repositories/vault-store.ts';
 import { recordEvent } from './vault-events.ts';
 import { canSee, passwordMode } from './vault-policy.ts';
 import { allSkills, createSkill, skillInput, stableId, updateSkill } from './vault-skills.ts';
@@ -43,16 +51,16 @@ export class SuggestionError extends Error {}
 
 const claimOf = () => CLAIM + Date.now() + ':' + crypto.randomUUID();
 /** A publish or discard of this suggestion is under way. */
-export const isClaimed = (row: SkillSuggestion, now = Date.now()) =>
+export const isClaimed = (row: { revision: string }, now = Date.now()) =>
   row.revision.startsWith(CLAIM) &&
   now - Number(row.revision.slice(CLAIM.length).split(':')[0]) < CLAIM_TTL_MS;
 
-/** Every suggestion, a page at a time. */
-async function everySuggestion() {
-  const all: SkillSuggestion[] = [];
+/** Every suggestion in one store, a page at a time. */
+async function everyIn<T>(store: KvRepository<T>) {
+  const all: T[] = [];
   let startAfter: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const { items, nextCursor } = await suggestions.list({ limit: LIST_LIMIT, startAfter });
+    const { items, nextCursor } = await store.list({ limit: LIST_LIMIT, startAfter });
     all.push(...items);
     if (!nextCursor) break;
     startAfter = nextCursor;
@@ -60,8 +68,67 @@ async function everySuggestion() {
   return all;
 }
 
+/** The first page of a store's suggestions for the review list, newest first. */
+export async function listIn<T extends { suggestedAt: string }>(store: KvRepository<T>) {
+  const page = await store.list({ limit: LIST_LIMIT });
+  return {
+    items: page.items.sort((a, b) => b.suggestedAt.localeCompare(a.suggestedAt)),
+    more: page.nextCursor !== null,
+  };
+}
+
 const BUSY =
   'A super admin is reviewing this suggestion right now. Suggest it again in a few minutes.';
+
+/**
+ * Checks an agent may add or replace the suggestion `prior` names: not while
+ * a reviewer holds it, and a new one only below MAX_WAITING, counting its
+ * sign-in skills and procedures together.
+ */
+export async function mayWrite(conn: StoredConnection, prior: { revision: string } | null) {
+  if (prior && isClaimed(prior)) throw new SuggestionError(BUSY);
+  if (prior) return;
+  const [a, b] = await Promise.all([everyIn(suggestions), everyIn(procedureSuggestions)]);
+  if ([...a, ...b].filter((s) => s.connectionId === conn.id).length >= MAX_WAITING)
+    throw new SuggestionError(
+      'You have ' +
+        MAX_WAITING +
+        ' suggestions waiting for a super admin. Ask the person you are working for to review them before you suggest more.',
+    );
+}
+
+/** Writes over exactly what the agent read, so a reviewer's claim is never overwritten. */
+export async function writeOver<T>(
+  store: KvRepository<T>,
+  id: string,
+  row: T,
+  prior: { revision: string } | null,
+) {
+  const written = prior
+    ? await store.putIf(id, row, 'revision', prior.revision)
+    : await store.putIfAbsent(id, row);
+  if (!written) throw new SuggestionError(BUSY);
+}
+
+/** Takes the suggestion the reviewer saw, so no other request can. */
+export async function claimIn<T extends { revision: string }>(
+  store: KvRepository<T>,
+  id: string,
+  revision: string,
+) {
+  const row = await store.get(id);
+  if (!row) return { ok: false as const, reason: 'gone' as const };
+  if (isClaimed(row)) return { ok: false as const, reason: 'busy' as const };
+  const held = claimOf();
+  if (
+    row.revision !== revision ||
+    !(await store.putIf(id, { ...row, revision: held }, 'revision', revision))
+  )
+    return { ok: false as const, reason: 'changed' as const };
+  // Puts it back as `next` (by default as it was) after a refusal.
+  const release = (next: T = row) => store.putIf(id, next, 'revision', held);
+  return { ok: true as const, row, release };
+}
 
 export interface SuggestArgs {
   login_id: string;
@@ -71,14 +138,8 @@ export interface SuggestArgs {
   note?: string;
 }
 
-/** Everything waiting for review, newest first. */
-export async function listSuggestions() {
-  const page = await suggestions.list({ limit: LIST_LIMIT });
-  return {
-    items: page.items.sort((a, b) => b.suggestedAt.localeCompare(a.suggestedAt)),
-    more: page.nextCursor !== null,
-  };
-}
+/** Sign-in skills waiting for review, newest first. */
+export const listSuggestions = () => listIn(suggestions);
 
 /** An agent's suggestion for one login it can see. Nothing is published. */
 export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
@@ -126,16 +187,7 @@ export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
     );
   const id = await stableId('suggestion', conn.id, item.id, input.name.toLowerCase());
   const prior = await suggestions.get(id);
-  if (prior && isClaimed(prior)) throw new SuggestionError(BUSY);
-  if (!prior) {
-    const waiting = (await everySuggestion()).filter((s) => s.connectionId === conn.id);
-    if (waiting.length >= MAX_WAITING)
-      throw new SuggestionError(
-        'You have ' +
-          MAX_WAITING +
-          ' suggestions waiting for a super admin. Ask the person you are working for to review them before you suggest more.',
-      );
-  }
+  await mayWrite(conn, prior);
   const row: SkillSuggestion = {
     ...input,
     id,
@@ -146,10 +198,7 @@ export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
     connectionName: conn.name,
     suggestedAt: new Date().toISOString(),
   };
-  const written = prior
-    ? await suggestions.putIf(id, row, 'revision', prior.revision)
-    : await suggestions.putIfAbsent(id, row);
-  if (!written) throw new SuggestionError(BUSY);
+  await writeOver(suggestions, id, row, prior);
   await recordEvent({
     actorKind: 'connection',
     actorId: conn.id,
@@ -174,22 +223,6 @@ export type PublishOutcome =
   | { ok: true; skill: Skill; suggestion: SkillSuggestion }
   | { ok: false; reason: Refusal; title?: string };
 
-/** Takes the suggestion the reviewer saw, so no other request can. */
-async function claim(id: string, revision: string) {
-  const row = await suggestions.get(id);
-  if (!row) return { ok: false as const, reason: 'gone' as const };
-  if (isClaimed(row)) return { ok: false as const, reason: 'busy' as const };
-  const held = claimOf();
-  if (
-    row.revision !== revision ||
-    !(await suggestions.putIf(id, { ...row, revision: held }, 'revision', revision))
-  )
-    return { ok: false as const, reason: 'changed' as const };
-  // Puts it back as `next` (by default as it was) after a refusal.
-  const release = (next: SkillSuggestion = row) => suggestions.putIf(id, next, 'revision', held);
-  return { ok: true as const, row, release };
-}
-
 const sameTitle = (k: Skill, input: SkillInput) =>
   k.credentialId === input.credentialId &&
   (input.credentialId !== null || k.serviceId === input.serviceId) &&
@@ -208,7 +241,7 @@ export async function publishSuggestion(
   input: SkillInput,
   reviewer: string,
 ): Promise<PublishOutcome> {
-  const held = await claim(id, edit.revision);
+  const held = await claimIn(suggestions, id, edit.revision);
   if (!held.ok) return held;
   const { row: suggestion, release } = held;
   try {
@@ -239,7 +272,7 @@ export async function publishSuggestion(
 
 /** Removes the suggestion the reviewer saw, and nothing newer. */
 export async function discardSuggestion(id: string, revision: string) {
-  const held = await claim(id, revision);
+  const held = await claimIn(suggestions, id, revision);
   if (!held.ok) return held;
   await suggestions.remove(id);
   return { ok: true as const, suggestion: held.row };
@@ -247,7 +280,7 @@ export async function discardSuggestion(id: string, revision: string) {
 
 /** Removes the suggestions for a login that no longer exists. */
 export async function dropSuggestionsFor(credentialId: string) {
-  const gone = (await everySuggestion())
+  const gone = (await everyIn(suggestions))
     .filter((s) => s.credentialId === credentialId)
     .map((s) => s.id);
   if (gone.length) await suggestions.removeMany(gone);

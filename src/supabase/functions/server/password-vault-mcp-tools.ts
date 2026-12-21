@@ -136,6 +136,26 @@ export const tools: Tool[] = [
     writes: 'skill',
   },
   {
+    name: 'suggest_procedure',
+    description:
+      'Suggest a better way to do a job for the whole office: a change to a procedure from search_skills (give its id as procedure_id), or a new procedure. Saved for a super admin to review; no one follows it until they publish it, and they decide who it is shared with. Write steps anyone in the office could follow, one per line item; say when to stop and ask, and how to check the work is done. In note, say what you found or why. Never put a password, one-time code or a client’s personal details in a procedure.',
+    schema: z
+      .object({
+        procedure_id: z.uuid().optional(),
+        title: z.string().max(140),
+        category: z.string().max(80).optional(),
+        when_to_use: z.string().max(600),
+        requirements: z.string().max(1500).optional(),
+        steps: z.array(z.string().max(500)).min(1).max(30),
+        stop_when: z.string().max(1000).optional(),
+        completion: z.string().max(1000),
+        note: z.string().max(1000).optional(),
+      })
+      .strict(),
+    secret: false,
+    writes: 'skill',
+  },
+  {
     name: 'save_skill',
     description:
       'Older tool: the same as suggest_skill. Suggests a skill for one login, or a change to its skill with the same title, for a super admin to publish.',

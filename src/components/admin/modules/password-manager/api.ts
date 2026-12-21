@@ -23,6 +23,7 @@ import type {
   Skill,
   SkillInput,
   SkillSuggestion,
+  ProcedureSuggestion,
   SuggestionPublish,
   VaultApproval,
   VaultConnection,
@@ -96,6 +97,21 @@ export const vaultApi = {
   discardSuggestion: (id: string, revision: string) =>
     api.delete<{ success: true }>(
       base + '/suggestions/' + id + '?revision=' + encodeURIComponent(revision),
+      opts,
+    ),
+
+  // Procedures agents suggested: the reviewer publishes one through the
+  // operating manual's editor, then settles the suggestion here.
+  procedureSuggestions: () =>
+    api.get<{ items: ProcedureSuggestion[]; more: boolean }>(base + '/procedure-suggestions', opts),
+  settleProcedureSuggestion: (
+    id: string,
+    revision: string,
+    outcome: 'published' | 'draft' | 'discarded',
+  ) =>
+    api.post<{ success: true }>(
+      base + '/procedure-suggestions/' + id + '/settled',
+      { revision, outcome },
       opts,
     ),
 

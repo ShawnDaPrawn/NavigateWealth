@@ -3,6 +3,7 @@ import type { LibraryRecord } from '../../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
+  ProcedureSuggestion,
   SkillSuggestion,
   VaultConnection,
   VaultSummary,
@@ -218,6 +219,47 @@ describe('Agent Hub skill rows', () => {
       byAgent: 'ChatGPT',
     });
     expect(list[1].detail).toBe('Sign-in skill · suggested by Claude');
+  });
+
+  it('lists suggested procedures among what waits, in the system of the procedure they change', () => {
+    const suggested = (over: Partial<ProcedureSuggestion>): ProcedureSuggestion => ({
+      id: 'q1',
+      revision: 'r',
+      procedureId: null,
+      baseVersion: null,
+      baseTitle: null,
+      title: 'New one',
+      category: '',
+      whenToUse: '',
+      requirements: '',
+      steps: ['One'],
+      stopWhen: '',
+      completion: 'Done',
+      note: '',
+      connectionId: 'a1',
+      connectionName: 'Claude',
+      suggestedAt: '2026-12-21T09:15:00Z',
+      ...over,
+    });
+    const list = rows({
+      procedures: [procedure({ serviceId: 'ag' })],
+      procedureSuggestions: [
+        suggested({}),
+        suggested({
+          id: 'q2',
+          procedureId: 'p1',
+          title: 'Reconcile',
+          suggestedAt: '2026-12-21T09:45:00Z',
+        }),
+      ],
+    });
+    expect(list.slice(0, 2).map((r) => [r.id, r.kind, r.waiting, r.serviceId, r.uses])).toEqual([
+      ['q2', 'procedure', true, 'ag', 'Allan Gray'],
+      ['q1', 'procedure', true, null, 'Any system'],
+    ]);
+    expect(list[0].detail).toBe('Procedure · suggested by Claude · a change');
+    expect(list[1].detail).toBe('Procedure · suggested by Claude');
+    expect(list[2]).toMatchObject({ id: 'p1', waiting: false });
   });
 
   it('labels a published procedure with its version', () => {

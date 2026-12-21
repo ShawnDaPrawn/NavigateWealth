@@ -1,6 +1,7 @@
 /**
  * Procedures in the Agent Hub: read, edit and publish, moved here from
- * To-Do → Skills with the behaviour that list had.
+ * To-Do → Skills with the behaviour that list had; and procedures agents
+ * suggested, reviewed in the same editor.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -8,6 +9,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
 import type { ManualRecord } from '../../../../../shared/operating-manual';
+import type { ProcedureSuggestion } from '../../../../../shared/password-manager';
 import { PasswordManagerModule } from '../PasswordManagerModule';
 
 vi.mock('../../../../../utils/api/client', () => ({
@@ -15,6 +17,27 @@ vi.mock('../../../../../utils/api/client', () => ({
 }));
 
 const ID = '1421b4e2-0bf4-4b9c-b1ae-74d0500d6e93';
+const SID = '6d1c2b3a-4f5e-4a6b-9c8d-7e6f5a4b3c2d';
+let waiting: ProcedureSuggestion[] = [];
+const suggestion = (over: Partial<ProcedureSuggestion> = {}): ProcedureSuggestion => ({
+  id: SID,
+  revision: 'rev-1',
+  procedureId: ID,
+  baseVersion: 1,
+  baseTitle: 'Review statement',
+  title: 'Review statement',
+  category: 'Investments',
+  whenToUse: 'At review',
+  requirements: '',
+  steps: ['Check date', 'Confirm receipt', 'File the note'],
+  stopWhen: 'Dates differ',
+  completion: 'Delivered',
+  note: 'Staff forget to file the note.',
+  connectionId: 'agent',
+  connectionName: 'Claude',
+  suggestedAt: '2026-12-21T10:00:00Z',
+  ...over,
+});
 const record = (): ManualRecord => ({
   id: ID,
   title: 'Review statement',
@@ -35,6 +58,7 @@ const record = (): ManualRecord => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  waiting = [];
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === '/operating-manual/skills/' + ID) return record();
     if (path === '/operating-manual/skills/options')
@@ -48,6 +72,7 @@ beforeEach(() => {
     if (path === '/password-vault/skills') return { items: [] };
     if (path === '/password-vault/approvals') return { items: [] };
     if (path === '/password-vault/suggestions') return { items: [], more: false };
+    if (path === '/password-vault/procedure-suggestions') return { items: waiting, more: false };
     if (path === '/password-vault/connections') return { items: [], aiPaused: false };
     throw new Error('unexpected GET ' + path);
   });
@@ -57,7 +82,7 @@ afterEach(cleanup);
 function Search() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
-function open(procedure: string) {
+function open(procedure: string, address = '&procedure=' + procedure) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (
     <>
@@ -66,7 +91,7 @@ function open(procedure: string) {
     </>
   );
   const router = createMemoryRouter([{ path: '/admin', element: page }], {
-    initialEntries: ['/admin?module=password-manager&tab=skills&procedure=' + procedure],
+    initialEntries: ['/admin?module=password-manager&tab=skills' + address],
   });
   render(
     <QueryClientProvider client={client}>
@@ -141,4 +166,83 @@ it('goes back to the skill list from a procedure', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Back to skills' }));
   await waitFor(() => expect(address()).toBe('?module=password-manager&tab=skills'));
   expect(await screen.findByRole('heading', { level: 1, name: 'Agent Hub' })).toBeDefined();
+});
+
+it('reviews a suggested change in the editor, publishes it with the procedure’s sharing, then settles it', async () => {
+  waiting = [suggestion()];
+  vi.mocked(api.post).mockResolvedValue({ success: true });
+  open('', '');
+  expect(
+    await screen.findByText('1 skill suggested by an agent is waiting for you.'),
+  ).toBeDefined();
+  expect(screen.getByText(/Procedure · suggested by Claude · a change/)).toBeDefined();
+  fireEvent.click(screen.getAllByText('Review statement')[0]);
+  expect(address()).toBe('?module=password-manager&tab=skills&procedureSuggestion=' + SID);
+
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Review a suggested procedure' }),
+  ).toBeDefined();
+  expect(await screen.findByText(/It changes the procedure “Review statement”/)).toBeDefined();
+  expect(screen.getByText('Version 2 was published after the agent read it.')).toBeDefined();
+  expect(screen.getByText('Staff forget to file the note.')).toBeDefined();
+  expect(await screen.findByDisplayValue(/File the note/)).toBeDefined();
+  fireEvent.click(screen.getByText('Approve and publish'));
+  fireEvent.click(await screen.findByText('Publish'));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      '/password-vault/procedure-suggestions/' + SID + '/settled',
+      { revision: 'rev-1', outcome: 'published' },
+      expect.anything(),
+    ),
+  );
+  expect(api.post).toHaveBeenCalledWith(
+    '/operating-manual/skills',
+    {
+      id: ID,
+      version: 2,
+      state: 'published',
+      skill: {
+        title: 'Review statement',
+        category: 'Investments',
+        whenToUse: 'At review',
+        requirements: '',
+        steps: ['Check date', 'Confirm receipt', 'File the note'],
+        stopWhen: 'Dates differ',
+        completion: 'Delivered',
+        serviceId: null,
+        agentIds: [],
+        vasco: false,
+      },
+    },
+    expect.anything(),
+  );
+  await waitFor(() => expect(address()).toBe('?module=password-manager&tab=skills'));
+});
+
+it('discards a suggested new procedure after asking, without writing to the manual', async () => {
+  waiting = [suggestion({ procedureId: null, baseVersion: null, baseTitle: null })];
+  vi.mocked(api.post).mockResolvedValue({ success: true });
+  open('', '&procedureSuggestion=' + SID);
+  expect(await screen.findByText(/It adds a procedure/)).toBeDefined();
+  expect(vi.mocked(api.get).mock.calls.map(([p]) => p)).not.toContain(
+    '/operating-manual/skills/' + ID,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      '/password-vault/procedure-suggestions/' + SID + '/settled',
+      { revision: 'rev-1', outcome: 'discarded' },
+      expect.anything(),
+    ),
+  );
+  expect(vi.mocked(api.post).mock.calls.map(([p]) => p)).not.toContain('/operating-manual/skills');
+  await waitFor(() => expect(address()).toBe('?module=password-manager&tab=skills'));
+});
+
+it('says when a suggested procedure was already settled', async () => {
+  open('', '&procedureSuggestion=' + SID);
+  expect(
+    await screen.findByText('This suggestion was already published or discarded.'),
+  ).toBeDefined();
 });

@@ -34,7 +34,10 @@ export interface SkillSearch {
   login_id?: string;
 }
 
-const agentOf = (conn: StoredConnection) => ({ agentId: conn.id, serviceIds: conn.serviceIds });
+export const agentOf = (conn: StoredConnection) => ({
+  agentId: conn.id,
+  serviceIds: conn.serviceIds,
+});
 
 /** The logins this agent can see, and the sign-in skills they make readable. */
 async function readableSkills(conn: StoredConnection) {

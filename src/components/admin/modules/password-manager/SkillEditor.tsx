@@ -77,7 +77,7 @@ export function SkillEditor({
   );
 }
 
-function Gone({ children, onClose }: { children: string; onClose: () => void }) {
+export function Gone({ children, onClose }: { children: string; onClose: () => void }) {
   return (
     <DsCard>
       <DsCardBody className="grid justify-items-start gap-3">

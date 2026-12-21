@@ -123,6 +123,7 @@ const reserved = new Set([
   'services',
   'skills',
   'suggestions',
+  'procedure-suggestions',
   'events',
 ]);
 app.use('/:id/*', async (c, next) => {

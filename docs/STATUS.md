@@ -144,8 +144,11 @@ stated prerequisite has already caused a production outage once.
   explicit grant on the publication. Agents find and read procedures and sign-in skills together with
   `search_skills` and `get_skill`; the older `search_operating_manual` and `get_skills` still answer
   until the `agent-hub` function replaces the MCP. An agent may suggest a sign-in skill with
-  `suggest_skill` (the older `save_skill` now does the same); it waits under Agent Hub → Skills →
-  Waiting for you until a super admin publishes or discards it, and no agent reads it before then. See the
+  `suggest_skill` (the older `save_skill` now does the same), and a change to a procedure shared
+  with it, or a new procedure, with `suggest_procedure`; each waits under Agent Hub → Skills →
+  Waiting for you until a super admin publishes, drafts or discards it, and no one reads it before
+  then. A suggested procedure is published through the manual's own editor and keeps the
+  procedure's sharing; the agent never chooses who it reaches. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
   Super admins can [delegate internal work](runbooks/password-manager.md#delegate-internal-work)
   from a linked task. Vasco can draft in the background. A named external connection

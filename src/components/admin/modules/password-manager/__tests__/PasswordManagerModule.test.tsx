@@ -144,6 +144,7 @@ beforeEach(() => {
     if (path === '/password-vault/skills') return { items: skills };
     if (path === '/password-vault/approvals') return { items: approvals };
     if (path === '/password-vault/suggestions') return { items: suggestions, more: false };
+    if (path === '/password-vault/procedure-suggestions') return { items: [], more: false };
     if (path === '/password-vault/connections') return { items: connections, aiPaused: false };
     if (path === '/operating-manual/library') return { items: procedures, more: false };
     if (path.startsWith('/password-vault/events')) return { items: [], nextCursor: null };
