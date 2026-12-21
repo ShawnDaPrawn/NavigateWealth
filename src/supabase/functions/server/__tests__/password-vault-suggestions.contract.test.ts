@@ -47,6 +47,8 @@ const suggest = async (token: string, login_id: string, title: string, more = {}
   });
   return { ...out, value: out.isError ? null : JSON.parse(out.text) };
 };
+const discard = (s: SkillSuggestion) =>
+  admin('/suggestions/' + s.id + '?revision=' + encodeURIComponent(s.revision), 'DELETE');
 const waiting = async () => (await admin('/suggestions')).json.items as SkillSuggestion[];
 const skillsOf = async (login: string) =>
   ((await admin('/skills')).json.items as Skill[]).filter((k) => k.credentialId === login);
@@ -148,10 +150,16 @@ describe('Agent Hub — skills agents suggest', () => {
     const s = await seed();
     const { token } = await connect(null, 'never', true);
     await suggest(token, s.b2, 'Not needed');
+    const [seen] = await waiting();
+    // The agent sends newer text: the reviewer's discard leaves it for review.
+    await suggest(token, s.b2, 'Not needed', { instructions: 'Newer' });
+    expect((await discard(seen)).status).toBe(409);
     const [row] = await waiting();
-    expect((await admin('/suggestions/' + row.id, 'DELETE')).status).toBe(200);
+    expect(row.instructions).toBe('Newer');
+    expect((await admin('/suggestions/' + row.id, 'DELETE')).status).toBe(400);
+    expect((await discard(row)).status).toBe(200);
     expect(await waiting()).toEqual([]);
-    expect((await admin('/suggestions/' + row.id, 'DELETE')).status).toBe(404);
+    expect((await discard(row)).status).toBe(404);
     expect((await publish(row)).status).toBe(404);
     expect(await events()).toContain('Discarded suggestion');
 
@@ -159,6 +167,63 @@ describe('Agent Hub — skills agents suggest', () => {
     expect(await waiting()).toHaveLength(1);
     expect((await admin('/' + s.b2, 'DELETE')).status).toBe(200);
     expect(await waiting()).toEqual([]);
+  });
+
+  it('publishes a suggestion once, and leaves a claimed one alone until its claim lapses', async () => {
+    const s = await seed();
+    const { token } = await connect(null, 'never', true);
+    await suggest(token, s.b2, 'Once only');
+    const [row] = await waiting();
+    const [a, b] = await Promise.all([publish(row), publish(row)]);
+    // One wins; the other finds it claimed (409) or already gone (404).
+    const [won, lost] = [a.status, b.status].sort();
+    expect(won).toBe(200);
+    expect([404, 409]).toContain(lost);
+    expect(await skillsOf(s.b2)).toHaveLength(1);
+
+    // A request that died mid-publish leaves its claim behind.
+    await suggest(token, s.b2, 'Stuck');
+    const [stuck] = await waiting();
+    const key = [...kvStore.keys()].find((k) => k.endsWith(stuck.id))!;
+    const claimed = { ...stuck, revision: 'claim:' + Date.now() + ':x' };
+    kvStore.set(key, claimed);
+    expect((await suggest(token, s.b2, 'Stuck')).text).toContain('reviewing this suggestion');
+    expect((await publish(claimed)).status).toBe(409);
+    expect((await discard(claimed)).status).toBe(409);
+    const lapsed = { ...stuck, revision: 'claim:' + (Date.now() - 6 * 60_000) + ':x' };
+    kvStore.set(key, lapsed);
+    expect((await publish(lapsed)).status).toBe(200);
+  });
+
+  it('turns a new skill into a change when one of its title is published first', async () => {
+    const s = await seed();
+    const first = await connect(null, 'never', true);
+    const second = await connect(null, 'never', true);
+    await suggest(first.token, s.b2, 'Download statements', { instructions: 'One way' });
+    await suggest(second.token, s.b2, 'download statements', { instructions: 'Another way' });
+    const [later, earlier] = await waiting();
+    expect([later.replaces, earlier.replaces]).toEqual([null, null]);
+    expect((await publish(earlier)).status).toBe(200);
+    const [published] = await skillsOf(s.b2);
+
+    const again = await publish(later);
+    expect(again.status).toBe(409);
+    expect(again.json.error).toContain('now changes that skill');
+    const [now] = await waiting();
+    expect(now).toMatchObject({ id: later.id, replaces: published.id });
+    expect(now.revision).not.toBe(later.revision);
+    expect((await publish(now, {}, published.revision)).status).toBe(200);
+    expect(await skillsOf(s.b2)).toEqual([
+      expect.objectContaining({ id: published.id, instructions: 'Another way' }),
+    ]);
+
+    // A title the reviewer typed that another skill of the login already has.
+    await suggest(first.token, s.b2, 'Something else');
+    const [other] = await waiting();
+    const clash = await publish(other, { name: 'Download statements' });
+    expect(clash.status).toBe(409);
+    expect(clash.json.error).toContain('already has another skill');
+    expect((await waiting())[0].revision).toBe(other.revision);
   });
 
   it('answers save_skill, the older name, with a suggestion too', async () => {
@@ -210,11 +275,14 @@ describe('Agent Hub — skills agents suggest', () => {
     const s = await seed();
     const { token } = await connect(null, 'never', true);
     for (let i = 0; i < MAX_WAITING; i++) await suggest(token, s.b2, 'Skill ' + i);
+    // Other agents' suggestions fill pages ahead of this one's; they still count.
+    const others = await connect(null, 'never', true);
+    for (let i = 0; i < 3; i++) await suggest(others.token, s.b2, 'Other ' + i);
     const over = await suggest(token, s.b2, 'One more');
     expect(over.text).toContain(MAX_WAITING + ' suggestions waiting');
     // A newer version of one already waiting is still taken.
     expect((await suggest(token, s.b2, 'Skill 3', { instructions: 'Newer' })).isError).toBe(false);
-    expect(await waiting()).toHaveLength(MAX_WAITING);
+    expect(await waiting()).toHaveLength(MAX_WAITING + 3);
   });
 
   it('gives the same parts one id, shaped as a UUID', async () => {

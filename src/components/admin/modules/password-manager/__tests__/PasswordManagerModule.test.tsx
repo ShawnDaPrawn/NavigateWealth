@@ -493,7 +493,7 @@ describe('Agent Hub → Skills', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Discard', hidden: false }));
     await waitFor(() =>
       expect(api.delete).toHaveBeenCalledWith(
-        '/password-vault/suggestions/' + suggestion.id,
+        '/password-vault/suggestions/' + suggestion.id + '?revision=rev-1',
         expect.anything(),
       ),
     );

@@ -279,7 +279,7 @@ function SkillForm({
                 )
                   return;
                 try {
-                  await vaultApi.discardSuggestion(suggestion.id);
+                  await vaultApi.discardSuggestion(suggestion.id, suggestion.revision);
                   await refresh();
                   toast.success('Suggestion discarded');
                   onClose();

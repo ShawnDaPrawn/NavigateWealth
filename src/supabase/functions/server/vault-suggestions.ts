@@ -8,6 +8,13 @@
  * Each agent has one suggestion per login and title: suggesting the same
  * title again replaces its earlier one. An agent may have MAX_WAITING
  * suggestions waiting at once, so a loop cannot fill the review list.
+ *
+ * A publish or discard first claims the suggestion: it swaps the revision the
+ * reviewer saw for a claim, in one conditional write. Only one request can do
+ * that, and an agent's newer text (a new revision) makes it fail instead of
+ * being removed unseen. Agents write only over the revision they read, so
+ * nothing changes a claimed suggestion; a claim left by a request that died
+ * lapses after CLAIM_TTL_MS. (Codex review on #876.)
  */
 import type {
   Skill,
@@ -27,8 +34,34 @@ export const MAX_LOGIN_SKILLS = 30;
 export const MAX_WAITING = 20;
 /** The review list reads this many at most (§21.3); MAX_WAITING keeps it far below. */
 const LIST_LIMIT = 200;
+/** Whole-store reads stop here (§21.3): agents × MAX_WAITING stays well under it. */
+const MAX_PAGES = 10;
+const CLAIM = 'claim:';
+const CLAIM_TTL_MS = 5 * 60_000;
 
 export class SuggestionError extends Error {}
+
+const claimOf = () => CLAIM + Date.now() + ':' + crypto.randomUUID();
+/** A publish or discard of this suggestion is under way. */
+export const isClaimed = (row: SkillSuggestion, now = Date.now()) =>
+  row.revision.startsWith(CLAIM) &&
+  now - Number(row.revision.slice(CLAIM.length).split(':')[0]) < CLAIM_TTL_MS;
+
+/** Every suggestion, a page at a time. */
+async function everySuggestion() {
+  const all: SkillSuggestion[] = [];
+  let startAfter: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { items, nextCursor } = await suggestions.list({ limit: LIST_LIMIT, startAfter });
+    all.push(...items);
+    if (!nextCursor) break;
+    startAfter = nextCursor;
+  }
+  return all;
+}
+
+const BUSY =
+  'A super admin is reviewing this suggestion right now. Suggest it again in a few minutes.';
 
 export interface SuggestArgs {
   login_id: string;
@@ -92,10 +125,10 @@ export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
         ' skills of its own. Suggest a change to one of them (use its exact title) instead of adding another.',
     );
   const id = await stableId('suggestion', conn.id, item.id, input.name.toLowerCase());
-  if (!(await suggestions.get(id))) {
-    const waiting = (await suggestions.list({ limit: LIST_LIMIT })).items.filter(
-      (s) => s.connectionId === conn.id,
-    );
+  const prior = await suggestions.get(id);
+  if (prior && isClaimed(prior)) throw new SuggestionError(BUSY);
+  if (!prior) {
+    const waiting = (await everySuggestion()).filter((s) => s.connectionId === conn.id);
     if (waiting.length >= MAX_WAITING)
       throw new SuggestionError(
         'You have ' +
@@ -113,7 +146,10 @@ export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
     connectionName: conn.name,
     suggestedAt: new Date().toISOString(),
   };
-  await suggestions.put(id, row);
+  const written = prior
+    ? await suggestions.putIf(id, row, 'revision', prior.revision)
+    : await suggestions.putIfAbsent(id, row);
+  if (!written) throw new SuggestionError(BUSY);
   await recordEvent({
     actorKind: 'connection',
     actorId: conn.id,
@@ -133,14 +169,38 @@ export async function suggestSkill(conn: StoredConnection, args: SuggestArgs) {
   };
 }
 
+export type Refusal = 'gone' | 'changed' | 'busy' | 'skill-changed' | 'now-a-change' | 'duplicate';
 export type PublishOutcome =
   | { ok: true; skill: Skill; suggestion: SkillSuggestion }
-  | { ok: false; reason: 'gone' | 'changed' | 'skill-changed' };
+  | { ok: false; reason: Refusal; title?: string };
+
+/** Takes the suggestion the reviewer saw, so no other request can. */
+async function claim(id: string, revision: string) {
+  const row = await suggestions.get(id);
+  if (!row) return { ok: false as const, reason: 'gone' as const };
+  if (isClaimed(row)) return { ok: false as const, reason: 'busy' as const };
+  const held = claimOf();
+  if (
+    row.revision !== revision ||
+    !(await suggestions.putIf(id, { ...row, revision: held }, 'revision', revision))
+  )
+    return { ok: false as const, reason: 'changed' as const };
+  // Puts it back as `next` (by default as it was) after a refusal.
+  const release = (next: SkillSuggestion = row) => suggestions.putIf(id, next, 'revision', held);
+  return { ok: true as const, row, release };
+}
+
+const sameTitle = (k: Skill, input: SkillInput) =>
+  k.credentialId === input.credentialId &&
+  (input.credentialId !== null || k.serviceId === input.serviceId) &&
+  k.name.trim().toLowerCase() === input.name.trim().toLowerCase();
 
 /**
  * Publishes a suggestion as the reviewer edited it (`input` already placed
  * under its login's service). It replaces the skill it named if that is still
- * there, unless someone changed it after the reviewer looked.
+ * there, unless someone changed it after the reviewer looked. A skill of the
+ * same title published since the agent suggested it turns the suggestion into
+ * a change to that skill, for the reviewer to look at again.
  */
 export async function publishSuggestion(
   id: string,
@@ -148,22 +208,47 @@ export async function publishSuggestion(
   input: SkillInput,
   reviewer: string,
 ): Promise<PublishOutcome> {
-  const suggestion = await suggestions.get(id);
-  if (!suggestion) return { ok: false, reason: 'gone' };
-  if (suggestion.revision !== edit.revision) return { ok: false, reason: 'changed' };
-  const by = 'AI agent · ' + suggestion.connectionName + ', approved by ' + reviewer;
-  const current = suggestion.replaces ? await skills.get(suggestion.replaces) : null;
-  const skill = current
-    ? await updateSkill(current, input, edit.skillRevision ?? '', by)
-    : await createSkill(input, by);
-  if (!skill) return { ok: false, reason: 'skill-changed' };
+  const held = await claim(id, edit.revision);
+  if (!held.ok) return held;
+  const { row: suggestion, release } = held;
+  try {
+    const current = suggestion.replaces ? await skills.get(suggestion.replaces) : null;
+    const twin = (await allSkills()).find((k) => k.id !== current?.id && sameTitle(k, input));
+    if (twin) {
+      const repoint = !current && sameTitle(twin, suggestion);
+      await release(
+        repoint ? { ...suggestion, replaces: twin.id, revision: crypto.randomUUID() } : suggestion,
+      );
+      return { ok: false, reason: repoint ? 'now-a-change' : 'duplicate', title: twin.name };
+    }
+    const by = 'AI agent · ' + suggestion.connectionName + ', approved by ' + reviewer;
+    const skill = current
+      ? await updateSkill(current, input, edit.skillRevision ?? '', by)
+      : await createSkill(input, by);
+    if (!skill) {
+      await release();
+      return { ok: false, reason: 'skill-changed' };
+    }
+    await suggestions.remove(id);
+    return { ok: true, skill, suggestion };
+  } catch (error) {
+    await release();
+    throw error;
+  }
+}
+
+/** Removes the suggestion the reviewer saw, and nothing newer. */
+export async function discardSuggestion(id: string, revision: string) {
+  const held = await claim(id, revision);
+  if (!held.ok) return held;
   await suggestions.remove(id);
-  return { ok: true, skill, suggestion };
+  return { ok: true as const, suggestion: held.row };
 }
 
 /** Removes the suggestions for a login that no longer exists. */
 export async function dropSuggestionsFor(credentialId: string) {
-  const { items } = await suggestions.list({ limit: LIST_LIMIT });
-  const gone = items.filter((s) => s.credentialId === credentialId).map((s) => s.id);
+  const gone = (await everySuggestion())
+    .filter((s) => s.credentialId === credentialId)
+    .map((s) => s.id);
   if (gone.length) await suggestions.removeMany(gone);
 }

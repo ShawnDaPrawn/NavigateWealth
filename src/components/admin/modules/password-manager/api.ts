@@ -93,8 +93,11 @@ export const vaultApi = {
     api.get<{ items: SkillSuggestion[]; more: boolean }>(base + '/suggestions', opts),
   publishSuggestion: (id: string, edit: SuggestionPublish) =>
     api.post<Skill>(base + '/suggestions/' + id + '/publish', edit, opts),
-  discardSuggestion: (id: string) =>
-    api.delete<{ success: true }>(base + '/suggestions/' + id, opts),
+  discardSuggestion: (id: string, revision: string) =>
+    api.delete<{ success: true }>(
+      base + '/suggestions/' + id + '?revision=' + encodeURIComponent(revision),
+      opts,
+    ),
 
   // AI agents
   agents: () =>
