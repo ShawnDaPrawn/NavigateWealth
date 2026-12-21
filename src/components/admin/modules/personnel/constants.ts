@@ -319,7 +319,7 @@ export const MODULE_CAPABILITIES: Record<AdminModule, CapabilityMeta[]> = {
     { key: 'export', label: 'Export', description: 'Export analytics and feedback data' },
   ],
 
-  // ── Password Manager (super admins only — never assignable via permissions) ──
+  // ── Agent Hub, once the Password Manager (super admins only — never assignable via permissions) ──
   'password-manager': [],
 
   // ── Locked (access-code gated — never assignable via permissions) ──

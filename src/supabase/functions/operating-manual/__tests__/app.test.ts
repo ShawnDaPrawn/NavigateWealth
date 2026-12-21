@@ -11,11 +11,12 @@ vi.mock('../../server/repositories/personnel-permissions-repository.ts', () => (
   permissionRecords: { get: permission },
 }));
 
-const { rpc, single, insert, getMany } = vi.hoisted(() => ({
+const { rpc, single, insert, getMany, revisions } = vi.hoisted(() => ({
   rpc: vi.fn(),
   single: vi.fn(),
   insert: vi.fn(),
   getMany: vi.fn(),
+  revisions: vi.fn(),
 }));
 vi.mock('../../server/auth-mw.ts', async () => {
   const { makeRoleGate } = await import('../../server/__tests__/helpers/contract-harness.ts');
@@ -29,7 +30,18 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
   readErrorBody: vi.fn(),
 }));
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
-  createClient: () => ({ rpc, from: () => ({ insert }) }),
+  createClient: () => ({
+    rpc,
+    from: () => ({
+      insert,
+      // select(columns).in('id', ids).eq('state', 'published')
+      select: (columns: string) => ({
+        in: (_: string, ids: string[]) => ({
+          eq: (__: string, state: string) => revisions(columns, ids, state),
+        }),
+      }),
+    }),
+  }),
 }));
 vi.mock('../../server/repositories/vault-store.ts', () => ({
   services: {
@@ -118,6 +130,97 @@ describe('Operating manual', () => {
       'operating_manual_search',
       expect.objectContaining({ p_agent: agent.id, p_services: ['ag'], p_service: 'ag' }),
     );
+  });
+  it('lists every procedure for the Agent Hub, to super admins only, 20 at a time', async () => {
+    const library = (role: string) =>
+      createManualApp().request('/operating-manual/library', {
+        headers: { Authorization: 'Bearer test', 'x-test-role': role, 'x-test-user': 'actor' },
+      });
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...published, id: 'p' + i, title: 'T' + i }));
+    expect((await library('admin')).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockResolvedValueOnce({ data: rows(21) }).mockResolvedValueOnce({ data: rows(3) });
+    const res = await library('super_admin');
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    const body = await res.json();
+    expect(body.more).toBe(false);
+    expect(body.items).toHaveLength(23);
+    expect(body.items[0]).toMatchObject({ agentIds: [agent.id], serviceId: 'ag', vasco: true });
+    expect(rpc.mock.calls.map(([, args]) => [args.p_audience, args.p_offset])).toEqual([
+      ['editor', 0],
+      ['editor', 20],
+    ]);
+  });
+  it('searches the Agent Hub list on the server, so words reach past the 500', async () => {
+    const res = await createManualApp().request('/operating-manual/library?q=%20fund%20', {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith(
+      'operating_manual_search',
+      expect.objectContaining({ p_audience: 'editor', p_query: 'fund', p_offset: 0 }),
+    );
+    const long = await createManualApp().request('/operating-manual/library?q=' + 'x'.repeat(121), {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    expect(long.status).toBe(400);
+  });
+  it('gives a waiting draft the sharing of its published version, which assistants still read', async () => {
+    const waiting = {
+      ...published,
+      id: crypto.randomUUID(),
+      state: 'draft',
+      version: 3,
+      publishedVersion: 2,
+      vasco: false,
+      agentIds: [],
+    };
+    const fresh = { ...published, id: crypto.randomUUID(), state: 'draft', publishedVersion: null };
+    rpc.mockResolvedValueOnce({ data: [waiting, fresh, published] });
+    revisions.mockResolvedValueOnce({
+      data: [
+        { id: waiting.id, version: 1, serviceId: null, agentIds: [], vasco: false },
+        { id: waiting.id, version: 2, serviceId: 'ag', agentIds: [agent.id], vasco: true },
+      ],
+    });
+    const res = await createManualApp().request('/operating-manual/library', {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    const { items } = await res.json();
+    expect(items[0]).toMatchObject({
+      vasco: false,
+      agentIds: [],
+      live: { serviceId: 'ag', agentIds: [agent.id], vasco: true },
+    });
+    expect(items[1]).not.toHaveProperty('live');
+    expect(items[2]).not.toHaveProperty('live');
+    expect(revisions).toHaveBeenCalledTimes(1);
+    expect(revisions).toHaveBeenCalledWith(
+      expect.stringContaining('skill->vasco'),
+      [waiting.id],
+      'published',
+    );
+
+    revisions.mockResolvedValueOnce({ data: null, error: { message: 'down' } });
+    rpc.mockResolvedValueOnce({ data: [waiting] });
+    const failed = await createManualApp().request('/operating-manual/library', {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    expect(failed.status).toBe(500);
+  });
+  it('stops the Agent Hub list at 500 procedures and says there are more', async () => {
+    rpc.mockResolvedValue({
+      data: Array.from({ length: 21 }, (_, i) => ({ ...published, id: 'p' + i })),
+    });
+    const res = await createManualApp().request('/operating-manual/library', {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    const body = await res.json();
+    expect(body).toMatchObject({ more: true });
+    expect(body.items).toHaveLength(500);
+    expect(rpc).toHaveBeenCalledTimes(25);
   });
   it('attributes a new approved revision to the authenticated publisher', async () => {
     expect(await (await request('super_admin', input)).json()).toMatchObject({

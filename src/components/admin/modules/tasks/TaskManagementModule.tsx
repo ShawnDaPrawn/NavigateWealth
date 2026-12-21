@@ -5,7 +5,7 @@
  * Navigate Wealth Admin Dashboard
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { DragDropContext } from '@hello-pangea/dnd';
 import { Plus } from 'lucide-react';
@@ -23,12 +23,12 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { ClearFiltersButton, FilterChip, FilterStatCard } from '../../layout/page/FilterControls';
+import { moduleSearchParams } from '../../layout/moduleSearchParams';
 import { useBoardClients, useTasks, useTaskBoard, useTaskPeople } from './hooks';
 import { getOwnerWorkload, TASK_VIEWS } from './taskOwnership';
 import { TaskViews } from './components/TaskViews';
 import { TaskAlerts } from './components/TaskAlerts';
 import { useStartTask } from './hooks/useStartTask';
-import { SkillsLibrary } from './components/SkillsLibrary';
 import { TaskColumn } from './components/TaskColumn';
 import { TaskPage } from './components/TaskPage';
 import { ArchivedTasksView } from './components/ArchivedTasksView';
@@ -41,7 +41,7 @@ import { getOverdueDays } from './utils';
 import type { Task } from './types';
 import { useCurrentUserPermissions } from '../personnel';
 
-const TASK_TABS = ['board', 'skills', 'archived'] as const;
+const TASK_TABS = ['board', 'archived'] as const;
 /** The states a task in To do can be in. */
 const TO_DO_STATES = [
   'new',
@@ -77,8 +77,8 @@ export function TaskManagementModule() {
     ...TASK_VIEWS.map((view) => view.value),
     ...Array.from(owners.keys(), (id) => 'owner-' + id),
   ]);
-  const [, setSearchParams] = useSearchParams();
-  const { canDo } = useCurrentUserPermissions();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { canDo, isSuperAdmin, permissions } = useCurrentUserPermissions();
   const start = useStartTask();
 
   const canCreate = canDo('tasks', 'create');
@@ -110,7 +110,25 @@ export function TaskManagementModule() {
 
   // The tabs and the status filter share the address
   // (?tab=archived, ?status=open).
-  const [tab, setTab] = useUrlState('tab', 'board', TASK_TABS, { clears: ['skill'] });
+  const [tab, setTab] = useUrlState('tab', 'board', TASK_TABS);
+
+  // To-Do → Skills moved to Agent Hub → Skills. An old address takes a super
+  // admin there; anyone else lands on the board and reads a procedure from a
+  // task ("Choose skill" previews every published one).
+  // Only while the address is still To-Do's: Agent Hub uses `tab=skills` too.
+  const oldSkills =
+    searchParams.get('module') === 'tasks' && searchParams.get('tab') === 'skills'
+      ? (searchParams.get('skill') ?? '')
+      : null;
+  useEffect(() => {
+    if (oldSkills === null || !permissions) return;
+    const next = moduleSearchParams(isSuperAdmin ? 'password-manager' : 'tasks');
+    if (isSuperAdmin) {
+      next.set('tab', 'skills');
+      if (oldSkills) next.set('procedure', oldSkills);
+    }
+    setSearchParams(next, { replace: true });
+  }, [oldSkills, permissions, isSuperAdmin, setSearchParams]);
   const [statusFilter, setStatusFilter] = useUrlState<TaskStatusFilter>(
     'status',
     'all',
@@ -145,7 +163,7 @@ export function TaskManagementModule() {
   });
 
   // Top-bar breadcrumb: Work / To-Do / Board (/ Task), or / New task.
-  const tabLabel = { archived: 'Archived', board: 'Board', skills: 'Skills' }[tab];
+  const tabLabel = { archived: 'Archived', board: 'Board' }[tab];
   useBreadcrumbTrail(
     isModalOpen
       ? selectedTask
@@ -231,23 +249,17 @@ export function TaskManagementModule() {
     <DsPage>
       <PageHeader
         title="To-Do"
-        description={
-          tab === 'skills'
-            ? 'Skills library and operating manual'
-            : 'Track progress, manage workloads and collaborate with your team.'
-        }
+        description="Track progress, manage workloads and collaborate with your team."
         actions={
-          tab !== 'skills' && (
-            <>
-              {selfId && <TaskAlerts tasks={tasks} selfId={selfId} onOpen={handleViewTask} />}
-              {canCreate && (
-                <DsButton variant="primary" onClick={handleCreateTask}>
-                  <Plus aria-hidden="true" />
-                  New task
-                </DsButton>
-              )}
-            </>
-          )
+          <>
+            {selfId && <TaskAlerts tasks={tasks} selfId={selfId} onOpen={handleViewTask} />}
+            {canCreate && (
+              <DsButton variant="primary" onClick={handleCreateTask}>
+                <Plus aria-hidden="true" />
+                New task
+              </DsButton>
+            )}
+          </>
         }
       />
 
@@ -260,7 +272,6 @@ export function TaskManagementModule() {
           <NavTabsTrigger value="board" count={error || isLoading ? undefined : boardCount}>
             Board
           </NavTabsTrigger>
-          <NavTabsTrigger value="skills">Skills</NavTabsTrigger>
           <NavTabsTrigger
             value="archived"
             count={error || isLoading ? undefined : archivedTasks.length}
@@ -269,11 +280,7 @@ export function TaskManagementModule() {
           </NavTabsTrigger>
         </NavTabsList>
 
-        {tab === 'skills' ? (
-          <TabsContent value="skills" className="mt-0 min-w-0">
-            <SkillsLibrary />
-          </TabsContent>
-        ) : isLoading ? (
+        {isLoading ? (
           <TaskBoardBodySkeleton />
         ) : error ? (
           <ErrorState

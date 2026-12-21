@@ -1,4 +1,4 @@
-/** Formatting for the Password Manager screens. */
+/** Formatting for the Agent Hub screens. */
 
 export function hostOf(url: string) {
   try {

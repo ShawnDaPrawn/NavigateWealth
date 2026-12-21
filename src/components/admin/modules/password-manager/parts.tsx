@@ -1,4 +1,4 @@
-/** Small shared pieces of the Password Manager screens. */
+/** Small shared pieces of the Agent Hub screens. */
 import { useId, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';

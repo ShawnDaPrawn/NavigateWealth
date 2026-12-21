@@ -1,73 +1,156 @@
 /**
- * Every skill, grouped by service. A skill is shared by all the service's
- * logins unless it was written for one login.
+ * Every skill in one list: the procedures staff, Vasco and chosen agents
+ * follow (once To-Do → Skills) and the sign-in skills agents read for a login.
+ * A procedure opens as ?procedure=<id>, a sign-in skill as ?skill=<id>.
  */
 import { useMemo, useState } from 'react';
-import { FileText, Map as MapIcon, Plus, Search } from 'lucide-react';
+import { BookOpen, ChevronDown, KeyRound, Map as MapIcon, Plus, Search } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
-import { DsCard, DsCardHead, DsMeta, DsPill, DsState, ErrorState, Notice } from '../../layout/page';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../ui/dropdown-menu';
+import {
+  DsCard,
+  DsMeta,
+  DsPill,
+  DsSegmented,
+  DsState,
+  ErrorState,
+  Notice,
+} from '../../layout/page';
+import { FilterChip } from '../../layout/page/FilterControls';
+import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue';
 import { renderPlatformGuide } from '../../../../shared/platform-guide';
-import type { Skill } from '../../../../shared/password-manager';
-import { useLogins, useServices, useSkills } from './hooks';
+import { useAgents, useLogins, useProcedures, useServices, useSkills } from './hooks';
 import { errorText } from './api';
 import { Loading } from './parts';
 import { formatDate } from './format';
 import { PreviewDialog } from './PreviewDialog';
+import { skillRows, type SkillRow } from './skillRows';
+
+type Show = 'all' | 'drafts' | 'procedure' | 'signin';
+const ALL_SYSTEMS = 'all';
+
+const SHOW: { value: Show; label: string; keep: (r: SkillRow) => boolean }[] = [
+  { value: 'all', label: 'All', keep: () => true },
+  { value: 'drafts', label: 'Drafts', keep: (r) => r.draft },
+  { value: 'procedure', label: 'Procedures', keep: (r) => r.kind === 'procedure' },
+  { value: 'signin', label: 'Sign-in skills', keep: (r) => r.kind === 'signin' },
+];
+
+function Row({ row, onOpen }: { row: SkillRow; onOpen: () => void }) {
+  const Icon = row.kind === 'procedure' ? BookOpen : KeyRound;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="grid w-full gap-2 px-5 py-3 text-left transition-colors hover:bg-nw-paper sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-start sm:gap-4"
+      >
+        <span className="flex min-w-0 items-start gap-3">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-nw-violet" aria-hidden="true" />
+          <span className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+            <span className="font-medium text-nw-ink">{row.title}</span>
+            <DsMeta>{row.detail}</DsMeta>
+            {row.whenToUse && <span className="text-[13px] text-nw-text-3">{row.whenToUse}</span>}
+          </span>
+        </span>
+        <span className="min-w-0 pl-7 text-[13px] text-nw-text-2 [overflow-wrap:anywhere] sm:pl-0">
+          <span className="sm:hidden">Uses: </span>
+          {row.uses}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1 pl-7 sm:pl-0">
+          <span className="sr-only">Who can use it: </span>
+          {row.audience.length ? (
+            row.audience.map((who) => (
+              <span
+                key={who}
+                className="rounded border border-nw-line bg-white px-2 py-0.5 text-xs text-nw-text-2"
+              >
+                {who}
+              </span>
+            ))
+          ) : (
+            <DsMeta>Not yet in use</DsMeta>
+          )}
+        </span>
+        <span className="flex flex-wrap items-center gap-2 pl-7 sm:grid sm:justify-items-end sm:gap-1 sm:pl-0">
+          <DsPill tone={row.status.tone}>{row.status.label}</DsPill>
+          <DsMeta>
+            {formatDate(row.updatedAt)}
+            {row.byAgent ? ' by ' + row.byAgent : ''}
+          </DsMeta>
+        </span>
+      </button>
+    </li>
+  );
+}
 
 export function SkillsTab({
   onOpenSkill,
+  onOpenProcedure,
 }: {
   onOpenSkill: (id: string, from?: { serviceId?: string }) => void;
+  onOpenProcedure: (id: string) => void;
 }) {
+  const [query, setQuery] = useState('');
+  // Past the server's limit the full list is cut short, so words go to the
+  // server too; below it the list is whole and the box filters it here.
+  const library = useProcedures();
+  const settled = useDebouncedValue(query.trim(), 300);
+  const searched = useProcedures(library.data?.more ? settled : '');
+  const procedures = library.data?.more && settled ? searched : library;
   const skills = useSkills();
   const services = useServices();
   const logins = useLogins();
-  const [query, setQuery] = useState('');
+  const agents = useAgents();
+  const [show, setShow] = useState<Show>('all');
+  const [system, setSystem] = useState(ALL_SYSTEMS);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  const loginName = useMemo(
-    () => new Map((logins.data ?? []).map((l) => [l.id, l.name])),
-    [logins.data],
+  const sources = [procedures, skills, services, logins, agents];
+  const rows = useMemo(
+    () =>
+      skillRows({
+        procedures: procedures.data?.items ?? [],
+        skills: skills.data ?? [],
+        services: services.data ?? [],
+        logins: logins.data ?? [],
+        agents: agents.data?.items ?? [],
+      }),
+    [procedures.data, skills.data, services.data, logins.data, agents.data],
   );
-  const q = query.trim().toLowerCase();
-  const matches = (s: Skill) =>
-    !q || [s.name, s.whenToUse, s.instructions].join(' ').toLowerCase().includes(q);
 
-  if (skills.isLoading || services.isLoading) return <Loading what="skills" />;
-  if (skills.error || services.error)
+  if (sources.some((s) => s.isLoading)) return <Loading what="skills" />;
+  const failed = sources.filter((s) => s.error);
+  if (failed.length)
     return (
       <ErrorState
         title="Skills did not load"
-        description={errorText(skills.error ?? services.error)}
-        onRetry={() => {
-          void skills.refetch();
-          void services.refetch();
-        }}
+        description={errorText(failed[0].error)}
+        onRetry={() => failed.forEach((s) => void s.refetch())}
       />
     );
 
-  const all = skills.data ?? [];
-  const groups = (services.data ?? []).map((service) => ({
-    service,
-    rows: all.filter((s) => s.serviceId === service.id && matches(s)),
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = rows.filter(
+    (r) =>
+      (system === ALL_SYSTEMS || r.serviceId === system) && words.every((w) => r.text.includes(w)),
+  );
+  const keep = SHOW.find((s) => s.value === show)!.keep;
+  const visible = found.filter(keep);
+  const systemOptions = (services.data ?? []).map((s) => ({
+    value: s.id,
+    label: s.name,
+    count: rows.filter((r) => r.serviceId === s.id).length,
   }));
 
   return (
     <div className="grid gap-5">
-      <Notice
-        title="A skill tells an AI agent how to do one job, in plain English."
-        className="bg-nw-violet-50"
-      >
-        Write it once for a service and every login of that service uses it. When one login works
-        differently, add a skill to that login only. To publish a procedure for staff, team Vasco or
-        selected agents, open{' '}
-        <a className="underline" href="/admin?module=tasks&amp;tab=skills">
-          To-Do → Skills
-        </a>
-        .
-      </Notice>
-
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
           <Search
@@ -75,6 +158,7 @@ export function SkillsTab({
             aria-hidden="true"
           />
           <Input
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search skills"
@@ -82,113 +166,109 @@ export function SkillsTab({
             className="pl-9"
           />
         </div>
-        <Button className="ml-auto" onClick={() => onOpenSkill('new')}>
-          <Plus aria-hidden="true" />
-          New skill
-        </Button>
+        <FilterChip
+          label="System"
+          value={system}
+          allValue={ALL_SYSTEMS}
+          allLabel="All systems"
+          options={systemOptions}
+          onChange={setSystem}
+        />
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setGuideOpen(true)}>
+            <MapIcon aria-hidden="true" />
+            Platform map
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                <Plus aria-hidden="true" />
+                New skill
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-w-72">
+              <DropdownMenuItem onSelect={() => onOpenProcedure('new')} className="grid gap-0.5">
+                <span className="font-medium">Procedure</span>
+                <span className="text-xs text-nw-text-3">
+                  Steps staff, Vasco and chosen agents follow
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  onOpenSkill('new', system === ALL_SYSTEMS ? undefined : { serviceId: system })
+                }
+                className="grid gap-0.5"
+              >
+                <span className="font-medium">Sign-in skill</span>
+                <span className="text-xs text-nw-text-3">
+                  How an agent works with a system&apos;s logins
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
-      {all.length === 0 && !q && (
-        <DsCard>
-          <DsState
-            icon={<FileText />}
-            title="No skills yet"
-            action={
-              <Button onClick={() => onOpenSkill('new')}>
-                <Plus aria-hidden="true" />
-                Write your first skill
-              </Button>
-            }
-          >
-            Start with the job you most often ask an agent to do, such as downloading a monthly
-            statement from a provider.
-          </DsState>
-        </DsCard>
+      <DsSegmented
+        label="Show"
+        value={show}
+        onChange={setShow}
+        options={SHOW.map((s) => ({
+          value: s.value,
+          label: (
+            <>
+              {s.label}
+              <span className="tabular-nums opacity-70">{found.filter(s.keep).length}</span>
+            </>
+          ),
+        }))}
+      />
+
+      {procedures.data?.more && (
+        <Notice
+          title={
+            procedures === searched
+              ? 'Showing the first 500 procedures that match.'
+              : 'Showing the first 500 procedures.'
+          }
+        >
+          {procedures === searched
+            ? 'Add words to narrow the search.'
+            : 'Search to find one that is not listed.'}
+        </Notice>
       )}
 
-      {groups
-        .filter(({ service, rows }) => rows.length > 0 || (service.builtIn && !q))
-        .map(({ service, rows }) => (
-          <DsCard key={service.id}>
-            <DsCardHead
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  {service.name}
-                  <DsMeta>
-                    {service.logins} {service.logins === 1 ? 'login' : 'logins'}
-                  </DsMeta>
-                </span>
-              }
-              actions={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onOpenSkill('new', { serviceId: service.id })}
-                >
-                  <Plus aria-hidden="true" />
-                  Add skill
-                </Button>
-              }
-            />
-            <ul className="divide-y divide-nw-line">
-              {service.builtIn && !q && (
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setGuideOpen(true)}
-                    className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-nw-paper"
-                  >
-                    <MapIcon className="mt-0.5 h-4 w-4 text-nw-violet" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-nw-ink">Platform map</span>
-                      <span className="block text-[13px] text-nw-text-3">
-                        Every admin module, what it is for and its address. Agents read it with
-                        every Navigate Wealth login.
-                      </span>
-                    </span>
-                    <DsPill tone="brand">Built in</DsPill>
-                  </button>
-                </li>
-              )}
-              {rows.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSkill(s.id)}
-                    className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-nw-paper"
-                  >
-                    <FileText className="mt-0.5 h-4 w-4 text-nw-violet" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-nw-ink">{s.name}</span>
-                      {s.whenToUse && (
-                        <span className="block text-[13px] text-nw-text-3">{s.whenToUse}</span>
-                      )}
-                    </span>
-                    <span className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
-                      <DsPill tone={s.credentialId ? 'info' : 'neutral'}>
-                        {s.credentialId
-                          ? 'Only ' + (loginName.get(s.credentialId) ?? 'one login')
-                          : 'Every ' + service.name + ' login'}
-                      </DsPill>
-                      <DsMeta>
-                        Updated {formatDate(s.updatedAt)}
-                        {s.updatedBy.startsWith('AI agent') ? ' by ' + s.updatedBy : ''}
-                      </DsMeta>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </DsCard>
-        ))}
-
-      {q && groups.every((g) => g.rows.length === 0) && (
-        <DsCard>
+      <DsCard>
+        <div className="hidden gap-4 border-b border-nw-line px-5 py-2 text-xs font-medium text-nw-text-3 sm:grid sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+          <span>Skill</span>
+          <span>Login it uses</span>
+          <span>Who can use it</span>
+          <span className="text-right">Status</span>
+        </div>
+        {visible.length ? (
+          <ul className="divide-y divide-nw-line">
+            {visible.map((row) => (
+              <Row
+                key={row.kind + row.id}
+                row={row}
+                onOpen={() =>
+                  row.kind === 'procedure' ? onOpenProcedure(row.id) : onOpenSkill(row.id)
+                }
+              />
+            ))}
+          </ul>
+        ) : rows.length ? (
           <DsState icon={<Search />} title="No skills match">
-            Try another word.
+            Try another word, or show every system.
           </DsState>
-        </DsCard>
-      )}
+        ) : (
+          <DsState icon={<BookOpen />} title="No skills yet">
+            Start with the job you most often ask an agent or a colleague to do, such as downloading
+            a monthly statement from a provider.
+          </DsState>
+        )}
+      </DsCard>
 
       {guideOpen && (
         <PreviewDialog

@@ -1,5 +1,6 @@
-import type { ManualEntry } from '../../../../../shared/operating-manual';
-import { DsCard, DsCardBody, DsSection, Notice } from '../../../layout/page';
+/** One procedure as staff, Vasco and agents read it. Used by To-Do and the Agent Hub. */
+import type { ManualEntry } from '../../../shared/operating-manual';
+import { DsCard, DsCardBody, DsSection, Notice } from '../layout/page';
 
 export function ManualInstructions({ skill }: { skill: ManualEntry }) {
   return (
