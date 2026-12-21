@@ -564,10 +564,13 @@ stated prerequisite has already caused a production outage once.
   Centurion, 0178; the printed forms take the footer from
   `src/config/companyFacts.ts`, as every form does. The Legislated Disclosure
   Notice, one of the first five, was corrected the same day at the owner's
-  request to "Wealthfront (Pty) Ltd trading as “Navigate Wealth”". The admin
-  email footer (`admin:email:footer`, set in the admin) still gives the
-  company as "Wealthfront Pty Ltd t/a “Navigate Wealth”" and its own address,
-  25 Sovereign Dr, Route 21 Business Park, Irene, 0157.
+  request to "Wealthfront (Pty) Ltd trading as “Navigate Wealth”". Emails
+  print their footer from the defaults in `src/shared/email/emailLayout.ts`,
+  as no `email_footer_settings` is saved: "Wealthfront (Pty) Ltd (Reg. No.
+  2024/071953/07), trading as Navigate Wealth" and the Pretoria, 0157 address.
+  An older row that nothing reads, `admin:email:footer`, still gave
+  "Wealthfront Pty Ltd" and an Irene address; it was corrected to match at the
+  owner's request the same day.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries
