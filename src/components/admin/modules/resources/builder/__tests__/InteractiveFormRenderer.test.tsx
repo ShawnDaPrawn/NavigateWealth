@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { InteractiveFormRenderer } from '../InteractiveFormRenderer';
 
 vi.mock('dompurify', () => ({
@@ -79,6 +79,38 @@ describe('InteractiveFormRenderer', () => {
       />,
     );
     expect(screen.getByText('Your Name')).toBeDefined();
+  });
+
+  it('asks a long answer in a text box across the grid, and a short one in a line', () => {
+    const onChange = vi.fn();
+    const blocks = [
+      {
+        id: 'notes',
+        type: 'field_grid',
+        data: {
+          columns: 2,
+          fields: [
+            { label: 'Client full name', key: 'name' },
+            { label: 'Adviser notes', key: 'adviserNotes', lines: 20 },
+          ],
+        },
+      },
+    ];
+    render(
+      <InteractiveFormRenderer
+        blocks={blocks as unknown as import('../types').FormBlock[]}
+        responses={{ adviserNotes: 'First line' }}
+        onChange={onChange}
+      />,
+    );
+    const notes = screen.getByLabelText('Adviser notes') as HTMLTextAreaElement;
+    expect(notes.tagName).toBe('TEXTAREA');
+    expect(notes.rows).toBe(8);
+    expect(notes.value).toBe('First line');
+    expect(notes.closest('div')?.className).toContain('col-span-full');
+    expect((screen.getByLabelText('Client full name') as HTMLElement).tagName).toBe('INPUT');
+    fireEvent.change(notes, { target: { value: 'First line\nSecond line' } });
+    expect(onChange).toHaveBeenCalledWith('adviserNotes', 'First line\nSecond line');
   });
 
   it('renders in readOnly mode', () => {

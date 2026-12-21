@@ -68,11 +68,16 @@ export function splitUnits(wrapper: Element, kind: 'text' | 'rows'): Element[] |
 }
 
 /**
- * A unit that must not end a page: a heading, or a short line set wholly in
- * bold that heads what follows it.
+ * A unit that must not end a page: a heading, a short line set wholly in bold
+ * that heads what follows it, or a table row of headings only (the label over
+ * a long answer's box).
  */
 export function isHeadingUnit(unit: Element): boolean {
   if (/^H[1-6]$/.test(unit.tagName)) return true;
+  if (unit.tagName === 'TR') {
+    const cells = Array.from((unit as HTMLTableRowElement).cells);
+    return cells.length > 0 && cells.every((cell) => cell.tagName === 'TH');
+  }
   if (unit.tagName !== 'P') return false;
   const text = unit.textContent?.trim() ?? '';
   if (!text || text.length > 120) return false;

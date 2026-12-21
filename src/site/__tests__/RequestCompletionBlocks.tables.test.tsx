@@ -4,6 +4,7 @@
  * suppliers in a table, and the Financial Services Required form heads each
  * group of services.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { RequestCompletionBlocks } from '../sections/RequestCompletionBlocks';
@@ -57,5 +58,34 @@ describe('the client link page', () => {
     expect(name.closest('tr')?.textContent).toBe('Full nameShawn Francisco');
     expect(within(table).queryByRole('checkbox')).toBeNull();
     expect(within(table).queryByRole('textbox')).toBeNull();
+  });
+
+  it('asks a long answer in a text box across the grid', () => {
+    show([
+      {
+        id: 'g',
+        type: 'field_grid',
+        data: {
+          columns: 2,
+          fields: [
+            { label: 'Client full name', key: 'name' },
+            { label: 'Your investment goal is', key: 'goal', lines: 4 },
+          ],
+        },
+      },
+    ]);
+    const goal = screen.getByLabelText('Your investment goal is') as HTMLTextAreaElement;
+    expect(goal.tagName).toBe('TEXTAREA');
+    expect(goal.rows).toBe(4);
+    expect(goal.closest('.nwrc-field')?.className).toContain('nwrc-field--wide');
+    expect((screen.getByLabelText('Client full name') as HTMLElement).tagName).toBe('INPUT');
+  });
+
+  it("wraps a declaration's long blank line on a phone rather than running off the page", () => {
+    // "I ______ confirm that I have read the above notice." is one unbroken run
+    // of underscores, wider than a phone: the page's text must break inside it.
+    const css = readFileSync('src/site/styles/request-completion.css', 'utf8');
+    const rule = css.match(/\.nw-site \.nwrc-para \{[^}]*\}/)?.[0] ?? '';
+    expect(rule).toContain('overflow-wrap: anywhere');
   });
 });

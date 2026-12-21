@@ -33,6 +33,7 @@ import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
+import { answerLines, screenRows } from '@/shared/forms/longAnswer';
 import {
   choiceAnswerKey,
   gridAnswerKey,
@@ -96,20 +97,35 @@ export const InteractiveFormRenderer = ({
           <div className={`grid ${gridClass} gap-6 mb-6`}>
             {(block.data as FieldGridData).fields.map((field: FieldGridItem, idx: number) => {
               const fieldKey = gridAnswerKey(block.id, field, idx);
+              const lines = answerLines(field);
+              const inputId = `${block.id}-field-${idx}`;
 
               return (
-                <div key={idx} className="space-y-2">
-                  <Label className="text-sm font-medium text-gray-700">
+                <div key={idx} className={cn('space-y-2', lines > 1 && 'col-span-full')}>
+                  <Label htmlFor={inputId} className="text-sm font-medium text-gray-700">
                     {field.label}
                     {field.required && <span className="text-red-500 ml-1">*</span>}
                   </Label>
-                  <Input
-                    value={String(responses[fieldKey] ?? '')}
-                    onChange={(e) => onChange(fieldKey, e.target.value)}
-                    placeholder={field.placeholder}
-                    disabled={readOnly}
-                    required={field.required}
-                  />
+                  {lines > 1 ? (
+                    <Textarea
+                      id={inputId}
+                      rows={screenRows(lines)}
+                      value={String(responses[fieldKey] ?? '')}
+                      onChange={(e) => onChange(fieldKey, e.target.value)}
+                      placeholder={field.placeholder}
+                      disabled={readOnly}
+                      required={field.required}
+                    />
+                  ) : (
+                    <Input
+                      id={inputId}
+                      value={String(responses[fieldKey] ?? '')}
+                      onChange={(e) => onChange(fieldKey, e.target.value)}
+                      placeholder={field.placeholder}
+                      disabled={readOnly}
+                      required={field.required}
+                    />
+                  )}
                 </div>
               );
             })}

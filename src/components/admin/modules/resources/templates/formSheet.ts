@@ -143,6 +143,8 @@ ${S} .nwf-grid td.nwf-signed {
   vertical-align: bottom;
 }
 ${S} .nwf-grid td.nwf-lines { height: 9mm; }
+/* A long answer: its height is set on the cell, from the lines it holds. */
+${S} .nwf-grid td.nwf-long { vertical-align: top; white-space: pre-wrap; }
 ${S} .nwf-grid thead th { font-size: 9px; letter-spacing: 0.04em; }
 ${S} .nwf-grid .nwf-num { text-align: right; font-variant-numeric: tabular-nums; }
 ${S} .nwf-grid .nwf-centre { text-align: center; }

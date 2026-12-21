@@ -1,7 +1,7 @@
 /**
  * The inspector's editor for a details grid: how many questions sit on a row,
  * and each question's label, where its answer comes from, whether it is
- * required, and its place in the grid.
+ * required, whether it is answered at length, and its place in the grid.
  *
  * An answer is either typed on the form and saved under the field's key, or
  * filled from the client record (a key from `@/shared/product-keys`). A
@@ -11,11 +11,13 @@
  * without a key keeps answering under `field_<block>_<position>`, which its
  * answers, and any show when rule about it, already use.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { ALL_PRODUCT_KEYS } from '@/shared/product-keys';
+import { answerLines } from '@/shared/forms/longAnswer';
 import { DsButton, DsCount, DsSegmented } from '../../../../layout/page';
 import { Input } from '../../../../../ui/input';
+import { NumberInputField } from '../../../../../ui/number-input';
 import { cn } from '../../../../../ui/utils';
 import { clampPairs } from '../../components/formSheetValues';
 import type { FieldGridData, FieldGridItem, FormBlock } from '../types';
@@ -35,6 +37,9 @@ const PER_ROW = [
 ] as const;
 
 type PerRow = (typeof PER_ROW)[number]['value'];
+
+/** Lines a question gets when it is first made a long answer. */
+const LONG_ANSWER_LINES = 4;
 
 const recordName = (key: string | undefined) =>
   ALL_PRODUCT_KEYS.find((candidate) => candidate.id === key)?.name;
@@ -136,6 +141,7 @@ export function GridFieldsEditor({ block, onChange }: GridFieldsEditorProps) {
               }
               onTypeInstead={() => patch(index, { key: keyForLabel(fields, index) })}
               onRequired={(required) => patch(index, { required })}
+              onLines={(lines) => patch(index, { lines })}
               onMove={(to, control) => move(index, to, control)}
               onRemove={() => remove(index)}
             />
@@ -162,6 +168,8 @@ interface FieldRowProps {
   onRecordKey: (key: string) => void;
   onTypeInstead: () => void;
   onRequired: (required: boolean) => void;
+  /** Lines of writing space for a long answer; undefined for a short one. */
+  onLines: (lines: number | undefined) => void;
   onMove: (to: number, control: 'up' | 'down') => void;
   onRemove: () => void;
 }
@@ -177,10 +185,12 @@ function FieldRow({
   onRecordKey,
   onTypeInstead,
   onRequired,
+  onLines,
   onMove,
   onRemove,
 }: FieldRowProps) {
   const n = index + 1;
+  const lines = answerLines(field);
   const fromRecord = isRecordKey(field.key);
   const icon = 'w-8 shrink-0 px-0';
 
@@ -239,6 +249,24 @@ function FieldRow({
         )}
       </div>
 
+      <div className="flex h-7 items-center gap-2 pl-6">
+        <label className="flex items-center gap-2 text-xs text-nw-text">
+          <input
+            type="checkbox"
+            checked={lines > 1}
+            onChange={(event) => onLines(event.target.checked ? LONG_ANSWER_LINES : undefined)}
+            className="h-3.5 w-3.5 accent-nw-violet"
+          />
+          Long answer
+        </label>
+        {lines > 1 && (
+          <>
+            <LinesInput n={n} lines={lines} onLines={onLines} />
+            <Hint>lines on paper</Hint>
+          </>
+        )}
+      </div>
+
       <div className="flex items-center gap-1 pl-6">
         <label className="flex items-center gap-2 text-xs text-nw-text">
           <input
@@ -283,6 +311,42 @@ function FieldRow({
         </DsButton>
       </div>
     </li>
+  );
+}
+
+/**
+ * How many lines a long answer has on paper. What is typed is kept as typed
+ * until it is a number of lines, so "12" can be typed through "1"; leaving
+ * the box shows the lines the question has.
+ */
+function LinesInput({
+  n,
+  lines,
+  onLines,
+}: {
+  n: number;
+  lines: number;
+  onLines: (lines: number) => void;
+}) {
+  // "12" is typed through "1", which is not yet a number of lines, so a figure
+  // under 2 is left in the box unsaved. Leaving the box on one remounts it,
+  // which puts the saved figure back.
+  const [round, setRound] = useState(0);
+  return (
+    <NumberInputField
+      key={round}
+      aria-label={`Lines for question ${n}`}
+      title="Lines of writing space on the printed form"
+      value={lines}
+      onValueChange={(value) => {
+        const next = answerLines({ lines: value });
+        if (next > 1 && next !== lines) onLines(next);
+      }}
+      onBlur={(event) => {
+        if (answerLines({ lines: event.currentTarget.value }) !== lines) setRound((r) => r + 1);
+      }}
+      className="h-7 w-14 shrink-0 px-1.5 text-xs tabular-nums"
+    />
   );
 }
 

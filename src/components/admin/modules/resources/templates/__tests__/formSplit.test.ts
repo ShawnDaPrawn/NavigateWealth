@@ -61,6 +61,17 @@ describe('isHeadingUnit', () => {
     expect(isHeadingUnit(mixed)).toBe(false);
     expect(isHeadingUnit(plain)).toBe(false);
   });
+
+  it("keeps a row of headings only, a long answer's label, with the box under it", () => {
+    const [label, pair, box] = Array.from(
+      parse(
+        '<table><tbody><tr><th colspan="4">Adviser notes</th></tr><tr><th>Name</th><td></td></tr><tr><td colspan="4"></td></tr></tbody></table>',
+      ).querySelectorAll('tr'),
+    );
+    expect(isHeadingUnit(label)).toBe(true);
+    expect(isHeadingUnit(pair)).toBe(false);
+    expect(isHeadingUnit(box)).toBe(false);
+  });
 });
 
 describe('splitUnits', () => {
