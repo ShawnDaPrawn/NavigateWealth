@@ -14,8 +14,9 @@ import { DsMeta, ErrorState, Notice } from '../../layout/page';
 import { ManualInstructions } from '../../components/ManualInstructions';
 import { formatDate } from './format';
 import { useProcedure, useProcedureSuggestions } from './hooks';
-import { Loading } from './parts';
+import { Loading, SuggestionChanged } from './parts';
 import { ProcedureEditor } from './ProcedureEditor';
+import { useOpenedSuggestion } from './openedSuggestion';
 import { Gone } from './SkillEditor';
 
 function SuggestedBy({
@@ -82,7 +83,13 @@ function SuggestedBy({
 
 export function ProcedureSuggestionReview({ id, onClose }: { id: string; onClose: () => void }) {
   const suggestions = useProcedureSuggestions();
-  const suggestion = suggestions.data?.items.find((s) => s.id === id);
+  // The text being reviewed stays put while the list refreshes underneath it.
+  const {
+    opened: suggestion,
+    newer,
+    settled,
+    show,
+  } = useOpenedSuggestion(suggestions.data?.items.find((s) => s.id === id));
   const record = useProcedure(suggestion?.procedureId ?? null);
 
   const header = (
@@ -106,7 +113,7 @@ export function ProcedureSuggestionReview({ id, onClose }: { id: string; onClose
     </div>
   );
 
-  if (suggestions.isError)
+  if (suggestions.isError && !suggestion)
     return page(
       <ErrorState
         title="This suggestion did not open"
@@ -116,7 +123,7 @@ export function ProcedureSuggestionReview({ id, onClose }: { id: string; onClose
   if (suggestions.isLoading) return page(<Loading what="the suggestion" />);
   if (!suggestion)
     return page(<Gone onClose={onClose}>This suggestion was already published or discarded.</Gone>);
-  if (suggestion.procedureId && record.isError)
+  if (suggestion.procedureId && record.isError && !record.data)
     return page(
       <ErrorState
         title="The procedure it changes did not open"
@@ -127,9 +134,14 @@ export function ProcedureSuggestionReview({ id, onClose }: { id: string; onClose
 
   return page(
     <>
+      <SuggestionChanged
+        newer={Boolean(newer)}
+        settled={settled}
+        onShow={() => newer && show(newer)}
+      />
       <SuggestedBy suggestion={suggestion} current={record.data} />
       <ProcedureEditor
-        key={suggestion.revision + (record.data?.version ?? '')}
+        key={suggestion.revision}
         record={record.data}
         suggestion={suggestion}
         close={onClose}

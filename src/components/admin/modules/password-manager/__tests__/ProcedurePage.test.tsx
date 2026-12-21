@@ -98,6 +98,7 @@ function open(procedure: string, address = '&procedure=' + procedure) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return client;
 }
 const address = () => screen.getByTestId('search').textContent;
 
@@ -217,6 +218,42 @@ it('reviews a suggested change in the editor, publishes it with the procedure’
     expect.anything(),
   );
   await waitFor(() => expect(address()).toBe('?module=password-manager&tab=skills'));
+});
+
+it('keeps the reviewer’s edits when the agent sends newer text, and publishes only what was seen', async () => {
+  waiting = [suggestion()];
+  vi.mocked(api.post).mockResolvedValue({ success: true });
+  const client = open('', '&procedureSuggestion=' + SID);
+  const name = await screen.findByLabelText(/Skill name/);
+  fireEvent.change(name, { target: { value: 'Review a statement' } });
+
+  // The agent revises it; the list's next refresh brings the newer revision.
+  waiting = [suggestion({ revision: 'rev-2', steps: ['Something else'] })];
+  await client.invalidateQueries();
+  expect(await screen.findByText('The agent sent newer text.')).toBeDefined();
+  expect(screen.getByDisplayValue('Review a statement')).toBeDefined();
+  expect(screen.getByDisplayValue(/File the note/)).toBeDefined();
+
+  fireEvent.click(screen.getByText('Approve and publish'));
+  fireEvent.click(await screen.findByText('Publish'));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      '/password-vault/procedure-suggestions/' + SID + '/settled',
+      { revision: 'rev-1', outcome: 'published' },
+      expect.anything(),
+    ),
+  );
+});
+
+it('shows the newer text only when the reviewer asks for it', async () => {
+  waiting = [suggestion()];
+  const client = open('', '&procedureSuggestion=' + SID);
+  expect(await screen.findByDisplayValue(/File the note/)).toBeDefined();
+  waiting = [suggestion({ revision: 'rev-2', steps: ['Something else'] })];
+  await client.invalidateQueries();
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the newer text' }));
+  expect(await screen.findByDisplayValue('Something else')).toBeDefined();
+  expect(screen.queryByText('The agent sent newer text.')).toBeNull();
 });
 
 it('discards a suggested new procedure after asking, without writing to the manual', async () => {

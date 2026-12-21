@@ -56,6 +56,12 @@ editors because their rules differ:
   suggestion the reviewer worked from (a newer one from the agent stays).
   Both sides check the text with `manual-fields.ts`.
 
+Both review pages keep the revision the reviewer opened
+(`useOpenedSuggestion` in `openedSuggestion.ts`). When the minute's refresh
+brings newer text from the agent, the page says so and offers it, rather than
+replacing what the reviewer is editing. Publishing or discarding acts on the
+opened revision, which the server refuses once it is out of date.
+
 `skillRows.ts` turns them all into rows of one shape. It decides "who can use
 it" with the same rules the server applies:
 
