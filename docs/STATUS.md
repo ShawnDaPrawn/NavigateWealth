@@ -141,7 +141,9 @@ stated prerequisite has already caused a production outage once.
   lists them all for the hub, at most 500, and searches past that) and a task's "Choose skill". Only
   super admins can edit or publish. Staff (from a task), team Vasco and the
   Agent Hub MCP read the current publication through `operating_manual_search`. Each assistant requires an
-  explicit grant on the publication. See the
+  explicit grant on the publication. Agents find and read procedures and sign-in skills together with
+  `search_skills` and `get_skill`; the older `search_operating_manual` and `get_skills` still answer
+  until the `agent-hub` function replaces the MCP. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
   Super admins can [delegate internal work](runbooks/password-manager.md#delegate-internal-work)
   from a linked task. Vasco can draft in the background. A named external connection

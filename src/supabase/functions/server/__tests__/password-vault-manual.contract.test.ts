@@ -9,7 +9,7 @@ vi.mock('../kv_store.tsx', async () =>
 );
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 const searchManual = vi.hoisted(() => vi.fn());
-vi.mock('../repositories/operating-manual.ts', () => ({ searchManual }));
+vi.mock('../repositories/operating-manual.ts', () => ({ searchManual, readManualEntry: vi.fn() }));
 const jobs = vi.hoisted(() => ({ assignedTasks: vi.fn(), updateAssignedTask: vi.fn() }));
 vi.mock('../repositories/task-runs.ts', () => jobs);
 

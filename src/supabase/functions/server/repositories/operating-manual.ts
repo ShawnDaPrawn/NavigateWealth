@@ -96,26 +96,44 @@ async function withLiveSharing(items: LibraryRecord[]) {
   return items.map((r) => (live.has(r.id) ? { ...r, live: live.get(r.id) } : r));
 }
 
+const entry = ({
+  id,
+  version,
+  title,
+  category,
+  whenToUse,
+  requirements,
+  steps,
+  stopWhen,
+  completion,
+}: ManualRecord): ManualEntry => ({
+  id,
+  version,
+  title,
+  category,
+  whenToUse,
+  requirements,
+  steps,
+  stopWhen,
+  completion,
+});
+
 /** One projection for staff Vasco and the vault. No agent assignments, vault data or authors. */
 export async function searchManual(
   query: string,
   as: 'vasco' | Agent,
   serviceId?: string,
 ): Promise<ManualEntry[]> {
-  const rows = await read(as, query, 0, undefined, serviceId);
-  return rows.map(
-    ({ id, version, title, category, whenToUse, requirements, steps, stopWhen, completion }) => ({
-      id,
-      version,
-      title,
-      category,
-      whenToUse,
-      requirements,
-      steps,
-      stopWhen,
-      completion,
-    }),
-  );
+  return (await read(as, query, 0, undefined, serviceId)).map(entry);
+}
+
+/**
+ * One procedure as an assistant may read it: its published version, only if
+ * that version is shared with the assistant and, for an agent, in its reach.
+ */
+export async function readManualEntry(id: string, as: 'vasco' | Agent) {
+  const [row] = await read(as, '', 0, id);
+  return row ? entry(row) : null;
 }
 
 export async function appendRevision(
