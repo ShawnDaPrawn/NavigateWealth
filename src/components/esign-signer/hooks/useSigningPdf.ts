@@ -14,7 +14,30 @@ interface PageDim {
   height: number;
 }
 
-/** The document owns its worker. Each zoom level owns its own observer and paint jobs. */
+/**
+ * The most pixels one page's drawing may hold. Phone browsers stop drawing a
+ * canvas past about 16.7 million (iOS Safari leaves it blank), which a page
+ * at 200% on a 3x screen passes; past this the drawing is made a little
+ * softer instead.
+ */
+const MAX_PAGE_PIXELS = 16_000_000;
+
+/** Device pixels per CSS pixel for a page of this size, within the cap. */
+function drawingRatio(width: number, height: number) {
+  const dpr = window.devicePixelRatio || 1;
+  const area = width * height * dpr * dpr;
+  return area > MAX_PAGE_PIXELS ? dpr * Math.sqrt(MAX_PAGE_PIXELS / area) : dpr;
+}
+
+/**
+ * The document owns its worker. Each zoom level owns its own observer and paint jobs.
+ *
+ * A page's canvas always fills its page box (CSS), whatever size its drawing
+ * is: the drawing is never given a pixel size of its own. While a page waits
+ * to be drawn again at a new zoom, its last drawing is stretched to the box,
+ * so it stays under its fields. A canvas sized in pixels used to outgrow a
+ * page box held to the screen's width, and the fields drifted off their lines.
+ */
 export function useSigningPdf(documentUrl: string, zoom: number) {
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const canvasRefs = useRef(new Map<number, HTMLCanvasElement>());
@@ -70,8 +93,13 @@ export function useSigningPdf(documentUrl: string, zoom: number) {
     };
   }, [documentUrl, attempt]);
 
+  // "Drawn" means drawn once: a page redrawn at a new zoom keeps showing its
+  // last drawing, not the loading placeholder.
   useEffect(() => {
     setRenderedPages(new Set());
+  }, [pageDims]);
+
+  useEffect(() => {
     const pdf = pdfDocRef.current;
     if (!pdf || !pageDims.length) return;
 
@@ -92,18 +120,28 @@ export function useSigningPdf(documentUrl: string, zoom: number) {
         const page = await doc.getPage(pageNumber);
         if (!current()) return;
         const viewport = page.getViewport({ scale: zoom / 100 });
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas unavailable');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const task = page.render({ canvas, canvasContext: ctx, viewport });
+        const ratio = drawingRatio(viewport.width, viewport.height);
+        // Draw off screen, then swap the drawing in, so the page never shows
+        // blank while it is being drawn again.
+        const sheet = document.createElement('canvas');
+        sheet.width = Math.floor(viewport.width * ratio);
+        sheet.height = Math.floor(viewport.height * ratio);
+        const sheetCtx = sheet.getContext('2d');
+        if (!sheetCtx) throw new Error('Canvas unavailable');
+        sheetCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const task = page.render({ canvas: sheet, canvasContext: sheetCtx, viewport });
         jobs.set(pageNumber, task);
         await task.promise;
-        if (current()) setRenderedPages((prev) => new Set(prev).add(pageNumber));
+        if (!current()) return;
+        canvas.width = sheet.width;
+        canvas.height = sheet.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        ctx.drawImage(sheet, 0, 0);
+        // Let the off-screen copy's memory go now, not at the next collection.
+        sheet.width = 0;
+        sheet.height = 0;
+        setRenderedPages((prev) => (prev.has(pageNumber) ? prev : new Set(prev).add(pageNumber)));
       } catch {
         if (current()) setPdfError('Could not display the document. Please try again.');
       } finally {
