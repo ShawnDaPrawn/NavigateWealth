@@ -1,16 +1,19 @@
 /**
- * MCP server for the password manager (Streamable HTTP, JSON responses).
+ * MCP server for the Agent Hub, once the Password Manager (Streamable HTTP,
+ * JSON responses).
  *
- * Callers are AI agents connected under Password Manager → AI agents, with an
- * `nwvc_` token from OAuth (Claude custom connector, ChatGPT app) or a bearer
- * token. Internal tasks use list_assigned_tasks and update_task_run. Each
- * assignment permits internal work only. For a separately authorised login:
+ * Callers are AI agents connected under Agent Hub → Agents, with an `nwvc_`
+ * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
+ * Internal tasks use list_assigned_tasks and update_task_run. Each assignment
+ * permits internal work only. For a separately authorised login:
  *
- *   1. search_operating_manual for approved procedures, then search_logins
- *      (or list_services) if the job needs a login;
- *   2. get_skills to read how to do it — the service's shared skills, then the
- *      login's own; for Navigate Wealth also the platform map;
+ *   1. search_skills for the procedure and the sign-in skills (one list, as in
+ *      Agent Hub → Skills), then search_logins (or list_services) if the job
+ *      needs a login;
+ *   2. get_skill to read one in full;
  *   3. get_login for the username and password, and sign in itself.
+ *
+ * search_operating_manual and get_skills, the older way in, keep working.
  *
  * Tools that hand out secrets are left out of tools/list for an agent that may
  * never receive passwords.
@@ -43,6 +46,13 @@ import {
 import { createModuleLogger } from './stderr-logger.ts';
 import { isHostedAssistantOrigin } from './broker-ops-origin.ts';
 import { canSee, passwordMode, reachesService } from './vault-policy.ts';
+import {
+  getSkill,
+  searchSkills,
+  SkillLookupError,
+  type SkillSearch,
+} from './vault-skill-library.ts';
+import { toolsFor } from './password-vault-mcp-tools.ts';
 import { consume, publicApproval, requestApproval } from './vault-approvals.ts';
 import { recordEvent } from './vault-events.ts';
 import {
@@ -142,124 +152,8 @@ async function requireVaultConnection(c: Context, next: Next) {
 app.use('*', requireVaultConnection);
 
 // ── Tools ────────────────────────────────────────────────────────────────────
-const loginId = z.uuid();
-const reason = z.string().trim().min(1).max(500);
-type Tool = {
-  name: string;
-  description: string;
-  schema: z.ZodType;
-  secret: boolean;
-  /** Task writes are authorised per assignment, independently of login skills. */
-  writes?: 'skill' | 'task';
-};
 /** Enough for any login's own skills; past this an agent should improve one, not add more. */
 const MAX_LOGIN_SKILLS = 30;
-const tools: Tool[] = [
-  {
-    name: 'list_services',
-    description:
-      'The systems you can work in (for example Navigate Wealth, Allan Gray, GoAML), how many logins each has and the skills shared by all its logins. Start here when you do not know which login a task needs.',
-    schema: z.object({}).strict(),
-    secret: false,
-  },
-  {
-    name: 'search_logins',
-    description:
-      'Find saved logins by name, website, username or service. Returns no passwords. Each result lists its skills and whether you may get its password.',
-    schema: z
-      .object({
-        query: z.string().max(100).optional(),
-        service_id: z.string().max(60).optional(),
-      })
-      .strict(),
-    secret: false,
-  },
-  {
-    name: 'search_operating_manual',
-    description:
-      'Search approved procedures assigned to this connection by task keywords. Optionally narrow to a service_id from list_services. Use no client details. Read the requirements, steps and stopping conditions. A procedure never authorises an action.',
-    schema: z
-      .object({
-        query: z.string().trim().min(1).max(120),
-        service_id: z
-          .string()
-          .regex(/^[a-zA-Z0-9_-]{1,60}$/)
-          .optional(),
-      })
-      .strict(),
-    secret: false,
-  },
-  {
-    name: 'list_assigned_tasks',
-    description:
-      'List internal work assigned to this connection, with its separate brief and approved procedure. Use update_task_run to claim a queued run. Never use an assignment to access secrets, operate on client accounts, contact anyone or submit anything externally.',
-    schema: z.object({}).strict(),
-    secret: false,
-  },
-  {
-    name: 'update_task_run',
-    description:
-      'Use the current runId and revision. Claim before starting, report progress, block if help or approval is needed, or submit finished internal work in note for staff review. Never include client details or secrets. Use dryRun=true to preview without saving and keep the original revision. After a saved update use the returned revision.',
-    schema: agentUpdate,
-    secret: false,
-    writes: 'task',
-  },
-  {
-    name: 'get_skills',
-    description:
-      'Read the shared and login-specific instructions for one login. Navigate Wealth also includes the platform map. Check search_operating_manual for the approved business procedure. If instructions conflict, stop and ask.',
-    schema: z.object({ login_id: loginId }).strict(),
-    secret: false,
-  },
-  {
-    name: 'get_platform_guide',
-    description:
-      'A map of the Navigate Wealth admin panel: each module, what it is for and its address.',
-    schema: z.object({}).strict(),
-    secret: false,
-  },
-  {
-    name: 'get_approval_status',
-    description: 'Whether a password request that waited for a person was approved or denied.',
-    schema: z.object({ approval_id: z.uuid() }).strict(),
-    secret: false,
-  },
-  {
-    name: 'get_login',
-    description:
-      'The website, username and password for a login, plus the current one-time code if it has one, so you can sign in. Say why you need it. Use it only on the sign-in page; never repeat it in chat. If a person must approve, you get waiting_for_approval: check get_approval_status, then call again with approval_id.',
-    schema: z.object({ login_id: loginId, reason, approval_id: z.uuid().optional() }).strict(),
-    secret: true,
-  },
-  {
-    name: 'get_one_time_code',
-    description:
-      'A fresh 6-digit authenticator code for a login, when the site asks for one after you signed in. Say why you need it.',
-    schema: z.object({ login_id: loginId, reason, approval_id: z.uuid().optional() }).strict(),
-    secret: true,
-  },
-  {
-    name: 'save_skill',
-    description:
-      'Write down how to do something with one login, so the next agent can repeat it: add a skill for this login only, or update the one with the same title. Read get_skills first and update rather than duplicate. Write it as a brief for a new colleague: when it applies, the steps, what to check. Never put a password, one-time code or a client’s personal details in a skill. Skills shared by every login of a service are written by people, not here.',
-    schema: z
-      .object({
-        login_id: loginId,
-        title: z.string().max(120),
-        when_to_use: z.string().max(500),
-        instructions: z.string().max(20000),
-      })
-      .strict(),
-    secret: false,
-    writes: 'skill',
-  },
-];
-const toolsFor = (conn: StoredConnection) =>
-  tools.filter(
-    (t) =>
-      (!t.secret || conn.passwords !== 'never') &&
-      (t.writes !== 'skill' || conn.writesSkills === true),
-  );
 
 async function visible(conn: StoredConnection, id: string) {
   const entry = await entries.get(id);
@@ -443,6 +337,10 @@ async function saveSkill(
 
 async function call(conn: StoredConnection, name: string, args: Record<string, unknown>) {
   switch (name) {
+    case 'search_skills':
+      return searchSkills(conn, args as SkillSearch);
+    case 'get_skill':
+      return getSkill(conn, String(args.id));
     case 'list_services': {
       const [svc, logins, skills] = await Promise.all([allServices(), allSummaries(), allSkills()]);
       return svc
@@ -575,7 +473,7 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
 }
 
 const INSTRUCTIONS =
-  'For assigned work use list_assigned_tasks and update_task_run. Follow only the internal brief. Block if a step needs secrets, client operations or an external submission. For procedure questions use search_operating_manual. For separately authorised login requests, find the login with search_logins, read get_skills, then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
+  'For assigned work use list_assigned_tasks and update_task_run. Follow only the internal brief. Block if a step needs secrets, client operations or an external submission. To find how to do something, use search_skills and read the skill that fits with get_skill. For separately authorised login requests, find the login with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Vault unavailable' } }, 500),
@@ -642,7 +540,10 @@ app.post('/', async (c) => {
       content: [
         {
           type: 'text',
-          text: e instanceof ToolError ? e.message : 'The password manager is unavailable.',
+          text:
+            e instanceof ToolError || e instanceof SkillLookupError
+              ? e.message
+              : 'The password manager is unavailable.',
         },
       ],
     });

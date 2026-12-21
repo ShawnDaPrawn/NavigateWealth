@@ -1,0 +1,145 @@
+/**
+ * What the Agent Hub's MCP offers an agent: each tool's name, description and
+ * arguments, and which an agent sees. `password-vault-mcp.ts` answers the calls.
+ */
+import { z } from 'npm:zod@4.6.5';
+import type { StoredConnection } from './repositories/vault-store.ts';
+import { agentUpdate } from './task-run-validation.ts';
+
+const loginId = z.uuid();
+const reason = z.string().trim().min(1).max(500);
+export type Tool = {
+  name: string;
+  description: string;
+  schema: z.ZodType;
+  secret: boolean;
+  /** Task writes are authorised per assignment, independently of login skills. */
+  writes?: 'skill' | 'task';
+};
+const serviceIdArg = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{1,60}$/)
+  .optional();
+export const tools: Tool[] = [
+  {
+    name: 'search_skills',
+    description:
+      'Find how to do a job: the firm’s approved procedures shared with you, and the sign-in skills for the logins you can use, in one list. Search by task keywords (no client details), and narrow to a system with service_id or to one login with login_id. Then read the one that fits with get_skill. A procedure never authorises an action.',
+    schema: z
+      .object({
+        query: z.string().trim().max(120).optional(),
+        service_id: serviceIdArg,
+        login_id: loginId.optional(),
+      })
+      .strict(),
+    secret: false,
+  },
+  {
+    name: 'get_skill',
+    description:
+      'Read one skill from search_skills in full: a procedure’s published steps, when to stop and how to check the work, or a sign-in skill’s instructions. If two skills disagree, stop and ask.',
+    schema: z.object({ id: z.uuid() }).strict(),
+    secret: false,
+  },
+  {
+    name: 'list_services',
+    description:
+      'The systems you can work in (for example Navigate Wealth, Allan Gray, GoAML), how many logins each has and the skills shared by all its logins. Start here when you do not know which login a task needs.',
+    schema: z.object({}).strict(),
+    secret: false,
+  },
+  {
+    name: 'search_logins',
+    description:
+      'Find saved logins by name, website, username or service. Returns no passwords. Each result lists its skills and whether you may get its password.',
+    schema: z
+      .object({
+        query: z.string().max(100).optional(),
+        service_id: z.string().max(60).optional(),
+      })
+      .strict(),
+    secret: false,
+  },
+  {
+    name: 'search_operating_manual',
+    description:
+      'Older tool: search_skills finds these procedures and sign-in skills together. Search approved procedures assigned to this connection by task keywords. Optionally narrow to a service_id from list_services. Use no client details. Read the requirements, steps and stopping conditions. A procedure never authorises an action.',
+    schema: z
+      .object({
+        query: z.string().trim().min(1).max(120),
+        service_id: serviceIdArg,
+      })
+      .strict(),
+    secret: false,
+  },
+  {
+    name: 'list_assigned_tasks',
+    description:
+      'List internal work assigned to this connection, with its separate brief and approved procedure. Use update_task_run to claim a queued run. Never use an assignment to access secrets, operate on client accounts, contact anyone or submit anything externally.',
+    schema: z.object({}).strict(),
+    secret: false,
+  },
+  {
+    name: 'update_task_run',
+    description:
+      'Use the current runId and revision. Claim before starting, report progress, block if help or approval is needed, or submit finished internal work in note for staff review. Never include client details or secrets. Use dryRun=true to preview without saving and keep the original revision. After a saved update use the returned revision.',
+    schema: agentUpdate,
+    secret: false,
+    writes: 'task',
+  },
+  {
+    name: 'get_skills',
+    description:
+      'Older tool: search_skills with login_id lists these, and get_skill reads one. Read the shared and login-specific instructions for one login. Navigate Wealth also includes the platform map. Check search_skills for the approved business procedure. If instructions conflict, stop and ask.',
+    schema: z.object({ login_id: loginId }).strict(),
+    secret: false,
+  },
+  {
+    name: 'get_platform_guide',
+    description:
+      'A map of the Navigate Wealth admin panel: each module, what it is for and its address.',
+    schema: z.object({}).strict(),
+    secret: false,
+  },
+  {
+    name: 'get_approval_status',
+    description: 'Whether a password request that waited for a person was approved or denied.',
+    schema: z.object({ approval_id: z.uuid() }).strict(),
+    secret: false,
+  },
+  {
+    name: 'get_login',
+    description:
+      'The website, username and password for a login, plus the current one-time code if it has one, so you can sign in. Say why you need it. Use it only on the sign-in page; never repeat it in chat. If a person must approve, you get waiting_for_approval: check get_approval_status, then call again with approval_id.',
+    schema: z.object({ login_id: loginId, reason, approval_id: z.uuid().optional() }).strict(),
+    secret: true,
+  },
+  {
+    name: 'get_one_time_code',
+    description:
+      'A fresh 6-digit authenticator code for a login, when the site asks for one after you signed in. Say why you need it.',
+    schema: z.object({ login_id: loginId, reason, approval_id: z.uuid().optional() }).strict(),
+    secret: true,
+  },
+  {
+    name: 'save_skill',
+    description:
+      'Write down how to do something with one login, so the next agent can repeat it: add a skill for this login only, or update the one with the same title. Read get_skills first and update rather than duplicate. Write it as a brief for a new colleague: when it applies, the steps, what to check. Never put a password, one-time code or a client’s personal details in a skill. Skills shared by every login of a service are written by people, not here.',
+    schema: z
+      .object({
+        login_id: loginId,
+        title: z.string().max(120),
+        when_to_use: z.string().max(500),
+        instructions: z.string().max(20000),
+      })
+      .strict(),
+    secret: false,
+    writes: 'skill',
+  },
+];
+export const toolsFor = (conn: StoredConnection) =>
+  tools.filter(
+    (t) =>
+      (!t.secret || conn.passwords !== 'never') &&
+      (t.writes !== 'skill' || conn.writesSkills === true),
+  );
