@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ManualRecord } from '../../../../../shared/operating-manual';
+import type { LibraryRecord } from '../../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
@@ -22,7 +22,7 @@ const agent = (over: Partial<VaultConnection>): VaultConnection => ({
   lastUsed: null,
   ...over,
 });
-const procedure = (over: Partial<ManualRecord>): ManualRecord => ({
+const procedure = (over: Partial<LibraryRecord>): LibraryRecord => ({
   id: 'p1',
   title: 'Reconcile',
   category: '',
@@ -98,6 +98,54 @@ describe('Agent Hub skill rows', () => {
       'Published v2, draft v3',
     ]);
     expect(edited.draft).toBe(true);
+  });
+
+  it('names who the published version reaches while a newer draft waits, not who the draft names', () => {
+    const [shared, unshared] = rows({
+      procedures: [
+        procedure({
+          id: 'a',
+          title: 'A',
+          state: 'draft',
+          version: 3,
+          publishedVersion: 2,
+          vasco: false,
+          agentIds: [],
+          live: { serviceId: null, agentIds: ['a1'], vasco: true },
+        }),
+        procedure({
+          id: 'b',
+          title: 'B',
+          state: 'draft',
+          version: 2,
+          publishedVersion: 1,
+          vasco: true,
+          agentIds: ['a1'],
+          live: { serviceId: null, agentIds: [], vasco: false },
+        }),
+      ],
+      agents: [agent({})],
+    });
+    expect(shared.audience).toEqual(['Staff', 'Vasco', 'Claude']);
+    expect(unshared.audience).toEqual(['Staff']);
+  });
+
+  it('leaves out a chosen agent whose connection does not reach the procedure’s system', () => {
+    const agents = [
+      agent({ serviceIds: ['ag'] }),
+      agent({ id: 'a2', name: 'Elsewhere', serviceIds: ['other'] }),
+      agent({ id: 'a3', name: 'Everywhere', serviceIds: null }),
+    ];
+    const agentIds = ['a1', 'a2', 'a3'];
+    expect(
+      rows({ procedures: [procedure({ serviceId: 'ag', agentIds })], agents })[0].audience,
+    ).toEqual(['Staff', 'Claude', 'Everywhere']);
+    expect(rows({ procedures: [procedure({ agentIds })], agents })[0].audience).toEqual([
+      'Staff',
+      'Claude',
+      'Elsewhere',
+      'Everywhere',
+    ]);
   });
 
   it('gives a sign-in skill to the agents that reach its system, unless its logins are hidden from AI', () => {

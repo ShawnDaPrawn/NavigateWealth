@@ -3,7 +3,7 @@
  * manual tens of procedures), so each list loads whole and every change
  * refreshes what it touched.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { procedureApi, vaultApi } from './api';
 
 export const passwordManagerKeys = {
@@ -15,6 +15,7 @@ export const passwordManagerKeys = {
   approvals: () => [...passwordManagerKeys.all, 'approvals'] as const,
   events: (actor: string) => [...passwordManagerKeys.all, 'events', actor] as const,
   procedures: () => [...passwordManagerKeys.all, 'procedures'] as const,
+  procedureList: (words: string) => [...passwordManagerKeys.procedures(), 'list', words] as const,
   procedure: (id: string) => [...passwordManagerKeys.procedures(), id] as const,
   procedureOptions: () => [...passwordManagerKeys.all, 'procedure-options'] as const,
 };
@@ -46,11 +47,16 @@ const unsaved = {
   refetchOnReconnect: false,
 } as const;
 
-export const useProcedures = () =>
+/**
+ * Every procedure, up to the server's limit. `words` asks the server to search
+ * them, for a library past that limit; the last list stays on screen meanwhile.
+ */
+export const useProcedures = (words = '') =>
   useQuery({
     ...unsaved,
-    queryKey: passwordManagerKeys.procedures(),
-    queryFn: procedureApi.library,
+    queryKey: passwordManagerKeys.procedureList(words),
+    queryFn: () => procedureApi.library(words),
+    placeholderData: keepPreviousData,
   });
 export const useProcedure = (id: string | null) =>
   useQuery({

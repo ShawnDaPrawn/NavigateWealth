@@ -23,6 +23,7 @@ import {
   Notice,
 } from '../../layout/page';
 import { FilterChip } from '../../layout/page/FilterControls';
+import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue';
 import { renderPlatformGuide } from '../../../../shared/platform-guide';
 import { useAgents, useLogins, useProcedures, useServices, useSkills } from './hooks';
 import { errorText } from './api';
@@ -96,12 +97,17 @@ export function SkillsTab({
   onOpenSkill: (id: string, from?: { serviceId?: string }) => void;
   onOpenProcedure: (id: string) => void;
 }) {
-  const procedures = useProcedures();
+  const [query, setQuery] = useState('');
+  // Past the server's limit the full list is cut short, so words go to the
+  // server too; below it the list is whole and the box filters it here.
+  const library = useProcedures();
+  const settled = useDebouncedValue(query.trim(), 300);
+  const searched = useProcedures(library.data?.more ? settled : '');
+  const procedures = library.data?.more && settled ? searched : library;
   const skills = useSkills();
   const services = useServices();
   const logins = useLogins();
   const agents = useAgents();
-  const [query, setQuery] = useState('');
   const [show, setShow] = useState<Show>('all');
   const [system, setSystem] = useState(ALL_SYSTEMS);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -220,8 +226,16 @@ export function SkillsTab({
       />
 
       {procedures.data?.more && (
-        <Notice title="Showing the first 500 procedures.">
-          Search to find one that is not listed.
+        <Notice
+          title={
+            procedures === searched
+              ? 'Showing the first 500 procedures that match.'
+              : 'Showing the first 500 procedures.'
+          }
+        >
+          {procedures === searched
+            ? 'Add words to narrow the search.'
+            : 'Search to find one that is not listed.'}
         </Notice>
       )}
 

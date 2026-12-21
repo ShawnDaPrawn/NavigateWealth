@@ -372,6 +372,34 @@ describe('Agent Hub → Skills', () => {
     expect(rows()).toEqual([expect.stringContaining('Download a quarterly statement')]);
     fireEvent.change(screen.getByLabelText('Search skills'), { target: { value: 'nothing' } });
     expect(screen.getByText('No skills match')).toBeDefined();
+    // The whole library is loaded, so words never go to the server.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const paths = vi.mocked(api.get).mock.calls.map(([path]) => String(path));
+    expect(paths.filter((path) => path.startsWith('/operating-manual/library'))).toEqual([
+      '/operating-manual/library',
+    ]);
+  });
+
+  it('searches the server once the procedure list is cut short at 500', async () => {
+    const hidden = procedure({
+      id: '5a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      title: 'Sygnia • Reconcile assets',
+    });
+    const get = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path: string, ...rest) => {
+      if (path === '/operating-manual/library') return { items: procedures, more: true };
+      if (path === '/operating-manual/library?q=sygnia%20assets')
+        return { items: [hidden], more: false };
+      return get(path, ...rest);
+    });
+    renderModule('/admin?module=password-manager&tab=skills');
+    expect(await screen.findByText('Showing the first 500 procedures.')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search skills'), {
+      target: { value: ' sygnia assets ' },
+    });
+    expect(await screen.findByText('Sygnia • Reconcile assets')).toBeDefined();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText('Showing the first 500 procedures.')).toBeNull();
   });
 
   it('opens a procedure, a sign-in skill and a new procedure as pages of their own', async () => {

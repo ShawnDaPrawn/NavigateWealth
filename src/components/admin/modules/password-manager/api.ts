@@ -3,7 +3,12 @@
  * (`src/shared/password-manager.ts`, `src/shared/operating-manual.ts`). Super admin only.
  */
 import { APIError, api } from '../../../../utils/api/client';
-import type { ManualInput, ManualOptions, ManualRecord } from '../../../../shared/operating-manual';
+import type {
+  LibraryRecord,
+  ManualInput,
+  ManualOptions,
+  ManualRecord,
+} from '../../../../shared/operating-manual';
 import type {
   ConnectionInput,
   ConnectionPatch,
@@ -45,7 +50,11 @@ export interface ProcedureChange {
 /** Procedures live in the operating manual (`operating-manual` function). */
 const manual = '/operating-manual';
 export const procedureApi = {
-  library: () => api.get<{ items: ManualRecord[]; more: boolean }>(manual + '/library', opts),
+  library: (words = '') =>
+    api.get<{ items: LibraryRecord[]; more: boolean }>(
+      manual + '/library' + (words ? '?q=' + encodeURIComponent(words) : ''),
+      opts,
+    ),
   read: (id: string) => api.get<ManualRecord>(manual + '/skills/' + encodeURIComponent(id), opts),
   options: () => api.get<ManualOptions>(manual + '/skills/options', opts),
   save: (change: ProcedureChange) => api.post<ManualRecord>(manual + '/skills', change, opts),

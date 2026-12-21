@@ -3,7 +3,11 @@
  * sign-in skills from the vault, as rows of the same shape. Pure, so the rules
  * for "who can use it" are tested without a screen.
  */
-import type { ManualRecord } from '../../../../shared/operating-manual';
+import type {
+  LibraryRecord,
+  ManualRecord,
+  ManualSharing,
+} from '../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
@@ -37,7 +41,7 @@ export interface SkillRow {
 }
 
 export interface SkillSources {
-  procedures: readonly ManualRecord[];
+  procedures: readonly LibraryRecord[];
   skills: readonly Skill[];
   services: readonly ServiceSummary[];
   logins: readonly VaultSummary[];
@@ -66,18 +70,29 @@ export function skillRows({
   const serviceName = new Map(services.map((s) => [s.id, s.name]));
   const login = new Map(logins.map((l) => [l.id, l]));
   const live = agents.filter((a) => a.status === 'active' && Date.parse(a.expiresAt) > now);
-  const agentName = new Map(live.map((a) => [a.id, a.name]));
+  const liveAgent = new Map(live.map((a) => [a.id, a]));
+  // Vasco and agents read the published version (operating_manual_search):
+  // an agent only within its connection's systems.
+  const reaches = (sharing: ManualSharing) => [
+    ...(sharing.vasco ? ['Vasco'] : []),
+    ...sharing.agentIds.flatMap((id) => {
+      const agent = liveAgent.get(id);
+      const inReach =
+        agent &&
+        (agent.serviceIds === null ||
+          sharing.serviceId === null ||
+          agent.serviceIds.includes(sharing.serviceId));
+      return inReach ? [agent.name] : [];
+    }),
+  ];
 
   const procedureRows = procedures.map((r): SkillRow => {
     // A draft that was never published, or a suspended one, reaches nobody.
+    // A draft over a publication reaches staff and whom the published version
+    // names (`live`), not whom the draft names.
     const inUse = r.state === 'published' || (r.state === 'draft' && r.publishedVersion !== null);
-    const audience = inUse
-      ? [
-          'Staff',
-          ...(r.vasco ? ['Vasco'] : []),
-          ...r.agentIds.flatMap((id) => agentName.get(id) ?? []),
-        ]
-      : [];
+    const sharing = r.state === 'published' ? r : r.live;
+    const audience = inUse ? ['Staff', ...(sharing ? reaches(sharing) : [])] : [];
     const detail = ['Procedure', r.category, plural(r.steps.length, 'step')].filter(Boolean);
     return {
       id: r.id,

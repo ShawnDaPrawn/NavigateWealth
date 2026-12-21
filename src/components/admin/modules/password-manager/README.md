@@ -32,17 +32,24 @@ editors because their rules differ:
   agents. They live in `operating_manual_revisions` behind the
   `operating-manual` function. The hub reads them all from
   `GET /operating-manual/library` (at most 500) and opens one at
-  `?procedure=<id>` (`ProcedurePage.tsx`, `ProcedureEditor.tsx`). They were
-  under To-Do → Skills; an old link there forwards a super admin here.
+  `?procedure=<id>` (`ProcedurePage.tsx`, `ProcedureEditor.tsx`). Past 500,
+  the search box also sends its words to `/library?q=`, so a procedure left
+  out of the list can still be found. They were under To-Do → Skills; an old
+  link there forwards a super admin here.
 - **Sign-in skills** explain how to work with one system's logins. They live
   in the vault store (`pvault-skill:` keys) and open at `?skill=<id>`
   (`SkillEditor.tsx`).
 
 `skillRows.ts` turns both into rows of one shape. It decides "who can use
-it" with the same rules the server applies: a published procedure reaches
-staff, Vasco if shared, and the chosen live agents; a sign-in skill reaches the
-live agents whose services include its system, unless its logins are hidden
-from AI (`vault-policy.ts`).
+it" with the same rules the server applies:
+
+- A published procedure reaches staff, Vasco if shared, and the chosen live
+  agents whose connection reaches its system (`operating_manual_search`).
+- While a newer draft waits, Vasco and agents still read the published
+  version, so the row uses that version's sharing (`live` on the library
+  record), not the draft's.
+- A sign-in skill reaches the live agents whose services include its system,
+  unless its logins are hidden from AI (`vault-policy.ts`).
 
 The procedure reader, `ManualInstructions`, lives in
 `src/components/admin/components/` because To-Do shows it too, on a task.

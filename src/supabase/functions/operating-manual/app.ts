@@ -90,7 +90,9 @@ export function createManualApp() {
     return c.json(await readManual(manager(c), q, offset));
   });
   // Agent Hub → Skills lists every procedure beside the sign-in skills.
-  app.get(prefix + '/library', requireSuperAdmin, async (c) => c.json(await readLibrary()));
+  app.get(prefix + '/library', requireSuperAdmin, validateQuery(list), async (c) =>
+    c.json(await readLibrary(query(c, list).q)),
+  );
   app.get(skills + '/options', requireSuperAdmin, async (c) => c.json(await options()));
   app.get(skills + '/:id', async (c) => {
     const id = z.uuid().safeParse(c.req.param('id'));

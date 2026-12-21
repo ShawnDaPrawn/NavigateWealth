@@ -138,7 +138,7 @@ stated prerequisite has already caused a production outage once.
   guard, behind the cron token.
   The `operating-manual` function follows them.
   It serves the procedures under Agent Hub → Skills (`GET /operating-manual/library`
-  lists them all for the hub, at most 500) and a task's "Choose skill". Only
+  lists them all for the hub, at most 500, and searches past that) and a task's "Choose skill". Only
   super admins can edit or publish. Staff (from a task), team Vasco and the
   Agent Hub MCP read the current publication through `operating_manual_search`. Each assistant requires an
   explicit grant on the publication. See the
