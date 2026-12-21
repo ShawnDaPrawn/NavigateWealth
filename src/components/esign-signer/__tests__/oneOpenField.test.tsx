@@ -111,6 +111,8 @@ function session(): SignerSessionData {
 }
 
 const textboxes = () => screen.queryAllByRole('textbox') as HTMLInputElement[];
+/** The row an open input belongs to, by its field box's top (percent). */
+const rowOf = (input: HTMLElement) => parseFloat((input.parentElement as HTMLElement).style.top);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -133,7 +135,7 @@ describe.each([
       />,
     );
     const ready = await waitFor(() => {
-      const button = screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement;
+      const button = screen.getByRole('button', { name: /^start$/i }) as HTMLButtonElement;
       expect(button.disabled).toBe(false);
       return button;
     });
@@ -157,9 +159,27 @@ describe.each([
     // "cell" is still the next required field, but nothing is open.
     expect(textboxes()).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /complete 2 required fields/i }));
+    // Next moves on from "cell" (left empty) to "email", the next required row.
+    fireEvent.click(screen.getByRole('button', { name: /^next field$/i }));
     await waitFor(() => expect(textboxes()).toHaveLength(1));
     expect(document.activeElement).toBe(textboxes()[0]);
+    expect(rowOf(textboxes()[0]!)).toBe(42.4);
+  });
+
+  it('moves on to the next required field when Enter is pressed, then offers Finish', async () => {
+    await startSigning();
+    fireEvent.change(textboxes()[0]!, { target: { value: '082 555 0100' } });
+    fireEvent.keyDown(textboxes()[0]!, { key: 'Enter' });
+
+    await waitFor(() => expect(rowOf(textboxes()[0]!)).toBe(42.4));
+    expect(document.activeElement).toBe(textboxes()[0]);
+    fireEvent.change(textboxes()[0]!, { target: { value: 'ann@example.co' } });
+    fireEvent.keyDown(textboxes()[0]!, { key: 'Enter' });
+
+    // Both required rows are done: nothing opens (the optional row is left
+    // alone) and the main button now finishes.
+    await waitFor(() => expect(textboxes()).toHaveLength(0));
+    expect(screen.getByRole('button', { name: /^finish$/i })).toBeTruthy();
   });
 
   it('closes the open field when another is tapped, keeping what was typed', async () => {

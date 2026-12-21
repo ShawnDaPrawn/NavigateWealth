@@ -44,7 +44,7 @@ vi.mock('pdfjs-dist', () => {
     GlobalWorkerOptions: { workerSrc: '' },
     version: '4.0.0',
     // The document arrives a moment after the page is drawn, as it does from
-    // the network. Both designs show "I'm ready to sign" disabled until then.
+    // the network. Both designs show "Start" disabled until then.
     // An instant load hid a test that clicked the disabled button: on a busy
     // runner the load lost the race, the click was dropped and the test
     // waited out its timeout. This delay makes that ordering happen every run.
@@ -196,24 +196,11 @@ function requests() {
 }
 
 beforeAll(() => {
+  // The 2D context's drawing calls do nothing; the readings below are stubbed.
+  const draws = 'clearRect fillRect scale drawImage save restore translate fillText setTransform';
+  const paths = 'setLineDash beginPath moveTo lineTo stroke fill rect closePath putImageData';
   const ctx2d = {
-    clearRect() {},
-    fillRect() {},
-    scale() {},
-    drawImage() {},
-    save() {},
-    restore() {},
-    translate() {},
-    fillText() {},
-    setTransform() {},
-    setLineDash() {},
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    stroke() {},
-    fill() {},
-    rect() {},
-    closePath() {},
+    ...Object.fromEntries(`${draws} ${paths}`.split(' ').map((name) => [name, () => {}])),
     measureText: () => ({ width: 0 }),
     // One inked pixel, so the crop-to-ink finds something to keep.
     getImageData: (_x: number, _y: number, w: number, h: number) => {
@@ -221,7 +208,6 @@ beforeAll(() => {
       data[3] = 255;
       return { data };
     },
-    putImageData() {},
     createImageData: () => ({ data: [] }),
   };
   HTMLCanvasElement.prototype.getContext = vi.fn(
@@ -260,65 +246,77 @@ afterEach(() => {
 
 // ── Drivers: the same steps, through each design's controls ────────────────
 
-async function readyToSign() {
+const START = /^start$/i;
+const FINISH = /^finish$/i;
+
+/** Start: opens the first required field, the signature, in its dialog. */
+async function start() {
   // The button is drawn while the document is still loading, disabled
   // (documentUnavailable in BottomActionBar, pdfLoading in ESignWorkspace).
   // React ignores a click on a disabled button, so wait until it is enabled.
   // Clicking as soon as it appeared failed quality-check on PR 713 whenever
   // the document load lost the race.
-  const ready = () => screen.getByRole('button', { name: /i'm ready to sign/i });
-  await waitFor(() => expect(ready()).toHaveProperty('disabled', false));
-  fireEvent.click(ready());
-  await screen.findByRole('button', { name: /complete \d+ required field/i });
+  const button = () => screen.getByRole('button', { name: START });
+  await waitFor(() => expect(button()).toHaveProperty('disabled', false));
+  fireEvent.click(button());
+  await screen.findByRole('button', { name: /^adopt signature$/i });
+}
+
+/** Starts signing and closes the signature dialog Start opened. */
+async function readyToSign() {
+  await start();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
 async function openField(name: string) {
   fireEvent.click(await screen.findByRole('button', { name }));
 }
 
-async function adoptTyped() {
-  const dialog = await screen.findByRole('dialog');
-  const typeTab = within(dialog).getByRole('tab', { name: /type/i });
+/** Adopts the typed mark in the open dialog; saving moves on to the next field. */
+async function adoptTyped(kind: 'signature' | 'initials') {
+  const name = new RegExp(`^adopt ${kind}$`, 'i');
+  const dialog = (await screen.findByRole('button', { name })).closest('[role="dialog"]')!;
+  const typeTab = within(dialog as HTMLElement).getByRole('tab', { name: /type/i });
   // The live pad's tabs switch on mouse-down; the redesign's on click.
   fireEvent.mouseDown(typeTab);
   fireEvent.click(typeTab);
-  await within(dialog).findByLabelText(/type your/i);
-  // Live: "Adopt Signature"; the board: "Adopt signature".
-  const adopt = within(dialog).getByRole('button', { name: /^adopt (signature|initials)$/i });
-  fireEvent.click(adopt);
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await within(dialog as HTMLElement).findByLabelText(/type your/i);
+  fireEvent.click(screen.getByRole('button', { name }));
+  await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
 }
 
+/** Types an SA ID into its dialog, opening it first unless a step already did. */
 async function enterSaId(design: Design, value: string) {
-  await openField('text field, required');
+  if (!screen.queryByLabelText('Value')) await openField('text field, required');
   const input = await screen.findByLabelText('Value');
   fireEvent.change(input, { target: { value } });
   fireEvent.click(screen.getByRole('button', { name: design === 'legacy' ? /save/i : 'Confirm' }));
 }
 
+/** Picks "Option B" in the dropdown's dialog, which saving the SA ID opened. */
 async function pickOption() {
-  await openField('dropdown field, required');
-  const dialog = await screen.findByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Option B' }));
+  const option = await screen.findByRole('button', { name: 'Option B' });
+  fireEvent.click(option);
+  const dialog = option.closest('[role="dialog"]') as HTMLElement;
   fireEvent.click(within(dialog).getByRole('button', { name: /confirm/i }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
+/** Fills every required field in the order Start and each save lead to. */
 async function signEverything(design: Design) {
-  await readyToSign();
-  await openField('signature field, required');
-  await adoptTyped();
-  await openField('initials field, required');
-  await adoptTyped();
+  await start();
+  await adoptTyped('signature');
+  await adoptTyped('initials');
   await enterSaId(design, '8001015009087');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await pickOption();
+  // A checkbox is only taken to, not ticked for the signer.
   await openField('checkbox field, required');
-  await screen.findByRole('button', { name: /submit signed document/i });
+  await screen.findByRole('button', { name: FINISH });
 }
 
 async function submitWithConsent() {
-  fireEvent.click(screen.getByRole('button', { name: /submit signed document/i }));
+  fireEvent.click(screen.getByRole('button', { name: FINISH }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('checkbox'));
   fireEvent.click(within(dialog).getByRole('button', { name: /submit signature/i }));
@@ -351,7 +349,7 @@ const ok = (body: unknown) => () => ({ status: 200, body });
 describe('the Navigator signing page sends exactly what the live page sends', () => {
   it('opens the document: validate with the token, nothing else', async () => {
     const path = async () => {
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
     };
     const live = await run('legacy', { validate: ok(session()) }, path);
     const nav = await run('navigator', { validate: ok(session()) }, path);
@@ -368,7 +366,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
 
   it('validates the link once, however long the page stays open', async () => {
     const path = async () => {
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
       // Give a runaway effect every chance to show itself.
       await act(async () => {
         await new Promise((r) => setTimeout(r, 300));
@@ -495,7 +493,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
           target: { value: '482913' },
         });
       }
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
     };
     const live = await run('legacy', server, path);
     const nav = await run('navigator', server, path);
@@ -524,7 +522,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
       // handler strips the space.
       expect(input.hasAttribute('maxlength')).toBe(false);
       fireEvent.change(input, { target: { value: '482 913' } });
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
     });
     const verify = made.filter((c) => c.url.endsWith('/signer/verify-otp'));
     expect(verify).toHaveLength(1);
@@ -583,7 +581,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
       const code = document.querySelector('input[type="password"]') as HTMLInputElement;
       fireEvent.change(code, { target: { value: 'NW-2026' } });
       fireEvent.click(screen.getByRole('button', { name: 'Verify & Continue' }));
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
     };
     const live = await run('legacy', server, path);
     const nav = await run('navigator', server, path);
@@ -604,7 +602,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
         target: { value: '8001015009087' },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Verify identity' }));
-      await screen.findByRole('button', { name: /i'm ready to sign/i }, { timeout: 4000 });
+      await screen.findByRole('button', { name: START }, { timeout: 4000 });
     };
     const live = await run('legacy', passes, path);
     const nav = await run('navigator', passes, path);
@@ -718,12 +716,13 @@ describe('each state, as the board draws it, with the live words', () => {
     );
   });
 
+  const READ_HINT = 'Review the document, then tap Start when you are ready';
   it('draws the workspace: the document, the signer, reading then signing', async () => {
     startServer({ validate: ok(session()) });
     await renderPage('navigator');
     await heading('Record of Advice');
     expect(screen.getByText('Ann Example • ann@example.co')).toBeTruthy();
-    expect(await screen.findByText('Review the document, then tap below when ready')).toBeTruthy();
+    expect(await screen.findByText(READ_HINT)).toBeTruthy();
     expect(screen.getByRole('main', { name: 'Document' })).toBeTruthy();
     expect(screen.getByText('Page 1 of 1')).toBeTruthy();
     // Reading: the fields are shown but inert.
@@ -732,9 +731,9 @@ describe('each state, as the board draws it, with the live words', () => {
         .disabled,
     ).toBe(true);
     await readyToSign();
-    expect(screen.queryByText('Review the document, then tap below when ready')).toBeNull();
-    expect(screen.getByText('0/5 done')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Complete 5 required fields' })).toBeTruthy();
+    expect(screen.queryByText(READ_HINT)).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('0 of 5 required');
+    expect(screen.getByRole('button', { name: 'Next field' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save and finish later' })).toBeTruthy();
     // Zoom steps as live: 10 points at a time.
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
@@ -745,7 +744,7 @@ describe('each state, as the board draws it, with the live words', () => {
     startServer({ validate: ok(session()) });
     await renderPage('navigator');
     await signEverything('navigator');
-    fireEvent.click(screen.getByRole('button', { name: /submit signed document/i }));
+    fireEvent.click(screen.getByRole('button', { name: FINISH }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirm your signature' });
     expect(dialog.textContent).toContain(
       'By checking the box below and clicking "Submit Signature", I confirm and agree that:',

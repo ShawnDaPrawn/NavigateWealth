@@ -19,9 +19,22 @@ sessions unmounts the old workspace and cancels its document load.
   scrolls sideways) and never animate it. The page opens fitted to a phone's
   width from the PDF's own page width, and zooming keeps the spot in the
   middle of the view.
+- `useFieldSteps` owns the way through the form. The main button reads
+  **Start**, then **Next field**, then **Finish**. Each step goes to the next
+  empty required field in reading order (page, then line, then left to right)
+  and opens it: free text and dates in place with the caret in them, anything
+  else that takes a value in its dialog. A tick box or an attachment is only
+  brought into view and focused; the signer ticks it. Saving a required field
+  (Enter in place, or a dialog's Save) moves on; Escape, Cancel and leaving a
+  field do not. A field left empty comes round again once the rest are done.
+  One field is open at a time across the document.
+- `fieldTextRules` holds which text fields are typed in place and the format
+  checks (SA ID, email, phone and the rest), for the dialog, the in-place
+  editor and the steps alike.
 - `useInProgressSignatures` owns the existing per-token progress behaviour.
 
 Run `npm test -- SigningWorkflow.test` for the two session lifecycles. For a
 browser check use a synthetic PDF. Fail its first request, retry, verify the
 page paints, zoom, enter signing, then switch sessions without submitting.
-Verify the next document starts in reading mode.
+Verify the next document starts in reading mode. `e2e/isolated/signing-steps.pw.ts`
+drives Start, Enter and Next field through a form on a desktop and a phone.

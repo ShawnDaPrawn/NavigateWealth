@@ -55,6 +55,11 @@ export function SignatureDialog({
 
         <div className="mt-2">
           <SignatureCanvas
+            // A fresh pad for each field. Saving a signature can open the
+            // initials next while this dialog is still fading out, and the
+            // pad would keep the name typed and the strokes drawn for the
+            // signature.
+            key={currentField?.id}
             onSave={onSave}
             onCancel={onCancel}
             type={currentField?.type === 'initials' ? 'initials' : 'signature'}

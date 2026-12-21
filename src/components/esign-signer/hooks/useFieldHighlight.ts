@@ -13,6 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { FIELD_TEXT, fitFieldText, formatFieldDate } from '../../../shared/esign/fieldText';
+import { typesInPlace } from '../fieldTextRules';
 
 export interface FieldHighlightProps {
   field: {
@@ -76,6 +77,8 @@ export interface FieldHighlightProps {
   editing?: boolean;
   /** Asks the workflow to open (true) or close (false) this field. */
   onEditingChange?: (editing: boolean) => void;
+  /** Enter saved this field in place: move on to the next one (useFieldSteps). */
+  onAdvance?: () => void;
 }
 
 export function useFieldHighlight({
@@ -92,10 +95,8 @@ export function useFieldHighlight({
   onEditingChange,
 }: FieldHighlightProps) {
   // ── P2.5 1.9 — inline editor support ──
-  // The studio can mark a text field with `format === 'sa_id'` (or any
-  // other format that needs interactive masking/validation feedback). For
-  // those cases we keep the modal flow because the input is visually too
-  // small for proper feedback. For everything else, signers edit in-place.
+  // Dates and free text with no rule to check are typed in place; a format,
+  // minimum length or pattern needs the dialog's feedback (fieldTextRules).
   const meta = (field.metadata ?? {}) as {
     format?: string;
     placeholder?: string;
@@ -103,18 +104,7 @@ export function useFieldHighlight({
     minLength?: number;
     pattern?: string;
   };
-  // Inline editing skips the modal's validation, so it is only offered for
-  // free text with no rule to check. The studio writes 'free_text' (this
-  // used to test for 'plain' only), and a minimum length or pattern needs
-  // the modal's feedback.
-  const isFreeText = !meta.format || meta.format === 'plain' || meta.format === 'free_text';
-  const inlineEligible =
-    !inactive &&
-    !locked &&
-    !!onInlineCommit &&
-    // Date always uses native picker — no validation friction
-    (field.type === 'date' ||
-      (field.type === 'text' && isFreeText && !meta.minLength && !meta.pattern));
+  const inlineEligible = !inactive && !locked && !!onInlineCommit && typesInPlace(field);
 
   const isEditing = inlineEligible && editing;
   const setIsEditing = (next: boolean) => onEditingChange?.(next);
@@ -132,7 +122,7 @@ export function useFieldHighlight({
     // Focus inside the tap that opened the field, so a phone shows its
     // keyboard, and again on the next frame in case the tap's own focus
     // landed after. preventScroll: the field is already in view, or the
-    // "Complete N required fields" button is scrolling to it smoothly.
+    // "Next field" button is scrolling to it smoothly.
     const focus = () => inputRef.current?.focus({ preventScroll: true });
     focus();
     const frame = requestAnimationFrame(focus);
@@ -154,14 +144,15 @@ export function useFieldHighlight({
     setDraft(value);
   };
 
+  /** Saves what was typed and closes the field; false if the value was refused. */
   const commitInline = () => {
-    if (!onInlineCommit) return;
+    if (!onInlineCommit) return false;
     const trimmed = draft.trim();
     const ok = onInlineCommit(field.id, trimmed);
-    if (ok !== false) {
-      unsaved.current = null;
-      setIsEditing(false);
-    }
+    if (ok === false) return false;
+    unsaved.current = null;
+    setIsEditing(false);
+    return true;
   };
 
   /** Escape: put the value back as it was and close the field. */
