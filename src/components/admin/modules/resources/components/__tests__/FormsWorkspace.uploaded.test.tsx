@@ -185,7 +185,10 @@ describe('FormsWorkspace: uploaded PDFs', () => {
     expect(screen.getByText('Sheets: Allan Gray application for nobody')).toBeTruthy();
     expect(screen.queryByText(/Uploaded page/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pick Thandi' }));
+    // The client picker loads on its own (React.lazy in FormView), after the
+    // form and the sheets can have shown; wait for it, as every other test
+    // that picks a client does.
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick Thandi' }));
     expect(await screen.findByText('Sheets: Allan Gray application for Thandi')).toBeTruthy();
     expect(screen.getByText(/Form body: Client consent form for Thandi/)).toBeTruthy();
     // Each fill note says which form it is about.
