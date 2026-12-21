@@ -149,7 +149,7 @@ export function AdminDashboardPage() {
   // ── Waiting AI sign-in ──────────────────────────────────────────────────
   // Claude or ChatGPT sent the person to approve a connection, but they had to
   // log in first and the login page brought them back to plain /admin. Open
-  // the Password Manager's AI agents tab, where the request is approved.
+  // the Agent Hub's Agents tab, where the request is approved.
   React.useEffect(() => {
     if (moduleFromUrl !== CONSENT_ADDRESS.module && pendingConsent())
       setSearchParams(CONSENT_ADDRESS, { replace: true });

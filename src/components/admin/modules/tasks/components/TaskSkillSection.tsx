@@ -6,7 +6,7 @@ import { DsButton, DsMeta, DsSection, Notice, useConfirm } from '../../../layout
 import { usePublishedSkills, useTaskSkill } from '../hooks/useOperatingManual';
 import type { Task } from '../types';
 import { TaskRunPanel } from './TaskRunPanel';
-import { ManualInstructions } from './ManualInstructions';
+import { ManualInstructions } from '../../../components/ManualInstructions';
 
 function Retry({ onRetry }: { onRetry: () => void }) {
   return (

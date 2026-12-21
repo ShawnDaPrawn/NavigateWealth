@@ -2,7 +2,7 @@
  * A sign-in request from an AI tool (Claude, ChatGPT) waiting for approval.
  *
  * `public/broker-authorize.js` stores the OAuth request in session storage and
- * sends the person to the Password Manager's AI agents tab. When they were
+ * sends the person to the Agent Hub's Agents tab. When they were
  * logged out, the login page brings them back to plain `/admin` instead, so
  * the admin page checks for a waiting request and opens the tab itself.
  *

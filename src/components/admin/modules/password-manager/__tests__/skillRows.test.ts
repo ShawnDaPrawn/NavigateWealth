@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import type { ManualRecord } from '../../../../../shared/operating-manual';
+import type {
+  ServiceSummary,
+  Skill,
+  VaultConnection,
+  VaultSummary,
+} from '../../../../../shared/password-manager';
+import { procedureStatus, skillRows } from '../skillRows';
+
+const NOW = Date.parse('2026-12-21T10:00:00Z');
+const agent = (over: Partial<VaultConnection>): VaultConnection => ({
+  id: 'a1',
+  name: 'Claude',
+  tool: 'claude',
+  serviceIds: null,
+  passwords: 'ask',
+  redirectUri: '',
+  status: 'active',
+  createdAt: '',
+  expiresAt: '2027-01-01T00:00:00Z',
+  lastUsed: null,
+  ...over,
+});
+const procedure = (over: Partial<ManualRecord>): ManualRecord => ({
+  id: 'p1',
+  title: 'Reconcile',
+  category: '',
+  whenToUse: '',
+  requirements: '',
+  steps: ['One'],
+  stopWhen: '',
+  completion: 'Done',
+  serviceId: null,
+  agentIds: [],
+  vasco: false,
+  state: 'published',
+  version: 1,
+  publishedVersion: 1,
+  updatedAt: '',
+  ...over,
+});
+const skill = (over: Partial<Skill>): Skill => ({
+  id: 's1',
+  revision: 'r',
+  name: 'Sign in',
+  whenToUse: '',
+  instructions: 'Steps',
+  serviceId: 'ag',
+  credentialId: null,
+  updatedAt: '',
+  updatedBy: 'admin@firm',
+  ...over,
+});
+const login = (over: Partial<VaultSummary>) =>
+  ({ id: 'l1', name: 'Broker', serviceId: 'ag', aiUse: 'ask', ...over }) as VaultSummary;
+const services = [{ id: 'ag', name: 'Allan Gray' } as ServiceSummary];
+
+const rows = (over: Partial<Parameters<typeof skillRows>[0]>) =>
+  skillRows({
+    procedures: [],
+    skills: [],
+    services,
+    logins: [login({})],
+    agents: [],
+    now: NOW,
+    ...over,
+  });
+
+describe('Agent Hub skill rows', () => {
+  it('names staff, Vasco and only live chosen agents for a published procedure', () => {
+    const [row] = rows({
+      procedures: [procedure({ vasco: true, agentIds: ['a1', 'a2', 'a3'] })],
+      agents: [
+        agent({}),
+        agent({ id: 'a2', name: 'Expired', expiresAt: '2026-12-01T00:00:00Z' }),
+        agent({ id: 'a3', name: 'Paused', status: 'paused' }),
+      ],
+    });
+    expect(row.audience).toEqual(['Staff', 'Vasco', 'Claude']);
+    expect(row.uses).toBe('Any system');
+  });
+
+  it('says a new draft or a suspended procedure reaches nobody, but a draft of a published one does', () => {
+    const [draft, suspended, edited] = rows({
+      procedures: [
+        procedure({ id: 'a', title: 'A', state: 'draft', publishedVersion: null }),
+        procedure({ id: 'b', title: 'B', state: 'suspended', publishedVersion: null }),
+        procedure({ id: 'c', title: 'C', state: 'draft', version: 3, publishedVersion: 2 }),
+      ],
+    });
+    expect(draft.audience).toEqual([]);
+    expect(suspended.audience).toEqual([]);
+    expect(edited.audience).toEqual(['Staff']);
+    expect([draft, suspended, edited].map((r) => r.status.label)).toEqual([
+      'Draft',
+      'Suspended',
+      'Published v2, draft v3',
+    ]);
+    expect(edited.draft).toBe(true);
+  });
+
+  it('gives a sign-in skill to the agents that reach its system, unless its logins are hidden from AI', () => {
+    const agents = [
+      agent({ serviceIds: ['ag'] }),
+      agent({ id: 'a2', name: 'Elsewhere', serviceIds: ['other'] }),
+    ];
+    expect(rows({ skills: [skill({})], agents })[0].audience).toEqual(['Claude']);
+    expect(
+      rows({ skills: [skill({})], agents, logins: [login({ aiUse: 'off' })] })[0].audience,
+    ).toEqual([]);
+    const own = rows({ skills: [skill({ credentialId: 'l1' })], agents })[0];
+    expect(own.uses).toBe('Broker');
+    expect(rows({ skills: [skill({ credentialId: 'gone' })], agents })[0]).toMatchObject({
+      uses: 'A removed login',
+      audience: [],
+    });
+  });
+
+  it('marks an agent author and sorts both kinds by title', () => {
+    const list = rows({
+      procedures: [procedure({ title: 'beta' })],
+      skills: [skill({ name: 'Alpha', updatedBy: 'AI agent · Claude' })],
+    });
+    expect(list.map((r) => [r.title, r.kind, r.byAgent])).toEqual([
+      ['Alpha', 'signin', 'AI agent · Claude'],
+      ['beta', 'procedure', null],
+    ]);
+  });
+
+  it('labels a published procedure with its version', () => {
+    expect(procedureStatus(procedure({ version: 4, publishedVersion: 4 }))).toEqual({
+      label: 'Published v4',
+      tone: 'ok',
+    });
+  });
+});

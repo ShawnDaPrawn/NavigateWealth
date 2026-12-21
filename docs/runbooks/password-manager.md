@@ -1,16 +1,18 @@
-# Password Manager
+# Agent Hub (once the Password Manager)
 
-The Password Manager is the bridge between outside AI agents (Claude, ChatGPT, anything that speaks MCP) and the systems the firm signs in to. It keeps logins encrypted, holds the plain-English **skills** that explain how to do work in each system, and lets agents reach both over MCP. Only super admins can open it.
+The Agent Hub is the bridge between outside AI agents (Claude, ChatGPT, anything that speaks MCP) and Navigate Wealth: the systems the firm signs in to, and the work agents do. It keeps logins encrypted, holds every **skill** (the procedures staff, Vasco and chosen agents follow, and the sign-in skills that explain how to work with one system's logins), and lets agents reach them over MCP. Only super admins can open it. It was called the Password Manager until 21 December 2026, when the To-Do Skills tab moved into it.
 
 ## Where it is
 
-Sidebar → Practice → **Password Manager** (`/admin?module=password-manager`). It is a normal admin module with four tabs: **Logins**, **Skills**, **AI agents** and **Activity**. Super admins open it directly; the two-factor gate in `vault-unlock.ts` stays dormant while every vault route requires super admin.
+Sidebar → Practice → **Agent Hub** (`/admin?module=password-manager`: the address kept the old name, so existing links and permissions still work). It is a normal admin module with four tabs: **Agents** (where it opens), **Skills**, **Logins** and **Activity**. Super admins open it directly; the two-factor gate in `vault-unlock.ts` stays dormant while every vault route requires super admin.
 
 ## The model: services, logins, skills
 
 - A **service** is a system you sign in to: Allan Gray, GoAML, a bank. **Navigate Wealth** is built in, always listed first, and cannot be deleted. Add its platform account (the account agents sign in to the admin panel with) as a Navigate Wealth login.
 - A **login** belongs to one service. Ten brokers with ten Allan Gray logins are ten logins under one Allan Gray service. Each login says whether AI agents may use it: **Hidden from AI**, **Ask me first** (the default), or **Allowed**.
-- A **skill** is instructions written the way you would brief a new colleague: the goal, the steps, what to check, what never to do. A skill is either **shared by every login of its service** (write it once for all ten Allan Gray logins) or **for one login only** (the differences for that login). Agents read the shared skills first, then the login's own, which win where they differ.
+- **Skills** are one list under the Skills tab, of two kinds. The list says, for each one, the login or system it is for, who can use it now, its status and when it changed. Filter it by kind, by system, by drafts, or by words.
+  - A **procedure** is the firm's operating manual: steps, when to stop and how to check the work, published for staff (always), team Vasco and the agents you choose. See [below](#publish-a-procedure-for-staff-and-selected-agents).
+  - A **sign-in skill** is instructions written the way you would brief a new colleague: the goal, the steps, what to check, what never to do, for one system's logins. It is either **shared by every login of its service** (write it once for all ten Allan Gray logins) or **for one login only** (the differences for that login). Agents read the shared skills first, then the login's own, which win where they differ. Every agent that can reach the system reads it, unless its logins are hidden from AI.
 
 For Navigate Wealth logins, agents also receive the **platform map** (`src/shared/platform-guide.ts`): every admin module, what it is for and its deep link. `platformGuide.test.ts` fails if the map falls out of step with the sidebar.
 
@@ -18,12 +20,12 @@ On any login, **Preview** shows exactly the text an agent receives (`src/shared/
 
 ## Publish a procedure for staff and selected agents
 
-Open [To-Do → Skills](https://www.navigatewealth.co/admin?module=tasks&tab=skills). A super admin can write a new procedure or save a draft while the last published version remains available. Give it a searchable name, a category, when to use it, any prerequisites, one step per line, when to stop, and how to verify completion. Use examples without personal data, passwords or one-time codes.
+Open [Agent Hub → Skills](https://www.navigatewealth.co/admin?module=password-manager&tab=skills) and choose **New skill → Procedure**, or open one from the list. A super admin can write a new procedure or save a draft while the last published version remains available. An old To-Do → Skills link takes a super admin here; other staff land on the board, and read any published procedure from a task (**Choose skill → Preview procedure**). Give it a searchable name, a category, when to use it, any prerequisites, one step per line, when to stop, and how to verify completion. Use examples without personal data, passwords or one-time codes.
 
-1. Leave the service blank for a general procedure, or select the relevant Password Manager service. Select individual connections to give them read access. Changing the service clears those selections.
+1. Leave the system blank for a general procedure, or select the relevant one (a service under Logins). Select individual connections to give them read access. Changing the service clears those selections.
 2. Select **Share with team Vasco** for internal questions. The website and client portal have no manual search tool. An unshared publication is still visible to staff who can access To-Do.
-3. Review the procedure and select **Approve and publish**. Saving a draft alone also leaves the previous sharing rules in effect. Publish a new version to change them. To withdraw the publication immediately from new searches, choose **Edit skill → Suspend**, or **Suspend** in an open draft. Earlier responses are not recalled.
-4. Check that the title and version match across To-Do, team Vasco and the selected connection. Refresh the connector's tools if the manual search is missing. Test with an unassigned connection as well. A suspended skill must disappear from new searches in all three places for readers.
+3. Review the procedure and select **Approve and publish**. Saving a draft alone also leaves the previous sharing rules in effect. Publish a new version to change them. To withdraw the publication immediately from new searches, choose **Edit procedure → Suspend**, or **Suspend** in an open draft. Earlier responses are not recalled.
+4. Check that the title and version match across Agent Hub → Skills, a task's **Choose skill** list, team Vasco and the selected connection. Refresh the connector's tools if the manual search is missing. Test with an unassigned connection as well. A suspended skill must disappear from new searches in all three places for readers.
 
 For example, a draft about preparing an Allan Gray switch for review should say what authority must be on file, which details to compare with the instruction, when to stop and who reviews the overview. Verify provider-specific steps before publishing. Reading a procedure never grants access to a login or authorises a transaction.
 
@@ -35,9 +37,9 @@ The initial provider manual import on 14 December 2026 uses batch author
 `6234c815-89f3-5a55-a12c-4ad08e5b6a55` to distinguish the import from a
 personal edit. This identifier has no account or permissions. Each procedure
 names its source under **Before you start**. The five providers use individual
-login entries under the Navigate Wealth service in Password Manager. A service
+login entries under the Navigate Wealth service in the Agent Hub. A service
 link carries no permission to read a password. Review and revise procedures
-through the Skills screen so later changes retain the editor and version.
+through Agent Hub → Skills so later changes retain the editor and version.
 
 ## Use a published skill on a task
 
@@ -52,7 +54,7 @@ After a deployment, verify on a test task that a link survives reload, a draft d
 Save the task first. A super admin opens its linked procedure, selects an agent under **Agent activity**, and writes a separate brief of up to 1,200 characters. Check for personal data, credentials and one-time codes before confirming. The form rejects common accidental pastes. Only the brief and published procedure go to the agent. Task comments, files and client records stay out of the assignment. To-Do readers can see the latest run and its updates.
 
 - **Vasco** needs the team Vasco grant on the published version. It starts in the background. It has no tools, website access or login secrets. It can return an internal draft or explain a blocker. Confirm automatic completion only when the finished draft is the entire task. Unchecked steps force review.
-- **ChatGPT or Claude** needs an active, in-scope Password Manager connection named in the publication and selected on the task. Refresh the connector’s tools after rollout. Ask that agent to collect assigned tasks. Connecting it does not launch a chat or give it authority to sign in, submit instructions, handle client money or contact anyone.
+- **ChatGPT or Claude** needs an active, in-scope Agent Hub connection named in the publication and selected on the task. Refresh the connector’s tools after rollout. Ask that agent to collect assigned tasks. Connecting it does not launch a chat or give it authority to sign in, submit instructions, handle client money or contact anyone.
 - **Review** the result before choosing to complete the task. External work always requires a super admin to complete it. Check any outstanding checklist first. A blocked run or an interrupted worker can be cancelled and assigned afresh. Removing a link stops access and hides its history. Cancelling stops new updates but cannot recall a brief already collected.
 
 ### MCP handover
@@ -66,10 +68,10 @@ After deployment run `scripts/ops/check-task-runs.sql` as one transaction. Its s
 
 ## Connecting an agent
 
-1. **AI agents → Connect agent.** Give it a name (one per person per tool, e.g. “Claude — Shawn”), choose the services it can work in (every service, or the ones you pick), and whether it may receive passwords: **Never** (find logins and read skills only), **Ask me each time**, or **Allowed**. A login set to “Ask me first” still asks.
+1. **Agents → Connect agent.** Give it a name (one per person per tool, e.g. “Claude — Shawn”), choose the services it can work in (every service, or the ones you pick), and whether it may receive passwords: **Never** (find logins and read skills only), **Ask me each time**, or **Allowed**. A login set to “Ask me first” still asks.
 2. For Claude the callback address is filled in (`https://claude.ai/api/mcp/auth_callback`); change it only if Claude shows a different one. ChatGPT gives each app its own callback address (`https://chatgpt.com/connector/oauth/…`), so for ChatGPT paste the one its app settings show; the form will not create a ChatGPT connection without it. If a sign-in is refused with "The AI tool asked to return to X", connect the agent again with X as its callback. Leave the address empty for any other client to get a bearer token instead.
 3. Copy the **Client ID** and **Client Secret** (shown once) into the tool along with the server address `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault`. Use that address, not `https://www.navigatewealth.co/mcp/password-vault`: the website one still works for connectors already added with it, but it passes through Vercel's edge firewall, whose AI-bot rules can drop an assistant's calls after it has signed in (seen 2026-11-25: Claude received a token four times and its first authenticated call never arrived). In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps & Connectors → Create (developer mode).
-4. The tool sends you to `/oauth/authorize`, which brings you to **AI agents** with a sign-in request. Review and approve it. Access tokens last up to 30 days; reconnect within the connection's lifetime to renew.
+4. The tool sends you to `/oauth/authorize`, which brings you to **Agents** with a sign-in request. Review and approve it. Access tokens last up to 30 days; reconnect within the connection's lifetime to renew.
 
 **Pause all** stops every agent at once. **Disconnect** ends one for good and says how many passwords it had received, so you can change them.
 

@@ -1,10 +1,14 @@
+/**
+ * Writes a procedure: steps staff, team Vasco and chosen agents follow. Moved
+ * here from To-Do → Skills when the two skill lists became one (slice 3).
+ */
 import { type ChangeEvent, useState } from 'react';
 import { toast } from 'sonner';
-import type { ManualInput, ManualRecord } from '../../../../../shared/operating-manual';
-import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../../shared/unsaved-changes';
-import { Input } from '../../../../ui/input';
-import { Textarea } from '../../../../ui/textarea';
-import { Skeleton } from '../../../../ui/skeleton';
+import type { ManualInput, ManualRecord } from '../../../../shared/operating-manual';
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
+import { Input } from '../../../ui/input';
+import { Textarea } from '../../../ui/textarea';
+import { Skeleton } from '../../../ui/skeleton';
 import {
   DsCard,
   DsCardBody,
@@ -13,8 +17,8 @@ import {
   Notice,
   ErrorState,
   useConfirm,
-} from '../../../layout/page';
-import { useManualEditor } from '../hooks/useOperatingManual';
+} from '../../layout/page';
+import { useProcedureEditor } from './hooks';
 
 const fields = [
   ['title', 'Skill name *', 140],
@@ -41,8 +45,8 @@ function content(skill?: ManualRecord): ManualInput {
   };
 }
 
-export function ManualEditor({ record, close }: { record?: ManualRecord; close: () => void }) {
-  const { options, save } = useManualEditor();
+export function ProcedureEditor({ record, close }: { record?: ManualRecord; close: () => void }) {
+  const { options, save } = useProcedureEditor();
   const { confirm, confirmDialog } = useConfirm();
   // Keep the revision that was opened, even after a background refresh.
   const [base] = useState(record);
@@ -124,7 +128,7 @@ export function ManualEditor({ record, close }: { record?: ManualRecord; close: 
         </Notice>
       )}
       <DsCard>
-        <DsCardHead title={base ? 'Edit procedure' : 'New skill'} />
+        <DsCardHead title={base ? 'Edit procedure' : 'New procedure'} />
         <DsCardBody className="grid gap-4 sm:grid-cols-2">
           <p className="text-nw-text-2 sm:col-span-2">
             Leave out client details, passwords and one-time codes. * Required to publish. A draft
@@ -157,7 +161,7 @@ export function ManualEditor({ record, close }: { record?: ManualRecord; close: 
         <DsCardHead title="Access after publication" />
         <DsCardBody className="grid min-w-0 gap-3">
           <label className="grid min-w-0 gap-1">
-            Password Manager service
+            System it is for
             <select
               className="w-full min-w-0 rounded border bg-white p-2"
               value={form.serviceId ?? ''}

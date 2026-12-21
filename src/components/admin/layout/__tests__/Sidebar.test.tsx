@@ -182,8 +182,9 @@ describe('admin Sidebar', () => {
     fireEvent.click(settings);
     expect(navigate).toHaveBeenCalledWith('/admin?module=personnel&profile=me');
   });
-  it('lists the Password Manager under Practice', () => {
+  it('lists the Agent Hub, once the Password Manager, under Practice', () => {
     renderSidebar();
-    expect(within(desktopNav()).getByRole('button', { name: 'Password Manager' })).toBeDefined();
+    expect(within(desktopNav()).getByRole('button', { name: 'Agent Hub' })).toBeDefined();
+    expect(within(desktopNav()).queryByRole('button', { name: 'Password Manager' })).toBeNull();
   });
 });

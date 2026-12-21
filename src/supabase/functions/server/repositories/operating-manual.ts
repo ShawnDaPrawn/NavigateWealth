@@ -38,6 +38,20 @@ export async function readManual(canManage: boolean, query: string, offset: numb
   return { items, more: rows.length > 20, canManage };
 }
 
+/** The Agent Hub's skill list reads at most this many procedures, 20 at a time (§21.3). */
+export const LIBRARY_LIMIT = 500;
+
+/** Every procedure's newest revision for the Agent Hub, editor view, with drafts. */
+export async function readLibrary() {
+  const items: ManualRecord[] = [];
+  for (let offset = 0; offset < LIBRARY_LIMIT; offset += 20) {
+    const rows = await read('editor', '', offset);
+    items.push(...rows.slice(0, 20));
+    if (rows.length <= 20) return { items, more: false };
+  }
+  return { items, more: true };
+}
+
 /** One projection for staff Vasco and the vault. No agent assignments, vault data or authors. */
 export async function searchManual(
   query: string,

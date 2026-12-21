@@ -1,8 +1,9 @@
 /**
- * Password Manager REST calls, typed from the shared contract
- * (`src/shared/password-manager.ts`). Super admin only.
+ * Agent Hub REST calls, typed from the shared contracts
+ * (`src/shared/password-manager.ts`, `src/shared/operating-manual.ts`). Super admin only.
  */
 import { APIError, api } from '../../../../utils/api/client';
+import type { ManualInput, ManualOptions, ManualRecord } from '../../../../shared/operating-manual';
 import type {
   ConnectionInput,
   ConnectionPatch,
@@ -31,6 +32,23 @@ export type LoginEdit = Omit<CredentialInput, 'password' | 'notes'> & {
   password: string;
   /** Absent keeps the saved notes. */
   notes?: string;
+};
+
+/** A procedure revision to save: `id` null for a new one, `version` the one that was opened. */
+export interface ProcedureChange {
+  id: string | null;
+  version: number;
+  state: ManualRecord['state'];
+  skill: ManualInput;
+}
+
+/** Procedures live in the operating manual (`operating-manual` function). */
+const manual = '/operating-manual';
+export const procedureApi = {
+  library: () => api.get<{ items: ManualRecord[]; more: boolean }>(manual + '/library', opts),
+  read: (id: string) => api.get<ManualRecord>(manual + '/skills/' + encodeURIComponent(id), opts),
+  options: () => api.get<ManualOptions>(manual + '/skills/options', opts),
+  save: (change: ProcedureChange) => api.post<ManualRecord>(manual + '/skills', change, opts),
 };
 
 export const vaultApi = {

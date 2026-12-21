@@ -178,7 +178,7 @@ function SkillForm({
             Back
           </Button>
           <h1 className="text-2xl font-semibold text-nw-ink">
-            {skillId ? initial.name || 'Skill' : 'New skill'}
+            {skillId ? initial.name || 'Skill' : 'New sign-in skill'}
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">

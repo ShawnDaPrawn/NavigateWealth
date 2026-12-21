@@ -1,0 +1,49 @@
+# Agent Hub (module `password-manager`)
+
+Where outside AI agents connect to Navigate Wealth, what each one may reach,
+and the skills they and staff follow. Super admins only. How to use it is in
+[`docs/runbooks/password-manager.md`](../../../../../docs/runbooks/password-manager.md).
+
+## Why the address says `password-manager`
+
+The module was the Password Manager until 21 December 2026. The rename is on
+the screen only: the module key, the URL (`?module=password-manager`), the
+permission entry and the query keys keep the old name, so existing links,
+bookmarks and the consent redirect (`layout/pendingConsent.ts`) still work.
+
+## Tabs
+
+`pages.ts` keeps the tab and the open page in the address.
+
+| Tab      | What it holds                                              | Data                                  |
+| -------- | ---------------------------------------------------------- | ------------------------------------- |
+| Agents   | MCP connections: Claude, ChatGPT, others (the default tab) | `/password-vault/connections`         |
+| Skills   | One list: procedures and sign-in skills                    | see below                             |
+| Logins   | Saved sign-ins, grouped by service                         | `/password-vault`, `/services`        |
+| Activity | Password requests waiting for a person, and the log        | `/password-vault/approvals`, `events` |
+
+## Skills: one list from two stores
+
+The list (`SkillsTab.tsx`) merges two kinds, which keep their own storage and
+editors because their rules differ:
+
+- **Procedures** are the operating manual: versioned revisions with draft,
+  published and suspended states, read by staff, team Vasco and chosen
+  agents. They live in `operating_manual_revisions` behind the
+  `operating-manual` function. The hub reads them all from
+  `GET /operating-manual/library` (at most 500) and opens one at
+  `?procedure=<id>` (`ProcedurePage.tsx`, `ProcedureEditor.tsx`). They were
+  under To-Do → Skills; an old link there forwards a super admin here.
+- **Sign-in skills** explain how to work with one system's logins. They live
+  in the vault store (`pvault-skill:` keys) and open at `?skill=<id>`
+  (`SkillEditor.tsx`).
+
+`skillRows.ts` turns both into rows of one shape. It decides "who can use
+it" with the same rules the server applies: a published procedure reaches
+staff, Vasco if shared, and the chosen live agents; a sign-in skill reaches the
+live agents whose services include its system, unless its logins are hidden
+from AI (`vault-policy.ts`).
+
+The procedure reader, `ManualInstructions`, lives in
+`src/components/admin/components/` because To-Do shows it too, on a task.
+Procedure queries are never kept in the browser's saved cache.

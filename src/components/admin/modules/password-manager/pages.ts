@@ -1,10 +1,16 @@
-/** The pages that open inside the Password Manager, kept in the address bar. */
+/** The pages that open inside the Agent Hub, kept in the address bar. */
 import { useSearchParams } from 'react-router';
 
-export type Tab = 'logins' | 'skills' | 'agents' | 'activity';
+export type Tab = 'agents' | 'skills' | 'logins' | 'activity';
+/** The tab the hub opens on; its address carries no `tab`. */
+export const DEFAULT_TAB: Tab = 'agents';
 
 /** Address parameters for the pages that open inside the module. */
-export const PAGE_PARAMS = ['login', 'skill', 'skillService', 'skillLogin'] as const;
+export const PAGE_PARAMS = ['login', 'skill', 'skillService', 'skillLogin', 'procedure'] as const;
+
+/** A procedure address: `new` or the procedure's id. Anything else opens the list. */
+const procedureId = (raw: string | null) =>
+  raw === 'new' || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(raw ?? '') ? raw : null;
 
 export function useModulePages() {
   const [params, setParams] = useSearchParams();
@@ -14,7 +20,7 @@ export function useModulePages() {
       for (const k of PAGE_PARAMS) p.delete(k);
       for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
       if (tab) {
-        if (tab === 'logins') p.delete('tab');
+        if (tab === DEFAULT_TAB) p.delete('tab');
         else p.set('tab', tab);
       }
       return p;
@@ -24,9 +30,11 @@ export function useModulePages() {
     skillId: params.get('skill'),
     skillService: params.get('skillService'),
     skillLogin: params.get('skillLogin'),
+    procedureId: procedureId(params.get('procedure')),
     openLogin: (id: string) => open({ login: id }, 'logins'),
     openSkill: (id: string, from?: { serviceId?: string; loginId?: string }) =>
       open({ skill: id, skillService: from?.serviceId, skillLogin: from?.loginId }),
+    openProcedure: (id: string) => open({ procedure: id }, 'skills'),
     close: () => open({}),
   };
 }

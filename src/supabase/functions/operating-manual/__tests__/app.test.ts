@@ -119,6 +119,40 @@ describe('Operating manual', () => {
       expect.objectContaining({ p_agent: agent.id, p_services: ['ag'], p_service: 'ag' }),
     );
   });
+  it('lists every procedure for the Agent Hub, to super admins only, 20 at a time', async () => {
+    const library = (role: string) =>
+      createManualApp().request('/operating-manual/library', {
+        headers: { Authorization: 'Bearer test', 'x-test-role': role, 'x-test-user': 'actor' },
+      });
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...published, id: 'p' + i, title: 'T' + i }));
+    expect((await library('admin')).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockResolvedValueOnce({ data: rows(21) }).mockResolvedValueOnce({ data: rows(3) });
+    const res = await library('super_admin');
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    const body = await res.json();
+    expect(body.more).toBe(false);
+    expect(body.items).toHaveLength(23);
+    expect(body.items[0]).toMatchObject({ agentIds: [agent.id], serviceId: 'ag', vasco: true });
+    expect(rpc.mock.calls.map(([, args]) => [args.p_audience, args.p_offset])).toEqual([
+      ['editor', 0],
+      ['editor', 20],
+    ]);
+  });
+  it('stops the Agent Hub list at 500 procedures and says there are more', async () => {
+    rpc.mockResolvedValue({
+      data: Array.from({ length: 21 }, (_, i) => ({ ...published, id: 'p' + i })),
+    });
+    const res = await createManualApp().request('/operating-manual/library', {
+      headers: { Authorization: 'Bearer test', 'x-test-role': 'super_admin', 'x-test-user': 'a' },
+    });
+    const body = await res.json();
+    expect(body).toMatchObject({ more: true });
+    expect(body.items).toHaveLength(500);
+    expect(rpc).toHaveBeenCalledTimes(25);
+  });
   it('attributes a new approved revision to the authenticated publisher', async () => {
     expect(await (await request('super_admin', input)).json()).toMatchObject({
       version: 1,
