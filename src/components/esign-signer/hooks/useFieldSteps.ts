@@ -31,8 +31,12 @@ interface StepField {
   metadata?: Record<string, unknown> | null;
 }
 
-/** Field types whose value is entered in a dialog rather than on the page. */
-const USES_DIALOG = new Set(['signature', 'initials', 'text', 'dropdown', 'radio']);
+/**
+ * Field types whose value is entered in a dialog when it is not typed in
+ * place. A date is typed in place on a desktop and asked in the field sheet
+ * on a phone.
+ */
+const USES_DIALOG = new Set(['signature', 'initials', 'text', 'date', 'dropdown', 'radio']);
 
 /** The first field in `steps` after `from` (wrapping round) that is still empty. */
 export function nextEmptyStep<F extends StepField>(

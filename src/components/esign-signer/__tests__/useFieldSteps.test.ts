@@ -94,6 +94,16 @@ describe('useFieldSteps', () => {
     expect(open).toHaveBeenCalledWith(STEPS[0]);
   });
 
+  it('on a phone opens a date in the sheet too, not only focuses it', () => {
+    const open = vi.fn();
+    const date: Step = { id: 'when', type: 'date' };
+    const hook = renderHook(() =>
+      useFieldSteps({ steps: [date], isDone: () => false, open, inPlace: () => false }),
+    );
+    act(() => hook.result.current.next());
+    expect(open).toHaveBeenCalledWith(date);
+  });
+
   it("the sheet's Back goes to the required field before, filled or not", () => {
     const { open, hook } = setup(['name']);
     expect(hook.result.current.previousOf('name')).toBeUndefined();
