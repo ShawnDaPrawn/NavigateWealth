@@ -6,20 +6,13 @@ import { useAuth } from '../../../../auth/AuthContext';
 import { Input } from '../../../../ui/input';
 import { Skeleton } from '../../../../ui/skeleton';
 import { DsButton, DsMeta, DsSection, useConfirm } from '../../../layout/page';
-import { moduleSearchParams } from '../../../layout/moduleSearchParams';
 import { useClientOptions, useTaskClient } from '../hooks/useTaskClient';
 import type { ClientOption } from '../taskClientApi';
+import { clientAddress } from '../taskLink';
 import type { Task } from '../types';
 
 const display = (client: ClientOption) =>
   client.reference ? client.name + ' · ' + client.reference : client.name;
-
-function clientAddress(id: string) {
-  const params = moduleSearchParams('clients');
-  params.set('client', id);
-  params.set('ctab', 'notes');
-  return '?' + params;
-}
 
 function ClientSearch({
   viewer,

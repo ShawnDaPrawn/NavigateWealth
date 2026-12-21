@@ -12,6 +12,16 @@ const FROM: Record<TaskSourceKind, string | null> = {
   email: 'an email',
 };
 
+/** The board card's short form, such as "From an email, 7 Dec". None for a task typed in. */
+export function fromLabel(task: Pick<Task, 'created_at' | 'source'>): string | null {
+  const kind = task.source?.kind ?? 'manual';
+  const from = Object.hasOwn(FROM, kind) ? FROM[kind] : null;
+  if (!from) return null;
+  const created = parseISO(task.created_at ?? '');
+  const label = (kind === 'copy' ? 'Copied from ' : 'From ') + from;
+  return isValid(created) ? `${label}, ${format(created, 'd MMM')}` : label;
+}
+
 /** `name` is the creator's, when they are a member of staff the viewer can see. */
 export function originLine(
   task: Pick<Task, 'created_at' | 'source'>,

@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { fireEvent, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
 import { APIError } from '@/utils/api/client';
 import { tasksKeys } from '@/utils/queryKeys';
+import { useBoardClients } from '../../hooks/useTaskClient';
 import { ClientTasks } from '../ClientTasks';
 import { TaskClient } from '../TaskClient';
 import type { Task } from '../../types';
@@ -24,6 +25,10 @@ const client = { id: 'c', name: 'Alex Day', reference: 'NAV-AD-1234' };
 const none = { client: null, unavailable: false, revision: null };
 const linked = { ...none, client, revision: '8' };
 const page = <TaskClient task={task} editable />;
+function BoardNames({ tasks }: { tasks: Task[] }) {
+  const clients = useBoardClients(tasks);
+  return <p>{clients ? [...clients].map(([id, c]) => id + ': ' + c.name).join(', ') : 'none'}</p>;
+}
 const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
 
 beforeEach(() => {
@@ -86,6 +91,7 @@ describe('Task client links', () => {
       options,
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: tasksKeys.comments('t') });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: tasksKeys.boardClients() });
     expect(
       queryClient
         .getQueryCache()
@@ -123,5 +129,44 @@ describe('Task client links', () => {
     ).toContain('[overflow-wrap:anywhere]');
     await click('Cancel');
     expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['ready', 'tasks', 'clients'] as const)(
+    'does not ask for the board clients without %s',
+    (key) => {
+      access[key] = false;
+      render(<BoardNames tasks={[task]} />);
+      expect(screen.getByText('none')).toBeTruthy();
+      expect(api.get).not.toHaveBeenCalled();
+    },
+  );
+
+  it('names board clients by task, and asks again when a task is added', async () => {
+    api.get.mockResolvedValue({ links: [{ taskId: 't', client }], more: false });
+    const { rerender } = render(<BoardNames tasks={[task]} />);
+    await screen.findByText('t: Alex Day');
+    const options = expect.objectContaining({ retryTransientFailures: false, cache: 'no-store' });
+    expect(api.get).toHaveBeenCalledWith('/tasks/board-clients', options);
+    rerender(<BoardNames tasks={[task]} />);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    rerender(<BoardNames tasks={[task, { ...task, id: 'u', created_at: '2026-12-02' }]} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('t: Alex Day')).toBeTruthy();
+  });
+
+  it('picks up a link someone else changed within a minute, like the board', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.get
+        .mockResolvedValueOnce({ links: [{ taskId: 't', client }], more: false })
+        .mockResolvedValue({ links: [], more: false });
+      render(<BoardNames tasks={[task]} />);
+      await screen.findByText('t: Alex Day');
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(screen.queryByText('t: Alex Day')).toBeNull());
+      expect(api.get).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

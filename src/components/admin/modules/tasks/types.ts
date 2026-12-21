@@ -207,6 +207,9 @@ export interface Task {
   /** Latest staff update, independent of edits to the task. */
   last_update_at?: string | null;
 
+  /** How many checklist steps are ticked. The board read adds it; none when there are no steps. */
+  checklist_progress?: { done: number; total: number };
+
   /** Completion timestamp (ISO 8601, null if not completed) */
   completed_at: string | null;
 

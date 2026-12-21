@@ -116,8 +116,13 @@ before retrying. Neither action deletes a client or a task.
 [The server](../../../../supabase/functions/server/task-client-routes.ts)
 checks the current client record on every lookup and before saving a link.
 The task history records the change without a client name or number.
-The board, operating manual and agent briefs do not gain access to the
-linked profile. Keep sensitive details out of shared task titles and updates.
+The board names the linked client on each card, through `/board-clients`, only
+for staff with the same access; the card links to the client and shows nothing
+else from the profile. It names up to 500 linked tasks, newest link first, and
+reads again when a task is added or removed, when you change a link, and every
+minute while the board is open, so a link someone else changed shows too. The operating
+manual and agent briefs do not gain access to the linked profile. Keep
+sensitive details out of shared task titles and updates.
 
 ## Updates and history
 
@@ -160,6 +165,12 @@ The task write and checklist write are separate. A failed checklist write
 propagates to the automation caller after the task has already been written.
 The [automation tests](../../../../supabase/functions/server/__tests__/quality-issues-automation.test.ts)
 cover creation and refresh.
+
+The board read adds `checklist_progress` (ticked and total steps) to each task
+that is not archived and has steps, never the steps themselves. It reads the
+checklists in batches of 200 keys. If they cannot be read the board loads
+without counts. Ticking a step updates the card's count without reading the
+board again.
 
 ## When a task is deleted
 
@@ -221,6 +232,14 @@ send it for review, or from Completed back to To do to reopen it. A card in
 Review opens instead of moving: it is approved or sent back there. Nothing
 moves straight to Completed. Dragging is off while a filter picks cards, such
 as Overdue or a waiting state, because a partial column cannot be reordered.
+
+A card shows, top to bottom: where it stands (the priority and any waiting
+state in To do; who is to review it in Review; who approved it, and when, in
+Completed), the title, the linked client and where the task came from (such as
+"From an email, 7 Dec", from [taskOrigin.ts](taskOrigin.ts)), then the owner's
+initials, the due date and how late it is, the checklist count and the next
+step. In Review and Completed the line also says who did the work. The
+description stays on the task page.
 
 ## Waiting
 

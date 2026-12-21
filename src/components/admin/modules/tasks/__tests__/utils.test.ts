@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { Task } from '../types';
 import {
   isIssueManagerTask,
-  getTaskDescriptionPreview,
   isTaskOverdue,
   getOverdueDays,
   isDueToday,
@@ -76,25 +75,6 @@ describe('isIssueManagerTask', () => {
 
   it('returns false for regular tasks', () => {
     expect(isIssueManagerTask({ title: 'Regular Task', tags: ['compliance'] })).toBe(false);
-  });
-});
-
-// ── getTaskDescriptionPreview ─────────────────────────────────────────────────
-
-describe('getTaskDescriptionPreview', () => {
-  it('returns null for empty description', () => {
-    expect(getTaskDescriptionPreview(makeTask({ description: null }))).toBeNull();
-    expect(getTaskDescriptionPreview(makeTask({ description: '' }))).toBeNull();
-  });
-
-  it('returns first line for regular tasks', () => {
-    const task = makeTask({ description: 'First line\nSecond line' });
-    expect(getTaskDescriptionPreview(task)).toBe('First line');
-  });
-
-  it('strips leading dash from preview', () => {
-    const task = makeTask({ description: '- Action item here' });
-    expect(getTaskDescriptionPreview(task)).toBe('Action item here');
   });
 });
 

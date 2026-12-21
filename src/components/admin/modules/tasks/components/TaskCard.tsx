@@ -9,14 +9,17 @@
  */
 
 import { Draggable } from '@hello-pangea/dnd';
-import { MoreHorizontal } from 'lucide-react';
-import { format } from 'date-fns';
+import { ListChecks, MoreHorizontal } from 'lucide-react';
+import { format, isValid, parseISO } from 'date-fns';
 import type { Task } from '../types';
 import { isWaiting } from '../types';
 import { PRIORITY_LABELS, STATUS_DISPLAY_LABELS } from '../constants';
+import type { ClientOption } from '../taskClientApi';
+import { clientAddress } from '../taskLink';
+import { fromLabel } from '../taskOrigin';
 import { canSendForReview } from '../taskReview';
 import { useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
-import { getOverdueDays, getTaskDescriptionPreview, isIssueManagerTask } from '../utils';
+import { getOverdueDays, isIssueManagerTask } from '../utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +41,8 @@ interface TaskCardProps {
   owners?: ReadonlyMap<string, { name: string }>;
   /** The signed-in person, for "Waiting for you". */
   selfId?: string;
+  /** The linked client, for staff who may open it. */
+  client?: ClientOption;
   canCreate: boolean;
   canDrag: boolean;
   index: number;
@@ -64,6 +69,7 @@ export function TaskCard({
   ownerName,
   owners,
   selfId,
+  client,
   canCreate,
   canDrag,
   index,
@@ -78,7 +84,6 @@ export function TaskCard({
   const deleteTask = useDeleteTask();
   const duplicateTask = useDuplicateTask();
   const { confirm, confirmDialog } = useConfirm();
-  const descriptionPreview = getTaskDescriptionPreview(task);
   const issueManagerTask = isIssueManagerTask(task);
 
   // Calculate overdue days using utility
@@ -130,37 +135,50 @@ export function TaskCard({
   const inReview = task.status === 'awaiting_approval';
   const mine = inReview && !!selfId && task.reviewer_id === selfId;
   const nameOf = (id?: string | null) => (id ? owners?.get(id)?.name : undefined);
-  const day = (value?: string | null) => (value ? format(new Date(value), 'd MMM') : '');
+  const day = (value?: string | null) => {
+    const date = parseISO(value ?? '');
+    return isValid(date) ? format(date, 'd MMM') : '';
+  };
   const sendable = canEdit && canSendForReview(task) && !!onSendForReview;
-  const badge = inReview
-    ? {
-        tone: mine ? ('warn' as const) : ('neutral' as const),
-        text: mine
-          ? 'Waiting for you'
-          : nameOf(task.reviewer_id)
-            ? 'Waiting for ' + nameOf(task.reviewer_id)
-            : STATUS_DISPLAY_LABELS.awaiting_approval,
-      }
-    : isWaiting(task.status)
-      ? {
-          tone: task.status === 'blocked' ? ('bad' as const) : ('info' as const),
-          text:
-            STATUS_DISPLAY_LABELS[task.status] +
-            (task.follow_up_date ? ' · follow up ' + day(task.follow_up_date) : ''),
-        }
-      : task.status === 'in_progress'
-        ? { tone: 'info' as const, text: STATUS_DISPLAY_LABELS.in_progress }
-        : null;
   const approver = nameOf(task.approved_by);
-  const when = isDone
-    ? approver
-      ? `Approved by ${approver} · ${day(task.approved_at || task.completed_at)}`
-      : task.completed_at
-        ? `Completed ${day(task.completed_at)}`
-        : 'Completed'
-    : task.due_date
-      ? `Due ${format(new Date(task.due_date), 'd MMM')}${overdueDays > 0 ? ` · ${overdueDays}d overdue` : ''}`
-      : 'No due date';
+  // The pills say where the task stands. Review and Completed leave the priority to the task.
+  const badge = isDone
+    ? {
+        tone: 'ok' as const,
+        text: approver
+          ? `Approved by ${approver} · ${day(task.approved_at || task.completed_at)}`
+          : task.completed_at
+            ? `Completed ${day(task.completed_at)}`
+            : 'Done',
+      }
+    : inReview
+      ? {
+          tone: mine ? ('warn' as const) : ('neutral' as const),
+          text: mine
+            ? 'Waiting for you'
+            : nameOf(task.reviewer_id)
+              ? 'Waiting for ' + nameOf(task.reviewer_id)
+              : STATUS_DISPLAY_LABELS.awaiting_approval,
+        }
+      : isWaiting(task.status)
+        ? {
+            tone: task.status === 'blocked' ? ('bad' as const) : ('info' as const),
+            text:
+              STATUS_DISPLAY_LABELS[task.status] +
+              (task.follow_up_date ? ' · follow up ' + day(task.follow_up_date) : ''),
+          }
+        : task.status === 'in_progress'
+          ? { tone: 'info' as const, text: STATUS_DISPLAY_LABELS.in_progress }
+          : null;
+  const meta = [(inReview || isDone) && ownerName && `Done by ${ownerName}`, fromLabel(task)]
+    .filter(Boolean)
+    .join(' · ');
+  const due =
+    !isDone && day(task.due_date)
+      ? `Due ${day(task.due_date)}` +
+        (overdueDays > 0 ? ` · ${overdueDays} ${overdueDays === 1 ? 'day' : 'days'} overdue` : '')
+      : null;
+  const progress = task.checklist_progress;
 
   const primary = !canEdit
     ? null
@@ -207,9 +225,11 @@ export function TaskCard({
             }}
           >
             <div className="flex flex-wrap items-center gap-1.5 pr-8">
-              <DsPill tone={isDone ? 'ok' : (PRIORITY_TONE[task.priority] ?? 'neutral')}>
-                {isDone ? 'Done' : (PRIORITY_LABELS[task.priority] ?? task.priority)}
-              </DsPill>
+              {!isDone && !inReview && (
+                <DsPill tone={PRIORITY_TONE[task.priority] ?? 'neutral'}>
+                  {PRIORITY_LABELS[task.priority] ?? task.priority}
+                </DsPill>
+              )}
               {badge && <DsPill tone={badge.tone}>{badge.text}</DsPill>}
               {issueManagerTask && <DsPill tone="info">Issue Manager</DsPill>}
               {task.is_template && <DsPill tone="brand">Template</DsPill>}
@@ -269,42 +289,82 @@ export function TaskCard({
             <b className={cn('line-clamp-2 break-words', isDone && 'text-nw-text-3')}>
               {task.title}
             </b>
-            {descriptionPreview && (
-              <p className="ds-meta line-clamp-2 break-words">{descriptionPreview}</p>
+            {(client || meta) && (
+              <p className="ds-meta break-words">
+                {client && (
+                  <a
+                    href={clientAddress(client.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open client in a new tab"
+                    className="no-drag font-medium text-nw-text hover:text-nw-violet hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {client.name}
+                  </a>
+                )}
+                {client && meta && <span aria-hidden="true"> · </span>}
+                {meta && <span>{meta}</span>}
+              </p>
             )}
 
-            <span className="ds-meta break-words">
-              {ownerName
-                ? `Owner · ${ownerName}`
-                : task.assignee_initials
-                  ? `Unassigned · ${task.assignee_initials}`
-                  : 'Unassigned'}
-            </span>
-            <div className="row no-drag">
-              <span
-                className={cn(
-                  'ds-meta min-w-0 truncate',
-                  overdueDays > 0 && !isDone && '!text-[#b91c1c]',
+            <div className="row no-drag flex-wrap border-t border-nw-line pt-2">
+              <div className="flex min-w-0 items-center gap-2">
+                {ownerName ? (
+                  <span
+                    role="img"
+                    title={`Owner · ${ownerName}`}
+                    aria-label={`Owner · ${ownerName}`}
+                    className="grid size-6 shrink-0 place-items-center rounded-full bg-nw-ink text-[10px] font-semibold text-white"
+                  >
+                    {initials(ownerName)}
+                  </span>
+                ) : (
+                  <span className="ds-meta">
+                    {task.assignee_initials
+                      ? `Unassigned · ${task.assignee_initials}`
+                      : 'Unassigned'}
+                  </span>
                 )}
-              >
-                {when}
-              </span>
-              {primary && (
-                <DsButton
-                  size="sm"
-                  type="button"
-                  disabled={updateTask.isPending}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (primary === 'Start') onStart(task);
-                    else if (primary === 'Send for review') onSendForReview?.(task);
-                    else if (primary === 'Review') onViewDetails(task);
-                    else reopen();
-                  }}
-                >
-                  {primary}
-                </DsButton>
-              )}
+                {due && (
+                  <span
+                    className={cn(
+                      'ds-meta min-w-0 truncate',
+                      overdueDays > 0 && '!text-[#b91c1c] font-medium',
+                    )}
+                  >
+                    {due}
+                  </span>
+                )}
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                {progress && (
+                  <span
+                    role="img"
+                    aria-label={`Checklist: ${progress.done} of ${progress.total} ticked`}
+                    className="ds-meta inline-flex items-center gap-1"
+                  >
+                    <ListChecks className="size-3.5" aria-hidden="true" />
+                    {progress.done}/{progress.total}
+                  </span>
+                )}
+                {primary && (
+                  <DsButton
+                    size="sm"
+                    type="button"
+                    disabled={updateTask.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (primary === 'Start') onStart(task);
+                      else if (primary === 'Send for review') onSendForReview?.(task);
+                      else if (primary === 'Review') onViewDetails(task);
+                      else reopen();
+                    }}
+                  >
+                    {primary}
+                  </DsButton>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -314,6 +374,14 @@ export function TaskCard({
     </div>
   );
 }
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('');
 
 const PRIORITY_TONE: Record<Task['priority'], DsTone> = {
   low: 'neutral',

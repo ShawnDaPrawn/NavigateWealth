@@ -22,5 +22,6 @@ export {
   useUnarchiveTask,
 } from './useTaskMutations';
 
-// Board hook
+// Board hooks
 export { useTaskBoard } from './useTaskBoard';
+export { useBoardClients } from './useTaskClient';

@@ -115,6 +115,17 @@ app.get(
       } catch {
         log.warn('Task activity timestamps unavailable');
       }
+      // A card shows how far its checklist has got. The board still loads without it.
+      try {
+        const open = tasks.filter((t) => t.status !== 'archived').map((t) => t.id);
+        const progress = await taskChecklists.progress(open);
+        for (const task of tasks) {
+          const counts = progress.get(task.id);
+          if (counts) task.checklist_progress = counts;
+        }
+      } catch {
+        log.warn('Task checklist counts unavailable');
+      }
       log.info(`Returning ${tasks.length} tasks`);
       return c.json(tasks);
     } catch (error) {

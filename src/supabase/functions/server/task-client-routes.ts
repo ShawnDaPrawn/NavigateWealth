@@ -9,6 +9,7 @@ import { asyncHandler, NotFoundError } from './error.middleware.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
 import {
+  boardClientLinks,
   clientCandidatePages,
   currentLink,
   linkedTasks,
@@ -122,6 +123,33 @@ app.get(
         .slice(0, 50)
         .map(({ id, title, status }) => ({ id, title, status: status ?? 'new' })),
       more: rows.length > 50,
+    });
+  }),
+);
+
+const BOARD_LINKS = 500;
+
+// The client named on each board card. A client the viewer may not open is left out.
+app.get(
+  '/board-clients',
+  requireTaskPermission('view'),
+  requireClients,
+  asyncHandler(async (c) => {
+    const rows = await boardClientLinks();
+    const links = rows.slice(0, BOARD_LINKS);
+    const ids = [...new Set(links.map((row) => row.clientId))];
+    const named = new Map<string, NonNullable<ReturnType<typeof label>>>();
+    for (let i = 0; i < ids.length; i += 5) {
+      const batch = ids.slice(i, i + 5);
+      const found = await Promise.all(batch.map((id) => availableClient(c, id)));
+      found.forEach((client, n) => client && named.set(batch[n], client));
+    }
+    return c.json({
+      links: links.flatMap(({ id, clientId }) => {
+        const client = named.get(clientId);
+        return client ? [{ taskId: id, client }] : [];
+      }),
+      more: rows.length > BOARD_LINKS,
     });
   }),
 );

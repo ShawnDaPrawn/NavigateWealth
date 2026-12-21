@@ -108,6 +108,34 @@ describe('task board read boundaries', () => {
     expect(board[1000].last_update_at).toBe('seen-1000');
   });
 
+  it("counts each open task's checklist in bounded batches without sending the steps", async () => {
+    for (let i = 0; i < 201; i++) seed(String(i).padStart(4, '0'));
+    seed('old', { status: 'archived' });
+    kvStore.set('task_checklist:0000', [
+      { id: 'a', text: 'Private step', completed: true },
+      { id: 'b', text: 'Second step', completed: false },
+    ]);
+    kvStore.set('task_checklist:0200', []);
+    kvStore.set('task_checklist:old', [{ id: 'c', text: 'Archived step', completed: true }]);
+    vi.mocked(kv.mget).mockClear();
+    const board: Array<{ id: string }> = await (await call('/all')).json();
+    const byId = new Map(board.map((task) => [task.id, task]));
+    expect(byId.get('0000')).toMatchObject({ checklist_progress: { done: 1, total: 2 } });
+    for (const id of ['0001', '0200', 'old'])
+      expect(byId.get(id)).not.toHaveProperty('checklist_progress');
+    expect(JSON.stringify(board)).not.toContain('step');
+    expect(vi.mocked(kv.mget).mock.calls.map(([keys]) => keys.length)).toEqual([200, 1]);
+  });
+
+  it('still shows the board when checklist counts cannot be read', async () => {
+    seed('a');
+    kvStore.set('task_checklist:a', [{ id: 'x', text: 'Step', completed: false }]);
+    vi.mocked(kv.mget).mockRejectedValueOnce(new Error('read interrupted'));
+    const response = await call('/all');
+    expect(response.status).toBe(200);
+    expect((await response.json())[0]).not.toHaveProperty('checklist_progress');
+  });
+
   it('uses the largest order in just the target column across all pages', async () => {
     for (let i = 0; i < 1000; i++) seed(String(i).padStart(4, '0'), { sort_order: i });
     seed('source', { sortOrder: 1727 });

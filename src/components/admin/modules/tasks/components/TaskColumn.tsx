@@ -10,6 +10,7 @@
 
 import { Droppable } from '@hello-pangea/dnd';
 import type { Task } from '../types';
+import type { ClientOption } from '../taskClientApi';
 import { COLUMN_LABELS, type BoardColumn } from '../taskReview';
 import { TaskCard } from './TaskCard';
 
@@ -23,6 +24,8 @@ interface TaskColumnProps {
   /** The signed-in person, for "Waiting for you". */
   selfId?: string;
   owners: ReadonlyMap<string, { name: string }>;
+  /** Linked clients by task id, for staff with Client Management access. */
+  clients?: ReadonlyMap<string, ClientOption>;
   canCreate: boolean;
   canDrag: boolean;
   onEditTask: (task: Task) => void;
@@ -48,6 +51,7 @@ export function TaskColumn({
   tasks,
   selfId,
   owners,
+  clients,
   canCreate,
   canDrag,
   onEditTask,
@@ -83,6 +87,7 @@ export function TaskColumn({
                   ownerName={task.assignee_id ? owners.get(task.assignee_id)?.name : undefined}
                   owners={owners}
                   selfId={selfId}
+                  client={clients?.get(task.id)}
                   canCreate={canCreate}
                   canDrag={canDrag}
                   index={index}
