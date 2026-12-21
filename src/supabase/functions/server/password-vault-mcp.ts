@@ -14,13 +14,15 @@
  *   3. get_login for the username and password, and sign in itself.
  *
  * search_operating_manual and get_skills, the older way in, keep working.
+ * An agent allowed to write skills suggests them with suggest_skill (or the
+ * older save_skill): a super admin publishes them before any agent reads them.
  *
  * Tools that hand out secrets are left out of tools/list for an agent that may
  * never receive passwords.
  */
 import { Hono, type Context, type Next } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
-import type { Service, Skill, VaultSummary } from '../../../shared/password-manager.ts';
+import type { Service, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';
 import { searchManual } from './repositories/operating-manual.ts';
 import { assignedTasks, updateAssignedTask } from './repositories/task-runs.ts';
@@ -33,11 +35,7 @@ import {
   summary,
   type VaultEntry,
 } from './repositories/password-vault.ts';
-import {
-  approvals,
-  skills as skillStore,
-  type StoredConnection,
-} from './repositories/vault-store.ts';
+import { approvals, type StoredConnection } from './repositories/vault-store.ts';
 import {
   authenticateVaultConnection,
   VAULT_TOKEN_PREFIX,
@@ -55,16 +53,8 @@ import {
 import { toolsFor } from './password-vault-mcp-tools.ts';
 import { consume, publicApproval, requestApproval } from './vault-approvals.ts';
 import { recordEvent } from './vault-events.ts';
-import {
-  allServices,
-  allSkills,
-  createSkillOnce,
-  loginSkillId,
-  renderSkillsFor,
-  skillInput,
-  skillsFor,
-  updateSkill,
-} from './vault-skills.ts';
+import { allServices, allSkills, renderSkillsFor, skillsFor } from './vault-skills.ts';
+import { suggestSkill, SuggestionError, type SuggestArgs } from './vault-suggestions.ts';
 import { totp } from './vault-totp.ts';
 
 const log = createModuleLogger('vault-mcp');
@@ -152,9 +142,6 @@ async function requireVaultConnection(c: Context, next: Next) {
 app.use('*', requireVaultConnection);
 
 // ── Tools ────────────────────────────────────────────────────────────────────
-/** Enough for any login's own skills; past this an agent should improve one, not add more. */
-const MAX_LOGIN_SKILLS = 30;
-
 async function visible(conn: StoredConnection, id: string) {
   const entry = await entries.get(id);
   const item = entry && (await summary(entry));
@@ -265,76 +252,6 @@ async function secretFlow(
  * recorded as the agent, and Activity shows it, because a skill steers every
  * agent that reads it.
  */
-async function saveSkill(
-  conn: StoredConnection,
-  args: { login_id: string; title: string; when_to_use: string; instructions: string },
-) {
-  if (conn.writesSkills !== true) throw new ToolError('You may not write skills.');
-  const { entry, item } = await visible(conn, args.login_id);
-  const parsed = skillInput.safeParse({
-    name: args.title,
-    whenToUse: args.when_to_use,
-    instructions: args.instructions,
-    serviceId: item.serviceId,
-    credentialId: item.id,
-  });
-  if (!parsed.success)
-    throw new ToolError(
-      parsed.error.issues[0]?.message ?? 'Give the skill a title and instructions.',
-    );
-  const input = parsed.data;
-  // A skill is read by every agent; a password in one would be handed to all of
-  // them. But the check answers "is this text the password?", so it runs only
-  // for an agent that already holds the current password (may receive it freely,
-  // or has received it since it last changed). For any other agent it would be a
-  // guessing oracle that bypasses passwordMode (Codex review on #573, P1).
-  const holdsPassword =
-    passwordMode(conn, item) === 'go' ||
-    (entry.exposure ?? []).some((e) => e.connectionId === conn.id);
-  if (holdsPassword) {
-    const { password } = await revealSecret(entry);
-    const text = input.name + '\n' + input.whenToUse + '\n' + input.instructions;
-    if (password.length >= 4 && text.includes(password))
-      throw new ToolError('Remove the password from the skill. Skills must never contain one.');
-  }
-  const own = (await allSkills()).filter((k) => k.credentialId === item.id);
-  const same = own.find((k) => k.name.trim().toLowerCase() === input.name.toLowerCase());
-  const by = 'AI agent · ' + conn.name;
-  const actor = {
-    actorKind: 'connection' as const,
-    actorId: conn.id,
-    actorName: conn.name,
-    credentialId: item.id,
-    credentialName: item.name,
-  };
-  const update = async (current: Skill) => {
-    const next = await updateSkill(current, input, current.revision, by);
-    if (!next)
-      throw new ToolError(
-        'Someone changed this skill just now. Read get_skills again, then retry.',
-      );
-    await recordEvent({ ...actor, action: 'Updated skill', detail: next.name, outcome: 'ok' });
-    return { status: 'updated', skill: next.name, login: item.name };
-  };
-  if (same) return update(same);
-  if (own.length >= MAX_LOGIN_SKILLS)
-    throw new ToolError(
-      'This login already has ' +
-        MAX_LOGIN_SKILLS +
-        ' skills of its own. Update one of them (use its exact title) instead of adding another.',
-    );
-  const id = await loginSkillId(item.id, input.name);
-  const row = await createSkillOnce(input, by, id);
-  if (!row) {
-    // Another agent saved this title a moment ago: update theirs instead.
-    const theirs = await skillStore.get(id);
-    if (!theirs) throw new ToolError('Could not save the skill. Try again.');
-    return update(theirs);
-  }
-  await recordEvent({ ...actor, action: 'Wrote skill', detail: row.name, outcome: 'ok' });
-  return { status: 'added', skill: row.name, login: item.name };
-}
-
 async function call(conn: StoredConnection, name: string, args: Record<string, unknown>) {
   switch (name) {
     case 'search_skills':
@@ -444,11 +361,11 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
     }
     case 'get_platform_guide':
       return renderPlatformGuide();
+    // The older save_skill now suggests too: nothing an agent writes is read
+    // by another agent until a super admin publishes it.
+    case 'suggest_skill':
     case 'save_skill':
-      return saveSkill(
-        conn,
-        args as { login_id: string; title: string; when_to_use: string; instructions: string },
-      );
+      return suggestSkill(conn, args as unknown as SuggestArgs);
     case 'get_approval_status': {
       const a = await approvals.get(String(args.approval_id));
       if (!a || a.connectionId !== conn.id) throw new ToolError('Unknown approval.');
@@ -512,7 +429,7 @@ app.post('/', async (c) => {
       instructions:
         INSTRUCTIONS +
         (conn.writesSkills === true
-          ? ' When you work out how to do something with a login that its skills do not cover, record it with save_skill so the next agent can repeat it.'
+          ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill. A super admin reviews it, and no agent follows it until they publish it.'
           : ''),
     });
   if (method === 'ping') return ok({});
@@ -541,7 +458,7 @@ app.post('/', async (c) => {
         {
           type: 'text',
           text:
-            e instanceof ToolError || e instanceof SkillLookupError
+            e instanceof ToolError || e instanceof SkillLookupError || e instanceof SuggestionError
               ? e.message
               : 'The password manager is unavailable.',
         },

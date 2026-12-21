@@ -1,6 +1,7 @@
 /**
- * The Agent Hub's one skill list: procedures from the operating manual and
- * sign-in skills from the vault, as rows of the same shape. Pure, so the rules
+ * The Agent Hub's one skill list: procedures from the operating manual,
+ * sign-in skills from the vault and the sign-in skills agents suggested, as
+ * rows of the same shape. Pure, so the rules
  * for "who can use it" are tested without a screen.
  */
 import type {
@@ -11,6 +12,7 @@ import type {
 import type {
   ServiceSummary,
   Skill,
+  SkillSuggestion,
   VaultConnection,
   VaultSummary,
 } from '../../../../shared/password-manager';
@@ -33,6 +35,8 @@ export interface SkillRow {
   status: { label: string; tone: DsTone };
   /** The newest version is not published yet. */
   draft: boolean;
+  /** An agent's suggestion: nobody reads it until a super admin publishes it. */
+  waiting: boolean;
   updatedAt: string;
   /** Set when an agent wrote it. */
   byAgent: string | null;
@@ -43,6 +47,7 @@ export interface SkillRow {
 export interface SkillSources {
   procedures: readonly LibraryRecord[];
   skills: readonly Skill[];
+  suggestions?: readonly SkillSuggestion[];
   services: readonly ServiceSummary[];
   logins: readonly VaultSummary[];
   agents: readonly VaultConnection[];
@@ -62,6 +67,7 @@ const plural = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's');
 export function skillRows({
   procedures,
   skills,
+  suggestions = [],
   services,
   logins,
   agents,
@@ -105,6 +111,7 @@ export function skillRows({
       audience,
       status: procedureStatus(r),
       draft: r.state === 'draft',
+      waiting: false,
       updatedAt: r.updatedAt,
       byAgent: null,
       text: [r.title, r.category, r.whenToUse, ...r.steps].join(' ').toLowerCase(),
@@ -135,13 +142,35 @@ export function skillRows({
       audience,
       status: { label: 'Published', tone: 'ok' },
       draft: false,
+      waiting: false,
       updatedAt: s.updatedAt,
       byAgent: s.updatedBy.startsWith('AI agent') ? s.updatedBy : null,
       text: [s.name, s.whenToUse, s.instructions].join(' ').toLowerCase(),
     };
   });
 
-  return [...procedureRows, ...signInRows].sort((a, b) =>
-    a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),
-  );
+  const suggestedRows = suggestions.map((s): SkillRow => ({
+    id: s.id,
+    kind: 'signin',
+    title: s.name,
+    detail: 'Sign-in skill · suggested by ' + s.connectionName + (s.replaces ? ' · a change' : ''),
+    whenToUse: s.whenToUse,
+    serviceId: s.serviceId,
+    uses: s.credentialId ? (login.get(s.credentialId)?.name ?? 'A removed login') : 'Every login',
+    audience: [],
+    status: { label: 'Waiting for you', tone: 'warn' },
+    draft: false,
+    waiting: true,
+    updatedAt: s.suggestedAt,
+    byAgent: s.connectionName,
+    text: [s.name, s.whenToUse, s.instructions, s.connectionName].join(' ').toLowerCase(),
+  }));
+
+  // What waits for a person comes first, newest first; then the rest by title.
+  return [
+    ...suggestedRows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    ...[...procedureRows, ...signInRows].sort((a, b) =>
+      a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),
+    ),
+  ];
 }

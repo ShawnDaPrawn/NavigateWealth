@@ -6,11 +6,18 @@ export type Tab = 'agents' | 'skills' | 'logins' | 'activity';
 export const DEFAULT_TAB: Tab = 'agents';
 
 /** Address parameters for the pages that open inside the module. */
-export const PAGE_PARAMS = ['login', 'skill', 'skillService', 'skillLogin', 'procedure'] as const;
+export const PAGE_PARAMS = [
+  'login',
+  'skill',
+  'skillService',
+  'skillLogin',
+  'procedure',
+  'suggestion',
+] as const;
 
+const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 /** A procedure address: `new` or the procedure's id. Anything else opens the list. */
-const procedureId = (raw: string | null) =>
-  raw === 'new' || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(raw ?? '') ? raw : null;
+const procedureId = (raw: string | null) => (raw === 'new' || UUID.test(raw ?? '') ? raw : null);
 
 export function useModulePages() {
   const [params, setParams] = useSearchParams();
@@ -31,10 +38,13 @@ export function useModulePages() {
     skillService: params.get('skillService'),
     skillLogin: params.get('skillLogin'),
     procedureId: procedureId(params.get('procedure')),
+    /** A skill an agent suggested, opened for review. */
+    suggestionId: UUID.test(params.get('suggestion') ?? '') ? params.get('suggestion') : null,
     openLogin: (id: string) => open({ login: id }, 'logins'),
     openSkill: (id: string, from?: { serviceId?: string; loginId?: string }) =>
       open({ skill: id, skillService: from?.serviceId, skillLogin: from?.loginId }),
     openProcedure: (id: string) => open({ procedure: id }, 'skills'),
+    openSuggestion: (id: string) => open({ suggestion: id }, 'skills'),
     close: () => open({}),
   };
 }

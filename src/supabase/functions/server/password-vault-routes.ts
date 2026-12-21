@@ -19,6 +19,7 @@ import { lock, lockState, requireUnlocked, unlock } from './vault-unlock.ts';
 import { recordEvent } from './vault-events.ts';
 import { isValidOtpSecret, totp } from './vault-totp.ts';
 import { serviceExists } from './vault-skills.ts';
+import { dropSuggestionsFor } from './vault-suggestions.ts';
 import aiRoutes from './password-vault-ai-routes.ts';
 
 const credential = z.object({
@@ -116,7 +117,14 @@ app.use('*', requireUnlocked);
 app.route('/', aiRoutes);
 
 // ── Credentials ──────────────────────────────────────────────────────────────
-const reserved = new Set(['connections', 'approvals', 'services', 'skills', 'events']);
+const reserved = new Set([
+  'connections',
+  'approvals',
+  'services',
+  'skills',
+  'suggestions',
+  'events',
+]);
 app.use('/:id/*', async (c, next) => {
   const id = c.req.param('id')!;
   if (!reserved.has(id) && !z.uuid().safeParse(id).success) return missing(c);
@@ -260,6 +268,7 @@ app.delete('/:id', async (c) => {
     (s) => s.credentialId === id,
   );
   if (owned.length) await skills.removeMany(owned.map((s) => s.id));
+  await dropSuggestionsFor(id);
   await recordEvent({
     ...me(c),
     action: 'Deleted login',

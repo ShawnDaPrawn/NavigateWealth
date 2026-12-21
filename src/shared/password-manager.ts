@@ -170,6 +170,33 @@ export interface Skill extends SkillInput {
   updatedBy: string;
 }
 
+/**
+ * A sign-in skill an agent suggested (MCP `suggest_skill`, or the older
+ * `save_skill`). Only super admins see it: no agent follows it until one of
+ * them publishes it under Agent Hub → Skills.
+ */
+export interface SkillSuggestion extends SkillInput {
+  id: string;
+  /** Changes each time the agent suggests it again. */
+  revision: string;
+  /** The login's skill with the same title, which publishing replaces; null adds one. */
+  replaces: string | null;
+  /** The agent's own words for the reviewer: what it learned, or why. */
+  note: string;
+  connectionId: string;
+  connectionName: string;
+  suggestedAt: string;
+}
+
+/** Publishing a suggestion, as the reviewer edited it. */
+export interface SuggestionPublish {
+  /** The suggestion's revision the reviewer read. */
+  revision: string;
+  skill: SkillInput;
+  /** The replaced skill's revision the reviewer saw; null when it adds a skill. */
+  skillRevision: string | null;
+}
+
 // ── AI agents (connections) ──────────────────────────────────────────────────
 
 export type ConnectionTool = 'claude' | 'chatgpt' | 'other';
@@ -200,8 +227,8 @@ export interface ConnectionInput {
   serviceIds: string[] | null;
   passwords: PasswordAccess;
   /**
-   * May add and update skills for one login at a time (the MCP save_skill tool).
-   * Off unless a person switches it on: a skill steers every agent that reads it.
+   * May suggest skills for one login at a time (the MCP suggest_skill tool, or
+   * the older save_skill). A suggestion waits for a super admin to publish it.
    * Connections stored before this existed have no value, which means off.
    */
   writesSkills?: boolean;

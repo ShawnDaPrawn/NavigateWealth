@@ -30,6 +30,12 @@ import {
   skillInput,
   updateSkill,
 } from './vault-skills.ts';
+import {
+  discardSuggestion,
+  listSuggestions,
+  publishSuggestion,
+  type Refusal,
+} from './vault-suggestions.ts';
 
 const callback = z
   .string()
@@ -64,6 +70,12 @@ const connectionPatch = z
   })
   .partial();
 const skillEdit = z.object({ revision: z.uuid(), skill: skillInput });
+const suggestionPublish = z.object({
+  // A claim left by a request that died is a revision too, so not only UUIDs.
+  revision: z.string().min(1).max(100),
+  skill: skillInput,
+  skillRevision: z.uuid().nullable(),
+});
 
 const app = new Hono();
 app.use('*', requireSuperAdmin);
@@ -189,6 +201,64 @@ app.delete('/skills/:kid', async (c) => {
     ...none,
     action: 'Deleted skill',
     detail: row.name,
+    outcome: 'ok',
+  });
+  return c.json({ success: true });
+});
+
+// ── Suggested skills: no agent reads one until it is published ───────────────
+const reviewer = (c: Context) => (c.get('userEmail') as string | undefined) ?? 'Super admin';
+const RELOAD = ' Reload it first.';
+const REFUSED: Record<Refusal, [404 | 409, (title: string) => string]> = {
+  gone: [404, () => 'This suggestion was already published or discarded.'],
+  changed: [409, () => 'The agent changed this suggestion since you opened it.' + RELOAD],
+  busy: [409, () => 'Someone is publishing or discarding this suggestion right now.' + RELOAD],
+  'skill-changed': [
+    409,
+    () => 'Someone changed the published skill since you opened this.' + RELOAD,
+  ],
+  'now-a-change': [
+    409,
+    (t) =>
+      '“' +
+      t +
+      '” was published since the agent suggested this, so it now changes that skill.' +
+      RELOAD,
+  ],
+  duplicate: [
+    409,
+    (t) => 'This login already has another skill called “' + t + '”. Choose another title.',
+  ],
+};
+const refused = (c: Context, reason: Refusal, title = '') =>
+  c.json({ error: REFUSED[reason][1](title) }, REFUSED[reason][0]);
+
+app.get('/suggestions', async (c) => c.json(await listSuggestions()));
+app.post('/suggestions/:sid/publish', validateBody(suggestionPublish), async (c) => {
+  const edit = body(c, suggestionPublish);
+  const input = await placed(edit.skill);
+  if (!input) return c.json({ error: 'Choose a service or login that exists.' }, 400);
+  const out = await publishSuggestion(c.req.param('sid')!, edit, input, reviewer(c));
+  if (!out.ok) return refused(c, out.reason, out.title);
+  await recordEvent({
+    ...me(c),
+    ...none,
+    action: 'Published suggestion',
+    detail: out.skill.name + ' from ' + out.suggestion.connectionName,
+    outcome: 'ok',
+  });
+  return c.json(out.skill);
+});
+app.delete('/suggestions/:sid', async (c) => {
+  const revision = c.req.query('revision');
+  if (!revision) return c.json({ error: 'Reload the suggestion first.' }, 400);
+  const out = await discardSuggestion(c.req.param('sid')!, revision);
+  if (!out.ok) return refused(c, out.reason);
+  await recordEvent({
+    ...me(c),
+    ...none,
+    action: 'Discarded suggestion',
+    detail: out.suggestion.name + ' from ' + out.suggestion.connectionName,
     outcome: 'ok',
   });
   return c.json({ success: true });

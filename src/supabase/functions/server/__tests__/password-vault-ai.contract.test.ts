@@ -75,7 +75,6 @@ import consentRoutes from '../broker-ops-admin.ts';
 import tokenEndpoint from '../broker-ops-token.ts';
 import { createHash } from 'node:crypto';
 import { vaultResourceUrl, vaultWebsiteResourceUrl } from '../vault-connections.ts';
-import { createSkillOnce, loginSkillId } from '../vault-skills.ts';
 
 const admin = async (path: string, method = 'GET', body?: unknown) => {
   const res = await request(vault, path, { method, body, as: 'super_admin' });
@@ -315,139 +314,8 @@ describe('password manager — MCP for outside AI agents', () => {
     const writerInit = await (
       await rpc(reader.token, 'initialize', { protocolVersion: '2025-06-18' })
     ).json();
-    expect(writerInit.result.instructions).toContain('save_skill');
-  });
-
-  it('lets a writing agent add and update a skill for one login, recorded as its own', async () => {
-    const s = await seed();
-    const { token } = await connect('never', null, true);
-    const added = await tool(token, 'save_skill', {
-      login_id: s.b2,
-      title: 'Find the October statement',
-      when_to_use: 'When asked for a monthly statement',
-      instructions: 'Open Statements, pick the month, download the PDF.',
-    });
-    expect(added.value).toEqual({
-      status: 'added',
-      skill: 'Find the October statement',
-      login: 'Broker 2',
-    });
-    const updated = await tool(token, 'save_skill', {
-      login_id: s.b2,
-      title: 'find the october statement ',
-      when_to_use: 'When asked for a monthly statement',
-      instructions: 'Statements > Monthly > choose the month > Download.',
-    });
-    expect((updated.value as { status: string }).status).toBe('updated');
-    const mine = (
-      (await admin('/skills')).json.items as {
-        name: string;
-        credentialId: string | null;
-        serviceId: string;
-        instructions: string;
-        updatedBy: string;
-      }[]
-    ).filter((k) => k.credentialId === s.b2);
-    expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({
-      serviceId: s.ag,
-      instructions: 'Statements > Monthly > choose the month > Download.',
-      updatedBy: 'AI agent · Claude — test',
-    });
-    // Its own login only: the other Allan Gray login does not get it.
-    expect((await tool(token, 'get_skills', { login_id: s.b2 })).text).toContain(
-      'Statements > Monthly',
-    );
-    expect((await tool(token, 'get_skills', { login_id: s.b1 })).text).not.toContain(
-      'Statements > Monthly',
-    );
-    const events = JSON.stringify((await admin('/events')).json);
-    expect(events).toContain('Wrote skill');
-    expect(events).toContain('Updated skill');
-  });
-
-  it('refuses a skill for a login out of reach, or one containing the password', async () => {
-    const s = await seed();
-    // 'allowed' on an 'allowed' login: this agent may receive the password, so
-    // checking its text against the password tells it nothing new.
-    const { token } = await connect('allowed', [s.goaml], true);
-    const write = (login_id: string, instructions: string) =>
-      tool(token, 'save_skill', { login_id, title: 'Steps', when_to_use: '', instructions });
-    expect((await write(s.b1, 'Allan Gray is out of reach')).isError).toBe(true);
-    expect((await write(s.hidden, 'Hidden from agents')).isError).toBe(true);
-    const leak = await write(s.reporting, 'Sign in with Reporting Secret-Password-1 then file');
-    expect(leak.isError).toBe(true);
-    expect(leak.text).toContain('password');
-    expect((await write(s.reporting, '   ')).isError).toBe(true);
-    expect(
-      ((await admin('/skills')).json.items as { credentialId: string | null }[]).filter(
-        (k) => k.credentialId === s.reporting,
-      ),
-    ).toHaveLength(0);
-  });
-
-  it('gives an agent that may not receive the password no secret-dependent answer', async () => {
-    // Codex review on #573 (P1): refusing text that contains the password would let
-    // an agent test guesses, bypassing its password access. Without the password,
-    // a save with the right guess and one without must look the same.
-    const s = await seed();
-    const { token } = await connect('never', [s.goaml], true);
-    const guess = await tool(token, 'save_skill', {
-      login_id: s.reporting,
-      title: 'Guess',
-      when_to_use: '',
-      instructions: 'Reporting Secret-Password-1',
-    });
-    const plain = await tool(token, 'save_skill', {
-      login_id: s.reporting,
-      title: 'Plain',
-      when_to_use: '',
-      instructions: 'Nothing secret here',
-    });
-    expect(guess.isError).toBe(false);
-    expect(plain.isError).toBe(false);
-    expect((guess.value as { status: string }).status).toBe(
-      (plain.value as { status: string }).status,
-    );
-  });
-
-  it('keeps one skill when two agents save the same new title at once', async () => {
-    // Codex review on #573 (P2): both could miss the title lookup and create one each.
-    const s = await seed();
-    const { token } = await connect('never', null, true);
-    const save = (instructions: string) =>
-      tool(token, 'save_skill', {
-        login_id: s.b2,
-        title: 'Same title',
-        when_to_use: '',
-        instructions,
-      });
-    const results = await Promise.all([save('First version'), save('Second version')]);
-    expect(results.every((r) => r.status === 200 && !r.isError)).toBe(true);
-    const mine = ((await admin('/skills')).json.items as { credentialId: string | null }[]).filter(
-      (k) => k.credentialId === s.b2,
-    );
-    expect(mine).toHaveLength(1);
-  });
-
-  it('gives a login and title one skill id, and creates under it only once', async () => {
-    // What makes simultaneous same-title saves land on one record: the in-memory
-    // store above runs them one after the other, so this checks the guarantee itself.
-    const login = crypto.randomUUID();
-    const id = await loginSkillId(login, 'Find the statement');
-    expect(await loginSkillId(login, '  find the STATEMENT ')).toBe(id);
-    expect(await loginSkillId(login, 'Another title')).not.toBe(id);
-    expect(await loginSkillId(crypto.randomUUID(), 'Find the statement')).not.toBe(id);
-    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
-    const input = {
-      name: 'Find the statement',
-      whenToUse: '',
-      instructions: 'Steps',
-      serviceId: 'navigate-wealth',
-      credentialId: login,
-    };
-    expect(await createSkillOnce(input, 'AI agent · A', id)).not.toBeNull();
-    expect(await createSkillOnce(input, 'AI agent · B', id)).toBeNull();
+    expect(writerInit.result.instructions).toContain('suggest_skill');
+    expect(listed.find((t) => t.name === 'suggest_skill')?.annotations.readOnlyHint).toBe(false);
   });
 
   it('leaves out the password tools for an agent that may never receive passwords', async () => {

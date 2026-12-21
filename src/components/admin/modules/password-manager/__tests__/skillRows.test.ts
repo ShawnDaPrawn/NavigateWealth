@@ -3,6 +3,7 @@ import type { LibraryRecord } from '../../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
+  SkillSuggestion,
   VaultConnection,
   VaultSummary,
 } from '../../../../../shared/password-manager';
@@ -174,6 +175,49 @@ describe('Agent Hub skill rows', () => {
       ['Alpha', 'signin', 'AI agent · Claude'],
       ['beta', 'procedure', null],
     ]);
+  });
+
+  it('puts suggestions first, newest first, waiting and in use by nobody', () => {
+    const suggestion = (over: Partial<SkillSuggestion>): SkillSuggestion => ({
+      ...skill({}),
+      id: 'g1',
+      replaces: null,
+      note: '',
+      connectionId: 'a1',
+      connectionName: 'Claude',
+      suggestedAt: '2026-12-21T09:00:00Z',
+      ...over,
+    });
+    const list = rows({
+      procedures: [procedure({ title: 'Alpha' })],
+      skills: [skill({})],
+      agents: [agent({ serviceIds: ['ag'] })],
+      suggestions: [
+        suggestion({ name: 'Older' }),
+        suggestion({
+          id: 'g2',
+          name: 'Newer',
+          replaces: 's1',
+          credentialId: 'l1',
+          connectionName: 'ChatGPT',
+          suggestedAt: '2026-12-21T09:30:00Z',
+        }),
+      ],
+    });
+    expect(list.map((r) => [r.title, r.waiting])).toEqual([
+      ['Newer', true],
+      ['Older', true],
+      ['Alpha', false],
+      ['Sign in', false],
+    ]);
+    expect(list[0]).toMatchObject({
+      detail: 'Sign-in skill · suggested by ChatGPT · a change',
+      uses: 'Broker',
+      audience: [],
+      status: { label: 'Waiting for you', tone: 'warn' },
+      byAgent: 'ChatGPT',
+    });
+    expect(list[1].detail).toBe('Sign-in skill · suggested by Claude');
   });
 
   it('labels a published procedure with its version', () => {

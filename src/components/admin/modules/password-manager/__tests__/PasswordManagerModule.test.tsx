@@ -7,6 +7,7 @@ import type { ManualRecord } from '../../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
+  SkillSuggestion,
   VaultApproval,
   VaultConnection,
   VaultSummary,
@@ -116,16 +117,33 @@ const claude: VaultConnection = {
 };
 let approvals: VaultApproval[] = [];
 let connections: VaultConnection[] = [];
+let suggestions: SkillSuggestion[] = [];
+const suggestion: SkillSuggestion = {
+  id: '7c2d4e6f-8a9b-4c1d-8e2f-3a4b5c6d7e8f',
+  revision: 'rev-1',
+  name: 'Broker 1234 only',
+  whenToUse: 'When this broker signs in.',
+  instructions: 'Accept the new terms page first.',
+  serviceId: 'ag',
+  credentialId: 'l1',
+  replaces: 's2',
+  note: 'A terms page now appears after sign-in.',
+  connectionId: 'c1',
+  connectionName: 'Claude',
+  suggestedAt: '2026-12-21T10:00:00Z',
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
   approvals = [];
   connections = [];
+  suggestions = [];
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === '/password-vault') return { items: logins };
     if (path === '/password-vault/services') return { items: services };
     if (path === '/password-vault/skills') return { items: skills };
     if (path === '/password-vault/approvals') return { items: approvals };
+    if (path === '/password-vault/suggestions') return { items: suggestions, more: false };
     if (path === '/password-vault/connections') return { items: connections, aiPaused: false };
     if (path === '/operating-manual/library') return { items: procedures, more: false };
     if (path.startsWith('/password-vault/events')) return { items: [], nextCursor: null };
@@ -263,7 +281,7 @@ describe('PasswordManagerModule', () => {
       'https://claude.ai/api/mcp/auth_callback',
     );
     // Off unless a person switches it on: a skill steers every agent that reads it.
-    const writes = screen.getByRole('checkbox', { name: 'May write skills for logins' });
+    const writes = screen.getByRole('checkbox', { name: 'May suggest skills for logins' });
     expect(writes.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(writes);
     fireEvent.click(
@@ -425,5 +443,65 @@ describe('Agent Hub → Skills', () => {
     expect(screen.getByTestId('search').textContent).toBe(
       '?module=password-manager&tab=skills&procedure=new',
     );
+  });
+
+  it('puts what agents suggested first, waiting for you, and publishes one after review', async () => {
+    suggestions = [suggestion];
+    vi.mocked(api.post).mockResolvedValue(skill({ id: 's2' }));
+    renderModule('/admin?module=password-manager&tab=skills');
+    expect(
+      await screen.findByText('1 skill suggested by an agent is waiting for you.'),
+    ).toBeDefined();
+    expect(screen.getByRole('tab', { name: /^Skills/ }).textContent).toBe('Skills1');
+    expect(rows()[0]).toMatch(/Sign-in skill · suggested by Claude · a change/);
+    expect(rows()[0]).toMatch(/Not yet in use/);
+    fireEvent.click(screen.getByRole('button', { name: 'Review suggestions' }));
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(screen.getByText('Broker 1234 only'));
+    expect(screen.getByTestId('search').textContent).toBe(
+      '?module=password-manager&tab=skills&suggestion=' + suggestion.id,
+    );
+    expect(await screen.findByText('Review a suggested skill')).toBeDefined();
+    expect(screen.getByText(/It changes the published skill “Broker 1234 only”/)).toBeDefined();
+    expect(screen.getByText('A terms page now appears after sign-in.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/password-vault/suggestions/' + suggestion.id + '/publish',
+        {
+          revision: 'rev-1',
+          skillRevision: 'r',
+          skill: {
+            name: 'Broker 1234 only',
+            whenToUse: 'When this broker signs in.',
+            instructions: 'Accept the new terms page first.',
+            serviceId: 'ag',
+            credentialId: 'l1',
+          },
+        },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('discards a suggestion after asking, and says when it has already gone', async () => {
+    suggestions = [{ ...suggestion, replaces: null, name: 'A new trick' }];
+    vi.mocked(api.delete).mockResolvedValue({ success: true });
+    renderModule('/admin?module=password-manager&tab=skills&suggestion=' + suggestion.id);
+    expect(await screen.findByText(/It adds a skill/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard', hidden: false }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith(
+        '/password-vault/suggestions/' + suggestion.id + '?revision=rev-1',
+        expect.anything(),
+      ),
+    );
+    cleanup();
+    suggestions = [];
+    renderModule('/admin?module=password-manager&tab=skills&suggestion=' + suggestion.id);
+    expect(
+      await screen.findByText('This suggestion was already published or discarded.'),
+    ).toBeDefined();
   });
 });

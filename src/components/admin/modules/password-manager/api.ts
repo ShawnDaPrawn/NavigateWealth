@@ -22,6 +22,8 @@ import type {
   ServiceSummary,
   Skill,
   SkillInput,
+  SkillSuggestion,
+  SuggestionPublish,
   VaultApproval,
   VaultConnection,
   VaultEventActor,
@@ -85,6 +87,17 @@ export const vaultApi = {
   editSkill: (id: string, revision: string, skill: SkillInput) =>
     api.put<Skill>(base + '/skills/' + id, { revision, skill }, opts),
   deleteSkill: (id: string) => api.delete<{ success: true }>(base + '/skills/' + id, opts),
+
+  // Skills agents suggested: no agent reads one until it is published
+  suggestions: () =>
+    api.get<{ items: SkillSuggestion[]; more: boolean }>(base + '/suggestions', opts),
+  publishSuggestion: (id: string, edit: SuggestionPublish) =>
+    api.post<Skill>(base + '/suggestions/' + id + '/publish', edit, opts),
+  discardSuggestion: (id: string, revision: string) =>
+    api.delete<{ success: true }>(
+      base + '/suggestions/' + id + '?revision=' + encodeURIComponent(revision),
+      opts,
+    ),
 
   // AI agents
   agents: () =>

@@ -47,6 +47,7 @@ beforeEach(() => {
     if (path === '/password-vault/services') return { items: [] };
     if (path === '/password-vault/skills') return { items: [] };
     if (path === '/password-vault/approvals') return { items: [] };
+    if (path === '/password-vault/suggestions') return { items: [], more: false };
     if (path === '/password-vault/connections') return { items: [], aiPaused: false };
     throw new Error('unexpected GET ' + path);
   });

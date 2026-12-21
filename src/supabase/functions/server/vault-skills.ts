@@ -113,12 +113,12 @@ export async function createSkill(input: SkillInput, by: string): Promise<Skill>
 }
 
 /**
- * The one id an agent's skill for this login and title can have, so two agents
- * saving the same title at once write one record instead of two (Codex review
- * on #573). Shaped as a version-5 UUID so id checks accept it.
+ * One id for one set of parts, so a repeated write lands on the same record
+ * instead of a second one (Codex review on #573). Shaped as a version-5 UUID
+ * so id checks accept it.
  */
-export async function loginSkillId(credentialId: string, title: string) {
-  const h = await sha256Hex(credentialId + '\n' + title.trim().toLowerCase());
+export async function stableId(...parts: string[]) {
+  const h = await sha256Hex(parts.join('\n'));
   return (
     h.slice(0, 8) +
     '-' +
@@ -130,18 +130,6 @@ export async function loginSkillId(credentialId: string, title: string) {
     '-' +
     h.slice(20, 32)
   );
-}
-
-/** Creates the skill under `id` unless one is already there; null when it was. */
-export async function createSkillOnce(input: SkillInput, by: string, id: string) {
-  const row: Skill = {
-    ...input,
-    id,
-    revision: crypto.randomUUID(),
-    updatedAt: new Date().toISOString(),
-    updatedBy: by,
-  };
-  return (await insertIfAbsent(skills.key(id), row)) ? row : null;
 }
 
 export async function updateSkill(row: Skill, input: SkillInput, revision: string, by: string) {

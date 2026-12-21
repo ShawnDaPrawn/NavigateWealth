@@ -39,8 +39,14 @@ editors because their rules differ:
 - **Sign-in skills** explain how to work with one system's logins. They live
   in the vault store (`pvault-skill:` keys) and open at `?skill=<id>`
   (`SkillEditor.tsx`).
+- **Suggested sign-in skills** are what agents sent with `suggest_skill` (or
+  the older `save_skill`). They wait in the vault store (`pvault-suggestion:`
+  keys, `vault-suggestions.ts`), come first in the list under "Waiting for
+  you", and open at `?suggestion=<id>` (`SuggestionReview` in
+  `SkillEditor.tsx`), where a super admin edits, publishes or discards one.
+  No agent reads a suggestion; publishing writes the skill and removes it.
 
-`skillRows.ts` turns both into rows of one shape. It decides "who can use
+`skillRows.ts` turns all three into rows of one shape. It decides "who can use
 it" with the same rules the server applies:
 
 - A published procedure reaches staff, Vasco if shared, and the chosen live
