@@ -23,7 +23,7 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { ClearFiltersButton, FilterChip, FilterStatCard } from '../../layout/page/FilterControls';
-import { useTasks, useTaskBoard, useTaskPeople } from './hooks';
+import { useBoardClients, useTasks, useTaskBoard, useTaskPeople } from './hooks';
 import { getOwnerWorkload, TASK_VIEWS } from './taskOwnership';
 import { TaskViews } from './components/TaskViews';
 import { TaskAlerts } from './components/TaskAlerts';
@@ -68,6 +68,7 @@ export function TaskManagementModule() {
   const { data: tasks = [], isLoading, error, refetch } = useTasks();
   const directory = useTaskPeople();
   const selfId = directory.data?.selfId;
+  const clients = useBoardClients(tasks);
   const owners = useMemo(
     () => getOwnerWorkload(tasks, directory.data?.people),
     [tasks, directory.data],
@@ -422,6 +423,7 @@ export function TaskManagementModule() {
                         tasks={shown[column]}
                         selfId={selfId}
                         owners={owners}
+                        clients={clients}
                         canCreate={canCreate}
                         canDrag={canEditTask && canReorder && columnFilter}
                         onEditTask={handleEditTask}

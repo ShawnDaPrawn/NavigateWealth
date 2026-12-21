@@ -42,6 +42,7 @@ const reverse = '/for-client/' + clientId;
 const body = { clientId, expectedRevision: null, expectedCreatedAt: 'born' };
 const post = (input: unknown) => request(app, path, { method: 'POST', body: input });
 const search = (q: string) => request(app, '/client-options', { method: 'POST', body: { q } });
+const board = () => request(app, '/board-clients');
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -55,9 +56,10 @@ beforeEach(() => {
   rpc.mockResolvedValue({ data: null });
 });
 
-it('requires authentication, tasks and clients on all four paths before reading private data', async () => {
+it('requires authentication, tasks and clients on all five paths before reading private data', async () => {
   expect((await request(app, path, { auth: false })).status).toBe(401);
   expect((await request(app, path, { as: 'client' })).status).toBe(403);
+  expect((await request(app, '/board-clients', { auth: false })).status).toBe(401);
   for (const denied of ['tasks', 'clients']) {
     grant.mockImplementation((_, module) => module !== denied);
     for (const response of await Promise.all([
@@ -65,6 +67,7 @@ it('requires authentication, tasks and clients on all four paths before reading 
       request(app, reverse),
       search('Day'),
       post(body),
+      board(),
     ]))
       expect(response.status).toBe(403);
   }
@@ -88,6 +91,40 @@ it('grants read-only staff a limited projection on both sides', async () => {
   expect(rpc).toHaveBeenLastCalledWith('client_linked_tasks', { p_client: clientId });
   expect((await post(body)).status).toBe(403);
   expect((await search('Day')).status).toBe(403);
+});
+
+it('names each board client once, for read-only staff, leaving out any they may not see', async () => {
+  grant.mockImplementation((_, __, action) => action === 'view');
+  const staff = 'aaaabbbb-cccc-4ddd-aeee-ffffffff0022';
+  kvStore.set('personnel:profile:' + staff, { id: staff });
+  rpc.mockResolvedValueOnce({
+    data: [
+      { id: 'task-1', clientId },
+      { id: 'task-2', clientId },
+      { id: 'task-3', clientId: staff },
+    ],
+  });
+  const read = await board();
+  expect(read.status).toBe(200);
+  expect(await read.json()).toEqual({
+    links: [
+      { taskId: 'task-1', client: option },
+      { taskId: 'task-2', client: option },
+    ],
+    more: false,
+  });
+  expect(rpc).toHaveBeenCalledWith('board_task_clients', {});
+  expect(getUserById).toHaveBeenCalledTimes(1);
+});
+
+it('names at most 500 linked tasks and says when there are more', async () => {
+  rpc.mockResolvedValueOnce({
+    data: Array.from({ length: 501 }, (_, i) => ({ id: 'task-' + i, clientId })),
+  });
+  const result = await (await board()).json();
+  expect(result.links).toHaveLength(500);
+  expect(result.more).toBe(true);
+  expect(getUserById).toHaveBeenCalledTimes(1);
 });
 
 it('finds legacy profiles on later pages by name or client number without returning auth data', async () => {

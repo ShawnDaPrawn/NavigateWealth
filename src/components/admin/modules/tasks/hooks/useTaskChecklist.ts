@@ -4,7 +4,7 @@ import type { DropResult } from '@hello-pangea/dnd';
 import { toast } from 'sonner';
 import { tasksKeys } from '../../../../../utils/queryKeys';
 import { TasksAPI } from '../api';
-import type { TaskChecklistItem } from '../types';
+import type { Task, TaskChecklistItem } from '../types';
 
 export function useTaskChecklist(taskId: string, saved: boolean, editable: boolean) {
   const client = useQueryClient();
@@ -32,6 +32,16 @@ export function useTaskChecklist(taskId: string, saved: boolean, editable: boole
     mutationFn: (items: TaskChecklistItem[]) => TasksAPI.saveChecklist(taskId, items),
     onSuccess: (items) => {
       client.setQueriesData({ queryKey: key, exact: true }, items);
+      // The board card's count follows without reading the whole board again.
+      const done = items.filter((item) => item.completed).length;
+      const progress = items.length ? { done, total: items.length } : undefined;
+      client.setQueriesData<Task[]>({ queryKey: tasksKeys.lists() }, (list) =>
+        Array.isArray(list)
+          ? list.map((task) =>
+              task.id === taskId ? { ...task, checklist_progress: progress } : task,
+            )
+          : list,
+      );
     },
     onError: () => toast.error('Could not save the checklist. Please try again.'),
   });

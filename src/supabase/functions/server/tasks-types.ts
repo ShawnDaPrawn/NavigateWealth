@@ -58,6 +58,8 @@ export interface KvTask {
   created_at: string;
   updated_at: string;
   last_update_at?: string;
+  /** Added by the board read: how many checklist steps are ticked. */
+  checklist_progress?: { done: number; total: number };
   _nw_actor?: { id: string; at: string };
   completed_at?: string | null;
   sort_order: number;

@@ -11,6 +11,7 @@ type Change = {
 };
 type Matches = { clients: ClientOption[]; more: boolean };
 type LinkedTasks = { tasks: Pick<Task, 'id' | 'title' | 'status'>[]; more: boolean };
+type BoardClients = { links: { taskId: string; client: ClientOption }[]; more: boolean };
 
 const root = ENDPOINTS.TASKS;
 const link = (id: string) => root + '/' + encodeURIComponent(id) + '/client';
@@ -18,6 +19,8 @@ const noStore = { cache: 'no-store', retryTransientFailures: false } as const;
 
 export const taskClientApi = {
   read: (id: string, signal: AbortSignal) => api.get<TaskClient>(link(id), { ...noStore, signal }),
+  board: (signal: AbortSignal) =>
+    api.get<BoardClients>(root + '/board-clients', { ...noStore, signal }),
   related: (id: string, signal: AbortSignal) =>
     api.get<LinkedTasks>(root + '/for-client/' + encodeURIComponent(id), { ...noStore, signal }),
   search: (q: string, signal: AbortSignal) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originLine } from '../taskOrigin';
+import { fromLabel, originLine } from '../taskOrigin';
 
 const at = '2026-12-18T09:00:00';
 
@@ -31,5 +31,25 @@ describe('the line under a task title', () => {
     expect(originLine({ created_at: 'not a date', source: unknown })).toBe('Created');
     const undated = {} as { created_at: string };
     expect(originLine(undated, 'Alex Brown')).toBe('Created by Alex Brown');
+  });
+});
+
+describe('where a card came from, on the board', () => {
+  it('says where and when, briefly', () => {
+    expect(fromLabel({ created_at: at, source: { kind: 'email' } })).toBe('From an email, 18 Dec');
+    expect(fromLabel({ created_at: at, source: { kind: 'ask_vasco', ref: 'r1' } })).toBe(
+      'From Ask Vasco, 18 Dec',
+    );
+    expect(fromLabel({ created_at: at, source: { kind: 'copy', ref: 't1' } })).toBe(
+      'Copied from another task, 18 Dec',
+    );
+  });
+
+  it('says nothing for a task someone typed in, or a source it does not know', () => {
+    expect(fromLabel({ created_at: at, source: { kind: 'manual' } })).toBeNull();
+    expect(fromLabel({ created_at: at })).toBeNull();
+    const unknown = { kind: 'later' } as unknown as { kind: 'manual' };
+    expect(fromLabel({ created_at: at, source: unknown })).toBeNull();
+    expect(fromLabel({ created_at: 'not a date', source: { kind: 'note' } })).toBe('From a note');
   });
 });

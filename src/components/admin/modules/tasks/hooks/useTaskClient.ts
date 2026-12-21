@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '../../../../auth/AuthContext';
 import { tasksKeys } from '../../../../../utils/queryKeys';
@@ -33,6 +34,33 @@ export function useClientTasks(clientId: string) {
   return allowed && viewer && clientId ? query : null;
 }
 
+const byTask = (data: Awaited<ReturnType<typeof taskClientApi.board>>) =>
+  new Map(data.links.map((link) => [link.taskId, link.client]));
+
+/**
+ * The client named on each board card, by task id. Undefined for staff without
+ * Clients access. It is read again when a task is added or removed, or a link changes.
+ */
+export function useBoardClients(tasks: Task[]) {
+  const { allowed } = useTaskClientAccess();
+  const viewer = useAuth().user?.id;
+  const board = useMemo(() => {
+    const open = tasks.filter((task) => task.status !== 'archived');
+    return (
+      open.length + ':' + open.reduce((last, t) => (t.created_at > last ? t.created_at : last), '')
+    );
+  }, [tasks]);
+  const query = useQuery({
+    ...privateQuery,
+    queryKey: [...tasksKeys.boardClients(), viewer, board],
+    queryFn: ({ signal }) => taskClientApi.board(signal),
+    enabled: allowed && !!viewer,
+    placeholderData: keepPreviousData,
+    select: byTask,
+  });
+  return allowed && viewer ? query.data : undefined;
+}
+
 export function useClientOptions(viewer: string, q: string) {
   return useQuery({
     ...privateQuery,
@@ -64,9 +92,13 @@ export function useTaskClient(task: Task, viewer: string) {
     },
     onSettled: async () => {
       await Promise.all(
-        [key, tasksKeys.comments(task.id), tasksKeys.forClient(), tasksKeys.lists()].map(
-          (queryKey) => cache.invalidateQueries({ queryKey }),
-        ),
+        [
+          key,
+          tasksKeys.comments(task.id),
+          tasksKeys.forClient(),
+          tasksKeys.boardClients(),
+          tasksKeys.lists(),
+        ].map((queryKey) => cache.invalidateQueries({ queryKey })),
       );
     },
   });

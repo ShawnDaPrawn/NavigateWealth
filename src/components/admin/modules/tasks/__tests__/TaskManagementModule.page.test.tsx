@@ -83,6 +83,7 @@ vi.mock('../hooks', async (importOriginal) => {
         ],
       },
     }),
+    useBoardClients: () => undefined,
     useUpdateTask: () => ({ mutate: update, isPending: false }),
     useDeleteTask: mutation,
     useMoveTask: mutation,

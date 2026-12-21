@@ -111,6 +111,14 @@ export async function linkNewTask(
   return false;
 }
 
+/**
+ * The client each open task on the board is linked to, newest link first.
+ * Identifiers only, at most 501 rows: the caller names the first 500.
+ */
+export function boardClientLinks() {
+  return rpc<Array<{ id: string; clientId: string }>>('board_task_clients', {});
+}
+
 export function linkedTasks(clientId: string) {
   return rpc<Array<{ id: string; title: string; status: string }>>('client_linked_tasks', {
     p_client: clientId,
