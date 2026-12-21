@@ -20,6 +20,12 @@ const serviceIdArg = z
   .string()
   .regex(/^[a-zA-Z0-9_-]{1,60}$/)
   .optional();
+const suggestion = {
+  login_id: loginId,
+  title: z.string().max(120),
+  when_to_use: z.string().max(500),
+  instructions: z.string().max(20000),
+};
 export const tools: Tool[] = [
   {
     name: 'search_skills',
@@ -122,17 +128,18 @@ export const tools: Tool[] = [
     secret: true,
   },
   {
+    name: 'suggest_skill',
+    description:
+      'Suggest how to do something with one login, so the next agent can repeat it: a new skill for this login, or a change to its skill with the same title. Saved for a super admin to review; no agent follows it until they publish it. Read its skills first (search_skills with login_id). Write it as a brief for a new colleague: when it applies, the steps, what to check. In note, say what you learned or why. Never put a password, one-time code or a client’s personal details in a skill.',
+    schema: z.object({ ...suggestion, note: z.string().max(1000).optional() }).strict(),
+    secret: false,
+    writes: 'skill',
+  },
+  {
     name: 'save_skill',
     description:
-      'Write down how to do something with one login, so the next agent can repeat it: add a skill for this login only, or update the one with the same title. Read get_skills first and update rather than duplicate. Write it as a brief for a new colleague: when it applies, the steps, what to check. Never put a password, one-time code or a client’s personal details in a skill. Skills shared by every login of a service are written by people, not here.',
-    schema: z
-      .object({
-        login_id: loginId,
-        title: z.string().max(120),
-        when_to_use: z.string().max(500),
-        instructions: z.string().max(20000),
-      })
-      .strict(),
+      'Older tool: the same as suggest_skill. Suggests a skill for one login, or a change to its skill with the same title, for a super admin to publish.',
+    schema: z.object(suggestion).strict(),
     secret: false,
     writes: 'skill',
   },

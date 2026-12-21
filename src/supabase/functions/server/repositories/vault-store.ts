@@ -1,11 +1,12 @@
 /**
- * Storage for everything around the logins: services, skills, AI agent
- * connections, approvals, activity and unlock state. Secrets never live here —
+ * Storage for everything around the logins: services, skills, suggested
+ * skills, AI agent connections, approvals, activity and unlock state. Secrets never live here —
  * only hashes of tokens and references to vault entries.
  */
 import type {
   Service,
   Skill,
+  SkillSuggestion,
   VaultApproval,
   VaultConnection,
   VaultEvent,
@@ -33,6 +34,8 @@ export interface VaultSettings {
 export const connections = createKvRepository<StoredConnection>('pvault-connection:');
 export const services = createKvRepository<Service>('pvault-service:');
 export const skills = createKvRepository<Skill>('pvault-skill:');
+/** Drafts awaiting review (GUIDELINES §21.1), removed when published or discarded. */
+export const suggestions = createKvRepository<SkillSuggestion>('pvault-suggestion:');
 export const approvals = createKvRepository<StoredApproval>('pvault-approval:');
 export const events = createKvRepository<VaultEvent>('pvault-event:');
 export const unlocks = createKvRepository<UnlockRecord>('pvault-unlock:');

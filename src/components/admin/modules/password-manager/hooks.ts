@@ -11,6 +11,7 @@ export const passwordManagerKeys = {
   logins: () => [...passwordManagerKeys.all, 'logins'] as const,
   services: () => [...passwordManagerKeys.all, 'services'] as const,
   skills: () => [...passwordManagerKeys.all, 'skills'] as const,
+  suggestions: () => [...passwordManagerKeys.all, 'suggestions'] as const,
   agents: () => [...passwordManagerKeys.all, 'agents'] as const,
   approvals: () => [...passwordManagerKeys.all, 'approvals'] as const,
   events: (actor: string) => [...passwordManagerKeys.all, 'events', actor] as const,
@@ -28,6 +29,14 @@ export const useServices = () =>
   useQuery({ queryKey: passwordManagerKeys.services(), queryFn: vaultApi.services, ...fresh });
 export const useSkills = () =>
   useQuery({ queryKey: passwordManagerKeys.skills(), queryFn: vaultApi.skills, ...fresh });
+/** Skills agents suggested, checked every minute like the approvals they sit beside. */
+export const useSuggestions = () =>
+  useQuery({
+    queryKey: passwordManagerKeys.suggestions(),
+    queryFn: vaultApi.suggestions,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
 export const useAgents = () =>
   useQuery({ queryKey: passwordManagerKeys.agents(), queryFn: vaultApi.agents, ...fresh });
 export const useApprovals = () =>

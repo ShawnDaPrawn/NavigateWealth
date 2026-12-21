@@ -123,7 +123,6 @@
   "src/supabase/functions/server/__tests__/integrations-routes.contract.test.ts": 938,
   "src/supabase/functions/server/__tests__/newsletter-studio-processor.contract.test.ts": 616,
   "src/supabase/functions/server/__tests__/newsletter-studio-service.contract.test.ts": 737,
-  "src/supabase/functions/server/__tests__/password-vault-ai.contract.test.ts": 615,
   "src/supabase/functions/server/__tests__/policy-document-intake-routes.contract.test.ts": 918,
   "src/supabase/functions/server/__tests__/publications-site-routes.contract.test.ts": 848,
   "src/supabase/functions/server/__tests__/requests-service.contract.test.ts": 636,

@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { kvStore, request } from './helpers/contract-harness.ts';
+import { kvStore } from './helpers/contract-harness.ts';
 
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -25,60 +25,14 @@ vi.mock('../vault-unlock.ts', () => ({
   lockState: async () => ({ unlocked: true }),
 }));
 const keyRpc = vi.hoisted(() => vi.fn());
-// New services and skills are created once with a conditional insert; the KV mock stands in.
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () => {
-  const { kvStore: store } = await import('./helpers/contract-harness.ts');
-  return {
-    createClient: () => ({
-      rpc: keyRpc,
-      from: () => ({
-        insert: ({ key, value }: { key: string; value: unknown }) => {
-          if (store.has(key)) return { error: { code: '23505' } };
-          store.set(key, value);
-          return { error: null };
-        },
-        update: ({ value }: { value: Record<string, unknown> }) => ({
-          eq: (_k: string, key: string) => ({
-            eq: (field: string, expected: string) => ({
-              select: () => {
-                const current = store.get(key) as Record<string, unknown> | undefined;
-                if (!current || current[field.replace('value->>', '')] !== expected)
-                  return { data: [], error: null };
-                store.set(key, value);
-                return { data: [{ key }], error: null };
-              },
-            }),
-          }),
-        }),
-      }),
-    }),
-  };
-});
+vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+  (await import('./helpers/vault-db-mock.ts')).makeVaultDbMock(keyRpc),
+);
 const manual = vi.hoisted(() => ({ searchManual: vi.fn(), readManualEntry: vi.fn() }));
 vi.mock('../repositories/operating-manual.ts', () => manual);
 
-import vault from '../password-vault-routes.ts';
-import mcp from '../password-vault-mcp.ts';
+import { call, connect, events, seed, tool } from './helpers/vault-agents.ts';
 
-const admin = async (path: string, method = 'GET', body?: unknown) => {
-  const res = await request(vault, path, { method, body, as: 'super_admin' });
-  return { status: res.status, json: await res.json() };
-};
-const call = async (token: string, method: string, params?: unknown) =>
-  (
-    await mcp.request('/', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    })
-  ).json();
-const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
-  const json = await call(token, 'tools/call', { name, arguments: args });
-  if (json.error)
-    return { code: json.error.code as number, isError: true, text: String(json.error.message) };
-  const text = json.result.content[0].text as string;
-  return { isError: Boolean(json.result.isError), text };
-};
 type Result = { id: string; kind: string; title: string; for?: string; login_id?: string };
 const search = async (token: string, args: Record<string, unknown> = {}) => {
   const res = await tool(token, 'search_skills', args);
@@ -98,70 +52,6 @@ const procedure = (title: string, version = 3) => ({
   stopWhen: 'The instruction is unsigned.',
   completion: 'The platform shows it submitted.',
 });
-
-async function seed() {
-  const service = async (name: string) =>
-    (await admin('/services', 'POST', { name, website: '', description: '' })).json.id as string;
-  const ag = await service('Allan Gray');
-  const goaml = await service('GoAML');
-  const login = (name: string, serviceId: string, aiUse: string) => ({
-    serviceId,
-    name,
-    url: 'https://example.org/' + name.replace(/\W+/g, ''),
-    username: name.replace(/\W+/g, '').toLowerCase(),
-    password: name + ' Secret-Password-1',
-    notes: '',
-    aiUse,
-  });
-  const created = await admin('/', 'POST', {
-    entries: [
-      login('Broker 1', ag, 'allowed'),
-      login('Broker 2', ag, 'ask'),
-      login('Hidden', ag, 'off'),
-      login('Reporting', goaml, 'allowed'),
-      login('Platform', 'navigate-wealth', 'allowed'),
-    ],
-  });
-  expect(created.status).toBeLessThan(300);
-  const logins = (await admin('/')).json.items as { id: string; name: string }[];
-  const loginId = (n: string) => logins.find((i) => i.name === n)!.id;
-  const skill = (name: string, serviceId: string, credentialId: string | null = null) =>
-    admin('/skills', 'POST', {
-      name,
-      whenToUse: 'When asked to ' + name.toLowerCase(),
-      instructions: 'Steps for ' + name,
-      serviceId,
-      credentialId,
-    });
-  await skill('Download a statement', ag);
-  await skill('Broker 1 quirks', ag, loginId('Broker 1'));
-  await skill('Hidden trick', ag, loginId('Hidden'));
-  await skill('File a report', goaml);
-  await skill('Open a client', 'navigate-wealth');
-  const skills = (await admin('/skills')).json.items as { id: string; name: string }[];
-  return {
-    ag,
-    goaml,
-    b1: loginId('Broker 1'),
-    b2: loginId('Broker 2'),
-    hidden: loginId('Hidden'),
-    skill: (n: string) => skills.find((k) => k.name === n)!.id,
-  };
-}
-async function connect(serviceIds: string[] | null, passwords = 'never') {
-  const issued = await admin('/connections', 'POST', {
-    name: 'Claude — skills',
-    tool: 'claude',
-    serviceIds,
-    passwords,
-    writesSkills: false,
-    redirectUri: '',
-    expiresInDays: 90,
-  });
-  expect(issued.status).toBe(201);
-  return { token: issued.json.token as string, id: issued.json.connection.id as string };
-}
-const events = async () => JSON.stringify((await admin('/events')).json);
 
 beforeEach(() => {
   kvStore.clear();

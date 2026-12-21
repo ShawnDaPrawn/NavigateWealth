@@ -171,16 +171,16 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
           </Field>
 
           <Field
-            label="Can it write skills?"
-            hint="Lets it add and update skills for one login at a time, so it can record what it learns. Every agent reads skills, so allow this only for agents you trust. Each skill it saves shows the agent as its author and appears in Activity."
+            label="Can it suggest skills?"
+            hint="Lets it suggest a new skill, or a change to one, for a login it can see, so it can record what it learns. Each suggestion waits under Skills for a super admin to publish or discard; no agent follows it before then."
           >
             <label className="flex items-center gap-2 text-sm text-nw-ink">
               <Checkbox
                 checked={writesSkills}
                 onCheckedChange={(v) => setWritesSkills(v === true)}
-                aria-label="May write skills for logins"
+                aria-label="May suggest skills for logins"
               />
-              May write skills for logins it can see
+              May suggest skills for logins it can see
             </label>
           </Field>
 

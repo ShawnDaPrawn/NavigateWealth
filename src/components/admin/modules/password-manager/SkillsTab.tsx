@@ -1,7 +1,9 @@
 /**
  * Every skill in one list: the procedures staff, Vasco and chosen agents
- * follow (once To-Do → Skills) and the sign-in skills agents read for a login.
- * A procedure opens as ?procedure=<id>, a sign-in skill as ?skill=<id>.
+ * follow (once To-Do → Skills), the sign-in skills agents read for a login,
+ * and the sign-in skills agents suggested, which wait for a super admin.
+ * A procedure opens as ?procedure=<id>, a sign-in skill as ?skill=<id> and a
+ * suggestion as ?suggestion=<id>.
  */
 import { useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, KeyRound, Map as MapIcon, Plus, Search } from 'lucide-react';
@@ -25,18 +27,26 @@ import {
 import { FilterChip } from '../../layout/page/FilterControls';
 import { useDebouncedValue } from '../../../../shared/hooks/useDebouncedValue';
 import { renderPlatformGuide } from '../../../../shared/platform-guide';
-import { useAgents, useLogins, useProcedures, useServices, useSkills } from './hooks';
+import {
+  useAgents,
+  useLogins,
+  useProcedures,
+  useServices,
+  useSkills,
+  useSuggestions,
+} from './hooks';
 import { errorText } from './api';
 import { Loading } from './parts';
 import { formatDate } from './format';
 import { PreviewDialog } from './PreviewDialog';
 import { skillRows, type SkillRow } from './skillRows';
 
-type Show = 'all' | 'drafts' | 'procedure' | 'signin';
+type Show = 'all' | 'waiting' | 'drafts' | 'procedure' | 'signin';
 const ALL_SYSTEMS = 'all';
 
 const SHOW: { value: Show; label: string; keep: (r: SkillRow) => boolean }[] = [
   { value: 'all', label: 'All', keep: () => true },
+  { value: 'waiting', label: 'Waiting for you', keep: (r) => r.waiting },
   { value: 'drafts', label: 'Drafts', keep: (r) => r.draft },
   { value: 'procedure', label: 'Procedures', keep: (r) => r.kind === 'procedure' },
   { value: 'signin', label: 'Sign-in skills', keep: (r) => r.kind === 'signin' },
@@ -93,9 +103,11 @@ function Row({ row, onOpen }: { row: SkillRow; onOpen: () => void }) {
 export function SkillsTab({
   onOpenSkill,
   onOpenProcedure,
+  onOpenSuggestion,
 }: {
   onOpenSkill: (id: string, from?: { serviceId?: string }) => void;
   onOpenProcedure: (id: string) => void;
+  onOpenSuggestion: (id: string) => void;
 }) {
   const [query, setQuery] = useState('');
   // Past the server's limit the full list is cut short, so words go to the
@@ -105,6 +117,7 @@ export function SkillsTab({
   const searched = useProcedures(library.data?.more ? settled : '');
   const procedures = library.data?.more && settled ? searched : library;
   const skills = useSkills();
+  const suggestions = useSuggestions();
   const services = useServices();
   const logins = useLogins();
   const agents = useAgents();
@@ -112,17 +125,18 @@ export function SkillsTab({
   const [system, setSystem] = useState(ALL_SYSTEMS);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  const sources = [procedures, skills, services, logins, agents];
+  const sources = [procedures, skills, suggestions, services, logins, agents];
   const rows = useMemo(
     () =>
       skillRows({
         procedures: procedures.data?.items ?? [],
         skills: skills.data ?? [],
+        suggestions: suggestions.data?.items ?? [],
         services: services.data ?? [],
         logins: logins.data ?? [],
         agents: agents.data?.items ?? [],
       }),
-    [procedures.data, skills.data, services.data, logins.data, agents.data],
+    [procedures.data, skills.data, suggestions.data, services.data, logins.data, agents.data],
   );
 
   if (sources.some((s) => s.isLoading)) return <Loading what="skills" />;
@@ -141,6 +155,9 @@ export function SkillsTab({
     (r) =>
       (system === ALL_SYSTEMS || r.serviceId === system) && words.every((w) => r.text.includes(w)),
   );
+  const waiting = rows.filter((r) => r.waiting).length;
+  // "Waiting for you" is offered only while something waits.
+  const shown = SHOW.filter((s) => s.value !== 'waiting' || waiting || show === 'waiting');
   const keep = SHOW.find((s) => s.value === show)!.keep;
   const visible = found.filter(keep);
   const systemOptions = (services.data ?? []).map((s) => ({
@@ -210,11 +227,29 @@ export function SkillsTab({
         </div>
       </div>
 
+      {waiting > 0 && show !== 'waiting' && (
+        <Notice
+          kind="attention"
+          title={
+            waiting === 1
+              ? '1 skill suggested by an agent is waiting for you.'
+              : waiting + ' skills suggested by agents are waiting for you.'
+          }
+          action={
+            <Button variant="outline" size="sm" onClick={() => setShow('waiting')}>
+              Review suggestions
+            </Button>
+          }
+        >
+          No agent follows a suggestion until a super admin publishes it.
+        </Notice>
+      )}
+
       <DsSegmented
         label="Show"
         value={show}
         onChange={setShow}
-        options={SHOW.map((s) => ({
+        options={shown.map((s) => ({
           value: s.value,
           label: (
             <>
@@ -250,14 +285,22 @@ export function SkillsTab({
           <ul className="divide-y divide-nw-line">
             {visible.map((row) => (
               <Row
-                key={row.kind + row.id}
+                key={(row.waiting ? 'suggestion' : row.kind) + row.id}
                 row={row}
                 onOpen={() =>
-                  row.kind === 'procedure' ? onOpenProcedure(row.id) : onOpenSkill(row.id)
+                  row.waiting
+                    ? onOpenSuggestion(row.id)
+                    : row.kind === 'procedure'
+                      ? onOpenProcedure(row.id)
+                      : onOpenSkill(row.id)
                 }
               />
             ))}
           </ul>
+        ) : show === 'waiting' && !waiting ? (
+          <DsState icon={<BookOpen />} title="Nothing is waiting for you">
+            When an agent suggests a skill, it appears here until you publish or discard it.
+          </DsState>
         ) : rows.length ? (
           <DsState icon={<Search />} title="No skills match">
             Try another word, or show every system.

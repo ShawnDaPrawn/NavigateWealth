@@ -1,6 +1,8 @@
 /**
  * Write or edit a skill: instructions in plain English that an AI agent
  * follows. It is shared by every login of a service, or belongs to one login.
+ * A skill an agent suggested opens here too, for a super admin to edit and
+ * publish or discard: no agent reads it before then.
  */
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Eye, Trash2 } from 'lucide-react';
@@ -9,11 +11,12 @@ import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import { Textarea } from '../../../ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
-import { DsCard, DsCardBody, DsCardHead, useConfirm } from '../../layout/page';
-import type { SkillInput } from '../../../../shared/password-manager';
+import { DsCard, DsCardBody, DsCardHead, Notice, useConfirm } from '../../layout/page';
+import type { Skill, SkillInput, SkillSuggestion } from '../../../../shared/password-manager';
 import { renderSkillsFor } from '../../../../shared/vault-skills';
 import { errorText, vaultApi } from './api';
-import { useLogins, useRefresh, useServices, useSkills } from './hooks';
+import { useLogins, useRefresh, useServices, useSkills, useSuggestions } from './hooks';
+import { formatDate } from './format';
 import { ChoiceList, Field, Loading } from './parts';
 import { PreviewDialog } from './PreviewDialog';
 
@@ -54,17 +57,7 @@ export function SkillEditor({
     return <Loading what="the skill" />;
   const existing = skillId === 'new' ? null : skills.data?.find((s) => s.id === skillId);
   if (skillId !== 'new' && !existing)
-    return (
-      <DsCard>
-        <DsCardBody className="grid justify-items-start gap-3">
-          <p>This skill no longer exists.</p>
-          <Button variant="outline" onClick={onClose}>
-            <ArrowLeft aria-hidden="true" />
-            Back
-          </Button>
-        </DsCardBody>
-      </DsCard>
-    );
+    return <Gone onClose={onClose}>This skill no longer exists.</Gone>;
   const loginService = logins.data?.find((l) => l.id === presetLoginId)?.serviceId;
   return (
     <SkillForm
@@ -84,15 +77,93 @@ export function SkillEditor({
   );
 }
 
+function Gone({ children, onClose }: { children: string; onClose: () => void }) {
+  return (
+    <DsCard>
+      <DsCardBody className="grid justify-items-start gap-3">
+        <p>{children}</p>
+        <Button variant="outline" onClick={onClose}>
+          <ArrowLeft aria-hidden="true" />
+          Back
+        </Button>
+      </DsCardBody>
+    </DsCard>
+  );
+}
+
+/** A skill an agent suggested, opened from Skills → Waiting for you. */
+export function SuggestionReview({ id, onClose }: { id: string; onClose: () => void }) {
+  const suggestions = useSuggestions();
+  const skills = useSkills();
+  const services = useServices();
+  const logins = useLogins();
+  if ([suggestions, skills, services, logins].some((q) => q.isLoading))
+    return <Loading what="the suggestion" />;
+  const suggestion = suggestions.data?.items.find((s) => s.id === id);
+  if (!suggestion)
+    return <Gone onClose={onClose}>This suggestion was already published or discarded.</Gone>;
+  // A change to a published skill keeps that skill's id; if it has gone since, it adds one.
+  const current = suggestion.replaces
+    ? (skills.data?.find((s) => s.id === suggestion.replaces) ?? null)
+    : null;
+  const { name, whenToUse, instructions, serviceId, credentialId } = suggestion;
+  return (
+    <SkillForm
+      key={suggestion.revision}
+      initial={{ name, whenToUse, instructions, serviceId, credentialId }}
+      skillId={current?.id ?? null}
+      revision={current?.revision ?? null}
+      suggestion={{ ...suggestion, current }}
+      onClose={onClose}
+    />
+  );
+}
+
+function SuggestedBy({ suggestion }: { suggestion: SkillSuggestion & { current: Skill | null } }) {
+  const { current } = suggestion;
+  return (
+    <div className="grid gap-3">
+      <Notice
+        kind="attention"
+        title={
+          'Suggested by ' + suggestion.connectionName + ' on ' + formatDate(suggestion.suggestedAt)
+        }
+      >
+        {current ? 'It changes the published skill “' + current.name + '”. ' : 'It adds a skill. '}
+        No agent follows it until you publish it.
+      </Notice>
+      {suggestion.note && (
+        <p className="text-sm text-nw-text-2">
+          <span className="font-medium text-nw-ink">The agent’s note: </span>
+          {suggestion.note}
+        </p>
+      )}
+      {current && (
+        <details className="rounded border border-nw-line bg-white px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium text-nw-ink">
+            The published instructions
+          </summary>
+          <pre className="mt-3 font-sans whitespace-pre-wrap text-nw-text-2">
+            {current.instructions}
+          </pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function SkillForm({
   initial,
   skillId,
   revision,
+  suggestion,
   onClose,
 }: {
   initial: SkillInput;
   skillId: string | null;
   revision: string | null;
+  /** Set when reviewing an agent's suggestion: saving publishes it. */
+  suggestion?: SkillSuggestion & { current: Skill | null };
   onClose: () => void;
 }) {
   const services = useServices();
@@ -137,10 +208,16 @@ function SkillForm({
     setBusy(true);
     setError('');
     try {
-      if (skillId && revision) await vaultApi.editSkill(skillId, revision, input);
+      if (suggestion)
+        await vaultApi.publishSuggestion(suggestion.id, {
+          revision: suggestion.revision,
+          skill: input,
+          skillRevision: revision,
+        });
+      else if (skillId && revision) await vaultApi.editSkill(skillId, revision, input);
       else await vaultApi.addSkill(input);
       await refresh();
-      toast.success('Skill saved');
+      toast.success(suggestion ? 'Skill published' : 'Skill saved');
       onClose();
     } catch (e) {
       setError(errorText(e));
@@ -178,11 +255,44 @@ function SkillForm({
             Back
           </Button>
           <h1 className="text-2xl font-semibold text-nw-ink">
-            {skillId ? initial.name || 'Skill' : 'New sign-in skill'}
+            {suggestion
+              ? 'Review a suggested skill'
+              : skillId
+                ? initial.name || 'Skill'
+                : 'New sign-in skill'}
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {skillId && (
+          {suggestion && (
+            <Button
+              variant="outline"
+              className="text-red-700"
+              onClick={async () => {
+                if (
+                  !(await confirm({
+                    title: 'Discard this suggestion?',
+                    description:
+                      'No agent ever reads it. The agent can suggest it again if it still applies.',
+                    confirmLabel: 'Discard',
+                    destructive: true,
+                  }))
+                )
+                  return;
+                try {
+                  await vaultApi.discardSuggestion(suggestion.id);
+                  await refresh();
+                  toast.success('Suggestion discarded');
+                  onClose();
+                } catch (e) {
+                  toast.error(errorText(e));
+                }
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              Discard
+            </Button>
+          )}
+          {skillId && !suggestion && (
             <Button
               variant="outline"
               className="text-red-700"
@@ -215,10 +325,12 @@ function SkillForm({
             Preview
           </Button>
           <Button disabled={!ready || busy} onClick={() => void save()}>
-            Save skill
+            {suggestion ? 'Publish' : 'Save skill'}
           </Button>
         </div>
       </div>
+
+      {suggestion && <SuggestedBy suggestion={suggestion} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <DsCard>

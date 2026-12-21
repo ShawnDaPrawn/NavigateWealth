@@ -9,7 +9,13 @@ import { NAVIGATE_WEALTH_SERVICE_ID } from '../../../shared/password-manager.ts'
 import { requireSuperAdmin } from './auth-mw.ts';
 import { body, validateBody } from './validate.ts';
 import { allSummaries, entries, summary } from './repositories/password-vault.ts';
-import { connections, services, settings, skills } from './repositories/vault-store.ts';
+import {
+  connections,
+  services,
+  settings,
+  skills,
+  suggestions,
+} from './repositories/vault-store.ts';
 import { sha256Hex } from './sha256.ts';
 import { requireUnlocked } from './vault-unlock.ts';
 import {
@@ -30,6 +36,7 @@ import {
   skillInput,
   updateSkill,
 } from './vault-skills.ts';
+import { listSuggestions, publishSuggestion } from './vault-suggestions.ts';
 
 const callback = z
   .string()
@@ -64,6 +71,11 @@ const connectionPatch = z
   })
   .partial();
 const skillEdit = z.object({ revision: z.uuid(), skill: skillInput });
+const suggestionPublish = z.object({
+  revision: z.uuid(),
+  skill: skillInput,
+  skillRevision: z.uuid().nullable(),
+});
 
 const app = new Hono();
 app.use('*', requireSuperAdmin);
@@ -189,6 +201,47 @@ app.delete('/skills/:kid', async (c) => {
     ...none,
     action: 'Deleted skill',
     detail: row.name,
+    outcome: 'ok',
+  });
+  return c.json({ success: true });
+});
+
+// ── Suggested skills: no agent reads one until it is published ───────────────
+const reviewer = (c: Context) => (c.get('userEmail') as string | undefined) ?? 'Super admin';
+const PUBLISH_REFUSED = {
+  gone: [404, 'This suggestion was already published or discarded.'],
+  changed: [409, 'The agent changed this suggestion since you opened it. Reload it first.'],
+  'skill-changed': [409, 'Someone changed the published skill since you opened this. Reload it.'],
+} as const;
+
+app.get('/suggestions', async (c) => c.json(await listSuggestions()));
+app.post('/suggestions/:sid/publish', validateBody(suggestionPublish), async (c) => {
+  const edit = body(c, suggestionPublish);
+  const input = await placed(edit.skill);
+  if (!input) return c.json({ error: 'Choose a service or login that exists.' }, 400);
+  const out = await publishSuggestion(c.req.param('sid')!, edit, input, reviewer(c));
+  if (!out.ok) {
+    const [status, error] = PUBLISH_REFUSED[out.reason];
+    return c.json({ error }, status);
+  }
+  await recordEvent({
+    ...me(c),
+    ...none,
+    action: 'Published suggestion',
+    detail: out.skill.name + ' from ' + out.suggestion.connectionName,
+    outcome: 'ok',
+  });
+  return c.json(out.skill);
+});
+app.delete('/suggestions/:sid', async (c) => {
+  const row = await suggestions.get(c.req.param('sid')!);
+  if (!row) return c.json({ error: 'This suggestion was already published or discarded.' }, 404);
+  await suggestions.remove(row.id);
+  await recordEvent({
+    ...me(c),
+    ...none,
+    action: 'Discarded suggestion',
+    detail: row.name + ' from ' + row.connectionName,
     outcome: 'ok',
   });
   return c.json({ success: true });
