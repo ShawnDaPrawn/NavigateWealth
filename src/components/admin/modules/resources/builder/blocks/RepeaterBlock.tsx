@@ -3,8 +3,10 @@ import { BlockDefinition } from '../registry';
 import { RepeaterData, RepeaterColumn } from '../types';
 import { Input } from '../../../../../ui/input';
 import { Label } from '../../../../../ui/label';
+import { NumberInputField } from '../../../../../ui/number-input';
 import { Button } from '../../../../../ui/button';
 import { KeySelector } from '../components/KeySelector';
+import { blankRowsOf } from '../../components/renderBlockComposites';
 
 // ============================================================================
 // RepeaterBlock — data-bound table that iterates over an array variable.
@@ -257,6 +259,23 @@ export const RepeaterBlock: BlockDefinition = {
             placeholder="Shown when the array is empty"
             className="h-8 text-xs"
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${block.id}-blank-rows`} className="text-xs">
+            Blank rows on paper
+          </Label>
+          <NumberInputField
+            id={`${block.id}-blank-rows`}
+            value={blankRowsOf(data)}
+            onValueChange={(value) => {
+              if (value !== undefined) onChange('blankRows', blankRowsOf({ blankRows: value }));
+            }}
+            className="h-8 w-20 text-xs tabular-nums"
+          />
+          <p className="text-[10px] text-gray-500 leading-relaxed">
+            Empty rows to write in on the printed form, when nothing is listed yet
+          </p>
         </div>
 
         {/* User-populated toggle */}

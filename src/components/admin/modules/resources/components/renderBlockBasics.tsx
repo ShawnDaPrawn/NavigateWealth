@@ -10,12 +10,14 @@ import {
   SectionHeaderData,
   TextData,
   FieldGridData,
+  FieldGridItem,
   TableData,
   SignatureData,
   CheckboxTableData,
   RadioOptionsData,
 } from '../builder/types';
 import { gridAnswerKey } from '@/shared/forms/answerKeys';
+import { answerLines } from '@/shared/forms/longAnswer';
 import type { ResolveFunction } from './renderBlockShared';
 import {
   SheetGrid,
@@ -48,10 +50,15 @@ export function renderText(data: TextData, part?: RowWindow) {
   );
 }
 
+/** Height of one line of handwriting in an answer box, in millimetres. */
+const WRITING_LINE_MM = 6;
+
 /**
  * Questions in rows of label and answer pairs, `columns` pairs to a row. The
- * last question of a short row takes the rest of it. A question without a key
- * of its own prints the answer given under the key its block gives it.
+ * last question of a short row takes the rest of it. A long answer has its
+ * label across the grid and its box under it, as tall as its lines. A question
+ * without a key of its own prints the answer given under the key its block
+ * gives it.
  */
 export function renderFieldGrid(
   blockId: string,
@@ -64,23 +71,51 @@ export function renderFieldGrid(
   if (fields.length === 0) return null;
   const pairs = clampPairs(data.columns);
   const rows: SheetCell[][] = [];
-  for (let start = 0; start < fields.length; start += pairs) {
-    const rowFields = fields.slice(start, start + pairs);
+  const answer = (field: FieldGridItem, index: number) =>
+    answerFor(resolveNestedKey(formData, gridAnswerKey(blockId, field, index)), field.key, options);
+
+  let run: Array<[FieldGridItem, number]> = [];
+  const endRow = () => {
+    if (run.length === 0) return;
+    const rowFields = run;
     rows.push(
-      rowFields.flatMap((field, i) => {
-        const value = resolveNestedKey(formData, gridAnswerKey(blockId, field, start + i));
+      rowFields.flatMap(([field, index], i) => {
         const isLast = i === rowFields.length - 1;
         return [
           { kind: 'label', content: labelText(field.label, field.required) },
           {
             kind: 'answer',
             span: isLast ? 1 + (pairs - rowFields.length) * 2 : undefined,
-            content: answerFor(value, field.key, options),
+            content: answer(field, index),
           },
         ] satisfies SheetCell[];
       }),
     );
-  }
+    run = [];
+  };
+
+  fields.forEach((field, index) => {
+    const lines = answerLines(field);
+    if (lines === 1) {
+      run.push([field, index]);
+      if (run.length === pairs) endRow();
+      return;
+    }
+    endRow();
+    rows.push(
+      [{ kind: 'label', span: pairs * 2, content: labelText(field.label, field.required) }],
+      [
+        {
+          kind: 'answer',
+          span: pairs * 2,
+          className: 'nwf-long',
+          height: `${lines * WRITING_LINE_MM}mm`,
+          content: answer(field, index),
+        },
+      ],
+    );
+  });
+  endRow();
   return <SheetGrid pairs={pairs} rows={rows} part={options?.rows} />;
 }
 

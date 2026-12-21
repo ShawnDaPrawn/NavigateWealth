@@ -141,4 +141,39 @@ describe('GridFieldsEditor', () => {
     expect(saved.data.fields[0].key).toBe('firstName');
     expect(keyBox(1).value).toBe('firstName');
   });
+
+  it('makes a question a long answer, with the lines it has on paper, and back', () => {
+    const saved = renderEditor([{ label: 'Adviser notes', key: 'adviserNotes' }]);
+    const linesBox = () =>
+      screen.queryByRole('textbox', { name: 'Lines for question 1' }) as HTMLInputElement | null;
+    expect(linesBox()).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Long answer' }));
+    expect(saved.data.fields[0]).toEqual({ label: 'Adviser notes', key: 'adviserNotes', lines: 4 });
+    expect(linesBox()?.value).toBe('4');
+
+    // "12" is typed through "1", which is not yet a number of lines.
+    fireEvent.change(linesBox()!, { target: { value: '1' } });
+    expect(saved.data.fields[0].lines).toBe(4);
+    expect(linesBox()?.value).toBe('1');
+    fireEvent.change(linesBox()!, { target: { value: '12' } });
+    expect(saved.data.fields[0].lines).toBe(12);
+
+    // Leaving the box on a figure that cannot stand puts the saved one back.
+    fireEvent.change(linesBox()!, { target: { value: '' } });
+    fireEvent.blur(linesBox()!);
+    expect(linesBox()?.value).toBe('12');
+    fireEvent.change(linesBox()!, { target: { value: '1' } });
+    fireEvent.blur(linesBox()!);
+    expect(linesBox()?.value).toBe('12');
+    expect(saved.data.fields[0].lines).toBe(12);
+
+    // Past the most a page holds, the box shows the most.
+    fireEvent.change(linesBox()!, { target: { value: '500' } });
+    expect(saved.data.fields[0].lines).toBe(30);
+    expect(linesBox()?.value).toBe('30');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Long answer' }));
+    expect(saved.data.fields[0].lines).toBeUndefined();
+    expect(linesBox()).toBeNull();
+  });
 });

@@ -62,6 +62,39 @@ describe('a details grid', () => {
     expect(container.querySelectorAll('col')).toHaveLength(6);
   });
 
+  it('puts a long answer under its label, across the grid, as tall as its lines', () => {
+    const { container } = draw(
+      {
+        id: 'n',
+        type: 'field_grid',
+        data: {
+          columns: 2,
+          fields: [
+            { label: 'Client full name', key: 'name' },
+            { label: 'Your investment goal is', key: 'goal', lines: 5 },
+            { label: 'Client ID number', key: 'id' },
+            { label: 'Client email', key: 'email' },
+          ],
+        },
+      },
+      { goal: 'Retire at 60\nwith the house paid off' },
+    );
+    const rows = rowsOf(container);
+    expect(rows).toHaveLength(4);
+    expect(cellText(rows[0], 'th')).toEqual(['Client full name']);
+    expect(rows[0].querySelector('td')?.getAttribute('colspan')).toBe('3');
+    expect(cellText(rows[1], 'th')).toEqual(['Your investment goal is']);
+    expect(rows[1].querySelector('td')).toBeNull();
+    expect(rows[1].querySelector('th')?.getAttribute('colspan')).toBe('4');
+    const box = rows[2].querySelector('td') as HTMLElement;
+    expect(rows[2].querySelector('th')).toBeNull();
+    expect(box.getAttribute('colspan')).toBe('4');
+    expect(box.className).toBe('nwf-long');
+    expect(box.style.height).toBe('30mm');
+    expect(box.textContent).toBe('Retire at 60\nwith the house paid off');
+    expect(cellText(rows[3], 'th')).toEqual(['Client ID number', 'Client email']);
+  });
+
   it('shows on the builder page where a pre-filled answer comes from, and nothing in print', () => {
     const builder = draw(consentDetails, {}, true);
     expect(builder.container.querySelector('.nwf-chip')?.textContent).toBe('title');
@@ -171,6 +204,16 @@ describe('lists, clauses and grouped signatures', () => {
     const rows = rowsOf(container);
     expect(rows).toHaveLength(3);
     expect(container.querySelector('tbody')?.textContent).toBe('');
+  });
+
+  it('leaves as many blank rows as the list asks for, within reason', () => {
+    const rowsFor = (blankRows: unknown) =>
+      rowsOf(draw({ ...policies, data: { ...policies.data, blankRows } }).container).length;
+    expect(rowsFor(9)).toBe(9);
+    expect(rowsFor('5')).toBe(5);
+    expect(rowsFor(0)).toBe(1);
+    expect(rowsFor(500)).toBe(20);
+    expect(rowsFor('many')).toBe(3);
   });
 
   it('prints a clause without a placeholder number when it has none', () => {

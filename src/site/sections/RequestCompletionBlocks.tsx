@@ -19,6 +19,7 @@ import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
 import { isBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
+import { answerLines, screenRows } from '@/shared/forms/longAnswer';
 import {
   choiceAnswerKey,
   gridAnswerKey,
@@ -46,6 +47,8 @@ interface GridField {
   placeholder?: string;
   key?: string;
   required?: boolean;
+  /** Lines of writing space: a long answer, typed in a text box. */
+  lines?: number;
 }
 
 interface RepeaterColumn {
@@ -114,19 +117,32 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
             const fieldKey = gridAnswerKey(block.id, field, idx);
             const id = `${base}-${idx}`;
             const invalid = invalidKeys.has(fieldKey);
+            const lines = answerLines(field);
+            const shared = {
+              id,
+              value: String(responses[fieldKey] ?? ''),
+              placeholder: field.placeholder,
+              required: field.required,
+              'aria-invalid': invalid ? true : undefined,
+            };
             return (
-              <div key={idx} className="nwrc-field">
+              <div key={idx} className={cx('nwrc-field', lines > 1 && 'nwrc-field--wide')}>
                 <FieldLabel htmlFor={id} label={field.label} required={field.required} />
-                <input
-                  id={id}
-                  type="text"
-                  className={cx('nwrc-input', invalid && 'nwrc-invalid')}
-                  value={String(responses[fieldKey] ?? '')}
-                  onChange={(e) => onChange(fieldKey, e.target.value)}
-                  placeholder={field.placeholder}
-                  required={field.required}
-                  aria-invalid={invalid ? true : undefined}
-                />
+                {lines > 1 ? (
+                  <textarea
+                    {...shared}
+                    rows={screenRows(lines)}
+                    className={cx('nwrc-input nwrc-textarea', invalid && 'nwrc-invalid')}
+                    onChange={(e) => onChange(fieldKey, e.target.value)}
+                  />
+                ) : (
+                  <input
+                    {...shared}
+                    type="text"
+                    className={cx('nwrc-input', invalid && 'nwrc-invalid')}
+                    onChange={(e) => onChange(fieldKey, e.target.value)}
+                  />
+                )}
               </div>
             );
           })}

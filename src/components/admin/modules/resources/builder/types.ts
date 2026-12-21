@@ -85,6 +85,12 @@ export interface FieldGridItem {
   placeholder?: string;
   key?: string; // For data binding
   required?: boolean;
+  /**
+   * A long answer: lines of writing space on the printed form, where the
+   * question takes a row of its own, and a text box on screen. Unset for a
+   * short, one-line answer (`@/shared/forms/longAnswer`).
+   */
+  lines?: number;
   /** Phase 2 — Validation rules for interactive form rendering */
   validationRules?: Array<{
     type: string;
@@ -237,6 +243,8 @@ export interface RepeaterData extends BlockData {
   columns: RepeaterColumn[];
   emptyMessage?: string;
   userPopulated?: boolean; // When true, users can add/edit/delete rows in interactive mode
+  /** Rows left blank on the printed form when nothing is listed yet: 1 to 20, 3 when unset. */
+  blankRows?: number;
 }
 
 export interface ContainerData extends BlockData {
