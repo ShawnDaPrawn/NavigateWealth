@@ -42,6 +42,7 @@ import {
   sendEmail,
 } from './email-service.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import { linkNewTask } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import {
   adviserRequests,
@@ -367,6 +368,7 @@ export async function requestAdviserLook(
       assignee_initials: recipient.id ? initials(recipient.name) : null,
       assignee_id: recipient.id,
       created_by: ADVISER_REQUEST_TASK_AUTHOR,
+      source: { kind: 'ask_vasco', ref: record.id },
       created_at: at,
       updated_at: at,
       completed_at: null,
@@ -388,6 +390,8 @@ export async function requestAdviserLook(
     );
     throw error;
   }
+  // The card names the client who asked.
+  await linkNewTask(taskId, at, ADVISER_REQUEST_TASK_AUTHOR, input.clientId);
 
   try {
     const emailed = await emailRequest({

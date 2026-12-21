@@ -1,4 +1,5 @@
 import type { KvTask, RawKvTask } from './tasks-types.ts';
+import { taskSource } from './task-source.ts';
 
 /** Normalise a task coming out of KV so field names match the frontend contract (snake_case). */
 export function normaliseTask(raw: RawKvTask): KvTask {
@@ -13,6 +14,7 @@ export function normaliseTask(raw: RawKvTask): KvTask {
       string | null | undefined,
     assignee_id: (r.assignee_id ?? r.assigneeId ?? null) as string | null | undefined,
     created_by: (r.created_by ?? r.createdBy ?? '') as string,
+    source: taskSource(r),
     created_at: (r.created_at ?? r.createdAt ?? new Date().toISOString()) as string,
     updated_at: (r.updated_at ?? r.updatedAt ?? new Date().toISOString()) as string,
     completed_at: (r.completed_at ?? r.completedAt ?? null) as string | null | undefined,

@@ -6,6 +6,7 @@ import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { PRIORITY_LABELS } from '../constants';
 import { canSendForReview, COLUMN_LABELS, statusLine } from '../taskReview';
+import { originLine } from '../taskOrigin';
 import { communicationApi } from '../../communication';
 import { api } from '../../../../../utils/api';
 import { Button } from '../../../../ui/button';
@@ -34,6 +35,7 @@ import { logger } from '../../../../../utils/logger';
 import type { Attachment } from './taskFormModalModel';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
+import { useTaskPeople } from '../hooks/useTaskQueries';
 import { TaskWork } from './TaskWork';
 import { isWaiting } from '../types';
 import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
@@ -118,7 +120,10 @@ function TaskEditor({
   const [formData, setFormData] = useState(initial);
   const [tagsInput, setTagsInput] = useState(initial.tags?.join(', ') ?? '');
   const [edit, setEdit] = useState<AssignmentEdit>();
-  const saved = assignments(task);
+  const directory = useTaskPeople().data;
+  const names = new Map((directory?.people ?? []).map((person) => [person.id, person.name]));
+  const self = directory?.selfId && names.has(directory.selfId) ? directory.selfId : null;
+  const saved = assignments(task, self);
   const roles = edit?.value ?? saved;
   const rolePatch = roleChanges(saved, roles);
   const reassigning = Object.keys(rolePatch).length > 0;
@@ -282,6 +287,8 @@ function TaskEditor({
           ...formData,
           tags,
           ...rolePatch,
+          // Say who owns it, even the creator: the server cannot tell "you" from no choice.
+          assignee_id: roles.assignee_id ?? null,
         } as CreateTaskInput);
       }
     } catch {
@@ -374,6 +381,11 @@ function TaskEditor({
           <p className="mt-1 text-sm text-nw-text-3">
             {mode === 'create' ? `Goes into ${COLUMN_LABELS.todo}` : `Task · ${statusLine(status)}`}
           </p>
+          {task && (
+            <p className="mt-0.5 text-sm text-nw-text-3">
+              {originLine(task, names.get(task.created_by))}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {quickMove && (

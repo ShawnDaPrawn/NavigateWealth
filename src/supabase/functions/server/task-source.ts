@@ -1,0 +1,50 @@
+/**
+ * Where a task came from: the card's "From" line.
+ *
+ * Each path that creates a task records its source. Neither create nor PATCH
+ * accepts one, so a person cannot change it. Tasks saved before the source was
+ * recorded still say where they came from through their author and tags.
+ */
+
+export const taskSourceKinds = [
+  'manual',
+  'copy',
+  'note',
+  'ask_vasco',
+  'compliance',
+  'issue',
+  'email',
+] as const;
+export type TaskSourceKind = (typeof taskSourceKinds)[number];
+
+/** `ref` is the ID of the record the task came from, where it has one. */
+export interface TaskSource {
+  kind: TaskSourceKind;
+  ref?: string;
+}
+
+// The automatic authors. Pinned against each module's own constant in tests.
+const AUTHORS: Record<string, TaskSourceKind> = {
+  'ask-vasco': 'ask_vasco',
+  'compliance-automation': 'compliance',
+  'issue-manager-automation': 'issue',
+};
+
+const isKind = (value: unknown): value is TaskSourceKind =>
+  taskSourceKinds.some((kind) => kind === value);
+
+export function taskSource(raw: Record<string, unknown>): TaskSource {
+  const stored = raw.source as Partial<TaskSource> | null | undefined;
+  if (stored && typeof stored === 'object' && isKind(stored.kind)) {
+    return typeof stored.ref === 'string' && stored.ref
+      ? { kind: stored.kind, ref: stored.ref }
+      : { kind: stored.kind };
+  }
+  const author = String(raw.created_by ?? raw.createdBy ?? '');
+  if (Object.hasOwn(AUTHORS, author)) return { kind: AUTHORS[author] };
+  const tags = Array.isArray(raw.tags) ? raw.tags : [];
+  // The email routine writes tasks with no author and an "email" tag.
+  if (tags.includes('email') && !author) return { kind: 'email' };
+  if (tags.includes('from-note')) return { kind: 'note' };
+  return { kind: 'manual' };
+}

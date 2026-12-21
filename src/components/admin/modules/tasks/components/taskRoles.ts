@@ -2,7 +2,9 @@
 import type { Task } from '../types';
 import type { Roles } from './TaskAssignments';
 
-export function assignments(task?: Task | null): Roles {
+/** A new task starts with its creator as owner, when they can hold tasks. */
+export function assignments(task?: Task | null, self?: string | null): Roles {
+  if (!task) return { assignee_id: self ?? null, collaborator_ids: [], reviewer_id: null };
   return {
     // Undefined preserves an initials-only record. Null explicitly clears it.
     assignee_id: task?.assignee_id ?? (task?.assignee_initials ? undefined : null),

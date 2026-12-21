@@ -263,6 +263,7 @@ async function raiseTasks(plan: TaskPlan, approvers: Recipient[]): Promise<numbe
         assignee_initials: initials(approver.name),
         assignee_id: approver.id,
         created_by: COMPLIANCE_TASK_AUTHOR,
+        source: { kind: 'compliance' },
         created_at: at,
         updated_at: at,
         completed_at: null,

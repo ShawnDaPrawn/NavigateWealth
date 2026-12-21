@@ -25,6 +25,8 @@ import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import * as kv from './kv_store.tsx';
+import { linkNewTask } from './repositories/task-activity.ts';
+import { assignmentChange, defaultOwner } from './task-assignments.ts';
 
 const app = new Hono();
 const log = createModuleLogger('notes');
@@ -473,6 +475,14 @@ app.post(
     const taskId = crypto.randomUUID();
     const now = new Date().toISOString();
     const taskDescription = existing.summary?.trim() || existing.content;
+    // Whoever makes the task owns it, and reviews it as the person who assigned it.
+    const actor = c.get('userId');
+    const assignment = await assignmentChange(
+      { assignee_id: await defaultOwner(actor) },
+      actor,
+      now,
+    );
+    if ('error' in assignment) return c.json({ error: assignment.error }, assignment.status);
 
     const task = {
       id: taskId,
@@ -483,11 +493,11 @@ app.post(
       reminder_frequency: null,
       is_template: false,
       due_date: null,
-      assignee_initials: null,
-      assignee_id: null,
+      ...assignment.fields,
       tags: [...existing.tags, 'from-note'],
       category: existing.clientId ? 'client' : 'internal',
-      created_by: existing.personnelId,
+      created_by: actor,
+      source: { kind: 'note', ref: id },
       created_at: now,
       updated_at: now,
       completed_at: null,
@@ -502,6 +512,7 @@ app.post(
     };
 
     await Promise.all([kv.set(`task:${taskId}`, task), kv.set(noteKey(id), updated)]);
+    if (existing.clientId) await linkNewTask(taskId, now, actor, existing.clientId);
 
     log.info('Note converted to task', { noteId: id, taskId });
     return c.json({ success: true, taskId, note: updated });

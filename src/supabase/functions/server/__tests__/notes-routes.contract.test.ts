@@ -18,6 +18,10 @@ vi.mock('../ai-usage-limit.ts', () => ({
   aiUsageLimit: () => async (_c: unknown, next: () => Promise<void>) => next(),
 }));
 
+const { rpc, directory } = vi.hoisted(() => ({ rpc: vi.fn(), directory: vi.fn() }));
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({ rpc }) }));
+vi.mock('../task-directory.ts', () => ({ getTaskDirectory: directory }));
+
 const app = (await import('../notes-routes.ts')).default;
 const headers = { Authorization: 'Bearer test', 'Content-Type': 'application/json' };
 const original = {
@@ -94,4 +98,79 @@ describe('saving adviser notes', () => {
       expect(kvStore.get('note:n1')).toEqual(latest);
     },
   );
+});
+
+describe('making a task from a note', () => {
+  const clientId = 'aaaabbbb-cccc-4ddd-aeee-ffffffff0011';
+  const note = {
+    id: 'n2',
+    title: 'Call about the RA',
+    content: 'Raw',
+    summary: 'Summary',
+    personnelId: 'author',
+    clientId,
+    tags: ['ra'],
+  };
+  const convert = (as = 'editor') =>
+    app.request('/n2/convert-to-task', {
+      method: 'POST',
+      headers: { ...headers, 'x-test-user': as },
+    });
+  const madeTask = () =>
+    [...kvStore.entries()].find(([key]) => key.startsWith('task:'))?.[1] as
+      Record<string, unknown> | undefined;
+
+  beforeEach(() => {
+    rpc.mockReset().mockResolvedValue({ data: true, error: null });
+    directory.mockReset().mockResolvedValue({
+      selfId: 'editor',
+      people: [{ id: 'editor', name: 'Alex Brown', initials: 'AB' }],
+    });
+    kvStore.set('note:n2', { ...note });
+  });
+
+  it('gives the task to the person who made it and links the note’s client', async () => {
+    const res = await convert();
+    expect(res.status).toBe(200);
+    const { taskId } = await res.json();
+    const task = madeTask()!;
+    expect(task).toMatchObject({
+      id: taskId,
+      description: 'Summary',
+      tags: ['ra', 'from-note'],
+      category: 'client',
+      created_by: 'editor',
+      assignee_id: 'editor',
+      assigned_by: 'editor',
+      assignee_initials: 'AB',
+      source: { kind: 'note', ref: 'n2' },
+    });
+    expect(rpc).toHaveBeenCalledWith('set_task_client', {
+      p_task: taskId,
+      p_created: task.created_at,
+      p_actor: 'editor',
+      p_client: clientId,
+      p_expected: null,
+    });
+    expect(kvStore.get('note:n2')).toMatchObject({ convertedToTaskId: taskId });
+  });
+
+  it('leaves a note with no client unlinked, and a person who cannot hold tasks unassigned', async () => {
+    kvStore.set('note:n2', { ...note, clientId: null });
+    expect((await convert('outsider')).status).toBe(200);
+    expect(madeTask()).toMatchObject({
+      category: 'internal',
+      created_by: 'outsider',
+      assignee_id: null,
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('still makes the task when the client cannot be linked', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
+    const res = await convert();
+    expect(res.status).toBe(200);
+    expect(madeTask()).toMatchObject({ source: { kind: 'note', ref: 'n2' } });
+    expect(kvStore.get('note:n2')).toMatchObject({ convertedToTaskId: (await res.json()).taskId });
+  });
 });

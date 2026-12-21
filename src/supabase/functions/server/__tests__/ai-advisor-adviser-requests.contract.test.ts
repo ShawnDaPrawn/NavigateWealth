@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { authUsers, email } = vi.hoisted(() => {
+const { authUsers, email, rpc } = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
     env: { get: (key: string) => `test-${key}` },
   };
@@ -26,6 +26,7 @@ const { authUsers, email } = vi.hoisted(() => {
       configured: true,
       sendEmail: vi.fn(async (_params: Record<string, unknown>) => true),
     },
+    rpc: vi.fn(),
   };
 });
 
@@ -41,6 +42,7 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
   createClient: () => ({
+    rpc,
     auth: {
       getUser: async (token: string) => {
         const user = authUsers.get(token);
@@ -160,6 +162,7 @@ beforeEach(() => {
   email.configured = true;
   email.sendEmail.mockReset();
   email.sendEmail.mockResolvedValue(true);
+  rpc.mockReset().mockResolvedValue({ data: true, error: null });
 });
 
 describe('who may use it', () => {
@@ -248,6 +251,15 @@ describe('a client with an adviser', () => {
       assignee_initials: 'TN',
       created_by: 'ask-vasco',
       tags: ['ask-vasco', 'client-request'],
+      source: { kind: 'ask_vasco', ref: (body.request as { id: string }).id },
+    });
+    // The card names the client who asked.
+    expect(rpc).toHaveBeenCalledWith('set_task_client', {
+      p_task: task.id,
+      p_created: task.created_at,
+      p_actor: 'ask-vasco',
+      p_client: CLIENT,
+      p_expected: null,
     });
     expect(task.due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(task.description).toContain(QUESTION);
@@ -622,6 +634,21 @@ describe('when the task cannot be raised', () => {
 
     expect(retried.status).toBe(201);
     expect(tasksOnBoard()).toHaveLength(1);
+  });
+});
+
+describe('when the client cannot be linked to the task', () => {
+  it('still raises the task and emails the adviser', async () => {
+    seedClient(CLIENT, { adviserId: ADVISER });
+    seedAdviser();
+    const sessionId = await seedChat(CLIENT);
+    rpc.mockRejectedValue(new Error('database unavailable'));
+
+    const res = await send(asUser(CLIENT), { sessionId, answer: ANSWER });
+
+    expect(res.status).toBe(201);
+    expect(tasksOnBoard()).toHaveLength(1);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
   });
 });
 
