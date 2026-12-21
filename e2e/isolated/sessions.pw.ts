@@ -16,8 +16,12 @@ async function login(page: Page, service: LocalService, person: Identity) {
   await main.getByRole('button', { name: 'Log In', exact: true }).click();
 }
 
-/** The client's Home has loaded: its plan review, which every client sees. */
-const homeLoaded = (page: Page) => page.getByRole('heading', { level: 2, name: 'Plan review' });
+/**
+ * The client's Home has loaded: its "Your plan" table, which every client sees
+ * (PlanTable, with or without a published needs analysis). The Home waits for
+ * policies and schemas, so the local service answers both (auth.ts).
+ */
+const homeLoaded = (page: Page) => page.getByRole('heading', { level: 2, name: 'Your plan' });
 
 async function enterCode(page: Page, code: string) {
   await page.locator('input[inputmode=numeric]').first().focus();
