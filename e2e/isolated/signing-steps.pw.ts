@@ -9,7 +9,8 @@ import { API } from './service';
  * reading order, as DocuSign does: a free-text field opens in place with the
  * caret in it, a field with a format opens its dialog, a tick box is brought
  * into view for the signer to tap, and the signature on the second page is
- * scrolled to and opened. Enter, or a dialog's Confirm, moves on by itself.
+ * scrolled to and opened, then the initials after it, on a fresh pad. Enter,
+ * or a dialog's Confirm or Adopt, moves on by itself.
  * The signer used to be scrolled to the first empty field and left to find
  * and open everything else (owner's request, 2026-12-21).
  */
@@ -45,6 +46,7 @@ const session = {
   // Listed out of order: the steps follow the page, not this list.
   fields: [
     field('sig', 'signature', 2, 70, { width: 200, height: 50 }),
+    field('init', 'initials', 2, 85, { width: 90, height: 40 }),
     field('agree', 'checkbox', 1, 60, { width: 16, height: 16 }),
     field('name', 'text', 1, 20, { metadata: { format: 'free_text' } }),
     field('note', 'text', 1, 30, { required: false }),
@@ -127,12 +129,20 @@ test('Start and each save take the signer through the required fields in order',
   await expect(page.locator('#field-sig')).toBeInViewport();
   const typeTab = page.getByRole('dialog').getByRole('tab', { name: /type/i });
   await typeTab.click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue('Step Signer');
   await adopt.click();
+
+  // 5. Adopting it opens the initials, seeded with the initials, not the name.
+  const adoptInitials = page.getByRole('dialog').getByRole('button', { name: /^adopt initials$/i });
+  await expect(adoptInitials).toBeVisible();
+  await typeTab.click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue('SS');
+  await adoptInitials.click();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(main(page)).toHaveText('Finish');
   await expect(page.getByRole('status').filter({ hasText: 'required' })).toHaveText(
-    '4 of 4 required',
+    '5 of 5 required',
   );
   await expect(page.locator('#field-note')).toHaveAccessibleName('text field');
 });
@@ -152,6 +162,11 @@ test('a field left empty is passed over and comes round again', async ({ page })
   await main(page).click();
   await expect(
     page.getByRole('dialog').getByRole('button', { name: /^adopt signature$/i }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await main(page).click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: /^adopt initials$/i }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
 

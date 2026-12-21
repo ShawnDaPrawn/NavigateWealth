@@ -145,6 +145,10 @@ export function ESignDialogs(p: ESignDialogsProps) {
     <>
       <Sheet open={p.showSignatureDialog} onOpenChange={p.setShowSignatureDialog} padded={false}>
         <ESignAdopt
+          // A fresh pad for each field: saving a signature can open the
+          // initials straight after, and the pad must not keep the name typed
+          // or the strokes drawn for the signature.
+          key={field?.id}
           type={field?.type === 'initials' ? 'initials' : 'signature'}
           title={adoptTitle}
           description={adoptDescription}
