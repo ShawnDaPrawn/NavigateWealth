@@ -25,6 +25,12 @@ vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
 }));
 const directory = vi.hoisted(() => vi.fn());
 vi.mock('../task-directory.ts', () => ({ getTaskDirectory: directory }));
+const links = vi.hoisted(() => ({ current: vi.fn(), link: vi.fn() }));
+vi.mock('../repositories/task-activity.ts', async (actual) => ({
+  ...(await actual<typeof import('../repositories/task-activity.ts')>()),
+  currentLink: links.current,
+  linkNewTask: links.link,
+}));
 
 const people = [
   { id: 'editor', name: 'Alex Brown', initials: 'AB' },
@@ -48,6 +54,7 @@ beforeEach(() => {
   kvStore.clear();
   permission.mockResolvedValue({ modules: { tasks: { access: true } } });
   directory.mockResolvedValue({ selfId: 'editor', people });
+  links.current.mockResolvedValue(null);
 });
 
 describe('To-Do ownership', () => {
@@ -147,6 +154,22 @@ describe('To-Do ownership', () => {
     expect(await (await call('POST', path + '/duplicate')).json()).toMatchObject({
       assignee_id: null,
     });
+  });
+
+  it('keeps the client of the task it copies, except on a template', async () => {
+    const clientId = 'aaaabbbb-cccc-4ddd-aeee-ffffffff0011';
+    links.current.mockResolvedValue({ clientId, revision: '7' });
+    kvStore.set(key, seed);
+    const copy = await (await call('POST', path + '/duplicate')).json();
+    expect(links.current).toHaveBeenCalledWith(id);
+    expect(links.link).toHaveBeenCalledWith(copy.id, copy.created_at, 'editor', clientId);
+    links.link.mockClear();
+    kvStore.set(key, { ...seed, is_template: true });
+    expect((await call('POST', path + '/duplicate')).status).toBe(201);
+    links.current.mockRejectedValue(new Error('Could not access task history'));
+    kvStore.set(key, seed);
+    expect((await call('POST', path + '/duplicate')).status).toBe(201);
+    expect(links.link).not.toHaveBeenCalled();
   });
 
   it('records where a task came from and never takes a source from the request', async () => {

@@ -24,11 +24,15 @@ export interface TaskSource {
 }
 
 // The automatic authors. Pinned against each module's own constant in tests.
-const AUTHORS: Record<string, TaskSourceKind> = {
-  'ask-vasco': 'ask_vasco',
-  'compliance-automation': 'compliance',
-  'issue-manager-automation': 'issue',
+const AUTHORS: Record<string, { kind: TaskSourceKind; name: string }> = {
+  'ask-vasco': { kind: 'ask_vasco', name: 'Ask Vasco' },
+  'compliance-automation': { kind: 'compliance', name: 'Compliance alerts' },
+  'issue-manager-automation': { kind: 'issue', name: 'Issue manager' },
 };
+
+/** The name task history shows for an automatic author. */
+export const automaticAuthor = (id: string) =>
+  Object.hasOwn(AUTHORS, id) ? AUTHORS[id].name : undefined;
 
 const isKind = (value: unknown): value is TaskSourceKind =>
   taskSourceKinds.some((kind) => kind === value);
@@ -41,7 +45,7 @@ export function taskSource(raw: Record<string, unknown>): TaskSource {
       : { kind: stored.kind };
   }
   const author = String(raw.created_by ?? raw.createdBy ?? '');
-  if (Object.hasOwn(AUTHORS, author)) return { kind: AUTHORS[author] };
+  if (Object.hasOwn(AUTHORS, author)) return { kind: AUTHORS[author].kind };
   const tags = Array.isArray(raw.tags) ? raw.tags : [];
   // The email routine writes tasks with no author and an "email" tag.
   if (tags.includes('email') && !author) return { kind: 'email' };

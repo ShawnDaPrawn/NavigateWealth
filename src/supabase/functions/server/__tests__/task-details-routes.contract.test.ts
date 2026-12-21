@@ -143,6 +143,24 @@ describe('task comments', () => {
     expect(kvStore.get('task_comments:a')).toEqual([first, last]);
   });
 
+  it('names the automatic authors instead of leaving them unknown', async () => {
+    rpc.mockResolvedValueOnce({
+      data: [
+        {
+          ...entry,
+          kind: 'client',
+          text: 'Client linked',
+          authorId: 'ask-vasco',
+          authorName: undefined,
+        },
+      ],
+    });
+    expect((await (await getComments()).json()).comments[0]).toMatchObject({
+      authorId: 'ask-vasco',
+      authorName: 'Ask Vasco',
+    });
+  });
+
   it('continues reading after a full page using the oldest returned ID', async () => {
     const page = Array.from({ length: 100 }, (_, i) => ({ ...entry, id: String(101 - i) }));
     rpc

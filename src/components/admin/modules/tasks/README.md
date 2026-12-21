@@ -25,7 +25,8 @@ The line under a task's title says who made it, from what and when, such as
 "Created by Alex Brown from a note on 18 Dec 2026". Each path that creates a
 task records its [source](../../../../supabase/functions/server/task-source.ts):
 manual, a copy, a note, Ask Vasco, a compliance alert or the issue manager.
-Nobody can set or change it through the API. The email routine writes tasks
+Nobody can set or change it through the API. History names the automatic
+authors (Ask Vasco, Compliance alerts, Issue manager). The email routine writes tasks
 straight into storage without one, so they, and every task saved before the
 source was recorded, are read from their author and tags.
 
@@ -98,7 +99,8 @@ npm test -- src/supabase/functions/server/__tests__/tasks-digest.contract.test.t
 ## Client links
 
 A task made from a client's note, or from a client's Ask Vasco request, is
-linked to that client when it is made. If the link fails the task is still
+linked to that client when it is made, and a copy keeps the client of the task
+it copies. If the link fails the task is still
 made, and the failure is logged. Otherwise, save the task, then choose
 **Link client**. Search by name or client number.
 Open the linked name in a new tab to keep any task draft. On a client record,

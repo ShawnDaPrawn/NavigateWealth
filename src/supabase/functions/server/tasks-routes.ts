@@ -19,7 +19,7 @@ import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { requireTaskPermission as can } from './task-permission.ts';
 import clientRoutes from './task-client-routes.ts';
-import { updateTimes } from './repositories/task-activity.ts';
+import { currentLink, linkNewTask, updateTimes } from './repositories/task-activity.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, defaultOwner, unassigned } from './task-assignments.ts';
 import { noApproval, noWait, transition } from './task-transitions.ts';
@@ -609,6 +609,9 @@ app.post(
 
       if (!(await tasks.putIfAbsent(newId, duplicate)))
         return c.json({ error: 'This task already exists.' }, 409);
+      // A copy is about the same client. A template has none.
+      const link = norm.is_template ? null : await currentLink(id).catch(() => null);
+      if (link?.clientId) await linkNewTask(newId, now, actor, link.clientId);
       log.info(`Duplicated task ${id} → ${newId}`);
       return c.json(normaliseTask(duplicate as unknown as RawKvTask), 201);
     } catch (error) {
