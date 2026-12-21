@@ -48,7 +48,7 @@ const session = {
     field('sig', 'signature', 2, 70, { width: 200, height: 50 }),
     field('init', 'initials', 2, 85, { width: 90, height: 40 }),
     field('agree', 'checkbox', 1, 60, { width: 16, height: 16 }),
-    field('name', 'text', 1, 20, { metadata: { format: 'free_text' } }),
+    field('name', 'text', 1, 20, { metadata: { format: 'free_text', label: 'Full name' } }),
     field('note', 'text', 1, 30, { required: false }),
     field('email', 'text', 1, 40, { metadata: { format: 'email' } }),
   ],
@@ -95,9 +95,12 @@ async function start(page: Page) {
   await main(page).click();
 }
 
+const DESKTOP_ONLY = 'A phone asks each field in the sheet: see the phone test below';
+
 test('Start and each save take the signer through the required fields in order', async ({
   page,
-}) => {
+}, info) => {
+  test.skip(info.project.name === 'mobile', DESKTOP_ONLY);
   await start(page);
 
   // 1. Free text, in place: the caret is in it, so a phone shows its keyboard.
@@ -147,7 +150,8 @@ test('Start and each save take the signer through the required fields in order',
   await expect(page.locator('#field-note')).toHaveAccessibleName('text field');
 });
 
-test('a field left empty is passed over and comes round again', async ({ page }) => {
+test('a field left empty is passed over and comes round again', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', DESKTOP_ONLY);
   await start(page);
   await expect(page.locator('#field-name input')).toBeFocused();
 
@@ -174,4 +178,70 @@ test('a field left empty is passed over and comes round again', async ({ page })
   await main(page).click();
   await expect(page.locator('#field-name input')).toBeFocused();
   await expect(page.locator('#field-name input')).toBeInViewport();
+});
+
+test('on a phone each field is asked in the sheet, with Back and Next', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'The field sheet is the phone layout');
+  await start(page);
+  const sheet = page.getByRole('dialog');
+  const input = sheet.locator('#nwes-ask-input');
+  const next = (name: string | RegExp) => sheet.getByRole('button', { name }).click();
+
+  // 1. The first field is asked in the sheet under its own label, not typed
+  //    into its box on the page; the box sits in view above the sheet.
+  await expect(sheet.getByText('Full name', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('Required', { exact: true })).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS('font-size', '16px');
+  await expect(page.locator('#field-name input')).toHaveCount(0);
+  const box = await page.locator('#field-name').boundingBox();
+  const sheetBox = await sheet.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(sheetBox!.y);
+  await expect(sheet.getByRole('button', { name: 'Previous field' })).toBeDisabled();
+
+  // 2. Skip leaves it empty and asks the email, with the email keyboard.
+  await next(/^skip for now/i);
+  await expect(sheet.getByText('Enter your email address')).toBeVisible();
+  await expect(input).toHaveAttribute('type', 'email');
+  await expect(input).toHaveAttribute('autocomplete', 'email');
+  await expect(input).toHaveAttribute('enterkeyhint', 'next');
+  await input.fill('not an email');
+  await next(/^next/i);
+  await expect(sheet.getByRole('alert')).toHaveText('Please enter a valid email address.');
+  await input.fill('signer@example.test');
+
+  // 3. Back keeps the email and returns to the name, still empty.
+  await next('Previous field');
+  await expect(sheet.getByText('Full name', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue('');
+  await input.fill('Step Signer');
+  await input.press('Enter');
+
+  // 4. The email is already in, so Next goes on to the tick box. It has no
+  //    question to ask: the sheet closes and the box is brought into view.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#field-agree')).toBeFocused();
+  await expect(page.locator('#field-agree')).toBeInViewport();
+  await expect(page.locator('#field-name')).toHaveAccessibleName('text field, completed');
+  await expect(page.locator('#field-email')).toHaveAccessibleName('text field, completed');
+  await page.locator('#field-agree').click();
+
+  // 5. The signature and initials open in their own sheets, as on a desktop.
+  await main(page).click();
+  const dialog = page.getByRole('dialog');
+  const typeTab = dialog.getByRole('tab', { name: /type/i });
+  await typeTab.click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('Step Signer');
+  await dialog.getByRole('button', { name: /^adopt signature$/i }).click();
+  await expect(dialog.getByRole('button', { name: /^adopt initials$/i })).toBeVisible();
+  await typeTab.click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('SS');
+  await dialog.getByRole('button', { name: /^adopt initials$/i }).click();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main(page)).toHaveText('Finish');
+  await expect(page.getByRole('status').filter({ hasText: 'required' })).toHaveText(
+    '5 of 5 required',
+  );
 });

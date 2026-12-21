@@ -1,6 +1,7 @@
 /**
  * The signer's way through the form: Start and "Next field" take the signer to
- * each required field in reading order and open it; saving one moves on.
+ * each required field in reading order and open it; saving one moves on. On a
+ * phone nothing is typed in place, and the field sheet adds Back.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
@@ -81,5 +82,32 @@ describe('useFieldSteps', () => {
     expect(hook.result.current.guideFieldId).toBe('agree');
     act(() => hook.result.current.next());
     expect(open).toHaveBeenCalledWith(STEPS[3]);
+  });
+
+  it('on a phone opens a free-text field in the sheet, not in place', () => {
+    const open = vi.fn();
+    const hook = renderHook(() =>
+      useFieldSteps({ steps: STEPS, isDone: () => false, open, inPlace: () => false }),
+    );
+    act(() => hook.result.current.next());
+    expect(hook.result.current.openFieldId).toBeNull();
+    expect(open).toHaveBeenCalledWith(STEPS[0]);
+  });
+
+  it("the sheet's Back goes to the required field before, filled or not", () => {
+    const { open, hook } = setup(['name']);
+    expect(hook.result.current.previousOf('name')).toBeUndefined();
+    expect(hook.result.current.previousOf('id')).toBe(STEPS[2]);
+    act(() => hook.result.current.backFrom('sig'));
+    expect(hook.result.current.openFieldId).toBe('name');
+    act(() => hook.result.current.backFrom('id'));
+    expect(hook.result.current.guideFieldId).toBe('agree');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("the sheet's Next moves on from an optional field too", () => {
+    const { open, hook } = setup(['name']);
+    act(() => hook.result.current.nextFrom('optional-note'));
+    expect(open).toHaveBeenCalledWith(STEPS[1]);
   });
 });

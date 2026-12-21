@@ -4,7 +4,7 @@
  * asks them too, so they are tested here once.
  */
 import { describe, it, expect } from 'vitest';
-import { checkFieldText, typesInPlace } from '../fieldTextRules';
+import { checkFieldText, isoDateOf, typesInPlace } from '../fieldTextRules';
 
 const text = (metadata?: Record<string, unknown>) => ({ type: 'text', metadata });
 
@@ -76,5 +76,18 @@ describe('checkFieldText', () => {
       'The value does not match the required format.',
     );
     expect(fails({ format: 'custom_regex', pattern: '(' }, 'anything')).toBeNull();
+  });
+});
+
+describe('isoDateOf', () => {
+  it('gives a saved date back as a date input takes it', () => {
+    expect(isoDateOf('21 Dec 2026')).toBe('2026-12-21');
+    expect(isoDateOf('01 Jan 2027')).toBe('2027-01-01');
+    expect(isoDateOf('2026-12-21')).toBe('2026-12-21');
+  });
+
+  it('is empty for nothing, or for what is not a date', () => {
+    expect(isoDateOf('')).toBe('');
+    expect(isoDateOf('not a date')).toBe('');
   });
 });
