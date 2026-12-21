@@ -12,6 +12,7 @@
  * Each screen mounts the workflow only for an active signer session.
  */
 import { useSigningPdf } from './useSigningPdf';
+import { initialZoom, usePageZoom } from './usePageZoom';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import type { SignerSessionData, SignatureData, SignerField } from '../types';
 import { evaluateRuleState } from '../services/ruleEngine';
@@ -54,14 +55,8 @@ export function useSigningWorkflow({
   // the single bottom-bar CTA.
   const [phase, setPhase] = useState<WorkflowPhase>('reading');
 
-  // ── Zoom: auto-fit on mobile ───────────────────────────────────────────
-  const [zoom, setZoom] = useState(() => {
-    if (typeof window === 'undefined') return 100;
-    if (window.innerWidth < 768) {
-      return Math.max(50, Math.round(((window.innerWidth - 32) / 595) * 100));
-    }
-    return 100;
-  });
+  // ── Zoom: fitted on a phone once the PDF's page size is known (usePageZoom) ──
+  const [zoom, setZoom] = useState(initialZoom);
 
   // ── Submission / dialogs ────────────────────────────────────────────────
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -93,8 +88,6 @@ export function useSigningWorkflow({
   const [adoptedInitials, setAdoptedInitials] = useState<string | null>(
     sessionData.saved_initials ?? null,
   );
-
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // ── Auto-fill auto_date fields on mount ───────────────────────────────
   useEffect(() => {
@@ -135,6 +128,11 @@ export function useSigningWorkflow({
     setCanvasRef,
     setPlaceholderRef,
   } = useSigningPdf(sessionData.document_url, zoom);
+  const { docRef, zoomMin, zoomMax, handleZoomIn, handleZoomOut } = usePageZoom(
+    zoom,
+    setZoom,
+    pageDims,
+  );
 
   const { envelope_title, fields = [] } = sessionData;
   const isFieldsLocked = sessionData.is_turn === false;
@@ -625,11 +623,6 @@ export function useSigningWorkflow({
     }
   }, [token, completedFields.length, requiredFields.length]);
 
-  // ==================== ZOOM ====================
-
-  const handleZoomIn = () => setZoom((prev) => Math.min(prev + 10, 200));
-  const handleZoomOut = () => setZoom((prev) => Math.max(prev - 10, 50));
-
   // ==================== DOWNLOAD ORIGINAL FOR READ ====================
 
   const handleDownloadOriginal = useCallback(() => {
@@ -654,9 +647,12 @@ export function useSigningWorkflow({
     );
 
     const dim = pageDims.find((d) => d.pageNumber === pageNumber);
+    // The page box is the PDF page at the zoom, exactly: its drawing fills it
+    // and its fields are placed as percentages of it (usePageZoom).
     const scale = zoom / 100;
     const pageW = dim ? dim.width * scale : undefined;
-    return { pageFields, priorEntries, dim, scale, pageW };
+    const pageH = dim ? dim.height * scale : undefined;
+    return { pageFields, priorEntries, dim, scale, pageW, pageH };
   };
 
   /** What one of the signer's fields shows: its value, fill state and lock. */
@@ -754,6 +750,9 @@ export function useSigningWorkflow({
   return {
     phase,
     zoom,
+    zoomMin,
+    zoomMax,
+    docRef,
     isSubmitting,
     error,
     setError,
@@ -786,7 +785,6 @@ export function useSigningWorkflow({
     setConsentAccepted,
     adoptedSignature,
     adoptedInitials,
-    scrollContainerRef,
     attachmentInputRef,
     renderedPages,
     pdfLoading,
