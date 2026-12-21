@@ -534,9 +534,12 @@ stated prerequisite has already caused a production outage once.
   it gives them (the complaints paragraph and the FAIS Ombud section): Tel
   012 762 5000, Sharecall 086 066 3274, info@faisombud.co.za. They replace
   the older 012 470 9080 and the fax 012 348 3447; the contact page lists no
-  fax. The website's FAIS Disclosure (legal documents, version 1.1) still
-  quotes those older numbers from the FSCA's FAQ; changing it means
-  publishing a new version, for the owner to ask for.
+  fax. The same day, also at the owner's request, the website's FAIS
+  Disclosure (legal documents) was published as version 1.2, effective
+  2026-12-21: its sentence quoting the FSCA's FAQ (Tel. +27 12 470 9080 /
+  +27 12 470 9099, Fax +27 12 348 3447 or 0860 324 766) now reads "The FAIS
+  Ombud gives the following contact details: Tel. +27 12 762 5000, Sharecall
+  086 066 3274," and nothing else changed. Version 1.1 is archived.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries
