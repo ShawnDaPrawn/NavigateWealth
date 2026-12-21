@@ -39,7 +39,9 @@ const byTask = (data: Awaited<ReturnType<typeof taskClientApi.board>>) =>
 
 /**
  * The client named on each board card, by task id. Undefined for staff without
- * Clients access. It is read again when a task is added or removed, or a link changes.
+ * Clients access. It is read again when a task is added or removed, when this
+ * person changes a link, and every minute while the board is open, like the board,
+ * so a link someone else changed shows too.
  */
 export function useBoardClients(tasks: Task[]) {
   const { allowed } = useTaskClientAccess();
@@ -56,6 +58,7 @@ export function useBoardClients(tasks: Task[]) {
     queryFn: ({ signal }) => taskClientApi.board(signal),
     enabled: allowed && !!viewer,
     placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
     select: byTask,
   });
   return allowed && viewer ? query.data : undefined;

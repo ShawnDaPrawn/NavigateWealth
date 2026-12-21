@@ -153,4 +153,20 @@ describe('Task client links', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     expect(screen.getByText('t: Alex Day')).toBeTruthy();
   });
+
+  it('picks up a link someone else changed within a minute, like the board', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.get
+        .mockResolvedValueOnce({ links: [{ taskId: 't', client }], more: false })
+        .mockResolvedValue({ links: [], more: false });
+      render(<BoardNames tasks={[task]} />);
+      await screen.findByText('t: Alex Day');
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(screen.queryByText('t: Alex Day')).toBeNull());
+      expect(api.get).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

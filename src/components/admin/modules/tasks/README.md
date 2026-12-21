@@ -119,7 +119,8 @@ The task history records the change without a client name or number.
 The board names the linked client on each card, through `/board-clients`, only
 for staff with the same access; the card links to the client and shows nothing
 else from the profile. It names up to 500 linked tasks, newest link first, and
-reads again when a task is added or removed or a link changes. The operating
+reads again when a task is added or removed, when you change a link, and every
+minute while the board is open, so a link someone else changed shows too. The operating
 manual and agent briefs do not gain access to the linked profile. Keep
 sensitive details out of shared task titles and updates.
 
