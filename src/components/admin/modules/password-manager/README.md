@@ -51,6 +51,13 @@ it" with the same rules the server applies:
 - A sign-in skill reaches the live agents whose services include its system,
   unless its logins are hidden from AI (`vault-policy.ts`).
 
+Outside agents read the same list over MCP: `search_skills` and `get_skill`
+(`vault-skill-library.ts` on the server, tool definitions in
+`password-vault-mcp-tools.ts`). Each kind keeps the rule above, so the MCP
+shows an agent what this list says it can use and nothing more. A login's own
+skill needs that login visible; a skill its whole system shares needs one of
+the system's logins visible.
+
 The procedure reader, `ManualInstructions`, lives in
 `src/components/admin/components/` because To-Do shows it too, on a task.
 Procedure queries are never kept in the browser's saved cache.

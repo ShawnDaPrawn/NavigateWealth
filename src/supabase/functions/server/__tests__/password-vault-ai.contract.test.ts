@@ -647,7 +647,7 @@ describe('password manager — MCP for outside AI agents', () => {
     const { token } = await connect('never');
     const init = await (await rpc(token, 'initialize', { protocolVersion: '2025-06-18' })).json();
     expect(init.result.protocolVersion).toBe('2025-06-18');
-    expect(init.result.instructions).toContain('get_skills');
+    expect(init.result.instructions).toContain('search_skills');
     const note = await mcp.request('/', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
