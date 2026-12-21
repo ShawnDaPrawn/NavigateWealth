@@ -20,7 +20,7 @@ import {
   ShieldAlert,
   Lock,
   Newspaper,
-  KeyRound,
+  Network,
 } from 'lucide-react';
 import { AdminModule, ModuleConfigItem, ModuleGroup } from './types';
 
@@ -45,7 +45,7 @@ export const moduleConfig: Record<AdminModule, ModuleConfigItem> = {
   calendar: { label: 'Calendar', icon: Calendar },
   issues: { label: 'Issue Manager', icon: ShieldAlert },
   'ai-management': { label: 'AI Management', icon: Bot },
-  'password-manager': { label: 'Password Manager', icon: KeyRound },
+  'password-manager': { label: 'Agent Hub', icon: Network },
   locked: { label: 'Locked', icon: Lock },
 };
 

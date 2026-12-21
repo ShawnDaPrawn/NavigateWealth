@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
+import type { ManualRecord } from '../../../../../shared/operating-manual';
 import type {
   ServiceSummary,
   Skill,
   VaultApproval,
+  VaultConnection,
   VaultSummary,
 } from '../../../../../shared/password-manager';
 import { PasswordManagerModule } from '../PasswordManagerModule';
@@ -71,17 +73,61 @@ const skills = [
   skill({}),
   skill({ id: 's2', name: 'Broker 1234 only', credentialId: 'l1', whenToUse: '' }),
 ];
+const procedure = (over: Partial<ManualRecord>): ManualRecord => ({
+  id: '0f6c3a59-5a39-4d27-9b5e-1d2c3b4a5f60',
+  title: 'Allan Gray • Download a quarterly statement',
+  category: 'Investments',
+  whenToUse: 'When a client asks for a statement.',
+  requirements: '',
+  steps: ['Open the client', 'Download', 'File it'],
+  stopWhen: '',
+  completion: 'Filed',
+  serviceId: 'ag',
+  agentIds: ['c1'],
+  vasco: true,
+  state: 'published',
+  version: 1,
+  publishedVersion: 1,
+  updatedAt: '2026-12-14T09:00:00Z',
+  ...over,
+});
+const procedures = [
+  procedure({}),
+  procedure({
+    id: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+    title: 'Prepare a fund switch',
+    state: 'draft',
+    version: 1,
+    publishedVersion: null,
+    steps: ['Prepare'],
+  }),
+];
+const claude: VaultConnection = {
+  id: 'c1',
+  name: 'Claude',
+  tool: 'claude',
+  serviceIds: ['ag'],
+  passwords: 'ask',
+  redirectUri: '',
+  status: 'active',
+  createdAt: '',
+  expiresAt: '2099-01-01T00:00:00Z',
+  lastUsed: null,
+};
 let approvals: VaultApproval[] = [];
+let connections: VaultConnection[] = [];
 
 beforeEach(() => {
   vi.resetAllMocks();
   approvals = [];
+  connections = [];
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === '/password-vault') return { items: logins };
     if (path === '/password-vault/services') return { items: services };
     if (path === '/password-vault/skills') return { items: skills };
     if (path === '/password-vault/approvals') return { items: approvals };
-    if (path === '/password-vault/connections') return { items: [], aiPaused: false };
+    if (path === '/password-vault/connections') return { items: connections, aiPaused: false };
+    if (path === '/operating-manual/library') return { items: procedures, more: false };
     if (path.startsWith('/password-vault/events')) return { items: [], nextCursor: null };
     throw new Error('unexpected GET ' + path);
   });
@@ -93,12 +139,19 @@ function Search() {
 }
 function renderModule(entry = '/admin?module=password-manager') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // A data router, as in the app: the procedure editor guards unsaved changes.
+  const page = (
+    <>
+      <PasswordManagerModule />
+      <Search />
+    </>
+  );
+  const router = createMemoryRouter([{ path: '/admin', element: page }], {
+    initialEntries: [entry],
+  });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[entry]}>
-        <PasswordManagerModule />
-        <Search />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
 }
@@ -109,22 +162,25 @@ function pickTab(name: string) {
 }
 
 describe('PasswordManagerModule', () => {
-  it('is a normal module page with four tabs and no broker-reporting screens', async () => {
+  it('is the Agent Hub: four tabs, Agents first, and no broker-reporting screens', async () => {
     renderModule();
-    expect(screen.getByRole('heading', { level: 1, name: 'Password Manager' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Agent Hub' })).toBeDefined();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Logins',
+      'Agents',
       'Skills',
-      'AI agents',
+      'Logins',
       'Activity',
     ]);
+    expect(screen.getByRole('tab', { name: /^Agents/ }).getAttribute('aria-selected')).toBe('true');
+    pickTab('Logins');
     await screen.findByText('Broker 1234');
+    expect(screen.getByTestId('search').textContent).toBe('?module=password-manager&tab=logins');
     expect(screen.queryByText(/broker reporting/i)).toBeNull();
     expect(screen.getByText('Our platform')).toBeDefined();
   });
 
   it('lists Navigate Wealth first and groups logins under their service', async () => {
-    renderModule();
+    renderModule('/admin?module=password-manager&tab=logins');
     await screen.findByText('Broker 1234');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(headings[0]).toMatch(/^Navigate Wealth/);
@@ -135,7 +191,7 @@ describe('PasswordManagerModule', () => {
   });
 
   it('opens a login with its shared skills, then its own, and previews what an agent reads', async () => {
-    renderModule();
+    renderModule('/admin?module=password-manager&tab=logins');
     fireEvent.click(await screen.findByText('Broker 1234'));
     expect(await screen.findByText('What an agent reads for this login')).toBeDefined();
     expect(screen.getByText('Shared by every Allan Gray login')).toBeDefined();
@@ -249,7 +305,7 @@ describe('PasswordManagerModule', () => {
       },
     ];
     vi.mocked(api.post).mockResolvedValue({ ...approvals[0], state: 'approved' });
-    renderModule();
+    renderModule('/admin?module=password-manager&tab=logins');
     await screen.findByText('Broker 1234');
     pickTab('Activity');
     expect(
@@ -262,6 +318,112 @@ describe('PasswordManagerModule', () => {
         {},
         expect.anything(),
       ),
+    );
+  });
+});
+
+describe('Agent Hub → Skills', () => {
+  const rows = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
+  const show = (name: string) =>
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Show' })).getByRole('button', {
+        name: new RegExp('^' + name),
+      }),
+    );
+
+  it('lists every procedure and sign-in skill once, with who can use each', async () => {
+    connections = [claude, { ...claude, id: 'c2', name: 'Old agent', status: 'revoked' }];
+    renderModule('/admin?module=password-manager&tab=skills');
+    await screen.findByText('Prepare a fund switch');
+    expect(rows()).toHaveLength(4);
+    const [procedureRow, ownRow, sharedRow, draftRow] = [
+      'Allan Gray • Download a quarterly statement',
+      'Broker 1234 only',
+      'Download a statement',
+      'Prepare a fund switch',
+    ].map((title) => rows().find((r) => r.includes(title)) ?? '');
+    expect(procedureRow).toMatch(/Procedure · Investments · 3 steps/);
+    expect(procedureRow).toMatch(/Allan Gray/);
+    expect(procedureRow).toMatch(/StaffVascoClaude/);
+    expect(procedureRow).toMatch(/Published v1/);
+    expect(ownRow).toMatch(/Sign-in skill/);
+    expect(ownRow).toMatch(/Uses: Broker 1234/);
+    expect(sharedRow).toMatch(/Every Allan Gray login/);
+    expect(sharedRow).toMatch(/Claude/);
+    expect(sharedRow).not.toMatch(/Old agent/);
+    expect(draftRow).toMatch(/Not yet in use/);
+    expect(draftRow).toMatch(/Draft/);
+  });
+
+  it('narrows the list by kind, by system and by words', async () => {
+    renderModule('/admin?module=password-manager&tab=skills');
+    await screen.findByText('Prepare a fund switch');
+    expect(screen.getByRole('button', { name: /^All4$/ })).toBeDefined();
+    show('Drafts');
+    expect(rows()).toEqual([expect.stringContaining('Prepare a fund switch')]);
+    show('Sign-in skills');
+    expect(rows()).toHaveLength(2);
+    show('Procedures');
+    expect(rows()).toHaveLength(2);
+    show('All');
+    fireEvent.change(screen.getByLabelText('Search skills'), {
+      target: { value: 'quarterly download' },
+    });
+    expect(rows()).toEqual([expect.stringContaining('Download a quarterly statement')]);
+    fireEvent.change(screen.getByLabelText('Search skills'), { target: { value: 'nothing' } });
+    expect(screen.getByText('No skills match')).toBeDefined();
+    // The whole library is loaded, so words never go to the server.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const paths = vi.mocked(api.get).mock.calls.map(([path]) => String(path));
+    expect(paths.filter((path) => path.startsWith('/operating-manual/library'))).toEqual([
+      '/operating-manual/library',
+    ]);
+  });
+
+  it('searches the server once the procedure list is cut short at 500', async () => {
+    const hidden = procedure({
+      id: '5a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      title: 'Sygnia • Reconcile assets',
+    });
+    const get = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path: string, ...rest) => {
+      if (path === '/operating-manual/library') return { items: procedures, more: true };
+      if (path === '/operating-manual/library?q=sygnia%20assets')
+        return { items: [hidden], more: false };
+      return get(path, ...rest);
+    });
+    renderModule('/admin?module=password-manager&tab=skills');
+    expect(await screen.findByText('Showing the first 500 procedures.')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Search skills'), {
+      target: { value: ' sygnia assets ' },
+    });
+    expect(await screen.findByText('Sygnia • Reconcile assets')).toBeDefined();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText('Showing the first 500 procedures.')).toBeNull();
+  });
+
+  it('opens a procedure, a sign-in skill and a new procedure as pages of their own', async () => {
+    renderModule('/admin?module=password-manager&tab=skills');
+    fireEvent.click(await screen.findByText('Prepare a fund switch'));
+    expect(screen.getByTestId('search').textContent).toBe(
+      '?module=password-manager&tab=skills&procedure=9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+    );
+    cleanup();
+    renderModule('/admin?module=password-manager&tab=skills');
+    fireEvent.click(await screen.findByText('Broker 1234 only'));
+    expect(screen.getByTestId('search').textContent).toBe(
+      '?module=password-manager&tab=skills&skill=s2',
+    );
+    cleanup();
+    renderModule('/admin?module=password-manager&tab=skills');
+    await screen.findByText('Prepare a fund switch');
+    fireEvent.pointerDown(screen.getByRole('button', { name: /New skill/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Procedure/ }));
+    expect(screen.getByTestId('search').textContent).toBe(
+      '?module=password-manager&tab=skills&procedure=new',
     );
   });
 });

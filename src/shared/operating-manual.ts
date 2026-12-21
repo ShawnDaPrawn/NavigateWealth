@@ -25,6 +25,19 @@ export interface ManualRecord extends ManualInput {
   publishedVersion: number | null;
 }
 
+/** Who a procedure reaches besides staff: its system, the agents it names and Vasco. */
+export type ManualSharing = Pick<ManualRecord, 'serviceId' | 'agentIds' | 'vasco'>;
+
+/**
+ * A procedure in the Agent Hub's list: its newest revision, for editing. When
+ * that is a draft over a publication, `live` is what the published version
+ * shares, because Vasco and agents read the published version until the
+ * draft is published.
+ */
+export interface LibraryRecord extends ManualRecord {
+  live?: ManualSharing;
+}
+
 export interface ManualPage {
   items: ManualRecord[];
   more: boolean;

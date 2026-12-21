@@ -52,12 +52,14 @@ vi.mock('sonner', () => ({
   toast: { error: (m: string) => toastError(m), success: vi.fn(), info: vi.fn() },
 }));
 
-const perms = vi.hoisted(() => ({ create: true }));
+const perms = vi.hoisted(() => ({ create: true, superAdmin: false }));
 const update = vi.hoisted(() => vi.fn());
 const load = vi.hoisted(() => ({ error: null as Error | null, refetch: vi.fn() }));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({
     canDo: (_m: string, action: string) => (action === 'create' ? perms.create : true),
+    isSuperAdmin: perms.superAdmin,
+    permissions: { isSuperAdmin: perms.superAdmin, modules: {} },
   }),
 }));
 
@@ -135,6 +137,7 @@ afterEach(() => {
   toastError.mockClear();
   update.mockClear();
   perms.create = true;
+  perms.superAdmin = false;
   load.error = null;
   load.refetch.mockClear();
 });
@@ -447,5 +450,33 @@ describe('To-Do without Renewals', () => {
     expect(screen.queryByRole('tab', { name: 'Renewals' })).toBeNull();
     expect(screen.getByRole('tab', { name: /Board/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('region', { name: 'column todo' })).toBeDefined();
+  });
+});
+
+describe('To-Do without Skills', () => {
+  const ID = '1421b4e2-0bf4-4b9c-b1ae-74d0500d6e93';
+
+  it('has only the Board and Archived tabs', () => {
+    renderAt();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.replace(/\d+/g, ''))).toEqual([
+      'Board',
+      'Archived',
+    ]);
+  });
+
+  it('takes a super admin from an old Skills link to Agent Hub → Skills, with the procedure', async () => {
+    perms.superAdmin = true;
+    renderAt('/admin?module=tasks&tab=skills&skill=' + ID);
+    await waitFor(() =>
+      expect(screen.getByTestId('search').textContent).toBe(
+        '?module=password-manager&tab=skills&procedure=' + ID,
+      ),
+    );
+  });
+
+  it('opens the board for anyone else who follows an old Skills link', async () => {
+    renderAt('/admin?module=tasks&tab=skills&skill=' + ID);
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toBe('?module=tasks'));
+    expect(screen.getByRole('tab', { name: /Board/ }).getAttribute('aria-selected')).toBe('true');
   });
 });
