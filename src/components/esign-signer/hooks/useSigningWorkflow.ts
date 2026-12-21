@@ -17,9 +17,10 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import type { SignerSessionData, SignatureData, SignerField } from '../types';
 import { evaluateRuleState } from '../services/ruleEngine';
 import { esignSignerService, uploadAttachmentForSigner } from '../services/esignSignerService';
-import { isValidSaId, maskSaId, inProgressKey } from '../signingIdentity';
+import { inProgressKey } from '../signingIdentity';
 import { useInProgressSignatures } from '../useInProgressSignatures';
-import { useOpenField } from './useOpenField';
+import { checkFieldText } from '../fieldTextRules';
+import { useFieldSteps } from './useFieldSteps';
 import { sastIsoDate } from '../../../shared/esign/fieldText';
 
 export interface SigningWorkflowProps {
@@ -195,7 +196,9 @@ export function useSigningWorkflow({
           if (meta.calculated?.formula) return false;
           return ruleState[f.id]?.requiredEffective ?? f.required;
         })
-        .sort((a, b) => a.page - b.page || a.y - b.y),
+        // Reading order: by page, then by row (a field within 0.6% of the
+        // page's height is on the same row), then left to right.
+        .sort((a, b) => a.page - b.page || (Math.abs(a.y - b.y) < 0.6 ? a.x - b.x : a.y - b.y)),
     [visibleSignerFields, ruleState],
   );
 
@@ -226,15 +229,14 @@ export function useSigningWorkflow({
     requiredFields.length > 0 ? (completedFields.length / requiredFields.length) * 100 : 100;
 
   const allRequiredFieldsCompleted = completedFields.length === requiredFields.length;
-  const requiredRemaining = requiredFields.length - completedFields.length;
 
-  const nextIncompleteField = useMemo(() => {
-    return requiredFields.find((f) => !isFieldFilledByPrefillOrSig(f));
-  }, [requiredFields, isFieldFilledByPrefillOrSig]);
-
-  // The one field open for typing in place, across the whole document.
-  const { openFieldId, goToNextField, closeOpenField, makeOpenChange } =
-    useOpenField(nextIncompleteField);
+  // The field in hand, the one open for typing, and Start / Next field.
+  const steps = useFieldSteps({
+    steps: requiredFields,
+    isDone: isFieldFilledByPrefillOrSig,
+    open: (field) => handleFieldClick(field),
+  });
+  const { openFieldId, closeOpenField, makeOpenChange, advanceFrom, markActive, next } = steps;
 
   // ==================== FIELD CLICK HANDLERS ====================
 
@@ -266,6 +268,7 @@ export function useSigningWorkflow({
       // A field typed in place closes (keeping what was typed) when another
       // field is tapped, dialog or not: one field in hand at a time.
       closeOpenField();
+      markActive(field.id);
       setCurrentField(field);
       setError(null);
 
@@ -319,7 +322,7 @@ export function useSigningWorkflow({
         }
       }
     },
-    [phase, signatures, handleCheckboxToggle, closeOpenField],
+    [phase, signatures, handleCheckboxToggle, closeOpenField, markActive],
   );
 
   /**
@@ -367,90 +370,21 @@ export function useSigningWorkflow({
 
       setShowSignatureDialog(false);
       setCurrentField(null);
+      advanceFrom(currentField.id);
     },
-    [currentField, signerFields, token],
+    [currentField, signerFields, token, advanceFrom],
   );
 
   const handleTextSave = useCallback(() => {
     if (!currentField || !textInput.trim()) return;
-
-    const meta = (currentField.metadata ?? {}) as Record<string, unknown>;
-    const format = typeof meta.format === 'string' ? meta.format : 'free_text';
-    const minLength = typeof meta.minLength === 'number' ? meta.minLength : undefined;
-    const maxLength = typeof meta.maxLength === 'number' ? meta.maxLength : undefined;
-    const customPattern = typeof meta.pattern === 'string' ? meta.pattern : undefined;
-
-    const trimmed = textInput.trim();
-
-    // Length checks first — these run before format-specific checks so the
-    // signer gets the most relevant error message.
-    if (typeof minLength === 'number' && trimmed.length < minLength) {
-      setError(`Please enter at least ${minLength} characters.`);
+    const checked = checkFieldText(currentField, textInput);
+    if (!checked.ok) {
+      setError(checked.message);
       return;
     }
-    if (typeof maxLength === 'number' && trimmed.length > maxLength) {
-      setError(`Please enter at most ${maxLength} characters.`);
-      return;
-    }
-
-    // Format-specific validation.
-    if (format === 'sa_id') {
-      const digits = trimmed.replace(/\D/g, '');
-      if (digits.length !== 13 || !isValidSaId(digits)) {
-        setError('Please enter a valid 13-digit South African ID number.');
-        return;
-      }
-    } else if (format === 'number') {
-      if (!/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
-        setError('Please enter a valid number.');
-        return;
-      }
-    } else if (format === 'email') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-        setError('Please enter a valid email address.');
-        return;
-      }
-    } else if (format === 'phone') {
-      // Permissive: allow +, digits, spaces, dashes, parens; require ≥ 7 digits
-      const digits = trimmed.replace(/\D/g, '');
-      if (digits.length < 7 || !/^[+\d][\d\s\-()]+$/.test(trimmed)) {
-        setError('Please enter a valid phone number.');
-        return;
-      }
-    } else if (format === 'sa_mobile') {
-      // P2.5 2.4 — South African mobile. Accept either:
-      //   • 10-digit local form starting with 0:        0XXXXXXXXX
-      //   • International form starting with +27 / 27:  +27XXXXXXXXX (or 27XXXXXXXXX)
-      // We strip whitespace / dashes / parens before matching.
-      const compact = trimmed.replace(/[\s\-()]/g, '');
-      const localOk = /^0\d{9}$/.test(compact);
-      const intlOk = /^(?:\+?27)\d{9}$/.test(compact);
-      if (!(localOk || intlOk)) {
-        setError('Please enter a valid SA mobile number, e.g. 082 123 4567 or +27 82 123 4567.');
-        return;
-      }
-    } else if (format === 'sa_postal_code') {
-      // P2.5 2.4 — South African postal codes are exactly 4 digits.
-      if (!/^\d{4}$/.test(trimmed)) {
-        setError('Please enter a valid 4-digit South African postal code.');
-        return;
-      }
-    } else if (format === 'custom_regex' && customPattern) {
-      try {
-        const re = new RegExp(customPattern);
-        if (!re.test(trimmed)) {
-          setError('The value does not match the required format.');
-          return;
-        }
-      } catch {
-        // Invalid pattern from the sender — fail open so the signer can
-        // still submit; we just log silently.
-      }
-    }
-
+    const value = checked.value;
     setSignatures((prev) => {
       const existing = prev.find((s) => s.field_id === currentField.id);
-      const value = format === 'sa_id' ? maskSaId(textInput) : trimmed;
       if (existing) {
         return prev.map((s) => (s.field_id === currentField.id ? { ...s, value } : s));
       }
@@ -461,7 +395,8 @@ export function useSigningWorkflow({
     setCurrentField(null);
     setTextInput('');
     setError(null);
-  }, [currentField, textInput]);
+    advanceFrom(currentField.id);
+  }, [currentField, textInput, advanceFrom]);
 
   const handleDateSave = useCallback(() => {
     if (!currentField || !dateInput) return;
@@ -483,7 +418,8 @@ export function useSigningWorkflow({
     setShowDateDialog(false);
     setCurrentField(null);
     setDateInput('');
-  }, [currentField, dateInput]);
+    advanceFrom(currentField.id);
+  }, [currentField, dateInput, advanceFrom]);
 
   const handleDropdownSave = useCallback(() => {
     if (!currentField || !dropdownValue) return;
@@ -503,41 +439,29 @@ export function useSigningWorkflow({
     setShowDropdownDialog(false);
     setCurrentField(null);
     setDropdownValue('');
-  }, [currentField, dropdownValue]);
+    advanceFrom(currentField.id);
+  }, [currentField, dropdownValue, advanceFrom]);
 
   // ==================== PRIMARY CTA ====================
 
-  /** The single bottom-bar CTA. Its label, behaviour, and styling all
-   *  derive from current phase + completion state. */
+  /** The single bottom-bar CTA: Start, then Next field, then Finish (the
+   *  consent). Its label, behaviour and styling follow the phase and what is
+   *  left to fill. */
   const handlePrimaryCta = useCallback(() => {
     if (isFieldsLocked) return;
-
-    if (phase === 'reading') {
-      setPhase('signing');
-      // After entering signing mode, go to the first required field so the
-      // signer immediately sees what they need to do.
-      if (nextIncompleteField) goToNextField();
+    if (phase === 'reading') setPhase('signing');
+    if (phase === 'reading' || !allRequiredFieldsCompleted) {
+      next();
       return;
     }
-
-    if (!allRequiredFieldsCompleted) {
-      goToNextField();
-      return;
-    }
-
     setShowConsentDialog(true);
-  }, [phase, isFieldsLocked, allRequiredFieldsCompleted, nextIncompleteField, goToNextField]);
+  }, [phase, isFieldsLocked, allRequiredFieldsCompleted, next]);
 
   const primaryCtaLabel = useMemo(() => {
     if (isFieldsLocked) return 'Locked';
-    if (phase === 'reading') return "I'm ready to sign";
-    if (!allRequiredFieldsCompleted) {
-      return requiredRemaining === 1
-        ? 'Complete 1 required field'
-        : `Complete ${requiredRemaining} required fields`;
-    }
-    return 'Submit signed document';
-  }, [phase, allRequiredFieldsCompleted, requiredRemaining, isFieldsLocked]);
+    if (phase === 'reading') return 'Start';
+    return allRequiredFieldsCompleted ? 'Finish' : 'Next field';
+  }, [phase, allRequiredFieldsCompleted, isFieldsLocked]);
 
   const primaryCtaTone = useMemo(() => {
     if (isFieldsLocked) return 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed';
@@ -675,7 +599,7 @@ export function useSigningWorkflow({
     const effectiveSignatureValue =
       calculatedDisplay ?? signature?.value ?? (field.value ? field.value : undefined);
     const isFilledEffective = !!calculatedDisplay || !!signature || !!field.value;
-    const isNext = !!nextIncompleteField && nextIncompleteField.id === field.id;
+    const isNext = steps.guideFieldId === field.id;
     return {
       signature,
       prefillLocked,
@@ -800,7 +724,6 @@ export function useSigningWorkflow({
     completedFields,
     progress,
     allRequiredFieldsCompleted,
-    nextIncompleteField,
     handleFieldClick,
     handleSignatureSave,
     handleTextSave,
@@ -820,6 +743,7 @@ export function useSigningWorkflow({
     fieldView,
     makeInlineCommit,
     makeOpenChange,
+    advanceFrom,
     handleAttachmentChange,
   };
 }
