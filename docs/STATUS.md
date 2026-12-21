@@ -551,15 +551,20 @@ stated prerequisite has already caused a production outage once.
   brackets after it ("a) Under 30 (Score: 17)"), as the builder has no score
   column. The notes and goal boxes are long answers, and the mandate's
   products and the Data Capture Sheet's other assets are lists that print 5
-  and 9 blank rows, both added to the builder for these forms. Wording left as
-  the PDFs have it until the owner decides (§23.1): the Data Capture Sheet's
-  copy line names "this legislated disclosure notice"; the mandate names
-  "Navigate Wealth (Pty) Ltd" and the Record of Advice "Wealthfront Pty Ltd",
-  where the registered name is Wealthfront (Pty) Ltd; the Risk Portrait's
-  Conservative investor accepts "lower investment terms"; and its score bands
-  "47 – 56" and "56+" both take 56. The PDFs' footers give the address as Route
-  21 Corporate Park, Centurion, 0178; the printed forms take the footer from
-  `src/config/companyFacts.ts`, as every form does.
+  and 9 blank rows, both added to the builder for these forms. The owner had
+  the PDFs' wording corrected the same day (§23.1): the Data Capture Sheet's
+  copy line names "this client data capture sheet", not "this legislated
+  disclosure notice"; the mandate names "Wealthfront (Pty) Ltd t/a Navigate
+  Wealth" and the Record of Advice "Wealthfront (Pty) Ltd t/a “Navigate
+  Wealth”", the registered name in `src/config/companyFacts.ts`; the Risk
+  Portrait's Conservative investor accepts "lower investment returns"; and its
+  top score band is "57+", so 56 falls only in "47 – 56". The Data Capture
+  Sheet keeps that title; "Client details: Personal", the PDF's page heading,
+  is not used. The PDFs' footers give the address as Route 21 Corporate Park,
+  Centurion, 0178; the printed forms take the footer from
+  `src/config/companyFacts.ts`, as every form does. The Legislated Disclosure
+  Notice, one of the first five, still names "Wealthfront Pty Ltd trading as
+  “Navigate Wealth”" without brackets.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries
