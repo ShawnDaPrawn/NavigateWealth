@@ -33,7 +33,11 @@ const ROLE_BY_TOKEN: Record<string, string> = {
 };
 
 vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
-  permissionRecords: { get: async () => ({ modules: { tasks: { access: true } } }) },
+  // No staff in the directory: a new task stays unassigned.
+  permissionRecords: {
+    get: async () => ({ modules: { tasks: { access: true } } }),
+    listAll: async () => [],
+  },
 }));
 
 vi.mock('../auth-mw.ts', () => ({

@@ -1,6 +1,9 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import { resolveClientFirstName, resolveClientLastName } from '../client-display-name.ts';
+import { createModuleLogger } from '../stderr-logger.ts';
 import { clientProfileId, clientProfiles } from './client-adviser-repository.ts';
+
+const log = createModuleLogger('task-activity');
 
 interface Activity {
   id: string;
@@ -84,6 +87,28 @@ export function setClient(
     p_client: clientId,
     p_expected: expectedRevision,
   });
+}
+
+/**
+ * Link a task that was just created to its client. A task made from a client's
+ * note or request is still raised if the link fails: it is logged, not thrown.
+ */
+export async function linkNewTask(
+  taskId: string,
+  created: string,
+  actor: string,
+  clientId: string,
+) {
+  try {
+    if (await setClient(taskId, created, actor, clientId, null)) return true;
+    log.warn('A new task could not be linked to its client', { taskId });
+  } catch (error) {
+    log.warn('A new task could not be linked to its client', {
+      taskId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return false;
 }
 
 export function linkedTasks(clientId: string) {

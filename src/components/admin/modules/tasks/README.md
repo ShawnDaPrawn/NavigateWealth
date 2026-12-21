@@ -9,9 +9,26 @@ Choose one owner, up to 20 collaborators and one reviewer from Personnel.
 A collaborator is never also the owner or the reviewer, but the reviewer may
 own the task. Only active staff with To-Do access appear.
 A change in Personnel never silently removes someone from an existing task.
-Unassigned includes older tasks identified only by initials. Duplicating a
-task starts with no assignments. The server records who assigned each role and
-rejects a stale edit. Reopen a task after a conflict to see the saved version.
+Unassigned includes older tasks identified only by initials. A new task, a
+copy and a task made from a note belong to the person who made it, who is also
+its reviewer as the one who assigned it. Choose someone else, or Unassigned,
+before creating it. Someone without To-Do access who makes one leaves it
+unassigned. A copy keeps no collaborators or reviewer. Ask Vasco and
+compliance tasks go to the client's adviser and the approvers; a client with
+no adviser leaves the Ask Vasco task unassigned. The server records who
+assigned each role and rejects a stale edit. Reopen a task after a conflict to
+see the saved version.
+
+## Where a task came from
+
+The line under a task's title says who made it, from what and when, such as
+"Created by Alex Brown from a note on 18 Dec 2026". Each path that creates a
+task records its [source](../../../../supabase/functions/server/task-source.ts):
+manual, a copy, a note, Ask Vasco, a compliance alert or the issue manager.
+Nobody can set or change it through the API. History names the automatic
+authors (Ask Vasco, Compliance alerts, Issue manager). The email routine writes tasks
+straight into storage without one, so they, and every task saved before the
+source was recorded, are read from their author and tags.
 
 My tasks includes any of the three roles. Delegated by me shows work whose
 current owner was assigned by you to someone else. Workload counts open
@@ -81,7 +98,11 @@ npm test -- src/supabase/functions/server/__tests__/tasks-digest.contract.test.t
 
 ## Client links
 
-Save the task, then choose **Link client**. Search by name or client number.
+A task made from a client's note, or from a client's Ask Vasco request, is
+linked to that client when it is made, and a copy keeps the client of the task
+it copies. If the link fails the task is still
+made, and the failure is logged. Otherwise, save the task, then choose
+**Link client**. Search by name or client number.
 Open the linked name in a new tab to keep any task draft. On a client record,
 the Notes tab lists the 50 most recently linked, non-archived tasks. Select a
 task to return to its full page.

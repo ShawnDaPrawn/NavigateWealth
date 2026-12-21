@@ -46,11 +46,36 @@ beforeEach(() => {
 });
 
 describe('Task assignments', () => {
+  it('starts a new task with its creator as owner, and creates it unassigned on request', async () => {
+    render(<TaskPage mode="create" canEdit={false} onClose={vi.fn()} />);
+    await waitFor(() =>
+      expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe('ava'),
+    );
+    expect(screen.queryByText('Assign to me')).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: task.title } });
+    choose('Owner', '');
+    click('Create task');
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    // Sent even when nobody is chosen: the server gives an unnamed owner to the creator.
+    expect(api.post.mock.calls[0][1]).toMatchObject({ assignee_id: null });
+  });
+  it('leaves the owner to the server while the people list is unavailable', async () => {
+    api.get.mockImplementation(async (path) => {
+      if (path === '/tasks/people') throw new Error('Personnel unavailable');
+      return { checklist: [], comments: [], attachments: [] };
+    });
+    render(<TaskPage mode="create" canEdit={false} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: task.title } });
+    click('Create task');
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0][1]).not.toHaveProperty('assignee_id');
+  });
   it('sets one owner, separate reviewers and multiple collaborators when creating', async () => {
     render(<TaskPage mode="create" canEdit={false} onClose={vi.fn()} />);
-    await screen.findByText('Assign to me');
+    await waitFor(() =>
+      expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe('ava'),
+    );
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: task.title } });
-    click('Assign to me');
     choose('Reviewer', 'ben');
     choose('Add collaborator', 'kim');
     choose('Add collaborator', 'luz');
@@ -66,6 +91,12 @@ describe('Task assignments', () => {
       collaborator_ids: ['kim', 'luz'],
     });
     expect(api.post.mock.calls[0][1]).not.toHaveProperty('assignee_initials');
+  });
+  it('names who made the task and where it came from', async () => {
+    render(
+      page({ ...task, created_by: 'kim', created_at: '2026-12-18', source: { kind: 'note' } }),
+    );
+    expect(await screen.findByText('Created by Kim from a note on 18 Dec 2026')).toBeTruthy();
   });
   it('preserves initials when changing other roles and keeps unavailable collaborators', async () => {
     render(page({ ...task, collaborator_ids: ['former'] }));

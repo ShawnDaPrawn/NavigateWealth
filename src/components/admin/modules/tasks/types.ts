@@ -132,6 +132,14 @@ export interface TaskAssignmentEvent {
   reviewer_id: string | null;
 }
 
+export type TaskSourceKind =
+  'manual' | 'copy' | 'note' | 'ask_vasco' | 'compliance' | 'issue' | 'email';
+
+export interface TaskSource {
+  kind: TaskSourceKind;
+  ref?: string;
+}
+
 /**
  * Main Task interface
  * Represents a single task in the system
@@ -186,6 +194,9 @@ export interface Task {
 
   /** User ID who created the task */
   created_by: string;
+
+  /** Where the task came from, set by the server. Older responses may omit it. */
+  source?: TaskSource;
 
   /** Creation timestamp (ISO 8601) */
   created_at: string;

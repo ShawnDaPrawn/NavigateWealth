@@ -315,6 +315,7 @@ export function buildAutomationTask(
     assignee_initials: null,
     assignee_id: null,
     created_by: 'issue-manager-automation',
+    source: { kind: 'issue' },
     created_at: timestamp,
     updated_at: timestamp,
     completed_at: null,

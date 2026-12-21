@@ -25,6 +25,12 @@ vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
 }));
 const directory = vi.hoisted(() => vi.fn());
 vi.mock('../task-directory.ts', () => ({ getTaskDirectory: directory }));
+const links = vi.hoisted(() => ({ current: vi.fn(), link: vi.fn() }));
+vi.mock('../repositories/task-activity.ts', async (actual) => ({
+  ...(await actual<typeof import('../repositories/task-activity.ts')>()),
+  currentLink: links.current,
+  linkNewTask: links.link,
+}));
 
 const people = [
   { id: 'editor', name: 'Alex Brown', initials: 'AB' },
@@ -48,6 +54,7 @@ beforeEach(() => {
   kvStore.clear();
   permission.mockResolvedValue({ modules: { tasks: { access: true } } });
   directory.mockResolvedValue({ selfId: 'editor', people });
+  links.current.mockResolvedValue(null);
 });
 
 describe('To-Do ownership', () => {
@@ -105,13 +112,72 @@ describe('To-Do ownership', () => {
     expect(kvStore.get(key)).toEqual(task);
     const copy = await (await call('POST', path + '/duplicate')).json();
     expect(copy).toMatchObject({
-      assigned_by: null,
+      assigned_by: 'editor',
       created_by: 'editor',
-      assignee_id: null,
+      assignee_id: 'editor',
+      assignee_initials: 'AB',
       reviewer_id: null,
       collaborator_ids: [],
+      source: { kind: 'copy', ref: id },
+    });
+    expect(copy.assignment_history).toEqual([
+      expect.objectContaining({ from: null, to: 'editor' }),
+    ]);
+  });
+
+  it('gives a new task to whoever made it unless they chose someone else or nobody', async () => {
+    const made = await (await call('POST', '/', create)).json();
+    expect(made).toMatchObject({
+      assignee_id: 'editor',
+      assigned_by: 'editor',
+      assignee_initials: 'AB',
+      source: { kind: 'manual' },
+    });
+    for (const [input, owner] of [
+      [{ assignee_id: null }, null],
+      [{ assignee_id: 'owner' }, 'owner'],
+      [{ is_template: true }, null],
+    ] as const) {
+      kvStore.clear();
+      expect(await (await call('POST', '/', { ...create, ...input })).json()).toMatchObject({
+        assignee_id: owner,
+      });
+    }
+    // Someone who cannot hold tasks still creates one, unassigned.
+    directory.mockResolvedValue({ selfId: 'editor', people: people.slice(1) });
+    kvStore.clear();
+    expect(await (await call('POST', '/', create)).json()).toMatchObject({
+      assignee_id: null,
       assignment_history: [],
     });
+    kvStore.set(key, seed);
+    expect(await (await call('POST', path + '/duplicate')).json()).toMatchObject({
+      assignee_id: null,
+    });
+  });
+
+  it('keeps the client of the task it copies, except on a template', async () => {
+    const clientId = 'aaaabbbb-cccc-4ddd-aeee-ffffffff0011';
+    links.current.mockResolvedValue({ clientId, revision: '7' });
+    kvStore.set(key, seed);
+    const copy = await (await call('POST', path + '/duplicate')).json();
+    expect(links.current).toHaveBeenCalledWith(id);
+    expect(links.link).toHaveBeenCalledWith(copy.id, copy.created_at, 'editor', clientId);
+    links.link.mockClear();
+    kvStore.set(key, { ...seed, is_template: true });
+    expect((await call('POST', path + '/duplicate')).status).toBe(201);
+    links.current.mockRejectedValue(new Error('Could not access task history'));
+    kvStore.set(key, seed);
+    expect((await call('POST', path + '/duplicate')).status).toBe(201);
+    expect(links.link).not.toHaveBeenCalled();
+  });
+
+  it('records where a task came from and never takes a source from the request', async () => {
+    const made = await (await call('POST', '/', { ...create, source: { kind: 'email' } })).json();
+    expect(made.source).toEqual({ kind: 'manual' });
+    const edit = await patch({ title: 'Renamed', source: { kind: 'note' } });
+    expect(edit.status).toBe(200);
+    expect(kvStore.get(key)).toMatchObject({ title: 'Renamed', source: { kind: 'manual' } });
   });
 
   it('requires one active person per role, including on a partial update', async () => {

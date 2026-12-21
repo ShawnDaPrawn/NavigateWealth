@@ -8,6 +8,7 @@ import { getTaskDirectory } from './task-directory.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { listActivity, postUpdate } from './repositories/task-activity.ts';
+import { automaticAuthor } from './task-source.ts';
 import { body, validateBody } from './validate.ts';
 
 const AddCommentSchema = z.object({
@@ -43,7 +44,8 @@ app.get(
         const { people } = await getTaskDirectory(c.get('userId'));
         const names = new Map(people.map(({ id, name }) => [id, name]));
         for (const row of comments) {
-          if (row.authorId && !row.authorName) row.authorName = names.get(row.authorId);
+          if (row.authorId && !row.authorName)
+            row.authorName = names.get(row.authorId) ?? automaticAuthor(row.authorId);
         }
       }
       return c.json({ success: true, comments });

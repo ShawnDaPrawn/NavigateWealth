@@ -6,6 +6,8 @@
  * @module tasks-types
  */
 
+import type { TaskSource } from './task-source.ts';
+
 // ---------------------------------------------------------------------------
 // Core Task Entity
 // ---------------------------------------------------------------------------
@@ -51,6 +53,8 @@ export interface KvTask {
   assigned_by?: string | null;
   assignment_history?: TaskAssignmentEvent[];
   created_by?: string;
+  /** Recorded by the server when the task is created. */
+  source?: TaskSource;
   created_at: string;
   updated_at: string;
   last_update_at?: string;

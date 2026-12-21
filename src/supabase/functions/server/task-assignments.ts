@@ -13,6 +13,12 @@ export const unassigned = {
   assignment_history: [],
 };
 
+/** The owner of a new task that names none: whoever made it, if they can hold tasks. */
+export async function defaultOwner(actor: string) {
+  const { people } = await getTaskDirectory(actor);
+  return people.some((person) => person.id === actor) ? actor : null;
+}
+
 export async function assignmentChange(
   input: Roles & { expected_updated_at?: string },
   actor: string,
