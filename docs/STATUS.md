@@ -1675,10 +1675,15 @@ is work not yet done, not budget.
   2026-11-17). The field editor waits for a successful save before sending
   and offers a discard choice on a failed save when leaving. It serialises
   writes so that a slow earlier save cannot replace a later edit. On the
-  signing screen one field is open at a time (`useOpenField`, run by both
-  designs through `useSigningWorkflow`), and its editor is drawn at the
+  signing screen the signer is taken through the required fields in reading
+  order (`useFieldSteps`, run by both designs through `useSigningWorkflow`):
+  the main button reads Start, then Next field, then Finish; each step opens
+  its field (in place, or its dialog), and saving a required field moves on
+  by itself. `e2e/isolated/signing-steps.pw.ts` pins it on a desktop and a
+  phone. One field is open at a time, and its editor is drawn at the
   field's own size in the type `fieldText.ts` gives it, so on a dense form the
-  row being typed in stays where it is. Each page is one box at the PDF
+  row being typed in stays where it is. Which text fields are typed in place,
+  and the format checks, are in `esign-signer/fieldTextRules.ts`. Each page is one box at the PDF
   page's size times the zoom (`usePageZoom`), with its drawing filling it and
   its fields as percentages of it; a page wider than the screen scrolls
   sideways. Until December 2026 the box was capped at the screen's width

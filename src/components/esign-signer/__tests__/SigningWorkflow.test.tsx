@@ -3,8 +3,9 @@
  *
  * The legally-significant signer experience (1,969-line god-file; a Phase 5/6
  * decomposition target). This locks the two-phase flow — READING (inert fields,
- * single "I'm ready to sign" CTA) crossing into SIGNING (the required-field CTA)
- * — plus the no-session guard, so a regression in the signing flow fails CI.
+ * a single "Start" CTA) crossing into SIGNING (Start opens the first required
+ * field and the CTA becomes "Next field") — plus the no-session guard, so a
+ * regression in the signing flow fails CI.
  *
  * pdf.js (canvas PDF rendering), SignatureCanvas, and the signer service are
  * stubbed; jsdom canvas/observer/scroll gaps the workflow relies on are shimmed.
@@ -167,14 +168,20 @@ beforeEach(() => {
 });
 
 /**
- * "I'm ready to sign" is drawn disabled until the document has loaded, and
- * React drops a click on a disabled button. Clicking it as soon as it appears
- * loses the click whenever the load is slower than the render, as on a busy
- * CI runner, and the next wait times out. Wait for it to be enabled.
+ * "Start" is drawn disabled until the document has loaded, and React drops a
+ * click on a disabled button. Clicking it as soon as it appears loses the
+ * click whenever the load is slower than the render, as on a busy CI runner,
+ * and the next wait times out. Wait for it to be enabled.
  */
-async function clickReadyToSign() {
+const START = /^start$/i;
+/** The main button once signing has begun. Start opens the first required
+ * field (here a signature, in a modal dialog), so the button may sit behind
+ * the dialog: `hidden` finds it there. */
+const findNext = () => screen.findByRole('button', { name: /^next field$/i, hidden: true });
+
+async function clickStart() {
   const ready = await waitFor(() => {
-    const button = screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement;
+    const button = screen.getByRole('button', { name: START }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     return button;
   });
@@ -182,19 +189,19 @@ async function clickReadyToSign() {
 }
 
 describe('SigningWorkflow', () => {
-  it('renders the reading phase with signer identity and the ready CTA', async () => {
+  it('renders the reading phase with signer identity and the Start CTA', async () => {
     renderWorkflow();
     expect(await screen.findByText(/ann@example\.co/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /ready to sign/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: START })).toBeTruthy();
     expect(screen.getByRole('button', { name: /decline/i })).toBeTruthy();
   });
 
-  it('crosses into the signing phase, surfacing the required-field CTA', async () => {
+  it('crosses into the signing phase and opens the first required field', async () => {
     renderWorkflow();
-    await clickReadyToSign();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
-    });
+    await clickStart();
+    expect(await findNext()).toBeTruthy();
+    // The only required field is the signature: Start opened its dialog.
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
   it('renders a guard state (without throwing) when there is no session', () => {
@@ -229,38 +236,34 @@ describe.each([SigningWorkflow, ESignWorkspace])('signer session lifecycle', (Wo
     });
     render(view(makeSession()));
     const retry = await screen.findByRole('button', { name: /try again/i });
-    expect(
-      (screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole('button', { name: START }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(retry);
     await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(document.querySelector('[data-page-number="1"] canvas')).toBeTruthy(),
     );
-    expect(
-      (screen.getByRole('button', { name: /ready to sign/i }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    expect((screen.getByRole('button', { name: START }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('can acquire, lose and reacquire a session without changing hook order', async () => {
     const { rerender } = render(view(null));
     expect(screen.getByText('Session Error')).toBeTruthy();
     rerender(view(makeSession()));
-    await clickReadyToSign();
-    expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
+    await clickStart();
+    expect(await findNext()).toBeTruthy();
     rerender(view(null));
     expect(vi.mocked(getDocument).mock.results[0].value.destroy).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Session Error')).toBeTruthy();
     rerender(view(makeSession(), 'second'));
-    expect(await screen.findByRole('button', { name: /ready to sign/i })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: START })).toBeTruthy();
   });
 
   it('keeps the phase on refresh and starts a different session in reading mode', async () => {
     const { rerender } = render(view(makeSession()));
-    await clickReadyToSign();
+    await clickStart();
     rerender(view(makeSession({ envelope_title: 'New title' })));
-    expect(await screen.findByRole('button', { name: /complete 1 required field/i })).toBeTruthy();
+    expect(await findNext()).toBeTruthy();
     rerender(view(makeSession({ envelope_id: 'env-2' }), 'second'));
-    expect(await screen.findByRole('button', { name: /ready to sign/i })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: START })).toBeTruthy();
   });
 });

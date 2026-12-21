@@ -6,11 +6,13 @@
  *
  * Two explicit phases:
  *   1. READING  — the document is rendered with field placeholders shown
- *                 but inert. A single bottom-bar CTA: "I'm ready to sign".
- *   2. SIGNING  — fields become interactive. The bottom-bar CTA dynamically
- *                 reflects state:
- *                    "Complete N required fields"  → scrolls to next required
- *                    "Submit signed document"      → opens ECTA consent
+ *                 but inert. A single bottom-bar CTA: "Start".
+ *   2. SIGNING  — fields become interactive. Start opens the first required
+ *                 field, and the bottom-bar CTA reflects state:
+ *                    "Next field" → opens the next empty required field
+ *                    "Finish"     → opens ECTA consent
+ *                 Saving a required field moves on to the next one too
+ *                 (useFieldSteps).
  *
  * Other Phase-1 features in this component:
  *   • Adopt-once-apply-everywhere — when the signer adopts a signature in
@@ -144,6 +146,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
     fieldView,
     makeInlineCommit,
     makeOpenChange,
+    advanceFrom,
     handleAttachmentChange,
     handleDownloadOriginal,
   } = workflow;
@@ -327,6 +330,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
                               // One field open for typing across the document.
                               editing={isOpen}
                               onEditingChange={makeOpenChange(field.id)}
+                              onAdvance={() => advanceFrom(field.id)}
                             />
                           </div>
                         );
@@ -375,7 +379,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
           >
             <div className="bg-gray-900/85 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg backdrop-blur-sm flex items-center gap-2">
               <FileText className="h-3.5 w-3.5" />
-              <span>Review the document, then tap below when ready</span>
+              <span>Review the document, then tap Start when you are ready</span>
             </div>
           </motion.div>
         )}

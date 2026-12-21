@@ -86,6 +86,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
     fieldView,
     makeInlineCommit,
     makeOpenChange,
+    advanceFrom,
     handleAttachmentChange,
     handleDownloadOriginal,
     attachmentInputRef,
@@ -101,6 +102,8 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         ? 'done'
         : 'todo';
   const counted = `${completedFields.length}/${requiredFields.length}`;
+  // Announced as each field is filled (the status line below).
+  const progressText = `${completedFields.length} of ${requiredFields.length} required`;
 
   return (
     <div className="nw-site nwes nwes--work">
@@ -123,8 +126,16 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              <span className="nwes-progress-text">{counted} done</span>
+              {/* Read out by the status line below, so not twice. */}
+              <span className="nwes-progress-text" aria-hidden="true">
+                {progressText}
+              </span>
             </div>
+          )}
+          {!isReading && (
+            <span className="nw-sr-only" role="status">
+              {progressText}
+            </span>
           )}
           <button
             type="button"
@@ -138,7 +149,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         {isReading && !pdfLoading && !pdfError && !isFieldsLocked && (
           <div className="nwes-readhint">
             <ESignIcon name="eye" size={16} />
-            <span>Review the document, then tap below when ready</span>
+            <span>Review the document, then tap Start when you are ready</span>
           </div>
         )}
       </header>
@@ -264,6 +275,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
                           onInlineCommit={makeInlineCommit(field)}
                           editing={isOpen}
                           onEditingChange={makeOpenChange(field.id)}
+                          onAdvance={() => advanceFrom(field.id)}
                         />
                       );
                     })}

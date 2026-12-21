@@ -97,10 +97,12 @@ export function ESignField(props: FieldHighlightProps) {
           style={editorStyle}
           onChange={(e) => changeDraft(e.target.value)}
           onBlur={commitInline}
+          // Enter saves the field and moves on to the next one.
+          enterKeyHint="next"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              commitInline();
+              if (commitInline()) props.onAdvance?.();
             } else if (e.key === 'Escape') {
               cancelInline();
             }
