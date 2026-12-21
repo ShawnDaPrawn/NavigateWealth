@@ -75,6 +75,9 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
   const workflow = useSigningWorkflow(props);
   const {
     zoom,
+    zoomMin,
+    zoomMax,
+    docRef,
     isSubmitting,
     error,
     setError,
@@ -107,7 +110,6 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
     setConsentAccepted,
     adoptedSignature,
     adoptedInitials,
-    scrollContainerRef,
     attachmentInputRef,
     renderedPages,
     pdfLoading,
@@ -162,8 +164,8 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
       {/* ==================== MAIN CONTENT ==================== */}
       <div className="flex-1 flex overflow-hidden relative">
         <div
-          ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 pb-32 md:pb-32 bg-gray-100/50 scroll-smooth relative"
+          ref={docRef}
+          className="flex-1 overflow-y-auto overflow-x-auto p-4 md:p-8 pb-32 md:pb-32 bg-gray-100/50 scroll-smooth relative"
         >
           {error && (
             <div className="max-w-3xl mx-auto mb-6">
@@ -189,7 +191,13 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
           )}
 
           <div className="flex flex-col items-center gap-8 min-h-full">
-            <SigningZoomControls zoom={zoom} onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} />
+            <SigningZoomControls
+              zoom={zoom}
+              zoomMin={zoomMin}
+              zoomMax={zoomMax}
+              onZoomIn={handleZoomIn}
+              onZoomOut={handleZoomOut}
+            />
 
             {/* Document */}
             {pdfLoading && (
@@ -217,19 +225,20 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
               Array.from({ length: displayPageCount }).map((_, index) => {
                 const pageNumber = index + 1;
 
-                const { pageFields, priorEntries, dim, pageW } = pageView(pageNumber);
+                const { pageFields, priorEntries, dim, pageW, pageH } = pageView(pageNumber);
 
                 return (
+                  // The PDF page at the zoom, exactly, never squeezed to the
+                  // screen or animated: its drawing and fields are sized from
+                  // it, and a wider page scrolls sideways (usePageZoom). The
+                  // auto margins centre it, and start it at the left edge
+                  // where it is wider, so all of it can be scrolled to.
                   <div
                     key={pageNumber}
-                    className="relative bg-white shadow-md transition-all duration-200 ease-in-out rounded-sm"
+                    className="relative mx-auto shrink-0 bg-white shadow-md rounded-sm"
                     style={
-                      pageW && dim
-                        ? {
-                            width: `${pageW}px`,
-                            maxWidth: '100%',
-                            aspectRatio: `${dim.width} / ${dim.height}`,
-                          }
+                      pageW && pageH
+                        ? { width: `${pageW}px`, height: `${pageH}px` }
                         : {
                             width: `${zoom}%`,
                             maxWidth: '1000px',

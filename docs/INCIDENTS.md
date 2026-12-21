@@ -12,6 +12,35 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-21 - Signing Page Fields Left Their Lines When The Signer Zoomed
+
+- **Symptom:** the owner reported, with phone screenshots of a consent form,
+  that zooming the signing page moved the fields instead of keeping them on
+  the boxes they belong to, on a phone and on a desktop.
+- **Cause:** a page was three things sized three ways. pdf.js gave its canvas
+  a pixel size (page width times zoom); the page box asked for the same width
+  but was capped at the screen's width (`max-width: 100%`) and animated its
+  width; the fields were percentages of the box. On a phone, zooming in past
+  the screen's width shrank the box while the drawing kept its size and was
+  cropped, so the fields slid towards the top-left (to about 87% at the
+  owner's 70%). The phone's opening zoom assumed an A4 page, so a wider page
+  was already over the edge. On a desktop the box's 0.3 s animation and pages
+  not yet redrawn at the new zoom parted them too.
+- **Why it was not caught:** the page tests run in jsdom, which does no
+  layout, and no browser test opened the signer's page at more than one zoom.
+  The field studio's placement test covers the admin viewer only.
+- **Fix:** each page is one box at the PDF page's size times the zoom
+  (`usePageZoom`); its canvas always fills it and its fields are percentages
+  of it. A page wider than the screen scrolls sideways. The page opens fitted
+  to a phone from the PDF's own width, zooming keeps the spot in the middle
+  of the view, and a redraw is swapped in whole. Both designs.
+  `e2e/isolated/signing-zoom.pw.ts` reads the drawing under each field at each
+  zoom on a desktop and a phone, and failed on the old code.
+- **Lesson:** an overlay positioned in percentages of a box is only right if
+  whatever it overlays is sized from that same box. Never cap or animate the
+  box separately from its content; let it overflow and scroll. A layout bug
+  needs a real-browser test that measures it: jsdom cannot see it.
+
 ### 2026-12-12 - The Service Pages' Hero Broke: Another Screen's Stylesheet Used Their Class Names
 
 - **Symptom:** on the service pages the hero copy was centred and the hero
