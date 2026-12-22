@@ -39,6 +39,10 @@ on:
       # function, which stores the library.
       - 'src/shared/funds/**'
       - 'src/shared/operating-manual.ts'
+      # What the Agent Hub's MCP server tells and accepts from outside agents.
+      - 'src/shared/password-manager.ts'
+      - 'src/shared/platform-guide.ts'
+      - 'src/shared/task-runs.ts'
       # The public calculators and their formatting, which the `calculators`
       # function works a visitor's report out again from before emailing it.
       - 'src/shared/calculators/**'
@@ -437,6 +441,47 @@ jobs:
             exit 0
           fi
           node ./scripts/ops/post-deploy-smoke.mjs --function reports
+
+      # The Agent Hub's MCP server for outside agents. Small and separate for
+      # the same reason as `wills`, and deployed after `reports`: a problem here
+      # leaves every other function deployed and checked, and the older address
+      # on the main function still answering. A rollback to a revision from
+      # before this function existed skips both steps.
+      - name: Deploy agent-hub
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/agent-hub/index.ts ]; then
+            echo "This revision has no agent-hub function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy agent-hub --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The agent-hub function did not deploy after $max attempts. The other functions are deployed and checked; only the Agent Hub's own address is behind."
+          exit "$status"
+
+      # Health must be 200, the sign-in metadata must name this address, and a
+      # call without an agent's token must be 401. A red result here means the
+      # Agent Hub is broken or open; the other functions are not affected.
+      - name: Check the deployed agent-hub function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/agent-hub/index.ts ]; then
+            echo "This revision has no agent-hub function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function agent-hub
 
       - name: Post-deploy form prefill API smoke
         if: success()
