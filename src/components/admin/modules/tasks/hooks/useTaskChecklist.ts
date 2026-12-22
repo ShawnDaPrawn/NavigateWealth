@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DropResult } from '@hello-pangea/dnd';
 import { toast } from 'sonner';
+import { APIError } from '../../../../../utils/api/client';
 import { tasksKeys } from '../../../../../utils/queryKeys';
 import { TasksAPI } from '../api';
 import type { Task, TaskChecklistItem } from '../types';
@@ -29,7 +30,8 @@ export function useTaskChecklist(taskId: string, saved: boolean, editable: boole
     gcTime: 0,
     retry: false,
     networkMode: 'always',
-    mutationFn: (items: TaskChecklistItem[]) => TasksAPI.saveChecklist(taskId, items),
+    mutationFn: (items: TaskChecklistItem[]) =>
+      TasksAPI.saveChecklist(taskId, items, query.data ?? []),
     onSuccess: (items) => {
       client.setQueriesData({ queryKey: key, exact: true }, items);
       // The board card's count follows without reading the whole board again.
@@ -43,7 +45,16 @@ export function useTaskChecklist(taskId: string, saved: boolean, editable: boole
           : list,
       );
     },
-    onError: () => toast.error('Could not save the checklist. Please try again.'),
+    onError: (error) => {
+      const { details } = error as { details?: unknown };
+      const changed = details instanceof APIError && details.statusCode === 409;
+      toast.error(
+        changed
+          ? 'The checklist changed. Check it and try again.'
+          : 'Could not save the checklist. Please try again.',
+      );
+      if (changed) void client.invalidateQueries({ queryKey: key });
+    },
   });
 
   // Saves replace the whole list. Never write over an unread list or race

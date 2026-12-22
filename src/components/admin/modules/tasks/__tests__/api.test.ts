@@ -102,8 +102,9 @@ describe('TasksAPI.saveChecklist', () => {
   it('saves checklist and returns items', async () => {
     const items = [{ id: 'c1', text: 'Step 1', completed: false }];
     mockApiPost.mockResolvedValue({ success: true, checklist: items });
-    const result = await TasksAPI.saveChecklist('task-001', items);
+    const result = await TasksAPI.saveChecklist('task-001', items, []);
     expect(result).toEqual(items);
+    expect(mockApiPost.mock.calls.at(-1)?.[1]).toEqual({ checklist: items, base: [] });
   });
 
   it('returns empty array when checklist is absent in response', async () => {

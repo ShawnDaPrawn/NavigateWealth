@@ -6,13 +6,16 @@
  * Review, where a person approves it or sends it back
  * (docs/runbooks/agent-tasks.md). Each call is in Agent Hub → Activity.
  */
+import type { AgentTask } from '../../../shared/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import {
   addAgentNote,
   agentTasks,
+  askHelp,
   openCard,
   sendCard,
   taskAgentView,
+  tickStep,
 } from './repositories/task-agents.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { carriesSecret, withoutNumbers } from './agent-text.ts';
@@ -37,14 +40,25 @@ const event = (conn: StoredConnection, action: string, detail: string) =>
     outcome: 'ok',
   });
 
+/** Where a card stands, said as what to do next. */
+function standing({ opened, asked, answered_at, sent_back_at }: AgentTask) {
+  if (asked) return 'waiting for a person to answer you, leave it';
+  if (opened) return 'started';
+  if (answered_at) return 'answered, read the newest note';
+  return sent_back_at ? 'sent back, read the newest note' : 'new';
+}
+
 /** `my_tasks`: the cards waiting for this agent, oldest first. */
 export async function myTasks(conn: StoredConnection) {
   const cards = await agentTasks(conn.id);
   return {
-    tasks: cards.map(({ opened, sent_back_at, ...card }) => ({
-      ...card,
+    tasks: cards.map((card) => ({
+      id: card.id,
       title: withoutNumbers(card.title),
-      state: opened ? 'started' : sent_back_at ? 'sent back, read the newest note' : 'new',
+      priority: card.priority,
+      due: card.due,
+      given_at: card.given_at,
+      state: standing(card),
     })),
   };
 }
@@ -58,7 +72,7 @@ async function linkedSkill(
     return await getSkill(conn, id, version);
   } catch (error) {
     if (error instanceof SkillChangedError)
-      return 'The skill linked to this card has changed since it was linked, so the card may be out of date. Stop: send the card for review and say that a person must check it against the current skill and link that.';
+      return 'The skill linked to this card has changed since it was linked, so the card may be out of date. Stop: use ask_for_help to say that a person must check the card against the current skill and link that.';
     if (!(error instanceof SkillLookupError)) throw error;
     return 'A skill is linked to this card, but it is not shared with you. Look for another with search_skills. If none fits, say so and stop.';
   }
@@ -78,6 +92,8 @@ export async function getTask(conn: StoredConnection, taskId: string) {
     given_by: people.find((person) => person.id === card.givenBy)?.name ?? 'A member of staff',
     given_at: card.givenAt,
     ...(card.sentBackAt ? { sent_back_at: card.sentBackAt } : {}),
+    ...(card.answeredAt ? { answered_at: card.answeredAt } : {}),
+    ...(card.question ? { waiting_for_an_answer_to: withoutNumbers(card.question) } : {}),
     priority: card.task.priority,
     due: card.task.due,
     labels: card.task.tags.map(withoutNumbers),
@@ -104,6 +120,39 @@ export async function addNote(
   if (dry_run) return { saved: false, note };
   await event(conn, 'Added a note to a task', 'task ' + task_id);
   return { saved: true };
+}
+
+const STEP_REFUSED = {
+  no_step: 'This card has no step with that id. Read the card again with get_task.',
+  not_yours:
+    'You did not tick that step, so you cannot untick it. If it looks wrong, say so in a note.',
+};
+
+/** `tick_step`: the card shows this agent's name and the time beside the step. */
+export async function tickCardStep(
+  conn: StoredConnection,
+  args: { task_id: string; step_id: string; done: boolean; dry_run: boolean },
+) {
+  const answer = await tickStep(conn.id, args.task_id, args.step_id, args.done, args.dry_run);
+  if (!answer) throw new TaskToolError(GONE);
+  if (answer.result !== 'ok') throw new TaskToolError(STEP_REFUSED[answer.result]);
+  if (!args.dry_run)
+    await event(conn, args.done ? 'Ticked a step' : 'Unticked a step', 'task ' + args.task_id);
+  return { saved: !args.dry_run, steps_done: answer.done, steps: answer.total };
+}
+
+/** `ask_for_help`: the card says so on the board until a person answers. */
+export async function askForHelp(
+  conn: StoredConnection,
+  { task_id, question, dry_run }: { task_id: string; question: string; dry_run: boolean },
+) {
+  if (!(await askHelp(conn.id, task_id, checked(question), dry_run))) throw new TaskToolError(GONE);
+  if (dry_run) return { asked: false, question };
+  await event(conn, 'Asked for help on a task', 'task ' + task_id);
+  return {
+    asked: true,
+    next: 'Leave this card now. my_tasks says when a person has answered.',
+  };
 }
 
 /** The saved reviewer, else whoever gave the card, if they may approve tasks. */

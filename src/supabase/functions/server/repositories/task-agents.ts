@@ -7,6 +7,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type {
   AgentCard,
   AgentTask,
+  BoardAgent,
   TaskAgentChange,
   TaskAgentView,
 } from '../../../../shared/task-agents.ts';
@@ -42,6 +43,31 @@ export const giveToAgent = (
 export const takeBack = (taskId: string, workId: string, actor: string) =>
   rpc<boolean>('stop_agent_task', { p_task: taskId, p_work: workId, p_actor: actor });
 
+/** False when the question is not the open one any more, or the agent has moved on. */
+export const answerAgent = (
+  taskId: string,
+  actor: string,
+  name: string,
+  { workId, askedAt, answer }: Extract<TaskAgentChange, { action: 'answer' }>,
+) =>
+  rpc<boolean>('answer_agent_task', {
+    p_task: taskId,
+    p_work: workId,
+    p_asked: askedAt,
+    p_answer: answer,
+    p_actor: actor,
+    p_name: name,
+  });
+
+/** Who has each card on the board, by task id. */
+export async function boardAgents() {
+  const rows = await rpc<(BoardAgent & { task: string; created: string })[]>(
+    'board_task_agents',
+    {},
+  );
+  return new Map(rows.map(({ task, ...row }) => [task, row]));
+}
+
 // ── The agent. `agentId` is always the connection the MCP authenticated. ────
 
 export const agentTasks = (agentId: string) =>
@@ -55,6 +81,32 @@ export const addAgentNote = (agentId: string, taskId: string, text: string, prev
     p_agent: agentId,
     p_task: taskId,
     p_text: text,
+    p_preview: preview,
+  });
+
+export const tickStep = (
+  agentId: string,
+  taskId: string,
+  step: string,
+  done: boolean,
+  preview: boolean,
+) =>
+  rpc<{ result: 'ok'; done: number; total: number } | { result: 'no_step' | 'not_yours' } | null>(
+    'tick_agent_step',
+    {
+      p_agent: agentId,
+      p_task: taskId,
+      p_step: step,
+      p_done: done,
+      p_preview: preview,
+    },
+  );
+
+export const askHelp = (agentId: string, taskId: string, question: string, preview: boolean) =>
+  rpc<boolean>('ask_agent_help', {
+    p_agent: agentId,
+    p_task: taskId,
+    p_question: question,
     p_preview: preview,
   });
 

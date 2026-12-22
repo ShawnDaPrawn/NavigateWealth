@@ -57,6 +57,35 @@ export const tools: Tool[] = [
     writes: 'task',
   },
   {
+    name: 'tick_step',
+    description:
+      'Tick a step of the card’s checklist when you have done it, with the step id from get_task. The card shows your name and the time beside it. done=false unticks a step you ticked yourself. Never tick a step you did not do. dry_run checks it without saving.',
+    schema: z
+      .object({
+        task_id: taskId,
+        step_id: z.string().min(1).max(200),
+        done: z.boolean().default(true),
+        dry_run: dryRun,
+      })
+      .strict(),
+    secret: false,
+    writes: 'task',
+  },
+  {
+    name: 'ask_for_help',
+    description:
+      'Ask a person one clear question when you cannot go on without an answer, such as which account or which year. The card shows “needs help” until someone answers, and stays yours. Then stop working on it: my_tasks says when it is answered, and the answer is the newest note. If the work cannot be done at all, use send_for_review instead. dry_run checks it without asking.',
+    schema: z
+      .object({
+        task_id: taskId,
+        question: z.string().trim().min(1).max(1000),
+        dry_run: dryRun,
+      })
+      .strict(),
+    secret: false,
+    writes: 'task',
+  },
+  {
     name: 'send_for_review',
     description:
       'Finish your work on a card: it moves to Review for a person to check, and is no longer yours unless they send it back. In summary say what you did, what you did not do and what to check. If you could not do the work, send it with the reason instead of guessing. dry_run checks it without moving the card.',
