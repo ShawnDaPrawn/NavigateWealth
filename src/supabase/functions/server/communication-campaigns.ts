@@ -16,11 +16,19 @@ import type {
 } from './communication-types.ts';
 import { resolveAdminDisplayNames, stripHtmlForSearch } from './communication-service-helpers.ts';
 import { getAllClients, sendMessage } from './communication-messaging.ts';
+import { loadAttachments } from './communication-attachments.ts';
 import { classifyDeliveryFailure } from './email-delivery-classification.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { getCampaignGroupLabel, getCampaignGroups } from './communication-group-selection.ts';
 
 const log = createModuleLogger('communication-service');
+
+/**
+ * Attachment bytes one send may put on the wire, over all recipients. Each
+ * email carries its own copy, and an Edge Function gets 2 s of CPU: past that
+ * it is stopped part-way, with some clients emailed and some not.
+ */
+const MAX_SEND_ATTACHMENT_BYTES = 200 * 1024 * 1024;
 
 export interface CampaignSenderOption {
   userId: string;
@@ -369,6 +377,18 @@ export async function sendCampaign(
     externalEmails = externalEmails.filter((e) => !clientEmails.has(e.trim().toLowerCase()));
   }
 
+  const attachments = await loadAttachments(campaign.attachments || []);
+  // Base64 is four characters for every three bytes.
+  const attachmentBytes = attachments.reduce((n, a) => n + (a.content?.length ?? 0) * 0.75, 0);
+  const recipientTotal = recipientIds.length + externalEmails.length;
+  if (attachmentBytes * recipientTotal > MAX_SEND_ATTACHMENT_BYTES) {
+    const mb = Math.floor((MAX_SEND_ATTACHMENT_BYTES / recipientTotal / 1024 / 1024) * 10) / 10;
+    throw new ValidationError(
+      `The attachments are too large for ${recipientTotal} recipients, so nothing was sent. ` +
+        `Keep them under ${mb} MB in total, or send to fewer clients at a time.`,
+    );
+  }
+
   let sent = 0;
   let rejected = 0;
   let firstFailure: string | undefined;
@@ -391,6 +411,7 @@ export async function sendCampaign(
         recipientFirstName: recipientInfo?.firstName,
         recipientLastName: recipientInfo?.lastName,
         recipientPhone: recipientInfo?.phone,
+        attachments,
         // Tags the per-recipient history entry as belonging to this campaign so
         // it is not mistaken for a standalone communication.
         campaignId,
@@ -437,6 +458,12 @@ export async function sendCampaign(
           to: extEmail,
           subject: campaign.subject,
           html,
+          attachments: attachments.map((a) => ({
+            content: a.content || '',
+            filename: a.name,
+            type: a.type || 'application/octet-stream',
+            disposition: 'attachment',
+          })),
           throwOnError: true,
           kind: 'campaign',
           batchId: campaign.id,

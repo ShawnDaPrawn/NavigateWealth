@@ -1,5 +1,5 @@
-import { useState, useRef, useMemo } from 'react';
-import ReactQuill from 'react-quill-new';
+import { useState, useRef, useMemo, useCallback } from 'react';
+import ReactQuill, { type Quill } from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { Paperclip, X, ArrowLeft, ArrowRight } from 'lucide-react';
 import { Card, CardContent } from '../../../../../ui/card';
@@ -18,6 +18,7 @@ import {
 import { CommunicationDraft } from '../../types';
 import { communicationApi } from '../../api';
 import { sanitizeComposerHtml } from '../../composerHtml';
+import { COMPOSER_IMAGE_TYPES, insertEmailImages } from '../../composerImages';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -44,6 +45,9 @@ const MERGE_FIELDS = [
   { key: '{{policy_count}}', label: 'Policy count', example: '3' },
 ];
 
+/** Mail providers refuse much more than this, and so do many inboxes. */
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
 /** The sender every campaign goes out as. */
 const FROM_ADDRESS = 'Navigate Wealth <info@navigatewealth.co>';
 
@@ -52,6 +56,18 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
   const [showErrors, setShowErrors] = useState(false);
   const [previewScheme, setPreviewScheme] = useState<EmailPreviewScheme>('light');
   const quillRef = useRef<ReactQuill>(null);
+  const attachmentsRef = useRef(draft.attachments);
+  attachmentsRef.current = draft.attachments;
+  // Continue waits for uploads, so nothing is sent without a file still on its way.
+  const [uploads, setUploads] = useState(0);
+  const whileUploading = useCallback(async (work: () => Promise<void>) => {
+    setUploads((n) => n + 1);
+    try {
+      await work();
+    } finally {
+      setUploads((n) => n - 1);
+    }
+  }, []);
 
   const modules = useMemo(
     () => ({
@@ -62,8 +78,15 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
         ['link', 'image'],
         ['clean'],
       ],
+      // Every image, picked, pasted or dropped, comes through here.
+      uploader: {
+        mimetypes: COMPOSER_IMAGE_TYPES,
+        handler(this: { quill: Quill }, range: { index: number; length: number }, files: File[]) {
+          void whileUploading(() => insertEmailImages(this.quill, range, files));
+        },
+      },
     }),
-    [],
+    [whileUploading],
   );
 
   const formats = ['bold', 'italic', 'underline', 'list', 'align', 'link', 'image'];
@@ -86,29 +109,34 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
   };
 
   const handleAttachment = () => {
-    // Create a file input element dynamically
     const input = document.createElement('input');
     input.type = 'file';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
+    input.multiple = true;
+    input.onchange = async () => {
+      const files = Array.from(input.files ?? []);
+      if (files.length === 0) return;
 
-      // Validate size (e.g. 10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error('File is too large. Maximum size is 10MB.');
+      const total = [...attachmentsRef.current, ...files].reduce((sum, f) => sum + f.size, 0);
+      if (total > MAX_ATTACHMENT_BYTES) {
+        toast.error('Attachments can be 10 MB in total. Remove one or use a smaller file.');
         return;
       }
 
-      const toastId = toast.loading('Uploading attachment...');
-
-      try {
-        const uploadedFile = await communicationApi.uploadFile(file);
-        updateDraft({ attachments: [...draft.attachments, uploadedFile] });
-        toast.success('Attachment uploaded successfully', { id: toastId });
-      } catch (err) {
-        console.error(err);
-        toast.error('Failed to upload file', { id: toastId });
-      }
+      const toastId = toast.loading('Uploading attachment');
+      await whileUploading(async () => {
+        try {
+          for (const file of files) {
+            const uploaded = await communicationApi.uploadFile(file);
+            // Read from the ref: another upload may have finished meanwhile.
+            attachmentsRef.current = [...attachmentsRef.current, uploaded];
+            updateDraft({ attachments: attachmentsRef.current });
+          }
+          toast.success(files.length > 1 ? 'Files attached' : 'File attached', { id: toastId });
+        } catch (err) {
+          console.error(err);
+          toast.error('Failed to upload file', { id: toastId });
+        }
+      });
     };
     input.click();
   };
@@ -340,7 +368,7 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
         <Button variant="outline" onClick={onBack} className="gap-2">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </Button>
-        <Button onClick={handleContinue} className="gap-2">
+        <Button onClick={handleContinue} disabled={uploads > 0} className="gap-2">
           Continue to review <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
