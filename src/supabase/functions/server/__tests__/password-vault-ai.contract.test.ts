@@ -434,28 +434,6 @@ describe('password manager — MCP for outside AI agents', () => {
     expect(log).not.toContain(token.split('.')[1]);
   });
 
-  it('describes the direct address for discovery and points each caller at its own metadata', async () => {
-    // Connectors use the direct address so their calls skip Vercel's edge firewall,
-    // which dropped Claude's first authenticated call on 2026-11-25.
-    const meta = await mcp.request('/.well-known/oauth-protected-resource');
-    expect(meta.status).toBe(200);
-    expect(await meta.json()).toMatchObject({
-      resource: vaultResourceUrl,
-      authorization_servers: ['https://www.navigatewealth.co'],
-    });
-    expect(vaultResourceUrl).toMatch(
-      /^https:\/\/[a-z]+\.supabase\.co\/functions\/v1\/make-server-91ed8379\/mcp\/password-vault$/,
-    );
-    const challenge = async (headers: Record<string, string>) =>
-      (await mcp.request('/', { method: 'POST', headers })).headers.get('WWW-Authenticate');
-    expect(await challenge({})).toContain(
-      vaultResourceUrl + '/.well-known/oauth-protected-resource',
-    );
-    expect(await challenge({ 'x-forwarded-host': 'www.navigatewealth.co' })).toContain(
-      'https://www.navigatewealth.co/.well-known/oauth-protected-resource/mcp/password-vault',
-    );
-  });
-
   it.each([hubResourceUrl, vaultResourceUrl, vaultWebsiteResourceUrl])(
     'signs an agent in for %s and its token opens the vault',
     async (resource) => {

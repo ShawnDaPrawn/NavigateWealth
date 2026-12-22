@@ -164,10 +164,10 @@ stated prerequisite has already caused a production outage once.
   `GET /reports/proceeds/:clientId`, so the screen and the PDF agree.
   The `agent-hub` function, deployed last, is the MCP server outside agents
   connect to (`https://<project>.supabase.co/functions/v1/agent-hub/mcp`, shown
-  under Agent Hub → Agents). It mounts the main function's own MCP module
-  (`password-vault-mcp.ts`), so both answer the same way, and agents still sign
-  in through the main function's OAuth server. The older addresses on the main
-  function and the website stay for connectors added with them.
+  under Agent Hub → Agents). Agents still sign in through the main function's
+  OAuth server. The older addresses on the main function and the website stay
+  for connectors added with them and pass each call on to the hub
+  (`agent-hub-forward.ts`), so there is one MCP server.
   `npm run typecheck:deno` checks all eight functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

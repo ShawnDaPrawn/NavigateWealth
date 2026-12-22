@@ -48,6 +48,6 @@ export function mountCoreRoutes(app: Hono) {
   lazy(app, '/broker-token', () => import('./broker-ops-token.ts'));
   lazy(app, '/mcp/broker-operations', () => import('./broker-ops-mcp.ts'));
   lazy(app, '/password-vault', () => import('./password-vault-routes.ts'));
-  lazy(app, '/mcp/password-vault', () => import('./password-vault-mcp.ts'));
+  lazy(app, '/mcp/password-vault', () => import('./agent-hub-forward.ts'));
   lazy(app, '/kv-store', () => import('./kv-routes.ts'));
 }

@@ -26,15 +26,17 @@ import {
  */
 export const hubResourceUrl = 'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp';
 /**
- * The same server on the main function, kept for connectors added before
- * 2026-12-22. It goes straight to the function: the website address below passes through Vercel's edge firewall, whose
- * AI-bot rules can drop an assistant's calls (sent as `Claude-User` and the
- * like) before they reach us. On 2026-11-25 Claude signed in through the website
- * address four times and its first authenticated call never arrived.
+ * The main function's address, for connectors added before 2026-12-22. It
+ * passes each call on to the hub (`agent-hub-forward.ts`).
  */
 export const vaultResourceUrl =
   'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault';
-/** The same server through the website (vercel.json rewrite), kept for connectors added with it. */
+/**
+ * The website's address (vercel.json rewrite), for the first connectors. Do not
+ * give it out: Vercel's edge firewall has AI-bot rules that can drop an
+ * assistant's calls. On 2026-11-25 Claude signed in through it four times and
+ * its first authenticated call never arrived.
+ */
 export const vaultWebsiteResourceUrl = 'https://www.navigatewealth.co/mcp/password-vault';
 /** The addresses an agent's token may be issued for; the first is the one to give out. */
 export const vaultResourceUrls = [hubResourceUrl, vaultResourceUrl, vaultWebsiteResourceUrl];
