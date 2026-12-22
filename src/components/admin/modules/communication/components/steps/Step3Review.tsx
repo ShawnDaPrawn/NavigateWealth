@@ -17,8 +17,8 @@ import { toast } from 'sonner';
 import { ClientGroup, CommunicationDraft, SchedulingConfig } from '../../types';
 import { SchedulingOptions } from '../SchedulingOptions';
 import { communicationApi } from '../../api';
+import { sanitizeComposerHtml } from '../../composerHtml';
 import { estimateGroupRecipients, getDraftGroups } from '../../groupSelection';
-import DOMPurify from 'dompurify';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -71,7 +71,7 @@ export function Step3Review({
       // Map the draft to the campaign payload shape expected by the server
       const campaignPayload = {
         subject: draft.subject,
-        bodyHtml: draft.bodyHtml,
+        bodyHtml: sanitizeComposerHtml(draft.bodyHtml),
         channel: draft.channel || 'email',
         recipientType: draft.recipientType,
         selectedRecipients: draft.selectedRecipients.map((r) => ({
@@ -275,7 +275,7 @@ export function Step3Review({
                         html={renderEmailLayout({
                           title: draft.subject || 'Navigate Wealth',
                           bodyHtml: draft.bodyHtml
-                            ? DOMPurify.sanitize(draft.bodyHtml)
+                            ? sanitizeComposerHtml(draft.bodyHtml)
                             : '<p style="color:#9ca3af;font-style:italic;">No content...</p>',
                         })}
                         scheme={previewScheme}

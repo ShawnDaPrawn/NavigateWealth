@@ -12,6 +12,27 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-22 - The Communication Composer Froze On Any Paste Or Apostrophe
+
+- **Symptom:** the owner reported that writing to one or several clients from
+  the admin Communication screen froze and crashed the app, above all when
+  text was pasted into the message.
+- **Cause:** the composer sanitised the editor's HTML on every change and gave
+  the result back to the editor as its value. `react-quill-new` 3.8 reports
+  semantic HTML, which writes an apostrophe as `&#39;`, a quote as `&quot;`
+  and a link with a `target`; DOMPurify writes all three differently. The
+  editor saw a value it had not reported, reset itself and reported a change
+  again, without end. Any message with an apostrophe, a quote or a link did it.
+- **Why it was not caught:** the composer's test replaced the editor with a
+  stub, so nothing ran the editor and the sanitiser together.
+- **Fix:** the editor gets back exactly what it reported. The HTML is
+  sanitised where it leaves the composer: both previews and the send
+  (`composerHtml.ts`). `Step2Compose.editor.test.tsx` runs the real editor and
+  failed on the old code.
+- **Lesson:** never transform the value of a controlled rich-text editor in
+  its own `onChange`. Keep what it reported and clean a copy on the way out. A
+  screen built around an editor needs one test with the real editor in it.
+
 ### 2026-12-21 - Signing Page Fields Left Their Lines When The Signer Zoomed
 
 - **Symptom:** the owner reported, with phone screenshots of a consent form,

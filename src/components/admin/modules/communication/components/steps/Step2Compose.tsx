@@ -1,7 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import DOMPurify from 'dompurify';
 import { Paperclip, X, ArrowLeft, ArrowRight } from 'lucide-react';
 import { Card, CardContent } from '../../../../../ui/card';
 import { Input } from '../../../../../ui/input';
@@ -18,6 +17,7 @@ import {
 } from '../../../../layout/page';
 import { CommunicationDraft } from '../../types';
 import { communicationApi } from '../../api';
+import { sanitizeComposerHtml } from '../../composerHtml';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -46,10 +46,6 @@ const MERGE_FIELDS = [
 
 /** The sender every campaign goes out as. */
 const FROM_ADDRESS = 'Navigate Wealth <info@navigatewealth.co>';
-
-function sanitizeComposerHtml(html: string): string {
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
-}
 
 export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props) {
   // Field errors show once Continue has been pressed.
@@ -245,11 +241,13 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
             <div className="space-y-1.5">
               <Label>Message</Label>
               <div className={cn('rounded-lg', showErrors && errors.body && 'ring-1 ring-red-400')}>
+                {/* The editor gets back exactly what it reported; anything else loops
+                    (see composerHtml.ts). Sanitising happens at the preview and the send. */}
                 <ReactQuill
                   ref={quillRef}
                   theme="snow"
                   value={draft.bodyHtml}
-                  onChange={(content) => updateDraft({ bodyHtml: sanitizeComposerHtml(content) })}
+                  onChange={(content) => updateDraft({ bodyHtml: content })}
                   modules={modules}
                   formats={formats}
                   placeholder="Write your message here…"
