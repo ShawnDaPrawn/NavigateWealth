@@ -10,6 +10,7 @@ declare
   other uuid:=gen_random_uuid();
   staff uuid:=gen_random_uuid();
   boss uuid:=gen_random_uuid();
+  client uuid:=gen_random_uuid();
   task_key text:='task:'||tid;
   born text:='2026-12-22T08:00:00.000Z';
   conn jsonb;
@@ -31,6 +32,8 @@ begin
     or has_function_privilege('anon','public.use_agent_upload(text)','EXECUTE')
     or has_function_privilege('authenticated','public.add_task_file(text,jsonb)','EXECUTE')
     or has_function_privilege('authenticated','public.agent_task_file(uuid,uuid,text)','EXECUTE')
+    or has_function_privilege('anon','public.agent_task_client(uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.agent_task_client(uuid,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
     then raise exception 'grants'; end if;
   conn:=jsonb_build_object('status','active','expiresAt',now()+interval '1 day','tokenHash','PRIVATE','secretHash','PRIVATE');
@@ -156,6 +159,18 @@ begin
 
   if public.give_task_to_agent(tid,born,claude,'Again',staff)<>'ok' then raise exception 'give again'; end if;
 
+  -- The client: only for the agent holding the card, and the one linked now.
+  if public.agent_task_client(other,tid) is not null
+    or public.agent_task_client(claude,tid) is distinct from jsonb_build_object('givenBy',staff,'clientId',null)
+    then raise exception 'a card with no client'; end if;
+  insert into public.task_activity(task_id,task_created,kind,body,client_id) values
+    (tid::text,born,'client','Linked',gen_random_uuid()),(tid::text,born,'client','Linked',client),
+    (tid::text,'another card with this id','client','Linked',gen_random_uuid());
+  if public.agent_task_client(claude,tid)->>'clientId' is distinct from client::text
+    or public.agent_task_client(other,tid) is not null then raise exception 'the client linked now'; end if;
+  insert into public.task_activity(task_id,task_created,kind,body) values (tid::text,born,'client','Unlinked');
+  if public.agent_task_client(claude,tid)->'clientId'<>'null'::jsonb then raise exception 'the client was unlinked'; end if;
+
   -- Files: only on its own card, named as added by the agent, and never its path in get_task.
   if public.agent_task_file(other,tid,'f1') is not null or public.agent_task_file(claude,tid,'f9') is distinct from '{}'::jsonb
     or public.agent_task_file(claude,tid,'f1')->>'path' is distinct from 'PRIVATE' then raise exception 'read a file'; end if;
@@ -195,7 +210,8 @@ begin
   if public.tick_agent_step(other,tid,'b',false,false)->>'result'<>'not_yours' then raise exception 'a namesake''s tick'; end if;
   if not public.stop_agent_task(tid,(public.task_agent_card(tid)#>>'{work,id}')::uuid,staff) then raise exception 'stop the namesake'; end if;
   if public.add_agent_note(claude,tid,'x',false) or public.agent_tasks(claude)<>'[]'::jsonb
-    or public.agent_task_file(claude,tid,'f1') is not null or public.use_agent_upload(repeat('a',64)) is not null then raise exception 'stopped'; end if;
+    or public.agent_task_file(claude,tid,'f1') is not null or public.agent_task_client(claude,tid) is not null
+    or public.use_agent_upload(repeat('a',64)) is not null then raise exception 'stopped'; end if;
 
   -- A person finishes it, archives it or deletes it
   perform public.give_task_to_agent(tid,born,claude,'Again',staff);

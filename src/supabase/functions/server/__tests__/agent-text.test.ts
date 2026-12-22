@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { carriesSecret, tableWithoutNumbers, withoutNumbers } from '../agent-text.ts';
+import {
+  carriesSecret,
+  recordWithoutNumbers,
+  tableWithoutNumbers,
+  withoutNumbers,
+} from '../agent-text.ts';
 
 describe('text on its way to an agent', () => {
   it.each([
@@ -83,4 +88,30 @@ describe('text an agent or a person writes for the other', () => {
     'may talk about one: "%s"',
     (text) => expect(carriesSecret(text)).toBe(false),
   );
+});
+
+it('takes them out of a record by the name of the field they are in', () => {
+  expect(
+    recordWithoutNumbers({
+      name: 'Lee Day',
+      idNumber: 8001015009087,
+      phone: '082 123 4567',
+      bank: { accountNumbers: ['62812345678', 4056789012] },
+      passport2: 'A01234567',
+      'Policy Number': '9012345678',
+      value: 1250000,
+      active: true,
+      notes: [{ text: 'Tax ref 0123456789' }, null],
+    }),
+  ).toEqual({
+    name: 'Lee Day',
+    idNumber: '[number removed]',
+    phone: '082 123 4567',
+    bank: { accountNumbers: ['[number removed]', '[number removed]'] },
+    passport2: '[number removed]',
+    'Policy Number': '9012345678',
+    value: 1250000,
+    active: true,
+    notes: [{ text: 'Tax ref [number removed]' }, null],
+  });
 });

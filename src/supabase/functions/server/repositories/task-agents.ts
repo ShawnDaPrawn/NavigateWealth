@@ -139,6 +139,13 @@ export const claimUpload = (hash: string) =>
     p_hash: hash,
   });
 
+/** The client linked to the agent's own card and who gave it the card; null when it is not its card. */
+export const cardClient = (agentId: string, taskId: string) =>
+  rpc<{ clientId: string | null; givenBy: string } | null>('agent_task_client', {
+    p_agent: agentId,
+    p_task: taskId,
+  });
+
 /** Null when the card is not this agent's; without a path when it has no such file. */
 export const cardFile = (agentId: string, taskId: string, fileId: string) =>
   rpc<Partial<Pick<TaskFile, 'name' | 'type' | 'size' | 'path'>> | null>('agent_task_file', {

@@ -8,8 +8,9 @@
  * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
  * A To-Do card given to an agent is worked with my_tasks, get_task, tick_step,
  * add_note, ask_for_help and send_for_review (`vault-task-tools.ts`), and its
- * files with read_file and attach_file (`vault-task-files.ts`). For a job that
- * needs a login:
+ * files with read_file and attach_file (`vault-task-files.ts`). An agent switched
+ * on for it reads the card's client with get_task_client
+ * (`vault-task-client.ts`). For a job that needs a login:
  *
  *   1. search_skills for the procedure and the sign-in skills (one list, as in
  *      Agent Hub → Skills), then search_logins (or list_services) if the job
@@ -70,6 +71,7 @@ import {
   TaskToolError,
   tickCardStep,
 } from './vault-task-tools.ts';
+import { getTaskClient } from './vault-task-client.ts';
 import { attachFile, readFile } from './vault-task-files.ts';
 import { totp } from './vault-totp.ts';
 
@@ -337,6 +339,8 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       return myTasks(conn);
     case 'get_task':
       return getTask(conn, String(args.task_id));
+    case 'get_task_client':
+      return getTaskClient(conn, args as Parameters<typeof getTaskClient>[1]);
     case 'add_note':
       return addNote(conn, args as Parameters<typeof addNote>[1]);
     case 'tick_step':

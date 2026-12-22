@@ -146,7 +146,7 @@ function timestampOf(row: unknown): number {
   return 0;
 }
 
-function newestFirst<T>(rows: T[]): T[] {
+export function newestFirst<T>(rows: T[]): T[] {
   return [...rows].sort((a, b) => timestampOf(b) - timestampOf(a));
 }
 
@@ -342,7 +342,8 @@ export interface ClientSnapshot {
   summary: string;
 }
 
-function read(profile: Row, name: string): string {
+/** One text field of a profile, which older records keep under `personalInformation`. */
+export function profileText(profile: Row, name: string): string {
   const flat = profile[name];
   if (typeof flat === 'string' && flat.trim()) return flat.trim();
   const nested = profile.personalInformation;
@@ -375,20 +376,20 @@ export async function loadClientSnapshot(
   if (!profileRow) return { exists: false, firstName: '', fullName: '', summary: '' };
 
   const profile = profileRow as Row;
-  const firstName = read(profile, 'firstName');
-  const lastName = read(profile, 'lastName') || read(profile, 'surname');
+  const firstName = profileText(profile, 'firstName');
+  const lastName = profileText(profile, 'lastName') || profileText(profile, 'surname');
   const fullName = `${firstName} ${lastName}`.trim();
 
   const lines: string[] = [];
   if (fullName) lines.push(`Name: ${fullName}`);
-  const age = ageFromDateOfBirth(read(profile, 'dateOfBirth'), now);
+  const age = ageFromDateOfBirth(profileText(profile, 'dateOfBirth'), now);
   if (age !== null) lines.push(`Age: ${age}`);
-  const marital = read(profile, 'maritalStatus');
+  const marital = profileText(profile, 'maritalStatus');
   if (marital) lines.push(`Marital status: ${marital}`);
   if (Array.isArray(profile.familyMembers) && profile.familyMembers.length > 0) {
     lines.push(`Family members on record: ${profile.familyMembers.length}`);
   }
-  const employment = read(profile, 'employmentStatus');
+  const employment = profileText(profile, 'employmentStatus');
   if (employment) lines.push(`Employment: ${employment}`);
   const income = toAmount(profile.grossMonthlyIncome) || toAmount(profile.grossAnnualIncome) / 12;
   if (income > 0) lines.push(`Gross monthly income: ${rand(income)}`);

@@ -51,6 +51,21 @@ export const withoutNumbers = (text: string) =>
         : REMOVED;
     });
 
+/** A record, value by value: a field's name is the label of what is in it. */
+export function recordWithoutNumbers<T>(value: T, field?: string): T;
+export function recordWithoutNumbers(value: unknown, field = ''): unknown {
+  if (Array.isArray(value)) return value.map((item) => recordWithoutNumbers(item, field));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, recordWithoutNumbers(child, key)]),
+    );
+  if (typeof value !== 'string' && typeof value !== 'number') return value;
+  // A number in the field's own name is not part of the value.
+  const name = words(field).replace(/\d/g, '') + ': ';
+  const clean = withoutNumbers(name + value).slice(name.length);
+  return clean === String(value) ? value : clean;
+}
+
 /** A column heading: "Account number", "ID/Passport no", "bank_account_no", "Savings account". */
 const HEADING = new RegExp(String.raw`${LABEL}[\s.:#-]*(?:${NUMBER_WORD}|(?:\(.*)?$)`, 'i');
 const CELLS = /"[^"]*"|[^,;\t\n"]+|[,;\t\n]/g;

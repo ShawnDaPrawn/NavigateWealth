@@ -43,6 +43,9 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
   const [tasks, setTasks] = useState<'off' | 'work'>(
     agent && !hubSwitches.tasks.isOn(agent) ? 'off' : 'work',
   );
+  const [clients, setClients] = useState<'off' | 'task'>(
+    agent && hubSwitches.clients.isOn(agent) ? 'task' : 'off',
+  );
   const [skills, setSkills] = useState<'read' | 'suggest'>(
     agent?.writesSkills ? 'suggest' : 'read',
   );
@@ -56,6 +59,8 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
       serviceIds: reach === 'all' ? null : chosen,
       passwords,
       tasks,
+      // It reads the client of a card it works on, so with no cards it reads none.
+      clients: tasks === 'off' ? 'off' : clients,
       writesSkills: skills === 'suggest',
     };
     if (agent) {
@@ -179,6 +184,25 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
           </div>
           <div>
             <p className={GROUP}>Access</p>
+            {tasks === 'work' && (
+              <AccessRow
+                label="Clients"
+                value={clients}
+                onChange={setClients}
+                options={[
+                  {
+                    value: 'off',
+                    label: 'Off',
+                    help: 'It sees only what is on its card.',
+                  },
+                  {
+                    value: 'task',
+                    label: 'The client on its task',
+                    help: 'Contact details, policies and the names of their documents. Read only. ID, tax and bank numbers are removed.',
+                  },
+                ]}
+              />
+            )}
             <AccessRow
               label="Passwords"
               value={passwords}

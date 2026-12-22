@@ -10,6 +10,7 @@ back. An agent never completes a task.
   Person                       Database                        Agent (agent-hub, MCP)
   Give to an agent ──────────► task_agent_work: given ───────► my_tasks, get_task
                                opened_at on first read ◄────── get_task, read_file
+                               the linked client ────────────► get_task_client
   sees the ticks  ◄─────────── checklist, name and time ◄───── tick_step
   sees the notes  ◄─────────── task_activity (update) ◄─────── add_note
   opens the files ◄─────────── the card's files ◄───────────── attach_file
@@ -59,12 +60,39 @@ that skill with the agent. If the skill was published again after it was
 linked, the agent is told to stop and ask for help instead, as staff are told
 to stop. Identity, tax and bank account numbers are taken out of every text
 first (`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
-included.
+included; an agent that may read it is told that a client is linked.
 
 `read_file` gives the text of one file on the card: a PDF, `.txt`, `.md` or
 `.csv`, ten pages or 40,000 letters at a time. It never gives the file itself or
 a link to it. A scan, a picture and Word, Excel or PowerPoint cannot be read,
 and the agent is told to ask a person.
+
+`get_task_client` reads the client linked to the card, for an agent whose
+**Clients** switch is on "The client on its task" (**Agent Hub → Agents →
+Change**). It is off for every agent until a super admin switches it on.
+
+- The agent names a card, never a client, so it cannot look anyone else up.
+  Taking the card back, finishing it or linking another client ends its access
+  to that client at once.
+- It sees no more than the person who gave it the card: that person must still
+  have the Clients permission and be allowed to open that client. Otherwise it
+  is told so and asks for help.
+- It asks for the parts the work needs: **contact** (name, email, phone and
+  home address), **policies** (products, providers, policy numbers, cover,
+  values and premiums) and **documents** (the names of the files on record,
+  newest 40; it cannot open them, so add the file to the card if it must read
+  one). The profile's date of birth, income, family and health details are left
+  out. A policy comes with everything recorded on it, such as its beneficiaries
+  and notes.
+- It cannot change anything. Activity shows "Read a client" with the client's
+  id, the parts and the task.
+
+What an agent reads goes to the company that runs it (Anthropic for Claude,
+OpenAI for ChatGPT), under that account's own data settings. Switch **Clients**
+on only for an agent whose account you would trust with a client's file.
+
+The code is `vault-task-client.ts`; who may open a client is decided in
+`task-client.ts`, which the task page uses too.
 
 **What the number filter can and cannot do.** It takes out 13-digit ID numbers,
 numbers written in a form's boxes, long numbers that follow a label such as
