@@ -322,6 +322,13 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'vasco-routes.ts POST /session',
     ],
   },
+  {
+    kind: 'one-time-address',
+    classification: 'guarded',
+    reason:
+      'Served by the `agent-hub` function, not the main one: where an agent sends one file for its To-Do card. The caller is checked by a 256-bit one-time code in the address rather than a session or token, which the detector cannot see. `attach_file` makes it for a signed-in agent working on that card, only its hash is stored, and claiming it deletes it before the body is read, so it works once and for 15 minutes. The card must still be that agent’s and the agent neither paused nor disconnected, both checked again here and by the database when the file is added. Up to 10 MB of a listed file type. Pinned by agent-task-files.contract.test.ts.',
+    routes: ['vault-task-files.ts PUT /:token{[A-Za-z0-9_-]{43}}'],
+  },
   // The 'require-primary-auth' entry that used to sit here is gone, and that is
   // the point: it existed only because `requirePrimaryAuth` was missing from
   // AUTH_MARKERS, so three genuinely guarded routes were reported as unguarded

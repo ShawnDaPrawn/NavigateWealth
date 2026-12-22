@@ -66,5 +66,6 @@ verify_jwt = false
 # agents carry the hub's own tokens (`nwvc_`), not Supabase sessions, and must
 # be told where to sign in when they have none. Only `/agent-hub/health` and the
 # sign-in metadata answer without a token; the MCP server checks it before any
-# tool (`src/supabase/functions/server/password-vault-mcp.ts`).
+# tool (`src/supabase/functions/server/password-vault-mcp.ts`), and a file is
+# taken only at a one-time address (`server/vault-task-files.ts`).
 verify_jwt = false

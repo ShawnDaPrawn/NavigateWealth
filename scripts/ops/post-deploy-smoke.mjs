@@ -61,10 +61,10 @@ export const RETRYABLE_STATUSES = new Set([502, 503, 504]);
  *   name: string,
  *   path: string,
  *   expectedStatus: number,
- *   json?: Record<string, string>,
+ *   json?: Record<string, string | boolean>,
  *   auth: 'none' | 'anon',
  *   surface: 'public' | 'gated',
- *   method?: 'GET' | 'POST',
+ *   method?: 'GET' | 'POST' | 'PUT',
  *   body?: unknown,
  * }} Probe
  */
@@ -444,7 +444,9 @@ export const AGENT_HUB_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/a
 /**
  * Did it boot, does it tell an agent where to sign in, under its own address
  * (an agent stops if `resource` is not the address it called), and does it
- * refuse a caller without an agent's token before running a tool.
+ * refuse a caller without an agent's token before running a tool. The last one
+ * sends a file to an address nobody was given: the answer comes from the
+ * database, so it is also red when the migration for it is missing.
  *
  * @type {Probe[]}
  */
@@ -484,6 +486,15 @@ export const AGENT_HUB_PROBES = [
     expectedStatus: 401,
     json: { error: 'Invalid or expired token' },
     auth: 'anon',
+  },
+  {
+    name: 'agent hub file for an unknown address',
+    surface: 'gated',
+    path: `/files/${'A'.repeat(43)}`,
+    method: 'PUT',
+    expectedStatus: 404,
+    json: { saved: false },
+    auth: 'none',
   },
 ];
 
