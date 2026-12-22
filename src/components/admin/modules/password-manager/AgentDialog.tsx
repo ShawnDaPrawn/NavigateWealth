@@ -1,5 +1,5 @@
 /** Connect an AI agent, or change what a connected one may do. */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
+import { hubSwitches } from '../../../../shared/agent-hub-tools';
 import {
   connectionTools,
   passwordAccessHelp,
@@ -23,11 +24,14 @@ import {
   type VaultConnection,
 } from '../../../../shared/password-manager';
 import { errorText, vaultApi } from './api';
+import { DsMeta, DsSegmented } from '../../layout/page';
+import { formatDate } from './format';
 import { useServices, useVaultMutation } from './hooks';
-import { ChoiceList, CopyButton, Field } from './parts';
+import { CopyButton, Field } from './parts';
 import { CALLBACK_HINTS, KNOWN_CALLBACKS, callbackReady } from './agentCallbacks';
 
 const PASSWORDS: PasswordAccess[] = ['never', 'ask', 'allowed'];
+const GROUP = 'text-[11px] font-semibold uppercase tracking-[0.1em] text-nw-muted';
 
 export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClose: () => void }) {
   const services = useServices();
@@ -36,23 +40,31 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
   const [reach, setReach] = useState<'all' | 'some'>(agent?.serviceIds ? 'some' : 'all');
   const [chosen, setChosen] = useState<string[]>(agent?.serviceIds ?? []);
   const [passwords, setPasswords] = useState<PasswordAccess>(agent?.passwords ?? 'ask');
-  const [writesSkills, setWritesSkills] = useState(agent?.writesSkills === true);
+  const [tasks, setTasks] = useState<'off' | 'work'>(
+    agent && !hubSwitches.tasks.isOn(agent) ? 'off' : 'work',
+  );
+  const [skills, setSkills] = useState<'read' | 'suggest'>(
+    agent?.writesSkills ? 'suggest' : 'read',
+  );
   const [callback, setCallback] = useState(agent?.redirectUri ?? KNOWN_CALLBACKS.claude);
   const [days, setDays] = useState('90');
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<IssuedConnection | null>(null);
   const save = useVaultMutation(async () => {
-    const serviceIds = reach === 'all' ? null : chosen;
+    const access = {
+      name,
+      serviceIds: reach === 'all' ? null : chosen,
+      passwords,
+      tasks,
+      writesSkills: skills === 'suggest',
+    };
     if (agent) {
-      await vaultApi.editAgent(agent.id, { name, serviceIds, passwords, writesSkills });
+      await vaultApi.editAgent(agent.id, access);
       return null;
     }
     return vaultApi.addAgent({
-      name,
+      ...access,
       tool,
-      serviceIds,
-      passwords,
-      writesSkills,
       redirectUri: callback.trim(),
       expiresInDays: Number(days),
     });
@@ -68,10 +80,13 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{agent ? 'Change ' + agent.name : 'Connect an AI agent'}</DialogTitle>
+          <DialogTitle>
+            {agent ? 'What ' + agent.name + ' can do' : 'Connect an AI agent'}
+          </DialogTitle>
           <DialogDescription>
-            One connection per person per AI tool, so you can see who did what and switch one off
-            without touching the others.
+            It only gets the tools you switch on here, and can never complete a task.
+            {!agent &&
+              ' Make one connection per person per AI tool, so you can see who did what and switch one off without touching the others.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -125,40 +140,46 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
             )}
           </div>
 
-          <Field label="Which services can it work in?">
-            <ChoiceList
-              label="Services"
-              value={reach}
-              onChange={setReach}
+          <div>
+            <p className={GROUP}>Work</p>
+            <AccessRow
+              label="Tasks"
+              value={tasks}
+              onChange={setTasks}
               options={[
                 {
-                  value: 'all',
-                  label: 'Every service',
-                  help: 'Including services you add later.',
+                  value: 'off',
+                  label: 'Off',
+                  help: 'It cannot be given a To-Do card. A card it has now waits until you take it back.',
                 },
-                { value: 'some', label: 'Only the services I choose', help: 'Pick them below.' },
+                {
+                  value: 'work',
+                  label: 'Do work',
+                  help: 'Collect the To-Do cards given to it, tick steps, add notes and files, and send for review.',
+                },
               ]}
             />
-          </Field>
-          {reach === 'some' && (
-            <fieldset className="grid gap-2 rounded-md border border-nw-line p-3">
-              <legend className="sr-only">Services this agent can work in</legend>
-              {services.data?.map((s) => (
-                <label key={s.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={chosen.includes(s.id)}
-                    onCheckedChange={(v) =>
-                      setChosen((c) => (v === true ? [...c, s.id] : c.filter((x) => x !== s.id)))
-                    }
-                  />
-                  {s.name}
-                </label>
-              ))}
-            </fieldset>
-          )}
-
-          <Field label="Can it receive passwords?">
-            <ChoiceList
+            <AccessRow
+              label="Skills"
+              value={skills}
+              onChange={setSkills}
+              options={[
+                {
+                  value: 'read',
+                  label: 'Read',
+                  help: 'Read the procedures shared with it, and the skills for the logins it can see.',
+                },
+                {
+                  value: 'suggest',
+                  label: 'Read and suggest',
+                  help: 'What it suggests waits under Skills for a super admin to publish. Nobody follows it before then.',
+                },
+              ]}
+            />
+          </div>
+          <div>
+            <p className={GROUP}>Access</p>
+            <AccessRow
               label="Passwords"
               value={passwords}
               onChange={setPasswords}
@@ -168,21 +189,39 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
                 help: passwordAccessHelp[v],
               }))}
             />
-          </Field>
-
-          <Field
-            label="Can it suggest skills?"
-            hint="Lets it record what it learns: a sign-in skill for a login it can see, a change to a procedure shared with it, or a new procedure. Each suggestion waits under Skills for a super admin to publish or discard; no one follows it before then, and the agent never chooses who a procedure is shared with."
-          >
-            <label className="flex items-center gap-2 text-sm text-nw-ink">
-              <Checkbox
-                checked={writesSkills}
-                onCheckedChange={(v) => setWritesSkills(v === true)}
-                aria-label="May suggest skills for logins"
-              />
-              May suggest sign-in skills and procedures
-            </label>
-          </Field>
+            <AccessRow
+              label="Services"
+              value={reach}
+              onChange={setReach}
+              options={[
+                {
+                  value: 'all',
+                  label: 'Every service',
+                  help: 'Including services you add later.',
+                },
+                { value: 'some', label: 'Only some', help: 'Choose them here.' },
+              ]}
+            >
+              {reach === 'some' && (
+                <fieldset className="grid gap-2 rounded-md border border-nw-line p-3">
+                  <legend className="sr-only">Services this agent can work in</legend>
+                  {services.data?.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={chosen.includes(s.id)}
+                        onCheckedChange={(v) =>
+                          setChosen((c) =>
+                            v === true ? [...c, s.id] : c.filter((x) => x !== s.id),
+                          )
+                        }
+                      />
+                      {s.name}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </AccessRow>
+          </div>
 
           {!agent && (
             <>
@@ -215,6 +254,12 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
             </>
           )}
 
+          {agent && (
+            <DsMeta>
+              Connected on {formatDate(agent.createdAt)} · until {formatDate(agent.expiresAt)}
+            </DsMeta>
+          )}
+
           {error && (
             <p role="alert" className="text-sm text-red-700">
               {error}
@@ -231,6 +276,34 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One thing an agent may or may not do: the choice, and what the choice means. */
+function AccessRow<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  children,
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string; help: string }[];
+  children?: ReactNode;
+}) {
+  return (
+    <div className="grid gap-x-4 gap-y-1.5 border-b border-nw-line-soft py-3 last:border-b-0 sm:grid-cols-[110px_minmax(0,1fr)]">
+      <span className="text-sm font-medium text-nw-ink sm:pt-2">{label}</span>
+      <div className="grid min-w-0 gap-1.5">
+        <DsSegmented label={label} value={value} onChange={onChange} options={options} />
+        <p aria-live="polite" className="text-[13px] text-nw-text-3">
+          {options.find((o) => o.value === value)?.help}
+        </p>
+        {children}
+      </div>
+    </div>
   );
 }
 

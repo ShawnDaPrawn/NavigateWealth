@@ -6,6 +6,7 @@
  *   Skills     — one list: procedures (staff, Vasco and chosen agents) and
  *                sign-in skills (how an agent works with one system's logins)
  *   Logins     — saved sign-ins, grouped by service (Navigate Wealth first)
+ *   Tools      — what agents can do here, and who has each tool switched on
  *   Activity   — password requests waiting for you, and everything that happened
  *
  * One login (?login=<id>), one sign-in skill (?skill=new|<id>), one
@@ -35,6 +36,7 @@ import { LoginPage } from './LoginPage';
 import { SkillsTab } from './SkillsTab';
 import { SkillEditor, SuggestionReview } from './SkillEditor';
 import { AgentsTab } from './AgentsTab';
+import { ToolsTab } from './ToolsTab';
 import { ActivityTab } from './ActivityTab';
 import { ProcedurePage } from './ProcedurePage';
 import { ProcedureSuggestionReview } from './ProcedureSuggestionReview';
@@ -45,6 +47,7 @@ const TABS = [
   { id: 'agents', label: 'Agents', description: 'Connect Claude, ChatGPT and other agents' },
   { id: 'skills', label: 'Skills', description: 'Procedures and sign-in skills, in one list' },
   { id: 'logins', label: 'Logins', description: 'Saved sign-ins, grouped by service' },
+  { id: 'tools', label: 'Tools', description: 'What agents can do here, and who has it' },
   { id: 'activity', label: 'Activity', description: 'Requests waiting for you, and the log' },
 ] as const satisfies readonly { id: Tab; label: string; description: string }[];
 const TAB_IDS = TABS.map((t) => t.id) as readonly Tab[];
@@ -166,6 +169,9 @@ export function PasswordManagerModule() {
             </TabsContent>
             <TabsContent value="logins">
               <LoginsTab onOpenLogin={pages.openLogin} onOpenSkill={pages.openSkill} />
+            </TabsContent>
+            <TabsContent value="tools">
+              <ToolsTab />
             </TabsContent>
             <TabsContent value="activity">
               <ActivityTab />

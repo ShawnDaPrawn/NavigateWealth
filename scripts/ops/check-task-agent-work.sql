@@ -44,6 +44,9 @@ begin
   -- Giving
   if public.give_task_to_agent(tid,'other card',claude,'Do it',staff)<>'changed' then raise exception 'reused id'; end if;
   if public.give_task_to_agent(tid,born,staff,'Do it',staff)<>'agent' then raise exception 'not an agent'; end if;
+  update public.kv_store_91ed8379 set value=value||'{"tasks":"off"}' where key='pvault-connection:'||claude;
+  if public.give_task_to_agent(tid,born,claude,'Do it',staff)<>'agent' then raise exception 'tasks switched off'; end if;
+  update public.kv_store_91ed8379 set value=value||'{"tasks":"work"}' where key='pvault-connection:'||claude;
   if public.agent_tasks(claude)<>'[]'::jsonb or public.open_agent_task(claude,tid) is not null then raise exception 'not given yet'; end if;
   if public.give_task_to_agent(tid,born,claude,'  Do it  ',staff)<>'ok' then raise exception 'give'; end if;
   if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'busy' then raise exception 'one agent at a time'; end if;
@@ -53,6 +56,10 @@ begin
     or card::text like '%PRIVATE%' or card#>'{work,openedAt}'<>'null'::jsonb then raise exception 'card %',card; end if;
   if not exists(select 1 from jsonb_array_elements(card->'agents') a where a->>'id'=claude::text and a->>'open'='1')
     then raise exception 'open count'; end if;
+  update public.kv_store_91ed8379 set value=value||'{"tasks":"off"}' where key='pvault-connection:'||claude;
+  if public.task_agent_card(tid)#>>'{work,connected}'<>'false' then raise exception 'switched off while it has a card'; end if;
+  update public.kv_store_91ed8379 set value=value-'tasks' where key='pvault-connection:'||claude;
+  if public.task_agent_card(tid)#>>'{work,connected}'<>'true' then raise exception 'connected before the switch'; end if;
 
   -- Only its own agent reaches it
   if public.agent_tasks(other)<>'[]'::jsonb or public.open_agent_task(other,tid) is not null

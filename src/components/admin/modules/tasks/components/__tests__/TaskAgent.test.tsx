@@ -140,7 +140,7 @@ describe('while an agent has the card', () => {
   it('says it is on hold, and when the agent has lost its connection', async () => {
     show({ connected: false }, { on: { ...task, status: 'waiting_client' } });
     expect(await screen.findByText('On hold')).toBeTruthy();
-    expect(screen.getByText('Claude is not connected at the moment.')).toBeTruthy();
+    expect(screen.getByText('Claude cannot work on this at the moment.')).toBeTruthy();
   });
 
   it('reads the checklist and the files again when the agent has done something', async () => {

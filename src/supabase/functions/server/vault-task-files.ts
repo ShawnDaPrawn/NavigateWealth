@@ -12,6 +12,7 @@
  */
 import { Buffer } from 'node:buffer';
 import { Hono } from 'npm:hono';
+import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { addAgentFile, cardFile, openUpload, claimUpload } from './repositories/task-agents.ts';
 import { carriesSecret, tableWithoutNumbers, withoutNumbers } from './agent-text.ts';
@@ -152,7 +153,7 @@ uploads.put('/:token{[A-Za-z0-9_-]{43}}', async (c) => {
   // Used up whatever happens next: a second try needs a new address.
   const upload = await claimUpload(await sha256Hex(c.req.param('token')));
   const agent = upload && (await workingConnection(upload.agent));
-  if (!upload || !agent)
+  if (!upload || !agent || !hubSwitches.tasks.isOn(agent))
     return refuse(
       'This address was used already or is too old, or the card is not yours to work on now. Check my_tasks, then ask for a new one with attach_file.',
       404,

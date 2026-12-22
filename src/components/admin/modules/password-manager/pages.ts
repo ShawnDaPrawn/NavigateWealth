@@ -1,7 +1,7 @@
 /** The pages that open inside the Agent Hub, kept in the address bar. */
 import { useSearchParams } from 'react-router';
 
-export type Tab = 'agents' | 'skills' | 'logins' | 'activity';
+export type Tab = 'agents' | 'skills' | 'logins' | 'tools' | 'activity';
 /** The tab the hub opens on; its address carries no `tab`. */
 export const DEFAULT_TAB: Tab = 'agents';
 

@@ -94,8 +94,9 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
         </div>
         <DsMeta aria-live="polite">{progress}</DsMeta>
         {!work.connected && (
-          <Notice kind="attention" title={`${agentName} is not connected at the moment.`}>
-            Take the task back, or ask a super admin to check it in the Agent Hub.
+          <Notice kind="attention" title={`${agentName} cannot work on this at the moment.`}>
+            It is disconnected, paused or has tasks switched off. Take the task back, or ask a super
+            admin to check it in the Agent Hub.
           </Notice>
         )}
         {question && (

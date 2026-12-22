@@ -192,6 +192,13 @@ describe('the one-time address', () => {
     expect(store.storeTaskFile).not.toHaveBeenCalled();
   });
 
+  it('stops when a super admin switches tasks off for the agent', async () => {
+    const row = (await connections.get(agentId))!;
+    await connections.put(agentId, { ...row, tasks: 'off' });
+    expect(await send(url, PDF)).toMatchObject({ status: 404, saved: false });
+    expect(store.storeTaskFile).not.toHaveBeenCalled();
+  });
+
   it('refuses a web page saved as a PDF, an empty file and one over 10 MB', async () => {
     const page = await send(url, '<!DOCTYPE html><title>Sign in</title>');
     expect(page.status).toBe(400);

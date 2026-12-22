@@ -1,0 +1,122 @@
+/** What each agent may do: the choices under Agents → Change, and the Tools tab. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '../../../../../utils/api/client';
+import type { VaultConnection } from '../../../../../shared/password-manager';
+import { AgentsTab } from '../AgentsTab';
+import { ToolsTab } from '../ToolsTab';
+
+vi.mock('../../../../../utils/api/client', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}));
+
+const agent = (over: Partial<VaultConnection>): VaultConnection => ({
+  id: 'c1',
+  name: 'Claude',
+  tool: 'claude',
+  serviceIds: null,
+  passwords: 'ask',
+  redirectUri: '',
+  status: 'active',
+  createdAt: '2026-11-26T08:00:00Z',
+  expiresAt: '2099-01-01T00:00:00Z',
+  lastUsed: null,
+  ...over,
+});
+let agents: VaultConnection[];
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === '/password-vault/connections') return { items: agents, aiPaused: false };
+    if (path === '/password-vault/services') return { items: [] };
+    throw new Error('unexpected GET ' + path);
+  });
+  vi.mocked(api.put).mockResolvedValue({});
+});
+afterEach(cleanup);
+
+const show = (tab: 'agents' | 'tools') =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      {tab === 'agents' ? <AgentsTab /> : <ToolsTab />}
+    </QueryClientProvider>,
+  );
+const pressed = (group: string) =>
+  within(screen.getByRole('group', { name: group }))
+    .getAllByRole('button')
+    .find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent;
+
+it('shows what an agent can do and switches its tasks off', async () => {
+  // Connected before the switch existed: no value, so it has its tasks.
+  agents = [agent({})];
+  show('agents');
+  const can = await screen.findByRole('list', { name: 'What Claude can do' });
+  expect(
+    within(can)
+      .getAllByRole('listitem')
+      .map((l) => l.textContent),
+  ).toEqual(['Tasks', 'Skills: read', 'Passwords: ask me']);
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  await screen.findByRole('heading', { name: 'What Claude can do' });
+  expect([pressed('Tasks'), pressed('Skills'), pressed('Passwords'), pressed('Services')]).toEqual([
+    'Do work',
+    'Read',
+    'Ask me',
+    'Every service',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  expect(screen.getByText(/cannot be given a To-Do card/)).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith(
+      '/password-vault/connections/c1',
+      { name: 'Claude', serviceIds: null, passwords: 'ask', tasks: 'off', writesSkills: false },
+      expect.anything(),
+    ),
+  );
+});
+
+it('keeps tasks off when something else is changed', async () => {
+  agents = [agent({ tasks: 'off' })];
+  show('agents');
+  expect(await screen.findByText('No tasks')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  await screen.findByRole('dialog');
+  fireEvent.click(screen.getByRole('button', { name: 'Never' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(vi.mocked(api.put).mock.calls[0]?.[1]).toMatchObject({
+      tasks: 'off',
+      passwords: 'never',
+    }),
+  );
+});
+
+it('lists every tool in plain words, with who has each switch on', async () => {
+  agents = [
+    agent({}),
+    agent({ id: 'c2', name: 'ChatGPT', tasks: 'off', passwords: 'never' }),
+    agent({ id: 'c3', name: 'Gone', status: 'revoked' }),
+  ];
+  show('tools');
+  const tasks = await screen.findByRole('region', { name: 'Tasks' });
+  await within(tasks).findByText('on for Claude');
+  expect(within(tasks).getByText('send_for_review')).toBeDefined();
+  expect(within(tasks).getByText('No tool can complete a task.')).toBeDefined();
+  const skills = screen.getByRole('region', { name: 'Skills' });
+  expect(within(skills).getByText('off for every agent')).toBeDefined();
+  expect(within(skills).getByText(/Older names that still work: .*save_skill/)).toBeDefined();
+  expect(
+    within(screen.getByRole('region', { name: 'Logins' })).getByText('on for Claude'),
+  ).toBeDefined();
+  expect(
+    within(screen.getByRole('region', { name: 'Platform' })).getByText(
+      'On for every connected agent.',
+    ),
+  ).toBeDefined();
+  expect(screen.queryByText(/Gone/)).toBeNull();
+});

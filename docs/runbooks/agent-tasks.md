@@ -23,10 +23,12 @@ back. An agent never completes a task.
 
 ## In the office
 
-1. Open the card in **To-Do** and choose **Give to an agent**. It must be in To
-   do, not waiting and not a template. Anyone who may edit tasks can do this.
-   One worker at a time: a card Vasco is drafting cannot be given, and Vasco
-   cannot be asked while an agent has it.
+1. Open the card in **To-Do** and choose **Give to an agent**. It offers the
+   agents that are connected and have **Tasks** switched on (**Agent Hub →
+   Agents → Change**). The card must be in To do, not waiting and not a
+   template. Anyone who may edit tasks can do this. One worker at a time: a
+   card Vasco is drafting cannot be given, and Vasco cannot be asked while an
+   agent has it.
 2. Pick the agent and write the instructions: what to do, and when to stop and
    say so. The form refuses passwords and codes; an agent asks for a login
    through the vault when it needs one.
@@ -112,7 +114,7 @@ address, so allow `*.supabase.co` if it runs with a restricted network.
   synthetic records and rolls back. Run it as one transaction after a change to
   the functions in the `task_agent_work` or `task_agent_steps` migrations.
 - "Why has the agent not picked it up?" Check in this order: the connection is
-  active and not expired (**Agent Hub → Agents**), all agents are not paused,
+  active and not expired, with **Tasks** on (**Agent Hub → Agents**), all agents are not paused,
   the card is not waiting, and the agent's routine has run (its last active
   time).
 
