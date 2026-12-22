@@ -114,6 +114,14 @@ export async function authenticateVaultConnection(header: string): Promise<Conne
   return { ok: true, row };
 }
 
+/** A connection that may act now: not revoked, expired or paused, alone or with every agent. */
+export async function workingConnection(id: string) {
+  const row = await connections.get(id);
+  const works =
+    row?.status === 'active' && Date.parse(row.expiresAt) > Date.now() && !(await isAiPaused());
+  return works ? row : null;
+}
+
 /** For the shared OAuth server: an active connection with a registered callback. */
 export async function oauthConnection(id: string) {
   const row = await connections.get(id);

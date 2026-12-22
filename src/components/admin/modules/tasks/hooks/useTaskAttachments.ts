@@ -1,7 +1,9 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
 import { logger } from '../../../../../utils/logger';
+import { tasksKeys } from '../../../../../utils/queryKeys';
 import type { useConfirm } from '../../../layout/page';
 import type { Attachment } from '../components/taskFormModalModel';
 
@@ -12,28 +14,38 @@ export function useTaskAttachments(
   editable: boolean,
   confirm: ReturnType<typeof useConfirm>['confirm'],
 ) {
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const client = useQueryClient();
+  const key = tasksKeys.files(taskId);
+  // Read again when an agent working on the card adds one (`useTaskAgent`).
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async () =>
+      (await api.get<{ attachments?: Attachment[] }>(`/todo/attachments/${taskId}`)).attachments ??
+      [],
+    enabled: saved,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+    // Each file carries a link that opens it.
+    meta: { persist: false },
+  });
+  const attachments = query.data ?? [];
+  const setAttachments = (next: (files: Attachment[]) => Attachment[]) => {
+    client.setQueryData<Attachment[]>(key, (files) => next(files ?? []));
+    // A read that began before this change must not put the old list back.
+    void client.invalidateQueries({ queryKey: key });
+  };
   const [isUploading, setIsUploading] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
 
+  const { error } = query;
   useEffect(() => {
-    if (!saved) return;
-    const load = async () => {
-      setIsLoading(true);
-      try {
-        const data = await api.get<{ attachments?: Attachment[] }>(`/todo/attachments/${taskId}`);
-        setAttachments(data.attachments || []);
-      } catch (e) {
-        logger.error('Error loading attachments', e);
-        toast.error("Couldn't load the attachments", {
-          description: 'Reopen the task to try again.',
-        });
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    void load();
-  }, [taskId, saved]);
+    if (!error) return;
+    logger.error('Error loading attachments', error);
+    toast.error("Couldn't load the attachments", {
+      description: 'Reopen the task to try again.',
+    });
+  }, [error]);
 
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -46,7 +58,8 @@ export function useTaskAttachments(
         `/todo/attachments/${taskId}`,
         formData,
       );
-      if (data.attachment) setAttachments((prev) => [...prev, data.attachment!]);
+      const added = data.attachment;
+      if (added) setAttachments((prev) => [...prev.filter((a) => a.id !== added.id), added]);
     } catch (error) {
       logger.error('Error uploading attachment', error);
       toast.error(`Could not upload ${file.name}. Please try again.`);
@@ -76,5 +89,5 @@ export function useTaskAttachments(
     }
   };
 
-  return { attachments, isUploading, isLoading, upload, remove };
+  return { attachments, isUploading, isLoading: query.isLoading, upload, remove };
 }

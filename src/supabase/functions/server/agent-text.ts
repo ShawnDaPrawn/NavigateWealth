@@ -19,9 +19,20 @@ const NAMED_NUMBER = new RegExp(
   'gi',
 );
 
+/** The same number on the line below its label, as forms and statements print it. */
+const NUMBER_BELOW = new RegExp(
+  String.raw`\b((?:id|identity|passport|tax|vat|sars|bank|account|acc|acct|a\/c)\b(?:[ \t]*(?:number|no|nr|ref|reference))*[ \t.:]*\n[ \t]*)(?!${DATE})[a-z]{0,2}\d(?:[ -]?\d){5,}`,
+  'gi',
+);
+
+/** Nine or more single digits in a row: a number written in a form's boxes. */
+const BOXED_NUMBER = /(?<!\d)\d(?:[ \t|]+\d){8,}(?!\d)/g;
+
 export const withoutNumbers = (text: string) =>
   text
     .replace(ID_NUMBER, REMOVED)
+    .replace(BOXED_NUMBER, REMOVED)
+    .replace(NUMBER_BELOW, (_match, label: string) => label + REMOVED)
     .replace(NAMED_NUMBER, (_match, label: string) => label + REMOVED);
 
 const SECRET =

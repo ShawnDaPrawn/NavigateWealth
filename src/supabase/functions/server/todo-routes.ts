@@ -1,9 +1,12 @@
 import { Hono } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
+import { taskFiles } from './repositories/task-files.ts';
+import { getTaskDirectory } from './task-directory.ts';
+import { deleteStoredFile, storeTaskFile, taskFileUrl } from './task-files.ts';
+import { requireTaskPermission } from './task-permission.ts';
 import { TaskIdParamSchema, DateQuerySchema, validateAttachmentFile } from './todo-validation.ts';
 
 const app = new Hono();
@@ -15,11 +18,6 @@ app.use('*', requireAdmin);
 // Root handlers
 app.get('/', (c) => c.json({ service: 'todo', status: 'active' }));
 app.get('', (c) => c.json({ service: 'todo', status: 'active' }));
-
-// Helper to get supabase client
-function getSupabase() {
-  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-}
 
 // Upload Attachment
 app.post(
@@ -39,83 +37,56 @@ app.post(
       return c.json({ error: fileValidation.error }, 400);
     }
 
-    const supabase = getSupabase();
-    const bucketName = `make-91ed8379-todo-attachments`;
-
-    // Ensure bucket exists
-    const { data: buckets } = await supabase.storage.listBuckets();
-    const bucketExists = buckets?.some((b) => b.name === bucketName);
-    if (!bucketExists) {
-      await supabase.storage.createBucket(bucketName, {
-        public: false,
-        fileSizeLimit: 10485760, // 10MB
-      });
-    }
-
-    const timestamp = Date.now();
-    const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const path = `${taskId}/${timestamp}-${cleanName}`;
-
-    const { error: uploadError } = await supabase.storage.from(bucketName).upload(path, file, {
-      contentType: file.type,
-      upsert: false,
-    });
-
-    if (uploadError) {
-      log.error('Upload error:', uploadError);
+    const actor = c.get('userId');
+    const { people } = await getTaskDirectory(actor);
+    let stored;
+    try {
+      stored = await storeTaskFile(taskId, { name: file.name, type: file.type, body: file });
+    } catch (error) {
+      log.error('Upload error:', error);
       return c.json({ error: 'Failed to upload file' }, 500);
     }
-
-    // Generate signed URL
-    const { data: signedUrlData } = await supabase.storage
-      .from(bucketName)
-      .createSignedUrl(path, 60 * 60 * 24 * 365); // 1 year expiry for simplicity
-
     const attachment = {
-      id: crypto.randomUUID(),
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      path: path,
-      url: signedUrlData?.signedUrl,
-      uploadedAt: new Date().toISOString(),
+      ...stored,
+      uploadedBy: people.find((person) => person.id === actor)?.name ?? 'Staff member',
     };
-
-    // Update KV store
-    const key = `task_attachments:${taskId}`;
-    const existingRaw = await kv.get(key);
-    const existing = Array.isArray(existingRaw) ? existingRaw : [];
-    const updated = [...existing, attachment];
-    await kv.set(key, updated);
-
-    return c.json({ success: true, attachment });
+    await taskFiles.add(taskId, attachment);
+    return c.json({
+      success: true,
+      attachment: { ...attachment, url: await taskFileUrl(attachment.path) },
+    });
   }),
 );
 
-// Get Attachments
+// Get Attachments, each with a link that works for a day
 app.get(
   '/attachments/:taskId',
   asyncHandler(async (c) => {
     const taskId = TaskIdParamSchema.parse(c.req.param('taskId')!);
-    const key = `task_attachments:${taskId}`;
-    const attachmentsRaw = await kv.get(key);
-    const attachments = Array.isArray(attachmentsRaw) ? attachmentsRaw : [];
-
-    // Refresh signed URLs
-    const supabase = getSupabase();
-    const bucketName = `make-91ed8379-todo-attachments`;
-
-    const refreshedAttachments = await Promise.all(
-      attachments.map(async (att: Record<string, unknown>) => {
-        if (!att.path) return att;
-        const { data } = await supabase.storage
-          .from(bucketName)
-          .createSignedUrl(att.path as string, 60 * 60 * 24); // 24 hours
-        return { ...att, url: data?.signedUrl || att.url };
-      }),
+    const attachments = await Promise.all(
+      (await taskFiles.list(taskId)).map(async (file) =>
+        file.path ? { ...file, url: (await taskFileUrl(file.path)) || file.url } : file,
+      ),
     );
+    return c.json({ attachments });
+  }),
+);
 
-    return c.json({ attachments: refreshedAttachments });
+// Delete an attachment
+app.delete(
+  '/attachments/:taskId/:fileId',
+  requireTaskPermission('edit'),
+  asyncHandler(async (c) => {
+    const taskId = TaskIdParamSchema.parse(c.req.param('taskId')!);
+    const file = await taskFiles.remove(taskId, c.req.param('fileId')!);
+    if (!file) return c.json({ error: 'This file is not on the task any more.' }, 404);
+    // Off the card already. A copy left in storage has no link to open it.
+    if (file.path) {
+      await deleteStoredFile(file.path).catch((error) =>
+        log.error('A deleted attachment is still in storage', error),
+      );
+    }
+    return c.json({ success: true });
   }),
 );
 

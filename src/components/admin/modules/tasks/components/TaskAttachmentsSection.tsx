@@ -82,7 +82,13 @@ export function TaskAttachmentsSection({
               >
                 {att.name}
               </a>
-              <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 text-xs text-gray-500 mt-0.5">
+                {att.uploadedBy && (
+                  <>
+                    <span>{att.uploadedBy}</span>
+                    <span>•</span>
+                  </>
+                )}
                 <span>{new Date(att.uploadedAt).toLocaleDateString()}</span>
                 <span>•</span>
                 <span>{(att.size / 1024).toFixed(1)} KB</span>
@@ -91,7 +97,7 @@ export function TaskAttachmentsSection({
                   type="button"
                   disabled={readOnly}
                   onClick={() => handleDeleteAttachment(att.id)}
-                  className="text-gray-500 hover:text-red-600 underline"
+                  className="text-xs text-gray-500 hover:text-red-600 underline"
                 >
                   Delete
                 </button>

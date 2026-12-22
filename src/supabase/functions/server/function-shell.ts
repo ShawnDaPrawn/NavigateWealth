@@ -53,7 +53,7 @@ export interface FunctionShellOptions {
   /** Reported by the health probe. */
   version: string;
   /** The largest request body a route accepts, checked from its declared length. */
-  bodyLimitBytes: number;
+  bodyLimitBytes: number | ((path: string) => number);
   /** Methods the browser may use. OPTIONS is always added. */
   allowMethods: string[];
   /** Request headers the browser may send besides the shared ones. */
@@ -146,12 +146,15 @@ export function createFunctionShell(options: FunctionShellOptions): Hono {
   // Refuse an oversized body from its declared length, before it is read.
   app.use('*', async (c, next) => {
     const declared = Number.parseInt(c.req.header('content-length') ?? '', 10);
-    if (c.req.method !== 'GET' && declared > options.bodyLimitBytes) {
+    const { bodyLimitBytes } = options;
+    const maxBytes =
+      typeof bodyLimitBytes === 'number' ? bodyLimitBytes : bodyLimitBytes(c.req.path);
+    if (c.req.method !== 'GET' && declared > maxBytes) {
       return c.json(
         {
           error: 'Request body too large',
           code: 'PAYLOAD_TOO_LARGE',
-          maxBytes: options.bodyLimitBytes,
+          maxBytes,
         },
         413,
       );

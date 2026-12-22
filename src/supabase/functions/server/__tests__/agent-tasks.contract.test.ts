@@ -117,6 +117,8 @@ it('offers the task tools to a connected agent and no way to complete a task', a
       'get_task',
       'tick_step',
       'add_note',
+      'read_file',
+      'attach_file',
       'ask_for_help',
       'send_for_review',
     ]),

@@ -11,6 +11,9 @@ describe('text on its way to an agent', () => {
     ['Acc no: 4056 7890 12', 'Acc no: [number removed]'],
     ['Passport A01234567 expires soon', 'Passport [number removed] expires soon'],
     ['Account opened 2024-03-01: 62812345678', 'Account opened 2024-03-01: [number removed]'],
+    ['Account number:\n62812345678\nPaid', 'Account number:\n[number removed]\nPaid'],
+    ['Tax reference no \n 0123456789', 'Tax reference no \n [number removed]'],
+    ['ID 8 0 0 1 0 1 5 0 0 9 0 8 7 signed', 'ID [number removed] signed'],
   ])('takes an identity, tax or bank number out of "%s"', (text, expected) => {
     expect(withoutNumbers(text)).toBe(expected);
   });
@@ -21,6 +24,9 @@ describe('text on its way to an agent', () => {
     'The account was opened on 2026-12-20 at 10:30',
     'Bank statements 2025-2026 and tax certificate for the year to 28-02-2026',
     'Call 082 123 4567',
+    'Call the bank\nPolicy 9012345678 is paid up',
+    'Date signed 2 2 1 2 2 0 2 6',
+    'Bank statement\n2026-12-22',
   ])('leaves what the work needs: "%s"', (text) => {
     expect(withoutNumbers(text)).toBe(text);
   });

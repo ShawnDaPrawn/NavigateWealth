@@ -206,6 +206,14 @@ inserts the new task and any steps together. A duplicate key writes neither
 row. Saved checklists still require edit access. A failed update keeps the draft. A
 failed checklist save restores the last confirmed order and completion.
 
+[Files](hooks/useTaskAttachments.ts) are listed in `task_attachments:<taskId>`
+and kept in a private storage bucket
+([server](../../../../supabase/functions/server/task-files.ts)). Adding and
+deleting are one database call each (`add_task_file`, `remove_task_file`), so
+two files added at the same moment are both kept. `uploadedBy` says who added a
+file; the database writes an agent's name itself. Links are made when the list
+is read and work for a day. Deleting needs edit access.
+
 Read `userName` as a fallback on older records. Keep detail actions on non-submit buttons
 so a comment or attachment change cannot submit the whole task form.
 The [page tests](components/__tests__/TaskPage.test.tsx) exercise these
