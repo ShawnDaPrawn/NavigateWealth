@@ -28,12 +28,16 @@ begin
     or has_function_privilege('authenticated','public.save_task_checklist(text,jsonb,jsonb,text)','EXECUTE')
     or has_function_privilege('authenticated','public.answer_agent_task(uuid,uuid,timestamptz,text,uuid,text)','EXECUTE')
     or has_function_privilege('anon','public.board_task_agents()','EXECUTE')
+    or has_function_privilege('anon','public.use_agent_upload(text)','EXECUTE')
+    or has_function_privilege('authenticated','public.add_task_file(text,jsonb)','EXECUTE')
+    or has_function_privilege('authenticated','public.agent_task_file(uuid,uuid,text)','EXECUTE')
+    or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
     then raise exception 'grants'; end if;
   conn:=jsonb_build_object('status','active','expiresAt',now()+interval '1 day','tokenHash','PRIVATE','secretHash','PRIVATE');
   insert into public.kv_store_91ed8379(key,value) values
     (task_key,jsonb_build_object('id',tid,'created_at',born,'updated_at',born,'title','Get the statement','status','new','created_by',staff)),
     ('task_checklist:'||tid,'[{"id":"a","text":"Sign in","completed":true},{"id":"b","text":"Download","completed":false}]'),
-    ('task_attachments:'||tid,'[{"name":"Request.pdf","size":42,"type":"application/pdf","url":"https://PRIVATE","path":"PRIVATE"}]'),
+    ('task_attachments:'||tid,'[{"id":"f1","name":"Request.pdf","size":42,"type":"application/pdf","url":"https://PRIVATE","path":"PRIVATE"}]'),
     ('pvault-connection:'||claude,conn||jsonb_build_object('id',claude,'name','Example agent')),
     ('pvault-connection:'||other,conn||jsonb_build_object('id',other,'name','Another agent'));
 
@@ -57,7 +61,7 @@ begin
   if jsonb_array_length(public.agent_tasks(claude))<>1 then raise exception 'queue'; end if;
   card:=public.open_agent_task(claude,tid);
   if card#>>'{task,title}'<>'Get the statement' or card#>>'{checklist,1,done}'<>'false' or card#>>'{checklist,0,done}'<>'true'
-    or card#>>'{files,0,name}'<>'Request.pdf' or card::text like '%PRIVATE%' then raise exception 'whole card %',card; end if;
+    or card#>>'{files,0,name}'<>'Request.pdf' or card#>>'{files,0,id}' is distinct from 'f1' or card::text like '%PRIVATE%' then raise exception 'whole card %',card; end if;
   if public.task_agent_card(tid)#>'{work,openedAt}'='null'::jsonb then raise exception 'opened'; end if;
 
   -- Notes, previewed and saved
@@ -143,8 +147,37 @@ begin
   update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
   if public.agent_tasks(claude)<>'[]'::jsonb or public.task_agent_card(tid)->'work'<>'null'::jsonb then raise exception 'reopened'; end if;
 
-  -- Taking it back
   if public.give_task_to_agent(tid,born,claude,'Again',staff)<>'ok' then raise exception 'give again'; end if;
+
+  -- Files: only on its own card, named as added by the agent, and never its path in get_task.
+  if public.agent_task_file(other,tid,'f1') is not null or public.agent_task_file(claude,tid,'f9') is distinct from '{}'::jsonb
+    or public.agent_task_file(claude,tid,'f1')->>'path' is distinct from 'PRIVATE' then raise exception 'read a file'; end if;
+  if public.add_agent_file(other,tid,'{"id":"f2"}',false) is not null or public.add_agent_file(claude,tid,'{"id":"f2"}',true) is distinct from 'ok'
+    then raise exception 'file preview'; end if;
+  if public.open_agent_upload(other,tid,repeat('a',64),'Statement.pdf') is not null
+    or public.open_agent_upload(claude,tid,repeat('a',64),'Statement.pdf') is distinct from 'ok' then raise exception 'open an address'; end if;
+  if public.use_agent_upload(repeat('b',64)) is not null then raise exception 'unknown address'; end if;
+  if public.use_agent_upload(repeat('a',64)) is distinct from
+      jsonb_build_object('agent',claude,'agentName','Example agent','task',tid,'name','Statement.pdf') then raise exception 'address'; end if;
+  if public.use_agent_upload(repeat('a',64)) is not null then raise exception 'used twice'; end if;
+  insert into public.task_agent_uploads
+    values(repeat('c',64),(public.task_agent_card(tid)#>>'{work,id}')::uuid,'Old.pdf',now()-interval '1 second');
+  if public.use_agent_upload(repeat('c',64)) is not null then raise exception 'too old'; end if;
+  if public.add_agent_file(claude,tid,'{"id":"f2","name":"Statement.pdf","path":"PRIVATE","uploadedBy":"Example Person"}',false) is distinct from 'ok'
+    then raise exception 'add a file'; end if;
+  perform public.add_task_file(tid::text,'{"id":"f3","name":"Form.pdf","uploadedBy":"Example Person"}');
+  card:=public.open_agent_task(claude,tid);
+  if jsonb_array_length(card->'files')<>3 or card#>>'{files,1,added_by}' is distinct from 'Example agent (agent)'
+    or card#>>'{files,2,added_by}' is distinct from 'Example Person' or card::text like '%PRIVATE%' then raise exception 'files %',card->'files'; end if;
+  if public.remove_task_file(tid::text,'f9') is not null or public.remove_task_file(tid::text,'f3')->>'name' is distinct from 'Form.pdf'
+    or jsonb_array_length(public.open_agent_task(claude,tid)->'files')<>2 then raise exception 'remove a file'; end if;
+  perform public.add_task_file(tid::text,jsonb_build_object('id','n'||x)) from generate_series(1,48) x;
+  if public.add_agent_file(claude,tid,'{"id":"f4"}',false) is distinct from 'full' or public.open_agent_upload(claude,tid,repeat('a',64),'x.pdf') is distinct from 'full'
+    then raise exception 'full'; end if;
+  perform public.remove_task_file(tid::text,'n'||x) from generate_series(1,48) x;
+  perform public.open_agent_upload(claude,tid,repeat('a',64),'Late.pdf');
+
+  -- Taking it back
   work:=(public.task_agent_card(tid)#>>'{work,id}')::uuid;
   perform public.tick_agent_step(claude,tid,'b',true,false);
   if public.stop_agent_task(gen_random_uuid(),work,staff) or not public.stop_agent_task(tid,work,staff) or public.stop_agent_task(tid,work,staff)
@@ -154,7 +187,8 @@ begin
   if public.give_task_to_agent(tid,born,other,'Again',staff)<>'ok' then raise exception 'give to a namesake'; end if;
   if public.tick_agent_step(other,tid,'b',false,false)->>'result'<>'not_yours' then raise exception 'a namesake''s tick'; end if;
   if not public.stop_agent_task(tid,(public.task_agent_card(tid)#>>'{work,id}')::uuid,staff) then raise exception 'stop the namesake'; end if;
-  if public.add_agent_note(claude,tid,'x',false) or public.agent_tasks(claude)<>'[]'::jsonb then raise exception 'stopped'; end if;
+  if public.add_agent_note(claude,tid,'x',false) or public.agent_tasks(claude)<>'[]'::jsonb
+    or public.agent_task_file(claude,tid,'f1') is not null or public.use_agent_upload(repeat('a',64)) is not null then raise exception 'stopped'; end if;
 
   -- A person finishes it, archives it or deletes it
   perform public.give_task_to_agent(tid,born,claude,'Again',staff);

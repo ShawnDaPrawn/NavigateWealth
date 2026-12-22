@@ -1,12 +1,13 @@
 /** Giving a card to an agent, and what the card says while the agent has it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
+import { act, fireEvent, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('@/utils/api/client', () => ({ api: { get, post } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import type { TaskAgentWork } from '../../../../../../shared/task-agents';
+import { tasksKeys } from '../../../../../../utils/queryKeys';
 import type { Task } from '../../types';
 import { TaskAgent } from '../TaskAgent';
 
@@ -140,6 +141,21 @@ describe('while an agent has the card', () => {
     show({ connected: false }, { on: { ...task, status: 'waiting_client' } });
     expect(await screen.findByText('On hold')).toBeTruthy();
     expect(screen.getByText('Claude is not connected at the moment.')).toBeTruthy();
+  });
+
+  it('reads the checklist and the files again when the agent has done something', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { queryClient } = show({ openedAt: '2026-12-22T08:02:00Z' });
+      expect(await screen.findByText('Working')).toBeTruthy();
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      get.mockResolvedValue({ agents, work: { ...work, changedAt: '2026-12-22T08:05:00Z' } });
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      for (const queryKey of [tasksKeys.checklist('t-1'), tasksKeys.files('t-1')])
+        expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const asked = {

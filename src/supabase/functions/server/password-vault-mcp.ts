@@ -7,8 +7,9 @@
  * Callers are AI agents connected under Agent Hub → Agents, with an `nwvc_`
  * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
  * A To-Do card given to an agent is worked with my_tasks, get_task, tick_step,
- * add_note, ask_for_help and send_for_review (`vault-task-tools.ts`). For a job
- * that needs a login:
+ * add_note, ask_for_help and send_for_review (`vault-task-tools.ts`), and its
+ * files with read_file and attach_file (`vault-task-files.ts`). For a job that
+ * needs a login:
  *
  *   1. search_skills for the procedure and the sign-in skills (one list, as in
  *      Agent Hub → Skills), then search_logins (or list_services) if the job
@@ -67,6 +68,7 @@ import {
   TaskToolError,
   tickCardStep,
 } from './vault-task-tools.ts';
+import { attachFile, readFile } from './vault-task-files.ts';
 import { totp } from './vault-totp.ts';
 
 const log = createModuleLogger('vault-mcp');
@@ -337,6 +339,10 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       return addNote(conn, args as Parameters<typeof addNote>[1]);
     case 'tick_step':
       return tickCardStep(conn, args as Parameters<typeof tickCardStep>[1]);
+    case 'read_file':
+      return readFile(conn, args as Parameters<typeof readFile>[1]);
+    case 'attach_file':
+      return attachFile(conn, args as Parameters<typeof attachFile>[1]);
     case 'ask_for_help':
       return askForHelp(conn, args as Parameters<typeof askForHelp>[1]);
     case 'send_for_review':
@@ -394,7 +400,7 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
 }
 
 const INSTRUCTIONS =
-  'When you are asked to check your tasks, use my_tasks, then read a card with get_task before you work on it. Do what its instructions ask, following its skill, tick its steps with tick_step as you do them and leave short notes with add_note. If you need an answer from a person to go on, use ask_for_help and leave the card until they reply. When you finish, or cannot do it, use send_for_review and say what you did and what to check: a person approves it. Never contact a client, and never submit an instruction to a provider, unless the card’s instructions ask for exactly that. To find how to do something, use search_skills and read the skill that fits with get_skill. When the work needs a login, find it with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
+  'When you are asked to check your tasks, use my_tasks, then read a card with get_task before you work on it. Do what its instructions ask, following its skill, read its files with read_file, tick its steps with tick_step as you do them, leave short notes with add_note and add what you download or write with attach_file. If you need an answer from a person to go on, use ask_for_help and leave the card until they reply. When you finish, or cannot do it, use send_for_review and say what you did and what to check: a person approves it. Never contact a client, and never submit an instruction to a provider, unless the card’s instructions ask for exactly that. To find how to do something, use search_skills and read the skill that fits with get_skill. When the work needs a login, find it with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json(

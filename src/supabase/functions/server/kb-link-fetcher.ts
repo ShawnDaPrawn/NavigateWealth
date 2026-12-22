@@ -17,6 +17,7 @@
  * which the admin's browser extracts.
  */
 
+import { pdfText } from './pdf-text.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
@@ -201,39 +202,6 @@ export function htmlToText(html: string): { text: string; title: string | null }
 }
 
 // ============================================================================
-// PDF → TEXT
-// ============================================================================
-
-interface PdfTextItem {
-  str: string;
-  hasEOL?: boolean;
-}
-
-async function pdfToText(bytes: Uint8Array): Promise<string> {
-  // Same pdfjs build the e-sign field scan already loads in this runtime.
-  // deno-lint-ignore no-explicit-any
-  const pdfjs: any = await import('npm:pdfjs-dist@4.7.76/legacy/build/pdf.mjs');
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
-  if (doc.numPages > MAX_PDF_PAGES) {
-    throw new LinkFetchError(
-      `That PDF has ${doc.numPages} pages; a linked PDF can have at most ${MAX_PDF_PAGES}. ` +
-        'Download it and add it as an Adviser reference entry instead.',
-    );
-  }
-  const pages: string[] = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    const page = await doc.getPage(n);
-    const content = (await page.getTextContent()) as { items: PdfTextItem[] };
-    pages.push(content.items.map((i) => i.str + (i.hasEOL ? '\n' : ' ')).join(''));
-  }
-  return pages
-    .join('\n\n')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-// ============================================================================
 // FETCH
 // ============================================================================
 
@@ -342,7 +310,14 @@ export async function fetchLinkedSource(rawUrl: string): Promise<FetchedLink> {
   let title: string | null = null;
   if (isPdf) {
     try {
-      text = await pdfToText(bytes);
+      const pdf = await pdfText(bytes, 1, MAX_PDF_PAGES);
+      if (pdf.pages > MAX_PDF_PAGES) {
+        throw new LinkFetchError(
+          `That PDF has ${pdf.pages} pages; a linked PDF can have at most ${MAX_PDF_PAGES}. ` +
+            'Download it and add it as an Adviser reference entry instead.',
+        );
+      }
+      text = pdf.text;
     } catch (err) {
       if (err instanceof LinkFetchError) throw err;
       log.warn('Linked PDF could not be read', { url, error: getErrMsg(err) });

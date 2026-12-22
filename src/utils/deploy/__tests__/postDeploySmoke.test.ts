@@ -21,10 +21,10 @@ type Probe = {
   name: string;
   path: string;
   expectedStatus: number;
-  json?: Record<string, string>;
+  json?: Record<string, string | boolean>;
   auth: 'none' | 'anon';
   surface: 'public' | 'gated';
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PUT';
   body?: unknown;
 };
 
@@ -491,14 +491,17 @@ describe('the agent-hub function probes', () => {
   const address = `${callSmoke('smoke.AGENT_HUB_BASE') as string}/mcp`;
   const source = (path: string) => readFileSync(resolve(repoRoot, path), 'utf8');
 
-  it('asks whether it booted, where an agent signs in, and whether tools need a token', () => {
+  it('asks whether it booted, where an agent signs in, and what it refuses', () => {
     expect(probes.map((probe) => [probe.path, probe.expectedStatus, probe.auth])).toEqual([
       ['/health', 200, 'none'],
       ['/mcp/.well-known/oauth-protected-resource', 200, 'none'],
       ['/mcp', 401, 'none'],
       ['/mcp', 401, 'anon'],
+      ['/files/' + 'A'.repeat(43), 404, 'none'],
     ]);
     expect(probes[1].json?.resource).toBe(address);
+    // `saved` tells this refusal from the shell's own 404 for a route that is not there.
+    expect(probes[4]).toMatchObject({ method: 'PUT', json: { saved: false } });
   });
 
   it('expects what the function answers, read from its source', () => {
@@ -508,6 +511,9 @@ describe('the agent-hub function probes', () => {
     const server = source('src/supabase/functions/server/password-vault-mcp.ts');
     expect(server).toContain("HUB_MCP_PATH = '/agent-hub/mcp'");
     expect(server).toContain(`'${probes[2].json!.error}'`);
+    const files = source('src/supabase/functions/server/vault-task-files.ts');
+    expect(files).toContain("HUB_FILES_PATH = '/agent-hub/files'");
+    expect(files).toContain("uploads.put('/:token{[A-Za-z0-9_-]{43}}'");
     expect(callSmoke("smoke.functionFromArgs(['--function', 'agent-hub'])")).toBe('agent-hub');
     expect(callSmoke("smoke.FUNCTIONS['agent-hub'].probes.length")).toBe(probes.length);
   });

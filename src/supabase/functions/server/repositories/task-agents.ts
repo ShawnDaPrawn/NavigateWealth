@@ -11,6 +11,7 @@ import type {
   TaskAgentChange,
   TaskAgentView,
 } from '../../../../shared/task-agents.ts';
+import type { TaskFile } from '../task-files.ts';
 
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const db = createClient(
@@ -108,6 +109,42 @@ export const askHelp = (agentId: string, taskId: string, question: string, previ
     p_task: taskId,
     p_question: question,
     p_preview: preview,
+  });
+
+/** With no file, or as a preview, it checks and saves nothing. */
+export const addAgentFile = (
+  agentId: string,
+  taskId: string,
+  file: TaskFile | null,
+  preview: boolean,
+) =>
+  rpc<'ok' | 'full' | null>('add_agent_file', {
+    p_agent: agentId,
+    p_task: taskId,
+    p_file: file,
+    p_preview: preview,
+  });
+
+/** A one-time address for one file, kept by its hash only. */
+export const openUpload = (agentId: string, taskId: string, hash: string, name: string) =>
+  rpc<'ok' | 'full' | null>('open_agent_upload', {
+    p_agent: agentId,
+    p_task: taskId,
+    p_hash: hash,
+    p_name: name,
+  });
+
+export const claimUpload = (hash: string) =>
+  rpc<{ agent: string; agentName: string; task: string; name: string } | null>('use_agent_upload', {
+    p_hash: hash,
+  });
+
+/** Null when the card is not this agent's; without a path when it has no such file. */
+export const cardFile = (agentId: string, taskId: string, fileId: string) =>
+  rpc<Partial<Pick<TaskFile, 'name' | 'type' | 'size' | 'path'>> | null>('agent_task_file', {
+    p_agent: agentId,
+    p_task: taskId,
+    p_file: fileId,
   });
 
 export const sendCard = (

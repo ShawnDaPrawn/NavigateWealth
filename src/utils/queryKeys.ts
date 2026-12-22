@@ -144,6 +144,7 @@ export const tasksKeys = {
     [...tasksKeys.manual(), 'published', q, offset] as const,
   comments: (id: string) => [...tasksKeys.detail(id), 'comments'] as const,
   checklist: (id: string) => [...tasksKeys.detail(id), 'checklist'] as const,
+  files: (id: string) => [...tasksKeys.detail(id), 'files'] as const,
   detail: (id: string) => [...tasksKeys.all, 'detail', id] as const,
 } as const;
 

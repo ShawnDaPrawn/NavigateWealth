@@ -150,8 +150,8 @@ stated prerequisite has already caused a production outage once.
   procedure's sharing; the agent never chooses who it reaches. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
   A To-Do card can be given to a connected agent by anyone who may edit tasks. The agent
-  reads the card, ticks its steps, leaves notes, asks for help and sends it to Review over
-  MCP; a person answers and approves
+  reads the card and its files, ticks its steps, leaves notes, adds files, asks for help and
+  sends it to Review over MCP; a person answers and approves
   ([agent tasks](runbooks/agent-tasks.md)). Super admins can also ask Vasco for an
   [internal draft](runbooks/password-manager.md#ask-vasco-for-a-draft) from a linked task.
   The `reports` function, deployed after `calculators`, makes the policy

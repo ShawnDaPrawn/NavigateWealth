@@ -25,10 +25,14 @@ import { getSkill, SkillChangedError, SkillLookupError } from './vault-skill-lib
 
 export class TaskToolError extends Error {}
 
-const GONE =
+export const GONE =
   'This card is not yours to work on now. It may have been taken back, put on hold or finished. Stop, and check my_tasks.';
 
-const event = (conn: StoredConnection, action: string, detail: string) =>
+export const event = (
+  conn: Pick<StoredConnection, 'id' | 'name'>,
+  action: string,
+  detail: string,
+) =>
   recordEvent({
     actorKind: 'connection',
     actorId: conn.id,
@@ -105,7 +109,7 @@ export async function getTask(conn: StoredConnection, taskId: string) {
 }
 
 /** Text an agent puts on a card stays there for staff, so it may hold no secret. */
-function checked(text: string) {
+export function checked(text: string) {
   if (carriesSecret(text))
     throw new TaskToolError('Leave out passwords, codes and tokens, then send it again.');
   return text;

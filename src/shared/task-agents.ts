@@ -72,6 +72,13 @@ export interface AgentCard {
   answeredAt: string | null;
   checklist: { id: string; text: string; done: boolean; done_by?: string; done_at?: string }[];
   notes: { at: string; by: string | null; text: string }[];
-  files: { name: string; type: string | null; size: number | null }[];
+  files: {
+    id?: string;
+    name: string;
+    type?: string;
+    size?: number;
+    added_by?: string;
+    added_at?: string;
+  }[];
   skill: { id: string; version: number } | null;
 }

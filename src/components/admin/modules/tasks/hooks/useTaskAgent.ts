@@ -25,7 +25,7 @@ export function useTaskAgent(taskId: string) {
   const stamp = view.data && (work ? work.id + work.state + work.changedAt : 'none');
   const seen = useRef(stamp);
 
-  // The board's label, the checklist and the card's status move with the agent's work.
+  // The board's label, the checklist, the files and the card's status move with the agent's work.
   useEffect(() => {
     if (!stamp || seen.current === stamp) return;
     const first = !seen.current;
@@ -36,6 +36,7 @@ export function useTaskAgent(taskId: string) {
       taskKeys.stats(),
       pendingCountsKeys.all,
       tasksKeys.checklist(taskId),
+      tasksKeys.files(taskId),
     ])
       void client.invalidateQueries({ queryKey: key });
   }, [client, stamp, taskId]);

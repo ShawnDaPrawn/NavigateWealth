@@ -9,9 +9,10 @@ back. An agent never completes a task.
 ```text
   Person                       Database                        Agent (agent-hub, MCP)
   Give to an agent ──────────► task_agent_work: given ───────► my_tasks, get_task
-                               opened_at on first read ◄────── get_task
+                               opened_at on first read ◄────── get_task, read_file
   sees the ticks  ◄─────────── checklist, name and time ◄───── tick_step
   sees the notes  ◄─────────── task_activity (update) ◄─────── add_note
+  opens the files ◄─────────── the card's files ◄───────────── attach_file
   "needs help"    ◄─────────── question ◄───────────────────── ask_for_help
   Send answer ───────────────► answered, unread again ───────► my_tasks
   reviews the card ◄────────── review, card to Review ◄─────── send_for_review
@@ -51,12 +52,25 @@ routine in Claude or a scheduled task in ChatGPT that does.
 ## What the agent is given
 
 `get_task` returns the title, description, instructions, checklist, the newest
-50 notes, file names, and the linked skill in full if a super admin has shared
+50 notes, its files (name, size and who added each), and the linked skill in full if a super admin has shared
 that skill with the agent. If the skill was published again after it was
 linked, the agent is told to stop and ask for help instead, as staff are told
 to stop. Identity, tax and bank account numbers are taken out of every text
-first (`agent-text.ts`, GUIDELINES §24.2). File contents and the linked
-client's record are not included.
+first (`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
+included.
+
+`read_file` gives the text of one file on the card: a PDF, `.txt`, `.md` or
+`.csv`, ten pages or 40,000 letters at a time. It never gives the file itself or
+a link to it. A scan, a picture and Word, Excel or PowerPoint cannot be read,
+and the agent is told to ask a person.
+
+**What the number filter can and cannot do.** It takes out 13-digit ID numbers,
+numbers written in a form's boxes, long numbers that follow a label such as
+"Account number", "Tax ref" or `account_number`, on the same line or the next,
+and long numbers in a CSV column headed that way. An amount such as R1 250 000
+stays. It cannot tell what an unlabelled number is, for example one in a table
+in a PDF, where the label is at the top of the column. Do not put a file on an
+agent's card if the agent must not see what is in it.
 
 ## What it can write, and how it is checked
 
@@ -64,6 +78,7 @@ client's record are not included.
 | ----------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `tick_step`       | `task_id`, `step_id`, `done`              | There is no such step, or it would untick a step this connection did not tick, even one with the same name  |
 | `add_note`        | `task_id`, `note` up to 4,000 letters     | It carries a password, code or token                                                                        |
+| `attach_file`     | `task_id`, `name`, and `content` for text | The name does not end in a type below, the text carries a password, or the card has 50 files                |
 | `ask_for_help`    | `task_id`, `question` up to 1,000 letters | The same. A new question replaces the open one                                                              |
 | `send_for_review` | `task_id`, `summary` up to 500 letters    | It carries a password, code or token. It reports how many checklist steps are not ticked, for you to decide |
 
@@ -72,6 +87,24 @@ answer "This card is not yours to work on now" unless the card is in To do,
 not on hold, and given to that connection at that moment: the database locks
 the task and checks before every write. The history names the agent, as
 "Claude (agent)", and each call is in **Agent Hub → Activity**.
+
+### Adding a file
+
+Text the agent wrote (`.txt`, `.md` or `.csv`) goes in `content`. For a
+PDF, Word, Excel, PowerPoint or picture file, `attach_file` answers with an
+address, and the agent sends the file there:
+
+```bash
+curl -T Statement.pdf "https://<project>.supabase.co/functions/v1/agent-hub/files/<one-time code>"
+```
+
+The address takes one file of up to 10 MB, once, within 15 minutes. It stops
+working if the card is taken back or the agent is paused or disconnected. Only
+its hash is stored (`task_agent_uploads`). What arrives must begin the way that
+type of file does: a sign-in page saved as `Statement.pdf` is refused. The card
+shows the file under **Attachments** with the agent's name; anyone who may edit
+tasks can delete it there. The agent's own machine must be able to reach the
+address, so allow `*.supabase.co` if it runs with a restricted network.
 
 ## Checking it
 
