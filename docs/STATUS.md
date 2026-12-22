@@ -575,9 +575,10 @@ stated prerequisite has already caused a production outage once.
   print their footer from the defaults in `src/shared/email/emailLayout.ts`,
   as no `email_footer_settings` is saved: "Wealthfront (Pty) Ltd (Reg. No.
   2024/071953/07), trading as Navigate Wealth" and the Pretoria, 0157 address.
-  An older row that nothing reads, `admin:email:footer`, still gave
-  "Wealthfront Pty Ltd" and an Irene address; it was corrected to match at the
-  owner's request the same day.
+  Rows that nothing read were deleted at the owner's request the same day:
+  `admin:email:footer`, which gave "Wealthfront Pty Ltd" and an Irene address,
+  and seven `admin:email:settings:<email>` rows, each `true`. No
+  `admin:email:` key is left.
 - **A printed form runs a table over a page rather than leaving a gap
   (2026-12-18, owner's request).** A table, tick list, details grid, repeater
   or text that reaches the foot of a page keeps the rows that fit and carries
