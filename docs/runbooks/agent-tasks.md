@@ -97,7 +97,9 @@ The code is `vault-task-client.ts`; who may open a client is decided in
 **What the number filter can and cannot do.** It takes out 13-digit ID numbers,
 numbers written in a form's boxes, long numbers that follow a label such as
 "Account number", "Tax ref" or `account_number`, on the same line or the next,
-and long numbers in a CSV column headed that way. An amount such as R1 250 000
+and long numbers in a CSV column headed that way. Letters among the digits, as
+in a passport number, make no difference. In the client's record, a field named
+as such a number is emptied whatever is in it. An amount such as R1 250 000
 stays. It cannot tell what an unlabelled number is, for example one in a table
 in a PDF, where the label is at the top of the column. Do not put a file on an
 agent's card if the agent must not see what is in it.
