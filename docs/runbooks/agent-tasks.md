@@ -59,16 +59,18 @@ to stop. Identity, tax and bank account numbers are taken out of every text
 first (`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
 included.
 
-`read_file` gives the text of one file on the card: a PDF, `.txt`, `.md`,
-`.csv` or `.json`, ten pages or 40,000 letters at a time. It never gives the
-file itself or a link to it. A scan, a picture and Word, Excel or PowerPoint
-cannot be read, and the agent is told to ask a person.
+`read_file` gives the text of one file on the card: a PDF, `.txt`, `.md` or
+`.csv`, ten pages or 40,000 letters at a time. It never gives the file itself or
+a link to it. A scan, a picture and Word, Excel or PowerPoint cannot be read,
+and the agent is told to ask a person.
 
 **What the number filter can and cannot do.** It takes out 13-digit ID numbers,
-numbers written in a form's boxes, and long numbers that follow a label such as
-"Account number" or "Tax ref", on the same line or the next. It cannot tell what
-an unlabelled number is, for example one under a column heading in a table. Do
-not put a file on an agent's card if the agent must not see what is in it.
+numbers written in a form's boxes, long numbers that follow a label such as
+"Account number", "Tax ref" or `account_number`, on the same line or the next,
+and long numbers in a CSV column headed that way. An amount such as R1 250 000
+stays. It cannot tell what an unlabelled number is, for example one in a table
+in a PDF, where the label is at the top of the column. Do not put a file on an
+agent's card if the agent must not see what is in it.
 
 ## What it can write, and how it is checked
 
@@ -88,7 +90,7 @@ the task and checks before every write. The history names the agent, as
 
 ### Adding a file
 
-Text the agent wrote (`.txt`, `.md`, `.csv`, `.json`) goes in `content`. For a
+Text the agent wrote (`.txt`, `.md` or `.csv`) goes in `content`. For a
 PDF, Word, Excel, PowerPoint or picture file, `attach_file` answers with an
 address, and the agent sends the file there:
 

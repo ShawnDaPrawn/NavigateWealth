@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer';
 import { Hono } from 'npm:hono';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { addAgentFile, cardFile, openUpload, claimUpload } from './repositories/task-agents.ts';
-import { withoutNumbers } from './agent-text.ts';
+import { carriesSecret, tableWithoutNumbers, withoutNumbers } from './agent-text.ts';
 import { pdfText } from './pdf-text.ts';
 import { sha256Hex } from './sha256.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -52,7 +52,6 @@ const KINDS = new Map(
     txt: text('text/plain'),
     md: text('text/markdown'),
     csv: text('text/csv'),
-    json: text('application/json'),
   }),
 );
 const ending = (name: string) => /\.([a-z0-9]+)$/i.exec(name.trim())?.[1].toLowerCase() ?? '';
@@ -111,7 +110,7 @@ export async function attachFile(
   const kind = kindOf(name);
   if (content !== undefined && !kind.text)
     throw new TaskToolError(
-      'Only a .txt, .md, .csv or .json file can be sent as content. Leave content out to get an address for this one.',
+      'Only a .txt, .md or .csv file can be sent as content. Leave content out to get an address for this one.',
     );
   if (content !== undefined) checked(content);
   settle(await addAgentFile(conn.id, task_id, null, true));
@@ -162,12 +161,15 @@ uploads.put('/:token{[A-Za-z0-9_-]{43}}', async (c) => {
   const bytes = await readCapped(c.req.raw);
   if (!bytes) return refuse('A file can be up to 10 MB. Make it smaller.' + again, 413);
   if (!bytes.length) return refuse('The file was empty. Check it.' + again, 400);
-  if (!matches(kindOf(upload.name), bytes))
+  const kind = kindOf(upload.name);
+  if (!matches(kind, bytes))
     return refuse(
       `That is not a .${ending(upload.name)} file. It may be a web page saved by mistake, such as a sign-in page. Check it.` +
         again,
       400,
     );
+  if (kind.text && carriesSecret(new TextDecoder().decode(bytes)))
+    return refuse('Leave out passwords, codes and tokens.' + again, 400);
   try {
     return c.json(await keep(agent, upload.task, upload.name, bytes), 201);
   } catch (error) {
@@ -189,12 +191,14 @@ async function readPart(name: string, type: string, path: string, part: number) 
   const pdf = type === 'application/pdf' || ending(name) === 'pdf';
   const isText = KINDS.get(ending(name))?.text || /^text\/(?:plain|csv|markdown)$/.test(type);
   if (!pdf && !isText)
-    throw new TaskToolError('Only the text of a PDF, .txt, .md, .csv or .json can be read.' + ASK);
+    throw new TaskToolError('Only the text of a PDF, .txt, .md or .csv can be read.' + ASK);
   const bytes = await loadTaskFile(path);
   if (!pdf) {
     if (bytes.byteLength > MAX_TEXT_BYTES)
       throw new TaskToolError('This file is too long to read here.' + ASK);
-    const all = withoutNumbers(new TextDecoder().decode(bytes));
+    const clean =
+      type === 'text/csv' || ending(name) === 'csv' ? tableWithoutNumbers : withoutNumbers;
+    const all = clean(new TextDecoder().decode(bytes));
     const parts = Math.max(1, Math.ceil(all.length / PART_LETTERS));
     return { parts, text: all.slice((part - 1) * PART_LETTERS, part * PART_LETTERS) };
   }

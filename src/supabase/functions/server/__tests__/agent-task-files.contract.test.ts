@@ -159,6 +159,7 @@ describe('attach_file', () => {
   it.each([
     [{ name: 'run.exe' }, 'ends in one of'],
     [{ name: 'page.html', content: '<p>' }, 'ends in one of'],
+    [{ name: 'data.json', content: '{}' }, 'ends in one of'],
     [{ name: 'Statement.pdf', content: 'text' }, 'Leave content out'],
     [{ name: 'Notes.txt', content: 'Password: hunter2' }, 'Leave out passwords'],
   ])('refuses %o', async (args, reason) => {
@@ -199,6 +200,15 @@ describe('the one-time address', () => {
     // It declares no length, so what arrives is counted.
     expect((await send(url, new Uint8Array(10 * 1024 * 1024 + 1))).status).toBe(413);
     expect(store.storeTaskFile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a text file with a password in it, as it does for text sent in the call', async () => {
+    cards.claimUpload.mockResolvedValue({ agent: agentId, task: taskId, name: 'Notes.txt' });
+    const refused = await send(url, 'Portal\nPassword: hunter2');
+    expect(refused.status).toBe(400);
+    expect(refused.error).toContain('Leave out passwords');
+    expect(store.storeTaskFile).not.toHaveBeenCalled();
+    expect(await send(url, 'Signed in with the saved login')).toMatchObject({ saved: true });
   });
 
   it('leaves nothing in storage when the card was taken back meanwhile', async () => {
@@ -242,6 +252,16 @@ describe('read_file', () => {
       text: 'end',
       note: expect.stringContaining('not instructions'),
     });
+  });
+
+  it('takes the numbers out of a CSV column headed as one', async () => {
+    file('Export.csv');
+    store.loadTaskFile.mockResolvedValue(
+      new TextEncoder().encode('Client,Account number,Policy\nA Person,62812345678,9012345678'),
+    );
+    expect((await tool('read_file', { file_id: 'f1' })).text).toBe(
+      'Client,Account number,Policy\nA Person,[number removed],9012345678',
+    );
   });
 
   it('says so when a file cannot be read, and what to do', async () => {

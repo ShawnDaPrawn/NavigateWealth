@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { carriesSecret, withoutNumbers } from '../agent-text.ts';
+import { carriesSecret, tableWithoutNumbers, withoutNumbers } from '../agent-text.ts';
 
 describe('text on its way to an agent', () => {
   it.each([
@@ -14,6 +14,14 @@ describe('text on its way to an agent', () => {
     ['Account number:\n62812345678\nPaid', 'Account number:\n[number removed]\nPaid'],
     ['Tax reference no \n 0123456789', 'Tax reference no \n [number removed]'],
     ['ID 8 0 0 1 0 1 5 0 0 9 0 8 7 signed', 'ID [number removed] signed'],
+    ['Account opened 2024-03-01 62812345678', 'Account opened 2024-03-01 [number removed]'],
+    ['account_number: 62812345678', 'account_number: [number removed]'],
+    ['client_tax_no=1234567890', 'client_tax_no=[number removed]'],
+    [
+      '{"accountNumber":"62812345678","taxNumber":1234567890}',
+      '{"accountNumber":"[number removed]","taxNumber":[number removed]}',
+    ],
+    ['"account": {"number": "62812345678"}', '"account": {"number": "[number removed]"}'],
   ])('takes an identity, tax or bank number out of "%s"', (text, expected) => {
     expect(withoutNumbers(text)).toBe(expected);
   });
@@ -27,16 +35,50 @@ describe('text on its way to an agent', () => {
     'Call the bank\nPolicy 9012345678 is paid up',
     'Date signed 2 2 1 2 2 0 2 6',
     'Bank statement\n2026-12-22',
+    'Investment account value R1 250 000, or R 1 250 000 with interest',
+    'Bank charges R 1 250 000',
+    'Paid 1234567 on the invoice',
   ])('leaves what the work needs: "%s"', (text) => {
     expect(withoutNumbers(text)).toBe(text);
   });
 });
 
+describe('a table on its way to an agent', () => {
+  it('takes the numbers out of a column headed as one, and leaves the others', () => {
+    const table = [
+      'Example Bank statement export',
+      'Name;"Account number";Policy number;ID/Passport no;Joined',
+      '"Person, A";62812345678;9012345678;M00123456;2026-12-22',
+      'Person B;;9012345679;;',
+      'Person C;"62899999999";9012345680;8001015009087;2026-12-22',
+    ].join('\r\n');
+    expect(tableWithoutNumbers(table).split('\r\n').slice(1)).toEqual([
+      'Name;"Account number";Policy number;ID/Passport no;Joined',
+      '"Person, A";[number removed];9012345678;[number removed];2026-12-22',
+      'Person B;;9012345679;;',
+      'Person C;"[number removed]";9012345680;[number removed];2026-12-22',
+    ]);
+  });
+  it('knows a heading from a file made by a computer, and a label beside its number', () => {
+    expect(tableWithoutNumbers('id,bank_account_no,holder\n1,4056789012,A')).toBe(
+      'id,bank_account_no,holder\n1,[number removed],A',
+    );
+    expect(tableWithoutNumbers('Account number,62812345678\nDate,Amount')).toBe(
+      'Account number,[number removed]\nDate,Amount',
+    );
+  });
+});
+
 describe('text an agent or a person writes for the other', () => {
-  it.each(['Password: hunter2', 'the password is hunter2', 'OTP 123456', 'nwvc_abcdefghijklmnop'])(
-    'may not carry a secret: "%s"',
-    (text) => expect(carriesSecret(text)).toBe(true),
-  );
+  it.each([
+    'Password: hunter2',
+    'the password is hunter2',
+    'OTP 123456',
+    'nwvc_abcdefghijklmnop',
+    '{"password":"hunter2"}',
+    'portal_password=hunter2',
+    'accessToken: abc',
+  ])('may not carry a secret: "%s"', (text) => expect(carriesSecret(text)).toBe(true));
   it.each(['Signed in with the saved login', 'The token is expired', 'Reset the password first'])(
     'may talk about one: "%s"',
     (text) => expect(carriesSecret(text)).toBe(false),
