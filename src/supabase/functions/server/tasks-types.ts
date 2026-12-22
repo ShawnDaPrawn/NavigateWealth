@@ -6,6 +6,7 @@
  * @module tasks-types
  */
 
+import type { BoardAgent } from '../../../shared/task-agents.ts';
 import type { TaskSource } from './task-source.ts';
 
 // ---------------------------------------------------------------------------
@@ -60,6 +61,8 @@ export interface KvTask {
   last_update_at?: string;
   /** Added by the board read: how many checklist steps are ticked. */
   checklist_progress?: { done: number; total: number };
+  /** The agent the card is with, or that did it. The board read adds it. */
+  agent?: BoardAgent;
   _nw_actor?: { id: string; at: string };
   completed_at?: string | null;
   sort_order: number;

@@ -42,10 +42,14 @@ const ChecklistItemSchema = z
     text: z.string().min(1).max(500),
     completed: z.boolean().default(false),
   })
-  .passthrough();
+  .passthrough()
+  // The database says who ticked a step (`save_task_checklist`). A request never does.
+  .transform(({ done_by: _by, done_at: _at, ...step }) => step);
 
 export const SaveChecklistSchema = z.object({
   checklist: z.array(ChecklistItemSchema).max(100, 'Maximum 100 checklist items'),
+  /** The list the person was looking at, so a save never undoes someone else's tick. */
+  base: z.array(ChecklistItemSchema).max(100).optional(),
 });
 
 export const CreateTaskSchema = z.object({

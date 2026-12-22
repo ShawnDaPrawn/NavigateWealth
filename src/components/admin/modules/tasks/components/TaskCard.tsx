@@ -10,7 +10,7 @@
 
 import { Draggable } from '@hello-pangea/dnd';
 import { ListChecks, MoreHorizontal } from 'lucide-react';
-import { format, isValid, parseISO } from 'date-fns';
+import { format, isToday, isValid, parseISO } from 'date-fns';
 import type { Task } from '../types';
 import { isWaiting } from '../types';
 import { PRIORITY_LABELS, STATUS_DISPLAY_LABELS } from '../constants';
@@ -134,6 +134,12 @@ export function TaskCard({
   const isDone = task.status === 'completed';
   const inReview = task.status === 'awaiting_approval';
   const mine = inReview && !!selfId && task.reviewer_id === selfId;
+  // The agent holding the card, or the one that did it. On hold, the reason shows instead.
+  const held = isDone || inReview || isWaiting(task.status) ? undefined : heldBy(task.agent);
+  const doneBy =
+    (inReview && task.agent?.state === 'review') || (isDone && task.agent?.state === 'done')
+      ? task.agent.name
+      : ownerName;
   const nameOf = (id?: string | null) => (id ? owners?.get(id)?.name : undefined);
   const day = (value?: string | null) => {
     const date = parseISO(value ?? '');
@@ -167,10 +173,11 @@ export function TaskCard({
               STATUS_DISPLAY_LABELS[task.status] +
               (task.follow_up_date ? ' · follow up ' + day(task.follow_up_date) : ''),
           }
-        : task.status === 'in_progress'
-          ? { tone: 'info' as const, text: STATUS_DISPLAY_LABELS.in_progress }
-          : null;
-  const meta = [(inReview || isDone) && ownerName && `Done by ${ownerName}`, fromLabel(task)]
+        : (held ??
+          (task.status === 'in_progress'
+            ? { tone: 'info' as const, text: STATUS_DISPLAY_LABELS.in_progress }
+            : null));
+  const meta = [(inReview || isDone) && doneBy && `Done by ${doneBy}`, fromLabel(task)]
     .filter(Boolean)
     .join(' · ');
   const due =
@@ -184,7 +191,7 @@ export function TaskCard({
     ? null
     : isDone
       ? 'Reopen'
-      : task.is_template
+      : task.is_template || held
         ? null
         : task.status === 'new'
           ? 'Start'
@@ -373,6 +380,20 @@ export function TaskCard({
       {confirmDialog}
     </div>
   );
+}
+
+/** "Claude working · since 11:05", for a card an agent has now. */
+function heldBy(agent: Task['agent']) {
+  if (agent?.state === 'help') return { tone: 'warn' as const, text: `${agent.name} needs help` };
+  if (agent?.state === 'given') return { tone: 'neutral' as const, text: `With ${agent.name}` };
+  if (agent?.state !== 'working') return undefined;
+  const since = parseISO(agent.since);
+  return {
+    tone: 'info' as const,
+    text:
+      `${agent.name} working` +
+      (isValid(since) ? ` · since ${format(since, isToday(since) ? 'HH:mm' : 'd MMM')}` : ''),
+  };
 }
 
 const initials = (name: string) =>

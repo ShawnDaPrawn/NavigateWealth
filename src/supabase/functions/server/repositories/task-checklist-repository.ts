@@ -1,3 +1,4 @@
+import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import { KV_BATCH_SIZE } from '../kv-batch.ts';
 import { createKvRepository } from './kv-repository.ts';
 
@@ -5,6 +6,9 @@ export interface StoredChecklistItem {
   id: string;
   text: string;
   completed: boolean;
+  /** Who ticked it, a person or an agent, and when. Set by the database only. */
+  done_by?: string;
+  done_at?: string;
 }
 
 // The board and issue automation both replace the entire ordered list.
@@ -18,6 +22,30 @@ export const taskChecklists = {
     return (await rows.get(taskId)) ?? [];
   },
   replace: rows.put,
+
+  /**
+   * A person's save. `base` is the list they were looking at: null comes back,
+   * and nothing is saved, when an agent or a colleague has changed it since.
+   */
+  async save(
+    taskId: string,
+    items: StoredChecklistItem[],
+    base: StoredChecklistItem[] | undefined,
+    name: string,
+  ): Promise<StoredChecklistItem[] | null> {
+    const db = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
+    const { data, error } = await db.rpc('save_task_checklist', {
+      p_task: taskId,
+      p_items: items,
+      p_base: base ?? null,
+      p_name: name,
+    });
+    if (error) throw new Error('Could not save the checklist');
+    return data as StoredChecklistItem[] | null;
+  },
   removeForTask: rows.remove,
 
   /**

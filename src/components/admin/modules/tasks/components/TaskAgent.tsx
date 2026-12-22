@@ -5,6 +5,7 @@ import { DsButton, DsMeta, DsPill, Notice, useConfirm } from '../../../layout/pa
 import { useTaskPeople } from '../hooks/useTaskQueries';
 import { useTaskAgent } from '../hooks/useTaskAgent';
 import { canSendForReview, reviewerFor } from '../taskReview';
+import type { TaskAgentWork } from '../../../../../shared/task-agents';
 import type { Task } from '../types';
 
 const time = (value: string | null) => {
@@ -20,12 +21,42 @@ interface Props {
   issue: string | null;
 }
 
-/** Give the card to an agent, see how far it is, or take it back. */
+/** How far the agent is, in the pill and in a sentence. */
+function standing(work: TaskAgentWork, waiting: boolean) {
+  const { agentName, question, openedAt, answeredAt, sentBackAt } = work;
+  if (waiting)
+    return {
+      tone: 'neutral' as const,
+      label: 'On hold',
+      progress: 'On hold until the task is resumed.',
+    };
+  if (question)
+    return {
+      tone: 'warn' as const,
+      label: 'Needs help',
+      progress: `Asked on ${time(work.askedAt)}. ${agentName} goes on once someone answers.`,
+    };
+  if (openedAt)
+    return {
+      tone: 'info' as const,
+      label: 'Working',
+      progress: `Read the card on ${time(openedAt)}. When it is done, the card moves to Review.`,
+    };
+  let progress = `Given on ${time(work.givenAt)}. ${agentName} picks it up on its next run.`;
+  if (answeredAt)
+    progress = `Answered on ${time(answeredAt)}. ${agentName} reads it on its next run.`;
+  else if (sentBackAt)
+    progress = `Sent back on ${time(sentBackAt)}. ${agentName} reads your note on its next run.`;
+  return { tone: 'neutral' as const, label: 'Not started', progress };
+}
+
+/** Give the card to an agent, see how far it is, answer it, or take it back. */
 export function TaskAgent({ task, editable, busy, issue }: Props) {
   const directory = useTaskPeople();
   const { view, change } = useTaskAgent(task.id);
   const { confirm, confirmDialog } = useConfirm();
   const [draft, setDraft] = useState<{ agentId: string; instructions: string }>();
+  const [answer, setAnswer] = useState('');
   const { agents = [], work } = view.data ?? {};
   const open = canSendForReview(task);
   const selfId = directory.data?.selfId;
@@ -40,14 +71,16 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
       });
       if (ok) change.mutate({ action: 'stop', workId: work.id });
     };
+    const { question, askedAt } = work;
+    const reply = () => {
+      if (askedAt)
+        change.mutate(
+          { action: 'answer', workId: work.id, askedAt, answer: answer.trim() },
+          { onSuccess: () => setAnswer('') },
+        );
+    };
     const waiting = task.status !== 'new' && task.status !== 'in_progress';
-    const progress = waiting
-      ? `On hold until the task is resumed.`
-      : work.openedAt
-        ? `Read the card on ${time(work.openedAt)}. When it is done, the card moves to Review.`
-        : work.sentBackAt
-          ? `Sent back on ${time(work.sentBackAt)}. ${agentName} reads your note on its next run.`
-          : `Given on ${time(work.givenAt)}. ${agentName} picks it up on its next run.`;
+    const { tone, label, progress } = standing(work, waiting);
     return (
       <section
         aria-labelledby="task-agent-card"
@@ -58,15 +91,41 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
           <h2 id="task-agent-card" className="font-semibold text-nw-ink">
             With {agentName}
           </h2>
-          <DsPill tone={work.openedAt && !waiting ? 'info' : 'neutral'}>
-            {waiting ? 'On hold' : work.openedAt ? 'Working' : 'Not started'}
-          </DsPill>
+          <DsPill tone={tone}>{label}</DsPill>
         </div>
         <DsMeta aria-live="polite">{progress}</DsMeta>
         {!work.connected && (
           <Notice kind="attention" title={`${agentName} is not connected at the moment.`}>
             Take the task back, or ask a super admin to check it in the Agent Hub.
           </Notice>
+        )}
+        {question && (
+          <div className="grid gap-2">
+            <h3 className="text-sm font-medium text-nw-ink">{agentName} asks</h3>
+            <p className="whitespace-pre-wrap text-sm text-nw-ink">{question}</p>
+            {editable && (
+              <fieldset disabled={busy || change.isPending} className="grid min-w-0 gap-2">
+                <Textarea
+                  aria-label={`Your answer to ${agentName}`}
+                  placeholder="Your answer. Never write a password here."
+                  maxLength={4000}
+                  value={answer}
+                  onChange={(event) => setAnswer(event.target.value)}
+                  className="min-h-[80px]"
+                />
+                <div className="ds-toolbar">
+                  <DsButton
+                    type="button"
+                    variant="primary"
+                    disabled={!answer.trim()}
+                    onClick={reply}
+                  >
+                    Send answer
+                  </DsButton>
+                </div>
+              </fieldset>
+            )}
+          </div>
         )}
         <div className="grid gap-1">
           <h3 className="text-sm font-medium text-nw-ink">Instructions</h3>

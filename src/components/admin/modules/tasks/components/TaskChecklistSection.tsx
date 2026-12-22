@@ -4,9 +4,16 @@ import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { Checkbox } from '../../../../ui/checkbox';
 import { Skeleton } from '../../../../ui/skeleton';
+import { format, isValid, parseISO } from 'date-fns';
 import { CheckSquare, GripVertical, X } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import type { TaskChecklistItem } from '../types';
+
+/** "Claude (agent) · 22 Dec, 11:05": who ticked the step and when. */
+function tickedBy({ done_by, done_at }: TaskChecklistItem) {
+  const at = parseISO(done_at ?? '');
+  return isValid(at) ? `${done_by} · ${format(at, 'd MMM, HH:mm')}` : done_by;
+}
 
 interface TaskChecklistSectionProps {
   checklistItems: TaskChecklistItem[];
@@ -113,12 +120,17 @@ export function TaskChecklistSection({
                           checked={item.completed}
                           onCheckedChange={() => handleToggleChecklistItem(item.id)}
                         />
-                        <Label
-                          htmlFor={`checklist-${item.id}`}
-                          className={`min-w-0 flex-1 text-sm cursor-pointer [overflow-wrap:anywhere] ${item.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}
-                        >
-                          {item.text}
-                        </Label>
+                        <div className="grid min-w-0 flex-1 gap-0.5 [overflow-wrap:anywhere]">
+                          <Label
+                            htmlFor={`checklist-${item.id}`}
+                            className={`text-sm cursor-pointer ${item.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}
+                          >
+                            {item.text}
+                          </Label>
+                          {item.completed && item.done_by && (
+                            <span className="ds-meta">{tickedBy(item)}</span>
+                          )}
+                        </div>
                         <button
                           type="button"
                           disabled={disabled}

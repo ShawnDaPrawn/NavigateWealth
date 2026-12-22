@@ -14,6 +14,7 @@ declare
   born text:='2026-12-22T08:00:00.000Z';
   conn jsonb;
   card jsonb;
+  list jsonb;
   work uuid;
   sid uuid:=gen_random_uuid();
   lid uuid;
@@ -24,6 +25,9 @@ begin
     or has_function_privilege('anon','public.open_agent_task(uuid,uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.give_task_to_agent(uuid,text,uuid,text,uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.send_agent_task(uuid,uuid,text,uuid,boolean)','EXECUTE')
+    or has_function_privilege('authenticated','public.save_task_checklist(text,jsonb,jsonb,text)','EXECUTE')
+    or has_function_privilege('authenticated','public.answer_agent_task(uuid,uuid,timestamptz,text,uuid,text)','EXECUTE')
+    or has_function_privilege('anon','public.board_task_agents()','EXECUTE')
     then raise exception 'grants'; end if;
   conn:=jsonb_build_object('status','active','expiresAt',now()+interval '1 day','tokenHash','PRIVATE','secretHash','PRIVATE');
   insert into public.kv_store_91ed8379(key,value) values
@@ -63,6 +67,46 @@ begin
     then raise exception 'note'; end if;
 
   -- Waiting pauses it
+  -- Ticking: the agent's own name and time, never a person's tick undone by it.
+  update public.kv_store_91ed8379 set value='[{"id":"a","text":"Sign in","completed":true,"done_by":"Example Person"},{"id":"b","text":"Download","completed":false}]' where key='task_checklist:'||tid;
+  if public.tick_agent_step(other,tid,'b',true,false) is not null then raise exception 'tick isolation'; end if;
+  if public.tick_agent_step(claude,tid,'zz',true,false)->>'result'<>'no_step' then raise exception 'no such step'; end if;
+  if public.tick_agent_step(claude,tid,'a',false,false)->>'result'<>'not_yours' then raise exception 'a person''s tick'; end if;
+  if public.tick_agent_step(claude,tid,'b',true,true)<>'{"result":"ok","done":2,"total":2}'::jsonb then raise exception 'tick preview'; end if;
+  if (select value#>>'{1,completed}' from public.kv_store_91ed8379 where key='task_checklist:'||tid)<>'false' then raise exception 'tick preview saved'; end if;
+  perform public.tick_agent_step(claude,tid,'b',true,false);
+  select value into list from public.kv_store_91ed8379 where key='task_checklist:'||tid;
+  if list#>>'{1,completed}'<>'true' or list#>>'{1,done_by}'<>'Example agent (agent)' or list#>>'{1,done_at}' is null
+    or list#>>'{0,done_by}'<>'Example Person' then raise exception 'tick'; end if;
+  -- A person's save: refused on an old list, and it never says who ticked what.
+  if public.save_task_checklist(tid::text,'[]','[{"id":"a","text":"Sign in","completed":true},{"id":"b","text":"Download","completed":false}]','Example Person') is not null
+    then raise exception 'old list'; end if;
+  card:=public.save_task_checklist(tid::text,'[{"id":"b","text":"Download","completed":true,"done_by":"Forged"},{"id":"a","text":"Sign in","completed":false,"done_by":"Forged"},{"id":"c","text":"File it","completed":true,"done_by":"Forged"}]',list,'Second Person');
+  if card#>>'{0,done_by}'<>'Example agent (agent)' or card#>'{0,done_at}'<>list#>'{1,done_at}' or card->1 ? 'done_by'
+    or card#>>'{2,done_by}'<>'Second Person' then raise exception 'who ticked'; end if;
+  if public.tick_agent_step(claude,tid,'b',false,false)->>'done'<>'1' then raise exception 'untick'; end if;
+  if (select value->0 ? 'done_by' from public.kv_store_91ed8379 where key='task_checklist:'||tid) then raise exception 'unticked by nobody'; end if;
+  if public.save_task_checklist(gen_random_uuid()::text,'[]',null,'Example Person') is not null then raise exception 'no task'; end if;
+  update public.kv_store_91ed8379 set value='[{"id":"a","text":"Sign in","completed":true},{"id":"b","text":"Download","completed":false}]' where key='task_checklist:'||tid;
+  -- Help: one open question, answered by a person who has seen it.
+  if (select a->>'state' from jsonb_array_elements(public.board_task_agents()) a where a->>'task'=tid::text)<>'working' then raise exception 'board working'; end if;
+  if public.ask_agent_help(other,tid,'Which one?',false) or not public.ask_agent_help(claude,tid,'Which one?',true)
+    then raise exception 'ask preview'; end if;
+  if public.task_agent_card(tid)#>>'{work,question}' is not null then raise exception 'ask preview saved'; end if;
+  if public.ask_agent_help(claude,tid,repeat('x',1001),false) or not public.ask_agent_help(claude,tid,'Which one?',false) then raise exception 'ask'; end if;
+  card:=public.task_agent_card(tid);
+  if card#>>'{work,question}'<>'Which one?' or public.agent_tasks(claude)#>>'{0,asked}'<>'true'
+    or (select a->>'state' from jsonb_array_elements(public.board_task_agents()) a where a->>'task'=tid::text)<>'help' then raise exception 'asked'; end if;
+  if public.answer_agent_task(tid,work,now()-interval '1 day','The first',staff,'Example Person') then raise exception 'another question'; end if;
+  if not public.answer_agent_task(tid,work,(card#>>'{work,askedAt}')::timestamptz,'The first',staff,'Example Person')
+    or public.answer_agent_task(tid,work,(card#>>'{work,askedAt}')::timestamptz,'The second',staff,'Example Person') then raise exception 'answer'; end if;
+  card:=public.agent_tasks(claude);
+  if card#>>'{0,asked}'<>'false' or card#>>'{0,opened}'<>'false' or card#>>'{0,answered_at}' is null
+    or (select a->>'state' from jsonb_array_elements(public.board_task_agents()) a where a->>'task'=tid::text)<>'given' then raise exception 'answered'; end if;
+  card:=public.open_agent_task(claude,tid);
+  if card#>>'{notes,0,text}'<>'Answer for Example agent: The first' or card#>>'{notes,0,by}'<>'Example Person'
+    or card#>>'{notes,1,text}'<>'Needs help: Which one?' then raise exception 'question and answer in the history'; end if;
+  perform public.ask_agent_help(claude,tid,'And now?',false);
   update public.kv_store_91ed8379 set value=value||'{"status":"waiting_client"}' where key=task_key;
   if public.agent_tasks(claude)<>'[]'::jsonb or public.add_agent_note(claude,tid,'x',false) then raise exception 'waiting'; end if;
   update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
@@ -75,6 +119,8 @@ begin
   if public.send_agent_task(claude,tid,repeat('x',501),boss,false) is not null then raise exception 'summary length'; end if;
   card:=public.send_agent_task(claude,tid,'Done it',boss,false);
   if card->>'sent'<>'true' then raise exception 'send'; end if;
+  if public.task_agent_card(tid)#>>'{work,question}' is not null
+    or (select a->>'state' from jsonb_array_elements(public.board_task_agents()) a where a->>'task'=tid::text)<>'review' then raise exception 'board review'; end if;
   select value into card from public.kv_store_91ed8379 where key=task_key;
   if card->>'status'<>'awaiting_approval' or card->>'reviewer_id'<>boss::text or card->>'waiting_reason'<>'Done it'
     or card->>'updated_at'=born then raise exception 'in review %',card; end if;
@@ -92,9 +138,10 @@ begin
   if (select value->>'reviewer_id' from public.kv_store_91ed8379 where key=task_key)<>staff::text then raise exception 'reviewer fallback'; end if;
   update public.kv_store_91ed8379 set value=value||'{"status":"completed"}' where key=task_key;
   if (select state from public.task_agent_work where id=work)<>'done' then raise exception 'approved'; end if;
+  if (select a->>'state' from jsonb_array_elements(public.board_task_agents()) a where a->>'task'=tid::text)<>'done' then raise exception 'board done'; end if;
   -- Reopened work is not picked up by the agent on its own
   update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
-  if public.agent_tasks(claude)<>'[]'::jsonb then raise exception 'reopened'; end if;
+  if public.agent_tasks(claude)<>'[]'::jsonb or public.task_agent_card(tid)->'work'<>'null'::jsonb then raise exception 'reopened'; end if;
 
   -- Taking it back
   if public.give_task_to_agent(tid,born,claude,'Again',staff)<>'ok' then raise exception 'give again'; end if;

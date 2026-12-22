@@ -256,7 +256,19 @@ describe('task comments', () => {
 
 describe('task checklists', () => {
   const load = () => checklists.request('/a', { headers: admin });
-  const save = (checklist: unknown) => checklists.request('/a', post({ checklist }));
+  const save = (checklist: unknown, base?: unknown) =>
+    checklists.request('/a', post({ checklist, base }));
+  // The database keeps the list (scripts/ops/check-task-agent-work.sql has its rules).
+  const saved = vi.fn();
+  beforeEach(() => {
+    saved.mockReset();
+    rpc.mockImplementation(async (name: string, args: { p_task: string; p_items: unknown }) => {
+      if (name !== 'save_task_checklist') return { data: [] };
+      saved(args);
+      kvStore.set('task_checklist:' + args.p_task, args.p_items);
+      return { data: args.p_items };
+    });
+  });
   const first = { id: 'one', text: 'Verify', completed: true, legacyField: 12 };
   const second = { id: 'two', text: 'Review', completed: false };
 
@@ -311,8 +323,29 @@ describe('task checklists', () => {
     ]) {
       expect((await save(invalid)).status).toBe(400);
     }
-    expect(store.set).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveBeenCalledTimes(1);
     expect(kvStore.get('task_checklist:a')).toEqual(full);
+  });
+
+  it('saves in the name of the person signed in, against the list they saw', async () => {
+    kvStore.set('personnel:profile:staff', {
+      id: 'staff',
+      firstName: 'Alex',
+      lastName: 'Jones',
+      status: 'active',
+    });
+    const forged = { ...first, done_by: 'Someone else', done_at: '2020-01-01' };
+    expect((await save([forged], [second])).status).toBe(200);
+    expect(saved).toHaveBeenCalledWith({
+      p_task: 'a',
+      p_items: [first],
+      p_base: [second],
+      p_name: 'Alex Jones',
+    });
+    rpc.mockResolvedValueOnce({ data: null });
+    const refused = await save([first], [second]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toContain('The checklist changed');
   });
 
   it('distinguishes unavailable storage from empty data and reports failed replacements', async () => {
@@ -324,7 +357,7 @@ describe('task checklists', () => {
       success: false,
       error: 'Failed to fetch checklist',
     });
-    vi.mocked(store.set).mockRejectedValueOnce(new Error('private failure'));
+    rpc.mockResolvedValueOnce({ error: 'private failure' });
     const failed = await save([second]);
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({ success: false, error: 'Failed to save checklist' });

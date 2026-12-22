@@ -18,6 +18,9 @@ vi.mock('../../api', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from 'sonner';
+import { APIError } from '../../../../../../utils/api/client';
+import { TasksAPI } from '../../api';
 import { useTaskChecklist } from '../useTaskChecklist';
 
 describe('the checklist and the board', () => {
@@ -53,5 +56,27 @@ describe('the checklist and the board', () => {
       }),
     );
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: tasksKeys.lists() });
+  });
+
+  it('sends the list as it was seen, and reads it again when an agent changed it first', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useTaskChecklist('t', true, true), { wrapper });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    const cause = new APIError('The checklist changed. Check it and try again.', 409);
+    vi.mocked(TasksAPI.saveChecklist).mockRejectedValueOnce(
+      Object.assign(new Error(cause.message), { details: cause }),
+    );
+    const ticked = [
+      { ...steps[0], done_by: 'Claude (agent)' },
+      { ...steps[1], completed: true },
+    ];
+    vi.mocked(TasksAPI.getChecklist).mockResolvedValueOnce(ticked);
+    act(() => result.current.handleToggleChecklistItem('s1'));
+    await waitFor(() => expect(result.current.checklistItems).toEqual(ticked));
+    expect(vi.mocked(TasksAPI.saveChecklist).mock.lastCall?.[2]).toEqual(steps);
+    expect(toast.error).toHaveBeenCalledWith('The checklist changed. Check it and try again.');
   });
 });

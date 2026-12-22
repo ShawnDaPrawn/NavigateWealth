@@ -150,8 +150,14 @@ The [admin routes](../../../../supabase/functions/server/tasks-checklist-routes.
 and [issue automation](../../../../supabase/functions/server/quality-issues-automation.ts)
 use the same [checklist repository](../../../../supabase/functions/server/repositories/task-checklist-repository.ts).
 The key is `task_checklist:<taskId>`. A missing row returns an empty
-array. Saving replaces the entire array in display order. The last successful
-write wins, including a save of an empty array. A failed read or write returns
+array. Saving replaces the entire array in display order. The admin screen
+sends the list it was showing (`base`): if a colleague or an agent has changed
+it since, nothing is saved, the route answers 409 and the screen reads the list
+again. The check and the save are one database call (`save_task_checklist`),
+which also records who ticked each step and when (`done_by`, `done_at`). A
+request cannot set those two. Agents tick steps with `tick_step`
+([agent tasks](../../../../../docs/runbooks/agent-tasks.md)). Issue automation
+and a new task's first steps are written directly. A failed read or write returns
 an error to the route and must never be presented as a successful save.
 
 The admin route accepts up to 100 entries. Each has a non-empty ID and 1 to
@@ -240,6 +246,13 @@ Completed), the title, the linked client and where the task came from (such as
 initials, the due date and how late it is, the checklist count and the next
 step. In Review and Completed the line also says who did the work. The
 description stays on the task page.
+
+While an agent has the card, the first line says so instead: "With Claude",
+"Claude working · since 11:05" or "Claude needs help", and the card has no Start
+or Send for review button (the menu keeps the second). A waiting card shows
+what it waits for. On the open card, the full checklist starts open, so the
+agent's ticks can be seen. The board read adds this as `agent`, from
+`board_task_agents()`, and loads without it if that read fails.
 
 ## Waiting
 

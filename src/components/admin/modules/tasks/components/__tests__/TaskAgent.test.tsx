@@ -27,6 +27,10 @@ const work: TaskAgentWork = {
   givenAt: '2026-12-22T07:58:00Z',
   openedAt: null,
   sentBackAt: null,
+  question: null,
+  askedAt: null,
+  answeredAt: null,
+  changedAt: '2026-12-22T07:58:00Z',
   state: 'given',
   connected: true,
 };
@@ -120,6 +124,11 @@ describe('while an agent has the card', () => {
     [{}, 'Not started', /picks it up on its next run/],
     [{ openedAt: '2026-12-22T08:02:00Z' }, 'Working', /Read the card on/],
     [{ sentBackAt: '2026-12-22T09:00:00Z' }, 'Not started', /reads your note on its next run/],
+    [
+      { sentBackAt: '2026-12-22T09:00:00Z', answeredAt: '2026-12-22T09:30:00Z' },
+      'Not started',
+      /Answered on .* reads it on its next run/,
+    ],
   ])('says how far it is', async (held, pill, progress) => {
     show(held);
     expect(await screen.findByText(pill)).toBeTruthy();
@@ -131,6 +140,40 @@ describe('while an agent has the card', () => {
     show({ connected: false }, { on: { ...task, status: 'waiting_client' } });
     expect(await screen.findByText('On hold')).toBeTruthy();
     expect(screen.getByText('Claude is not connected at the moment.')).toBeTruthy();
+  });
+
+  const asked = {
+    openedAt: '2026-12-22T08:02:00Z',
+    question: 'Which account?',
+    askedAt: '2026-12-22T09:30:00.123456+00:00',
+  };
+  it('shows its question and sends the answer to that question', async () => {
+    show(asked);
+    expect(await screen.findByText('Needs help')).toBeTruthy();
+    expect(screen.getByText('Which account?')).toBeTruthy();
+    expect(button('Send answer').disabled).toBe(true);
+    const box = screen.getByLabelText('Your answer to Claude');
+    fireEvent.change(box, { target: { value: ' The first one. ' } });
+    post.mockRejectedValueOnce(new Error('The question was answered or the task changed.'));
+    fireEvent.click(button('Send answer'));
+    expect(await screen.findByText(/question was answered/)).toBeTruthy();
+    expect(screen.getByDisplayValue('The first one.')).toBeTruthy();
+
+    saves({ ...work, answeredAt: '2026-12-22T09:31:00Z' });
+    fireEvent.click(button('Send answer'));
+    expect(await screen.findByText(/Answered on/)).toBeTruthy();
+    expect(post).toHaveBeenLastCalledWith(
+      ENDPOINT,
+      { action: 'answer', workId: 'work', askedAt: asked.askedAt, answer: 'The first one.' },
+      expect.anything(),
+    );
+    expect(screen.queryByText('Which account?')).toBeNull();
+  });
+
+  it('shows the question but no answer box to someone who cannot edit', async () => {
+    show(asked, { editable: false });
+    expect(await screen.findByText('Which account?')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('takes the card back only after asking', async () => {

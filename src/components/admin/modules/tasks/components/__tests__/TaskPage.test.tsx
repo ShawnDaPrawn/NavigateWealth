@@ -34,7 +34,8 @@ vi.mock('@/utils/api', () => ({
   api: { get: (url: string) => apiGet(url), post: apiPost, put: vi.fn(), delete: apiDelete },
 }));
 
-vi.mock('@/utils/api/client', () => ({
+vi.mock('@/utils/api/client', async (original) => ({
+  ...(await original<object>()),
   api: { get: (url: string) => apiGet(url), post: apiPost, delete: apiDelete },
 }));
 
@@ -338,6 +339,7 @@ describe('task detail changes', () => {
     await waitFor(() =>
       expect(apiPost).toHaveBeenLastCalledWith('/task-checklists/a', {
         checklist: [steps[1], steps[0]],
+        base: steps,
       }),
     );
     expect(screen.getAllByRole('checkbox')[0].getAttribute('aria-checked')).toBe('true');

@@ -22,18 +22,23 @@ export function useTaskAgent(taskId: string) {
   });
   const work = view.data?.work;
   const held = work?.state === 'given';
-  const stamp = work ? work.id + work.state : '';
+  const stamp = view.data && (work ? work.id + work.state + work.changedAt : 'none');
   const seen = useRef(stamp);
 
-  // The board and the card's status move with the agent's work.
+  // The board's label, the checklist and the card's status move with the agent's work.
   useEffect(() => {
-    if (!view.data || seen.current === stamp) return;
-    const first = seen.current === '';
+    if (!stamp || seen.current === stamp) return;
+    const first = !seen.current;
     seen.current = stamp;
     if (first) return;
-    for (const key of [taskKeys.lists(), taskKeys.stats(), pendingCountsKeys.all])
+    for (const key of [
+      taskKeys.lists(),
+      taskKeys.stats(),
+      pendingCountsKeys.all,
+      tasksKeys.checklist(taskId),
+    ])
       void client.invalidateQueries({ queryKey: key });
-  }, [client, stamp, view.data]);
+  }, [client, stamp, taskId]);
 
   // Each poll may follow a new note.
   const polled = view.dataUpdatedAt;
@@ -50,8 +55,12 @@ export function useTaskAgent(taskId: string) {
     onSuccess: async (data, input) => {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, data);
-      const name = data.work?.agentName;
-      toast.success(input.action === 'give' ? 'Given to ' + (name ?? 'the agent') : 'Taken back');
+      const name = data.work?.agentName ?? 'the agent';
+      toast.success(
+        { give: 'Given to ' + name, answer: 'Answer sent to ' + name, stop: 'Taken back' }[
+          input.action
+        ],
+      );
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey });
