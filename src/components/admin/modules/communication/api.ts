@@ -144,6 +144,7 @@ function mapCampaignsToActivityLog(campaigns: BackendCampaign[]): ActivityLogEnt
         templateUsed: campaign.origin === 'direct' ? 'Individual Message' : 'Custom Email',
         status: campaign.status,
         origin: campaign.origin === 'direct' ? 'direct' : 'campaign',
+        scheduling: campaign.scheduling?.type === 'scheduled' ? campaign.scheduling : undefined,
         stats: campaign.stats,
         cc: campaign.cc,
         failureReason: campaign.failureReason,
@@ -350,6 +351,11 @@ export const communicationApi = {
 
   async sendCampaign(id: string): Promise<{ success: boolean; message?: string }> {
     return api.post<{ success: boolean; message?: string }>(ENDPOINTS.CAMPAIGN_SEND(id), {});
+  },
+
+  /** Stop a scheduled message, and the rest of its series, before it goes out. */
+  async cancelCampaign(id: string): Promise<void> {
+    await api.post(ENDPOINTS.CAMPAIGN_CANCEL(id), {});
   },
 
   // History & Logs

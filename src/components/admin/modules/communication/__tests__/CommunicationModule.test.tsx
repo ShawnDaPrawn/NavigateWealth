@@ -36,6 +36,7 @@ const api = vi.hoisted(() => ({
   getHistoryPage: vi.fn(),
   findHistoryEntry: vi.fn(),
   getDeliveries: vi.fn(),
+  cancelCampaign: vi.fn(),
   getAllTemplates: vi.fn(),
   toggleTemplate: vi.fn(),
 }));
@@ -217,6 +218,35 @@ describe('Communication history', () => {
     expect(api.findHistoryEntry).toHaveBeenCalledWith('camp-old');
     expect(search()).toBe('?module=communication&tab=history&message=camp-old');
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('shows when a scheduled message goes out and cancels it', async () => {
+    api.getHistoryPage.mockResolvedValue({
+      entries: [
+        {
+          ...logs[0],
+          status: 'scheduled',
+          scheduling: {
+            type: 'scheduled',
+            startDate: '2099-01-31T06:00:00.000Z',
+            isRecurring: true,
+            recurringFrequency: 'monthly',
+          },
+        },
+      ],
+      total: 1,
+      senderOptions: [],
+      kindOptions: [],
+    });
+    api.cancelCampaign.mockResolvedValue(undefined);
+    renderAt(`/admin?module=communication&tab=history&message=${logs[0].id}`);
+    expect(await screen.findByText('Sends on 31 January 2099 at 08:00')).toBeDefined();
+    expect(screen.getByText('Repeats monthly until cancelled')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel this message' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel message' }));
+    await waitFor(() => expect(api.cancelCampaign).toHaveBeenCalledWith(logs[0].id));
+    expect(await screen.findByText('Cancelled')).toBeDefined();
   });
 
   it('says so when the message in the address is not in the list', async () => {

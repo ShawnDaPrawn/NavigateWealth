@@ -83,6 +83,7 @@ const CAMPAIGN_STATUSES = new Set<CampaignStatus>([
   'partial',
   'failed',
   'rejected',
+  'cancelled',
 ]);
 
 export function parseHistorySource(raw: string | undefined): HistorySource | undefined {

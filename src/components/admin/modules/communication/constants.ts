@@ -16,6 +16,7 @@ export const ENDPOINTS = {
   READ_MESSAGE: (id: string) => `communication/read/${id}`,
   GROUP_BY_ID: (id: string) => `communication/groups/${id}`,
   CAMPAIGN_SEND: (id: string) => `communication/campaigns/${id}/send`,
+  CAMPAIGN_CANCEL: (id: string) => `communication/campaigns/${id}/cancel`,
   MESSAGE_BY_ID: (id: string) => `communication/inbox/${id}`,
   CLIENT_LOGS: (clientId: string) => `clients/${clientId}/communication`,
 } as const;

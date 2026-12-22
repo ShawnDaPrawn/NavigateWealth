@@ -4,16 +4,12 @@ import {
   CommunicationClient,
   SupabaseAdminClient,
   RecipientSelection,
-  AttachmentRef,
 } from './communication-types.ts';
 import * as kv from './kv_store.tsx';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
-import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
 import * as repo from './communication-repo.ts';
 import { logger } from './stderr-logger.ts';
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
-import { getErrMsg } from './shared-logger-utils.ts';
 import { getCampaignGroups, type CampaignGroupRef } from './communication-group-selection.ts';
 
 // --- Client Resolution ---
@@ -377,126 +373,4 @@ export async function resolveRecipients(
   }
 
   return [];
-}
-
-export async function processAttachments(
-  attachments: AttachmentRef[],
-  supabase: SupabaseAdminClient,
-) {
-  if (!attachments || attachments.length === 0) return [];
-  const processed = [];
-  for (const att of attachments) {
-    try {
-      const { data, error } = await supabase.storage.from(att.bucket).download(att.path);
-      if (error || !data) continue;
-      const arrayBuffer = await data.arrayBuffer();
-      const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
-      processed.push({
-        content: base64,
-        filename: att.name,
-        type: att.type || 'application/octet-stream',
-        disposition: 'attachment',
-      });
-    } catch (e) {
-      logger.error(`Error processing attachment ${att.name}`, e as Error);
-    }
-  }
-  return processed;
-}
-
-// --- Scheduled Task ---
-
-export async function processScheduledCampaigns() {
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  );
-  try {
-    const now = new Date();
-    const campaignResult = await repo.getCampaigns();
-    const dueCampaigns = campaignResult.data.filter((cmp) => {
-      if (cmp.status !== 'scheduled' || !cmp.scheduling.startDate) return false;
-      return new Date(cmp.scheduling.startDate) <= now;
-    });
-
-    const results = [];
-    const stripHtml = (html: string) => html.replace(/<[^>]*>?/gm, '');
-    // Once per run, not per recipient: the admin's Global Footer.
-    const footerSettings = dueCampaigns.length > 0 ? await getFooterSettings() : undefined;
-
-    for (const campaign of dueCampaigns) {
-      campaign.status = 'sending';
-      await repo.saveCampaign(campaign);
-
-      const recipients = await resolveRecipients(
-        campaign,
-        supabase as unknown as SupabaseAdminClient,
-      );
-      const sendGridAttachments = await processAttachments(
-        campaign.attachments || [],
-        supabase as unknown as SupabaseAdminClient,
-      );
-      let sentCount = 0;
-      let firstFailure: string | undefined;
-
-      for (const recipient of recipients) {
-        if (!recipient.email) continue;
-        const subject = resolveMergeFields(campaign.subject, recipient);
-        const htmlBody = createEmailTemplate(resolveMergeFields(campaign.bodyHtml, recipient), {
-          title: subject,
-          footerSettings,
-        });
-        const textBody = stripHtml(resolveMergeFields(campaign.bodyHtml, recipient));
-        try {
-          await sendEmail(recipient.email, subject, htmlBody, textBody, sendGridAttachments, {
-            kind: 'campaign',
-            batchId: campaign.id,
-          });
-
-          // Log to KV Store instead of missing table
-          const msgId = crypto.randomUUID();
-          const logEntry = {
-            id: msgId,
-            recipient_id: recipient.id,
-            sender_name: 'Navigate Wealth',
-            sender_role: 'System',
-            subject: subject,
-            content: textBody, // Storing text version for preview/display
-            body: htmlBody, // Storing full HTML version if needed
-            category: 'General', // TODO: Add category to campaign model
-            created_at: new Date().toISOString(),
-            read: false,
-            priority: 'normal',
-            campaign_id: campaign.id,
-          };
-
-          const key = `communication_log:${recipient.id}:${msgId}`;
-          await kv.set(key, logEntry);
-          await kv.set(`msg_lookup:${msgId}`, { fullKey: key });
-
-          sentCount++;
-        } catch (e) {
-          firstFailure = firstFailure || getErrMsg(e);
-          logger.error(`Failed to send email to ${recipient.email}`, e as Error);
-        }
-      }
-
-      const failedCount = recipients.length - sentCount;
-      // Same fix as sendCampaign: 'completed' used to be written unconditionally,
-      // so a scheduled campaign that reached nobody still reported success.
-      campaign.status = failedCount === 0 ? 'completed' : sentCount > 0 ? 'partial' : 'failed';
-      campaign.failureReason = failedCount > 0 ? firstFailure : undefined;
-      campaign.stats = {
-        sent: sentCount,
-        failed: failedCount,
-        total: recipients.length,
-      };
-      campaign.updatedAt = new Date().toISOString();
-      await repo.saveCampaign(campaign);
-      results.push({ id: campaign.id, sent: sentCount });
-    }
-    return { processed: results.length, results };
-  } catch (err: unknown) {
-    return { error: getErrMsg(err) };
-  }
 }

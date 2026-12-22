@@ -5,6 +5,7 @@
  * - campaign-types.ts (advanced campaign & group types)
  * - types.ts (message & template types)
  */
+import type { CampaignSchedule } from '../../../shared/communication/schedule.ts';
 
 // ============================================================================
 // GROUP TYPES
@@ -97,10 +98,11 @@ export interface GroupCreate {
  *   - partial   — some delivered, some did not.
  *   - rejected  — the provider refused it outright (bad address, malformed
  *                 envelope). Terminal; retrying the same payload will not help.
+ *   - cancelled — a scheduled message an admin stopped before it went out.
  *   - failed    — nothing was delivered for a non-terminal reason.
  */
 export type CampaignStatus =
-  'draft' | 'scheduled' | 'sending' | 'completed' | 'partial' | 'failed' | 'rejected';
+  'draft' | 'scheduled' | 'sending' | 'completed' | 'partial' | 'failed' | 'rejected' | 'cancelled';
 
 /**
  * `portal` is not something the campaign wizard can create — it is what a
@@ -133,10 +135,9 @@ export interface Campaign {
     type: string;
     size: number;
   }[];
-  scheduling: {
-    type: 'immediate' | 'scheduled';
-    startDate?: string;
-  };
+  scheduling: CampaignSchedule;
+  /** When a scheduled send began; tells a slow send from one that died. */
+  sendStartedAt?: string;
   stats?: {
     sent: number;
     failed: number;
@@ -182,10 +183,7 @@ export interface CampaignCreate {
     [key: string]: unknown;
   }[];
   attachments?: Campaign['attachments'];
-  scheduling?: {
-    type: 'immediate' | 'scheduled';
-    startDate?: string;
-  };
+  scheduling?: CampaignSchedule;
   createdBy?: string;
 }
 
@@ -370,12 +368,4 @@ export interface RecipientSelection {
   selectedRecipients: Array<{ id: string; [key: string]: unknown }>;
   selectedGroup?: { id: string; type: string; [key: string]: unknown };
   selectedGroups?: Array<{ id: string; type: string; [key: string]: unknown }>;
-}
-
-// Attachment reference (for processAttachments)
-export interface AttachmentRef {
-  bucket: string;
-  path: string;
-  name: string;
-  type?: string;
 }

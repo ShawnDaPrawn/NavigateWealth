@@ -64,32 +64,14 @@ const svc = vi.hoisted(() => ({
   deleteCommunicationLog: vi.fn(),
 }));
 
+// Covered in communication-scheduled-routes.contract.test.ts.
+vi.mock('../communication-scheduler.ts', () => ({ cancelScheduledCampaign: async () => ({}) }));
+
 vi.mock('../communication-service.ts', () => ({
   CommunicationService: class {
-    sendMessage = svc.sendMessage;
-    sendDirectMessage = svc.sendDirectMessage;
-    uploadFile = svc.uploadFile;
-    getHistory = svc.getHistory;
-    getInbox = svc.getInbox;
-    markAsRead = svc.markAsRead;
-    deleteMessage = svc.deleteMessage;
-    getAllClients = svc.getAllClients;
-    getAllGroups = svc.getAllGroups;
-    createGroup = svc.createGroup;
-    updateGroup = svc.updateGroup;
-    deleteGroup = svc.deleteGroup;
-    getAllTemplates = svc.getAllTemplates;
-    createTemplate = svc.createTemplate;
-    getTemplateById = svc.getTemplateById;
-    updateTemplate = svc.updateTemplate;
-    deleteTemplate = svc.deleteTemplate;
-    getFooterSettings = svc.getFooterSettings;
-    saveFooterSettings = svc.saveFooterSettings;
-    listAllCampaignsWithCreatorNames = svc.listAllCampaignsWithCreatorNames;
-    listCampaignsFiltered = svc.listCampaignsFiltered;
-    createCampaign = svc.createCampaign;
-    sendCampaign = svc.sendCampaign;
-    deleteCommunicationLog = svc.deleteCommunicationLog;
+    constructor() {
+      Object.assign(this, svc);
+    }
   },
 }));
 
@@ -209,7 +191,7 @@ beforeEach(() => {
 
 type Route = { name: string; method: string; path: string; body?: unknown; form?: boolean };
 
-/** The 23 routes only an admin may reach. */
+/** The 25 routes only an admin may reach. */
 const ADMIN_ROUTES: Route[] = [
   { name: 'send message', method: 'POST', path: '/send', body: {} },
   { name: 'upload attachment', method: 'POST', path: '/upload', form: true },
@@ -234,6 +216,7 @@ const ADMIN_ROUTES: Route[] = [
   { name: 'list campaigns', method: 'GET', path: '/campaigns' },
   { name: 'create campaign', method: 'POST', path: '/campaigns', body: {} },
   { name: 'send campaign', method: 'POST', path: `/campaigns/${CAMPAIGN}/send`, body: {} },
+  { name: 'cancel campaign', method: 'POST', path: `/campaigns/${CAMPAIGN}/cancel`, body: {} },
   { name: 'delete log', method: 'DELETE', path: `/logs/${MESSAGE}` },
 ];
 
@@ -263,7 +246,8 @@ describe('authorization tiers', () => {
       .filter((r) => r.method !== 'ALL')
       .map((r) => `${r.method} ${r.path}`);
     // Each route registers twice (guard + handler), so compare the distinct set.
-    expect(new Set(registered).size).toBe(ADMIN_ROUTES.length + CLIENT_ROUTES.length);
+    // The one route in neither table belongs to the scheduled job.
+    expect(new Set(registered).size).toBe(ADMIN_ROUTES.length + CLIENT_ROUTES.length + 1);
   });
 
   it.each([...ADMIN_ROUTES, ...CLIENT_ROUTES])(
