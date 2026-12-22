@@ -522,7 +522,7 @@ describe('task skills', () => {
       },
     ],
   };
-  const choices = { agents: [{ id: 'external', name: 'Claude' }], vasco: true };
+  const choices = { vasco: true };
   function runs(current: typeof run | null, canManage = true, checklist: typeof steps = []) {
     apiGet.mockImplementation((path: string) => {
       if (path === url) return { ...choices, run: current };
@@ -531,30 +531,26 @@ describe('task skills', () => {
     });
     return render(example('a'));
   }
-  const chooseAgent = async (value = 'vasco') => {
-    fireEvent.change(await screen.findByLabelText('Assign to'), { target: { value } });
-    fireEvent.change(screen.getByLabelText('Agent brief'), { target: { value: brief } });
-  };
+  const writeBrief = async () =>
+    fireEvent.change(await screen.findByLabelText('Brief for Vasco'), { target: { value: brief } });
   it('requires explicit consent for automatic completion and a cleared checklist', async () => {
     apiPost.mockResolvedValue({ ...choices, run });
     const { queryClient } = runs(null);
-    await chooseAgent();
-    for (const field of ['Assign to', 'Agent brief'])
-      expect(screen.getByLabelText(field).classList.contains('ds-input')).toBe(false);
+    await writeBrief();
+    expect(screen.getByLabelText('Brief for Vasco').classList.contains('ds-input')).toBe(false);
     const auto = (await screen.findByLabelText(
       /Complete this task automatically/,
     )) as HTMLInputElement;
     expect(auto.checked).toBe(false);
     fireEvent.click(auto);
-    click('Assign agent');
+    click('Ask Vasco for a draft');
     expect(apiPost).not.toHaveBeenCalled();
-    click('Assign');
+    click('Ask Vasco');
     expect(await screen.findByText('Review the dates.')).toBeTruthy();
     expect(apiPost).toHaveBeenCalledWith(
       url,
       {
         action: 'start',
-        agentId: null,
         updatedAt: fixture.updated_at,
         linkId: 'link',
         brief,
@@ -570,21 +566,18 @@ describe('task skills', () => {
     ).toBe(true);
     expect(updated).not.toHaveBeenCalled();
   });
-  it('requires review with open checklist items and delegates externally without automatic completion', async () => {
+  it('requires staff review of a draft while checklist items are open', async () => {
     runs(null, true, steps);
-    await chooseAgent();
+    await writeBrief();
     await screen.findByText(/Vasco requires staff review/);
     expect(screen.queryByLabelText(/Complete this task automatically/)).toBeNull();
-    await chooseAgent('external');
-    expect(screen.getByText(/list_assigned_tasks/)).toBeTruthy();
-    expect(screen.queryByLabelText(/Complete this task automatically/)).toBeNull();
     apiPost.mockRejectedValue(new Error('The task changed.'));
-    click('Assign agent');
-    click('Assign');
+    click('Ask Vasco for a draft');
+    click('Ask Vasco');
     await screen.findByText('The task changed.');
     expect(apiPost).toHaveBeenCalledWith(
       url,
-      expect.objectContaining({ agentId: 'external', autoComplete: false }),
+      expect.objectContaining({ autoComplete: false }),
       expect.anything(),
     );
   });
@@ -618,7 +611,7 @@ describe('task skills', () => {
           expect.anything(),
         ),
       );
-      if (!valid) await screen.findByText('Assign agent');
+      if (!valid) await screen.findByText('Ask Vasco for a draft');
       expect(updated).not.toHaveBeenCalled();
     },
   );

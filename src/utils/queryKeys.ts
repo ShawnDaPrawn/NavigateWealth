@@ -138,6 +138,7 @@ export const tasksKeys = {
     [...tasksKeys.all, 'client-options', user, q] as const,
   forClient: () => [...tasksKeys.all, 'for-client'] as const,
   boardClients: () => [...tasksKeys.all, 'board-clients'] as const,
+  agent: (id: string) => [...tasksKeys.detail(id), 'agent'] as const,
   runs: (id: string, linkId: string) => [...tasksKeys.skill(id), 'runs', linkId] as const,
   publishedSkills: (q: string, offset: number) =>
     [...tasksKeys.manual(), 'published', q, offset] as const,

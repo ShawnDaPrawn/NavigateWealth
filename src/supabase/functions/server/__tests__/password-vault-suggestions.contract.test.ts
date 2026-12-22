@@ -201,7 +201,11 @@ describe('Agent Hub — skills agents suggest', () => {
     const second = await connect(null, 'never', true);
     await suggest(first.token, s.b2, 'Download statements', { instructions: 'One way' });
     await suggest(second.token, s.b2, 'download statements', { instructions: 'Another way' });
-    const [later, earlier] = await waiting();
+    // By text, not order: both can be saved in the same millisecond.
+    const both = await waiting();
+    const [later, earlier] = ['Another way', 'One way'].map((text) =>
+      both.find((row) => row.instructions === text)!,
+    );
     expect([later.replaces, earlier.replaces]).toEqual([null, null]);
     expect((await publish(earlier)).status).toBe(200);
     const [published] = await skillsOf(s.b2);

@@ -1,5 +1,6 @@
 import type { ManualEntry } from './operating-manual.ts';
 
+/** One draft Vasco is asked for on a card. */
 export interface TaskRun {
   id: string;
   linkId: string;
@@ -15,7 +16,6 @@ export interface TaskRun {
 
 export interface TaskRunView {
   run: TaskRun | null;
-  agents: { id: string; name: string }[];
   vasco: boolean;
 }
 
@@ -24,7 +24,6 @@ export type TaskRunChange =
       action: 'start';
       linkId: string;
       updatedAt: string;
-      agentId: string | null;
       brief: string;
       autoComplete: boolean;
     }
@@ -43,5 +42,4 @@ export interface AgentUpdate {
   revision: number;
   action: 'claim' | 'progress' | 'block' | 'submit';
   note: string;
-  dryRun: boolean;
 }

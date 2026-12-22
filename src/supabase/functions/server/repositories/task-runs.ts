@@ -1,3 +1,7 @@
+/**
+ * Vasco's drafts for a To-Do card. A card given to an outside agent is in
+ * `task-agents.ts`; these functions could once serve both, so `p_agent` is null.
+ */
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type {
   AgentUpdate,
@@ -30,25 +34,24 @@ export function startRun(
     p_link: change.linkId,
     p_stamp: change.updatedAt,
     p_actor: actor,
-    p_agent: change.agentId,
+    p_agent: null,
     p_brief: change.brief,
     p_auto: change.autoComplete,
   });
 }
 
 function advance(
-  identity: { p_staff: string | null; p_task: string | null; p_agent: string | null },
-  event: Pick<AgentUpdate, 'runId' | 'revision' | 'note' | 'dryRun'> & {
-    action: AgentUpdate['action'] | 'cancel' | 'approve';
-  },
+  identity: { p_staff: string | null; p_task: string | null },
+  event: Omit<AgentUpdate, 'action'> & { action: AgentUpdate['action'] | 'cancel' | 'approve' },
 ) {
   return rpc<number | null>('advance_task_agent', {
     ...identity,
+    p_agent: null,
     p_run: event.runId,
     p_revision: event.revision,
     p_action: event.action,
     p_note: event.note,
-    p_preview: event.dryRun,
+    p_preview: false,
   });
 }
 export function reviewRun(
@@ -57,10 +60,9 @@ export function reviewRun(
   change: Exclude<TaskRunChange, { action: 'start' }>,
 ) {
   return advance(
-    { p_staff: actor, p_task: taskId, p_agent: null },
+    { p_staff: actor, p_task: taskId },
     {
       ...change,
-      dryRun: false,
       note:
         change.action === 'cancel'
           ? 'Delegation cancelled.'
@@ -69,19 +71,9 @@ export function reviewRun(
   );
 }
 
-// The MCP never chooses the internal identity or the staff actor.
-export function assignedTasks(agentId: string) {
-  if (!agentId) throw new Error('Missing agent');
-  return rpc<AssignedTask[]>('assigned_task_work', { p_agent: agentId, p_run: null });
-}
-export function updateAssignedTask(agentId: string, input: AgentUpdate) {
-  if (!agentId) throw new Error('Missing agent');
-  return advance({ p_staff: null, p_task: null, p_agent: agentId }, input);
-}
-
 export function internalWork(runId: string) {
   return rpc<AssignedTask[]>('assigned_task_work', { p_agent: null, p_run: runId });
 }
-export function reportInternal(event: Omit<AgentUpdate, 'dryRun'>) {
-  return advance({ p_staff: null, p_task: null, p_agent: null }, { ...event, dryRun: false });
+export function reportInternal(event: AgentUpdate) {
+  return advance({ p_staff: null, p_task: null }, event);
 }

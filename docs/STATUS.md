@@ -149,9 +149,10 @@ stated prerequisite has already caused a production outage once.
   then. A suggested procedure is published through the manual's own editor and keeps the
   procedure's sharing; the agent never chooses who it reaches. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
-  Super admins can [delegate internal work](runbooks/password-manager.md#delegate-internal-work)
-  from a linked task. Vasco can draft in the background. A named external connection
-  can collect its assigned brief through MCP and return a result for review.
+  A To-Do card can be given to a connected agent by anyone who may edit tasks. The agent
+  reads the card, leaves notes and sends it to Review over MCP; a person approves it
+  ([agent tasks](runbooks/agent-tasks.md)). Super admins can also ask Vasco for an
+  [internal draft](runbooks/password-manager.md#ask-vasco-for-a-draft) from a linked task.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as

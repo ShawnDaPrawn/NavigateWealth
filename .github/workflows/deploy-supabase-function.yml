@@ -42,6 +42,7 @@ on:
       # What the Agent Hub's MCP server tells and accepts from outside agents.
       - 'src/shared/password-manager.ts'
       - 'src/shared/platform-guide.ts'
+      - 'src/shared/task-agents.ts'
       - 'src/shared/task-runs.ts'
       # The public calculators and their formatting, which the `calculators`
       # function works a visitor's report out again from before emailing it.

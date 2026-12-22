@@ -1619,7 +1619,8 @@ connections, routines and token-protected endpoints.
 - **Every agent write path is a documented hand-over seam** with a runbook in
   `docs/runbooks/` saying what it accepts, how it is checked, and how it
   fails. Do not add an undocumented one. The existing seams are the portfolio
-  table, policy document intake, newsletter intake and the social pipeline.
+  table, policy document intake, newsletter intake, the social pipeline and
+  agent tasks (a To-Do card a person gave to an agent).
 - **An agent's write is validated, previewable and attributable.** It passes
   the same validation as a staff write, supports a preview or `dryRun`, and
   records its provenance. Locked fields hold whichever path writes.
