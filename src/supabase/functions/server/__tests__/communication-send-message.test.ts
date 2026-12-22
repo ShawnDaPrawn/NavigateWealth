@@ -396,3 +396,22 @@ describe('deleteCommunicationLog', () => {
     expect(kvStore.has(`communication_log:client-2:${result.messageId}`)).toBe(false);
   });
 });
+
+describe('sendMessage — a file already in storage', () => {
+  it('emails the bytes but files only the link', async () => {
+    const attachment = {
+      name: 'Fees.pdf',
+      type: 'application/pdf',
+      url: 'https://storage.example/Fees.pdf',
+      content: 'JVBERi0=',
+    };
+    await sendMessage('admin-1', { ...baseMessage, attachments: [attachment] });
+
+    expect(sendEmailMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      attachments: [{ filename: 'Fees.pdf', content: 'JVBERi0=' }],
+    });
+    const stored = JSON.stringify([...kvStore.values()]);
+    expect(stored).toContain('https://storage.example/Fees.pdf');
+    expect(stored).not.toContain('JVBERi0=');
+  });
+});

@@ -103,7 +103,9 @@ export async function sendMessage(
             log.error(`Failed to optimize attachment ${att.name}`, err as Error);
           }
         }
-        // Fallback: return original (or if it already has URL)
+        // Already stored: file the link, never the bytes, or every recipient's
+        // record would carry a copy of the file.
+        if (att.url) return { ...att, content: undefined };
         return att;
       });
 

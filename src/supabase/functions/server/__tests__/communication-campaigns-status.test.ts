@@ -34,6 +34,26 @@ vi.mock('../communication-messaging.ts', () => ({
   getAllClients: getAllClientsMock,
 }));
 
+const storage = vi.hoisted(() => ({ files: new Map<string, string>(), buckets: [] as string[] }));
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+  createClient: () => ({
+    storage: {
+      from: (bucket: string) => {
+        storage.buckets.push(bucket);
+        return {
+          download: async (path: string) =>
+            storage.files.has(path)
+              ? { data: new Blob([storage.files.get(path)!]), error: null }
+              : { data: null, error: new Error('Object not found') },
+          getPublicUrl: (path: string) => ({
+            data: { publicUrl: `https://storage.example/${path}` },
+          }),
+        };
+      },
+    },
+  }),
+}));
+
 vi.mock('../communication-service-helpers.ts', async () => {
   const actual = await vi.importActual<Record<string, unknown>>(
     '../communication-service-helpers.ts',
@@ -152,6 +172,75 @@ describe('sendCampaign — status reflects what actually happened', () => {
     // Treating one as a draft would silently mail the client a second time.
     const id = seedCampaign({ id: 'direct-1', origin: 'direct', status: 'completed' });
     await expect(sendCampaign(id, 'admin-1')).rejects.toThrow(/already been sent/i);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendCampaign — attachments', () => {
+  // The wizard uploaded files, listed them and never sent them: the create call
+  // left them out, the repo stored `attachments: []` and the send ignored them.
+  const file = {
+    id: 'a1',
+    name: 'Fees.pdf',
+    path: '1_Fees.pdf',
+    bucket: 'make-91ed8379-communication',
+    type: 'application/pdf',
+    size: 5,
+  };
+  const loaded = {
+    name: 'Fees.pdf',
+    type: 'application/pdf',
+    url: 'https://storage.example/1_Fees.pdf',
+    content: Buffer.from('%PDF-').toString('base64'),
+  };
+
+  beforeEach(() => {
+    storage.files.clear();
+    storage.files.set(file.path, '%PDF-');
+  });
+
+  it('keeps them on the campaign and sends them to every client', async () => {
+    const campaign = await repo.createCampaign({
+      subject: 'Fees',
+      bodyHtml: '<p>See attached</p>',
+      recipientType: 'multiple',
+      selectedRecipients: [
+        { id: 'c1', email: 'one@example.com' },
+        { id: 'c2', email: 'two@example.com' },
+      ],
+      attachments: [file],
+    });
+    await sendCampaign(campaign.id, 'admin-1');
+
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    for (const [, message] of sendMessageMock.mock.calls) {
+      expect(message.attachments).toEqual([expect.objectContaining(loaded)]);
+    }
+  });
+
+  it('sends nothing when a file cannot be read', async () => {
+    storage.files.clear();
+    await expect(sendCampaign(seedCampaign({ attachments: [file] }), 'admin-1')).rejects.toThrow(
+      /Fees\.pdf.*nothing was sent/,
+    );
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('reads no other bucket, whatever the campaign says', async () => {
+    const id = seedCampaign({ attachments: [{ ...file, bucket: 'make-91ed8379-documents' }] });
+    await expect(sendCampaign(id, 'admin-1')).rejects.toThrow(/not a communication attachment/);
+    expect(storage.buckets).not.toContain('make-91ed8379-documents');
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a send too large to finish, before anyone is emailed', async () => {
+    storage.files.set(file.path, 'x'.repeat(3 * 1024 * 1024));
+    const selectedRecipients = Array.from({ length: 100 }, (_, i) => ({
+      id: `c${i}`,
+      email: `c${i}@example.com`,
+    }));
+    const id = seedCampaign({ attachments: [file], selectedRecipients });
+    await expect(sendCampaign(id, 'admin-1')).rejects.toThrow(/too large for 100 recipients/);
     expect(sendMessageMock).not.toHaveBeenCalled();
   });
 });

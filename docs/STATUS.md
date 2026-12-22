@@ -1225,6 +1225,15 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   Family reads each person as "Spouse · 44 · born 2 Feb 1982" with "Depends
   on you" and "In your estate plan" (`portal/profile/familyView.ts`); the
   design's "How your family shapes your plan" panel is not built yet.
+- **Communication campaigns: files and images** (2026-12-22). Attachments go
+  out with the email and appear on the portal message. A send is refused before
+  anyone is emailed if a file cannot be read, or if the files times the
+  recipients pass 200 MB (an Edge Function would stop part-way). An image in the
+  message is resized to email size and stored; the message carries its link.
+- **Scheduled campaigns do not send.** The Schedule option saves a campaign as
+  `draft`, `processScheduledCampaigns` looks for `scheduled`, and nothing calls
+  it. The time and the repeat settings are not sent to the server either. None
+  had been scheduled as of 2026-12-22.
 - **Portal Messages** (2026-12-17). `/communication` (nav "Messages") keeps
   the inbox's own filters (search, category, date range, Clear Filters) above
   a list of messages; each is a button and opens into a reader beside the
@@ -1492,7 +1501,9 @@ Larger or operator work:
 - Database: `anon`/`authenticated` still hold table grants on six legacy
   tables the SPA never uses (PostgREST writes), default privileges leave new
   functions executable by those roles, and the message-attachment bucket
-  `make-91ed8379-communication` is public. Each is a production write that
+  `make-91ed8379-communication` is public. It also serves the images
+  inside sent emails, which mail apps can only load from a public address, so
+  those need a bucket of their own before it can be made private. Each is a production write that
   needs owner confirmation.
 - The weekly social routines connect as `postgres` while reading web content;
   give them a narrow role.

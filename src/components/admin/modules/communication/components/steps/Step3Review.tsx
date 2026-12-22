@@ -90,6 +90,7 @@ export function Step3Review({
               selectedGroups: selectedGroups.map(toGroupRef),
             }
           : {}),
+        attachments: draft.attachments,
         scheduling: {
           type: draft.scheduling.type,
           startDate: draft.scheduling.startDate

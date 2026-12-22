@@ -181,6 +181,7 @@ export interface CampaignCreate {
     clientCount?: number;
     [key: string]: unknown;
   }[];
+  attachments?: Campaign['attachments'];
   scheduling?: {
     type: 'immediate' | 'scheduled';
     startDate?: string;
