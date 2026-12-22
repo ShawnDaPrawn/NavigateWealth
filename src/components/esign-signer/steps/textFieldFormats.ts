@@ -18,6 +18,8 @@ export const titleByFormat: Record<string, string> = {
   number: 'Enter a number',
   email: 'Enter your email address',
   phone: 'Enter your phone number',
+  sa_mobile: 'Enter your mobile number',
+  sa_postal_code: 'Enter your postal code',
   custom_regex: 'Enter required value',
   free_text: 'Enter text',
 };
@@ -26,6 +28,8 @@ export const placeholderByFormat: Record<string, string> = {
   number: '0',
   email: 'name@example.com',
   phone: '+27 82 123 4567',
+  sa_mobile: '082 123 4567',
+  sa_postal_code: '0000',
   custom_regex: 'Enter value...',
   free_text: 'Enter text...',
 };
@@ -34,6 +38,35 @@ export const inputModeByFormat: Record<string, 'text' | 'numeric' | 'email' | 't
   number: 'numeric',
   email: 'email',
   phone: 'tel',
+  sa_mobile: 'tel',
+  sa_postal_code: 'numeric',
   custom_regex: 'text',
   free_text: 'text',
 };
+
+/**
+ * The keyboard a phone shows for each format, and what the browser may fill
+ * in. The field sheet uses these; `type` is what the browser checks against,
+ * so a number stays `text` (a `number` input drops leading zeros).
+ */
+export function keyboardFor(format: string): {
+  type: 'text' | 'email' | 'tel';
+  inputMode: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
+  autoComplete: string;
+} {
+  switch (format) {
+    case 'email':
+      return { type: 'email', inputMode: 'email', autoComplete: 'email' };
+    case 'phone':
+    case 'sa_mobile':
+      return { type: 'tel', inputMode: 'tel', autoComplete: 'tel' };
+    case 'sa_postal_code':
+      return { type: 'text', inputMode: 'numeric', autoComplete: 'postal-code' };
+    case 'number':
+      return { type: 'text', inputMode: 'decimal', autoComplete: 'off' };
+    case 'sa_id':
+      return { type: 'text', inputMode: 'numeric', autoComplete: 'off' };
+    default:
+      return { type: 'text', inputMode: 'text', autoComplete: 'on' };
+  }
+}

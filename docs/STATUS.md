@@ -1684,8 +1684,11 @@ is work not yet done, not budget.
   order (`useFieldSteps`, run by both designs through `useSigningWorkflow`):
   the main button reads Start, then Next field, then Finish; each step opens
   its field (in place, or its dialog), and saving a required field moves on
-  by itself. `e2e/isolated/signing-steps.pw.ts` pins it on a desktop and a
-  phone. One field is open at a time, and its editor is drawn at the
+  by itself. On a phone the Navigator design asks each text and date field
+  in a bottom sheet (`ESignFieldSheet`) instead of in the field's own small
+  box, with Back and Next ("Skip for now" while a required one is empty).
+  `e2e/isolated/signing-steps.pw.ts` pins both on a desktop and a phone. One
+  field is open at a time, and its editor is drawn at the
   field's own size in the type `fieldText.ts` gives it, so on a dense form the
   row being typed in stays where it is. Which text fields are typed in place,
   and the format checks, are in `esign-signer/fieldTextRules.ts`. Each page is one box at the PDF

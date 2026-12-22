@@ -19,7 +19,7 @@ import { evaluateRuleState } from '../services/ruleEngine';
 import { esignSignerService, uploadAttachmentForSigner } from '../services/esignSignerService';
 import { inProgressKey } from '../signingIdentity';
 import { useInProgressSignatures } from '../useInProgressSignatures';
-import { checkFieldText } from '../fieldTextRules';
+import { checkFieldText, isoDateOf, typesInPlace } from '../fieldTextRules';
 import { useFieldSteps } from './useFieldSteps';
 import { sastIsoDate } from '../../../shared/esign/fieldText';
 
@@ -36,6 +36,11 @@ export interface SigningWorkflowProps {
 
 export type ActiveSigningProps = SigningWorkflowProps & { sessionData: SignerSessionData };
 
+export interface SigningWorkflowOptions {
+  /** False on a phone: text and date fields are asked in the field sheet. */
+  typeInPlace?: boolean;
+}
+
 /** Keep local state across refreshes but never reuse it for another signing session. */
 export function signingSessionKey(token: string, session: SignerSessionData) {
   return JSON.stringify([token, session.envelope_id, session.signer_id]);
@@ -43,13 +48,13 @@ export function signingSessionKey(token: string, session: SignerSessionData) {
 
 export type WorkflowPhase = 'reading' | 'signing';
 
-export function useSigningWorkflow({
-  token,
-  sessionData,
-  onComplete,
-  onReject,
-  submitSignature,
-}: ActiveSigningProps) {
+export function useSigningWorkflow(
+  { token, sessionData, onComplete, onReject, submitSignature }: ActiveSigningProps,
+  options: SigningWorkflowOptions = {},
+) {
+  // On a phone the Navigator design asks every text and date field in its
+  // field sheet instead of typing it in place.
+  const typeInPlace = options.typeInPlace ?? true;
   // ── Phase: reading vs signing ──────────────────────────────────────────
   // We always start in 'reading' so the signer sees the document first
   // before any fields are interactive. They cross the threshold by tapping
@@ -231,12 +236,16 @@ export function useSigningWorkflow({
   const allRequiredFieldsCompleted = completedFields.length === requiredFields.length;
 
   // The field in hand, the one open for typing, and Start / Next field.
+  const inPlace = useCallback((f: SignerField) => typeInPlace && typesInPlace(f), [typeInPlace]);
   const steps = useFieldSteps({
     steps: requiredFields,
     isDone: isFieldFilledByPrefillOrSig,
     open: (field) => handleFieldClick(field),
+    inPlace,
+    block: typeInPlace ? 'center' : 'start',
   });
   const { openFieldId, closeOpenField, makeOpenChange, advanceFrom, markActive, next } = steps;
+  const { nextFrom, backFrom } = steps;
 
   // ==================== FIELD CLICK HANDLERS ====================
 
@@ -287,7 +296,7 @@ export function useSigningWorkflow({
         case 'date': {
           const existingDate =
             signatures.find((s) => s.field_id === field.id)?.value ?? field.value ?? '';
-          setDateInput(existingDate);
+          setDateInput(isoDateOf(existingDate));
           setShowDateDialog(true);
           break;
         }
@@ -375,12 +384,13 @@ export function useSigningWorkflow({
     [currentField, signerFields, token, advanceFrom],
   );
 
-  const handleTextSave = useCallback(() => {
-    if (!currentField || !textInput.trim()) return;
+  /** Keeps the typed text when it passes the field's checks; false if it did not. */
+  const saveText = useCallback(() => {
+    if (!currentField || !textInput.trim()) return false;
     const checked = checkFieldText(currentField, textInput);
     if (!checked.ok) {
       setError(checked.message);
-      return;
+      return false;
     }
     const value = checked.value;
     setSignatures((prev) => {
@@ -395,11 +405,15 @@ export function useSigningWorkflow({
     setCurrentField(null);
     setTextInput('');
     setError(null);
-    advanceFrom(currentField.id);
-  }, [currentField, textInput, advanceFrom]);
+    return true;
+  }, [currentField, textInput]);
 
-  const handleDateSave = useCallback(() => {
-    if (!currentField || !dateInput) return;
+  const handleTextSave = useCallback(() => {
+    if (currentField && saveText()) advanceFrom(currentField.id);
+  }, [currentField, saveText, advanceFrom]);
+
+  const saveDate = useCallback(() => {
+    if (!currentField || !dateInput) return false;
 
     const formatted = new Date(dateInput).toLocaleDateString('en-ZA', {
       day: '2-digit',
@@ -418,8 +432,42 @@ export function useSigningWorkflow({
     setShowDateDialog(false);
     setCurrentField(null);
     setDateInput('');
-    advanceFrom(currentField.id);
-  }, [currentField, dateInput, advanceFrom]);
+    return true;
+  }, [currentField, dateInput]);
+
+  const handleDateSave = useCallback(() => {
+    if (currentField && saveDate()) advanceFrom(currentField.id);
+  }, [currentField, saveDate, advanceFrom]);
+
+  // ── The phone's field sheet ──
+  /** Closes the sheet without keeping what was typed (its X, or Escape). */
+  const handleSheetClose = useCallback(() => {
+    setShowTextDialog(false);
+    setShowDateDialog(false);
+    setCurrentField(null);
+    setTextInput('');
+    setDateInput('');
+    setError(null);
+  }, []);
+
+  /**
+   * The sheet's Next and Back keep what was typed (when it passes its checks)
+   * and move: Next to the next empty required field, Back to the required
+   * field before this one. With nothing typed the field is left as it was
+   * ("Skip for now").
+   */
+  const moveFromSheet = useCallback(
+    (move: (fieldId: string) => void) => {
+      if (!currentField) return;
+      const typed = currentField.type === 'date' ? dateInput : textInput.trim();
+      if (!typed) handleSheetClose();
+      else if (!(currentField.type === 'date' ? saveDate() : saveText())) return;
+      move(currentField.id);
+    },
+    [currentField, dateInput, textInput, handleSheetClose, saveDate, saveText],
+  );
+  const handleSheetNext = useCallback(() => moveFromSheet(nextFrom), [moveFromSheet, nextFrom]);
+  const handleSheetBack = useCallback(() => moveFromSheet(backFrom), [moveFromSheet, backFrom]);
 
   const handleDropdownSave = useCallback(() => {
     if (!currentField || !dropdownValue) return;
@@ -744,6 +792,10 @@ export function useSigningWorkflow({
     makeInlineCommit,
     makeOpenChange,
     advanceFrom,
+    previousStep: currentField ? steps.previousOf(currentField.id) : undefined,
+    handleSheetNext,
+    handleSheetBack,
+    handleSheetClose,
     handleAttachmentChange,
   };
 }

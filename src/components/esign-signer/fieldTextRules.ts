@@ -105,3 +105,16 @@ export function checkFieldText(field: FieldLike, raw: string): TextCheck {
   }
   return { ok: true, value: trimmed };
 }
+
+/**
+ * A saved date as a date input takes it (yyyy-mm-dd). A date is kept as the
+ * signer reads it ("21 Dec 2026"), which a date input cannot show, so a date
+ * opened again showed an empty picker. Empty when it is not a date.
+ */
+export function isoDateOf(saved: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(saved)) return saved;
+  const date = new Date(saved);
+  if (!saved || Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

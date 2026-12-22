@@ -13,6 +13,10 @@
  * and had to find and tap anything that used a dialog themselves (the owner
  * asked for this on 2026-12-21, after the DocuSign flow).
  *
+ * On a phone nothing is typed in place (`inPlace` says no): every text and
+ * date field is asked in the field sheet, which also offers Back, to the
+ * required field before this one.
+ *
  * One field is open at a time across the whole document: opening one closes
  * the last, and nothing else opens one. Each field used to keep its own
  * "editing" flag and the next required field was always drawn open as well,
@@ -27,8 +31,12 @@ interface StepField {
   metadata?: Record<string, unknown> | null;
 }
 
-/** Field types whose value is entered in a dialog rather than on the page. */
-const USES_DIALOG = new Set(['signature', 'initials', 'text', 'dropdown', 'radio']);
+/**
+ * Field types whose value is entered in a dialog when it is not typed in
+ * place. A date is typed in place on a desktop and asked in the field sheet
+ * on a phone.
+ */
+const USES_DIALOG = new Set(['signature', 'initials', 'text', 'date', 'dropdown', 'radio']);
 
 /** The first field in `steps` after `from` (wrapping round) that is still empty. */
 export function nextEmptyStep<F extends StepField>(
@@ -44,24 +52,34 @@ export function nextEmptyStep<F extends StepField>(
   return undefined;
 }
 
-function scrollToField(field: StepField, focus: boolean) {
+function scrollToField(field: StepField, focus: boolean, block: ScrollLogicalPosition) {
   const el = document.getElementById(`field-${field.id}`);
   if (!el) return;
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block, inline: 'nearest' });
   if (focus) el.focus({ preventScroll: true });
 }
+
+/** A move to the next empty step after `from`, or to one step by its id (Back). */
+type Move = { from: string | null } | { to: string };
 
 export function useFieldSteps<F extends StepField>({
   steps,
   isDone,
   open,
+  inPlace = typesInPlace,
+  block = 'center',
 }: {
   /** The signer's required fields, in reading order. */
   steps: readonly F[];
   isDone: (field: F) => boolean;
   /** Opens a field whose value is entered in a dialog (the field's own tap). */
   open: (field: F) => void;
+  /** Whether a field is typed where it is on the page (never, on a phone). */
+  inPlace?: (field: F) => boolean;
+  /** Where a step brings its field in the view: the middle, or (on a phone,
+   * where a sheet covers the lower half) the top. */
+  block?: ScrollLogicalPosition;
 }) {
   const [openFieldId, setOpenFieldId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -69,26 +87,27 @@ export function useFieldSteps<F extends StepField>({
   // and the move after it arrive together, and the move must see the save
   // (adopting a signature fills every empty signature box), as Start must see
   // the signing phase it switches on.
-  const [move, setMove] = useState<{ from: string | null } | null>(null);
+  const [move, setMove] = useState<Move | null>(null);
 
   useEffect(() => {
     if (!move) return;
     setMove(null);
-    const target = nextEmptyStep(steps, move.from, isDone);
+    const target =
+      'to' in move ? steps.find((f) => f.id === move.to) : nextEmptyStep(steps, move.from, isDone);
     if (!target) {
       setActiveId(null);
       setOpenFieldId(null);
       return;
     }
     setActiveId(target.id);
-    const inPlace = typesInPlace(target);
-    const dialog = !inPlace && USES_DIALOG.has(target.type);
+    const typed = inPlace(target);
+    const dialog = !typed && USES_DIALOG.has(target.type);
     // Open now, inside the commit that follows the tap, so a phone shows its
     // keyboard; scroll a frame later, once the open field has been drawn.
-    setOpenFieldId(inPlace ? target.id : null);
+    setOpenFieldId(typed ? target.id : null);
     if (dialog) open(target);
-    requestAnimationFrame(() => scrollToField(target, !inPlace && !dialog));
-  }, [move, steps, isDone, open]);
+    requestAnimationFrame(() => scrollToField(target, !typed && !dialog, block));
+  }, [move, steps, isDone, open, inPlace, block]);
 
   /** Start and "Next field": the next empty required field after the one in hand. */
   const next = useCallback(() => setMove({ from: activeId }), [activeId]);
@@ -97,6 +116,24 @@ export function useFieldSteps<F extends StepField>({
   const advanceFrom = useCallback(
     (fieldId: string) => {
       if (steps.some((f) => f.id === fieldId)) setMove({ from: fieldId });
+    },
+    [steps],
+  );
+
+  /** The sheet's Next, from any field: on to the next empty required one. */
+  const nextFrom = useCallback((fieldId: string) => setMove({ from: fieldId }), []);
+
+  /** The required field before this one in reading order, if there is one. */
+  const previousOf = (fieldId: string) => {
+    const index = steps.findIndex((f) => f.id === fieldId);
+    return index > 0 ? steps[index - 1] : undefined;
+  };
+
+  /** The sheet's Back: to the required field before this one, filled or not. */
+  const backFrom = useCallback(
+    (fieldId: string) => {
+      const index = steps.findIndex((f) => f.id === fieldId);
+      if (index > 0) setMove({ to: steps[index - 1]!.id });
     },
     [steps],
   );
@@ -128,6 +165,9 @@ export function useFieldSteps<F extends StepField>({
     guideFieldId,
     next,
     advanceFrom,
+    nextFrom,
+    backFrom,
+    previousOf,
     markActive,
     closeOpenField,
     makeOpenChange,
