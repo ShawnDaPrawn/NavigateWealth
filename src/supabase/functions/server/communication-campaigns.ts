@@ -197,6 +197,19 @@ function assertAttachmentsFit(bytes: number, recipients: number): void {
   );
 }
 
+/** Members of these groups as stored, each counted once however many groups they are in. */
+async function countGroupMembers(groups: ReturnType<typeof getCampaignGroups>): Promise<number> {
+  const everyone = groups.find((g) => g.id === 'sys_all');
+  if (everyone) return Number(everyone.clientCount) || 0;
+  const members = new Set<string>();
+  for (const { id } of groups) {
+    const group = await repo.getGroupById(id);
+    for (const clientId of group?.clientIds ?? []) members.add(clientId);
+    for (const { email } of group?.externalContacts ?? []) members.add(email.trim().toLowerCase());
+  }
+  return members.size;
+}
+
 export async function createCampaign(adminUserId: string, data: CampaignCreate): Promise<Campaign> {
   log.info('Creating campaign', { adminUserId, subject: data.subject });
 
@@ -208,7 +221,7 @@ export async function createCampaign(adminUserId: string, data: CampaignCreate):
     const bytes = (data.attachments || []).reduce((n, a) => n + (a.size || 0), 0);
     const recipients =
       data.recipientType === 'group'
-        ? getCampaignGroups(data).reduce((n, g) => n + (Number(g.clientCount) || 0), 0)
+        ? await countGroupMembers(getCampaignGroups(data))
         : (data.selectedRecipients?.length ?? 0);
     assertAttachmentsFit(bytes, recipients);
   }

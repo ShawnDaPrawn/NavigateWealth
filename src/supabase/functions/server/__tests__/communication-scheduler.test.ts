@@ -132,6 +132,26 @@ describe('a scheduled message', () => {
     expect(rows()).toHaveLength(0);
   });
 
+  it('counts a client in two groups once when it checks the attachments', async () => {
+    const group = (id: string, prefix: string) => {
+      const clientIds = Array.from({ length: 15 }, (_, i) => `${prefix}${i}`);
+      kvStore.set(`communication:groups:${id}`, { id, name: id, type: 'custom', clientIds });
+      return { id, name: id, type: 'custom', clientCount: 15 };
+    };
+    const [a, b, c] = [group('g1', 'x'), group('g2', 'x'), group('g3', 'y')];
+    const file = { id: 'f', name: 'a.pdf', path: 'a.pdf', bucket: 'b', type: 'application/pdf' };
+    const send = (selectedGroups: Array<typeof a>) =>
+      schedule({
+        recipientType: 'group',
+        selectedRecipients: [],
+        selectedGroups,
+        attachments: [{ ...file, size: 10 * 1024 * 1024 }],
+      });
+    // 15 clients, 150 MB in all; then 30 clients, 300 MB.
+    expect((await send([a, b])).status).toBe('scheduled');
+    await expect(send([a, c])).rejects.toThrow('too large for 30 recipients');
+  });
+
   it('cannot be sent through the send-now route', async () => {
     const { id } = await schedule();
     await expect(sendCampaign(id, 'admin-1')).rejects.toThrow('scheduled');
