@@ -5,19 +5,21 @@
  * `this.` only ever called a sibling method. The class remains as a facade with
  * field assignments; the logger keeps its channel name.
  */
+import { Buffer } from 'node:buffer';
 import { createModuleLogger } from './stderr-logger.ts';
+import { ValidationError } from './error.middleware.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type { StoredAttachment } from './communication-service-helpers.ts';
 
 const log = createModuleLogger('communication-service');
+
+const BUCKET_NAME = 'make-91ed8379-communication';
 
 export async function uploadFile(file: File): Promise<StoredAttachment> {
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
-
-  const BUCKET_NAME = 'make-91ed8379-communication';
 
   // Ensure bucket exists
   try {
@@ -61,4 +63,44 @@ export async function uploadFile(file: File): Promise<StoredAttachment> {
     size: file.size,
     url: publicUrl,
   };
+}
+
+/**
+ * The files of a campaign, ready to email (`content`) and to file in the
+ * portal (`url`).
+ *
+ * Throws rather than leaving one out: a campaign must not reach clients
+ * without a document its text refers to. Only the communication bucket is
+ * read, since the reference comes from the browser and this client can read
+ * every bucket.
+ */
+export async function loadAttachments(
+  refs: { id: string; name: string; path: string; bucket: string; type: string; size: number }[],
+): Promise<StoredAttachment[]> {
+  if (refs.length === 0) return [];
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+  const bucket = supabase.storage.from(BUCKET_NAME);
+
+  return await Promise.all(
+    refs.map(async (ref) => {
+      if (ref.bucket !== BUCKET_NAME) {
+        throw new ValidationError(`"${ref.name}" is not a communication attachment`);
+      }
+      const { data, error } = await bucket.download(ref.path);
+      if (error || !data) {
+        log.error('Attachment could not be read', error, { path: ref.path });
+        throw new ValidationError(
+          `The attachment "${ref.name}" could not be read, so nothing was sent. Attach it again.`,
+        );
+      }
+      return {
+        ...ref,
+        url: bucket.getPublicUrl(ref.path).data.publicUrl,
+        content: Buffer.from(await data.arrayBuffer()).toString('base64'),
+      };
+    }),
+  );
 }

@@ -154,6 +154,7 @@ export interface AttachmentFile {
   id: string;
   name: string;
   path: string;
+  bucket?: string;
   size: number;
   type: string;
   url?: string;
