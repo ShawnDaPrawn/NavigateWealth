@@ -5,6 +5,7 @@ import { requireAdmin } from './auth-mw.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { formatZodError } from './shared-validation-utils.ts';
+import { getTaskDirectory } from './task-directory.ts';
 
 import { SaveChecklistSchema } from './tasks-validation.ts';
 
@@ -57,9 +58,19 @@ app.post(
     }
 
     try {
-      await taskChecklists.replace(taskId, parsed.data.checklist);
+      const actor = c.get('userId');
+      const { people } = await getTaskDirectory(actor);
+      const name = people.find((person) => person.id === actor)?.name ?? 'Staff member';
+      const { checklist, base } = parsed.data;
+      const saved = await taskChecklists.save(taskId, checklist, base, name);
+      if (!saved) {
+        return c.json(
+          { success: false, error: 'The checklist changed. Check it and try again.' },
+          409,
+        );
+      }
 
-      return c.json({ success: true, checklist: parsed.data.checklist });
+      return c.json({ success: true, checklist: saved });
     } catch (error) {
       log.error(`Failed to save checklist for task ${taskId}`, error);
       return c.json({ success: false, error: 'Failed to save checklist' }, 500);

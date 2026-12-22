@@ -119,7 +119,8 @@ export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
         </div>
       )}
       {working && !!items.length && !checklist.retry ? (
-        <details>
+        // While an agent has the card, open: staff look here to see what it has ticked.
+        <details open={!!task?.agent && task.agent.state !== 'done'}>
           <summary className="cursor-pointer text-sm font-medium">Manage checklist</summary>
           <TaskChecklistSection {...checklist} disabled={disabled} />
         </details>

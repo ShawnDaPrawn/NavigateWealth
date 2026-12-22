@@ -11,6 +11,10 @@ vi.mock('../../server/repositories/personnel-permissions-repository.ts', () => (
   permissionRecords: { get: permission },
 }));
 
+vi.mock('../../server/task-directory.ts', () => ({
+  getTaskDirectory: async () => ({ people: [{ id: 'staff-id', name: 'Example Person' }] }),
+}));
+
 const { rpc, single, insert, getMany, revisions } = vi.hoisted(() => ({
   rpc: vi.fn(),
   single: vi.fn(),
@@ -532,6 +536,28 @@ describe('Saved task procedures', () => {
         p_work: runId,
         p_actor: 'staff-id',
       });
+    });
+    it('is answered by name, once, and never with a password', async () => {
+      const askedAt = '2026-12-22T09:30:00.123456+00:00';
+      const reply = { action: 'answer', workId: runId, askedAt, answer: ' The first one. ' };
+      rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: view });
+      expect((await call('admin', reply, card)).status).toBe(200);
+      expect(rpc.mock.calls[0]).toEqual([
+        'answer_agent_task',
+        {
+          p_task: taskId,
+          p_work: runId,
+          p_asked: askedAt,
+          p_answer: 'The first one.',
+          p_actor: 'staff-id',
+          p_name: 'Example Person',
+        },
+      ]);
+      rpc.mockResolvedValueOnce({ data: false });
+      expect((await call('admin', reply, card)).status).toBe(409);
+      rpc.mockClear();
+      expect((await call('admin', { ...reply, answer: 'PIN: 4821' }, card)).status).toBe(400);
+      expect(rpc).not.toHaveBeenCalled();
     });
     it('is read-only without edit rights, and closed to clients', async () => {
       permission.mockResolvedValue({

@@ -2,7 +2,13 @@
 import type { Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { carriesSecret } from '../server/agent-text.ts';
-import { giveToAgent, takeBack, taskAgentView } from '../server/repositories/task-agents.ts';
+import {
+  answerAgent,
+  giveToAgent,
+  takeBack,
+  taskAgentView,
+} from '../server/repositories/task-agents.ts';
+import { getTaskDirectory } from '../server/task-directory.ts';
 import { body } from '../server/validate.ts';
 
 export const agentChange = z.discriminatedUnion('action', [
@@ -19,6 +25,17 @@ export const agentChange = z.discriminatedUnion('action', [
         (text) => !carriesSecret(text),
         'Leave out passwords and codes. The agent asks for a login when it needs one.',
       ),
+  }),
+  z.strictObject({
+    action: z.literal('answer'),
+    workId: z.uuid(),
+    askedAt: z.iso.datetime({ offset: true }),
+    answer: z
+      .string()
+      .trim()
+      .min(1, 'Write an answer.')
+      .max(4000)
+      .refine((text) => !carriesSecret(text), 'Leave out passwords and codes.'),
   }),
   z.strictObject({ action: z.literal('stop'), workId: z.uuid() }),
 ]);
@@ -44,6 +61,11 @@ export async function changeAgent(c: Context) {
   if (change.action === 'give') {
     const result = await giveToAgent(id.data, actor, change);
     if (result !== 'ok') return c.json({ error: REFUSED[result] }, 409);
+  } else if (change.action === 'answer') {
+    const { people } = await getTaskDirectory(actor);
+    const name = people.find((person) => person.id === actor)?.name ?? 'Staff member';
+    if (!(await answerAgent(id.data, actor, name, change)))
+      return c.json({ error: 'The question was answered or the task changed. Reload it.' }, 409);
   } else if (!(await takeBack(id.data, change.workId, actor))) {
     return c.json({ error: 'The agent has finished or the task changed. Reload the task.' }, 409);
   }

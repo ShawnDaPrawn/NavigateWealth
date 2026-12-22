@@ -13,6 +13,8 @@
  * @module tasks/types
  */
 
+import type { BoardAgent } from '../../../../shared/task-agents';
+
 // ============================================================================
 // CORE TYPES
 // ============================================================================
@@ -80,6 +82,10 @@ export interface TaskChecklistItem {
 
   /** Completed status */
   completed: boolean;
+
+  /** Who ticked it, a person or an agent, and when. The server sets both. */
+  done_by?: string;
+  done_at?: string;
 }
 
 /**
@@ -209,6 +215,8 @@ export interface Task {
 
   /** How many checklist steps are ticked. The board read adds it; none when there are no steps. */
   checklist_progress?: { done: number; total: number };
+  /** The agent the card is with, or that did it. The board read adds it. */
+  agent?: BoardAgent;
 
   /** Completion timestamp (ISO 8601, null if not completed) */
   completed_at: string | null;

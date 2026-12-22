@@ -10,6 +10,12 @@ export interface TaskAgentWork {
   /** Null until the agent reads the card, and again after it is sent back. */
   openedAt: string | null;
   sentBackAt: string | null;
+  /** What the agent needs from a person before it can go on. */
+  question: string | null;
+  askedAt: string | null;
+  answeredAt: string | null;
+  /** Moves with everything the agent does, ticking a step included. */
+  changedAt: string;
   state: 'given' | 'review' | 'done';
   /** False once the agent's connection is paused, revoked or expired. */
   connected: boolean;
@@ -22,7 +28,15 @@ export interface TaskAgentView {
 
 export type TaskAgentChange =
   | { action: 'give'; createdAt: string; agentId: string; instructions: string }
+  | { action: 'answer'; workId: string; askedAt: string; answer: string }
   | { action: 'stop'; workId: string };
+
+/** Who has a card, as the board shows it. `since` is when that began. */
+export interface BoardAgent {
+  name: string;
+  state: 'given' | 'working' | 'help' | 'review' | 'done';
+  since: string;
+}
 
 /** One card in an agent's `my_tasks`. */
 export interface AgentTask {
@@ -32,6 +46,9 @@ export interface AgentTask {
   due?: string;
   given_at: string;
   opened: boolean;
+  /** It asked a person for help and has no answer yet. */
+  asked: boolean;
+  answered_at?: string;
   sent_back_at?: string;
 }
 
@@ -50,7 +67,10 @@ export interface AgentCard {
   givenBy: string;
   givenAt: string;
   sentBackAt: string | null;
-  checklist: { id: string; text: string; done: boolean }[];
+  /** Its own open question, still without an answer. */
+  question: string | null;
+  answeredAt: string | null;
+  checklist: { id: string; text: string; done: boolean; done_by?: string; done_at?: string }[];
   notes: { at: string; by: string | null; text: string }[];
   files: { name: string; type: string | null; size: number | null }[];
   skill: { id: string; version: number } | null;

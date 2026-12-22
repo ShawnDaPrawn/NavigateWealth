@@ -17,6 +17,8 @@ const cards = vi.hoisted(() => ({
   agentTasks: vi.fn(),
   openCard: vi.fn(),
   addAgentNote: vi.fn(),
+  askHelp: vi.fn(),
+  tickStep: vi.fn(),
   sendCard: vi.fn(),
   taskAgentView: vi.fn(),
 }));
@@ -46,7 +48,12 @@ const card: AgentCard = {
   givenBy: GIVER,
   givenAt: '2026-12-22T09:58:00Z',
   sentBackAt: null,
-  checklist: [{ id: 'step', text: 'Sign in', done: false }],
+  question: null,
+  answeredAt: null,
+  checklist: [
+    { id: 'step', text: 'Sign in', done: true, done_by: 'Example Person', done_at: 'x' },
+    { id: 'next', text: 'Download', done: false },
+  ],
   notes: [{ at: '2026-12-22T09:58:00Z', by: 'Example Person', text: 'Bank account 62812345678' }],
   files: [{ name: 'ID 8001015009087.pdf', type: 'application/pdf', size: 42 }],
   skill: { id: skillId, version: 1 },
@@ -102,10 +109,17 @@ beforeEach(async () => {
   await connections.put(agentId, { ...row, lastUsed: new Date().toISOString() });
 });
 
-it('offers the four tools to a connected agent and no way to complete a task', async () => {
+it('offers the task tools to a connected agent and no way to complete a task', async () => {
   const names = (await rpc('tools/list')).result.tools.map((t: { name: string }) => t.name);
   expect(names).toEqual(
-    expect.arrayContaining(['my_tasks', 'get_task', 'add_note', 'send_for_review']),
+    expect.arrayContaining([
+      'my_tasks',
+      'get_task',
+      'tick_step',
+      'add_note',
+      'ask_for_help',
+      'send_for_review',
+    ]),
   );
   for (const gone of ['list_assigned_tasks', 'update_task_run', 'complete_task'])
     expect(names).not.toContain(gone);
@@ -113,15 +127,20 @@ it('offers the four tools to a connected agent and no way to complete a task', a
 });
 
 it('lists only the cards the database gives this connection', async () => {
+  const row = { title: 'B', priority: 'low', given_at: 'x', opened: false, asked: false };
   cards.agentTasks.mockResolvedValue([
-    { id: taskId, title: 'ID 8001015009087', priority: 'low', given_at: 'x', opened: false },
-    { id: 'b', title: 'B', priority: 'low', given_at: 'x', opened: false, sent_back_at: 'y' },
+    { ...row, id: taskId, title: 'ID 8001015009087' },
+    { ...row, id: 'back', sent_back_at: 'y' },
+    { ...row, id: 'answered', sent_back_at: 'y', answered_at: 'z' },
+    { ...row, id: 'asked', opened: true, asked: true },
   ]);
   const { tasks } = await tool('my_tasks');
   expect(cards.agentTasks).toHaveBeenCalledWith(agentId);
   expect(tasks).toEqual([
     { id: taskId, title: 'ID [number removed]', priority: 'low', given_at: 'x', state: 'new' },
-    expect.objectContaining({ id: 'b', state: 'sent back, read the newest note' }),
+    expect.objectContaining({ id: 'back', state: 'sent back, read the newest note' }),
+    expect.objectContaining({ id: 'answered', state: 'answered, read the newest note' }),
+    expect.objectContaining({ id: 'asked', state: expect.stringContaining('leave it') }),
   ]);
 });
 
@@ -133,7 +152,7 @@ it('shows the whole card without identity or bank numbers, and records the read'
     description: 'For ID [number removed]',
     instructions: 'Download it for the account ending 4471.',
     given_by: 'Giver Person',
-    checklist: [{ id: 'step', text: 'Sign in', done: false }],
+    checklist: card.checklist,
     notes: [{ text: 'Bank account [number removed]' }],
     files: [{ name: 'ID [number removed].pdf' }],
   });
@@ -165,9 +184,13 @@ it('refuses a card that is not, or is no longer, this agent’s', async () => {
   cards.openCard.mockResolvedValue(null);
   cards.taskAgentView.mockResolvedValue({ agents: [], work: { agentId: 'another' } });
   cards.addAgentNote.mockResolvedValue(false);
+  cards.askHelp.mockResolvedValue(false);
+  cards.tickStep.mockResolvedValue(null);
   for (const [name, args] of [
     ['get_task', {}],
     ['add_note', { note: 'Hello' }],
+    ['tick_step', { step_id: 'step' }],
+    ['ask_for_help', { question: 'Which one?' }],
     ['send_for_review', { summary: 'Done' }],
   ] as const)
     expect((await tool(name, { task_id: taskId, ...args })).refused, name).toContain('not yours');
@@ -192,6 +215,47 @@ it('previews and saves a note, never one with a password', async () => {
     'Leave out passwords',
   );
   expect(cards.addAgentNote).toHaveBeenCalledTimes(2);
+});
+
+it('ticks a step, and says why it cannot', async () => {
+  cards.tickStep.mockResolvedValue({ result: 'ok', done: 2, total: 2 });
+  const step = { task_id: taskId, step_id: 'next' };
+  expect(await tool('tick_step', { ...step, dry_run: true })).toMatchObject({ saved: false });
+  expect(await activity()).toEqual([]);
+  expect(await tool('tick_step', step)).toEqual({ saved: true, steps_done: 2, steps: 2 });
+  await tool('tick_step', { ...step, done: false });
+  expect(cards.tickStep.mock.calls).toEqual([
+    [agentId, taskId, 'next', true, true],
+    [agentId, taskId, 'next', true, false],
+    [agentId, taskId, 'next', false, false],
+  ]);
+  expect(await activity()).toEqual(expect.arrayContaining(['Ticked a step', 'Unticked a step']));
+  for (const [result, reason] of [
+    ['no_step', 'no step with that id'],
+    ['not_yours', 'you cannot untick it'],
+  ]) {
+    cards.tickStep.mockResolvedValue({ result });
+    expect((await tool('tick_step', step)).refused).toContain(reason);
+  }
+});
+
+it('asks a person for help, and shows the open question on the card', async () => {
+  cards.askHelp.mockResolvedValue(true);
+  const ask = { task_id: taskId, question: 'Which account?' };
+  expect(await tool('ask_for_help', { ...ask, dry_run: true })).toMatchObject({ asked: false });
+  expect(await tool('ask_for_help', ask)).toMatchObject({ asked: true });
+  expect(cards.askHelp.mock.calls).toEqual([
+    [agentId, taskId, ask.question, true],
+    [agentId, taskId, ask.question, false],
+  ]);
+  expect(await activity()).toEqual(['Asked for help on a task']);
+  expect(
+    (await tool('ask_for_help', { ...ask, question: 'Is the OTP 123456?' })).refused,
+  ).toContain('Leave out passwords');
+  cards.openCard.mockResolvedValue({ ...card, question: ask.question });
+  expect(await tool('get_task', { task_id: taskId })).toMatchObject({
+    waiting_for_an_answer_to: ask.question,
+  });
 });
 
 it.each([

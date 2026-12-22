@@ -54,6 +54,7 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
     .map((task) => {
       const waiting = isWaiting(task.status);
       const approval = task.status === 'awaiting_approval' && task.reviewer_id === selfId;
+      const help = !waiting && task.agent?.state === 'help';
       const deadline = reminder(task.due_date, today, upcoming);
       const followUp = reminder(waiting ? task.follow_up_date : null, today, upcoming, true);
       const role =
@@ -75,12 +76,13 @@ function PersonalAlerts({ tasks, selfId, onOpen }: Props) {
           ? 'Task ' + deadline.label[0].toLowerCase() + deadline.label.slice(1)
           : deadline.label,
         waiting && !approval && STATUS_DISPLAY_LABELS[task.status],
+        help && `${task.agent?.name} needs help`,
         updated && 'Updated',
         approval ? 'Your approval needed' : role,
       ]
         .filter(Boolean)
         .join(' · ');
-      const urgent = approval || task.status === 'blocked';
+      const urgent = approval || help || task.status === 'blocked';
       const due =
         [deadline.day, followUp.day, urgent ? today : ''].filter(Boolean).sort()[0] || '9999';
       return { task, revision, summary, due, reason: waiting && task.waiting_reason };

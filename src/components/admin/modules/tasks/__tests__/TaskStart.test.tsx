@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { tasksKeys } from '@/utils/queryKeys';
 import type { TaskComment } from '../types';
+import type { BoardAgent } from '../../../../../shared/task-agents';
 import { TaskManagementModule } from '../TaskManagementModule';
 
 const { api, permissions } = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ const { api, permissions } = vi.hoisted(() => ({
   permissions: { edit: true },
 }));
 vi.mock('@/utils/api', () => ({ api }));
-vi.mock('@/utils/api/client', () => ({ api }));
+vi.mock('@/utils/api/client', async (original) => ({ ...(await original<object>()), api }));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => permissions.edit }),
 }));
@@ -46,7 +47,7 @@ const steps = [
   { id: '2', text: 'Review draft', completed: false },
   { id: '3', text: 'Check wording', completed: false },
 ];
-let task: typeof initial & { last_update_at?: string } = initial;
+let task: typeof initial & { last_update_at?: string; agent?: BoardAgent } = initial;
 let comments: TaskComment[];
 let details = { checklist: steps, attachments: [] };
 let assigned = false;
@@ -144,6 +145,7 @@ describe('Start and resume work', () => {
     await screen.findByRole('checkbox', { name: 'Next step: Check wording' });
     expect(api.post).toHaveBeenCalledWith('/task-checklists/t', {
       checklist: [steps[0], { ...steps[1], completed: true }, steps[2]],
+      base: steps,
     });
     await click('Back to board');
     // A started card opens where the work left off; its own button sends it for review.
@@ -152,6 +154,19 @@ describe('Start and resume work', () => {
     await screen.findByText('Next step');
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(api.patch).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['folds the list away while a person works the card', undefined, false],
+    [
+      'shows the whole list, and who ticked each step, while an agent has the card',
+      { name: 'Claude', state: 'working', since: initial.created_at } as const,
+      true,
+    ],
+  ])('%s', async (_name, agent, open) => {
+    task = { ...initial, status: 'in_progress', agent };
+    renderPage(true);
+    const list = (await screen.findByText('Manage checklist')).closest('details');
+    expect(list?.open).toBe(open);
   });
   it('keeps the form and activity drafts, waits for retry and offers an empty checklist and skill', async () => {
     details.checklist = [];

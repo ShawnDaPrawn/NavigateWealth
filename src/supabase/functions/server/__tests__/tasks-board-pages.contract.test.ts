@@ -136,6 +136,28 @@ describe('task board read boundaries', () => {
     expect((await response.json())[0]).not.toHaveProperty('checklist_progress');
   });
 
+  it('names the agent that has a card, and still shows the board without it', async () => {
+    for (const id of ['a', 'b']) seed(id, { created_at: 'current' });
+    const rows = taskReader(kvStore);
+    const held = { name: 'Claude', state: 'working', since: '2026-12-22T09:05:00Z' };
+    const answer = vi.fn(() =>
+      Response.json([
+        { task: 'a', created: 'current', ...held },
+        { task: 'b', created: 'an older card', ...held },
+      ]),
+    );
+    read.mockImplementation(async (url: string, init: RequestInit) =>
+      String(url).endsWith('/rpc/board_task_agents') ? answer() : rows.request(url, init),
+    );
+    const board = await (await call('/all')).json();
+    expect(board[0].agent).toEqual(held);
+    expect(board[1]).not.toHaveProperty('agent');
+    answer.mockReturnValue(new Response('{}', { status: 500 }));
+    const response = await call('/all');
+    expect(response.status).toBe(200);
+    expect((await response.json())[0]).not.toHaveProperty('agent');
+  });
+
   it('uses the largest order in just the target column across all pages', async () => {
     for (let i = 0; i < 1000; i++) seed(String(i).padStart(4, '0'), { sort_order: i });
     seed('source', { sortOrder: 1727 });

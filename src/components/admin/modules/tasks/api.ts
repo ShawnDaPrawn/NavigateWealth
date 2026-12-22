@@ -166,18 +166,20 @@ export const TasksAPI = {
   },
 
   /**
-   * Replace the checklist for a task.
+   * Replace the checklist for a task. `base` is the list as it was on screen:
+   * the save is refused when someone, or an agent, has changed it since.
    */
   async saveChecklist(
     taskId: string,
     checklist: TaskChecklistItem[],
+    base?: TaskChecklistItem[],
   ): Promise<TaskChecklistItem[]> {
     logger.debug(`[TasksAPI] Saving checklist for task ${taskId}...`);
 
     try {
       const data = await api.post<{ success: boolean; checklist: TaskChecklistItem[] }>(
         ENDPOINTS.CHECKLIST(taskId),
-        { checklist },
+        { checklist, base },
       );
       if (!data?.success || (!Array.isArray(data.checklist) && checklist.length)) {
         throw new TaskApiError('Checklist save was not confirmed');

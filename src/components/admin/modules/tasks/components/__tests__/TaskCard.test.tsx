@@ -110,6 +110,36 @@ describe('a card on the board', () => {
     expect(within(el).getByLabelText('Checklist: 3 of 3 ticked')).toBeTruthy();
   });
 
+  const since = new Date();
+  it.each([
+    ['given', 'With Claude'],
+    ['working', `Claude working · since ${format(since, 'HH:mm')}`],
+    ['help', 'Claude needs help'],
+  ] as const)('says when an agent has the card: %s', (state, label) => {
+    const el = card({ agent: { name: 'Claude', state, since: since.toISOString() } });
+    expect(within(el).getByText(label)).toBeTruthy();
+    // The agent moves it to Review. A person can still do so from the menu.
+    expect(within(el).queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(within(el).getByText('High')).toBeTruthy();
+  });
+
+  it('shows the day once the work runs past midnight, and the reason while on hold', () => {
+    const agent = { name: 'Claude', state: 'working', since: '2026-12-07T09:05:00' } as const;
+    expect(within(card({ agent })).getByText('Claude working · since 7 Dec')).toBeTruthy();
+    cleanup();
+    const el = card({ agent, status: 'waiting_client' });
+    expect(within(el).queryByText(/working/)).toBeNull();
+    expect(within(el).getByText('Waiting on client')).toBeTruthy();
+  });
+
+  it.each([
+    ['awaiting_approval', 'review'],
+    ['completed', 'done'],
+  ] as const)('says the agent did it: %s', (status, state) => {
+    const agent = { name: 'Claude', state, since: since.toISOString() };
+    expect(card({ status, agent }).textContent).toContain('Done by Claude · From an email');
+  });
+
   it('says who approved a completed task, and when', () => {
     const el = card({
       status: 'completed',

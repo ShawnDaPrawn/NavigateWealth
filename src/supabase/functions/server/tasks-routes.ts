@@ -32,6 +32,7 @@ import {
   type StoredTask,
 } from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
+import { boardAgents } from './repositories/task-agents.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
 import { normaliseTask } from './task-normalisation.ts';
@@ -125,6 +126,17 @@ app.get(
         }
       } catch {
         log.warn('Task checklist counts unavailable');
+      }
+      // And which agent has it. A card made again under the same id is not the agent's.
+      try {
+        const agents = await boardAgents();
+        for (const task of tasks) {
+          const held = agents.get(task.id);
+          if (held?.created === task.created_at)
+            task.agent = { name: held.name, state: held.state, since: held.since };
+        }
+      } catch {
+        log.warn('Task agents unavailable');
       }
       log.info(`Returning ${tasks.length} tasks`);
       return c.json(tasks);
