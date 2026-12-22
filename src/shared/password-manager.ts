@@ -29,7 +29,7 @@
  *   POST /connections/pause-all · POST /connections/resume-all
  *   GET /approvals (?state) · POST /approvals/:aid/approve|deny
  *   GET /events (?after, ?actorKind)
- * AI agents use the MCP server at `/mcp/password-vault`.
+ * AI agents use the MCP server of the `agent-hub` function, `/agent-hub/mcp`.
  */
 import type { PortalProfile } from './broker-operations.ts';
 import type { ManualEntry } from './operating-manual.ts';

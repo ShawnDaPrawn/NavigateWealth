@@ -59,3 +59,12 @@ verify_jwt = false
 # function's own sign-in and admin checks, installed in
 # `src/supabase/functions/reports/app.ts` before any route.
 verify_jwt = false
+
+[functions.agent-hub]
+# The Agent Hub's MCP server for outside agents
+# (src/supabase/functions/agent-hub). The gateway's JWT check is off because
+# agents carry the hub's own tokens (`nwvc_`), not Supabase sessions, and must
+# be told where to sign in when they have none. Only `/agent-hub/health` and the
+# sign-in metadata answer without a token; the MCP server checks it before any
+# tool (`src/supabase/functions/server/password-vault-mcp.ts`).
+verify_jwt = false

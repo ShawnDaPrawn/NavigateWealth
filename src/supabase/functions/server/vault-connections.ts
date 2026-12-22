@@ -1,6 +1,6 @@
 /**
- * AI connections to the password manager: one per person per AI tool, scoped
- * to collections, with an access level and an autonomy policy. They sign in
+ * AI connections to the Agent Hub: one per person per AI tool, scoped to
+ * services, with an access level and an autonomy policy. They sign in
  * through the same OAuth authorization server as broker reporting (see
  * broker-ops-auth.ts), or with a bearer token for clients without OAuth.
  */
@@ -21,8 +21,13 @@ import {
 } from './repositories/vault-store.ts';
 
 /**
- * The MCP server's address, straight to this edge function. Connectors use this
- * one: the website address below passes through Vercel's edge firewall, whose
+ * The Agent Hub's address: one for every agent, on a function of its own
+ * (`src/supabase/functions/agent-hub`). This is the one to give out.
+ */
+export const hubResourceUrl = 'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp';
+/**
+ * The same server on the main function, kept for connectors added before
+ * 2026-12-22. It goes straight to the function: the website address below passes through Vercel's edge firewall, whose
  * AI-bot rules can drop an assistant's calls (sent as `Claude-User` and the
  * like) before they reach us. On 2026-11-25 Claude signed in through the website
  * address four times and its first authenticated call never arrived.
@@ -31,8 +36,8 @@ export const vaultResourceUrl =
   'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault';
 /** The same server through the website (vercel.json rewrite), kept for connectors added with it. */
 export const vaultWebsiteResourceUrl = 'https://www.navigatewealth.co/mcp/password-vault';
-/** Both addresses a vault token may be issued for; the first is the one to give out. */
-export const vaultResourceUrls = [vaultResourceUrl, vaultWebsiteResourceUrl];
+/** The addresses an agent's token may be issued for; the first is the one to give out. */
+export const vaultResourceUrls = [hubResourceUrl, vaultResourceUrl, vaultWebsiteResourceUrl];
 export const VAULT_TOKEN_PREFIX = 'nwvc_';
 const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 

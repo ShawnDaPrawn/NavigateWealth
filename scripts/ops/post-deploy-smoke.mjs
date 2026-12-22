@@ -436,6 +436,58 @@ export const REPORTS_PROBES = [
 ];
 
 /**
+ * The Agent Hub's MCP server for outside agents, deployed and checked after
+ * `reports` (`node scripts/ops/post-deploy-smoke.mjs --function agent-hub`).
+ */
+export const AGENT_HUB_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/agent-hub`;
+
+/**
+ * Did it boot, does it tell an agent where to sign in, under its own address
+ * (an agent stops if `resource` is not the address it called), and does it
+ * refuse a caller without an agent's token before running a tool.
+ *
+ * @type {Probe[]}
+ */
+export const AGENT_HUB_PROBES = [
+  {
+    name: 'agent hub liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'agent-hub' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'agent hub sign-in metadata',
+    path: '/mcp/.well-known/oauth-protected-resource',
+    expectedStatus: 200,
+    json: { resource: `${AGENT_HUB_BASE}/mcp` },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'agent hub tools unauthenticated',
+    surface: 'gated',
+    path: '/mcp',
+    method: 'POST',
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    expectedStatus: 401,
+    json: { error: 'Invalid or expired token' },
+    auth: 'none',
+  },
+  {
+    name: 'agent hub tools anon-key-as-bearer',
+    surface: 'gated',
+    path: '/mcp',
+    method: 'POST',
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    expectedStatus: 401,
+    json: { error: 'Invalid or expired token' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
@@ -460,6 +512,10 @@ export const FUNCTIONS = {
   reports: {
     probes: REPORTS_PROBES,
     baseUrl: process.env.NW_REPORTS_FUNCTION_URL ?? REPORTS_BASE,
+  },
+  'agent-hub': {
+    probes: AGENT_HUB_PROBES,
+    baseUrl: process.env.NW_AGENT_HUB_FUNCTION_URL ?? AGENT_HUB_BASE,
   },
 };
 

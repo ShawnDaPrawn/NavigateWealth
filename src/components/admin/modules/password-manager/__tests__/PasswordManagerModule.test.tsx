@@ -270,7 +270,7 @@ describe('PasswordManagerModule', () => {
     renderModule('/admin?module=password-manager&tab=agents');
     expect(
       await screen.findByText(
-        'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault',
+        'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp',
       ),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Connect agent' }));

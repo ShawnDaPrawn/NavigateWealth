@@ -73,7 +73,8 @@ it" with the same rules the server applies:
 - A sign-in skill reaches the live agents whose services include its system,
   unless its logins are hidden from AI (`vault-policy.ts`).
 
-Outside agents read the same list over MCP: `search_skills` and `get_skill`
+Outside agents read the same list over MCP, served by the `agent-hub` function
+(`src/supabase/functions/agent-hub`): `search_skills` and `get_skill`
 (`vault-skill-library.ts` on the server, tool definitions in
 `password-vault-mcp-tools.ts`). Each kind keeps the rule above, so the MCP
 shows an agent what this list says it can use and nothing more. A login's own

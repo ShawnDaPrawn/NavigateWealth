@@ -74,7 +74,7 @@ import mcp from '../password-vault-mcp.ts';
 import consentRoutes from '../broker-ops-admin.ts';
 import tokenEndpoint from '../broker-ops-token.ts';
 import { createHash } from 'node:crypto';
-import { vaultResourceUrl, vaultWebsiteResourceUrl } from '../vault-connections.ts';
+import { hubResourceUrl, vaultResourceUrl, vaultWebsiteResourceUrl } from '../vault-connections.ts';
 
 const admin = async (path: string, method = 'GET', body?: unknown) => {
   const res = await request(vault, path, { method, body, as: 'super_admin' });
@@ -456,7 +456,7 @@ describe('password manager — MCP for outside AI agents', () => {
     );
   });
 
-  it.each([vaultResourceUrl, vaultWebsiteResourceUrl])(
+  it.each([hubResourceUrl, vaultResourceUrl, vaultWebsiteResourceUrl])(
     'signs an agent in for %s and its token opens the vault',
     async (resource) => {
       const redirectUri = 'https://claude.ai/api/mcp/auth_callback';

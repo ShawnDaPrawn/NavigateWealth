@@ -35,12 +35,11 @@ import { formatDate } from './format';
 import { AgentDialog } from './AgentDialog';
 
 /**
- * Straight to the edge function, not www.navigatewealth.co: the website's edge
- * firewall can drop an assistant's calls (see vaultResourceUrl in
- * vault-connections.ts). Keep the two in step.
+ * The Agent Hub's own function, not www.navigatewealth.co: the website's edge
+ * firewall can drop an assistant's calls. The same as hubResourceUrl in
+ * vault-connections.ts (postDeploySmoke.test.ts keeps the two in step).
  */
-export const MCP_SERVER_URL =
-  'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault';
+export const MCP_SERVER_URL = 'https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp';
 
 export function AgentsTab() {
   const agents = useAgents();
@@ -109,6 +108,9 @@ export function AgentsTab() {
                 </code>
                 <CopyButton value={MCP_SERVER_URL} label="Server address" />
               </span>
+              <DsMeta>
+                Every agent uses this one address. Agents connected with the older one keep working.
+              </DsMeta>
             </li>
             <li className="grid content-start gap-2">
               <span className="font-semibold text-nw-ink">3. Approve the sign-in</span>
