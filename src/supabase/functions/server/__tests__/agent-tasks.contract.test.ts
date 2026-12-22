@@ -153,6 +153,11 @@ it('shows the whole card without identity or bank numbers, and records the read'
     completion: 'Filed',
   });
   expect((await tool('get_task', { task_id: taskId })).skill).toContain('Open Statements');
+  // Published again since it was linked: neither version is handed over.
+  cards.openCard.mockResolvedValue({ ...card, skill: { id: skillId, version: 2 } });
+  const changed = (await tool('get_task', { task_id: taskId })).skill;
+  expect(changed).toContain('has changed since it was linked');
+  expect(changed).not.toContain('Open Statements');
   expect(manual.readManualEntry).toHaveBeenLastCalledWith(skillId, { agentId, serviceIds: null });
 });
 

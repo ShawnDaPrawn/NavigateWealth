@@ -50,7 +50,10 @@ export async function changeRun(c: Context) {
   const change = body(c, runChange);
   const conflict = () =>
     c.json(
-      { error: 'The task, assignment or permissions changed. Reload the task before continuing.' },
+      {
+        error:
+          'The task, assignment or permissions changed, or an agent has the task now. Reload the task before continuing.',
+      },
       409,
     );
   if (change.action === 'start') {

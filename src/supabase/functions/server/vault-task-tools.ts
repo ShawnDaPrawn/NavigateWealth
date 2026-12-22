@@ -18,7 +18,7 @@ import { tasks } from './repositories/tasks-repository.ts';
 import { carriesSecret, withoutNumbers } from './agent-text.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { recordEvent } from './vault-events.ts';
-import { getSkill, SkillLookupError } from './vault-skill-library.ts';
+import { getSkill, SkillChangedError, SkillLookupError } from './vault-skill-library.ts';
 
 export class TaskToolError extends Error {}
 
@@ -50,10 +50,15 @@ export async function myTasks(conn: StoredConnection) {
 }
 
 /** The card's linked skill in full, when a super admin has shared it with this agent. */
-async function linkedSkill(conn: StoredConnection, id: string) {
+async function linkedSkill(
+  conn: StoredConnection,
+  { id, version }: { id: string; version: number },
+) {
   try {
-    return await getSkill(conn, id);
+    return await getSkill(conn, id, version);
   } catch (error) {
+    if (error instanceof SkillChangedError)
+      return 'The skill linked to this card has changed since it was linked, so the card may be out of date. Stop: send the card for review and say that a person must check it against the current skill and link that.';
     if (!(error instanceof SkillLookupError)) throw error;
     return 'A skill is linked to this card, but it is not shared with you. Look for another with search_skills. If none fits, say so and stop.';
   }
@@ -79,7 +84,7 @@ export async function getTask(conn: StoredConnection, taskId: string) {
     checklist: card.checklist.map((step) => ({ ...step, text: withoutNumbers(step.text) })),
     notes: card.notes.map((note) => ({ ...note, text: withoutNumbers(note.text) })),
     files: card.files.map((file) => ({ ...file, name: withoutNumbers(file.name) })),
-    skill: card.skill ? await linkedSkill(conn, card.skill.id) : null,
+    skill: card.skill ? await linkedSkill(conn, card.skill) : null,
   };
 }
 

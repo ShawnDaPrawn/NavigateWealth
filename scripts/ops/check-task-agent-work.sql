@@ -1,4 +1,6 @@
 -- Synthetic task and vault connections. Always run as one transaction.
+-- A call that writes, and the check of what it wrote, stand in separate
+-- statements: one statement does not see its own writes.
 begin;
 set local role service_role;
 do $test$
@@ -13,6 +15,9 @@ declare
   conn jsonb;
   card jsonb;
   work uuid;
+  sid uuid:=gen_random_uuid();
+  lid uuid;
+  held uuid;
 begin
   if has_table_privilege('anon','public.task_agent_work','SELECT')
     or has_table_privilege('authenticated','public.task_agent_work','SELECT')
@@ -52,8 +57,8 @@ begin
   if public.task_agent_card(tid)#>'{work,openedAt}'='null'::jsonb then raise exception 'opened'; end if;
 
   -- Notes, previewed and saved
-  if not public.add_agent_note(claude,tid,'Found it',true) or exists(select 1 from public.task_activity where task_id=tid::text and kind='update')
-    then raise exception 'note preview'; end if;
+  if not public.add_agent_note(claude,tid,'Found it',true) then raise exception 'note preview'; end if;
+  if exists(select 1 from public.task_activity where task_id=tid::text and kind='update') then raise exception 'note preview saved'; end if;
   if not public.add_agent_note(claude,tid,'Found it',false) or public.open_agent_task(claude,tid)#>>'{notes,0,by}'<>'Example agent (agent)'
     then raise exception 'note'; end if;
 
@@ -116,6 +121,31 @@ begin
     then raise exception 'revoked'; end if;
   delete from public.kv_store_91ed8379 where key=task_key;
   if exists(select 1 from public.task_agent_work where task_id=tid and state in ('given','review')) then raise exception 'deleted'; end if;
+
+  -- One worker at a time: an outside agent or Vasco, whichever came first.
+  tid:=gen_random_uuid();
+  insert into public.kv_store_91ed8379(key,value) values
+    ('task:'||tid,jsonb_build_object('id',tid,'created_at',born,'updated_at',born,'title','Draft it','status','new'));
+  insert into public.operating_manual_revisions values(sid,1,'published','{"title":"Procedure","serviceId":null,"agentIds":[],"vasco":true}',staff,now());
+  if public.set_task_skill(tid,born,sid,1,null,false,staff)<>'ok' then raise exception 'link a skill'; end if;
+  lid:=(public.get_task_skill(tid)#>>'{link,id}')::uuid;
+  if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'ok' then raise exception 'give a linked card'; end if;
+  if public.start_task_agent(tid,lid,born,null,'Draft it',true,staff) is not null then raise exception 'Vasco joined an agent'; end if;
+  work:=(public.task_agent_card(tid)#>>'{work,id}')::uuid;
+  if not public.stop_agent_task(tid,work,staff) then raise exception 'take it back'; end if;
+  if public.start_task_agent(tid,lid,born,null,'Draft it',true,staff) is null then raise exception 'Vasco alone'; end if;
+  if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'busy' then raise exception 'an agent joined Vasco'; end if;
+
+  -- Fifty older cards on hold do not hide the one the agent can work on.
+  for n in 1..51 loop
+    held:=gen_random_uuid();
+    insert into public.kv_store_91ed8379(key,value) values
+      ('task:'||held,jsonb_build_object('id',held,'created_at',born,'updated_at',born,'title','Card '||n,'status','new'));
+    if public.give_task_to_agent(held,born,other,'Do it',staff)<>'ok' then raise exception 'give many'; end if;
+    if n<=50 then update public.kv_store_91ed8379 set value=value||'{"status":"waiting_client"}' where key='task:'||held; end if;
+  end loop;
+  card:=public.agent_tasks(other);
+  if jsonb_array_length(card)<>1 or card#>>'{0,id}'<>held::text then raise exception 'cards on hold hide newer ones'; end if;
 end;
 $test$;
 rollback;
