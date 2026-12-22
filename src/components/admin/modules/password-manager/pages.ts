@@ -13,6 +13,7 @@ export const PAGE_PARAMS = [
   'skillLogin',
   'procedure',
   'suggestion',
+  'procedureSuggestion',
 ] as const;
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -40,11 +41,16 @@ export function useModulePages() {
     procedureId: procedureId(params.get('procedure')),
     /** A skill an agent suggested, opened for review. */
     suggestionId: UUID.test(params.get('suggestion') ?? '') ? params.get('suggestion') : null,
+    /** A procedure an agent suggested, opened for review. */
+    procedureSuggestionId: UUID.test(params.get('procedureSuggestion') ?? '')
+      ? params.get('procedureSuggestion')
+      : null,
     openLogin: (id: string) => open({ login: id }, 'logins'),
     openSkill: (id: string, from?: { serviceId?: string; loginId?: string }) =>
       open({ skill: id, skillService: from?.serviceId, skillLogin: from?.loginId }),
     openProcedure: (id: string) => open({ procedure: id }, 'skills'),
-    openSuggestion: (id: string) => open({ suggestion: id }, 'skills'),
+    openSuggestion: (id: string, kind: 'procedure' | 'signin' = 'signin') =>
+      open(kind === 'procedure' ? { procedureSuggestion: id } : { suggestion: id }, 'skills'),
     close: () => open({}),
   };
 }

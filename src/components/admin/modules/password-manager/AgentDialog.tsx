@@ -172,7 +172,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
 
           <Field
             label="Can it suggest skills?"
-            hint="Lets it suggest a new skill, or a change to one, for a login it can see, so it can record what it learns. Each suggestion waits under Skills for a super admin to publish or discard; no agent follows it before then."
+            hint="Lets it record what it learns: a sign-in skill for a login it can see, a change to a procedure shared with it, or a new procedure. Each suggestion waits under Skills for a super admin to publish or discard; no one follows it before then, and the agent never chooses who a procedure is shared with."
           >
             <label className="flex items-center gap-2 text-sm text-nw-ink">
               <Checkbox
@@ -180,7 +180,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
                 onCheckedChange={(v) => setWritesSkills(v === true)}
                 aria-label="May suggest skills for logins"
               />
-              May suggest skills for logins it can see
+              May suggest sign-in skills and procedures
             </label>
           </Field>
 

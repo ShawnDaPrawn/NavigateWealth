@@ -1,10 +1,16 @@
 /**
  * Writes a procedure: steps staff, team Vasco and chosen agents follow. Moved
  * here from To-Do → Skills when the two skill lists became one (slice 3).
+ *
+ * Given an agent's suggestion, it opens with the agent's text over the
+ * procedure's own sharing (the agent never chooses who a procedure reaches).
+ * Publishing or saving a draft goes through the manual as usual; then the
+ * suggestion is settled, and newer text the agent sent meanwhile stays waiting.
  */
 import { type ChangeEvent, useState } from 'react';
 import { toast } from 'sonner';
 import type { ManualInput, ManualRecord } from '../../../../shared/operating-manual';
+import type { ProcedureSuggestion } from '../../../../shared/password-manager';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
 import { Input } from '../../../ui/input';
 import { Textarea } from '../../../ui/textarea';
@@ -18,7 +24,8 @@ import {
   ErrorState,
   useConfirm,
 } from '../../layout/page';
-import { useProcedureEditor } from './hooks';
+import { errorText, vaultApi } from './api';
+import { useProcedureEditor, useRefresh } from './hooks';
 
 const fields = [
   ['title', 'Skill name *', 140],
@@ -45,13 +52,32 @@ function content(skill?: ManualRecord): ManualInput {
   };
 }
 
-export function ProcedureEditor({ record, close }: { record?: ManualRecord; close: () => void }) {
+/** The agent's text over the procedure's sharing. */
+function suggested(base: ManualRecord | undefined, s: ProcedureSuggestion): ManualInput {
+  const { title, category, whenToUse, requirements, steps, stopWhen, completion } = s;
+  return {
+    ...content(base),
+    ...{ title, category, whenToUse, requirements, steps, stopWhen, completion },
+  };
+}
+
+export function ProcedureEditor({
+  record,
+  suggestion,
+  close,
+}: {
+  record?: ManualRecord;
+  suggestion?: ProcedureSuggestion;
+  close: () => void;
+}) {
   const { options, save } = useProcedureEditor();
+  const refresh = useRefresh();
   const { confirm, confirmDialog } = useConfirm();
   // Keep the revision that was opened, even after a background refresh.
   const [base] = useState(record);
-  const [form, setForm] = useState(() => content(base));
-  const dirty = JSON.stringify(form) !== JSON.stringify(content(base));
+  const [start] = useState(() => (suggestion ? suggested(base, suggestion) : content(base)));
+  const [form, setForm] = useState(start);
+  const dirty = JSON.stringify(form) !== JSON.stringify(start);
   const guard = useUnsavedChangesGuard({
     isDirty: dirty,
     onSave: () => submit('draft', false),
@@ -104,6 +130,7 @@ export function ProcedureEditor({ record, close }: { record?: ManualRecord; clos
             ? 'Skill published'
             : 'Skill suspended',
       );
+      if (suggestion) await settle(state === 'published' ? 'published' : 'draft');
       if (leave) {
         guard.markResolved();
         close();
@@ -113,6 +140,36 @@ export function ProcedureEditor({ record, close }: { record?: ManualRecord; clos
       return false;
     }
   }
+  /** Removes the suggestion this page worked from; a newer one from the agent stays. */
+  async function settle(outcome: 'published' | 'draft' | 'discarded') {
+    try {
+      await vaultApi.settleProcedureSuggestion(suggestion!.id, suggestion!.revision, outcome);
+    } catch (e) {
+      // The procedure is saved either way; the suggestion stays waiting.
+      toast.warning(
+        (outcome === 'discarded' ? '' : 'Saved, but the suggestion is still waiting: ') +
+          errorText(e),
+      );
+    } finally {
+      void refresh();
+    }
+  }
+
+  async function discard() {
+    if (
+      !(await confirm({
+        title: 'Discard this suggestion?',
+        destructive: true,
+        confirmLabel: 'Discard',
+        description: 'The agent’s text is removed. The procedure stays as it is.',
+      }))
+    )
+      return;
+    await settle('discarded');
+    guard.markResolved();
+    close();
+  }
+
   if (options.isError)
     return (
       <ErrorState title="Unable to load sharing options" onRetry={() => void options.refetch()} />
@@ -128,7 +185,9 @@ export function ProcedureEditor({ record, close }: { record?: ManualRecord; clos
         </Notice>
       )}
       <DsCard>
-        <DsCardHead title={base ? 'Edit procedure' : 'New procedure'} />
+        <DsCardHead
+          title={suggestion ? 'The suggested procedure' : base ? 'Edit procedure' : 'New procedure'}
+        />
         <DsCardBody className="grid gap-4 sm:grid-cols-2">
           <p className="text-nw-text-2 sm:col-span-2">
             Leave out client details, passwords and one-time codes. * Required to publish. A draft
@@ -227,10 +286,16 @@ export function ProcedureEditor({ record, close }: { record?: ManualRecord; clos
         </Notice>
       )}
       <div className="ds-toolbar">
-        {base?.publishedVersion && (
-          <DsButton variant="danger" onClick={() => void submit('suspended')}>
-            Suspend
+        {suggestion ? (
+          <DsButton variant="danger" onClick={() => void discard()}>
+            Discard
           </DsButton>
+        ) : (
+          base?.publishedVersion && (
+            <DsButton variant="danger" onClick={() => void submit('suspended')}>
+              Suspend
+            </DsButton>
+          )
         )}
         <DsButton disabled={!form.title.trim()} onClick={() => void submit('draft')}>
           Save draft

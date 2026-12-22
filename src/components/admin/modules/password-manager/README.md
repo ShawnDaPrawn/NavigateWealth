@@ -45,8 +45,24 @@ editors because their rules differ:
   you", and open at `?suggestion=<id>` (`SuggestionReview` in
   `SkillEditor.tsx`), where a super admin edits, publishes or discards one.
   No agent reads a suggestion; publishing writes the skill and removes it.
+- **Suggested procedures** are what agents sent with `suggest_procedure`: a
+  change to a procedure shared with them, or a new one. They wait in the
+  vault store too (`pvault-procedure-suggestion:` keys,
+  `vault-procedure-suggestions.ts`) and open at `?procedureSuggestion=<id>`
+  (`ProcedureSuggestionReview.tsx`): the agent's text in the procedure
+  editor, over the procedure's own sharing. Publishing or saving a draft goes
+  through the operating manual's `POST /operating-manual/skills` as usual;
+  then `POST /password-vault/procedure-suggestions/:id/settled` removes the
+  suggestion the reviewer worked from (a newer one from the agent stays).
+  Both sides check the text with `manual-fields.ts`.
 
-`skillRows.ts` turns all three into rows of one shape. It decides "who can use
+Both review pages keep the revision the reviewer opened
+(`useOpenedSuggestion` in `openedSuggestion.ts`). When the minute's refresh
+brings newer text from the agent, the page says so and offers it, rather than
+replacing what the reviewer is editing. Publishing or discarding acts on the
+opened revision, which the server refuses once it is out of date.
+
+`skillRows.ts` turns them all into rows of one shape. It decides "who can use
 it" with the same rules the server applies:
 
 - A published procedure reaches staff, Vasco if shared, and the chosen live

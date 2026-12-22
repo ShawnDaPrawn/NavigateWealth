@@ -1,4 +1,4 @@
-import { field } from '../server/task-run-validation.ts';
+import { procedureFields } from '../server/manual-fields.ts';
 import { z } from 'npm:zod@4.6.5';
 
 export const list = z
@@ -15,13 +15,7 @@ export const write = z
     state: z.enum(['draft', 'published', 'suspended']),
     skill: z
       .object({
-        title: field(140).min(1),
-        category: field(80),
-        whenToUse: field(600),
-        requirements: field(1500),
-        steps: z.array(field(500).min(1)).max(30),
-        stopWhen: field(1000),
-        completion: field(1000),
+        ...procedureFields,
         serviceId: z
           .string()
           .regex(/^[a-zA-Z0-9_-]{1,60}$/)

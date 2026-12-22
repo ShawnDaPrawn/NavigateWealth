@@ -15,7 +15,8 @@
  *
  * search_operating_manual and get_skills, the older way in, keep working.
  * An agent allowed to write skills suggests them with suggest_skill (or the
- * older save_skill): a super admin publishes them before any agent reads them.
+ * older save_skill) and suggest_procedure: a super admin publishes them before
+ * anyone reads them.
  *
  * Tools that hand out secrets are left out of tools/list for an agent that may
  * never receive passwords.
@@ -55,6 +56,7 @@ import { consume, publicApproval, requestApproval } from './vault-approvals.ts';
 import { recordEvent } from './vault-events.ts';
 import { allServices, allSkills, renderSkillsFor, skillsFor } from './vault-skills.ts';
 import { suggestSkill, SuggestionError, type SuggestArgs } from './vault-suggestions.ts';
+import { suggestProcedure, type ProcedureArgs } from './vault-procedure-suggestions.ts';
 import { totp } from './vault-totp.ts';
 
 const log = createModuleLogger('vault-mcp');
@@ -366,6 +368,8 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
     case 'suggest_skill':
     case 'save_skill':
       return suggestSkill(conn, args as unknown as SuggestArgs);
+    case 'suggest_procedure':
+      return suggestProcedure(conn, args as unknown as ProcedureArgs);
     case 'get_approval_status': {
       const a = await approvals.get(String(args.approval_id));
       if (!a || a.connectionId !== conn.id) throw new ToolError('Unknown approval.');
@@ -429,7 +433,7 @@ app.post('/', async (c) => {
       instructions:
         INSTRUCTIONS +
         (conn.writesSkills === true
-          ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill. A super admin reviews it, and no agent follows it until they publish it.'
+          ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill; when a procedure could be better, or one is missing, suggest it with suggest_procedure. A super admin reviews each suggestion, and no one follows it until they publish it.'
           : ''),
     });
   if (method === 'ping') return ok({});

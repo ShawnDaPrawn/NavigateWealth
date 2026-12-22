@@ -1,6 +1,6 @@
 /**
  * The Agent Hub's one skill list: procedures from the operating manual,
- * sign-in skills from the vault and the sign-in skills agents suggested, as
+ * sign-in skills from the vault and what agents suggested of either, as
  * rows of the same shape. Pure, so the rules
  * for "who can use it" are tested without a screen.
  */
@@ -13,6 +13,7 @@ import type {
   ServiceSummary,
   Skill,
   SkillSuggestion,
+  ProcedureSuggestion,
   VaultConnection,
   VaultSummary,
 } from '../../../../shared/password-manager';
@@ -48,6 +49,7 @@ export interface SkillSources {
   procedures: readonly LibraryRecord[];
   skills: readonly Skill[];
   suggestions?: readonly SkillSuggestion[];
+  procedureSuggestions?: readonly ProcedureSuggestion[];
   services: readonly ServiceSummary[];
   logins: readonly VaultSummary[];
   agents: readonly VaultConnection[];
@@ -68,6 +70,7 @@ export function skillRows({
   procedures,
   skills,
   suggestions = [],
+  procedureSuggestions = [],
   services,
   logins,
   agents,
@@ -166,9 +169,35 @@ export function skillRows({
     text: [s.name, s.whenToUse, s.instructions, s.connectionName].join(' ').toLowerCase(),
   }));
 
+  // A suggested change keeps the procedure's system: the agent never sets it.
+  const procedureById = new Map(procedures.map((p) => [p.id, p]));
+  const suggestedProcedureRows = procedureSuggestions.map((s): SkillRow => {
+    const serviceId = (s.procedureId && procedureById.get(s.procedureId)?.serviceId) || null;
+    return {
+      id: s.id,
+      kind: 'procedure',
+      title: s.title,
+      detail: 'Procedure · suggested by ' + s.connectionName + (s.procedureId ? ' · a change' : ''),
+      whenToUse: s.whenToUse,
+      serviceId,
+      uses: serviceId ? (serviceName.get(serviceId) ?? 'A removed system') : 'Any system',
+      audience: [],
+      status: { label: 'Waiting for you', tone: 'warn' },
+      draft: false,
+      waiting: true,
+      updatedAt: s.suggestedAt,
+      byAgent: s.connectionName,
+      text: [s.title, s.category, s.whenToUse, ...s.steps, s.connectionName]
+        .join(' ')
+        .toLowerCase(),
+    };
+  });
+
   // What waits for a person comes first, newest first; then the rest by title.
   return [
-    ...suggestedRows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    ...[...suggestedRows, ...suggestedProcedureRows].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    ),
     ...[...procedureRows, ...signInRows].sort((a, b) =>
       a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),
     ),
