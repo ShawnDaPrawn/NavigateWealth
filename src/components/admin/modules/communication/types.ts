@@ -1,5 +1,6 @@
 // Domain Types
 import type { BaseClient } from '../../../../shared/types';
+import type { CampaignSchedule, RepeatFrequency } from '../../../../shared/communication/schedule';
 
 /** What the compose wizard can send through. */
 export type CommunicationChannel = 'email' | 'whatsapp';
@@ -23,7 +24,15 @@ export type HistoryChannel = CommunicationChannel | 'portal';
  * every address was indistinguishable from one that landed.
  */
 export type CommunicationStatus =
-  'draft' | 'scheduled' | 'sending' | 'sent' | 'completed' | 'partial' | 'failed' | 'rejected';
+  | 'draft'
+  | 'scheduled'
+  | 'sending'
+  | 'sent'
+  | 'completed'
+  | 'partial'
+  | 'failed'
+  | 'rejected'
+  | 'cancelled';
 
 /** Status values offered in the history filter, in reporting order. */
 export const COMMUNICATION_STATUS_FILTERS: ReadonlyArray<{
@@ -36,13 +45,13 @@ export const COMMUNICATION_STATUS_FILTERS: ReadonlyArray<{
   { value: 'rejected', label: 'Rejected' },
   { value: 'sending', label: 'Sending' },
   { value: 'scheduled', label: 'Scheduled' },
+  { value: 'cancelled', label: 'Cancelled' },
   { value: 'draft', label: 'Draft' },
 ];
 export type RecipientType = 'single' | 'multiple' | 'group';
 export type GroupType = 'system' | 'custom';
 export type SchedulingType = 'immediate' | 'scheduled';
-export type RecurringFrequency =
-  'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annually' | 'custom';
+export type RecurringFrequency = RepeatFrequency;
 export type EndConditionType = 'never' | 'after_occurrences' | 'on_date';
 
 // Client Types
@@ -167,7 +176,6 @@ export interface SchedulingConfig {
   time?: string;
   isRecurring?: boolean;
   recurringFrequency?: RecurringFrequency;
-  customInterval?: number;
   endCondition?: EndConditionType;
   endOccurrences?: number;
   endDate?: Date;
@@ -241,6 +249,7 @@ export interface BackendCampaign {
   }>;
   status: CommunicationStatus;
   attachments?: Array<{ id: string; name: string; path: string; type: string; size: number }>;
+  scheduling?: CampaignSchedule;
   stats?: { sent: number; failed: number; total: number };
   /** `direct` rows are individual messages sent from a client profile. */
   origin?: 'campaign' | 'direct';
@@ -355,6 +364,8 @@ export interface ActivityLogEntry {
   recipientEmail?: string;
   /** Provider message id, for tracing a single email in SendGrid / SES. */
   providerMessageId?: string;
+  /** When a scheduled message goes out, and how it repeats. */
+  scheduling?: CampaignSchedule;
   /** Delivery counts, when the send has actually run. */
   stats?: { sent: number; failed: number; total: number };
   /** CC'd addresses on the envelope. */

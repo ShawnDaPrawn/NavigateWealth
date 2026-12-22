@@ -1231,10 +1231,15 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   anyone is emailed if a file cannot be read, or if the files times the
   recipients pass 200 MB (an Edge Function would stop part-way). An image in the
   message is resized to email size and stored; the message carries its link.
-- **Scheduled campaigns do not send.** The Schedule option saves a campaign as
-  `draft`, `processScheduledCampaigns` looks for `scheduled`, and nothing calls
-  it. The time and the repeat settings are not sent to the server either. None
-  had been scheduled as of 2026-12-22.
+- **Scheduled campaigns** (2026-12-22). A message can be scheduled for a South
+  African date and time, once or repeating (`src/shared/communication/schedule.ts`).
+  pg_cron `communication-scheduled-send` looks every minute and calls
+  `communication-scheduler.ts` only when one is due. One message goes out per
+  minute, so each send has a whole Edge Function to itself. Selected clients
+  are read again on the day: closed accounts are dropped. Each repeat is a
+  campaign row of its own, filed when the one before it starts; cancelling the
+  waiting one in History ends the series. A send that dies part-way is marked
+  failed after 15 minutes and never retried, so nobody is emailed twice.
 - **Portal Messages** (2026-12-17). `/communication` (nav "Messages") keeps
   the inbox's own filters (search, category, date range, Clear Filters) above
   a list of messages; each is a button and opens into a reader beside the

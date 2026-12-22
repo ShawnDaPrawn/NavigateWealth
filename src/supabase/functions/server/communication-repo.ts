@@ -375,7 +375,7 @@ export async function createCampaign(
     selectedRecipients: data.selectedRecipients || [],
     selectedGroup: data.selectedGroup as Campaign['selectedGroup'],
     selectedGroups: (data.selectedGroups || undefined) as Campaign['selectedGroups'],
-    status: 'draft',
+    status: data.scheduling?.type === 'scheduled' ? 'scheduled' : 'draft',
     attachments: data.attachments || [],
     scheduling: data.scheduling || { type: 'immediate' },
     createdBy: data.createdBy || 'system',

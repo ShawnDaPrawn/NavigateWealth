@@ -495,18 +495,19 @@ answers the question.
 The tables above are a point-in-time audit. Jobs created afterwards are listed
 here so the next audit starts from a complete set.
 
-| job                                     | schedule (UTC)  | target path                                          | setup SQL                                            |
-| --------------------------------------- | --------------- | ---------------------------------------------------- | ---------------------------------------------------- |
-| `client-document-summaries-weekly-scan` | `0 4 * * 6`     | `/client-document-summaries/maintenance/weekly-scan` | `supabase/cron/client-document-summaries-jobs.sql`   |
-| `newsletter-studio-process-campaigns`   | `*/2 * * * *`   | `/newsletter-studio/cron/process`                    | `supabase/cron/newsletter-studio-jobs.sql`           |
-| `db-maintenance-purge-cron-history`     | `0 2 * * *`     | SQL only: 7-day retention on `cron.job_run_details`  | migration `20260913181044`                           |
-| `db-maintenance-vacuum-system-tables`   | `20 2 * * *`    | SQL only: `vacuum (analyze)` on the two tables below | migration `20260913181044`                           |
-| `policy-document-intake-sweep`          | `*/2 * * * *`   | `/policy-document-intake/process`, only when due     | migration `policy_document_intake`                   |
-| `client-totals-refresh-sweep`           | `*/2 * * * *`   | `/client-totals-refresh/process`, only when takeable | migration `client_totals_refresh`                    |
-| `kv-cleanup-nightly`                    | `30 23 * * *`   | `/kv-cleanup/cron`                                   | `supabase/cron/kv-cleanup-jobs.sql`                  |
-| `compliance-nightly`                    | `30 23 * * *`   | `/compliance/jobs/nightly`                           | migration `compliance_nightly_job` (not applied yet) |
-| `compliance-rescreen-continue`          | `*/5 0-3 * * *` | `/compliance/jobs/rescreen`                          | migration `compliance_nightly_job` (not applied yet) |
-| `fund-fact-sheet-refresh`               | `47 1-6 * * *`  | `funds` function: `/funds/jobs/refresh-fact-sheets`  | migration `fund_fact_sheet_refresh`                  |
+| job                                     | schedule (UTC)  | target path                                            | setup SQL                                            |
+| --------------------------------------- | --------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| `client-document-summaries-weekly-scan` | `0 4 * * 6`     | `/client-document-summaries/maintenance/weekly-scan`   | `supabase/cron/client-document-summaries-jobs.sql`   |
+| `newsletter-studio-process-campaigns`   | `*/2 * * * *`   | `/newsletter-studio/cron/process`                      | `supabase/cron/newsletter-studio-jobs.sql`           |
+| `db-maintenance-purge-cron-history`     | `0 2 * * *`     | SQL only: 7-day retention on `cron.job_run_details`    | migration `20260913181044`                           |
+| `db-maintenance-vacuum-system-tables`   | `20 2 * * *`    | SQL only: `vacuum (analyze)` on the two tables below   | migration `20260913181044`                           |
+| `policy-document-intake-sweep`          | `*/2 * * * *`   | `/policy-document-intake/process`, only when due       | migration `policy_document_intake`                   |
+| `client-totals-refresh-sweep`           | `*/2 * * * *`   | `/client-totals-refresh/process`, only when takeable   | migration `client_totals_refresh`                    |
+| `kv-cleanup-nightly`                    | `30 23 * * *`   | `/kv-cleanup/cron`                                     | `supabase/cron/kv-cleanup-jobs.sql`                  |
+| `compliance-nightly`                    | `30 23 * * *`   | `/compliance/jobs/nightly`                             | migration `compliance_nightly_job` (not applied yet) |
+| `compliance-rescreen-continue`          | `*/5 0-3 * * *` | `/compliance/jobs/rescreen`                            | migration `compliance_nightly_job` (not applied yet) |
+| `fund-fact-sheet-refresh`               | `47 1-6 * * *`  | `funds` function: `/funds/jobs/refresh-fact-sheets`    | migration `fund_fact_sheet_refresh`                  |
+| `communication-scheduled-send`          | `* * * * *`     | `/communication/cron/process-scheduled`, only when due | migration `communication_scheduled_kick_prefix`      |
 
 Saturday 06:00 SAST. It writes the AI summaries that the client Documents tab
 renders as its activity timeline, for every document batch uploaded in the last

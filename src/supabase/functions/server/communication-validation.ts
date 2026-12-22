@@ -1,4 +1,5 @@
 import { z } from 'npm:zod@4.6.5';
+import { REPEAT_FREQUENCIES } from '../../../shared/communication/schedule.ts';
 
 // --- Send Message Schema ---
 
@@ -189,14 +190,28 @@ export const CreateCampaignSchema = z
       .optional()
       .nullable(),
     status: z
-      .enum(['draft', 'scheduled', 'sending', 'completed', 'partial', 'failed', 'rejected'])
+      .enum([
+        'draft',
+        'scheduled',
+        'sending',
+        'completed',
+        'partial',
+        'failed',
+        'rejected',
+        'cancelled',
+      ])
       .optional()
       .default('draft'),
     attachments: z.array(AttachmentSchema).optional().default([]),
     scheduling: z
       .object({
         type: z.enum(['immediate', 'scheduled']),
-        startDate: z.string().optional(),
+        startDate: z.iso.datetime().optional(),
+        isRecurring: z.boolean().optional(),
+        recurringFrequency: z.enum(REPEAT_FREQUENCIES).optional(),
+        endCondition: z.enum(['never', 'after_occurrences', 'on_date']).optional(),
+        endOccurrences: z.number().int().min(1).max(1000).optional(),
+        endDate: z.iso.datetime().optional(),
       })
       .default({ type: 'immediate' }),
     createdAt: z.string().optional(),

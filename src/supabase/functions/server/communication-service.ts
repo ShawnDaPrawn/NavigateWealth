@@ -88,9 +88,3 @@ export class CommunicationService {
   // implementations in communication-attachments.ts
   uploadFile = uploadFile;
 }
-
-import { processScheduledCampaigns as processScheduledCampaignsImpl } from './communication-business-logic.ts';
-
-export async function processScheduledCampaigns() {
-  return await processScheduledCampaignsImpl();
-}

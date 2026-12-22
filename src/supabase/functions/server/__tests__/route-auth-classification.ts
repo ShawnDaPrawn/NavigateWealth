@@ -147,6 +147,7 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'client-birthday-routes.ts POST /send-greetings',
       'client-document-summaries-routes.ts POST /maintenance/weekly-scan',
       'client-management-routes.ts POST /cron/cleanup',
+      'communication-routes.ts POST /cron/process-scheduled',
       'esign-ops-routes.ts POST /cron/expiry-sweep',
       // Moved from an inline service-role compare (which the detector could see)
       // to requireCronAuth on 2026-10-12, when pg_cron started calling it nightly.

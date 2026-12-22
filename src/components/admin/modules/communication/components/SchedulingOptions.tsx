@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Calendar as CalendarIcon, Clock, Repeat } from 'lucide-react';
 import { Tabs } from '../../../../ui/tabs';
 import { Switch } from '../../../../ui/switch';
@@ -51,40 +52,19 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Date</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={'outline'}
-                      className={cn(
-                        'w-full justify-start text-left font-normal',
-                        !config.startDate && 'text-muted-foreground',
-                      )}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {config.startDate ? (
-                        config.startDate.toDateString()
-                      ) : (
-                        <span>Pick a date</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={config.startDate}
-                      onSelect={(date) => updateScheduled({ startDate: date })}
-                      initialFocus
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                    />
-                  </PopoverContent>
-                </Popover>
+                <DayPicker
+                  value={config.startDate}
+                  onChange={(startDate) => updateScheduled({ startDate })}
+                  earliest={new Date()}
+                />
               </div>
 
               <div className="space-y-2">
-                <Label>Time</Label>
+                <Label htmlFor="schedule-time">Time (South African time)</Label>
                 <div className="relative">
                   <Clock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
+                    id="schedule-time"
                     type="time"
                     className="pl-9"
                     value={config.time || ''}
@@ -149,7 +129,7 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="never">Never end</SelectItem>
-                          <SelectItem value="after_occurrences">After X times</SelectItem>
+                          <SelectItem value="after_occurrences">After a number of sends</SelectItem>
                           <SelectItem value="on_date">On specific date</SelectItem>
                         </SelectContent>
                       </Select>
@@ -158,10 +138,22 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
 
                   {config.endCondition === 'after_occurrences' && (
                     <div className="space-y-2">
-                      <Label>Number of occurrences</Label>
+                      <Label htmlFor="schedule-count">Number of sends, the first included</Label>
                       <NumberInputField
+                        id="schedule-count"
                         value={config.endOccurrences || ''}
                         onValueChange={(v) => updateScheduled({ endOccurrences: v })}
+                      />
+                    </div>
+                  )}
+
+                  {config.endCondition === 'on_date' && (
+                    <div className="space-y-2">
+                      <Label>Last day to send</Label>
+                      <DayPicker
+                        value={config.endDate}
+                        onChange={(endDate) => updateScheduled({ endDate })}
+                        earliest={config.startDate ?? new Date()}
                       />
                     </div>
                   )}
@@ -172,5 +164,46 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
         </Card>
       )}
     </div>
+  );
+}
+
+function DayPicker({
+  value,
+  onChange,
+  earliest,
+}: {
+  value: Date | undefined;
+  onChange: (day: Date | undefined) => void;
+  earliest: Date;
+}) {
+  const [open, setOpen] = useState(false);
+  const firstDay = new Date(new Date(earliest).setHours(0, 0, 0, 0));
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className={cn(
+            'w-full justify-start text-left font-normal',
+            !value && 'text-muted-foreground',
+          )}
+        >
+          <CalendarIcon className="mr-2 h-4 w-4" />
+          {value ? value.toDateString() : <span>Pick a date</span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0">
+        <Calendar
+          mode="single"
+          selected={value}
+          onSelect={(day) => {
+            onChange(day);
+            setOpen(false);
+          }}
+          initialFocus
+          disabled={(day) => day < firstDay}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

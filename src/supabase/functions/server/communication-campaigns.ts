@@ -19,6 +19,7 @@ import { getAllClients, sendMessage } from './communication-messaging.ts';
 import { loadAttachments } from './communication-attachments.ts';
 import { classifyDeliveryFailure } from './email-delivery-classification.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { scheduleProblem } from '../../../shared/communication/schedule.ts';
 import { getCampaignGroupLabel, getCampaignGroups } from './communication-group-selection.ts';
 
 const log = createModuleLogger('communication-service');
@@ -187,8 +188,43 @@ export async function getAllCampaigns(): Promise<Campaign[]> {
   return await repo.getAllCampaigns();
 }
 
+function assertAttachmentsFit(bytes: number, recipients: number): void {
+  if (bytes * recipients <= MAX_SEND_ATTACHMENT_BYTES) return;
+  const mb = Math.floor((MAX_SEND_ATTACHMENT_BYTES / recipients / 1024 / 1024) * 10) / 10;
+  throw new ValidationError(
+    `The attachments are too large for ${recipients} recipients, so nothing was sent. ` +
+      `Keep them under ${mb} MB in total, or send to fewer clients at a time.`,
+  );
+}
+
+/** Members of these groups as stored, each counted once however many groups they are in. */
+async function countGroupMembers(groups: ReturnType<typeof getCampaignGroups>): Promise<number> {
+  const everyone = groups.find((g) => g.id === 'sys_all');
+  if (everyone) return Number(everyone.clientCount) || 0;
+  const members = new Set<string>();
+  for (const { id } of groups) {
+    const group = await repo.getGroupById(id);
+    for (const clientId of group?.clientIds ?? []) members.add(clientId);
+    for (const { email } of group?.externalContacts ?? []) members.add(email.trim().toLowerCase());
+  }
+  return members.size;
+}
+
 export async function createCampaign(adminUserId: string, data: CampaignCreate): Promise<Campaign> {
   log.info('Creating campaign', { adminUserId, subject: data.subject });
+
+  if (data.scheduling?.type === 'scheduled') {
+    const problem = scheduleProblem(data.scheduling, new Date());
+    if (problem) throw new ValidationError(problem);
+    // Said now, while the admin is there to fix it. The send checks again
+    // against the recipients it finds on the day.
+    const bytes = (data.attachments || []).reduce((n, a) => n + (a.size || 0), 0);
+    const recipients =
+      data.recipientType === 'group'
+        ? await countGroupMembers(getCampaignGroups(data))
+        : (data.selectedRecipients?.length ?? 0);
+    assertAttachmentsFit(bytes, recipients);
+  }
 
   const campaign = await repo.createCampaign({
     ...data,
@@ -269,6 +305,22 @@ export async function sendCampaign(
     );
   }
 
+  // A scheduled message belongs to the scheduler, which sends it once.
+  if (['scheduled', 'sending', 'cancelled'].includes(campaign.status)) {
+    throw new ValidationError(
+      `This message is ${campaign.status}, so it cannot be sent from here.`,
+    );
+  }
+
+  return await deliverCampaign(campaign, adminUserId);
+}
+
+/** Send a campaign to everyone it targets and record the outcome on its row. */
+export async function deliverCampaign(
+  campaign: Campaign,
+  adminUserId: string,
+): Promise<{ success: boolean; sent: number; status: CampaignStatus }> {
+  const campaignId = campaign.id;
   const campaignGroups = getCampaignGroups(campaign);
 
   log.info('Sending campaign', {
@@ -380,14 +432,7 @@ export async function sendCampaign(
   const attachments = await loadAttachments(campaign.attachments || []);
   // Base64 is four characters for every three bytes.
   const attachmentBytes = attachments.reduce((n, a) => n + (a.content?.length ?? 0) * 0.75, 0);
-  const recipientTotal = recipientIds.length + externalEmails.length;
-  if (attachmentBytes * recipientTotal > MAX_SEND_ATTACHMENT_BYTES) {
-    const mb = Math.floor((MAX_SEND_ATTACHMENT_BYTES / recipientTotal / 1024 / 1024) * 10) / 10;
-    throw new ValidationError(
-      `The attachments are too large for ${recipientTotal} recipients, so nothing was sent. ` +
-        `Keep them under ${mb} MB in total, or send to fewer clients at a time.`,
-    );
-  }
+  assertAttachmentsFit(attachmentBytes, recipientIds.length + externalEmails.length);
 
   let sent = 0;
   let rejected = 0;

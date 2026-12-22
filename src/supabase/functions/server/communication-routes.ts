@@ -11,6 +11,8 @@
 
 import { Hono } from 'npm:hono';
 import { requireAuth, requireAdmin } from './auth-mw.ts';
+import { requireCronAuth } from './cron-auth.ts';
+import { cancelScheduledCampaign, processScheduledCampaigns } from './communication-scheduler.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { CommunicationService } from './communication-service.ts';
@@ -53,6 +55,7 @@ const CAMPAIGN_STATUSES: CampaignStatus[] = [
   'partial',
   'failed',
   'rejected',
+  'cancelled',
 ];
 
 const app = new Hono();
@@ -808,6 +811,44 @@ app.post(
 
     return c.json(result);
   }),
+);
+
+/**
+ * POST /communication/campaigns/:id/cancel
+ * Stop a scheduled campaign before it goes out
+ */
+app.post(
+  '/campaigns/:id/cancel',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const adminUserId = c.get('userId') as string;
+    const campaignId = c.req.param('id')!;
+
+    const campaign = await cancelScheduledCampaign(campaignId);
+
+    AdminAuditService.record({
+      actorId: adminUserId,
+      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      category: 'communication',
+      action: 'campaign_cancelled',
+      summary: `Scheduled campaign cancelled`,
+      severity: 'info',
+      entityType: 'campaign',
+      entityId: campaignId,
+    }).catch(() => {});
+
+    return c.json({ campaign });
+  }),
+);
+
+/**
+ * POST /communication/cron/process-scheduled
+ * Send the next due campaign (pg_cron job `communication-scheduled-send`)
+ */
+app.post(
+  '/cron/process-scheduled',
+  requireCronAuth,
+  asyncHandler(async (c) => c.json({ success: true, ...(await processScheduledCampaigns()) })),
 );
 
 // ============================================================================

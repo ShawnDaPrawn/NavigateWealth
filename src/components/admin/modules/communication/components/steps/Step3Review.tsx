@@ -17,8 +17,10 @@ import { toast } from 'sonner';
 import { ClientGroup, CommunicationDraft, SchedulingConfig } from '../../types';
 import { SchedulingOptions } from '../SchedulingOptions';
 import { communicationApi } from '../../api';
+import { toCampaignSchedule } from '../../schedulePayload';
 import { sanitizeComposerHtml } from '../../composerHtml';
 import { estimateGroupRecipients, getDraftGroups } from '../../groupSelection';
+import { describeRepeat, formatSastMoment, scheduleProblem } from '@/shared/communication/schedule';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -65,7 +67,16 @@ export function Step3Review({
   const isGroupSend = draft.recipientType === 'group' && selectedGroups.length > 0;
   const hasCustomGroup = selectedGroups.some((g) => g.type === 'custom');
 
+  const schedule = toCampaignSchedule(draft.scheduling);
+  const problem = scheduleProblem(schedule, new Date());
+
   const handleSend = async () => {
+    // The page may have been open past the chosen time.
+    const problemNow = scheduleProblem(schedule, new Date());
+    if (problemNow) {
+      toast.error(problemNow);
+      return;
+    }
     setIsSending(true);
     try {
       // Map the draft to the campaign payload shape expected by the server
@@ -91,12 +102,7 @@ export function Step3Review({
             }
           : {}),
         attachments: draft.attachments,
-        scheduling: {
-          type: draft.scheduling.type,
-          startDate: draft.scheduling.startDate
-            ? draft.scheduling.startDate.toISOString()
-            : undefined,
-        },
+        scheduling: schedule,
       };
 
       // 1. Create/Persist Campaign
@@ -107,7 +113,7 @@ export function Step3Review({
         await communicationApi.sendCampaign(campaign.id);
         toast.success('Campaign sent successfully!');
       } else {
-        // Scheduled campaigns are picked up by the backend scheduler based on the persisted data
+        // The server sends it when it is due (communication-scheduler.ts).
         toast.success('Campaign scheduled successfully!');
       }
 
@@ -136,7 +142,7 @@ export function Step3Review({
           <p className="text-muted-foreground text-lg">
             {draft.scheduling.type === 'immediate'
               ? 'Your emails have been queued for delivery.'
-              : `Your campaign has been scheduled for ${draft.scheduling.startDate?.toLocaleDateString()}.`}
+              : `Your message will be sent on ${schedule.startDate ? formatSastMoment(schedule.startDate) : ''}. You can cancel it in History until then.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -300,6 +306,18 @@ export function Step3Review({
             <CardContent className="space-y-6">
               <SchedulingOptions config={draft.scheduling} onChange={handleSchedulingChange} />
 
+              {schedule.type === 'scheduled' && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {problem ??
+                    [
+                      `Sends on ${formatSastMoment(schedule.startDate!)}.`,
+                      describeRepeat(schedule) && `${describeRepeat(schedule)}.`,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                </p>
+              )}
+
               <Separator />
 
               <div className="space-y-4">
@@ -323,11 +341,7 @@ export function Step3Review({
         </Button>
         <Button
           onClick={handleSend}
-          disabled={
-            isSending ||
-            (draft.scheduling.type === 'scheduled' && !draft.scheduling.startDate) ||
-            !canSend
-          }
+          disabled={isSending || problem !== null || !canSend}
           className="gap-2"
         >
           {isSending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

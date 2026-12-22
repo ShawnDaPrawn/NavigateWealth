@@ -41,7 +41,6 @@ import {
 import {
   ActivityLogEntry,
   CampaignHistorySenderOption,
-  CommunicationStatus,
   COMMUNICATION_STATUS_FILTERS,
   DeliveryRecord,
   HistoryChannel,
@@ -49,6 +48,9 @@ import {
   RecipientType,
 } from '../types';
 import { communicationApi } from '../api';
+import { formatSastMoment } from '@/shared/communication/schedule';
+import { getStatusBadge } from './historyStatusBadge';
+import { ScheduledActions } from './ScheduledActions';
 import { ErrorState, useRecordInUrl } from '../../../layout/page';
 import { Crumbs } from './Crumbs';
 import { toast } from 'sonner';
@@ -283,46 +285,11 @@ export function CommunicationHistory({ onRecordPageChange }: CommunicationHistor
     );
   };
 
-  const getStatusBadge = (status: CommunicationStatus | string) => {
-    switch (status) {
-      case 'completed':
-        return <Badge className="bg-green-600 text-white border-transparent">Completed</Badge>;
-      case 'sent':
-        return <Badge className="bg-green-600 text-white border-transparent">Sent</Badge>;
-      case 'partial':
-        return (
-          <Badge className="bg-amber-500 text-white border-transparent">Partially delivered</Badge>
-        );
-      case 'rejected':
-        // Distinct from Failed on purpose: rejected is terminal (the provider
-        // refused the address or the message), so re-sending the same payload
-        // will not help — the address has to be fixed first.
-        return (
-          <Badge variant="outline" className="text-red-700 border-red-600">
-            Rejected
-          </Badge>
-        );
-      case 'scheduled':
-        return (
-          <Badge variant="outline" className="text-blue-600 border-blue-600">
-            Scheduled
-          </Badge>
-        );
-      case 'draft':
-        return <Badge variant="secondary">Draft</Badge>;
-      case 'failed':
-        return <Badge variant="destructive">Failed</Badge>;
-      case 'sending':
-        return (
-          <Badge className="bg-blue-600 text-white border-transparent animate-pulse">Sending</Badge>
-        );
-      default:
-        return <Badge variant="secondary">{status}</Badge>;
-    }
-  };
-
   /** "12 delivered · 3 failed" — the numbers behind the badge. */
   const formatDeliveryLine = (log: ActivityLogEntry): string | null => {
+    if (log.status === 'scheduled' && log.scheduling?.startDate) {
+      return `Sends on ${formatSastMoment(log.scheduling.startDate)}`;
+    }
     if (!log.stats || log.stats.total === 0) return null;
     const { sent, failed } = log.stats;
     if (failed === 0) return `${sent} delivered`;
@@ -354,6 +321,10 @@ export function CommunicationHistory({ onRecordPageChange }: CommunicationHistor
         <HistoryMessagePage
           log={detailLog}
           onBack={() => setDetailLog(null)}
+          onCancelled={() => {
+            setDetailLog((current) => current && { ...current, status: 'cancelled' });
+            triggerRefresh();
+          }}
           formatTimestamp={formatTimestamp}
           statusBadge={getStatusBadge(detailLog.status)}
           deliveryLine={formatDeliveryLine(detailLog)}
@@ -739,6 +710,7 @@ function DetailSection({ label, children }: { label: string; children: React.Rea
 function HistoryMessagePage({
   log,
   onBack,
+  onCancelled,
   formatTimestamp,
   statusBadge,
   deliveryLine,
@@ -746,6 +718,7 @@ function HistoryMessagePage({
 }: {
   log: ActivityLogEntry;
   onBack: () => void;
+  onCancelled: () => void;
   formatTimestamp: (timestamp: Date) => string;
   statusBadge: React.ReactNode;
   deliveryLine: string | null;
@@ -783,6 +756,9 @@ function HistoryMessagePage({
               )}
               {log.failureReason && (
                 <p className="text-sm text-red-700 break-words">{log.failureReason}</p>
+              )}
+              {log.status === 'scheduled' && log.scheduling && (
+                <ScheduledActions log={log} onCancelled={onCancelled} />
               )}
             </div>
           </DetailSection>
