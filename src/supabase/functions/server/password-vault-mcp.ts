@@ -6,8 +6,8 @@
  *
  * Callers are AI agents connected under Agent Hub → Agents, with an `nwvc_`
  * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
- * Internal tasks use list_assigned_tasks and update_task_run. Each assignment
- * permits internal work only. For a separately authorised login:
+ * A To-Do card given to an agent is worked with my_tasks, get_task, add_note and
+ * send_for_review (`vault-task-tools.ts`). For a job that needs a login:
  *
  *   1. search_skills for the procedure and the sign-in skills (one list, as in
  *      Agent Hub → Skills), then search_logins (or list_services) if the job
@@ -28,8 +28,6 @@ import { z } from 'npm:zod@4.6.5';
 import type { Service, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';
 import { searchManual } from './repositories/operating-manual.ts';
-import { assignedTasks, updateAssignedTask } from './repositories/task-runs.ts';
-import { agentUpdate } from './task-run-validation.ts';
 import {
   allSummaries,
   entries,
@@ -59,6 +57,7 @@ import { recordEvent } from './vault-events.ts';
 import { allServices, allSkills, renderSkillsFor, skillsFor } from './vault-skills.ts';
 import { suggestSkill, SuggestionError, type SuggestArgs } from './vault-suggestions.ts';
 import { suggestProcedure, type ProcedureArgs } from './vault-procedure-suggestions.ts';
+import { addNote, getTask, myTasks, sendForReview, TaskToolError } from './vault-task-tools.ts';
 import { totp } from './vault-totp.ts';
 
 const log = createModuleLogger('vault-mcp');
@@ -321,17 +320,14 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       });
       return results;
     }
-    case 'list_assigned_tasks':
-      return assignedTasks(conn.id);
-    case 'update_task_run': {
-      const input = args as z.infer<typeof agentUpdate>;
-      const revision = await updateAssignedTask(conn.id, input);
-      if (revision === null)
-        throw new ToolError(
-          'Run unavailable or changed. Refresh list_assigned_tasks before continuing.',
-        );
-      return { dryRun: input.dryRun, revision };
-    }
+    case 'my_tasks':
+      return myTasks(conn);
+    case 'get_task':
+      return getTask(conn, String(args.task_id));
+    case 'add_note':
+      return addNote(conn, args as Parameters<typeof addNote>[1]);
+    case 'send_for_review':
+      return sendForReview(conn, args as Parameters<typeof sendForReview>[1]);
     case 'get_skills': {
       const { item } = await visible(conn, String(args.login_id));
       const [byId, skills] = await Promise.all([servicesById(), allSkills()]);
@@ -385,7 +381,7 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
 }
 
 const INSTRUCTIONS =
-  'For assigned work use list_assigned_tasks and update_task_run. Follow only the internal brief. Block if a step needs secrets, client operations or an external submission. To find how to do something, use search_skills and read the skill that fits with get_skill. For separately authorised login requests, find the login with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
+  'When you are asked to check your tasks, use my_tasks, then read a card with get_task before you work on it. Do what its instructions ask, following its skill, and leave short notes with add_note. When you finish, or cannot, use send_for_review and say what you did and what to check: a person approves it. Never contact a client, and never submit an instruction to a provider, unless the card’s instructions ask for exactly that. To find how to do something, use search_skills and read the skill that fits with get_skill. When the work needs a login, find it with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json(
@@ -456,7 +452,10 @@ app.post('/', async (c) => {
         {
           type: 'text',
           text:
-            e instanceof ToolError || e instanceof SkillLookupError || e instanceof SuggestionError
+            e instanceof ToolError ||
+            e instanceof TaskToolError ||
+            e instanceof SkillLookupError ||
+            e instanceof SuggestionError
               ? e.message
               : 'The Agent Hub is unavailable.',
         },

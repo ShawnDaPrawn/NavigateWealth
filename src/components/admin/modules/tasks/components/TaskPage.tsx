@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { tasksKeys } from '../../../../../utils/queryKeys';
 import { useTaskWork, type StartTask } from '../hooks/useStartTask';
@@ -8,7 +8,6 @@ import { PRIORITY_LABELS } from '../constants';
 import { canSendForReview, COLUMN_LABELS, statusLine } from '../taskReview';
 import { originLine } from '../taskOrigin';
 import { communicationApi } from '../../communication';
-import { api } from '../../../../../utils/api';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
@@ -30,14 +29,14 @@ import {
 } from '../../../../ui/dropdown-menu';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { FormErrorBanner, useConfirm } from '../../../layout/page';
-import { toast } from 'sonner';
 import { logger } from '../../../../../utils/logger';
-import type { Attachment } from './taskFormModalModel';
+import { useTaskAttachments } from '../hooks/useTaskAttachments';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
 import { useTaskPeople } from '../hooks/useTaskQueries';
 import { TaskWork } from './TaskWork';
 import { isWaiting } from '../types';
+import { TaskAgent } from './TaskAgent';
 import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
 import { TaskAssignments } from './TaskAssignments';
 import { assignments, roleChanges, type AssignmentEdit } from './taskRoles';
@@ -100,9 +99,7 @@ function TaskEditor({
   const busy = checklist.saving || activity.saving || linking || linkingClient || work.pending;
   const savingDetails = busy || !!follow;
 
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isLoadingAttachments, setIsLoadingAttachments] = useState(false);
+  const files = useTaskAttachments(targetId, !!task, editable, confirm);
 
   // The editor is keyed by task ID. A status refresh must preserve unsaved
   // work and must not turn a colleague's changes into local edits.
@@ -151,72 +148,6 @@ function TaskEditor({
       : !unchanged
         ? 'Save your task edits and reopen the task before approval.'
         : null;
-
-  useEffect(() => {
-    if (task?.id) void fetchAttachments(task.id);
-  }, [task?.id]);
-
-  const fetchAttachments = async (taskId: string) => {
-    setIsLoadingAttachments(true);
-    try {
-      const data = await api.get<{ attachments?: Attachment[] }>(`/todo/attachments/${taskId}`);
-      setAttachments(data.attachments || []);
-    } catch (e) {
-      logger.error('Error loading attachments', e);
-      toast.error("Couldn't load the attachments", {
-        description: 'Reopen the task to try again.',
-      });
-    } finally {
-      setIsLoadingAttachments(false);
-    }
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!editable) return;
-
-    setIsUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const data = await api.post<{ attachment?: Attachment }>(
-        `/todo/attachments/${targetId}`,
-        formData,
-      );
-      if (data.attachment) {
-        setAttachments((prev) => [...prev, data.attachment!]);
-      }
-    } catch (e) {
-      logger.error('Error uploading attachment', e);
-      toast.error(`Could not upload ${file.name}. Please try again.`);
-    } finally {
-      setIsUploading(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleDeleteAttachment = async (attachmentId: string) => {
-    if (!editable) return;
-    const name = attachments.find((a) => a.id === attachmentId)?.name;
-    const ok = await confirm({
-      title: 'Delete attachment?',
-      description: `${name ? `"${name}"` : 'This attachment'} will be removed from the task. This cannot be undone.`,
-      confirmLabel: 'Delete attachment',
-      destructive: true,
-    });
-    if (!ok) return;
-
-    try {
-      await api.delete(`/todo/attachments/${targetId}/${attachmentId}`);
-      setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
-      toast.success('Attachment removed');
-    } catch (e) {
-      logger.error('Error deleting attachment', e);
-      toast.error('Could not remove the attachment. Please try again.');
-    }
-  };
 
   const ensureReminderTemplateExists = async () => {
     try {
@@ -471,7 +402,7 @@ function TaskEditor({
         <TaskReview
           task={task}
           checklist={checklist.checklistItems}
-          files={attachments.length}
+          files={files.attachments.length}
           updates={activity.comments.filter((item) => !item.kind || item.kind === 'update').length}
           editable={editable}
           busy={busy || isSaving}
@@ -493,6 +424,14 @@ function TaskEditor({
             save={(input) => updateTask.mutate(input, { onSuccess: () => setFollow(undefined) })}
           />
         )}
+      {task && !inReview && !follow && (
+        <TaskAgent
+          task={task}
+          editable={editable}
+          busy={busy || isSaving}
+          issue={unchanged ? null : 'Save your changes first. The agent sees what is saved.'}
+        />
+      )}
       <form
         onSubmit={(e) => void handleSubmit(e)}
         noValidate
@@ -642,11 +581,11 @@ function TaskEditor({
 
         <TaskAttachmentsSection
           readOnly={!editable}
-          attachments={attachments}
-          isUploading={isUploading}
-          handleFileUpload={handleFileUpload}
-          handleDeleteAttachment={handleDeleteAttachment}
-          isLoading={isLoadingAttachments}
+          attachments={files.attachments}
+          isUploading={files.isUploading}
+          handleFileUpload={files.upload}
+          handleDeleteAttachment={files.remove}
+          isLoading={files.isLoading}
         />
       </form>
 

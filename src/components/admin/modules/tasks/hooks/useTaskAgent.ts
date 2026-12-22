@@ -1,0 +1,62 @@
+import { useEffect, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import type { TaskAgentChange } from '../../../../../shared/task-agents';
+import { pendingCountsKeys, tasksKeys } from '../../../../../utils/queryKeys';
+import { manualApi } from '../api';
+import { taskKeys } from './useTaskQueries';
+
+/** While an agent holds the card its notes and its move to Review appear by themselves. */
+const POLL_MS = 15_000;
+
+export function useTaskAgent(taskId: string) {
+  const client = useQueryClient();
+  const queryKey = tasksKeys.agent(taskId);
+  const view = useQuery({
+    queryKey,
+    queryFn: () => manualApi.agent(taskId),
+    retry: false,
+    meta: { persist: false },
+    refetchInterval: ({ state }) =>
+      state.status !== 'error' && state.data?.work?.state === 'given' ? POLL_MS : false,
+  });
+  const work = view.data?.work;
+  const held = work?.state === 'given';
+  const stamp = work ? work.id + work.state : '';
+  const seen = useRef(stamp);
+
+  // The board and the card's status move with the agent's work.
+  useEffect(() => {
+    if (!view.data || seen.current === stamp) return;
+    const first = seen.current === '';
+    seen.current = stamp;
+    if (first) return;
+    for (const key of [taskKeys.lists(), taskKeys.stats(), pendingCountsKeys.all])
+      void client.invalidateQueries({ queryKey: key });
+  }, [client, stamp, view.data]);
+
+  // Each poll may follow a new note.
+  const polled = view.dataUpdatedAt;
+  useEffect(() => {
+    if (held && polled) void client.invalidateQueries({ queryKey: tasksKeys.comments(taskId) });
+  }, [client, held, polled, taskId]);
+
+  const change = useMutation({
+    mutationKey: queryKey,
+    gcTime: 0,
+    retry: false,
+    networkMode: 'always',
+    mutationFn: (input: TaskAgentChange) => manualApi.changeAgent(taskId, input),
+    onSuccess: async (data, input) => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, data);
+      const name = data.work?.agentName;
+      toast.success(input.action === 'give' ? 'Given to ' + (name ?? 'the agent') : 'Taken back');
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: tasksKeys.comments(taskId) });
+    },
+  });
+  return { view, change };
+}

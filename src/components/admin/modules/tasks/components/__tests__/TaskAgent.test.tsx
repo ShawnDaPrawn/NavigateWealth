@@ -1,0 +1,152 @@
+/** Giving a card to an agent, and what the card says while the agent has it. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, renderWithQueryClient as render, screen, waitFor } from '@/test/utils';
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('@/utils/api/client', () => ({ api: { get, post } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import type { TaskAgentWork } from '../../../../../../shared/task-agents';
+import type { Task } from '../../types';
+import { TaskAgent } from '../TaskAgent';
+
+const task = {
+  id: 't-1',
+  title: 'Get the statement',
+  status: 'new',
+  priority: 'medium',
+  created_at: '2026-12-22T08:00:00Z',
+  updated_at: '2026-12-22T08:00:00Z',
+} as Task;
+const work: TaskAgentWork = {
+  id: 'work',
+  agentId: 'claude',
+  agentName: 'Claude',
+  instructions: 'Download the Q4 statement.',
+  givenBy: 'me',
+  givenAt: '2026-12-22T07:58:00Z',
+  openedAt: null,
+  sentBackAt: null,
+  state: 'given',
+  connected: true,
+};
+const agents = [
+  { id: 'chatgpt', name: 'ChatGPT', open: 0 },
+  { id: 'claude', name: 'Claude', open: 2 },
+];
+const ENDPOINT = '/operating-manual/tasks/t-1/agent';
+let saves: (next: TaskAgentWork | null) => void;
+
+function show(
+  held: Partial<TaskAgentWork> | null,
+  {
+    on = task,
+    choices = agents,
+    ...props
+  }: Partial<Parameters<typeof TaskAgent>[0]> & {
+    on?: Task;
+    choices?: typeof agents;
+  } = {},
+) {
+  let view = { agents: choices, work: held && { ...work, ...held } };
+  // What the server saved is what the next read returns.
+  saves = (next) => post.mockImplementation(async () => (view = { agents, work: next }));
+  get.mockImplementation(async (path: string) =>
+    path === ENDPOINT
+      ? view
+      : { selfId: 'me', people: [{ id: 'me', name: 'Me Person', initials: 'MP' }] },
+  );
+  return render(<TaskAgent task={on} editable busy={false} issue={null} {...props} />);
+}
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('giving a card to an agent', () => {
+  it('sends the chosen agent its instructions, and says who will review', async () => {
+    show(null);
+    fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
+    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'claude' } });
+    expect(await screen.findByText(/moves to Review for you\. Only a person/)).toBeTruthy();
+    expect(button('Give to Claude').disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Instructions for Claude'), {
+      target: { value: ' Download the Q4 statement. ' },
+    });
+    saves(work);
+    fireEvent.click(button('Give to Claude'));
+    expect(await screen.findByRole('heading', { name: 'With Claude' })).toBeTruthy();
+    expect(post).toHaveBeenCalledWith(
+      ENDPOINT,
+      {
+        action: 'give',
+        createdAt: task.created_at,
+        agentId: 'claude',
+        instructions: 'Download the Q4 statement.',
+      },
+      expect.anything(),
+    );
+  });
+
+  it('keeps the instructions when it is refused, and waits for unsaved edits', async () => {
+    const { rerender } = show(null);
+    fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
+    fireEvent.change(screen.getByLabelText('Instructions for ChatGPT'), {
+      target: { value: 'Do it' },
+    });
+    post.mockRejectedValue(new Error('An agent already has this task. Take it back first.'));
+    fireEvent.click(button('Give to ChatGPT'));
+    expect(await screen.findByText(/already has this task/)).toBeTruthy();
+    expect(screen.getByDisplayValue('Do it')).toBeTruthy();
+
+    rerender(<TaskAgent task={task} editable busy={false} issue="Save your changes first." />);
+    expect(screen.getByText('Save your changes first.')).toBeTruthy();
+    expect(button('Give to ChatGPT').disabled).toBe(true);
+  });
+
+  it.each([
+    ['nobody is connected', { choices: [] }],
+    ['the viewer cannot edit', { editable: false }],
+    ['the card is waiting', { on: { ...task, status: 'blocked' as const } }],
+    ['it is a template', { on: { ...task, is_template: true } }],
+  ])('is not offered when %s', async (_why, options) => {
+    const { container } = show(null, options);
+    await waitFor(() => expect(get).toHaveBeenCalledWith(ENDPOINT, expect.anything()));
+    await waitFor(() => expect(container.textContent).toBe(''));
+  });
+});
+
+describe('while an agent has the card', () => {
+  it.each([
+    [{}, 'Not started', /picks it up on its next run/],
+    [{ openedAt: '2026-12-22T08:02:00Z' }, 'Working', /Read the card on/],
+    [{ sentBackAt: '2026-12-22T09:00:00Z' }, 'Not started', /reads your note on its next run/],
+  ])('says how far it is', async (held, pill, progress) => {
+    show(held);
+    expect(await screen.findByText(pill)).toBeTruthy();
+    expect(screen.getByText(progress)).toBeTruthy();
+    expect(screen.getByText('Download the Q4 statement.')).toBeTruthy();
+  });
+
+  it('says it is on hold, and when the agent has lost its connection', async () => {
+    show({ connected: false }, { on: { ...task, status: 'waiting_client' } });
+    expect(await screen.findByText('On hold')).toBeTruthy();
+    expect(screen.getByText('Claude is not connected at the moment.')).toBeTruthy();
+  });
+
+  it('takes the card back only after asking', async () => {
+    show({});
+    fireEvent.click(await screen.findByRole('button', { name: 'Take it back' }));
+    expect(post).not.toHaveBeenCalled();
+    saves(null);
+    const confirm = await screen.findAllByRole('button', { name: 'Take it back' });
+    fireEvent.click(confirm.at(-1)!);
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        ENDPOINT,
+        { action: 'stop', workId: 'work' },
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Give to an agent' })).toBeTruthy();
+  });
+});

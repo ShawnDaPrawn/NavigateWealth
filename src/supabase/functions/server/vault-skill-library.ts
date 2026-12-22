@@ -191,8 +191,14 @@ function renderSignIn(k: Skill, system: string, login: VaultSummary | undefined)
   ].join('\n');
 }
 
-/** One skill from search_skills, in full, as Markdown for the agent to read. */
-export async function getSkill(conn: StoredConnection, id: string) {
+/** The procedure was published again after a card was linked to one version of it. */
+export class SkillChangedError extends SkillLookupError {}
+
+/**
+ * One skill from search_skills, in full, as Markdown for the agent to read.
+ * `version` is the one a card is linked to: no other version is given instead.
+ */
+export async function getSkill(conn: StoredConnection, id: string, version?: number) {
   const stored = await skillStore.get(id);
   if (stored) {
     const { readable, loginById } = await readableSkills(conn);
@@ -206,6 +212,8 @@ export async function getSkill(conn: StoredConnection, id: string) {
   }
   const procedure = await readManualEntry(id, agentOf(conn));
   if (procedure) {
+    if (version !== undefined && procedure.version !== version)
+      throw new SkillChangedError('This version is no longer published.');
     await event(conn, 'Read procedure', procedure.id + ' v' + procedure.version);
     return renderProcedure(procedure);
   }

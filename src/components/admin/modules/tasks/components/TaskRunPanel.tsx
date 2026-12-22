@@ -7,9 +7,6 @@ import { DsButton, DsMeta, Notice, useConfirm } from '../../../layout/page';
 import { useTaskRun } from '../hooks/useOperatingManual';
 import type { Task } from '../types';
 
-const mcp =
-  'In ChatGPT or Claude, ask the assigned agent to call list_assigned_tasks through the Password and Skills MCP. Staff review the result.';
-
 function Activity({ run }: { run: TaskRun }) {
   return (
     <>
@@ -17,7 +14,7 @@ function Activity({ run }: { run: TaskRun }) {
         {run.agentName} · {run.state === 'review' ? 'Ready for review' : run.state}
       </strong>
       <p className="whitespace-pre-wrap">{run.brief}</p>
-      <ol aria-label="Agent updates" className="grid min-w-0 gap-2">
+      <ol aria-label="Draft updates" className="grid min-w-0 gap-2">
         {run.events.map(({ at, actor, action, note }, index) => (
           <li key={index} className="border-l-2 border-nw-line pl-3">
             <DsMeta>
@@ -40,17 +37,17 @@ interface Props {
   checklistReady: boolean;
 }
 
+/** Ask Vasco to draft with the linked skill. An outside agent is given the card in `TaskAgent`. */
 export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistReady }: Props) {
   const { view, change } = useTaskRun(task.id, linkId);
   const { confirm, confirmDialog } = useConfirm();
-  const [selected, select] = useState('');
   const [brief, setBrief] = useState('');
   const [automatic, setAutomatic] = useState(false);
   if (view.isError)
     return (
       <Notice
         kind="error"
-        title="Could not load agent activity."
+        title="Could not load Vasco’s drafts."
         action={
           <DsButton type="button" onClick={() => void view.refetch()}>
             Retry
@@ -58,8 +55,8 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
         }
       />
     );
-  if (!view.data) return <Skeleton className="h-16" aria-label="Loading agent activity" />;
-  const { run, agents, vasco } = view.data;
+  if (!view.data) return <Skeleton className="h-16" aria-label="Loading Vasco’s drafts" />;
+  const { run, vasco } = view.data;
   if (run && run.linkId !== linkId)
     return (
       <Notice kind="attention" title="The linked skill changed. Reopen the task to continue." />
@@ -67,22 +64,20 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
   const active = run && run.state !== 'completed' && run.state !== 'cancelled';
   const available = open && manage && !active;
   if (!run && !available) return null;
-  const internal = selected === 'vasco' && vasco;
-  const name = internal ? 'Vasco' : agents.find((a) => a.id === selected)?.name;
-  const autoComplete = internal && automatic && checklistReady;
+  const autoComplete = automatic && checklistReady;
   async function send(action: TaskRunChange['action']) {
     if (!manage || change.isPending) return;
     if (action === 'start') {
-      if (!available || !name || !brief.trim()) return;
+      if (!available || !vasco || !brief.trim()) return;
       if (
         await confirm({
-          title: 'Assign to ' + name + '?',
+          title: 'Ask Vasco for a draft?',
           description:
             'Share the brief and linked procedure for drafting only. ' +
             (autoComplete
               ? 'Vasco can mark this entire task complete when the draft is ready.'
               : 'Staff must review the result before completion.'),
-          confirmLabel: 'Assign',
+          confirmLabel: 'Ask Vasco',
         })
       )
         change.mutate(
@@ -90,13 +85,11 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
             action,
             linkId,
             updatedAt: task.updated_at,
-            agentId: internal ? null : selected,
             brief: brief.trim(),
             autoComplete,
           },
           {
             onSuccess: () => {
-              select('');
               setBrief('');
               setAutomatic(false);
             },
@@ -126,7 +119,7 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
     >
       {confirmDialog}
       <h4 id="task-agent" tabIndex={-1} className="font-semibold">
-        Agent activity
+        Draft by Vasco
       </h4>
       {change.error && (
         <Notice kind="error" title="Could not update the run.">
@@ -139,7 +132,6 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
           Cancel the run and check the task and skill before assigning again.
         </Notice>
       )}
-      {active && run.valid && run.agentId && run.state === 'queued' && <DsMeta>{mcp}</DsMeta>}
       {active && manage && (
         <div className="ds-toolbar">
           {open && run.valid && run.state === 'review' && (
@@ -153,29 +145,10 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
         </div>
       )}
       {available &&
-        (vasco || agents.length ? (
+        (vasco ? (
           <>
             <label>
-              Assign to
-              <select
-                className="w-full min-w-0 rounded border bg-white p-2"
-                value={selected}
-                onChange={(e) => {
-                  select(e.target.value);
-                  setAutomatic(false);
-                }}
-              >
-                <option value="">Choose an agent</option>
-                {vasco && <option value="vasco">Vasco · Internal draft</option>}
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Agent brief
+              Brief for Vasco
               <Textarea
                 className="min-h-20 resize-y"
                 maxLength={1200}
@@ -187,31 +160,29 @@ export function TaskRunPanel({ task, linkId, manage, open, onRelease, checklistR
               Drafting only. Leave out passwords and personal details. No external actions are
               authorised.
             </DsMeta>
-            {internal && checklistReady && (
+            {checklistReady ? (
               <label className="flex items-start gap-2">
                 <input
                   type="checkbox"
-                  checked={autoComplete}
+                  checked={automatic}
                   onChange={(e) => setAutomatic(e.target.checked)}
                 />
                 Complete this task automatically if the internal draft is the entire task.
               </label>
-            )}
-            {internal && !checklistReady && (
+            ) : (
               <DsMeta>Vasco requires staff review until the checklist is clear.</DsMeta>
             )}
-            {!internal && name && <DsMeta>{mcp}</DsMeta>}
             <DsButton
               type="button"
               className="justify-self-start"
-              disabled={!name || !brief.trim()}
+              disabled={!brief.trim()}
               onClick={() => void send('start')}
             >
-              Assign agent
+              Ask Vasco for a draft
             </DsButton>
           </>
         ) : (
-          <DsMeta>No agents are enabled for this skill.</DsMeta>
+          <DsMeta>Vasco is not enabled for this skill.</DsMeta>
         ))}
     </fieldset>
   );

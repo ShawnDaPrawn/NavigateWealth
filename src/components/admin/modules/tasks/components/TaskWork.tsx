@@ -56,14 +56,14 @@ export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
           {delegated && (
             <Notice
               kind="attention"
-              title="An agent is already assigned."
+              title="Vasco is already drafting this."
               action={
                 <DsButton type="button" onClick={() => jump('task-agent')}>
-                  Review agent activity
+                  See the draft
                 </DsButton>
               }
             >
-              The task stays in To do so the current run can continue.
+              The task stays in To do so the draft can finish.
             </Notice>
           )}
           {!!items.length && !checklist.retry && (

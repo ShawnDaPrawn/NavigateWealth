@@ -10,8 +10,6 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 const searchManual = vi.hoisted(() => vi.fn());
 vi.mock('../repositories/operating-manual.ts', () => ({ searchManual, readManualEntry: vi.fn() }));
-const jobs = vi.hoisted(() => ({ assignedTasks: vi.fn(), updateAssignedTask: vi.fn() }));
-vi.mock('../repositories/task-runs.ts', () => jobs);
 
 async function connect(defaultTool: string) {
   vi.stubGlobal('Deno', { env: { get: () => undefined } });
@@ -74,58 +72,4 @@ it('uses only the authenticated agent and its current service scope for manual s
   await connections.put(id, { ...row, status: 'paused' });
   expect(await rpc({ query })).toBe(403);
   expect(searchManual).toHaveBeenCalledTimes(2);
-});
-
-it('binds task reads, previews and writes to the active connection without granting vault writes or passwords', async () => {
-  const name = 'list_assigned_tasks';
-  const update = 'update_task_run';
-  const { id, row, rpc } = await connect(name);
-  const { tools } = (await rpc()).result;
-  expect(tools).toContainEqual(
-    expect.objectContaining({ name, annotations: { readOnlyHint: true } }),
-  );
-  expect(tools).toContainEqual(
-    expect.objectContaining({ name: update, annotations: { readOnlyHint: false } }),
-  );
-  for (const denied of ['save_skill', 'get_login'])
-    expect(tools).not.toContainEqual(expect.objectContaining({ name: denied }));
-
-  const run = {
-    runId: crypto.randomUUID(),
-    revision: 1,
-    state: 'queued',
-    brief: 'Prepare a checklist',
-  };
-  jobs.assignedTasks.mockResolvedValueOnce([run]);
-  expect((await rpc({ agentId: 'another' })).error.code).toBe(-32602);
-  expect(JSON.parse((await rpc({})).result.content[0].text)).toEqual([run]);
-  expect(jobs.assignedTasks).toHaveBeenCalledWith(id);
-
-  const change = { runId: run.runId, revision: 1, action: 'claim', note: 'Ready' };
-  for (const invalid of [
-    { agentId: 'another' },
-    { revision: 0 },
-    { action: 'approve' },
-    { note: ' ' },
-    { note: 'person@example.com' },
-  ])
-    expect((await rpc({ ...change, ...invalid }, update)).error.code).toBe(-32602);
-  expect(jobs.updateAssignedTask).not.toHaveBeenCalled();
-
-  jobs.updateAssignedTask
-    .mockResolvedValueOnce(2)
-    .mockResolvedValueOnce(2)
-    .mockResolvedValueOnce(null);
-  for (const dryRun of [true, false]) {
-    const args = dryRun ? { ...change, dryRun } : change;
-    expect(JSON.parse((await rpc(args, update)).result.content[0].text)).toEqual({
-      revision: 2,
-      dryRun,
-    });
-    expect(jobs.updateAssignedTask).toHaveBeenLastCalledWith(id, { ...change, dryRun });
-  }
-  expect((await rpc(change, update)).result.isError).toBe(true);
-  await connections.put(id, { ...row, status: 'paused' });
-  expect(await rpc(change, update)).toBe(403);
-  expect(jobs.updateAssignedTask).toHaveBeenCalledTimes(3);
 });

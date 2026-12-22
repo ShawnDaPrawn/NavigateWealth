@@ -436,7 +436,6 @@ describe('Saved task procedures', () => {
     action: 'start',
     linkId: crypto.randomUUID(),
     updatedAt: 'v1',
-    agentId: null,
     brief: 'Prepare a worksheet.',
     autoComplete: false,
   };
@@ -446,18 +445,14 @@ describe('Saved task procedures', () => {
     expect((await call('admin', { action: 'approve', runId, revision: 3 }, endpoint)).status).toBe(
       403,
     );
-    for (const extra of [
-      { actor: 'fake' },
-      { brief: 'OTP: 123456' },
-      { agentId: agent.id, autoComplete: true },
-    ]) {
+    for (const extra of [{ actor: 'fake' }, { brief: 'OTP: 123456' }, { agentId: agent.id }]) {
       expect((await call('super_admin', { ...start, ...extra }, endpoint)).status).toBe(400);
     }
     expect(rpc).not.toHaveBeenCalled();
     await call('admin', undefined, endpoint);
     expect(rpc).toHaveBeenCalledWith('task_agent_view', { p_task: taskId, p_manage: false });
   });
-  it('charges the staff account before a Vasco assignment and never runs a rejected or external job', async () => {
+  it('charges the staff account before a Vasco assignment and never runs a rejected job', async () => {
     charge.mockResolvedValueOnce(new Response('', { status: 429 }));
     expect((await call('super_admin', start, endpoint)).status).toBe(429);
     expect(charge).toHaveBeenCalledWith(
@@ -467,10 +462,9 @@ describe('Saved task procedures', () => {
     expect(rpc).not.toHaveBeenCalled();
     rpc.mockResolvedValueOnce({ data: null });
     expect((await call('super_admin', start, endpoint)).status).toBe(409);
-    expect((await call('super_admin', { ...start, agentId: agent.id }, endpoint)).status).toBe(200);
     expect(rpc).toHaveBeenCalledWith(
       'start_task_agent',
-      expect.objectContaining({ p_actor: 'staff-id', p_task: taskId, p_agent: agent.id }),
+      expect.objectContaining({ p_actor: 'staff-id', p_task: taskId, p_agent: null }),
     );
     expect(draft).not.toHaveBeenCalled();
   });
@@ -504,6 +498,67 @@ describe('Saved task procedures', () => {
       }
     },
   );
+  describe('a card given to a connected agent', () => {
+    const card = '/tasks/' + taskId + '/agent';
+    const view = { agents: [{ id: agent.id, name: 'Test', open: 0 }], work: null };
+    const give = {
+      action: 'give',
+      createdAt: 'v1',
+      agentId: agent.id,
+      instructions: ' Download the statement. ',
+    };
+    it('is given and taken back by anyone who may edit tasks, in their own name', async () => {
+      rpc.mockResolvedValueOnce({ data: 'ok' }).mockResolvedValueOnce({ data: view });
+      const given = await call('admin', give, card);
+      expect(given.status).toBe(200);
+      expect(await given.json()).toEqual(view);
+      expect(rpc.mock.calls).toEqual([
+        [
+          'give_task_to_agent',
+          {
+            p_task: taskId,
+            p_created: 'v1',
+            p_agent: agent.id,
+            p_instructions: 'Download the statement.',
+            p_actor: 'staff-id',
+          },
+        ],
+        ['task_agent_card', { p_task: taskId }],
+      ]);
+      rpc.mockResolvedValueOnce({ data: false });
+      expect((await call('admin', { action: 'stop', workId: runId }, card)).status).toBe(409);
+      expect(rpc).toHaveBeenLastCalledWith('stop_agent_task', {
+        p_task: taskId,
+        p_work: runId,
+        p_actor: 'staff-id',
+      });
+    });
+    it('is read-only without edit rights, and closed to clients', async () => {
+      permission.mockResolvedValue({
+        modules: { tasks: { access: true, capabilities: ['view'] } },
+      });
+      expect((await call('admin', give, card)).status).toBe(403);
+      expect((await call('client', undefined, card)).status).toBe(403);
+      expect(rpc).not.toHaveBeenCalled();
+      rpc.mockResolvedValueOnce({ data: view });
+      expect((await call('admin', undefined, card)).status).toBe(200);
+    });
+    it('refuses a password in the instructions and says why it cannot be given', async () => {
+      for (const extra of [{ instructions: 'Password: hunter2' }, { actor: 'someone' }])
+        expect((await call('admin', { ...give, ...extra }, card)).status).toBe(400);
+      expect(rpc).not.toHaveBeenCalled();
+      for (const [status, reason] of [
+        ['changed', /changed or closed/],
+        ['agent', /not connected/],
+        ['busy', /already has this task/],
+      ] as const) {
+        rpc.mockResolvedValueOnce({ data: status });
+        const refused = await call('admin', give, card);
+        expect(refused.status).toBe(409);
+        expect(await refused.text()).toMatch(reason);
+      }
+    });
+  });
   it('binds staff approval to both the task and reviewed revision', async () => {
     rpc.mockResolvedValueOnce({ data: null });
     expect(

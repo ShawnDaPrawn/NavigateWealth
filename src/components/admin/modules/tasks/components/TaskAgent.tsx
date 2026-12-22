@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { format, isValid } from 'date-fns';
+import { Textarea } from '../../../../ui/textarea';
+import { DsButton, DsMeta, DsPill, Notice, useConfirm } from '../../../layout/page';
+import { useTaskPeople } from '../hooks/useTaskQueries';
+import { useTaskAgent } from '../hooks/useTaskAgent';
+import { canSendForReview, reviewerFor } from '../taskReview';
+import type { Task } from '../types';
+
+const time = (value: string | null) => {
+  const date = new Date(value ?? '');
+  return isValid(date) ? format(date, 'd MMM, HH:mm') : '';
+};
+
+interface Props {
+  task: Task;
+  editable: boolean;
+  busy: boolean;
+  /** Why giving it must wait, e.g. unsaved edits the agent would not see. */
+  issue: string | null;
+}
+
+/** Give the card to an agent, see how far it is, or take it back. */
+export function TaskAgent({ task, editable, busy, issue }: Props) {
+  const directory = useTaskPeople();
+  const { view, change } = useTaskAgent(task.id);
+  const { confirm, confirmDialog } = useConfirm();
+  const [draft, setDraft] = useState<{ agentId: string; instructions: string }>();
+  const { agents = [], work } = view.data ?? {};
+  const open = canSendForReview(task);
+  const selfId = directory.data?.selfId;
+
+  if (work?.state === 'given' && open) {
+    const { agentName } = work;
+    const stop = async () => {
+      const ok = await confirm({
+        title: `Take this back from ${agentName}?`,
+        description: `${agentName} stops working on it. Its notes stay on the task.`,
+        confirmLabel: 'Take it back',
+      });
+      if (ok) change.mutate({ action: 'stop', workId: work.id });
+    };
+    const waiting = task.status !== 'new' && task.status !== 'in_progress';
+    const progress = waiting
+      ? `On hold until the task is resumed.`
+      : work.openedAt
+        ? `Read the card on ${time(work.openedAt)}. When it is done, the card moves to Review.`
+        : work.sentBackAt
+          ? `Sent back on ${time(work.sentBackAt)}. ${agentName} reads your note on its next run.`
+          : `Given on ${time(work.givenAt)}. ${agentName} picks it up on its next run.`;
+    return (
+      <section
+        aria-labelledby="task-agent-card"
+        className="grid min-w-0 max-w-[880px] gap-3 rounded-lg border border-nw-line bg-white p-4 [overflow-wrap:anywhere] sm:p-5"
+      >
+        {confirmDialog}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="task-agent-card" className="font-semibold text-nw-ink">
+            With {agentName}
+          </h2>
+          <DsPill tone={work.openedAt && !waiting ? 'info' : 'neutral'}>
+            {waiting ? 'On hold' : work.openedAt ? 'Working' : 'Not started'}
+          </DsPill>
+        </div>
+        <DsMeta aria-live="polite">{progress}</DsMeta>
+        {!work.connected && (
+          <Notice kind="attention" title={`${agentName} is not connected at the moment.`}>
+            Take the task back, or ask a super admin to check it in the Agent Hub.
+          </Notice>
+        )}
+        <div className="grid gap-1">
+          <h3 className="text-sm font-medium text-nw-ink">Instructions</h3>
+          <p className="whitespace-pre-wrap text-sm text-nw-ink">{work.instructions}</p>
+        </div>
+        {change.error && <Notice kind="error" title={change.error.message} />}
+        {editable && (
+          <fieldset disabled={busy || change.isPending} className="ds-toolbar min-w-0">
+            <DsButton type="button" onClick={() => void stop()}>
+              Take it back
+            </DsButton>
+          </fieldset>
+        )}
+      </section>
+    );
+  }
+
+  const givable =
+    editable && !task.is_template && (task.status === 'new' || task.status === 'in_progress');
+  if (!givable || !agents.length) return null;
+
+  if (!draft)
+    return (
+      <div className="ds-toolbar min-w-0">
+        <DsButton
+          type="button"
+          disabled={busy}
+          onClick={() => setDraft({ agentId: agents[0].id, instructions: '' })}
+        >
+          Give to an agent
+        </DsButton>
+      </div>
+    );
+
+  const agent = agents.find((a) => a.id === draft.agentId) ?? agents[0];
+  const instructions = draft.instructions.trim();
+  const people = directory.data?.people ?? [];
+  const reviewer = selfId && reviewerFor(task, selfId, people);
+  const reviewerName =
+    reviewer === selfId ? 'you' : people.find((person) => person.id === reviewer)?.name;
+  const give = () =>
+    change.mutate(
+      { action: 'give', createdAt: task.created_at, agentId: agent.id, instructions },
+      { onSuccess: () => setDraft(undefined) },
+    );
+  return (
+    <section
+      aria-labelledby="task-agent-give"
+      className="grid min-w-0 max-w-[880px] gap-4 rounded-lg border border-nw-line bg-white p-4 [overflow-wrap:anywhere] sm:p-5"
+    >
+      <h2 id="task-agent-give" className="font-semibold text-nw-ink">
+        Give to an agent
+      </h2>
+      <fieldset disabled={busy || change.isPending} className="grid min-w-0 gap-3">
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium text-nw-ink">
+          Agent
+          <select
+            className="w-full min-w-0 rounded border bg-white p-2 font-normal"
+            value={agent.id}
+            onChange={(event) => setDraft({ ...draft, agentId: event.target.value })}
+          >
+            {agents.map(({ id, name, open: count }) => (
+              <option key={id} value={id}>
+                {name} · {count} open
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-medium text-nw-ink">
+          Instructions for {agent.name}
+          <Textarea
+            autoFocus
+            maxLength={4000}
+            value={draft.instructions}
+            placeholder="What to do, and when to stop and say so."
+            onChange={(event) => setDraft({ ...draft, instructions: event.target.value })}
+            className="min-h-[110px] font-normal"
+          />
+        </label>
+        <DsMeta>
+          {agent.name} also gets the whole card: description, checklist, updates, file names and the
+          linked skill. ID, tax and bank account numbers are taken out. Never write a password here.
+        </DsMeta>
+        <DsMeta>
+          When it is done the card moves to Review
+          {reviewerName ? ` for ${reviewerName}` : ''}. Only a person can complete it.
+        </DsMeta>
+        {change.error && <Notice kind="error" title={change.error.message} />}
+        {issue && <Notice kind="attention" title={issue} />}
+        <div className="ds-toolbar">
+          <DsButton
+            type="button"
+            variant="primary"
+            disabled={!instructions || !!issue}
+            onClick={give}
+          >
+            Give to {agent.name}
+          </DsButton>
+          <DsButton type="button" onClick={() => setDraft(undefined)}>
+            Cancel
+          </DsButton>
+        </div>
+      </fieldset>
+    </section>
+  );
+}

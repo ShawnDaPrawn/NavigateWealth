@@ -50,25 +50,24 @@ export async function changeRun(c: Context) {
   const change = body(c, runChange);
   const conflict = () =>
     c.json(
-      { error: 'The task, assignment or permissions changed. Reload the task before continuing.' },
+      {
+        error:
+          'The task, assignment or permissions changed, or an agent has the task now. Reload the task before continuing.',
+      },
       409,
     );
   if (change.action === 'start') {
-    if (change.agentId === null) {
-      const denied = await chargeAiUsage(c, { surface: 'ai-intelligence', userId: actor });
-      if (denied) return denied;
-    }
+    const denied = await chargeAiUsage(c, { surface: 'ai-intelligence', userId: actor });
+    if (denied) return denied;
     const runId = await startRun(id.data, actor, change);
     if (!runId) return conflict();
-    if (change.agentId === null) {
-      const runtime = (globalThis as { EdgeRuntime?: { waitUntil: (work: Promise<void>) => void } })
-        .EdgeRuntime;
-      const pending = work(runId, actor).catch(() =>
-        console.error('Task worker could not record progress'),
-      );
-      if (runtime?.waitUntil) runtime.waitUntil(pending);
-      else await pending;
-    }
+    const runtime = (globalThis as { EdgeRuntime?: { waitUntil: (work: Promise<void>) => void } })
+      .EdgeRuntime;
+    const pending = work(runId, actor).catch(() =>
+      console.error('Task worker could not record progress'),
+    );
+    if (runtime?.waitUntil) runtime.waitUntil(pending);
+    else await pending;
   } else if (!(await reviewRun(id.data, actor, change))) return conflict();
   return viewRuns(c, true);
 }

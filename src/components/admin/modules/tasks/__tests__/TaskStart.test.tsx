@@ -50,18 +50,21 @@ let task: typeof initial & { last_update_at?: string } = initial;
 let comments: TaskComment[];
 let details = { checklist: steps, attachments: [] };
 let assigned = false;
+let agents: { id: string; name: string; open: number }[];
 beforeEach(() => {
   vi.resetAllMocks();
   permissions.edit = true;
   task = initial;
   comments = [];
   assigned = false;
+  agents = [];
   details = { checklist: steps, attachments: [] };
   api.get.mockImplementation(async (path: string) => {
     if (path === '/tasks/people') return { selfId: 'staff', people: [] };
     if (path === '/task-comments/t') return { comments };
     if (path === '/tasks/all') return [task];
     if (path === '/tasks/stats') return { [task.status]: 1 };
+    if (path === endpoint + '/agent') return { agents, work: null };
     if (path === endpoint)
       return {
         open: true,
@@ -73,7 +76,6 @@ beforeEach(() => {
     if (path === endpoint + '/runs')
       return {
         vasco: true,
-        agents: [],
         run: {
           id: 'job',
           state: 'working',
@@ -278,7 +280,7 @@ describe('Start and resume work', () => {
       assigned = status === 'new';
       renderPage(true);
       const title = (await screen.findByLabelText(/Title/)) as HTMLInputElement;
-      if (assigned) await screen.findByText('Agent activity');
+      if (assigned) await screen.findByText('Draft by Vasco');
       const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
       expect(save.disabled).toBe(true);
       fireEvent.submit(title.form!);
@@ -290,11 +292,24 @@ describe('Start and resume work', () => {
       expect(api.post).not.toHaveBeenCalled();
     },
   );
-  it('directs the user to an existing agent without changing the task or creating another run', async () => {
+  it('gives an agent only what is saved on the card', async () => {
+    agents = [{ id: 'claude', name: 'Claude', open: 0 }];
+    renderPage(true);
+    await click('Give to an agent');
+    fireEvent.change(screen.getByLabelText('Instructions for Claude'), {
+      target: { value: 'Download the statement.' },
+    });
+    const give = screen.getByRole('button', { name: 'Give to Claude' }) as HTMLButtonElement;
+    expect(give.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Not saved yet' } });
+    expect(screen.getByText(/Save your changes first/)).toBeTruthy();
+    expect(give.disabled).toBe(true);
+  });
+  it('directs the user to an existing draft without changing the task or creating another run', async () => {
     assigned = true;
     renderPage();
     await click('Start');
-    await screen.findByText('An agent is already assigned.');
+    await screen.findByText('Vasco is already drafting this.');
     expect(screen.getByText('Task · To do · Not started')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
@@ -305,8 +320,8 @@ describe('Start and resume work', () => {
     expect(save.disabled).toBe(false);
     fireEvent.change(title, { target: { value: initial.title } });
     expect(save.disabled).toBe(true);
-    const heading = await screen.findByText('Agent activity');
-    await click('Review agent activity');
+    const heading = await screen.findByText('Draft by Vasco');
+    await click('See the draft');
     expect(document.activeElement).toBe(heading);
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.patch).not.toHaveBeenCalled();
