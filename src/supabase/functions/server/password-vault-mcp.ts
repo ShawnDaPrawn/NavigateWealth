@@ -1,6 +1,8 @@
 /**
  * MCP server for the Agent Hub, once the Password Manager (Streamable HTTP,
- * JSON responses).
+ * JSON responses). One server, two doors: the `agent-hub` function, whose
+ * address is the one to give out, and this function's older
+ * `/mcp/password-vault`, kept for connectors added with it.
  *
  * Callers are AI agents connected under Agent Hub → Agents, with an `nwvc_`
  * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
@@ -39,6 +41,7 @@ import {
 import { approvals, type StoredConnection } from './repositories/vault-store.ts';
 import {
   authenticateVaultConnection,
+  hubResourceUrl,
   VAULT_TOKEN_PREFIX,
   vaultResourceUrl,
 } from './vault-connections.ts';
@@ -70,22 +73,27 @@ const rpc = z.object({
 });
 class ToolError extends Error {}
 
-/**
- * Protected-resource metadata (RFC 9728) for the direct address. Served by this
- * function so a connector added with that address never touches the website;
- * the website address keeps its static copy (public/vault-resource.json).
- */
-export const directResourceMetadataUrl = vaultResourceUrl + '/.well-known/oauth-protected-resource';
+/** Where the `agent-hub` function mounts this server. */
+export const HUB_MCP_PATH = '/agent-hub/mcp';
+
+/** The address of the function answering this call. */
+const directAddress = (c: Context) =>
+  c.req.path.startsWith(HUB_MCP_PATH) ? hubResourceUrl : vaultResourceUrl;
+
+const METADATA_PATH = '/.well-known/oauth-protected-resource';
 const websiteResourceMetadataUrl =
   'https://www.navigatewealth.co/.well-known/oauth-protected-resource/mcp/password-vault';
 
 /** True when the call came through the website's vercel.json rewrite, not directly. */
 const viaWebsite = (c: Context) => c.req.header('x-forwarded-host') === 'www.navigatewealth.co';
 
-// Registered before the auth middleware so discovery needs no token.
-app.get('/.well-known/oauth-protected-resource', (c) =>
+// Protected-resource metadata (RFC 9728) for the direct addresses, so a
+// connector added with one never touches the website; the website address keeps
+// its static copy (public/vault-resource.json). Registered before the auth
+// middleware so discovery needs no token.
+app.get(METADATA_PATH, (c) =>
   c.json({
-    resource: vaultResourceUrl,
+    resource: directAddress(c),
     authorization_servers: ['https://www.navigatewealth.co'],
     scopes_supported: ['vault'],
     bearer_methods_supported: ['header'],
@@ -129,7 +137,7 @@ async function requireVaultConnection(c: Context, next: Next) {
     c.header(
       'WWW-Authenticate',
       'Bearer resource_metadata="' +
-        (viaWebsite(c) ? websiteResourceMetadataUrl : directResourceMetadataUrl) +
+        (viaWebsite(c) ? websiteResourceMetadataUrl : directAddress(c) + METADATA_PATH) +
         '"',
     );
     return c.json({ error: message }, status);
@@ -397,7 +405,10 @@ const INSTRUCTIONS =
   'For assigned work use list_assigned_tasks and update_task_run. Follow only the internal brief. Block if a step needs secrets, client operations or an external submission. To find how to do something, use search_skills and read the skill that fits with get_skill. For separately authorised login requests, find the login with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
-  c.json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Vault unavailable' } }, 500),
+  c.json(
+    { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Agent Hub unavailable' } },
+    500,
+  ),
 );
 app.post('/', async (c) => {
   const fail = (
@@ -429,7 +440,7 @@ app.post('/', async (c) => {
         ? params?.protocolVersion
         : versions[0],
       capabilities: { tools: {} },
-      serverInfo: { name: 'navigate-wealth-password-manager', version: '3.0.0' },
+      serverInfo: { name: 'navigate-wealth-agent-hub', version: '4.0.0' },
       instructions:
         INSTRUCTIONS +
         (conn.writesSkills === true
@@ -464,7 +475,7 @@ app.post('/', async (c) => {
           text:
             e instanceof ToolError || e instanceof SkillLookupError || e instanceof SuggestionError
               ? e.message
-              : 'The password manager is unavailable.',
+              : 'The Agent Hub is unavailable.',
         },
       ],
     });

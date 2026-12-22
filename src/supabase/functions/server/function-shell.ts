@@ -56,6 +56,13 @@ export interface FunctionShellOptions {
   bodyLimitBytes: number;
   /** Methods the browser may use. OPTIONS is always added. */
   allowMethods: string[];
+  /** Request headers the browser may send besides the shared ones. */
+  allowHeaders?: string[];
+  /**
+   * Origins to answer besides the allow-list, e.g. an assistant's own page
+   * calling an MCP server. The caller's guard still decides who gets in.
+   */
+  allowOrigin?: (origin: string) => boolean;
   /** Prefix for the few lines the shell itself logs, e.g. `[WILLS]`. */
   logTag: string;
   /**
@@ -117,7 +124,7 @@ export function createFunctionShell(options: FunctionShellOptions): Hono {
     cors({
       origin: (origin) => {
         if (!origin) return null;
-        if (!allowedOrigins) return origin;
+        if (!allowedOrigins || options.allowOrigin?.(origin)) return origin;
         return allowedOrigins.includes(origin) ? origin : null;
       },
       allowMethods: [...options.allowMethods, 'OPTIONS'],
@@ -128,6 +135,7 @@ export function createFunctionShell(options: FunctionShellOptions): Hono {
         'apikey',
         'x-request-id',
         'x-region',
+        ...(options.allowHeaders ?? []),
       ],
       exposeHeaders: ['x-request-id', ...(options.exposeHeaders ?? [])],
       credentials: false,

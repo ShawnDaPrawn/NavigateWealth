@@ -485,3 +485,39 @@ describe('deploy workflow wires the smoke as blocking', () => {
     expect(workflow).not.toMatch(/workflow run deploy-supabase-function\.yml --ref <[^>]*sha/);
   });
 });
+
+describe('the agent-hub function probes', () => {
+  const probes = callSmoke('smoke.AGENT_HUB_PROBES') as Probe[];
+  const address = `${callSmoke('smoke.AGENT_HUB_BASE') as string}/mcp`;
+  const source = (path: string) => readFileSync(resolve(repoRoot, path), 'utf8');
+
+  it('asks whether it booted, where an agent signs in, and whether tools need a token', () => {
+    expect(probes.map((probe) => [probe.path, probe.expectedStatus, probe.auth])).toEqual([
+      ['/health', 200, 'none'],
+      ['/mcp/.well-known/oauth-protected-resource', 200, 'none'],
+      ['/mcp', 401, 'none'],
+      ['/mcp', 401, 'anon'],
+    ]);
+    expect(probes[1].json?.resource).toBe(address);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = source('src/supabase/functions/agent-hub/app.ts');
+    expect(app).toContain("AGENT_HUB_PREFIX = '/agent-hub'");
+    expect(app).toContain("service: 'agent-hub'");
+    const server = source('src/supabase/functions/server/password-vault-mcp.ts');
+    expect(server).toContain("HUB_MCP_PATH = '/agent-hub/mcp'");
+    expect(server).toContain(`'${probes[2].json!.error}'`);
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'agent-hub'])")).toBe('agent-hub');
+    expect(callSmoke("smoke.FUNCTIONS['agent-hub'].probes.length")).toBe(probes.length);
+  });
+
+  it('checks the address the server signs agents in for and the Agent Hub shows', () => {
+    expect(source('src/supabase/functions/server/vault-connections.ts')).toContain(
+      `hubResourceUrl = '${address}'`,
+    );
+    expect(source('src/components/admin/modules/password-manager/AgentsTab.tsx')).toContain(
+      `'${address}'`,
+    );
+  });
+});
