@@ -9,8 +9,9 @@
  *   Activity   — password requests waiting for you, and everything that happened
  *
  * One login (?login=<id>), one sign-in skill (?skill=new|<id>), one
- * procedure (?procedure=new|<id>) and one skill an agent suggested
- * (?suggestion=<id>) open as pages of their own: the module header and tabs
+ * procedure (?procedure=new|<id>) and one sign-in skill or procedure an
+ * agent suggested (?suggestion=<id>, ?procedureSuggestion=<id>) open as pages
+ * of their own: the module header and tabs
  * step aside while they are open.
  */
 import { Tabs, TabsContent } from '../../../ui/tabs';
@@ -21,7 +22,14 @@ import {
   useBreadcrumbTrail,
   useUrlState,
 } from '../../layout/page';
-import { useApprovals, useLogins, useProcedure, useSkills, useSuggestions } from './hooks';
+import {
+  useApprovals,
+  useLogins,
+  useProcedure,
+  useProcedureSuggestions,
+  useSkills,
+  useSuggestions,
+} from './hooks';
 import { LoginsTab } from './LoginsTab';
 import { LoginPage } from './LoginPage';
 import { SkillsTab } from './SkillsTab';
@@ -29,6 +37,7 @@ import { SkillEditor, SuggestionReview } from './SkillEditor';
 import { AgentsTab } from './AgentsTab';
 import { ActivityTab } from './ActivityTab';
 import { ProcedurePage } from './ProcedurePage';
+import { ProcedureSuggestionReview } from './ProcedureSuggestionReview';
 
 import { DEFAULT_TAB, useModulePages, type Tab } from './pages';
 
@@ -47,6 +56,7 @@ export function PasswordManagerModule() {
   const { data: logins } = useLogins();
   const { data: skills } = useSkills();
   const { data: suggestions } = useSuggestions();
+  const { data: procedureSuggestions } = useProcedureSuggestions();
   const { data: procedure } = useProcedure(pages.procedureId);
 
   const tabLabel = TABS.find((t) => t.id === tab)?.label ?? '';
@@ -56,16 +66,23 @@ export function PasswordManagerModule() {
       ? skills?.find((s) => s.id === pages.skillId)
       : undefined;
   const pageOpen = Boolean(
-    pages.loginId || pages.skillId || pages.procedureId || pages.suggestionId,
+    pages.loginId ||
+    pages.skillId ||
+    pages.procedureId ||
+    pages.suggestionId ||
+    pages.procedureSuggestionId,
   );
   const counts: Partial<Record<Tab, number>> = {
-    skills: suggestions?.items.length ?? 0,
+    skills: (suggestions?.items.length ?? 0) + (procedureSuggestions?.items.length ?? 0),
     activity: approvals?.length ?? 0,
   };
 
   useBreadcrumbTrail(
-    pages.suggestionId
-      ? [{ label: 'Skills', onClick: pages.close }, { label: 'Suggested skill' }]
+    pages.suggestionId || pages.procedureSuggestionId
+      ? [
+          { label: 'Skills', onClick: pages.close },
+          { label: pages.suggestionId ? 'Suggested skill' : 'Suggested procedure' },
+        ]
       : pages.procedureId
         ? [
             { label: 'Skills', onClick: pages.close },
@@ -98,6 +115,12 @@ export function PasswordManagerModule() {
           <SuggestionReview
             key={pages.suggestionId}
             id={pages.suggestionId}
+            onClose={pages.close}
+          />
+        ) : pages.procedureSuggestionId ? (
+          <ProcedureSuggestionReview
+            key={pages.procedureSuggestionId}
+            id={pages.procedureSuggestionId}
             onClose={pages.close}
           />
         ) : pages.procedureId ? (

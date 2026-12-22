@@ -12,6 +12,7 @@ export const passwordManagerKeys = {
   services: () => [...passwordManagerKeys.all, 'services'] as const,
   skills: () => [...passwordManagerKeys.all, 'skills'] as const,
   suggestions: () => [...passwordManagerKeys.all, 'suggestions'] as const,
+  procedureSuggestions: () => [...passwordManagerKeys.all, 'procedure-suggestions'] as const,
   agents: () => [...passwordManagerKeys.all, 'agents'] as const,
   approvals: () => [...passwordManagerKeys.all, 'approvals'] as const,
   events: (actor: string) => [...passwordManagerKeys.all, 'events', actor] as const,
@@ -34,6 +35,13 @@ export const useSuggestions = () =>
   useQuery({
     queryKey: passwordManagerKeys.suggestions(),
     queryFn: vaultApi.suggestions,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+export const useProcedureSuggestions = () =>
+  useQuery({
+    queryKey: passwordManagerKeys.procedureSuggestions(),
+    queryFn: vaultApi.procedureSuggestions,
     refetchInterval: 60_000,
     retry: 1,
   });

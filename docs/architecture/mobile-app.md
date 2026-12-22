@@ -211,3 +211,9 @@ moves to 24, upgrade with `npx cap migrate` and let `Mobile Build` prove it.
 tool depends on. The version it asks for carries a high-severity advisory, and
 the fixed one works: `npx cap add` and `npx cap sync` were run against it.
 Remove the override when the tool asks for a fixed `tar` itself.
+
+It overrides `plist` the same way (GHSA-rwwr, 2026-12-21): the tool and its
+`native-run`, `xcode` and `simple-plist` ask for 3.x, and the fix is 5.x, an ES
+module that Node 22 loads through `require`. It reads and writes the app's
+`Info.plist` exactly as 3.x did. Remove that override too when the tool asks
+for `plist` 5 itself.

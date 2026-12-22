@@ -6,7 +6,7 @@ import { Button } from '../../../ui/button';
 import { Label } from '../../../ui/label';
 import { RadioGroup, RadioGroupItem } from '../../../ui/radio-group';
 import { cn } from '../../../ui/utils';
-import { DsPill, type DsTone } from '../../layout/page';
+import { DsPill, Notice, type DsTone } from '../../layout/page';
 import { aiUseLabels, type AiUse } from '../../../../shared/password-manager';
 
 /** A labelled form field with an optional hint under the label and an error under the input. */
@@ -135,5 +135,37 @@ export function Loading({ what }: { what: string }) {
     <p role="status" className="py-12 text-center text-sm text-nw-text-3">
       Loading {what}…
     </p>
+  );
+}
+
+/** Says what changed since the page opened; offers the newer text, if any. */
+export function SuggestionChanged({
+  newer,
+  settled,
+  onShow,
+}: {
+  newer: boolean;
+  settled: boolean;
+  onShow: () => void;
+}) {
+  if (settled)
+    return (
+      <Notice kind="attention" title="This suggestion was published or discarded elsewhere.">
+        Nothing you do here changes it now.
+      </Notice>
+    );
+  if (!newer) return null;
+  return (
+    <Notice
+      kind="attention"
+      title="The agent sent newer text."
+      action={
+        <Button variant="outline" size="sm" onClick={onShow}>
+          Show the newer text
+        </Button>
+      }
+    >
+      Showing it replaces your edits on this page.
+    </Notice>
   );
 }

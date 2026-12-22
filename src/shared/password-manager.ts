@@ -32,6 +32,7 @@
  * AI agents use the MCP server at `/mcp/password-vault`.
  */
 import type { PortalProfile } from './broker-operations.ts';
+import type { ManualEntry } from './operating-manual.ts';
 
 // ── Services ─────────────────────────────────────────────────────────────────
 
@@ -197,6 +198,29 @@ export interface SuggestionPublish {
   skillRevision: string | null;
 }
 
+/** A procedure's text, without its sharing: what an agent may suggest. */
+export type ProcedureText = Omit<ManualEntry, 'id' | 'version'>;
+
+/**
+ * A procedure an agent suggested: a change to one shared with it, or a new
+ * one. No one follows it until a super admin publishes it through the
+ * operating manual's editor; the sharing comes from the procedure, never from
+ * the agent.
+ */
+export interface ProcedureSuggestion extends ProcedureText {
+  id: string;
+  revision: string;
+  /** The procedure it changes, or null when it suggests a new one. */
+  procedureId: string | null;
+  /** The published version the agent read, and its title then. */
+  baseVersion: number | null;
+  baseTitle: string | null;
+  note: string;
+  connectionId: string;
+  connectionName: string;
+  suggestedAt: string;
+}
+
 // ── AI agents (connections) ──────────────────────────────────────────────────
 
 export type ConnectionTool = 'claude' | 'chatgpt' | 'other';
@@ -227,8 +251,9 @@ export interface ConnectionInput {
   serviceIds: string[] | null;
   passwords: PasswordAccess;
   /**
-   * May suggest skills for one login at a time (the MCP suggest_skill tool, or
-   * the older save_skill). A suggestion waits for a super admin to publish it.
+   * May suggest sign-in skills for one login at a time (the MCP suggest_skill
+   * tool, or the older save_skill) and procedures (suggest_procedure). A
+   * suggestion waits for a super admin to publish it.
    * Connections stored before this existed have no value, which means off.
    */
   writesSkills?: boolean;

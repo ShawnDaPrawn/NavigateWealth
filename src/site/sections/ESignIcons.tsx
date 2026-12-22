@@ -5,7 +5,8 @@
  *
  * `lock`, `alert` and `chevron` are not on the board's signing states but are
  * needed for live states it does not draw (a locked field, a document that
- * failed to load, a picker field); they are the same lucide set.
+ * failed to load, a picker field); they are the same lucide set. `arrowLeft`
+ * and `x` are the phone field sheet's Back and Close.
  */
 import type { ReactNode } from 'react';
 
@@ -137,6 +138,18 @@ const PATHS = {
     <>
       <path d="M5 12h14" />
       <path d="m12 5 7 7-7 7" />
+    </>
+  ),
+  arrowLeft: (
+    <>
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </>
+  ),
+  x: (
+    <>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
     </>
   ),
   chevron: <path d="m6 9 6 6 6-6" />,

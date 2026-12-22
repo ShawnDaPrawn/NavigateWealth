@@ -16,7 +16,9 @@ import {
   type SigningWorkflowProps,
 } from '../../components/esign-signer/hooks/useSigningWorkflow';
 import { t, type SignerLang } from '../../components/esign-signer/i18n';
+import { usePhoneLayout } from '../../components/esign-signer/hooks/usePhoneLayout';
 import { ESignDialogs } from './ESignDialogs';
+import { ESignFieldSheet } from './ESignFieldSheet';
 import { ESignField, ESignPriorEntry } from './ESignField';
 import { ESignIcon } from './ESignIcons';
 
@@ -53,7 +55,9 @@ export function ESignWorkspace({ lang, ...props }: SigningWorkflowProps & { lang
 }
 
 function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: SignerLang }) {
-  const workflow = useSigningWorkflow(props);
+  // On a phone, text and date fields are asked in the field sheet.
+  const phone = usePhoneLayout();
+  const workflow = useSigningWorkflow(props, { typeInPlace: !phone });
   const {
     zoom,
     zoomMin,
@@ -272,7 +276,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
                           filledValue={effectiveSignatureValue}
                           locked={isFieldsLocked || prefillLocked || isCalculated}
                           onClick={() => handleFieldClick(field)}
-                          onInlineCommit={makeInlineCommit(field)}
+                          onInlineCommit={phone ? undefined : makeInlineCommit(field)}
                           editing={isOpen}
                           onEditingChange={makeOpenChange(field.id)}
                           onAdvance={() => advanceFrom(field.id)}
@@ -381,9 +385,9 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         envelope_title={envelope_title}
         showSignatureDialog={workflow.showSignatureDialog}
         setShowSignatureDialog={workflow.setShowSignatureDialog}
-        showTextDialog={workflow.showTextDialog}
+        showTextDialog={!phone && workflow.showTextDialog}
         setShowTextDialog={workflow.setShowTextDialog}
-        showDateDialog={workflow.showDateDialog}
+        showDateDialog={!phone && workflow.showDateDialog}
         setShowDateDialog={workflow.setShowDateDialog}
         showDropdownDialog={workflow.showDropdownDialog}
         setShowDropdownDialog={workflow.setShowDropdownDialog}
@@ -420,6 +424,21 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         handleFinalSubmit={workflow.handleFinalSubmit}
         handlePauseConfirm={workflow.handlePauseConfirm}
       />
+
+      {phone && (
+        <ESignFieldSheet
+          open={workflow.showTextDialog || workflow.showDateDialog}
+          field={workflow.currentField}
+          required={requiredFields.some((f) => f.id === workflow.currentField?.id)}
+          value={workflow.showDateDialog ? workflow.dateInput : workflow.textInput}
+          onChange={workflow.showDateDialog ? workflow.setDateInput : workflow.setTextInput}
+          error={error}
+          canGoBack={!!workflow.previousStep}
+          onBack={workflow.handleSheetBack}
+          onNext={workflow.handleSheetNext}
+          onClose={workflow.handleSheetClose}
+        />
+      )}
     </div>
   );
 }

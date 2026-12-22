@@ -28,6 +28,14 @@ sessions unmounts the old workspace and cancels its document load.
   (Enter in place, or a dialog's Save) moves on; Escape, Cancel and leaving a
   field do not. A field left empty comes round again once the rest are done.
   One field is open at a time across the document.
+- On a phone (640px wide or less, `usePhoneLayout`) the Navigator design
+  types nothing in place: each text and date field is asked in the field
+  sheet (`src/site/sections/ESignFieldSheet.tsx`), under the field's own
+  label, with the keyboard its format needs and a 16px input so iOS does not
+  zoom. Next keeps a value that passes its checks and moves on; it reads
+  "Skip for now" while a required field is empty. Back goes to the required
+  field before. Each step brings its field to the top of the view, above the
+  sheet. The legacy design and a desktop are unchanged.
 - `fieldTextRules` holds which text fields are typed in place and the format
   checks (SA ID, email, phone and the rest), for the dialog, the in-place
   editor and the steps alike.
@@ -37,4 +45,5 @@ Run `npm test -- SigningWorkflow.test` for the two session lifecycles. For a
 browser check use a synthetic PDF. Fail its first request, retry, verify the
 page paints, zoom, enter signing, then switch sessions without submitting.
 Verify the next document starts in reading mode. `e2e/isolated/signing-steps.pw.ts`
-drives Start, Enter and Next field through a form on a desktop and a phone.
+drives Start, Enter and Next field through a form on a desktop, and the
+field sheet's Next, Skip and Back through the same form on a phone.

@@ -17,8 +17,9 @@ import { renderSkillsFor } from '../../../../shared/vault-skills';
 import { errorText, vaultApi } from './api';
 import { useLogins, useRefresh, useServices, useSkills, useSuggestions } from './hooks';
 import { formatDate } from './format';
-import { ChoiceList, Field, Loading } from './parts';
+import { ChoiceList, Field, Loading, SuggestionChanged } from './parts';
 import { PreviewDialog } from './PreviewDialog';
+import { useOpenedSuggestion } from './openedSuggestion';
 
 const STARTER = `Goal: what the finished job looks like, in one sentence.
 
@@ -77,7 +78,7 @@ export function SkillEditor({
   );
 }
 
-function Gone({ children, onClose }: { children: string; onClose: () => void }) {
+export function Gone({ children, onClose }: { children: string; onClose: () => void }) {
   return (
     <DsCard>
       <DsCardBody className="grid justify-items-start gap-3">
@@ -97,9 +98,15 @@ export function SuggestionReview({ id, onClose }: { id: string; onClose: () => v
   const skills = useSkills();
   const services = useServices();
   const logins = useLogins();
+  // The text being reviewed stays put while the list refreshes underneath it.
+  const {
+    opened: suggestion,
+    newer,
+    settled,
+    show,
+  } = useOpenedSuggestion(suggestions.data?.items.find((s) => s.id === id));
   if ([suggestions, skills, services, logins].some((q) => q.isLoading))
     return <Loading what="the suggestion" />;
-  const suggestion = suggestions.data?.items.find((s) => s.id === id);
   if (!suggestion)
     return <Gone onClose={onClose}>This suggestion was already published or discarded.</Gone>;
   // A change to a published skill keeps that skill's id; if it has gone since, it adds one.
@@ -108,14 +115,21 @@ export function SuggestionReview({ id, onClose }: { id: string; onClose: () => v
     : null;
   const { name, whenToUse, instructions, serviceId, credentialId } = suggestion;
   return (
-    <SkillForm
-      key={suggestion.revision}
-      initial={{ name, whenToUse, instructions, serviceId, credentialId }}
-      skillId={current?.id ?? null}
-      revision={current?.revision ?? null}
-      suggestion={{ ...suggestion, current }}
-      onClose={onClose}
-    />
+    <div className="grid min-w-0 gap-4">
+      <SuggestionChanged
+        newer={Boolean(newer)}
+        settled={settled}
+        onShow={() => newer && show(newer)}
+      />
+      <SkillForm
+        key={suggestion.revision}
+        initial={{ name, whenToUse, instructions, serviceId, credentialId }}
+        skillId={current?.id ?? null}
+        revision={current?.revision ?? null}
+        suggestion={{ ...suggestion, current }}
+        onClose={onClose}
+      />
+    </div>
   );
 }
 
