@@ -181,13 +181,14 @@ function pickTab(name: string) {
 }
 
 describe('PasswordManagerModule', () => {
-  it('is the Agent Hub: four tabs, Agents first, and no broker-reporting screens', async () => {
+  it('is the Agent Hub: five tabs, Agents first, and no broker-reporting screens', async () => {
     renderModule();
     expect(screen.getByRole('heading', { level: 1, name: 'Agent Hub' })).toBeDefined();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
       'Agents',
       'Skills',
       'Logins',
+      'Tools',
       'Activity',
     ]);
     expect(screen.getByRole('tab', { name: /^Agents/ }).getAttribute('aria-selected')).toBe('true');
@@ -282,9 +283,9 @@ describe('PasswordManagerModule', () => {
       'https://claude.ai/api/mcp/auth_callback',
     );
     // Off unless a person switches it on: a skill steers every agent that reads it.
-    const writes = screen.getByRole('checkbox', { name: 'May suggest skills for logins' });
-    expect(writes.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(writes);
+    const suggest = screen.getByRole('button', { name: 'Read and suggest' });
+    expect(suggest.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(suggest);
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Connect agent' }),
     );
@@ -296,6 +297,7 @@ describe('PasswordManagerModule', () => {
           tool: 'claude',
           serviceIds: null,
           passwords: 'ask',
+          tasks: 'work',
           writesSkills: true,
           redirectUri: 'https://claude.ai/api/mcp/auth_callback',
           expiresInDays: 90,

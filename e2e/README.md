@@ -55,6 +55,10 @@ test passes the resulting coordinates to the server's drawing conversion.
 It never sends an envelope. Preparation uses a wide workspace on both
 device profiles. The read-only retry case uses the actual phone viewport.
 
+[Agent Hub](isolated/agent-hub.pw.ts) signs in as a super admin, switches an
+agent's tasks off and checks that the agent list and the form fit on a small
+phone.
+
 [Signing zoom](isolated/signing-zoom.pw.ts) opens the signer's page with a
 local session and a generated PDF that has a coloured block under each field.
 At each zoom it reads the drawing's pixel under the middle of each field, as

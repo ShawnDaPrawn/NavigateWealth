@@ -233,8 +233,8 @@ export const connectionTools: Record<ConnectionTool, string> = {
 /** Whether an agent may receive passwords and one-time codes. */
 export type PasswordAccess = 'never' | 'ask' | 'allowed';
 export const passwordAccessLabels: Record<PasswordAccess, string> = {
-  never: 'Never — skills only',
-  ask: 'Ask me each time',
+  never: 'Never',
+  ask: 'Ask me',
   allowed: 'Allowed',
 };
 export const passwordAccessHelp: Record<PasswordAccess, string> = {
@@ -250,6 +250,11 @@ export interface ConnectionInput {
   /** Services the agent may reach; null = every service, including ones added later. */
   serviceIds: string[] | null;
   passwords: PasswordAccess;
+  /**
+   * Whether it can be given To-Do cards and has the tools to work on them.
+   * Connections stored before this existed have no value, which means `work`.
+   */
+  tasks?: 'off' | 'work';
   /**
    * May suggest sign-in skills for one login at a time (the MCP suggest_skill
    * tool, or the older save_skill) and procedures (suggest_procedure). A
@@ -279,7 +284,7 @@ export interface IssuedConnection {
 }
 
 export type ConnectionPatch = Partial<
-  Pick<VaultConnection, 'name' | 'serviceIds' | 'passwords' | 'status' | 'writesSkills'>
+  Pick<VaultConnection, 'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'writesSkills'>
 >;
 
 // ── Approvals and activity ───────────────────────────────────────────────────

@@ -42,7 +42,7 @@ export const agentChange = z.discriminatedUnion('action', [
 
 const REFUSED = {
   changed: 'The task changed or closed. Reload it before giving it to an agent.',
-  agent: 'This agent is not connected any more. Choose another.',
+  agent: 'This agent cannot take tasks at the moment. Choose another.',
   busy: 'An agent already has this task. Take it back first.',
 };
 

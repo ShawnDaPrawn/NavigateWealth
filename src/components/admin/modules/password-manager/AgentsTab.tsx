@@ -23,11 +23,8 @@ import {
   Notice,
   useConfirm,
 } from '../../layout/page';
-import {
-  connectionTools,
-  passwordAccessLabels,
-  type VaultConnection,
-} from '../../../../shared/password-manager';
+import { accessLabels } from '../../../../shared/agent-hub-tools';
+import { connectionTools, type VaultConnection } from '../../../../shared/password-manager';
 import { clearConsent, consentApi, errorText, pendingConsent, vaultApi } from './api';
 import { useAgents, useServices, useVaultMutation } from './hooks';
 import { CopyButton, Loading } from './parts';
@@ -80,7 +77,7 @@ export function AgentsTab() {
             </Button>
           }
         >
-          No agent can find logins, read skills or get passwords until you resume.
+          No agent can use any tool until you resume.
         </Notice>
       )}
 
@@ -91,7 +88,7 @@ export function AgentsTab() {
             <li className="grid content-start gap-2">
               <span className="font-semibold text-nw-ink">1. Connect it here</span>
               <span>
-                Press <strong>Connect agent</strong> below, choose what it can work in, and copy the
+                Press <strong>Connect agent</strong> below, choose what it can do, and copy the
                 Client ID and secret you get.
               </span>
             </li>
@@ -156,7 +153,7 @@ export function AgentsTab() {
                 >
                   <Bot className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                   <span className="flex flex-wrap items-center gap-2 font-medium text-nw-ink">
                     {a.name}
                     {a.status === 'paused' && <DsPill tone="warn">Paused</DsPill>}
@@ -167,16 +164,29 @@ export function AgentsTab() {
                       ? a.serviceIds
                           .map((id) => serviceName.get(id) ?? 'removed service')
                           .join(', ')
-                      : 'Every service'}{' '}
-                    · Passwords: {passwordAccessLabels[a.passwords].toLowerCase()}
-                    {a.writesSkills ? ' · Suggests skills' : ''}
+                      : 'Every service'}
                   </span>
+                  <ul
+                    aria-label={'What ' + a.name + ' can do'}
+                    className="my-1.5 flex flex-wrap gap-1.5"
+                  >
+                    {accessLabels(a).map((label) => (
+                      <li key={label}>
+                        <DsPill>{label}</DsPill>
+                      </li>
+                    ))}
+                  </ul>
                   <DsMeta>
                     {a.lastUsed ? 'Last used ' + formatDate(a.lastUsed) : 'Not used yet'} ·
                     connected until {formatDate(a.expiresAt)}
                   </DsMeta>
-                </span>
-                <Button size="sm" variant="outline" onClick={() => setDialog(a)}>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-12 sm:ml-0"
+                  onClick={() => setDialog(a)}
+                >
                   Change
                 </Button>
                 <DropdownMenu>

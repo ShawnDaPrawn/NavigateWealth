@@ -575,7 +575,7 @@ describe('Saved task procedures', () => {
       expect(rpc).not.toHaveBeenCalled();
       for (const [status, reason] of [
         ['changed', /changed or closed/],
-        ['agent', /not connected/],
+        ['agent', /cannot take tasks/],
         ['busy', /already has this task/],
       ] as const) {
         rpc.mockResolvedValueOnce({ data: status });

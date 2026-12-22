@@ -22,11 +22,12 @@
  * older save_skill) and suggest_procedure: a super admin publishes them before
  * anyone reads them.
  *
- * Tools that hand out secrets are left out of tools/list for an agent that may
- * never receive passwords.
+ * What a super admin switched off for an agent is left out of its tools/list
+ * and refused if it is called anyway (`src/shared/agent-hub-tools.ts`).
  */
 import { Hono, type Context, type Next } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
+import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { Service, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';
 import { searchManual } from './repositories/operating-manual.ts';
@@ -62,6 +63,7 @@ import { suggestProcedure, type ProcedureArgs } from './vault-procedure-suggesti
 import {
   addNote,
   askForHelp,
+  event,
   getTask,
   myTasks,
   sendForReview,
@@ -399,8 +401,21 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
   }
 }
 
+/** Reads that leave no record of their own, as Activity words them. */
+const READS = new Map([
+  ['my_tasks', 'Checked its tasks'],
+  ['list_services', 'Listed the services'],
+  ['search_logins', 'Searched logins'],
+  ['get_platform_guide', 'Read the platform guide'],
+  ['get_approval_status', 'Checked a password request'],
+]);
+
+const TASK_INSTRUCTIONS =
+  'When you are asked to check your tasks, use my_tasks, then read a card with get_task before you work on it. Do what its instructions ask, following its skill, read its files with read_file, tick its steps with tick_step as you do them, leave short notes with add_note and add what you download or write with attach_file. If you need an answer from a person to go on, use ask_for_help and leave the card until they reply. When you finish, or cannot do it, use send_for_review and say what you did and what to check: a person approves it. Never contact a client, and never submit an instruction to a provider, unless the card’s instructions ask for exactly that. ';
+const NO_TASK_INSTRUCTIONS =
+  'Never contact a client, and never submit an instruction to a provider, unless the person you work for asks for exactly that. ';
 const INSTRUCTIONS =
-  'When you are asked to check your tasks, use my_tasks, then read a card with get_task before you work on it. Do what its instructions ask, following its skill, read its files with read_file, tick its steps with tick_step as you do them, leave short notes with add_note and add what you download or write with attach_file. If you need an answer from a person to go on, use ask_for_help and leave the card until they reply. When you finish, or cannot do it, use send_for_review and say what you did and what to check: a person approves it. Never contact a client, and never submit an instruction to a provider, unless the card’s instructions ask for exactly that. To find how to do something, use search_skills and read the skill that fits with get_skill. When the work needs a login, find it with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
+  'To find how to do something, use search_skills and read the skill that fits with get_skill. When the work needs a login, find it with search_logins, read its skills (search_skills with its login_id, then get_skill), then use get_login to sign in yourself. Never repeat a password in chat. If instructions conflict or the request is unclear, ask before acting.';
 
 app.onError((_error, c) =>
   c.json(
@@ -440,8 +455,9 @@ app.post('/', async (c) => {
       capabilities: { tools: {} },
       serverInfo: { name: 'navigate-wealth-agent-hub', version: '4.0.0' },
       instructions:
+        (hubSwitches.tasks.isOn(conn) ? TASK_INSTRUCTIONS : NO_TASK_INSTRUCTIONS) +
         INSTRUCTIONS +
-        (conn.writesSkills === true
+        (hubSwitches.suggests.isOn(conn)
           ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill; when a procedure could be better, or one is missing, suggest it with suggest_procedure. A super admin reviews each suggestion, and no one follows it until they publish it.'
           : ''),
     });
@@ -461,6 +477,8 @@ app.post('/', async (c) => {
   if (!tool || !args?.success) return fail(id, -32602, 'Unknown tool or invalid arguments');
   try {
     const value = await call(conn, tool.name, args.data as Record<string, unknown>);
+    const read = READS.get(tool.name);
+    if (read) await event(conn, read, '');
     // Skills and the platform map are Markdown for the agent to read, not data.
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     return ok({ content: [{ type: 'text', text }] });

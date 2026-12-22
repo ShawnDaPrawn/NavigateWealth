@@ -20,7 +20,17 @@ bookmarks and the consent redirect (`layout/pendingConsent.ts`) still work.
 | Agents   | MCP connections: Claude, ChatGPT, others (the default tab) | `/password-vault/connections`         |
 | Skills   | One list: procedures and sign-in skills                    | see below                             |
 | Logins   | Saved sign-ins, grouped by service                         | `/password-vault`, `/services`        |
+| Tools    | What agents can do here, and who has each switch on        | `src/shared/agent-hub-tools.ts`       |
 | Activity | Password requests waiting for a person, and the log        | `/password-vault/approvals`, `events` |
+
+## What an agent may do
+
+`src/shared/agent-hub-tools.ts` lists every tool with its area, whether it
+reads, writes or asks a person, and the switch that turns it on. The MCP
+server filters by it (`toolsFor` in `password-vault-mcp-tools.ts`), and so do
+the Tools tab and the labels in the agent list, so the screen and the server
+agree. The switches are fields on the connection: `tasks`, `writesSkills` and
+`passwords`. A new tool gets a line there and a switch that starts off.
 
 ## Skills: one list from two stores
 

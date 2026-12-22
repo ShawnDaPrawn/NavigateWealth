@@ -8,6 +8,7 @@ on:
       - 'playwright.isolated.config.ts'
       - 'e2e/isolated/**'
       - 'src/components/admin/modules/esign/**'
+      - 'src/components/admin/modules/password-manager/**'
       - 'src/components/esign-signer/**'
       - 'src/site/sections/ESign*.tsx'
       - 'src/site/styles/esign.css'

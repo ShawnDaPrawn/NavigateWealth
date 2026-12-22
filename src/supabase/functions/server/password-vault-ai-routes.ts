@@ -5,6 +5,7 @@
 import { Hono, type Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { Buffer } from 'node:buffer';
+import { accessLabels } from '../../../shared/agent-hub-tools.ts';
 import { NAVIGATE_WEALTH_SERVICE_ID } from '../../../shared/password-manager.ts';
 import { requireSuperAdmin } from './auth-mw.ts';
 import { body, validateBody } from './validate.ts';
@@ -55,11 +56,13 @@ const callback = z
   }, 'Enter the HTTPS callback URL the AI tool shows, or leave it empty for a token');
 const serviceIds = z.array(z.string().min(1).max(60)).min(1).max(200).nullable();
 const passwords = z.enum(['never', 'ask', 'allowed']);
+const tasks = z.enum(['off', 'work']);
 const connectionInput = z.object({
   name: z.string().trim().min(1, 'Name the agent').max(80),
   tool: z.enum(['claude', 'chatgpt', 'other']),
   serviceIds,
   passwords,
+  tasks: tasks.default('off'),
   writesSkills: z.boolean().default(false),
   redirectUri: callback,
   expiresInDays: z.number().int().min(1).max(365),
@@ -69,6 +72,7 @@ const connectionPatch = z
     name: connectionInput.shape.name,
     serviceIds,
     passwords,
+    tasks,
     status: z.enum(['active', 'paused']),
     writesSkills: z.boolean(),
   })
@@ -312,7 +316,7 @@ app.post('/connections', validateBody(connectionInput), async (c) => {
     ...me(c),
     ...none,
     action: 'Connected agent',
-    detail: issued.connection.name,
+    detail: [issued.connection.name, ...accessLabels(issued.connection)].join(' · '),
     outcome: 'ok',
   });
   return c.json(issued, 201);
@@ -340,7 +344,11 @@ app.put('/connections/:cid', validateBody(connectionPatch), async (c) => {
     ...me(c),
     ...none,
     action: 'Changed agent',
-    detail: updated.name + (updated.status === 'paused' ? ' · paused' : ''),
+    detail: [
+      updated.name,
+      ...accessLabels(updated),
+      ...(updated.status === 'paused' ? ['paused'] : []),
+    ].join(' · '),
     outcome: 'ok',
   });
   return c.json(publicConnection(updated));
