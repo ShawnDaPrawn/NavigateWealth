@@ -334,7 +334,12 @@ describe('task checklists', () => {
       lastName: 'Jones',
       status: 'active',
     });
-    const forged = { ...first, done_by: 'Someone else', done_at: '2020-01-01' };
+    const forged = {
+      ...first,
+      done_by: 'Someone else',
+      done_by_id: 'agent',
+      done_at: '2020-01-01',
+    };
     expect((await save([forged], [second])).status).toBe(200);
     expect(saved).toHaveBeenCalledWith({
       p_task: 'a',

@@ -66,7 +66,6 @@ begin
   if not public.add_agent_note(claude,tid,'Found it',false) or public.open_agent_task(claude,tid)#>>'{notes,0,by}'<>'Example agent (agent)'
     then raise exception 'note'; end if;
 
-  -- Waiting pauses it
   -- Ticking: the agent's own name and time, never a person's tick undone by it.
   update public.kv_store_91ed8379 set value='[{"id":"a","text":"Sign in","completed":true,"done_by":"Example Person"},{"id":"b","text":"Download","completed":false}]' where key='task_checklist:'||tid;
   if public.tick_agent_step(other,tid,'b',true,false) is not null then raise exception 'tick isolation'; end if;
@@ -83,6 +82,7 @@ begin
     then raise exception 'old list'; end if;
   card:=public.save_task_checklist(tid::text,'[{"id":"b","text":"Download","completed":true,"done_by":"Forged"},{"id":"a","text":"Sign in","completed":false,"done_by":"Forged"},{"id":"c","text":"File it","completed":true,"done_by":"Forged"}]',list,'Second Person');
   if card#>>'{0,done_by}'<>'Example agent (agent)' or card#>'{0,done_at}'<>list#>'{1,done_at}' or card->1 ? 'done_by'
+    or card#>>'{0,done_by_id}' is distinct from claude::text or card->2 ? 'done_by_id'
     or card#>>'{2,done_by}'<>'Second Person' then raise exception 'who ticked'; end if;
   if public.tick_agent_step(claude,tid,'b',false,false)->>'done'<>'1' then raise exception 'untick'; end if;
   if (select value->0 ? 'done_by' from public.kv_store_91ed8379 where key='task_checklist:'||tid) then raise exception 'unticked by nobody'; end if;
@@ -146,8 +146,14 @@ begin
   -- Taking it back
   if public.give_task_to_agent(tid,born,claude,'Again',staff)<>'ok' then raise exception 'give again'; end if;
   work:=(public.task_agent_card(tid)#>>'{work,id}')::uuid;
+  perform public.tick_agent_step(claude,tid,'b',true,false);
   if public.stop_agent_task(gen_random_uuid(),work,staff) or not public.stop_agent_task(tid,work,staff) or public.stop_agent_task(tid,work,staff)
     then raise exception 'stop'; end if;
+  -- Another connection with the same name has the card next. The tick is not its own.
+  update public.kv_store_91ed8379 set value=value||'{"name":"Example agent"}' where key='pvault-connection:'||other;
+  if public.give_task_to_agent(tid,born,other,'Again',staff)<>'ok' then raise exception 'give to a namesake'; end if;
+  if public.tick_agent_step(other,tid,'b',false,false)->>'result'<>'not_yours' then raise exception 'a namesake''s tick'; end if;
+  if not public.stop_agent_task(tid,(public.task_agent_card(tid)#>>'{work,id}')::uuid,staff) then raise exception 'stop the namesake'; end if;
   if public.add_agent_note(claude,tid,'x',false) or public.agent_tasks(claude)<>'[]'::jsonb then raise exception 'stopped'; end if;
 
   -- A person finishes it, archives it or deletes it

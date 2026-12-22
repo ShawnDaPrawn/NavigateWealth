@@ -232,7 +232,7 @@ it('ticks a step, and says why it cannot', async () => {
   expect(await activity()).toEqual(expect.arrayContaining(['Ticked a step', 'Unticked a step']));
   for (const [result, reason] of [
     ['no_step', 'no step with that id'],
-    ['not_yours', 'only a person can untick it'],
+    ['not_yours', 'you cannot untick it'],
   ]) {
     cards.tickStep.mockResolvedValue({ result });
     expect((await tool('tick_step', step)).refused).toContain(reason);

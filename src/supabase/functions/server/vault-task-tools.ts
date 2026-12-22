@@ -124,7 +124,8 @@ export async function addNote(
 
 const STEP_REFUSED = {
   no_step: 'This card has no step with that id. Read the card again with get_task.',
-  not_yours: 'A person ticked that step, so only a person can untick it.',
+  not_yours:
+    'You did not tick that step, so you cannot untick it. If it looks wrong, say so in a note.',
 };
 
 /** `tick_step`: the card shows this agent's name and the time beside the step. */

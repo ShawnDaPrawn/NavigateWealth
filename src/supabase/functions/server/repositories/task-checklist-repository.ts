@@ -8,6 +8,8 @@ export interface StoredChecklistItem {
   completed: boolean;
   /** Who ticked it, a person or an agent, and when. Set by the database only. */
   done_by?: string;
+  /** The agent's connection. Names can repeat, so this decides whose tick it is. */
+  done_by_id?: string;
   done_at?: string;
 }
 

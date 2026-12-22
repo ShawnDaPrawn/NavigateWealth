@@ -62,7 +62,7 @@ client's record are not included.
 
 | Tool              | Accepts                                   | Refused when                                                                                                |
 | ----------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `tick_step`       | `task_id`, `step_id`, `done`              | There is no such step, or it would untick a step the agent did not tick itself                              |
+| `tick_step`       | `task_id`, `step_id`, `done`              | There is no such step, or it would untick a step this connection did not tick, even one with the same name  |
 | `add_note`        | `task_id`, `note` up to 4,000 letters     | It carries a password, code or token                                                                        |
 | `ask_for_help`    | `task_id`, `question` up to 1,000 letters | The same. A new question replaces the open one                                                              |
 | `send_for_review` | `task_id`, `summary` up to 500 letters    | It carries a password, code or token. It reports how many checklist steps are not ticked, for you to decide |

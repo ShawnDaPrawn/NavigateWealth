@@ -170,6 +170,20 @@ describe('while an agent has the card', () => {
     expect(screen.queryByText('Which account?')).toBeNull();
   });
 
+  it('never sends an answer to a question asked after it was written', async () => {
+    show(asked);
+    const box = await screen.findByLabelText('Your answer to Claude');
+    fireEvent.change(box, { target: { value: 'The first one.' } });
+    // The agent asked something else meanwhile. The next read brings it.
+    const next = { ...work, ...asked, question: 'Which year?', askedAt: '2026-12-22T09:40:00Z' };
+    post.mockRejectedValueOnce(new Error('The question was answered or the task changed.'));
+    get.mockResolvedValue({ agents, work: next });
+    fireEvent.click(button('Send answer'));
+    expect(await screen.findByText('Which year?')).toBeTruthy();
+    expect(screen.queryByDisplayValue('The first one.')).toBeNull();
+    expect(button('Send answer').disabled).toBe(true);
+  });
+
   it('shows the question but no answer box to someone who cannot edit', async () => {
     show(asked, { editable: false });
     expect(await screen.findByText('Which account?')).toBeTruthy();

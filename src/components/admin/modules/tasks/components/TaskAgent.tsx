@@ -56,7 +56,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
   const { view, change } = useTaskAgent(task.id);
   const { confirm, confirmDialog } = useConfirm();
   const [draft, setDraft] = useState<{ agentId: string; instructions: string }>();
-  const [answer, setAnswer] = useState('');
+  const [reply, setReply] = useState({ to: '', text: '' });
   const { agents = [], work } = view.data ?? {};
   const open = canSendForReview(task);
   const selfId = directory.data?.selfId;
@@ -72,12 +72,11 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
       if (ok) change.mutate({ action: 'stop', workId: work.id });
     };
     const { question, askedAt } = work;
-    const reply = () => {
+    // An answer belongs to the question it was written for, never to a later one.
+    const answer = reply.to === askedAt ? reply.text : '';
+    const sendAnswer = () => {
       if (askedAt)
-        change.mutate(
-          { action: 'answer', workId: work.id, askedAt, answer: answer.trim() },
-          { onSuccess: () => setAnswer('') },
-        );
+        change.mutate({ action: 'answer', workId: work.id, askedAt, answer: answer.trim() });
     };
     const waiting = task.status !== 'new' && task.status !== 'in_progress';
     const { tone, label, progress } = standing(work, waiting);
@@ -110,7 +109,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
                   placeholder="Your answer. Never write a password here."
                   maxLength={4000}
                   value={answer}
-                  onChange={(event) => setAnswer(event.target.value)}
+                  onChange={(event) => setReply({ to: askedAt ?? '', text: event.target.value })}
                   className="min-h-[80px]"
                 />
                 <div className="ds-toolbar">
@@ -118,7 +117,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
                     type="button"
                     variant="primary"
                     disabled={!answer.trim()}
-                    onClick={reply}
+                    onClick={sendAnswer}
                   >
                     Send answer
                   </DsButton>

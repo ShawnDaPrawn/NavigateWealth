@@ -154,8 +154,8 @@ array. Saving replaces the entire array in display order. The admin screen
 sends the list it was showing (`base`): if a colleague or an agent has changed
 it since, nothing is saved, the route answers 409 and the screen reads the list
 again. The check and the save are one database call (`save_task_checklist`),
-which also records who ticked each step and when (`done_by`, `done_at`). A
-request cannot set those two. Agents tick steps with `tick_step`
+which also records who ticked each step and when (`done_by`, `done_at`, and an
+agent's connection in `done_by_id`). A request cannot set those. Agents tick steps with `tick_step`
 ([agent tasks](../../../../../docs/runbooks/agent-tasks.md)). Issue automation
 and a new task's first steps are written directly. A failed read or write returns
 an error to the route and must never be presented as a successful save.

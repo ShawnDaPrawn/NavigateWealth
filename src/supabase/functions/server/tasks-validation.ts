@@ -44,7 +44,7 @@ const ChecklistItemSchema = z
   })
   .passthrough()
   // The database says who ticked a step (`save_task_checklist`). A request never does.
-  .transform(({ done_by: _by, done_at: _at, ...step }) => step);
+  .transform(({ done_by: _by, done_by_id: _id, done_at: _at, ...step }) => step);
 
 export const SaveChecklistSchema = z.object({
   checklist: z.array(ChecklistItemSchema).max(100, 'Maximum 100 checklist items'),
