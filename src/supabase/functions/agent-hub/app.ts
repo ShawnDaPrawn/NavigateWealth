@@ -7,8 +7,8 @@
  *                             where an agent signs in (no sign-in)
  *
  * The server itself is `server/password-vault-mcp.ts`, which checks the agent's
- * token before any tool. The main function still mounts the same server at its
- * older address. Agents sign in through the main function's OAuth server
+ * token before any tool. Connectors added with an older address reach it through
+ * `server/agent-hub-forward.ts`. Agents sign in through the main function's OAuth server
  * (`broker-ops-auth.ts`), which accepts every address in `vaultResourceUrls`.
  */
 import { isHostedAssistantOrigin } from '../server/broker-ops-origin.ts';

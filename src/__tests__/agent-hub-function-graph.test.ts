@@ -89,4 +89,12 @@ describe('the main function', () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it('passes agents on to it rather than carrying a second copy of the MCP server', () => {
+    const loadsServer = sourceFiles(SERVER)
+      .filter((file) => /['"][^'"]*\/password-vault-mcp\.ts['"]/.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(SERVER, file));
+    expect(loadsServer).toEqual([]);
+    expect(readFileSync(join(SERVER, 'mount-core.ts'), 'utf8')).toContain('./agent-hub-forward.ts');
+  });
 });

@@ -1,8 +1,8 @@
 /**
  * MCP server for the Agent Hub, once the Password Manager (Streamable HTTP,
- * JSON responses). One server, two doors: the `agent-hub` function, whose
- * address is the one to give out, and this function's older
- * `/mcp/password-vault`, kept for connectors added with it.
+ * JSON responses), served by the `agent-hub` function. The addresses from before
+ * it, kept for connectors added with them, pass their calls on to it
+ * (`agent-hub-forward.ts`).
  *
  * Callers are AI agents connected under Agent Hub → Agents, with an `nwvc_`
  * token from OAuth (Claude custom connector, ChatGPT app) or a bearer token.
@@ -43,7 +43,6 @@ import {
   authenticateVaultConnection,
   hubResourceUrl,
   VAULT_TOKEN_PREFIX,
-  vaultResourceUrl,
 } from './vault-connections.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { isHostedAssistantOrigin } from './broker-ops-origin.ts';
@@ -76,24 +75,14 @@ class ToolError extends Error {}
 /** Where the `agent-hub` function mounts this server. */
 export const HUB_MCP_PATH = '/agent-hub/mcp';
 
-/** The address of the function answering this call. */
-const directAddress = (c: Context) =>
-  c.req.path.startsWith(HUB_MCP_PATH) ? hubResourceUrl : vaultResourceUrl;
-
 const METADATA_PATH = '/.well-known/oauth-protected-resource';
-const websiteResourceMetadataUrl =
-  'https://www.navigatewealth.co/.well-known/oauth-protected-resource/mcp/password-vault';
 
-/** True when the call came through the website's vercel.json rewrite, not directly. */
-const viaWebsite = (c: Context) => c.req.header('x-forwarded-host') === 'www.navigatewealth.co';
-
-// Protected-resource metadata (RFC 9728) for the direct addresses, so a
-// connector added with one never touches the website; the website address keeps
-// its static copy (public/vault-resource.json). Registered before the auth
-// middleware so discovery needs no token.
+// Protected-resource metadata (RFC 9728), before the auth middleware so
+// discovery needs no token. The older addresses answer their own
+// (`agent-hub-forward.ts`).
 app.get(METADATA_PATH, (c) =>
   c.json({
-    resource: directAddress(c),
+    resource: hubResourceUrl,
     authorization_servers: ['https://www.navigatewealth.co'],
     scopes_supported: ['vault'],
     bearer_methods_supported: ['header'],
@@ -132,14 +121,8 @@ async function requireVaultConnection(c: Context, next: Next) {
   )
     return c.json({ error: 'Origin not allowed' }, 403);
   const unauthorized = (message: string, status: 401 | 403 = 401) => {
-    // Point the client at the metadata for the address it actually used: the
-    // `resource` there must match it, or the client stops before signing in.
-    c.header(
-      'WWW-Authenticate',
-      'Bearer resource_metadata="' +
-        (viaWebsite(c) ? websiteResourceMetadataUrl : directAddress(c) + METADATA_PATH) +
-        '"',
-    );
+    // The `resource` there must match the address the client used, or it stops.
+    c.header('WWW-Authenticate', `Bearer resource_metadata="${hubResourceUrl}${METADATA_PATH}"`);
     return c.json({ error: message }, status);
   };
   if (!auth.ok)
