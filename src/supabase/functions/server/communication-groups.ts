@@ -157,7 +157,7 @@ export async function updateGroup(groupId: string, updates: Partial<Group>): Pro
 
 export async function deleteGroup(groupId: string): Promise<void> {
   // Prevent deletion of system groups
-  if (groupId === 'sys_all') {
+  if (groupId === 'sys_all' || groupId === 'sys_newsletter_contacts') {
     throw new ValidationError('System groups cannot be deleted');
   }
   if (groupId.startsWith('sys_provider_')) {
