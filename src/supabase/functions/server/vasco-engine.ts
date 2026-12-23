@@ -407,11 +407,12 @@ export async function requestVascoDraft(
     instructions: request.instructions,
     safetyIdentifier: request.safetyIdentifier,
     messages: [message],
-    maxOutputTokens: 1_600,
+    maxOutputTokens: 2_400,
   };
   const { response } = await openFirstRound(turn, [message], getOpenAIKey(), {
     schema,
-    signal: AbortSignal.timeout(30_000),
+    // Nobody waits for it on screen, and a long card takes the model a while.
+    signal: AbortSignal.timeout(90_000),
   });
   return await response.json();
 }

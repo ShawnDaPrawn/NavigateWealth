@@ -81,19 +81,16 @@ export function useTaskWork(record: Task | null | undefined, boardStart?: StartT
   // same task, but never replace that newer version with an older response.
   const result = same && matches(record, original) ? start.data : null;
   const task = result ?? record;
-  const delegated = result?.status === 'new';
   const error = same ? start.error : null;
   const working =
     !!task &&
     !task.is_template &&
-    (task.status === 'in_progress' || (task.status === 'new' && (pending || delegated || !!error)));
+    (task.status === 'in_progress' || (task.status === 'new' && (pending || !!error)));
   return {
     task,
     working,
-    delegated,
     pending,
     error,
     begin: start.begin,
-    release: delegated ? start.reset : undefined,
   };
 }

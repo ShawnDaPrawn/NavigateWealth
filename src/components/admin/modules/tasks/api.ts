@@ -14,7 +14,6 @@ import type {
   TaskSkillView,
 } from '../../../../shared/operating-manual';
 import type { TaskAgentChange, TaskAgentView } from '../../../../shared/task-agents';
-import type { TaskRunChange, TaskRunView } from '../../../../shared/task-runs';
 import { api } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
 import type {
@@ -612,9 +611,6 @@ export const manualApi = {
   agent: (id: string) => api.get<TaskAgentView>(taskSkill(id) + '/agent', noStore),
   changeAgent: (id: string, change: TaskAgentChange) =>
     api.post<TaskAgentView>(taskSkill(id) + '/agent', change, noStore),
-  runs: (id: string) => api.get<TaskRunView>(taskSkill(id) + '/runs', noStore),
-  changeRun: (id: string, change: TaskRunChange) =>
-    api.post<TaskRunView>(taskSkill(id) + '/runs', change, noStore),
   task: (id: string) => api.get<TaskSkillView>(taskSkill(id), noStore),
   change: (id: string, change: TaskSkillChange) =>
     api.post<TaskSkillView>(taskSkill(id), change, noStore),

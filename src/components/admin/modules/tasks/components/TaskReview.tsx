@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { VASCO_AGENT_ID } from '../../../../../shared/task-agents';
+import { copyToClipboard } from '../../../../../utils/clipboard';
 import { tasksKeys } from '../../../../../utils/queryKeys';
 import { Textarea } from '../../../../ui/textarea';
 import { DsButton, DsMeta, DsPill } from '../../../layout/page';
@@ -8,13 +10,14 @@ import { useCurrentUserPermissions } from '../../personnel';
 import { TasksAPI } from '../api';
 import { useTaskPeople } from '../hooks';
 import { canDecide } from '../taskReview';
-import type { Task, TaskChecklistItem, UpdateTaskInput } from '../types';
+import type { Task, TaskChecklistItem, TaskComment, UpdateTaskInput } from '../types';
 
 interface Props {
   task: Task;
   checklist: readonly TaskChecklistItem[];
   files: number;
-  updates: number;
+  /** Newest first. */
+  comments: readonly TaskComment[];
   editable: boolean;
   busy: boolean;
   /** Why approval must wait, e.g. unsaved edits on the page. */
@@ -27,7 +30,7 @@ export function TaskReview({
   task,
   checklist,
   files,
-  updates,
+  comments,
   editable,
   busy,
   approvalIssue,
@@ -42,12 +45,22 @@ export function TaskReview({
   const mine = !!selfId && task.reviewer_id === selfId;
   const reviewer =
     directory.data?.people.find((person) => person.id === task.reviewer_id)?.name ?? 'the reviewer';
+  const updates = comments.filter((item) => !item.kind || item.kind === 'update');
+  // Vasco's whole work is its last update, so the reviewer reads it here.
+  const draft =
+    task.agent?.state === 'review' && task.agent.name === 'Vasco'
+      ? updates.find((item) => item.authorId === VASCO_AGENT_ID)?.text
+      : undefined;
   const ticked = checklist.filter((item) => item.completed).length;
   const base = { id: task.id, expected_updated_at: task.updated_at };
 
   const note = useMutation({
     mutationFn: (text: string) => TasksAPI.addComment(task.id, text, task.created_at),
-    onSettled: () => void client.invalidateQueries({ queryKey: tasksKeys.comments(task.id) }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: tasksKeys.comments(task.id) });
+      // The note is what starts Vasco again on a card sent back to it.
+      void client.invalidateQueries({ queryKey: tasksKeys.agent(task.id) });
+    },
     onError: () =>
       toast.error('Sent back, but the note was not saved', {
         description: 'Add it as an update on the task.',
@@ -86,6 +99,27 @@ export function TaskReview({
         )}
       </div>
 
+      {draft && (
+        <div className="grid min-w-0 gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="ds-meta">Draft by Vasco</h3>
+            <DsButton
+              onClick={() =>
+                copyToClipboard(draft).then(
+                  () => toast.success('Draft copied'),
+                  () => toast.error('Could not copy. Select the text and copy it.'),
+                )
+              }
+            >
+              Copy draft
+            </DsButton>
+          </div>
+          <p className="whitespace-pre-wrap rounded-md border border-nw-line bg-nw-paper-3 p-3 text-sm text-nw-ink">
+            {draft}
+          </p>
+        </div>
+      )}
+
       <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
         <div className="grid gap-0.5">
           <dt className="ds-meta">Checklist</dt>
@@ -99,7 +133,7 @@ export function TaskReview({
         </div>
         <div className="grid gap-0.5">
           <dt className="ds-meta">Updates</dt>
-          <dd className="m-0 text-nw-ink">{updates}</dd>
+          <dd className="m-0 text-nw-ink">{updates.length}</dd>
         </div>
       </dl>
 

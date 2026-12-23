@@ -6,7 +6,12 @@ import { useTaskPeople } from '../hooks/useTaskQueries';
 import { useTaskAgent } from '../hooks/useTaskAgent';
 import { canSendForReview, reviewerFor } from '../taskReview';
 import { askItToCheck } from '../../../../../shared/agent-runs';
-import type { TaskAgentChoice, TaskAgentWork } from '../../../../../shared/task-agents';
+import {
+  VASCO_AGENT_ID,
+  VASCO_RUN_MS,
+  type TaskAgentChoice,
+  type TaskAgentWork,
+} from '../../../../../shared/task-agents';
 import type { Task } from '../types';
 
 const time = (value: string | null) => {
@@ -24,10 +29,35 @@ interface Props {
 
 /** How often an agent runs and when it last looked, so staff know when to expect it. */
 const howItRuns = (agent: TaskAgentChoice) =>
-  (agent.runs ? `${agent.name} runs on a schedule: ${agent.runs}. ` : askItToCheck(agent) + ' ') +
-  (agent.checkedAt
-    ? `It last checked its tasks on ${time(agent.checkedAt)}.`
-    : 'No task check recorded yet.');
+  agent.id === VASCO_AGENT_ID
+    ? 'Vasco works inside Navigate Wealth and starts at once. It only writes drafts: it cannot sign in, open files or contact anyone.'
+    : (agent.runs
+        ? `${agent.name} runs on a schedule: ${agent.runs}. `
+        : askItToCheck(agent) + ' ') +
+      (agent.checkedAt
+        ? `It last checked its tasks on ${time(agent.checkedAt)}.`
+        : 'No task check recorded yet.');
+
+/** Vasco has no schedule to wait for: it is busy, or it needs a word from a person to start. */
+function vascoStanding({ openedAt }: TaskAgentWork) {
+  if (!openedAt)
+    return {
+      tone: 'neutral' as const,
+      label: 'Not started',
+      progress: 'Save an update that says what to do and Vasco starts, or take the task back.',
+    };
+  if (Date.now() - Date.parse(openedAt) < VASCO_RUN_MS)
+    return {
+      tone: 'info' as const,
+      label: 'Working',
+      progress: `Started on ${time(openedAt)}. It usually takes less than a minute, then the card moves to Review.`,
+    };
+  return {
+    tone: 'warn' as const,
+    label: 'Stopped',
+    progress: `Started on ${time(openedAt)} and did not finish. Save an update to start it again, or take the task back.`,
+  };
+}
 
 /** How far the agent is, in the pill and in a sentence. */
 function standing(work: TaskAgentWork, waiting: boolean) {
@@ -44,6 +74,7 @@ function standing(work: TaskAgentWork, waiting: boolean) {
       label: 'Needs help',
       progress: `Asked on ${time(work.askedAt)}. ${agentName} goes on once someone answers.`,
     };
+  if (work.agentId === VASCO_AGENT_ID) return vascoStanding(work);
   if (openedAt)
     return {
       tone: 'info' as const,
@@ -88,7 +119,8 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
     };
     const waiting = task.status !== 'new' && task.status !== 'in_progress';
     const { tone, label, progress } = standing(work, waiting);
-    const holder = agents.find((a) => a.id === work.agentId);
+    // Only an outside agent has a schedule to say something about.
+    const holder = agents.find((a) => a.id === work.agentId && a.id !== VASCO_AGENT_ID);
     return (
       <section
         aria-labelledby="task-agent-card"
@@ -105,8 +137,10 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
         {holder && !waiting && !question && !work.openedAt && <DsMeta>{howItRuns(holder)}</DsMeta>}
         {!work.connected && (
           <Notice kind="attention" title={`${agentName} cannot work on this at the moment.`}>
-            It is disconnected, paused or has tasks switched off. Take the task back, or ask a super
-            admin to check it in the Agent Hub.
+            {work.agentId === VASCO_AGENT_ID
+              ? 'All agents are paused.'
+              : 'It is disconnected, paused or has tasks switched off.'}{' '}
+            Take the task back, or ask a super admin to check the Agent Hub.
           </Notice>
         )}
         {question && (

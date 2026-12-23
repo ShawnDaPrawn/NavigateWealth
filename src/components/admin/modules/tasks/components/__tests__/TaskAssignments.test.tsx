@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithQueryClient as render, screen, waitFor, within } from '@/test/utils';
+import { VASCO_AGENT_ID } from '../../../../../../shared/task-agents';
 import type { Task } from '../../types';
 import { TaskPage } from '../TaskPage';
 
@@ -7,6 +8,8 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock('@/utils/api', () => ({ api }));
 vi.mock('@/utils/api/client', () => ({ api }));
 vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => ({ user: {} }) }));
+const copyToClipboard = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/clipboard', () => ({ copyToClipboard }));
 vi.mock('../../../communication', () => ({ communicationApi: {} }));
 
 const people = ['Ava', 'Ben', 'Kim', 'Luz'].map((name) => ({
@@ -251,6 +254,31 @@ describe('Task follow-ups', () => {
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/tasks/task', { ...stamp, status }),
     );
+  });
+  it('shows the last draft by Vasco where the reviewer decides, ready to copy', async () => {
+    const entry = { taskId: 'task', kind: 'update', createdAt: '2026-02-03T08:00:00Z' };
+    const comments = [
+      { ...entry, id: '3', authorId: 'ben', text: 'Checked the date' },
+      { ...entry, id: '2', authorId: VASCO_AGENT_ID, text: 'Dear client, second draft' },
+      { ...entry, id: '1', authorId: VASCO_AGENT_ID, text: 'Dear client, first draft' },
+    ];
+    api.get.mockImplementation(async (path) =>
+      path === '/tasks/people'
+        ? { selfId: 'ava', people }
+        : { checklist: [], comments, attachments: [] },
+    );
+    copyToClipboard.mockResolvedValue(undefined);
+    const review = { ...waiting, reviewer_id: 'ava' };
+    const agent = { name: 'Vasco', state: 'review' as const, since: '2026-02-03T08:00:00Z' };
+    const { rerender } = render(page({ ...review, agent }));
+    const panel = within(await screen.findByRole('region', { name: 'In review' }));
+    expect(await panel.findByText('Dear client, second draft')).toBeTruthy();
+    expect(panel.queryByText('Dear client, first draft')).toBeNull();
+    click('Copy draft');
+    expect(copyToClipboard).toHaveBeenCalledWith('Dear client, second draft');
+    // Someone else did the work since: the old draft is only history.
+    rerender(page(review));
+    await waitFor(() => expect(panel.queryByText('Draft by Vasco')).toBeNull());
   });
   it('sends a task back to To do with what still needs doing, saved as an update', async () => {
     api.post.mockImplementation(async (path: string) =>

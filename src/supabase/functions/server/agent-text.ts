@@ -107,3 +107,10 @@ const SECRET =
   /\b(?:password|passcode|passphrase|otp|pin|secret|api[ _-]?key|token)["']?\s*(?:[:=]\s*\S|is\s+\S*\d|\d{4,8}\b)|\b(?:nwvc_|sk-|sb_secret_|eyJ)[\w.-]{12,}/i;
 
 export const carriesSecret = (text: string) => SECRET.test(text) || SECRET.test(words(text));
+
+/**
+ * What a person typed or pasted on a To-Do card. The whole text goes when it
+ * looks like it holds a password, because the password may be on another line.
+ */
+export const cardText = (text: string) =>
+  carriesSecret(text) ? '[left out: it may hold a password or code]' : withoutNumbers(text);
