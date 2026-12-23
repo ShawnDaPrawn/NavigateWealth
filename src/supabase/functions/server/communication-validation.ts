@@ -86,40 +86,51 @@ export const GroupFilterConfigSchema = z
   })
   .passthrough();
 
-export const CreateGroupSchema = z
+// Defaults belong to creating only. `.partial()` keeps them, so an update schema
+// built from one with defaults blanks every field the request leaves out.
+const GroupSchema = z
   .object({
     name: z.string().min(1, 'Name is required'),
-    description: z.string().optional().default(''),
-    color: z.string().optional().default('#6d28d9'),
-    clientIds: z.array(z.string()).optional().default([]),
-    externalContacts: z
-      .array(
-        z.object({
-          email: z.string().email(),
-          name: z.string().optional(),
-          source: z.string().optional().default('manual'),
-          subscribedAt: z.string().optional(),
-        }),
-      )
-      .optional()
-      .default([]),
+    description: z.string(),
+    color: z.string(),
+    clientIds: z.array(z.string()),
+    externalContacts: z.array(
+      z.object({
+        email: z.string().email(),
+        name: z.string().optional(),
+        source: z.string().optional().default('manual'),
+        subscribedAt: z.string().optional(),
+      }),
+    ),
     filterConfig: GroupFilterConfigSchema.optional(),
   })
   .passthrough();
 
-export const UpdateGroupSchema = CreateGroupSchema.partial();
+export const CreateGroupSchema = GroupSchema.extend({
+  description: GroupSchema.shape.description.optional().default(''),
+  color: GroupSchema.shape.color.optional().default('#6d28d9'),
+  clientIds: GroupSchema.shape.clientIds.optional().default([]),
+  externalContacts: GroupSchema.shape.externalContacts.optional().default([]),
+});
+
+export const UpdateGroupSchema = GroupSchema.partial();
 
 // --- Template Schemas ---
 
-export const CreateTemplateSchema = z.object({
-  name: z.string().min(1, 'Template name is required').max(200),
-  subject: z.string().max(500).optional().default(''),
-  bodyHtml: z.string().min(1, 'Template body is required'),
-  category: z.string().max(100).optional(),
-  description: z.string().max(1000).optional(),
-});
-
-export const UpdateTemplateSchema = CreateTemplateSchema.partial();
+/** An email type's switch and wording. A save sends all of it, the switch only `enabled`. */
+export const UpdateTemplateSchema = z
+  .object({
+    enabled: z.boolean(),
+    subject: z.string().trim().min(1, 'The email needs a subject line').max(500),
+    title: z.string().max(500),
+    subtitle: z.string().max(500),
+    greeting: z.string().max(500),
+    content: z.string().min(1, 'The email needs a body'),
+    buttonLabel: z.string().max(200),
+    buttonUrl: z.string().max(2000),
+    footerNote: z.string().max(2000),
+  })
+  .partial();
 
 // --- Email Footer Schema ---
 

@@ -1,144 +1,84 @@
 /**
- * Email templates and the shared footer settings.
+ * The wording and on/off switch of the automatic emails, and the shared footer.
  *
- * Split out of `communication-service.ts` (1,387 lines), a stateless class whose
- * `this.` only ever called a sibling method. The class remains as a facade with
- * field assignments; the logger keeps its channel name.
+ * `DEFAULT_TEMPLATES` is the list. A stored row holds what an admin changed and
+ * is laid over the default by `getEmailTemplate`, the same call the senders
+ * make, so this screen shows what is sent. Rows written before 2026-12-23 hold
+ * a body under `content` that no email ever used; `bodyHtml` is the real one.
  */
 import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
-import { NotFoundError } from './error.middleware.ts';
-import { DEFAULT_TEMPLATES } from './email-service.ts';
+import type { z } from 'npm:zod@4.6.5';
+import { NotFoundError, ValidationError } from './error.middleware.ts';
+import { DEFAULT_TEMPLATES, getEmailTemplate, KV_PREFIX_TEMPLATE } from './email-core.ts';
 import type { Template } from './communication-types.ts';
+import type { UpdateTemplateSchema } from './communication-validation.ts';
 
 const log = createModuleLogger('communication-service');
 
+const FIELD = /\{\{(?:\s|&nbsp;)*\.(\w+)(?:\s|&nbsp;)*\}\}/g;
+
+/** The fields a sender fills in: the ones its default wording uses. */
+function templateFields(id: string): string[] {
+  const names = Object.values(DEFAULT_TEMPLATES[id]).flatMap((value) =>
+    typeof value === 'string' ? [...value.matchAll(FIELD)].map((match) => match[1]) : [],
+  );
+  return [...new Set(names)];
+}
+
+async function readTemplate(id: string): Promise<Template> {
+  const { bodyHtml, ...template } = await getEmailTemplate(id);
+  return {
+    ...template,
+    content: bodyHtml,
+    createdAt: template.createdAt ?? '',
+    fields: templateFields(id),
+  };
+}
+
 export async function getAllTemplates(): Promise<Template[]> {
-  const kvTemplates = await kv.getByPrefix('email_template:');
-
-  // If no templates in KV store, seed with defaults
-  if (!kvTemplates || kvTemplates.length === 0) {
-    log.info('No templates found in KV store, seeding defaults');
-
-    const defaultTemplates = Object.values(DEFAULT_TEMPLATES).map((dt) => ({
-      id: dt.id,
-      name: dt.name,
-      subject: dt.subject,
-      content: dt.bodyHtml,
-      title: dt.title,
-      subtitle: dt.subtitle,
-      greeting: dt.greeting,
-      buttonLabel: dt.buttonLabel,
-      buttonUrl: dt.buttonUrl,
-      footerNote: dt.footerNote,
-      enabled: dt.enabled,
-      category: dt.id === 'general_campaign' ? 'marketing' : 'transactional',
-      isSystem: true,
-      createdAt: new Date().toISOString(),
-    }));
-
-    // Save default templates to KV store
-    for (const template of defaultTemplates) {
-      await kv.set(`email_template:${template.id}`, template);
-    }
-
-    log.success('Seeded default templates', { count: defaultTemplates.length });
-
-    return defaultTemplates;
-  }
-
-  // Check if any default templates are missing and add them
-  const existingIds = new Set(kvTemplates.map((t: Template) => t.id));
-  const missingTemplates: Template[] = [];
-
-  for (const [id, dt] of Object.entries(DEFAULT_TEMPLATES)) {
-    if (!existingIds.has(id)) {
-      const newTemplate: Template = {
-        id: dt.id,
-        name: dt.name,
-        subject: dt.subject,
-        content: dt.bodyHtml,
-        title: dt.title,
-        subtitle: dt.subtitle,
-        greeting: dt.greeting,
-        buttonLabel: dt.buttonLabel,
-        buttonUrl: dt.buttonUrl,
-        footerNote: dt.footerNote,
-        enabled: dt.enabled,
-        category: dt.id === 'general_campaign' ? 'marketing' : 'transactional',
-        isSystem: true,
-        createdAt: new Date().toISOString(),
-      };
-
-      await kv.set(`email_template:${id}`, newTemplate);
-      missingTemplates.push(newTemplate);
-      log.info('Added missing default template', { templateId: id, name: dt.name });
-    }
-  }
-
-  if (missingTemplates.length > 0) {
-    log.success('Added missing default templates', { count: missingTemplates.length });
-    // Refresh the list
-    return (await kv.getByPrefix('email_template:')) || [];
-  }
-
-  return kvTemplates || [];
+  return await Promise.all(Object.keys(DEFAULT_TEMPLATES).map(readTemplate));
 }
 
 export async function getTemplateById(id: string): Promise<Template | null> {
-  return await kv.get(`email_template:${id}`);
+  return Object.hasOwn(DEFAULT_TEMPLATES, id) ? await readTemplate(id) : null;
 }
 
-export async function createTemplate(data: Partial<Template>): Promise<Template> {
-  const templateId = crypto.randomUUID();
-
-  const template: Template = {
-    id: templateId,
-    name: data.name!,
-    subject: data.subject!,
-    content: data.content!,
-    title: data.title,
-    subtitle: data.subtitle,
-    greeting: data.greeting,
-    buttonLabel: data.buttonLabel,
-    buttonUrl: data.buttonUrl,
-    footerNote: data.footerNote,
-    enabled: data.enabled ?? true,
-    category: data.category,
-    createdAt: new Date().toISOString(),
-  };
-
-  await kv.set(`email_template:${templateId}`, template);
-
-  log.success('Template created', { templateId });
-
-  return template;
+/** Fields written the way the senders look for them; the editor turns spaces into &nbsp;. */
+function checkedWording(id: string, text: string): string {
+  const fields = templateFields(id);
+  const tidy = text.replace(FIELD, '{{ .$1 }}');
+  const unknown = tidy
+    .replace(FIELD, (match, name: string) => (fields.includes(name) ? '' : match))
+    .match(/\{\{[^}]*(\}\})?/);
+  if (unknown) {
+    const allowed = fields.map((name) => `{{ .${name} }}`).join(', ');
+    throw new ValidationError(
+      `This email cannot fill in ${unknown[0]}. ` +
+        (allowed ? `You can use ${allowed}.` : 'It has no fields to fill in.'),
+    );
+  }
+  return tidy;
 }
 
-export async function updateTemplate(id: string, updates: Partial<Template>): Promise<Template> {
-  const template = await getTemplateById(id);
+export async function updateTemplate(
+  id: string,
+  { enabled, content, ...wording }: z.infer<typeof UpdateTemplateSchema>,
+): Promise<Template> {
+  if (!Object.hasOwn(DEFAULT_TEMPLATES, id)) throw new NotFoundError('Template not found');
 
-  if (!template) {
-    throw new NotFoundError('Template not found');
+  const changes: Record<string, unknown> = {};
+  if (enabled !== undefined) changes.enabled = enabled;
+  if (content !== undefined) changes.bodyHtml = checkedWording(id, content);
+  for (const [key, text] of Object.entries(wording)) {
+    if (text !== undefined) changes[key] = checkedWording(id, text);
   }
 
-  const updatedTemplate: Template = {
-    ...template,
-    ...updates,
-    id, // Ensure ID doesn't change
-    createdAt: template.createdAt, // Ensure createdAt doesn't change
-  };
-
-  await kv.set(`email_template:${id}`, updatedTemplate);
-
+  const key = `${KV_PREFIX_TEMPLATE}${id}`;
+  await kv.set(key, { ...((await kv.get(key)) ?? { id }), ...changes });
   log.success('Template updated', { templateId: id });
 
-  return updatedTemplate;
-}
-
-export async function deleteTemplate(id: string): Promise<void> {
-  await kv.del(`email_template:${id}`);
-  log.success('Template deleted', { templateId: id });
+  return await readTemplate(id);
 }
 
 export async function getFooterSettings(): Promise<Record<string, unknown>> {

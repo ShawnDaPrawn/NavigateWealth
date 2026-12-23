@@ -22,43 +22,14 @@ import {
 } from './types';
 import { ProductProvider } from '../product-management';
 
-// Raw template shape from the backend
-interface BackendTemplate {
-  id: string;
-  name: string;
-  enabled?: boolean;
-  subject: string;
-  title?: string;
-  subtitle?: string;
-  greeting?: string;
-  content: string;
-  buttonLabel?: string;
-  buttonUrl?: string;
-  footerNote?: string;
-  category: string;
-  createdAt: string;
-  isSystem?: boolean;
-}
+/** The server calls the body `content`. */
+type BackendTemplate = Omit<EmailTemplate, 'bodyHtml'> & { content: string };
 
-// Helper to map backend Template to frontend EmailTemplate
-const mapTemplateToFrontend = (data: BackendTemplate): EmailTemplate => ({
-  id: data.id,
-  name: data.name,
-  enabled: data.enabled ?? true,
-  subject: data.subject,
-  title: data.title || '',
-  subtitle: data.subtitle || '',
-  greeting: data.greeting || '',
-  bodyHtml: data.content,
-  buttonLabel: data.buttonLabel || '',
-  buttonUrl: data.buttonUrl || '',
-  footerNote: data.footerNote || '',
-  category: data.category,
-  createdAt: data.createdAt,
-  isSystem: data.isSystem,
+const mapTemplateToFrontend = ({ content, ...data }: BackendTemplate): EmailTemplate => ({
+  ...data,
+  bodyHtml: content,
 });
 
-// Helper to map frontend EmailTemplate to backend Template
 function stripHtmlTags(html: string): string {
   return html.replace(/<[^>]*>/g, ' ');
 }
@@ -206,22 +177,6 @@ export function mapDeliveryGroupToActivityLog(group: BackendDeliveryGroup): Acti
   };
 }
 
-const mapTemplateToBackend = (
-  template: EmailTemplate,
-): Omit<BackendTemplate, 'id' | 'createdAt' | 'isSystem'> => ({
-  name: template.name,
-  enabled: template.enabled,
-  subject: template.subject,
-  title: template.title,
-  subtitle: template.subtitle,
-  greeting: template.greeting,
-  content: template.bodyHtml,
-  buttonLabel: template.buttonLabel,
-  buttonUrl: template.buttonUrl,
-  footerNote: template.footerNote,
-  category: template.category ?? '',
-});
-
 export const communicationApi = {
   // Clients & Groups
   async getClients(): Promise<Client[]> {
@@ -275,8 +230,6 @@ export const communicationApi = {
 
   // Templates
   async getAllTemplates(): Promise<EmailTemplate[]> {
-    // This supports both the legacy simple list and the detailed list from settings service
-    // We'll standardize on the detailed one
     const response = await api.get<{ templates: BackendTemplate[] }>(ENDPOINTS.TEMPLATES);
     return (response.templates || []).map(mapTemplateToFrontend);
   },
@@ -286,24 +239,12 @@ export const communicationApi = {
     return mapTemplateToFrontend(response.template);
   },
 
-  async createTemplate(template: Partial<EmailTemplate>): Promise<EmailTemplate> {
-    const backendData = mapTemplateToBackend(template as EmailTemplate);
-    const response = await api.post<{ template: BackendTemplate }>(
-      ENDPOINTS.TEMPLATES,
-      backendData,
-    );
+  async saveTemplate({ id, bodyHtml, ...template }: EmailTemplate): Promise<EmailTemplate> {
+    const response = await api.put<{ template: BackendTemplate }>(`${ENDPOINTS.TEMPLATES}/${id}`, {
+      ...template,
+      content: bodyHtml,
+    });
     return mapTemplateToFrontend(response.template);
-  },
-
-  async saveTemplate(template: EmailTemplate): Promise<void> {
-    const backendData = mapTemplateToBackend(template);
-
-    if (template.id) {
-      await api.put(`${ENDPOINTS.TEMPLATES}/${template.id}`, backendData);
-      return;
-    }
-
-    await api.post(ENDPOINTS.TEMPLATES, backendData);
   },
 
   async toggleTemplate(id: string, enabled: boolean): Promise<void> {

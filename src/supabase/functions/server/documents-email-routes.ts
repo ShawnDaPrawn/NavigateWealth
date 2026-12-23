@@ -63,6 +63,20 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
       return c.json({ success: false, error: 'No documents selected' }, 400);
     }
 
+    const templateId =
+      emailType === 'resend' ? 'resend_documents_notification' : 'new_documents_notification';
+    const template = await getEmailTemplate(templateId);
+    // A message written in the Communication tab is the admin's own, not this automatic one.
+    if (!template.enabled && source !== 'communication_tab') {
+      return c.json(
+        {
+          success: false,
+          error: `"${template.name}" is switched off under Communication, Transactional emails. Nothing was sent.`,
+        },
+        409,
+      );
+    }
+
     log.info(`📧 Sending ${documentIds.length} documents to user: ${userId}`);
 
     let email = providedEmail;
@@ -221,9 +235,6 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
 
     // Get email template and settings
     const footerSettings = await getFooterSettings();
-    const templateId =
-      emailType === 'resend' ? 'resend_documents_notification' : 'new_documents_notification';
-    const template = await getEmailTemplate(templateId);
 
     // Resolve variables
     const resolve = (text: string) => {
@@ -265,6 +276,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     let greeting = resolve(template.greeting);
     const buttonLabel = resolve(template.buttonLabel);
     const buttonUrl = resolve(template.buttonUrl);
+    const footerNote = resolve(template.footerNote);
 
     // Override for Communication Tab
     if (source === 'communication_tab') {
@@ -304,7 +316,7 @@ Please log in to your portal to view them online.
 
 ${buttonLabel}: ${buttonUrl}
 
-${template.footerNote || ''}
+${footerNote}
     `.trim();
 
     const emailHtml = createEmailTemplate(bodyContent, {
@@ -313,6 +325,7 @@ ${template.footerNote || ''}
       greeting,
       buttonUrl,
       buttonLabel,
+      footerNote,
       footerSettings,
     });
 
