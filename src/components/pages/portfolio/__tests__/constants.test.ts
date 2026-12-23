@@ -33,8 +33,12 @@ describe('portfolio/constants', () => {
     });
   });
 
-  it('DEFAULT_FINANCIAL_OVERVIEW.retirement has numeric projections', () => {
+  it('DEFAULT_FINANCIAL_OVERVIEW.retirement leaves missing projections and dates unknown', () => {
     expect(DEFAULT_FINANCIAL_OVERVIEW.retirement.currentValue).toBe(0);
-    expect(DEFAULT_FINANCIAL_OVERVIEW.retirement.projectedValue).toBe(0);
+    expect(DEFAULT_FINANCIAL_OVERVIEW.retirement.projectedValue).toBeNull();
+    expect(DEFAULT_FINANCIAL_OVERVIEW.retirement.progressToGoal).toBeNull();
+    expect(DEFAULT_FINANCIAL_OVERVIEW.tax.returnStatus).toBe('unknown');
+    expect(DEFAULT_FINANCIAL_OVERVIEW.estate.willStatus).toBe('unknown');
+    expect(DEFAULT_FINANCIAL_OVERVIEW.risk.nextReview).toBe('');
   });
 });

@@ -48,11 +48,11 @@ export function TaxPlanningDashboardPage() {
       });
     }
 
-    if (tax?.returnStatus === 'not-filed') {
+    if (tax?.returnStatus === 'not-filed' && tax.taxYear) {
       result.push({
         id: 'tax-not-filed',
         title: 'Tax Return Not Yet Filed',
-        description: `Your ${tax.taxYear || new Date().getFullYear()} tax return hasn't been submitted. File before the deadline to avoid penalties.`,
+        description: `Your ${tax.taxYear || ''} tax return hasn't been submitted. File before the deadline to avoid penalties.`,
         severity: 'high',
       });
     }
@@ -66,18 +66,16 @@ export function TaxPlanningDashboardPage() {
       });
     }
 
-    if (retirement?.monthlyContribution && retirement.monthlyContribution > 0) {
-      const annualRA = retirement.monthlyContribution * 12;
-      const maxDeductible = 350_000;
-      const headroom = maxDeductible - annualRA;
-      if (headroom > 50_000) {
-        result.push({
-          id: 'tax-ra-headroom',
-          title: 'Retirement Annuity Tax Optimisation',
-          description: `You have approximately ${formatCurrency(headroom)} in unused retirement annuity tax deduction headroom (27.5% of remuneration, capped at ${formatCurrency(maxDeductible)}/year).`,
-          severity: 'low',
-        });
-      }
+    if (retirement?.deductionRoom && retirement.deductionRoom > 0) {
+      result.push({
+        id: 'tax-ra-headroom',
+        title: 'Retirement fund deduction',
+        description:
+          'Your published tax analysis shows ' +
+          formatCurrency(retirement.deductionRoom) +
+          ' of unused retirement fund deductions across all funds. Check for changes with your adviser.',
+        severity: 'low',
+      });
     }
 
     const now = new Date();

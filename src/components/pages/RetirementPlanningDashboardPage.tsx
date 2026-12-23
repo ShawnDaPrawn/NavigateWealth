@@ -15,6 +15,7 @@ import {
   DynamicServicePageWrapper,
   type SubCategoryConfig,
 } from '../layout/DynamicServicePageWrapper';
+import { retirementGap } from './portfolio/retirementGap';
 import { usePortfolioSummary } from './portfolio/hooks';
 import { formatCurrency } from '../../utils/currencyFormatter';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceRequestModal';
@@ -73,33 +74,19 @@ export function RetirementPlanningDashboardPage() {
       return result;
     }
 
-    if (retirement.progressToGoal > 0 && retirement.progressToGoal < 60) {
+    const gap = retirementGap(retirement.progressToGoal);
+    if (gap) result.push({ id: 'ret-behind-target', ...gap });
+
+    if (retirement.deductionRoom && retirement.deductionRoom > 0) {
       result.push({
-        id: 'ret-behind-target',
-        title: 'Retirement Savings Behind Target',
-        description: `You're currently at ${retirement.progressToGoal}% of your retirement goal. Consider increasing your monthly contribution to close the gap.`,
-        severity: retirement.progressToGoal < 30 ? 'high' : 'medium',
-      });
-    } else if (retirement.progressToGoal >= 60 && retirement.progressToGoal < 90) {
-      result.push({
-        id: 'ret-on-track',
-        title: 'Good Progress Toward Retirement',
-        description: `You're ${retirement.progressToGoal}% of the way to your retirement goal. Maintain your current contributions to stay on track.`,
+        id: 'ret-tax-headroom',
+        title: 'Retirement fund deduction',
+        description:
+          'Your published tax analysis shows ' +
+          formatCurrency(retirement.deductionRoom) +
+          ' of unused retirement fund deductions across all funds. Check for changes with your adviser.',
         severity: 'low',
       });
-    }
-
-    if (retirement.monthlyContribution > 0) {
-      const annualContribution = retirement.monthlyContribution * 12;
-      const maxDeductible = 350_000;
-      if (annualContribution < maxDeductible * 0.7) {
-        result.push({
-          id: 'ret-tax-headroom',
-          title: 'Tax Deduction Headroom Available',
-          description: `Your annual contribution of ${formatCurrency(annualContribution)} is well below the ${formatCurrency(maxDeductible)} annual tax deduction limit. You may benefit from increasing contributions.`,
-          severity: 'low',
-        });
-      }
     }
 
     if (retirement.nextReview) {

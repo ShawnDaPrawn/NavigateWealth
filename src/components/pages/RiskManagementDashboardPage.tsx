@@ -10,15 +10,13 @@
  * Guidelines refs: §7 (presentation), §7.1 (derived display state)
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Calculator, FileText, Upload } from 'lucide-react';
 import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePageLayout';
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
-import { RiskPlanningFnaAPI } from '../admin/modules/risk-planning-fna';
-import type { FinalRiskNeed } from '../admin/modules/risk-planning-fna';
-import { usePortfolioSummary } from './portfolio/hooks';
-import { formatCurrency } from '../../utils/currencyFormatter';
+import { usePublishedRisk, usePortfolioSummary } from './portfolio/hooks';
+import { riskGaps } from './portfolio/riskGaps';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceRequestModal';
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { useServiceFnaSection } from '../portal/useServiceFnaSection';
@@ -38,91 +36,80 @@ export function RiskManagementDashboardPage() {
 
   // ── Real data for insights ──
   const { data: portfolio } = usePortfolioSummary(user?.id);
-  const [insights, setInsights] = useState<ServicePageInsight[]>([]);
-
-  useEffect(() => {
-    async function fetchInsights() {
-      if (!user?.id) return;
-      const newInsights: ServicePageInsight[] = [];
-
-      try {
-        const fna = await RiskPlanningFnaAPI.getLatestPublished(user.id);
-
-        if (fna?.finalNeeds && fna.finalNeeds.length > 0) {
-          const gaps = fna.finalNeeds.filter(
-            (need: FinalRiskNeed) => need.finalRecommendedCover > 0,
-          );
-
-          if (gaps.length > 0) {
-            const totalGap = gaps.reduce(
-              (sum: number, n: FinalRiskNeed) => sum + n.finalRecommendedCover,
-              0,
-            );
-            newInsights.push({
-              id: 'risk-total-gap',
-              title: `${gaps.length} Coverage ${gaps.length === 1 ? 'Gap' : 'Gaps'} Identified`,
-              description: `Your needs analysis shows a total shortfall of ${formatCurrency(totalGap)} across ${gaps.map((g: FinalRiskNeed) => g.label).join(', ')}. Consider reviewing with your adviser.`,
-              severity: totalGap > 1_000_000 ? 'high' : totalGap > 500_000 ? 'medium' : 'low',
-              onClick: scrollToPanel,
-            });
-          }
-
-          const riskOverview = portfolio?.financialOverview?.risk;
-          if (
-            riskOverview &&
-            riskOverview.deathCover === 0 &&
-            riskOverview.disabilityCover === 0 &&
-            riskOverview.criticalIllnessCover === 0
-          ) {
-            newInsights.push({
-              id: 'risk-no-cover',
-              title: 'No Active Risk Cover',
-              description:
-                'You currently have no life, disability, or critical illness cover on record. Speak to your adviser to get protected.',
-              severity: 'high',
-            });
-          }
-        } else {
-          newInsights.push({
-            id: 'risk-no-fna',
-            title: 'Complete Your Risk Assessment',
-            description:
-              'A Financial Needs Analysis helps identify coverage gaps and ensures your family is adequately protected. Book a review with your adviser.',
-            severity: 'high',
-            onClick: scrollToPanel,
-          });
-        }
-
-        const riskPillar = portfolio?.financialOverview?.risk;
-        if (riskPillar?.nextReview) {
-          const reviewDate = new Date(riskPillar.nextReview);
-          const daysUntil = Math.ceil((reviewDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-          if (daysUntil <= 90 && daysUntil > 0) {
-            newInsights.push({
-              id: 'risk-review-soon',
-              title: 'Annual Review Approaching',
-              description: `Your risk cover review is due in ${daysUntil} days. Regular reviews ensure your cover keeps pace with life changes.`,
-              severity: 'medium',
-            });
-          } else if (daysUntil <= 0) {
-            newInsights.push({
-              id: 'risk-review-overdue',
-              title: 'Risk Review Overdue',
-              description:
-                'Your annual risk review is overdue. Contact your adviser to schedule a review and update your cover.',
-              severity: 'high',
-            });
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch risk insights:', error);
+  const { data: fna, isError, refetch } = usePublishedRisk(user?.id);
+  const insights = useMemo(() => {
+    const newInsights: ServicePageInsight[] = [];
+    if (isError)
+      newInsights.push({
+        id: 'risk-load-error',
+        title: 'Risk assessment unavailable',
+        description: 'We could not refresh your risk assessment. Select to try again.',
+        severity: 'medium',
+        onClick: () => {
+          void refetch();
+        },
+      });
+    if (fna) {
+      const gap = riskGaps(fna.finalNeeds ?? []);
+      if (gap.count) {
+        newInsights.push({
+          id: 'risk-total-gap',
+          title: `${gap.count} Coverage ${gap.count === 1 ? 'Gap' : 'Gaps'} Identified`,
+          description: gap.description,
+          severity: gap.severity,
+          onClick: scrollToPanel,
+        });
       }
 
-      setInsights(newInsights);
+      const riskOverview = portfolio?.financialOverview?.risk;
+      if (
+        riskOverview &&
+        riskOverview.deathCover === 0 &&
+        riskOverview.disabilityCover === 0 &&
+        riskOverview.criticalIllnessCover === 0
+      ) {
+        newInsights.push({
+          id: 'risk-no-cover',
+          title: 'No Active Risk Cover',
+          description:
+            'You currently have no life, disability, or critical illness cover on record. Speak to your adviser to get protected.',
+          severity: 'high',
+        });
+      }
+    } else if (fna === null && !isError) {
+      newInsights.push({
+        id: 'risk-no-fna',
+        title: 'Complete Your Risk Assessment',
+        description:
+          'A Financial Needs Analysis helps identify coverage gaps and ensures your family is adequately protected. Book a review with your adviser.',
+        severity: 'high',
+        onClick: scrollToPanel,
+      });
     }
 
-    fetchInsights();
-  }, [user?.id, portfolio, scrollToPanel]);
+    const riskPillar = portfolio?.financialOverview?.risk;
+    if (riskPillar?.nextReview) {
+      const reviewDate = new Date(riskPillar.nextReview);
+      const daysUntil = Math.ceil((reviewDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      if (daysUntil <= 90 && daysUntil > 0) {
+        newInsights.push({
+          id: 'risk-review-soon',
+          title: 'Annual Review Approaching',
+          description: `Your risk cover review is due in ${daysUntil} days. Regular reviews ensure your cover keeps pace with life changes.`,
+          severity: 'medium',
+        });
+      } else if (daysUntil <= 0) {
+        newInsights.push({
+          id: 'risk-review-overdue',
+          title: 'Risk Review Overdue',
+          description:
+            'Your annual risk review is overdue. Contact your adviser to schedule a review and update your cover.',
+          severity: 'high',
+        });
+      }
+    }
+    return newInsights;
+  }, [fna, isError, refetch, portfolio, scrollToPanel]);
 
   const quickActions: ServicePageAction[] = [
     {

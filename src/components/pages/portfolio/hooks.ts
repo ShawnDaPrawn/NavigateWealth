@@ -12,6 +12,7 @@ import { fetchPortfolioSummary } from './api';
 /** Query key factory for portfolio data */
 export const portfolioKeys = {
   all: ['portfolio'] as const,
+  risk: (clientId: string) => ['portfolio', 'publishedRisk', clientId] as const,
   summary: (clientId: string) => [...portfolioKeys.all, 'summary', clientId] as const,
 };
 
@@ -65,5 +66,19 @@ export function useUploadDocument() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: portfolioKeys.all });
     },
+  });
+}
+
+/** A failed refresh leaves the last successful analysis available for this client. */
+export function usePublishedRisk(clientId?: string) {
+  return useQuery({
+    queryKey: portfolioKeys.risk(clientId || ''),
+    queryFn: async () => {
+      // Keep the planning module out of unrelated portfolio pages.
+      const { RiskPlanningFnaAPI } = await import('../../admin/modules/risk-planning-fna');
+      return RiskPlanningFnaAPI.getLatestPublished(clientId!, { throwOnError: true });
+    },
+    enabled: !!clientId,
+    retry: 1,
   });
 }

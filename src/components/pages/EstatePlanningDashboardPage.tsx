@@ -63,14 +63,14 @@ export function EstatePlanningDashboardPage() {
           'Dying without a valid Will means your estate will be distributed according to the Intestate Succession Act, which may not reflect your wishes.',
         severity: 'high',
       });
-    } else if (estate.lastUpdated) {
-      const lastUpdate = new Date(estate.lastUpdated);
+    } else if (estate.willStatus === 'drafted' && estate.willDate) {
+      const lastUpdate = new Date(estate.willDate);
       const yearsSince = (Date.now() - lastUpdate.getTime()) / (1000 * 60 * 60 * 24 * 365);
       if (yearsSince > 3) {
         result.push({
           id: 'est-will-old',
           title: 'Will May Be Outdated',
-          description: `Your estate documents were last updated ${Math.floor(yearsSince)} years ago. It's recommended to review your Will every 3–5 years or after major life events.`,
+          description: `Your recorded will dates from ${Math.floor(yearsSince)} years ago. It's recommended to review your Will every 3–5 years or after major life events.`,
           severity: 'medium',
         });
       }
@@ -96,19 +96,18 @@ export function EstatePlanningDashboardPage() {
       });
     }
 
-    const totalWealth = portfolio?.clientData?.totalWealthValue || 0;
-    if (totalWealth > 3_500_000) {
+    if ((estate.estimatedEstateDuty ?? 0) > 0) {
       result.push({
         id: 'est-duty-exposure',
         title: 'Estate Duty Exposure',
         description:
-          'Your total wealth exceeds the R3.5 million estate duty abatement. Proper planning can reduce the tax burden on your heirs.',
+          'Your published estate analysis estimates estate duty. Review the calculation and available liquidity with your adviser.',
         severity: 'medium',
       });
     }
 
     return result;
-  }, [estate, portfolio?.clientData?.totalWealthValue, scrollToPanel]);
+  }, [estate, scrollToPanel]);
 
   const quickActions: ServicePageAction[] = [
     {

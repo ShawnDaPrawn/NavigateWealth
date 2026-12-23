@@ -219,3 +219,84 @@ describe('picking the latest assessment', () => {
     );
   });
 });
+
+describe('portal insights use only recorded facts', () => {
+  it('does not invent missing dates, targets, filing information or estate gaps', async () => {
+    seedProfile();
+    seedFna('retirement-fna', 'r', { results: { currentValue: 300000 } });
+    const { financialOverview: f } = await getPortfolioSummary(CLIENT);
+    expect(f.retirement).toMatchObject({ progressToGoal: null, projectedValue: null });
+    expect(f.retirement.deductionRoom).toBeUndefined();
+    expect(f.tax.returnStatus).toBe('unknown');
+    expect(f.estate.willStatus).toBe('unknown');
+    expect(f.risk.nextReview).toBe('');
+  });
+  it('distinguishes a dated risk assessment from a scheduled review', async () => {
+    seedProfile();
+    seedFna('risk-planning-fna', 'r', { updatedAt: '2026-01-01T00:00:00Z' });
+    expect((await getPortfolioSummary(CLIENT)).financialOverview.risk.nextReview).toBe('');
+    seedFna('risk-planning-fna', 'r2', {
+      updatedAt: '2026-09-01T00:00:00Z',
+      nextReviewDate: '2027-03-01',
+    });
+    expect((await getPortfolioSummary(CLIENT)).financialOverview.risk.nextReview).toBe(
+      '2027-03-01',
+    );
+  });
+  it('does not compare a current balance with a future target without a projection', async () => {
+    seedProfile();
+    seedFna('retirement-fna', 'r', { results: { targetValue: 900000, currentValue: 300000 } });
+    expect(
+      (await getPortfolioSummary(CLIENT)).financialOverview.retirement.progressToGoal,
+    ).toBeNull();
+  });
+  it('reads linked investments and medical details from the current questionnaires', async () => {
+    seedProfile();
+    seedFna('investment-ina', 'i', {
+      inputs: {
+        totalDiscretionaryCapitalCurrent: 12000,
+        totalDiscretionaryMonthlyContributions: 100,
+        goals: [{ linkedInvestmentIds: ['x'] }, { linkedInvestmentIds: [] }],
+      },
+    });
+    seedFna('medical-fna', 'm', {
+      inputs: { existingPlanType: 'Hospital', existingTotalPremium: 950, existingDependents: 2 },
+    });
+    const { financialOverview: f } = await getPortfolioSummary(CLIENT);
+    expect(f.investment).toMatchObject({
+      totalValue: 12000,
+      monthlyContribution: 100,
+      goalsLinked: 1,
+    });
+    expect(f.medicalAid).toMatchObject({ plan: 'Hospital', monthlyPremium: 950, dependants: 2 });
+  });
+  it('uses comparable projections, the published combined deduction and current estate fields', async () => {
+    seedProfile();
+    seedFna('retirement-fna', 'r', {
+      results: { currentValue: 300000, requiredCapital: 1000000, projectedCapital: 710000 },
+    });
+    seedFna('tax-planning-fna', 't', {
+      finalResults: {
+        raGap: 6000,
+        totalRetirementContributions: 60000,
+        retirementDeductionBase: 240000,
+      },
+    });
+    seedFna('estate-planning-fna', 'e', {
+      inputs: { willInfo: { hasValidWill: 'yes', dateOfLastWill: '2022-10-12' }, hasTrusts: true },
+      results: { deathBalanceSheet: { estateDuty: { estimatedEstateDuty: 12000 } } },
+    });
+    const { financialOverview: f } = await getPortfolioSummary(CLIENT);
+    expect(f.retirement).toMatchObject({
+      progressToGoal: 71,
+      projectedValue: 710000,
+      deductionRoom: 6000,
+    });
+    expect(f.estate).toMatchObject({
+      willStatus: 'drafted',
+      trustStatus: 'established',
+      willDate: '2022-10-12',
+      estimatedEstateDuty: 12000,
+    });
+  });
+});

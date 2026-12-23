@@ -50,9 +50,10 @@ export interface FinancialPillar {
 export interface PortfolioFinancialOverview {
   retirement: FinancialPillar & {
     currentValue: number;
-    projectedValue: number;
+    projectedValue: number | null;
     monthlyContribution: number;
-    progressToGoal: number;
+    progressToGoal: number | null;
+    deductionRoom?: number;
   };
   risk: FinancialPillar & {
     deathCover: number;
@@ -67,6 +68,8 @@ export interface PortfolioFinancialOverview {
   };
   estate: FinancialPillar & {
     willStatus: string;
+    willDate?: string;
+    estimatedEstateDuty?: number;
     trustStatus: string;
     nominationStatus: string;
     lastUpdated: string;
@@ -79,7 +82,7 @@ export interface PortfolioFinancialOverview {
   };
   tax: FinancialPillar & {
     returnStatus: string;
-    estimatedRefund: number;
+    estimatedRefund: number | null;
     taxYear: number;
     filingDate: string;
   };

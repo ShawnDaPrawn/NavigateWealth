@@ -10,7 +10,7 @@ import type { PortfolioFinancialOverview, PortfolioClientData } from './api';
 const DEFAULT_PILLAR = {
   status: 'not-assessed',
   statusText: 'Not Yet Assessed',
-  nextReview: new Date().toISOString().split('T')[0],
+  nextReview: '',
 } as const;
 
 export const DEFAULT_CLIENT_DATA: PortfolioClientData = {
@@ -26,9 +26,9 @@ export const DEFAULT_CLIENT_DATA: PortfolioClientData = {
 export const DEFAULT_FINANCIAL_OVERVIEW: PortfolioFinancialOverview = {
   retirement: {
     currentValue: 0,
-    projectedValue: 0,
+    projectedValue: null,
     monthlyContribution: 0,
-    progressToGoal: 0,
+    progressToGoal: null,
     ...DEFAULT_PILLAR,
   },
   risk: { deathCover: 0, disabilityCover: 0, criticalIllnessCover: 0, ...DEFAULT_PILLAR },
@@ -40,9 +40,9 @@ export const DEFAULT_FINANCIAL_OVERVIEW: PortfolioFinancialOverview = {
     ...DEFAULT_PILLAR,
   },
   estate: {
-    willStatus: 'not-drafted',
-    trustStatus: 'not-established',
-    nominationStatus: 'incomplete',
+    willStatus: 'unknown',
+    trustStatus: 'unknown',
+    nominationStatus: 'unknown',
     lastUpdated: '',
     ...DEFAULT_PILLAR,
   },
@@ -54,9 +54,9 @@ export const DEFAULT_FINANCIAL_OVERVIEW: PortfolioFinancialOverview = {
     ...DEFAULT_PILLAR,
   },
   tax: {
-    returnStatus: 'not-filed',
-    estimatedRefund: 0,
-    taxYear: new Date().getFullYear(),
+    returnStatus: 'unknown',
+    estimatedRefund: null,
+    taxYear: 0,
     filingDate: '',
     ...DEFAULT_PILLAR,
   },

@@ -59,9 +59,10 @@ export interface FinancialPillar {
 export interface PortfolioFinancialOverview {
   retirement: FinancialPillar & {
     currentValue: number;
-    projectedValue: number;
+    projectedValue: number | null;
     monthlyContribution: number;
-    progressToGoal: number;
+    progressToGoal: number | null;
+    deductionRoom?: number;
   };
   risk: FinancialPillar & {
     deathCover: number;
@@ -76,6 +77,8 @@ export interface PortfolioFinancialOverview {
   };
   estate: FinancialPillar & {
     willStatus: string;
+    willDate?: string;
+    estimatedEstateDuty?: number;
     trustStatus: string;
     nominationStatus: string;
     lastUpdated: string;
@@ -88,7 +91,7 @@ export interface PortfolioFinancialOverview {
   };
   tax: FinancialPillar & {
     returnStatus: string;
-    estimatedRefund: number;
+    estimatedRefund: number | null;
     taxYear: number;
     filingDate: string;
   };
@@ -165,6 +168,7 @@ interface FnaRecord extends KvRecord {
   value?: unknown;
   results?: Record<string, unknown>;
   inputs?: Record<string, unknown>;
+  finalResults?: Record<string, unknown>;
   inputData?: Record<string, unknown>;
   calculations?: Record<string, unknown>;
 }
@@ -198,8 +202,10 @@ function pillarStatus(fna: FnaRecord | null): { status: string; statusText: stri
 
 /** Next review date — 12 months from last FNA update or 'Not scheduled' */
 function nextReviewDate(fna: FnaRecord | null): string {
-  if (!fna) return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const lastDate = new Date(fna.updatedAt || fna.createdAt || Date.now());
+  const recorded = fna?.updatedAt || fna?.createdAt;
+  if (!recorded) return '';
+  const lastDate = new Date(recorded);
+  if (!Number.isFinite(lastDate.getTime())) return '';
   const review = new Date(lastDate);
   review.setFullYear(review.getFullYear() + 1);
   return review.toISOString().split('T')[0];
@@ -315,8 +321,9 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
       latestRetirement?.inputs?.currentRetirementSavings,
   );
   const investmentValue = num(
-    ckRaw.investment_total ||
-      latestInvestment?.results?.totalValue ||
+    ckRaw.investment_total ??
+      latestInvestment?.inputs?.totalDiscretionaryCapitalCurrent ??
+      latestInvestment?.results?.totalValue ??
       latestInvestment?.inputs?.currentInvestmentValue,
   );
   const riskDeathCover = num(
@@ -390,24 +397,48 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   const medicalStatus = pillarStatus(latestMedical);
   const taxStatus = pillarStatus(latestTax);
 
+  const target = num(
+    latestRetirement?.results?.requiredCapital ?? latestRetirement?.results?.targetValue,
+  );
+  const forecast =
+    latestRetirement?.results?.projectedCapital ?? latestRetirement?.results?.projectedValue;
+  const projected = typeof forecast === 'number' && Number.isFinite(forecast) ? forecast : null;
+  const goals = latestInvestment?.inputs?.goals;
+  const linked = Array.isArray(goals)
+    ? goals.filter(
+        (goal) => Array.isArray(goal?.linkedInvestmentIds) && goal.linkedInvestmentIds.length > 0,
+      ).length
+    : num(latestInvestment?.inputs?.goalsLinked);
+  const riskReview = latestRisk?.nextReviewDate ?? latestRisk?.nextReview;
+  const taxResult = latestTax?.finalResults ?? latestTax?.results;
+  const deductionRoom =
+    taxResult?.retirementDeductionBase != null &&
+    taxResult?.totalRetirementContributions != null &&
+    typeof taxResult.raGap === 'number' &&
+    taxResult.raGap >= 0
+      ? taxResult.raGap
+      : undefined;
+  const willInfo = latestEstate?.inputs?.willInfo as
+    { hasValidWill?: string; dateOfLastWill?: string } | undefined;
+  const will = willInfo?.hasValidWill;
+  const deathBalanceSheet = latestEstate?.results?.deathBalanceSheet as
+    { estateDuty?: { estimatedEstateDuty?: number } } | undefined;
+  const duty = deathBalanceSheet?.estateDuty?.estimatedEstateDuty;
+  const trust = latestEstate?.inputs?.hasTrusts;
   const financialOverview: PortfolioFinancialOverview = {
     retirement: {
       currentValue: retirementValue,
-      projectedValue: num(latestRetirement?.results?.projectedValue || retirementValue * 2),
+      projectedValue: projected,
+      deductionRoom,
       monthlyContribution: num(
-        ckRaw.retirement_monthly_contribution || latestRetirement?.inputs?.monthlyContribution,
+        ckRaw.retirement_monthly_contribution ??
+          latestRetirement?.inputs?.currentMonthlyContribution ??
+          latestRetirement?.inputs?.monthlyContribution,
       ),
       progressToGoal:
-        retirementValue > 0
-          ? Math.min(
-              100,
-              Math.round(
-                (retirementValue /
-                  Math.max(1, num(latestRetirement?.results?.targetValue || retirementValue * 3))) *
-                  100,
-              ),
-            )
-          : 0,
+        target > 0 && projected != null
+          ? Math.max(0, Math.min(100, Math.floor((projected * 100) / target)))
+          : null,
       ...retirementStatus,
       nextReview: nextReviewDate(latestRetirement),
     },
@@ -416,31 +447,46 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
       disabilityCover: riskDisabilityCover,
       criticalIllnessCover: riskCriticalIllness,
       ...riskStatus,
-      nextReview: nextReviewDate(latestRisk),
+      nextReview:
+        typeof riskReview === 'string' && Number.isFinite(Date.parse(riskReview))
+          ? riskReview.slice(0, 10)
+          : '',
     },
     investment: {
       totalValue: investmentValue,
       monthlyContribution: num(
-        ckRaw.investment_monthly_contribution || latestInvestment?.inputs?.monthlyContribution,
+        ckRaw.investment_monthly_contribution ??
+          latestInvestment?.inputs?.totalDiscretionaryMonthlyContributions ??
+          latestInvestment?.inputs?.monthlyContribution,
       ),
-      goalsLinked: num(latestInvestment?.inputs?.goalsLinked || 0),
+      goalsLinked: linked,
       performance: String(latestInvestment?.results?.performanceYtd || 'N/A'),
       ...investmentStatus,
       nextReview: nextReviewDate(latestInvestment),
     },
     estate: {
+      willDate: willInfo?.dateOfLastWill,
+      estimatedEstateDuty: typeof duty === 'number' && Number.isFinite(duty) ? duty : undefined,
       willStatus: String(
-        latestEstate?.results?.willStatus || latestEstate?.inputs?.willStatus || 'not-drafted',
+        will === 'yes'
+          ? 'drafted'
+          : will === 'no'
+            ? 'not-drafted'
+            : will === 'unknown'
+              ? 'unknown'
+              : latestEstate?.results?.willStatus || latestEstate?.inputs?.willStatus || 'unknown',
       ),
       trustStatus: String(
-        latestEstate?.results?.trustStatus ||
-          latestEstate?.inputs?.trustStatus ||
-          'not-established',
+        typeof trust === 'boolean'
+          ? trust
+            ? 'established'
+            : 'not-established'
+          : latestEstate?.results?.trustStatus || latestEstate?.inputs?.trustStatus || 'unknown',
       ),
       nominationStatus: String(
         latestEstate?.results?.nominationStatus ||
           latestEstate?.inputs?.nominationStatus ||
-          'incomplete',
+          'unknown',
       ),
       lastUpdated: latestEstate?.updatedAt || latestEstate?.createdAt || '',
       ...estateStatus,
@@ -448,19 +494,30 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     },
     medicalAid: {
       scheme: String(latestMedical?.inputs?.schemeName || ckRaw.medical_scheme || 'Not specified'),
-      plan: String(latestMedical?.inputs?.planName || ckRaw.medical_plan || 'Not specified'),
-      monthlyPremium: num(ckRaw.medical_monthly_premium || latestMedical?.inputs?.monthlyPremium),
-      dependants: num(ckRaw.medical_dependants || latestMedical?.inputs?.numberOfDependants),
+      plan: String(
+        latestMedical?.inputs?.planName ||
+          ckRaw.medical_plan ||
+          latestMedical?.inputs?.existingPlanType ||
+          'Not specified',
+      ),
+      monthlyPremium: num(
+        ckRaw.medical_monthly_premium ??
+          latestMedical?.inputs?.existingTotalPremium ??
+          latestMedical?.inputs?.monthlyPremium,
+      ),
+      dependants: num(
+        ckRaw.medical_dependants ??
+          latestMedical?.inputs?.existingDependents ??
+          latestMedical?.inputs?.numberOfDependants,
+      ),
       ...medicalStatus,
       nextReview: nextReviewDate(latestMedical),
     },
     tax: {
-      returnStatus: String(
-        latestTax?.results?.returnStatus || latestTax?.inputs?.returnStatus || 'not-filed',
-      ),
-      estimatedRefund: num(latestTax?.results?.estimatedRefund),
-      taxYear: num(latestTax?.inputs?.taxYear || new Date().getFullYear()),
-      filingDate: String(latestTax?.results?.filingDate || latestTax?.inputs?.filingDate || ''),
+      returnStatus: String(taxResult?.returnStatus || latestTax?.inputs?.returnStatus || 'unknown'),
+      estimatedRefund: taxResult?.estimatedRefund == null ? null : num(taxResult.estimatedRefund),
+      taxYear: num(latestTax?.inputs?.taxYear),
+      filingDate: String(taxResult?.filingDate || latestTax?.inputs?.filingDate || ''),
       ...taxStatus,
       nextReview: nextReviewDate(latestTax),
     },
@@ -497,11 +554,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     });
   }
 
-  if (
-    latestEstate &&
-    (latestEstate.results?.willStatus === 'not-drafted' ||
-      latestEstate.inputs?.willStatus === 'not-drafted')
-  ) {
+  if (financialOverview.estate.willStatus === 'not-drafted') {
     recommendations.push({
       id: 'rec-estate-will',
       type: 'estate',

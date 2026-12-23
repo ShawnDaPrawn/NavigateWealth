@@ -44,17 +44,24 @@ export const RiskPlanningFnaAPI = {
   /**
    * Get latest published FNA for a client
    */
-  async getLatestPublished(clientId: string): Promise<PublishedFNA | null> {
+  async getLatestPublished(
+    clientId: string,
+    options?: { throwOnError?: boolean },
+  ): Promise<PublishedFNA | null> {
     logger.debug('[RiskPlanningFnaAPI] Fetching latest published', { clientId });
     try {
       const response = await api.get<{ success: boolean; data: PublishedFNA | null }>(
         `/risk-planning-fna/client/${clientId}/latest`,
       );
+      if (options?.throwOnError && response.success === false)
+        throw new Error('Could not load risk analysis');
       return response.data || null;
     } catch (error) {
+      // The latest route returns success with data:null when no analysis exists.
+      if (options?.throwOnError) throw error;
       const isNotFound =
-        (error instanceof APIError && error.statusCode === 404) ||
-        (error instanceof Error && error.message?.includes('404'));
+        error instanceof Error &&
+        ('statusCode' in error ? error.statusCode === 404 : /^404\b/.test(error.message));
 
       if (isNotFound) {
         logger.debug('No published Risk Planning FNA found', { clientId });

@@ -91,7 +91,7 @@ function PillarCardShell({
         <Separator className="my-4" />
         <div className="flex justify-between items-center">
           <span className="text-sm text-gray-600">
-            {reviewLabel}: {formatDate(nextReview)}
+            {reviewLabel}: {nextReview ? formatDate(nextReview) : 'Not scheduled'}
           </span>
           <Button size="sm" variant="outline" asChild>
             <Link to={linkTo}>
@@ -139,14 +139,19 @@ function RetirementCard({ data }: { data: PortfolioFinancialOverview['retirement
     >
       <div>
         <div className="text-2xl font-semibold text-black">{formatCurrency(data.currentValue)}</div>
-        <p className="text-sm text-gray-600">Projected: {formatCurrency(data.projectedValue)}</p>
+        <p className="text-sm text-gray-600">
+          Projected:{' '}
+          {data.projectedValue == null ? 'Unavailable' : formatCurrency(data.projectedValue)}
+        </p>
       </div>
       <div>
         <div className="flex justify-between text-sm mb-1">
-          <span className="text-gray-600">Progress to Goal</span>
-          <span className="text-blue-600 font-medium">{data.progressToGoal}%</span>
+          <span className="text-gray-600">Projected share of goal</span>
+          <span className="text-blue-600 font-medium">
+            {data.progressToGoal == null ? 'Unavailable' : data.progressToGoal + '%'}
+          </span>
         </div>
-        <Progress value={data.progressToGoal} className="h-2" />
+        {data.progressToGoal != null && <Progress value={data.progressToGoal} className="h-2" />}
       </div>
     </PillarCardShell>
   );
@@ -290,16 +295,20 @@ function TaxCard({ data }: { data: PortfolioFinancialOverview['tax'] }) {
       status={data.status}
       statusText={data.statusText}
       nextReview={data.nextReview}
-      reviewLabel="Next Return"
+      reviewLabel="Suggested review"
       linkTo="/tax-planning"
     >
       <div>
-        <div className="text-lg font-semibold text-black">{data.taxYear} Tax Return</div>
-        <p className="text-sm text-gray-600">Filed: {formatDate(data.filingDate)}</p>
+        <div className="text-lg font-semibold text-black">{data.taxYear || ''} Tax Return</div>
+        <p className="text-sm text-gray-600">
+          {data.filingDate ? 'Filed on ' + formatDate(data.filingDate) : 'Filing date unavailable'}
+        </p>
       </div>
       <div className="flex justify-between text-sm">
         <span className="text-gray-600">Estimated Refund:</span>
-        <span className="text-green-600 font-medium">{formatCurrency(data.estimatedRefund)}</span>
+        <span className="text-green-600 font-medium">
+          {data.estimatedRefund == null ? 'Unavailable' : formatCurrency(data.estimatedRefund)}
+        </span>
       </div>
     </PillarCardShell>
   );

@@ -7,7 +7,7 @@
  * Guidelines refs: §7.1 (derived display state), §8.3 (status colour vocabulary)
  */
 
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
@@ -26,9 +26,10 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import type { PortfolioFinancialOverview } from '../api';
+import { retirementGap } from '../retirementGap';
+import { riskGaps } from '../riskGaps';
+import { usePublishedRisk } from '../hooks';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
-import { RiskPlanningFnaAPI } from '../../../admin/modules/risk-planning-fna';
-import type { FinalRiskNeed } from '../../../admin/modules/risk-planning-fna';
 
 interface InsightsSectionProps {
   overview: PortfolioFinancialOverview;
@@ -77,68 +78,57 @@ const SEVERITY_STYLES = {
   },
 } as const;
 
-export function InsightsSection({
-  overview,
-  clientId,
-  totalWealthValue = 0,
-}: InsightsSectionProps) {
+export function InsightsSection({ overview, clientId }: InsightsSectionProps) {
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
-  const [riskInsights, setRiskInsights] = useState<AggregatedInsight[]>([]);
-
-  // Fetch risk FNA data for coverage gap insights
-  useEffect(() => {
-    async function fetchRiskFNA() {
-      if (!clientId) return;
-      try {
-        const fna = await RiskPlanningFnaAPI.getLatestPublished(clientId);
-        const insights: AggregatedInsight[] = [];
-
-        if (fna?.finalNeeds && fna.finalNeeds.length > 0) {
-          const gaps = fna.finalNeeds.filter(
-            (need: FinalRiskNeed) => need.finalRecommendedCover > 0,
-          );
-          if (gaps.length > 0) {
-            const totalGap = gaps.reduce(
-              (sum: number, n: FinalRiskNeed) => sum + n.finalRecommendedCover,
-              0,
-            );
-            insights.push({
-              id: 'agg-risk-gap',
-              pillar: 'Risk Management',
-              pillarIcon: Shield,
-              pillarColor: 'text-purple-600',
-              title: `${gaps.length} Coverage ${gaps.length === 1 ? 'Gap' : 'Gaps'} Identified`,
-              description: `Total shortfall of ${formatCurrency(totalGap)} across ${gaps.map((g: FinalRiskNeed) => g.label).join(', ')}.`,
-              severity: totalGap > 1_000_000 ? 'high' : totalGap > 500_000 ? 'medium' : 'low',
-              actionLabel: 'View Risk Analysis',
-              actionPath: '/dashboard/risk-management',
-            });
-          }
-        } else {
-          insights.push({
-            id: 'agg-risk-no-fna',
-            pillar: 'Risk Management',
-            pillarIcon: Shield,
-            pillarColor: 'text-purple-600',
-            title: 'No Risk Assessment on File',
-            description:
-              'Complete a Financial Needs Analysis to identify coverage gaps and ensure your family is protected.',
-            severity: 'high',
-            actionLabel: 'Start Assessment',
-            actionPath: '/dashboard/risk-management',
-          });
-        }
-
-        setRiskInsights(insights);
-      } catch (e) {
-        console.error('Failed to fetch risk FNA for aggregated insights:', e);
+  const { data: fna, isError } = usePublishedRisk(clientId);
+  const riskInsights = useMemo(() => {
+    const insights: AggregatedInsight[] = [];
+    if (isError)
+      insights.push({
+        id: 'agg-risk-load-error',
+        pillar: 'Risk Management',
+        pillarIcon: Shield,
+        pillarColor: 'text-purple-600',
+        title: 'Risk assessment unavailable',
+        description: 'We could not refresh your risk assessment.',
+        severity: 'medium',
+        actionLabel: 'View Risk Analysis',
+        actionPath: '/dashboard/risk-management',
+      });
+    if (fna) {
+      const gap = riskGaps(fna.finalNeeds ?? []);
+      if (gap.count) {
+        insights.push({
+          id: 'agg-risk-gap',
+          pillar: 'Risk Management',
+          pillarIcon: Shield,
+          pillarColor: 'text-purple-600',
+          title: `${gap.count} Coverage ${gap.count === 1 ? 'Gap' : 'Gaps'} Identified`,
+          description: gap.description,
+          severity: gap.severity,
+          actionLabel: 'View Risk Analysis',
+          actionPath: '/dashboard/risk-management',
+        });
       }
+    } else if (fna === null && !isError) {
+      insights.push({
+        id: 'agg-risk-no-fna',
+        pillar: 'Risk Management',
+        pillarIcon: Shield,
+        pillarColor: 'text-purple-600',
+        title: 'No Risk Assessment on File',
+        description:
+          'Complete a Financial Needs Analysis to identify coverage gaps and ensure your family is protected.',
+        severity: 'high',
+        actionLabel: 'Start Assessment',
+        actionPath: '/dashboard/risk-management',
+      });
     }
-    fetchRiskFNA();
-  }, [clientId]);
 
-  // Derive insights from all pillars
+    return insights;
+  }, [fna, isError]);
+
   const allInsights = useMemo<AggregatedInsight[]>(() => {
     const insights: AggregatedInsight[] = [...riskInsights];
 
@@ -190,34 +180,30 @@ export function InsightsSection({
         actionPath: '/dashboard/retirement-planning',
       });
     } else {
-      if (ret.progressToGoal > 0 && ret.progressToGoal < 60) {
+      const gap = retirementGap(ret.progressToGoal);
+      if (gap) {
         insights.push({
           id: 'agg-ret-behind',
           pillar: 'Retirement',
           pillarIcon: PiggyBank,
           pillarColor: 'text-amber-600',
-          title: 'Retirement Savings Behind Target',
-          description: `At ${ret.progressToGoal}% of goal. Consider increasing contributions.`,
-          severity: ret.progressToGoal < 30 ? 'high' : 'medium',
+          ...gap,
           actionLabel: 'View Details',
           actionPath: '/dashboard/retirement-planning',
         });
       }
-      if (ret.monthlyContribution > 0) {
-        const annual = ret.monthlyContribution * 12;
-        if (annual < 350_000 * 0.7) {
-          insights.push({
-            id: 'agg-ret-tax',
-            pillar: 'Retirement',
-            pillarIcon: PiggyBank,
-            pillarColor: 'text-amber-600',
-            title: 'Tax Deduction Headroom',
-            description: `Your RA contributions are below the R350k annual limit — you may save more on tax.`,
-            severity: 'low',
-            actionLabel: 'View Details',
-            actionPath: '/dashboard/retirement-planning',
-          });
-        }
+      if (ret.deductionRoom && ret.deductionRoom > 0) {
+        insights.push({
+          id: 'agg-ret-tax',
+          pillar: 'Retirement',
+          pillarIcon: PiggyBank,
+          pillarColor: 'text-amber-600',
+          title: 'Tax Deduction Headroom',
+          description: `Your published tax analysis shows ${formatCurrency(ret.deductionRoom)} in unused retirement fund deductions.`,
+          severity: 'low',
+          actionLabel: 'View Details',
+          actionPath: '/dashboard/retirement-planning',
+        });
       }
     }
 
@@ -294,7 +280,7 @@ export function InsightsSection({
           actionPath: '/dashboard/estate-planning',
         });
       }
-      if (totalWealthValue > 3_500_000) {
+      if ((est.estimatedEstateDuty ?? 0) > 0) {
         insights.push({
           id: 'agg-est-duty',
           pillar: 'Estate Planning',
@@ -302,7 +288,7 @@ export function InsightsSection({
           pillarColor: 'text-purple-600',
           title: 'Estate Duty Exposure',
           description:
-            'Your wealth exceeds the R3.5m abatement. Planning can reduce the tax burden on heirs.',
+            'Your published analysis estimates estate duty. Review the calculation with your adviser.',
           severity: 'medium',
           actionLabel: 'View Details',
           actionPath: '/dashboard/estate-planning',
@@ -312,7 +298,7 @@ export function InsightsSection({
 
     // ── Tax Planning ──
     const tax = overview.tax;
-    if (tax?.returnStatus === 'not-filed') {
+    if (tax?.returnStatus === 'not-filed' && tax.taxYear) {
       insights.push({
         id: 'agg-tax-not-filed',
         pillar: 'Tax Planning',
@@ -341,7 +327,7 @@ export function InsightsSection({
 
     // Sort by severity
     return insights.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-  }, [overview, totalWealthValue, riskInsights]);
+  }, [overview, riskInsights]);
 
   if (allInsights.length === 0) return null;
 

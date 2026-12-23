@@ -75,6 +75,20 @@ describe('RiskPlanningFnaAPI', () => {
   });
 
   describe('getLatestPublished', () => {
+    it('distinguishes an outage from a missing record in the portal', async () => {
+      const lookup = () =>
+        RiskPlanningFnaAPI.getLatestPublished('client-001', { throwOnError: true });
+      mockApiGet.mockRejectedValueOnce(Object.assign(new Error('Not found'), { statusCode: 404 }));
+      await expect(lookup()).rejects.toThrow('Not found');
+      mockApiGet.mockResolvedValueOnce({ success: true, data: null });
+      await expect(lookup()).resolves.toBeNull();
+      mockApiGet.mockRejectedValueOnce(
+        Object.assign(new Error('Failure on client 404'), { statusCode: 500 }),
+      );
+      await expect(lookup()).rejects.toThrow('Failure');
+      mockApiGet.mockResolvedValueOnce({ success: false });
+      await expect(lookup()).rejects.toThrow('Could not load');
+    });
     it('returns latest published FNA', async () => {
       const published = { ...MOCK_FNA, status: 'published' };
       mockApiGet.mockResolvedValue({ success: true, data: published });
