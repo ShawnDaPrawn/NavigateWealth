@@ -93,6 +93,7 @@ export function NewsletterDetail({
   onBack?: () => void;
 }) {
   const editable = EDITABLE.includes(campaign.status);
+  const [editing, setEditing] = useState(false);
   const inFlight = IN_FLIGHT.includes(campaign.status);
   const terminal = campaign.status === 'finished' || campaign.status === 'cancelled';
   const remove = useDeleteCampaign();
@@ -162,7 +163,7 @@ export function NewsletterDetail({
           ) : null}
 
           {editable ? (
-            <DraftEditor campaign={campaign} caps={caps} />
+            <DraftEditor campaign={campaign} caps={caps} onEditing={setEditing} />
           ) : (
             <SentSummary campaign={campaign} />
           )}
@@ -171,7 +172,7 @@ export function NewsletterDetail({
         </div>
 
         <div className="space-y-6">
-          <ActionsCard campaign={campaign} caps={caps} />
+          <ActionsCard campaign={campaign} caps={caps} editing={editable && editing} />
         </div>
       </div>
     </div>
@@ -180,7 +181,15 @@ export function NewsletterDetail({
 
 // ── Draft editor ─────────────────────────────────────────────────────────────
 
-function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: NewsletterCaps }) {
+function DraftEditor({
+  campaign,
+  caps,
+  onEditing,
+}: {
+  campaign: NewsletterCampaign;
+  caps: NewsletterCaps;
+  onEditing: (value: boolean) => void;
+}) {
   const [title, setTitle] = useState(campaign.title);
   const [description, setDescription] = useState(campaign.description);
   const [listIds, setListIds] = useState(campaign.listIds);
@@ -198,6 +207,14 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
     title.trim() !== campaign.title ||
     description.trim() !== campaign.description ||
     listIds.join('|') !== campaign.listIds.join('|');
+  // Both writes replace the campaign record. Keep their inputs stable until the
+  // returned campaign is cached, so a later edit cannot be lost on refresh.
+  const saving = update.isPending || upload.isPending;
+  const pendingEdits = dirty || saving;
+  useEffect(() => {
+    onEditing(pendingEdits);
+    return () => onEditing(false);
+  }, [pendingEdits, onEditing]);
   const valid =
     title.trim().length > 0 &&
     title.trim().length <= TITLE_MAX_LENGTH &&
@@ -222,7 +239,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
           <PdfDropzone
             stored={campaign.pdf}
             pending={upload.isPending}
-            disabled={!caps.create}
+            disabled={!caps.create || update.isPending}
             onSelect={(file) => upload.mutate({ id: campaign.id, file })}
             onPreview={campaign.pdf ? () => openPdf(campaign.id) : undefined}
           />
@@ -234,7 +251,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
             id="nl-detail-title"
             value={title}
             maxLength={TITLE_MAX_LENGTH}
-            disabled={!caps.create}
+            disabled={!caps.create || saving}
             onChange={(e) => setTitle(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">Also the email subject line.</p>
@@ -246,7 +263,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
             id="nl-detail-description"
             value={description}
             maxLength={DESCRIPTION_MAX_LENGTH}
-            disabled={!caps.create}
+            disabled={!caps.create || saving}
             onChange={(e) => setDescription(e.target.value)}
             rows={4}
           />
@@ -264,7 +281,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
             onRetry={() => void lists.refetch()}
             value={listIds}
             onChange={setListIds}
-            disabled={!caps.create}
+            disabled={!caps.create || saving}
           />
         </div>
 
@@ -278,7 +295,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
                   setDescription(campaign.description);
                   setListIds(campaign.listIds);
                 }}
-                disabled={update.isPending}
+                disabled={saving}
               >
                 Discard changes
               </Button>
@@ -290,7 +307,7 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
                   patch: { title: title.trim(), description: description.trim(), listIds },
                 })
               }
-              disabled={!dirty || !valid || update.isPending}
+              disabled={!dirty || !valid || saving}
             >
               {update.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -350,7 +367,15 @@ function SentSummary({ campaign }: { campaign: NewsletterCampaign }) {
 
 // ── Actions ──────────────────────────────────────────────────────────────────
 
-function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: NewsletterCaps }) {
+function ActionsCard({
+  campaign,
+  caps,
+  editing,
+}: {
+  campaign: NewsletterCampaign;
+  caps: NewsletterCaps;
+  editing: boolean;
+}) {
   const [testOpen, setTestOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -380,6 +405,11 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
           <SectionHeader icon={Send} title="Send" />
         </CardHeader>
         <CardContent className="space-y-3">
+          {editing && (
+            <p role="status" className="text-sm">
+              Finish saving or discard edits before sending, scheduling or publishing.
+            </p>
+          )}
           {campaign.status === 'scheduled' ? (
             <Notice tone="info" icon={CalendarClock} title="Scheduled">
               Sends {formatDateTime(campaign.scheduledAt)}. Edit the details until then, or cancel.
@@ -405,21 +435,21 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
               <Button
                 variant="outline"
                 onClick={() => setTestOpen(true)}
-                disabled={!hasPdf || sendTest.isPending}
+                disabled={editing || !hasPdf || sendTest.isPending}
               >
                 <FlaskConical className="h-4 w-4" aria-hidden /> Send myself a test
               </Button>
               <Button
                 variant="outline"
                 onClick={() => setScheduleOpen(true)}
-                disabled={!hasPdf || schedule.isPending}
+                disabled={editing || !hasPdf || !hasAudience || schedule.isPending}
               >
                 <CalendarClock className="h-4 w-4" aria-hidden />
                 {campaign.status === 'scheduled' ? 'Change the time' : 'Schedule'}
               </Button>
               <Button
                 onClick={() => setSendOpen(true)}
-                disabled={!hasPdf || !hasAudience || sendNow.isPending}
+                disabled={editing || !hasPdf || !hasAudience || sendNow.isPending}
               >
                 {sendNow.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -565,7 +595,7 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
                   variant="outline"
                   className="w-full"
                   onClick={() => publish.mutate({ id: campaign.id })}
-                  disabled={!hasPdf || publish.isPending}
+                  disabled={editing || !hasPdf || publish.isPending}
                 >
                   {publish.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

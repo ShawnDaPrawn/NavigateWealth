@@ -6,6 +6,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { PublicationsAPI } from '../api';
+import { articlePayload } from '../articlePayload';
 import { generateSlug, calculateReadingTime, validateArticleForm } from '../utils';
 import { DEFAULT_ARTICLE, EDITOR_CONFIG } from '../constants';
 import type { Article, ArticleFormData } from '../types';
@@ -61,6 +62,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         scheduled_publish_at: article.scheduled_for || '',
         meta_title: article.seo_title || '',
         meta_description: article.meta_description || article.seo_description || '',
+        canonical_url: article.seo_canonical_url || '',
         press_category: article.press_category || null,
       };
     }
@@ -71,6 +73,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
+  const latestData = useRef(formData);
+  useEffect(() => {
+    latestData.current = formData;
+  }, [formData]);
   // Auto-save timer
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const initialFormDataRef = useRef<string>(JSON.stringify(formData));
@@ -118,83 +124,62 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   }, [formData]);
 
   // Save article
-  const save = useCallback(async (): Promise<Article | null> => {
-    // Validate first
-    if (!validate()) {
-      if (onError) {
-        onError('Please fix validation errors before saving');
-      }
-      return null;
-    }
-
-    setIsSaving(true);
-    setErrors([]);
-
-    try {
-      let savedArticle: Article;
-
-      // Prepare API input (mapping formData to what server expects)
-      // Server stores body as 'body', image as 'hero_image_url', schedule as 'scheduled_for'
-      const apiInput: Record<string, string | number | boolean | null | undefined> = {
-        title: formData.title,
-        subtitle: formData.subtitle,
-        slug: formData.slug,
-        excerpt: formData.excerpt,
-        body: formData.body,
-        category_id: formData.category_id,
-        type_id: formData.type_id,
-        hero_image_url: formData.feature_image_url,
-        thumbnail_image_url: formData.thumbnail_image_url,
-        author_name: formData.author_name,
-        reading_time_minutes: formData.reading_time_minutes,
-        status: formData.status,
-        is_featured: formData.is_featured,
-        scheduled_for: formData.scheduled_publish_at,
-        seo_title: formData.meta_title,
-        seo_description: formData.meta_description,
-        seo_canonical_url: formData.canonical_url,
-        press_category: formData.press_category || null,
-      };
-
-      if (article?.id) {
-        // Update existing article
-        savedArticle = await PublicationsAPI.Articles.updateArticle({
-          id: article.id,
-          ...apiInput,
-        });
-      } else {
-        // Create new article
-        savedArticle = await PublicationsAPI.Articles.createArticle(
-          apiInput as unknown as Parameters<typeof PublicationsAPI.Articles.createArticle>[0],
-        );
+  const save = useCallback(
+    async (background = false): Promise<Article | null> => {
+      // Validate first
+      if (!validate()) {
+        if (onError) {
+          onError('Please fix validation errors before saving');
+        }
+        return null;
       }
 
-      // Update initial form data to current state
-      initialFormDataRef.current = JSON.stringify(formData);
-      setIsDirty(false);
+      setIsSaving(true);
+      setErrors([]);
 
-      if (onSuccess) {
-        onSuccess(savedArticle);
+      try {
+        let savedArticle: Article;
+
+        const apiInput = articlePayload(formData);
+
+        if (article?.id) {
+          // Update existing article
+          savedArticle = await PublicationsAPI.Articles.updateArticle({
+            id: article.id,
+            ...apiInput,
+          });
+        } else {
+          // Create new article
+          savedArticle = await PublicationsAPI.Articles.createArticle(apiInput);
+        }
+
+        // Update initial form data to current state
+        initialFormDataRef.current = JSON.stringify(formData);
+        setIsDirty(latestData.current !== formData);
+        if (onSuccess && !background) {
+          onSuccess(savedArticle);
+        }
+
+        return savedArticle;
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to save article';
+        setErrors([errorMessage]);
+
+        if (onError) {
+          onError(errorMessage);
+        }
+
+        return null;
+      } finally {
+        setIsSaving(false);
       }
-
-      return savedArticle;
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to save article';
-      setErrors([errorMessage]);
-
-      if (onError) {
-        onError(errorMessage);
-      }
-
-      return null;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [article, formData, validate, onSuccess, onError]);
+    },
+    [article, formData, validate, onSuccess, onError],
+  );
 
   // Auto-save functionality
   useEffect(() => {
-    if (!autoSave || !isDirty || !article) return;
+    if (!autoSave || !isDirty || !article || isSaving) return;
 
     // Clear existing timer
     if (autoSaveTimerRef.current) {
@@ -203,7 +188,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
     // Set new timer
     autoSaveTimerRef.current = setTimeout(() => {
-      save();
+      void save(true);
     }, EDITOR_CONFIG.autoSaveInterval);
 
     return () => {
@@ -211,7 +196,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [formData, isDirty, autoSave, article, save]);
+  }, [formData, isDirty, autoSave, article, save, isSaving]);
 
   // Reset form
   const reset = useCallback(() => {
@@ -234,6 +219,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         scheduled_publish_at: article.scheduled_for || '',
         meta_title: article.seo_title || '',
         meta_description: article.meta_description || article.seo_description || '',
+        canonical_url: article.seo_canonical_url || '',
         press_category: article.press_category || null,
       });
     } else {

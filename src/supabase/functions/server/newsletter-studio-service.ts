@@ -498,7 +498,12 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
   const timestamp = nowIso();
 
   const latest = await newsletterCampaigns.get(campaign.id);
-  if (!latest || latest.status !== campaign.status || latest.updatedAt !== campaign.updatedAt) {
+  if (
+    !latest ||
+    latest.status !== campaign.status ||
+    latest.updatedAt !== campaign.updatedAt ||
+    (campaign.scheduledAt && latest.scheduledAt !== campaign.scheduledAt)
+  ) {
     log.info('Campaign changed while its audience was resolving — queue write abandoned', {
       campaignId: campaign.id,
       expectedStatus: campaign.status,
@@ -543,6 +548,16 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
     lastProgressAt: timestamp,
     lastError: null,
   };
+  // Writing a large audience can take long enough for an operator to postpone or
+  // cancel the run. Recheck the same version before making that audience deliverable.
+  const current = await newsletterCampaigns.get(campaign.id);
+  if (!current) throw new NotFoundError(`Campaign ${campaign.id} not found`);
+  if (
+    current.updatedAt !== latest.updatedAt ||
+    current.status !== latest.status ||
+    current.scheduledAt !== latest.scheduledAt
+  )
+    return toCampaignView(current);
   await newsletterCampaigns.put(campaign.id, queued);
   log.info('Campaign queued', {
     campaignId: campaign.id,
@@ -585,7 +600,13 @@ export async function promoteDueScheduledCampaign(
   // the processor's listing and this call, and a stale overwrite would
   // resurrect the campaign.
   const fresh = await newsletterCampaigns.get(campaign.id);
-  if (!fresh || fresh.status !== 'scheduled') return toCampaignView(fresh ?? campaign);
+  if (
+    !fresh ||
+    fresh.status !== 'scheduled' ||
+    !fresh.scheduledAt ||
+    !(Date.parse(fresh.scheduledAt) <= Date.now())
+  )
+    return toCampaignView(fresh ?? campaign);
   return resolveAndQueue(fresh);
 }
 

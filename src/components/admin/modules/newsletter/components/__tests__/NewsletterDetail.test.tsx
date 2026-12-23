@@ -108,6 +108,22 @@ beforeEach(() => {
 });
 
 describe('NewsletterDetail', () => {
+  it.each(['update', 'upload'] as const)(
+    'locks edits and delivery during a pending %s',
+    (write) => {
+      hooks[write].isPending = true;
+      try {
+        renderR(<NewsletterDetail campaign={campaign()} caps={caps} onDeleted={vi.fn()} />);
+        expect(screen.getByLabelText('Title')).toHaveProperty('disabled', true);
+        expect(screen.getByLabelText('Description')).toHaveProperty('disabled', true);
+        expect(screen.getByRole('button', { name: /send now/i })).toHaveProperty('disabled', true);
+        expect(screen.getByRole('button', { name: 'Schedule' })).toHaveProperty('disabled', true);
+      } finally {
+        hooks[write].isPending = false;
+      }
+    },
+  );
+
   it('lets a website-only draft save an edit with no audience (review finding)', () => {
     renderR(
       <NewsletterDetail
@@ -116,6 +132,7 @@ describe('NewsletterDetail', () => {
         onDeleted={vi.fn()}
       />,
     );
+    expect(screen.getByRole('button', { name: 'Schedule' })).toHaveProperty('disabled', true);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
     const save = screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement;
     expect(save.disabled).toBe(false);
@@ -151,6 +168,8 @@ describe('NewsletterDetail', () => {
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'September, revised' } });
     expect(save.disabled).toBe(false);
+    for (const name of ['Schedule', 'Send now', 'Send myself a test', 'Publish on the website'])
+      expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
     fireEvent.click(save);
     expect(hooks.update.mutate).toHaveBeenCalledWith({
       id: 'c1',

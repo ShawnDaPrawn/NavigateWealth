@@ -74,6 +74,19 @@ beforeEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('ArticlesListView', () => {
+  it('never bulk deletes the previous, hidden selection', () => {
+    mocks.articles = [article('a1', 'draft'), article('b1', 'draft')];
+    const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
+    const search = screen.getByPlaceholderText(/search/i);
+    fireEvent.change(search, { target: { value: 'a1' } });
+    selectAll(container);
+    fireEvent.change(search, { target: { value: 'b1' } });
+    expect(screen.queryByText('1 selected')).toBeNull();
+    selectAll(container);
+    clickBulkDelete();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(mocks.deleteArticles).toHaveBeenCalledWith({ ids: ['b1'], mode: 'bulk' });
+  });
   it('renders without throwing', () => {
     const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
     expect(container).toBeTruthy();

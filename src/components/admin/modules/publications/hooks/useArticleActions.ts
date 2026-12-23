@@ -35,6 +35,7 @@ interface UseArticleActionsReturn {
     id: string,
     publishAt: string,
     notifyOnPublish?: boolean,
+    changes?: CreateArticleInput,
   ) => Promise<Article | null>;
   handleDelete: (id: string) => Promise<boolean>;
   handleArchive: (id: string) => Promise<Article | null>;
@@ -193,16 +194,17 @@ export function useArticleActions(options?: UseArticleActionsOptions): UseArticl
     [onSuccess, onError],
   );
 
-  // Schedule article - Note: API.ts doesn't seem to have scheduleArticle?
   const handleSchedule = useCallback(
-    async (id: string, publishAt: string, notifyOnPublish?: boolean): Promise<Article | null> => {
+    async (
+      id: string,
+      publishAt: string,
+      notifyOnPublish?: boolean,
+      changes?: CreateArticleInput,
+    ): Promise<Article | null> => {
       setIsProcessing(true);
-
       try {
-        // Assuming updateArticle handles scheduling or we need to add scheduleArticle to API
-        // Check API.ts content again. It does NOT have scheduleArticle.
-        // It has updateArticle. Maybe we just update scheduled_for field?
         const article = await PublicationsAPI.Articles.updateArticle({
+          ...changes,
           id,
           scheduled_for: publishAt,
           status: 'scheduled',

@@ -53,7 +53,7 @@ import { LoadingState } from './components/LoadingState';
 import { ErrorState } from './components/ErrorState';
 import { StatusBadge } from './components/StatusBadge';
 import { ConfirmDialog, useConfirmDialog } from './components/ConfirmDialog';
-import { getRelativeTime } from './utils';
+import { formatShortDate, getRelativeTime } from './utils';
 import type { Article } from './types';
 import { toast } from 'sonner';
 
@@ -159,7 +159,11 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
   const activeFilterCount = [selectedStatus, selectedCategory].filter(Boolean).length;
 
   // ── Bulk actions ─────────────────────────────────────────────────────
-  const allSelected = filteredArticles.length > 0 && selectedIds.size === filteredArticles.length;
+  const selected = useMemo(
+    () => filteredArticles.filter((a) => selectedIds.has(a.id)),
+    [filteredArticles, selectedIds],
+  );
+  const allSelected = filteredArticles.length > 0 && selected.length === filteredArticles.length;
 
   const toggleSelectAll = useCallback(() => {
     if (allSelected) {
@@ -179,7 +183,6 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
   }, []);
 
   const handleBulkArchive = useCallback(() => {
-    const selected = articles.filter((a) => selectedIds.has(a.id));
     const toArchive = selected.filter((a) => a.status !== 'archived');
 
     if (toArchive.length === 0) {
@@ -201,12 +204,11 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
         archiveArticles({ ids: toArchive.map((a) => a.id), mode: 'bulk' });
       },
     });
-  }, [articles, selectedIds, archiveArticles, confirmDialog]);
+  }, [selected, archiveArticles, confirmDialog]);
 
   const handleBulkDelete = useCallback(() => {
     // Published articles are never bulk deleted (the server refuses them too),
     // so they are left out up front and the dialog says so.
-    const selected = articles.filter((a) => selectedIds.has(a.id));
     const deletable = selected.filter((a) => a.status !== 'published').map((a) => a.id);
     const publishedCount = selected.length - deletable.length;
 
@@ -229,7 +231,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
         deleteArticles({ ids: deletable, mode: 'bulk' });
       },
     });
-  }, [articles, selectedIds, deleteArticles, confirmDialog]);
+  }, [selected, deleteArticles, confirmDialog]);
 
   // ── Sort toggle ──────────────────────────────────────────────────────
   const toggleSort = useCallback(
@@ -393,9 +395,9 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
       )}
 
       {/* ── Bulk action bar ───────────────────────────────────── */}
-      {selectedIds.size > 0 && (
+      {selected.length > 0 && (
         <div className="ds-notice dark" role="status">
-          <b>{selectedIds.size} selected</b>
+          <b>{selected.length} selected</b>
           <span className="grow" />
           <DsButton size="sm" onClick={handleBulkArchive} disabled={isBusy}>
             Archive
@@ -679,18 +681,6 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
 }
 
 // ── Sub-components ───────────────────────────────────────────────────────
-
-/** "6 Nov" (this year) or "6 Nov 2025" — the board's Modified column. */
-function formatShortDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
-}
 
 function FilterSelect({
   label,

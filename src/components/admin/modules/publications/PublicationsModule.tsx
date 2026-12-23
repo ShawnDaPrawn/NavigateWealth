@@ -32,6 +32,7 @@ import { Skeleton } from '../../../ui/skeleton';
 
 // Existing module components
 import { ArticlesListView } from './ArticlesListView';
+import { ScheduleDialog } from './editor/ScheduleDialog';
 import { ArticleEditor } from './ArticleEditor';
 import { CategoriesManager } from './CategoriesManager';
 import { PublicationsSettings } from './PublicationsSettings';
@@ -125,6 +126,10 @@ export function PublicationsModule() {
   const [activeTab, setActiveTab] = useUrlState('tab', 'analytics', PUBLICATION_TABS);
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
   const [showEditor, setShowEditor] = useState(false);
+  const [scheduleId, setScheduleId] = useState<string | null>(null);
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [notify, setNotify] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [showAIGenerator, setShowAIGenerator] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<ContentTemplate | null>(null);
@@ -344,8 +349,14 @@ export function PublicationsModule() {
   const handleStatusChange = useCallback(
     async (articleId: string, newStatus: ArticleStatus) => {
       // Gate publish action behind capability
-      if (newStatus === 'published' && !canPublish) {
+      if ((newStatus === 'published' || newStatus === 'scheduled') && !canPublish) {
         toast.error('You do not have permission to publish articles');
+        return;
+      }
+      if (newStatus === 'scheduled') {
+        setScheduledDate('');
+        setNotify(false);
+        setScheduleId(articleId);
         return;
       }
       try {
@@ -603,6 +614,35 @@ export function PublicationsModule() {
         </TabsContent>
       </Tabs>
 
+      {scheduleId && (
+        <ScheduleDialog
+          showScheduleDialog
+          setShowScheduleDialog={() => setScheduleId(null)}
+          isProcessing={scheduling}
+          notifyOnScheduledPublish={notify}
+          setNotifyOnScheduledPublish={setNotify}
+          scheduledDate={scheduledDate}
+          setScheduledDate={setScheduledDate}
+          handleScheduleConfirm={async () => {
+            setScheduling(true);
+            try {
+              await PublicationsAPI.Articles.updateArticle({
+                id: scheduleId,
+                status: 'scheduled',
+                scheduled_for: new Date(scheduledDate).toISOString(),
+                notify_on_publish: notify,
+              });
+              setScheduleId(null);
+              toast.success('Article scheduled');
+              void refetchArticles();
+            } catch {
+              toast.error('Could not schedule the article. Try again.');
+            } finally {
+              setScheduling(false);
+            }
+          }}
+        />
+      )}
       {/* Template Picker Dialog */}
       <TemplatePickerDialog
         isOpen={showTemplatePicker}

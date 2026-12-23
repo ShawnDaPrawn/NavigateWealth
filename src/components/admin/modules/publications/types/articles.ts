@@ -164,6 +164,7 @@ export interface CreateArticleInput {
   meta_keywords?: string[];
   seo_title?: string;
   seo_description?: string;
+  seo_canonical_url?: string;
 
   /** Featured image URL */
   featured_image?: string;

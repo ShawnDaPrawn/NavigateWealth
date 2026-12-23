@@ -9,6 +9,7 @@
  * suite + `deno check` guard the move.
  */
 import { Hono } from 'npm:hono';
+import { findArticleBySlug } from './repositories/articles-repository.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -83,8 +84,7 @@ articlesRoutes.post('/articles', requireAdmin, async (c) => {
     const reading_time_minutes = calculateReadingTime(articleBody);
 
     // Check if slug already exists
-    const existingArticles = await kv.getByPrefix('article:');
-    const slugExists = existingArticles.some((a: Article) => a.slug === slug);
+    const slugExists = await findArticleBySlug(slug);
 
     if (slugExists) {
       return c.json(
@@ -178,6 +178,12 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
 
     const now = new Date().toISOString();
 
+    // Edited slugs are just as public as newly created ones.
+    if (body.slug && body.slug !== existing.slug) {
+      const match = await findArticleBySlug(body.slug);
+      if (match && match.id !== id)
+        return c.json({ success: false, error: 'An article with this slug already exists' }, 409);
+    }
     // Determine reading_time_minutes:
     // 1. If the client explicitly sent a value, honour it (manual override)
     // 2. Otherwise, recalculate if the body content changed
@@ -204,10 +210,9 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
       const newSlug = generateSlug(body.title);
 
       // Check if new slug already exists
-      const existingArticles = await kv.getByPrefix('article:');
-      const slugExists = existingArticles.some((a: Article) => a.slug === newSlug && a.id !== id);
+      const match = await findArticleBySlug(newSlug);
 
-      if (!slugExists) {
+      if (!match || match.id === id) {
         updated.slug = newSlug;
       }
     }

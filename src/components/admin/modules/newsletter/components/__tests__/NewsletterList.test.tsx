@@ -5,6 +5,7 @@ import { MemoryRouter, useSearchParams } from 'react-router';
 import type { CampaignListResult, NewsletterCampaign } from '../../types';
 
 const hooks = vi.hoisted(() => ({
+  query: vi.fn(),
   campaigns: {
     data: undefined as CampaignListResult | undefined,
     isLoading: false,
@@ -17,7 +18,10 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useNewsletterStudio', () => ({
-  useStudioCampaigns: () => hooks.campaigns,
+  useStudioCampaigns: (options: unknown) => {
+    hooks.query(options);
+    return hooks.campaigns;
+  },
   useDeleteCampaign: () => hooks.remove,
 }));
 
@@ -96,6 +100,17 @@ beforeEach(() => {
 });
 
 describe('NewsletterList', () => {
+  it('sends pagination and the active status to the server', () => {
+    hooks.campaigns.data = { ...result([campaign({})]), total: 101 };
+    renderR(
+      <NewsletterList caps={caps} onOpen={vi.fn()} onNew={vi.fn()} />,
+      '/admin?module=newsletter&status=draft',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(hooks.query).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, status: 'draft' }),
+    );
+  });
   it('invites the first upload when there is nothing yet', () => {
     hooks.campaigns.data = result([]);
     const onNew = vi.fn();

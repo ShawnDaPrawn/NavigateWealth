@@ -2,8 +2,8 @@
  * Newsletter — the list.
  *
  * Every newsletter, newest first, with drafts handed over by the monthly
- * routine pinned at the top until an admin deals with them. Filtering is
- * client-side over the loaded page so the status chips can show live counts.
+ * routine pinned at the top. Status filtering and pagination happen on the
+ * server, which also returns counts across all pages.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Search, Sparkles, Upload, X } from 'lucide-react';
@@ -62,10 +62,19 @@ export function NewsletterList({
     return () => clearTimeout(timer);
   }, [search]);
 
+  const [page, setPage] = useState(1);
+  const statuses = CAMPAIGN_STATUS_FILTERS.find((o) => o.id === filter)?.statuses;
+  useEffect(() => setPage(1), [filter, debouncedSearch]);
   const { data, isLoading, isError, error, refetch, isFetching } = useStudioCampaigns({
+    page,
+    status: statuses?.join(','),
     search: debouncedSearch || undefined,
   });
   const remove = useDeleteCampaign();
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.limit || 100)));
+  useEffect(() => {
+    if (data && page > pages) setPage(pages);
+  }, [data, page, pages]);
 
   const chipOptions = useMemo(() => {
     const counts = data?.statusCounts;
@@ -267,11 +276,34 @@ export function NewsletterList({
             )}
           </CardContent>
           {!isLoading && visible.length > 0 ? (
-            <div className="flex items-center justify-between border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+            <div className="flex flex-wrap gap-2 items-center justify-between border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
               <span>
                 Showing {formatNumber(visible.length)} of {formatNumber(data?.total ?? 0)}{' '}
                 {(data?.total ?? 0) === 1 ? 'newsletter' : 'newsletters'}
               </span>
+              {pages > 1 && (
+                <nav aria-label="Newsletter pages" className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page === 1}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <span>
+                    Page {page} of {pages}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= pages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </Button>
+                </nav>
+              )}
               {isFetching ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Refreshing

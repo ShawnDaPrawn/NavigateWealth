@@ -10,7 +10,7 @@
  * Written and made green BEFORE the extraction, then mutation-checked.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent } from '@/test/utils';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
 import type { ReactElement } from 'react';
 
@@ -43,6 +43,7 @@ const formStub = {
   reset: vi.fn(),
 };
 
+const schedule = vi.fn();
 vi.mock('@/components/admin/modules/publications/hooks', () => ({
   useArticleForm: () => formStub,
   useCategories: () => ({ categories: [], isLoading: false }),
@@ -50,7 +51,7 @@ vi.mock('@/components/admin/modules/publications/hooks', () => ({
   useArticleActions: () => ({
     handleCreate: vi.fn(),
     handleUpdate: vi.fn(),
-    handleSchedule: vi.fn(),
+    handleSchedule: schedule,
     isProcessing: false,
   }),
 }));
@@ -72,6 +73,27 @@ const noop = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+it('locks the editor through a manual save and unlocks it for retry on failure', async () => {
+  formStub.isDirty = true;
+  let complete!: () => void;
+  formStub.save.mockImplementationOnce(
+    () =>
+      new Promise<null>((resolve) => {
+        complete = () => resolve(null);
+      }),
+  );
+  try {
+    render(<ArticleEditor onBack={noop} onSaved={noop} />);
+    const save = screen.getByRole('button', { name: /save draft/i });
+    fireEvent.click(save);
+    expect(save.closest('[inert]')).not.toBeNull();
+    complete();
+    await waitFor(() => expect(save.closest('[inert]')).toBeNull());
+  } finally {
+    formStub.isDirty = false;
+  }
 });
 
 describe('the publish confirmation dialog', () => {
@@ -104,6 +126,44 @@ describe('the publish confirmation dialog', () => {
 });
 
 describe('the schedule dialog', () => {
+  it('schedules an existing draft with its unsaved body in the same update', () => {
+    formStub.isDirty = true;
+    try {
+      render(
+        <ArticleEditor
+          onBack={noop}
+          onSaved={noop}
+          article={
+            {
+              id: 'edited',
+              status: 'draft',
+              created_at: '2026-11-01T00:00:00Z',
+              updated_at: '2026-11-02T00:00:00Z',
+            } as import('../types').Article
+          }
+        />,
+      );
+      fireEvent.pointerDown(screen.getByRole('button', { name: /more article actions/i }), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse',
+      });
+      fireEvent.click(screen.getByRole('menuitem', { name: /schedule/i }));
+      const when = '2099-02-01T10:00';
+      fireEvent.change(document.querySelector('input[type="datetime-local"]')!, {
+        target: { value: when },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+      expect(schedule).toHaveBeenCalledWith(
+        'edited',
+        new Date(when).toISOString(),
+        expect.any(Boolean),
+        expect.objectContaining({ body: formStub.formData.body }),
+      );
+    } finally {
+      formStub.isDirty = false;
+    }
+  });
   it('is absent until Schedule is clicked', () => {
     render(<ArticleEditor onBack={noop} onSaved={noop} />);
 

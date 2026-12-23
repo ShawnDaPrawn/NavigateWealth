@@ -48,11 +48,8 @@ function formatSavedAt(iso: string): string {
 
 // Import from refactored modules
 import { PublicationsAPI } from './api';
-import type {
-  ArticleNotificationCampaign,
-  ArticleNotificationJob,
-  CreateArticleInput,
-} from './types';
+import { articlePayload } from './articlePayload';
+import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
 import type { ContentTemplate, GenerateArticleResult } from './types';
 import { useArticleForm, useCategories, useTypes, useArticleActions } from './hooks';
 
@@ -96,11 +93,13 @@ export function ArticleEditor({
 }: ArticleEditorProps) {
   const isEditMode = !!article;
 
+  const [showPublishDialog, setShowPublishDialog] = useState(false);
+  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
   // Form management with auto-save
   const { formData, errors, isDirty, isSaving, updateField, updateMultipleFields, save, validate } =
     useArticleForm({
       article: article || null,
-      autoSave: true,
+      autoSave: !showPublishDialog && !showScheduleDialog,
       onSuccess: (_savedArticle) => {
         // For published articles being updated: stay in the editor so the user
         // can continue making changes without being navigated back to the list.
@@ -139,8 +138,6 @@ export function ArticleEditor({
   // UI state
   // Editor | Preview | SEO & meta, and the version-history page, live in the address.
   const [activeTab, setActiveTab] = useUrlState<EditorView>('editorTab', 'editor', EDITOR_VIEWS);
-  const [showPublishDialog, setShowPublishDialog] = useState(false);
-  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [publishJob, setPublishJob] = useState<ArticleNotificationJob | null>(null);
@@ -194,6 +191,7 @@ export function ArticleEditor({
         scheduled_publish_at: restoredArticle.scheduled_for || '',
         meta_title: restoredArticle.seo_title || '',
         meta_description: restoredArticle.meta_description || restoredArticle.seo_description || '',
+        canonical_url: restoredArticle.seo_canonical_url || '',
       });
       setHistoryParam('');
       toast.success('Version restored — editor updated with restored content');
@@ -275,6 +273,7 @@ export function ArticleEditor({
 
   const imageUploadInProgress = isHeroImageUploading || isThumbnailUploading;
 
+  const editorRoot = React.useRef<HTMLDivElement>(null);
   const handleSave = async () => {
     setError(null);
 
@@ -288,10 +287,20 @@ export function ArticleEditor({
       return;
     }
 
-    // Use the form hook's save() which correctly maps field names to server expectations
-    const savedArticle = await save();
-    if (savedArticle) {
-      setSuccessMessage(isEditMode ? 'Article saved successfully' : 'Article created successfully');
+    // A manual draft save navigates back to the list on success. Lock the
+    // entire editor, including contenteditable, until it settles. Background
+    // saves stay interactive and track any newer edits in useArticleForm.
+    const editor = editorRoot.current;
+    editor?.setAttribute('inert', '');
+    try {
+      const savedArticle = await save();
+      if (savedArticle) {
+        setSuccessMessage(
+          isEditMode ? 'Article saved successfully' : 'Article created successfully',
+        );
+      }
+    } finally {
+      editor?.removeAttribute('inert');
     }
   };
 
@@ -413,26 +422,7 @@ export function ArticleEditor({
     setIsPublishingNow(true);
     setPublishActivityStep('preparing');
     try {
-      // Build server-compatible payload from formData
-      const serverPayload: CreateArticleInput = {
-        title: formData.title,
-        subtitle: formData.subtitle,
-        slug: formData.slug,
-        excerpt: formData.excerpt,
-        body: formData.body,
-        category_id: formData.category_id,
-        type_id: formData.type_id,
-        hero_image_url: formData.feature_image_url,
-        thumbnail_image_url: formData.thumbnail_image_url,
-        author_name: formData.author_name,
-        reading_time_minutes: formData.reading_time_minutes,
-        status: formData.status,
-        is_featured: formData.is_featured,
-        scheduled_for: formData.scheduled_publish_at,
-        seo_title: formData.meta_title,
-        seo_description: formData.meta_description,
-        press_category: formData.press_category || null,
-      };
+      const serverPayload = articlePayload(formData);
 
       if (!article?.id && !isEditMode) {
         setPublishActivityStep('saving');
@@ -550,34 +540,22 @@ export function ArticleEditor({
 
     setError(null);
     try {
+      const publishAt = new Date(scheduledDate).toISOString();
+      const serverPayload = articlePayload(formData);
       if (!article?.id && !isEditMode) {
-        // Build server-compatible payload for new article creation
-        const serverPayload: CreateArticleInput = {
-          title: formData.title,
-          subtitle: formData.subtitle,
-          slug: formData.slug,
-          excerpt: formData.excerpt,
-          body: formData.body,
-          category_id: formData.category_id,
-          type_id: formData.type_id,
-          hero_image_url: formData.feature_image_url,
-          thumbnail_image_url: formData.thumbnail_image_url,
-          author_name: formData.author_name,
-          reading_time_minutes: formData.reading_time_minutes,
-          status: formData.status,
-          is_featured: formData.is_featured,
-          seo_title: formData.meta_title,
-          seo_description: formData.meta_description,
-          press_category: formData.press_category || null,
-        };
         // For new articles: create via API directly, then schedule.
         // Bypass handleCreate to avoid onSuccess navigating away prematurely.
         const newArticle = await PublicationsAPI.Articles.createArticle(serverPayload);
         if (newArticle?.id) {
-          await handleSchedule(newArticle.id, scheduledDate, notifyOnScheduledPublish);
+          await handleSchedule(newArticle.id, publishAt, notifyOnScheduledPublish);
         }
       } else if (article?.id) {
-        await handleSchedule(article.id, scheduledDate, notifyOnScheduledPublish);
+        await handleSchedule(
+          article.id,
+          publishAt,
+          notifyOnScheduledPublish,
+          isDirty ? serverPayload : undefined,
+        );
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to schedule article';
@@ -645,7 +623,7 @@ export function ArticleEditor({
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={editorRoot} className="space-y-6">
       <button
         type="button"
         onClick={handleBackClick}

@@ -113,6 +113,32 @@ describe('useArticleForm', () => {
     // Default validate to return no errors (valid)
     mockValidateArticleForm.mockReturnValue([]);
   });
+  it('autosaves edits without closing the editor or dropping the canonical URL', async () => {
+    vi.useFakeTimers();
+    try {
+      const onSuccess = vi.fn();
+      const article = makeArticle({
+        status: 'draft',
+        seo_canonical_url: 'https://example.org/original',
+      });
+      mockUpdateArticle.mockResolvedValueOnce(article);
+      const { result } = renderHook(() => useArticleForm({ article, onSuccess, autoSave: true }));
+      act(() => result.current.updateField('title', 'Updated draft'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(mockUpdateArticle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Updated draft',
+          seo_canonical_url: article.seo_canonical_url,
+        }),
+      );
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(result.current.isDirty).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   // ── Initial state (new article) ───────────────────────────────────────────
 

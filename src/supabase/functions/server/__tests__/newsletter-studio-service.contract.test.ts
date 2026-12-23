@@ -555,11 +555,26 @@ describe('lifecycle transitions', () => {
 });
 
 describe('audience resolution races (review finding)', () => {
+  it('does not queue a campaign postponed after the initial scan', async () => {
+    const draft = await makeDraft();
+    const scheduled = await scheduleCampaign(
+      draft.id,
+      new Date(Date.now() + 3600000).toISOString(),
+    );
+    const result = await promoteDueScheduledCampaign({
+      ...scheduled,
+      scheduledAt: '2020-01-01T00:00:00Z',
+    } as never);
+    expect(result.status).toBe('scheduled');
+    expect(kvStore.get('nlstudio:audience:' + draft.id)).toBeUndefined();
+  });
   it('abandons the queue write when the campaign is cancelled mid-resolve', async () => {
     const campaign = await makeDraft();
     const scheduledAt = new Date(Date.now() + 3_600_000).toISOString();
     await scheduleCampaign(campaign.id, scheduledAt);
     const scheduled = kvStore.get(`nlstudio:campaign:${campaign.id}`) as Record<string, unknown>;
+    scheduled.scheduledAt = new Date(Date.now() - 1000).toISOString();
+    kvStore.set('nlstudio:campaign:' + campaign.id, scheduled);
 
     // Cancel lands while resolveAudience is awaiting its reads.
     deps.listSubscribers.mockImplementation(async () => {
@@ -691,18 +706,17 @@ describe('one-click unsubscribe (RFC 8058)', () => {
 });
 
 describe('the website', () => {
-  it('publishes a draft with no audience, and files it under its issue month', async () => {
+  async function webDraft(title: string, fileName = 'x.pdf', issueMonth = '2026-09') {
     seedGroup();
     const draft = await createCampaign(
-      {
-        title: 'September Market Review',
-        description: 'No email for this one.',
-        listIds: [],
-        issueMonth: '2026-09',
-      },
+      { title, description: 'd', listIds: [], issueMonth },
       'admin-1',
     );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'sept.pdf' });
+    await attachCampaignPdf(draft.id, { bytes: PDF, fileName });
+    return draft;
+  }
+  it('publishes a draft with no audience, and files it under its issue month', async () => {
+    const draft = await webDraft('September Market Review', 'sept.pdf');
 
     const published = await publishCampaign(draft.id);
     expect(published.website).toMatchObject({
@@ -727,12 +741,7 @@ describe('the website', () => {
   });
 
   it('carries an edit through to the live record', async () => {
-    seedGroup();
-    const draft = await createCampaign(
-      { title: 'Original', description: 'd', listIds: [], issueMonth: '2026-09' },
-      'admin-1',
-    );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'x.pdf' });
+    const draft = await webDraft('Original');
     const published = await publishCampaign(draft.id);
 
     await updateCampaign(draft.id, { title: 'Corrected' });
@@ -744,12 +753,7 @@ describe('the website', () => {
   });
 
   it('unpublishes on request and again when the campaign is deleted', async () => {
-    seedGroup();
-    const draft = await createCampaign(
-      { title: 'Temporary', description: 'd', listIds: [], issueMonth: '2026-09' },
-      'admin-1',
-    );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'x.pdf' });
+    const draft = await webDraft('Temporary');
     await publishCampaign(draft.id);
 
     const removed = await unpublishCampaign(draft.id);
@@ -759,23 +763,14 @@ describe('the website', () => {
     expect(storage.unpublished).toEqual(['2026/2026-09-temporary.pdf']);
 
     // Deleting a still-published campaign also takes it off the website.
-    const second = await createCampaign(
-      { title: 'Second', description: 'd', listIds: [], issueMonth: '2026-10' },
-      'admin-1',
-    );
-    await attachCampaignPdf(second.id, { bytes: PDF, fileName: 'x.pdf' });
+    const second = await webDraft('Second', 'x.pdf', '2026-10');
     await publishCampaign(second.id);
     await deleteCampaign(second.id);
     expect(await listPublishedNewsletters()).toHaveLength(0);
   });
 
   it('refreshes the public copy when a published draft gets a replacement PDF (review finding)', async () => {
-    seedGroup();
-    const draft = await createCampaign(
-      { title: 'September', description: 'd', listIds: [], issueMonth: '2026-09' },
-      'admin-1',
-    );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'first.pdf' });
+    const draft = await webDraft('September', 'first.pdf');
     const published = await publishCampaign(draft.id);
     expect(published.website?.pdfFileName).toBe('first.pdf');
 
@@ -794,12 +789,7 @@ describe('the website', () => {
   });
 
   it('says so loudly when the replacement cannot reach the website', async () => {
-    seedGroup();
-    const draft = await createCampaign(
-      { title: 'September', description: 'd', listIds: [], issueMonth: '2026-09' },
-      'admin-1',
-    );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'first.pdf' });
+    const draft = await webDraft('September', 'first.pdf');
     await publishCampaign(draft.id);
 
     const storageModule = await import('../newsletter-studio-storage.ts');
@@ -811,12 +801,7 @@ describe('the website', () => {
   });
 
   it('does not report a withdrawal it could not carry out (review finding)', async () => {
-    seedGroup();
-    const draft = await createCampaign(
-      { title: 'Temporary', description: 'd', listIds: [], issueMonth: '2026-09' },
-      'admin-1',
-    );
-    await attachCampaignPdf(draft.id, { bytes: PDF, fileName: 'x.pdf' });
+    const draft = await webDraft('Temporary');
     const published = await publishCampaign(draft.id);
 
     const storageModule = await import('../newsletter-studio-storage.ts');

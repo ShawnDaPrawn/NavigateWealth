@@ -48,7 +48,9 @@ export function ScheduleDialog({
             value={scheduledDate}
             onChange={setScheduledDate}
             required
-            min={new Date().toISOString().slice(0, 16)}
+            min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+              .toISOString()
+              .slice(0, 16)}
           />
 
           {/* Notification Toggle for Scheduled Publish */}
@@ -74,7 +76,12 @@ export function ScheduleDialog({
           </div>
 
           <div className="flex items-center gap-2 pt-2 flex-wrap">
-            <Button onClick={handleScheduleConfirm} disabled={isProcessing || !scheduledDate}>
+            <Button
+              onClick={() => {
+                if (new Date(scheduledDate).getTime() > Date.now()) void handleScheduleConfirm();
+              }}
+              disabled={isProcessing || !(new Date(scheduledDate).getTime() > Date.now())}
+            >
               <Clock className="h-4 w-4 mr-2" />
               {isProcessing ? 'Scheduling' : 'Schedule'}
             </Button>

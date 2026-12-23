@@ -28,7 +28,9 @@ export function useStudioDashboard() {
   });
 }
 
-export function useStudioCampaigns(filters: { status?: string; search?: string } = {}) {
+export function useStudioCampaigns(
+  filters: { page?: number; status?: string; search?: string } = {},
+) {
   return useQuery({
     queryKey: newsletterKeys.campaigns(filters),
     queryFn: () => newsletterStudioApi.getCampaigns(filters),
@@ -104,11 +106,13 @@ export function useCreateCampaign() {
 }
 
 export function useUpdateCampaign() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateCampaigns();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateCampaignInput }) =>
       newsletterStudioApi.updateCampaign(id, patch),
     onSuccess: (campaign) => {
+      queryClient.setQueryData(newsletterKeys.campaign(campaign.id), campaign);
       invalidate(campaign.id);
       toast.success('Newsletter saved');
     },
@@ -117,11 +121,13 @@ export function useUpdateCampaign() {
 }
 
 export function useUploadCampaignPdf() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateCampaigns();
   return useMutation({
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       newsletterStudioApi.uploadPdf(id, file),
     onSuccess: (campaign) => {
+      queryClient.setQueryData(newsletterKeys.campaign(campaign.id), campaign);
       invalidate(campaign.id);
       toast.success('PDF uploaded');
     },

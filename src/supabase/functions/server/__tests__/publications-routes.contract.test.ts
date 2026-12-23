@@ -59,6 +59,14 @@ vi.mock('../kv_store.tsx', () => ({
     kvStore.delete(k);
   }),
   mget: vi.fn(async (ks: string[]) => ks.map((k) => clone(kvStore.get(k) ?? null))),
+  getByPrefixWhereFieldEquals: vi.fn(async (p: string, field: string, value: string) =>
+    Array.from(kvStore)
+      .filter(
+        ([key, record]) =>
+          key.startsWith(p) && (record as Record<string, unknown>)[field] === value,
+      )
+      .map(([, v]) => clone(v)),
+  ),
   getByPrefix: vi.fn(async (p: string) => {
     const out: unknown[] = [];
     kvStore.forEach((v, k) => k.startsWith(p) && out.push(clone(v)));
@@ -132,6 +140,17 @@ beforeEach(() => {
 });
 
 describe('publications-routes.ts route contracts', () => {
+  it('rejects a manually edited duplicate slug before writing', async () => {
+    kvStore.set('article:a', { id: 'a', slug: 'first' });
+    kvStore.set('article:b', { id: 'b', slug: 'second' });
+    const res = await publications.request('/articles/b', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer test' },
+      body: JSON.stringify({ slug: 'first' }),
+    });
+    expect(res.status).toBe(409);
+    expect(kvStore.get('article:b')).toEqual({ id: 'b', slug: 'second' });
+  });
   it('GET / returns the publications service status envelope', async () => {
     const res = await publications.request('/');
     expect(res.status).toBe(200);

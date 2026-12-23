@@ -5,6 +5,17 @@
  */
 import type { Article, ArticleFormData, ArticleStatus } from '../types';
 
+/** "6 Nov" (this year) or "6 Nov 2025" — the board's Modified column. */
+export function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
 // ============================================================================
 // FORMATTING UTILITIES
 // ============================================================================
