@@ -30,3 +30,9 @@ export function saDayPlus(days: number, now: Date = new Date()): string {
   const [year, month, day] = saToday(now).split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
+
+/** Whole local calendar days since the screening list's YYYY-MM-DD version. */
+export function screeningListDays(versionDate: string, today = saToday()): number {
+  const midnight = (day: string) => Date.parse(day.slice(0, 10) + 'T00:00:00Z');
+  return Math.max(0, (midnight(today) - midnight(versionDate)) / 86_400_000);
+}

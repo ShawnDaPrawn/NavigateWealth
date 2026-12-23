@@ -490,3 +490,13 @@ describe('assumptions and advisory notes', () => {
     expect((results.advisoryNotes ?? []).some((item) => item.includes('No base cost'))).toBe(false);
   });
 });
+
+it('does not charge conveyancing for an excluded property', () => {
+  const home = residence(3000000, 2000000);
+  const excluded = { ...residence(1000000, 0), includeInEstate: false };
+  const assumptions = { conveyancingFeesPerProperty: 50000 };
+  const run = (assets: EstatePlanningAsset[]) =>
+    calc(makeInputs({ assets, assumptions })).deathBalanceSheet;
+  expect(run([home, excluded])).toEqual(run([home]));
+  expect(run([home]).administrationCosts.conveyancingFees).toBe(50000);
+});

@@ -185,9 +185,11 @@ export const productManagementApi = {
 
   createProvider: async (provider: SaveProviderRequest): Promise<Provider> => {
     // Map frontend -> backend (DTO Partial)
+    const slug = provider.name.toLowerCase().replace(/\s+/g, '-');
     const payload: Partial<ProviderDTO> = {
       name: provider.name,
-      code: provider.name.toLowerCase().replace(/\s+/g, '-'), // Simple slug fallback
+      // The server supplies a unique fallback when a slug exceeds the code limit.
+      code: slug.length <= 50 ? slug : undefined,
       type: 'other', // Default type
       description: provider.description,
       logo_url: provider.logo,

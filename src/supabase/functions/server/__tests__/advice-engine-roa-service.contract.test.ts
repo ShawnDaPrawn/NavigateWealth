@@ -589,3 +589,113 @@ describe('buildClientContext needs analyses', () => {
     expect(fnaSummaries.retirement).toMatchObject({ count: 0, published: false });
   });
 });
+
+describe('draft client identity', () => {
+  const clientData = {
+    firstName: 'Jo',
+    lastName: 'Tester',
+    email: 'jo@example.org',
+    mobile: '01234',
+    idOrDob: '1990-01-01',
+    advisorId: ADVISER.id,
+  };
+  it('switches in both directions, clearing the old snapshot and client index', async () => {
+    seedClient();
+    const first = await service.saveDraft({ clientId: CLIENT }, ADVISER);
+    const index = `roa:client:${CLIENT}:draft:${first.id}`;
+    expect(kvStore.has(index)).toBe(true);
+    const manual = await service.saveDraft({ id: first.id, clientData }, ADVISER);
+    expect(manual.clientId).toBeUndefined();
+    expect(manual.clientSnapshot?.displayName).toBe('Jo Tester');
+    expect(kvStore.has(index)).toBe(false);
+    const retained = await service.saveDraft({ id: first.id, selectedModules: [] }, ADVISER);
+    expect(retained.clientData).toEqual(clientData);
+    const restored = await service.saveDraft({ id: first.id, clientId: CLIENT }, ADVISER);
+    expect(restored.clientData).toBeUndefined();
+    expect(restored.clientSnapshot?.displayName).toContain('Thandi');
+    expect(kvStore.has(index)).toBe(true);
+  });
+  it('uses the lightweight profile for document headings even for earlier drafts', async () => {
+    const manual = await service.saveDraft({ clientData }, ADVISER);
+    kvStore.set(DRAFT_KEY(manual.id), { ...manual, clientSnapshot: undefined });
+    const compiled = await service.compileDraft(manual.id, [], ADVISER);
+    expect(compiled.compiledOutput?.client?.displayName).toBe('Jo Tester');
+    expect(compiled.compiledOutput?.html).toContain('Jo Tester');
+    expect(compiled.compiledOutput?.html).not.toContain('Unknown Client');
+  });
+  it('keeps partial information in a draft but refuses compilation', async () => {
+    for (const patch of [{ email: 'not-an-email' }, { firstName: ' ' }, { advisorId: '' }]) {
+      const draft = await service.saveDraft({ clientData: { ...clientData, ...patch } }, ADVISER);
+      await expect(service.compileDraft(draft.id, [], ADVISER)).rejects.toBeInstanceOf(
+        ValidationError,
+      );
+    }
+  });
+  it.each([
+    { firstName: 'Sam', email: 'sam@example.org' },
+    { lastName: 'Other' },
+    { idOrDob: '' },
+    { firstName: ' ' },
+  ])(
+    'keeps manual advice with its original client despite a shared birthday or cleared field %o',
+    async (patch) => {
+      const draft = await service.saveDraft(
+        { clientData, moduleData: { risk: { answer: 1 } } },
+        ADVISER,
+      );
+      await expect(
+        service.saveDraft({ id: draft.id, clientData: { ...clientData, ...patch } }, ADVISER),
+      ).rejects.toThrow('separate draft');
+      const stored = await service.getDraft(draft.id);
+      expect(stored.clientData).toEqual(clientData);
+      expect(stored.clientSnapshot?.displayName).toBe('Jo Tester');
+      expect(stored.moduleData).toEqual(draft.moduleData);
+    },
+  );
+
+  it('protects known identity fields on incomplete legacy profiles while allowing completion', async () => {
+    const draft = await service.saveDraft(
+      {
+        clientData: { firstName: '  JO ', idOrDob: clientData.idOrDob },
+        moduleData: { risk: { answer: 1 } },
+      },
+      ADVISER,
+    );
+    for (const patch of [{ firstName: 'Other' }, { idOrDob: '1990-01-02' }]) {
+      await expect(
+        service.saveDraft({ id: draft.id, clientData: { ...clientData, ...patch } }, ADVISER),
+      ).rejects.toThrow('separate draft');
+    }
+    const completed = await service.saveDraft({ id: draft.id, clientData }, ADVISER);
+    expect(completed.clientSnapshot?.displayName).toBe('Jo Tester');
+    expect(completed.moduleData).toEqual(draft.moduleData);
+  });
+
+  it('retains names recorded in a snapshot when the legacy profile is missing one', async () => {
+    const draft = await service.saveDraft(
+      { clientData, moduleData: { risk: { answer: 1 } } },
+      ADVISER,
+    );
+    kvStore.set(DRAFT_KEY(draft.id), { ...draft, clientData: { ...clientData, lastName: '' } });
+    await expect(
+      service.saveDraft(
+        { id: draft.id, clientData: { ...clientData, lastName: 'Other' } },
+        ADVISER,
+      ),
+    ).rejects.toThrow('separate draft');
+    const retained = await service.saveDraft({ id: draft.id, selectedModules: [] }, ADVISER);
+    expect(retained.clientSnapshot?.displayName).toBe('Jo Tester');
+  });
+
+  it('keeps client-specific advice on its original draft', async () => {
+    seedClient();
+    const draft = await service.saveDraft(
+      { clientId: CLIENT, moduleData: { risk: { answer: 1 } } },
+      ADVISER,
+    );
+    await expect(service.saveDraft({ id: draft.id, clientData }, ADVISER)).rejects.toThrow(
+      'separate draft',
+    );
+    expect((await service.getDraft(draft.id)).clientId).toBe(CLIENT);
+  });
+});

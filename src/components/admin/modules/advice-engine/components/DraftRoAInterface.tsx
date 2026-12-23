@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { completeRoAClient } from '@/shared/roaClient';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 
@@ -47,6 +48,8 @@ const STEPS = [
 export function DraftRoAInterface() {
   const { confirm: askConfirm, confirmDialog } = useConfirm();
   const [currentStep, setCurrentStep] = useState(0);
+  const savingStep = useRef(false);
+  const editRevision = useRef(0);
   // The top-bar trail follows the wizard: "Draft RoA / Client", "/ Modules"…
   // (Advice Engine sets "Draft RoA" when the tab opens; this component is only
   // mounted on that tab, so it owns the trail from here.)
@@ -54,7 +57,12 @@ export function DraftRoAInterface() {
     currentStep === 0
       ? [{ label: 'Draft RoA' }]
       : [
-          { label: 'Draft RoA', onClick: () => setCurrentStep(0) },
+          {
+            label: 'Draft RoA',
+            onClick: () => {
+              if (!savingStep.current) setCurrentStep(0);
+            },
+          },
           { label: STEPS[currentStep].title },
         ],
   );
@@ -125,48 +133,38 @@ export function DraftRoAInterface() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep, roaDraft?.id]);
 
+  // Only show the next step once its input is durable. A late response must
+  // never replace an edit made while the save was in flight.
   const handleNext = async () => {
-    if (currentStep < STEPS.length - 1) {
-      setCurrentStep(currentStep + 1);
-      await autoSave();
-    }
-  };
-
-  const handlePrevious = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
-
-  const autoSave = async (draftToSave = roaDraft) => {
-    if (!draftToSave) return;
-
+    if (!roaDraft || savingStep.current || currentStep >= STEPS.length - 1 || !canProceed()) return;
+    const revision = editRevision.current;
+    savingStep.current = true;
     setIsAutoSaving(true);
     try {
-      const savedDraft = await roaApi.saveDraft(draftToSave.id, draftToSave);
+      const savedDraft = await roaApi.saveDraft(roaDraft.id, roaDraft);
+      void queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
+      if (revision !== editRevision.current) {
+        toast.info('There are newer changes. Continue again to save them.');
+        return;
+      }
       setRoaDraft(savedDraft);
-      queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
+      setCurrentStep(currentStep + 1);
     } catch (error) {
-      console.error('Failed to save RoA draft:', error);
       toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Could not save RoA draft — your changes are kept locally.',
-      );
-      setRoaDraft((prev) =>
-        prev
-          ? {
-              ...prev,
-              updatedAt: new Date(),
-            }
-          : null,
+        error instanceof Error ? error.message : 'Could not save the draft. Please try again.',
       );
     } finally {
+      savingStep.current = false;
       setIsAutoSaving(false);
     }
   };
 
+  const handlePrevious = () => {
+    if (currentStep > 0 && !savingStep.current) setCurrentStep(currentStep - 1);
+  };
+
   const updateDraft = (updates: Partial<RoADraft>) => {
+    editRevision.current++;
     setRoaDraft((prev) => (prev ? { ...prev, ...updates } : null));
   };
 
@@ -255,7 +253,10 @@ export function DraftRoAInterface() {
       case 0: // Start
         return true;
       case 1: // Client
-        return roaDraft && (roaDraft.clientId || roaDraft.clientData);
+        return (
+          roaDraft &&
+          (roaDraft.clientId ? !roaDraft.clientData : completeRoAClient(roaDraft.clientData))
+        );
       case 2: // Modules
         return roaDraft && roaDraft.selectedModules.length > 0;
       case 3: // Conversation (form fallback per module)
@@ -414,11 +415,11 @@ export function DraftRoAInterface() {
 
       {/* Navigation */}
       <div className="flex items-center justify-between">
-        <Button variant="outline" onClick={handlePrevious}>
+        <Button variant="outline" onClick={handlePrevious} disabled={isAutoSaving}>
           Back
         </Button>
         {currentStep < STEPS.length - 1 && (
-          <Button onClick={handleNext} disabled={!canProceed()}>
+          <Button onClick={handleNext} disabled={isAutoSaving || !canProceed()}>
             {continueLabel}
           </Button>
         )}

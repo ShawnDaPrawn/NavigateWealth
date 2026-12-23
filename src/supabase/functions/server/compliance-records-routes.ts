@@ -8,9 +8,10 @@
  * writes an entry they cannot afterwards see.
  */
 
+import { activeRatings } from './compliance-active-ratings.ts';
 import { Hono } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
-import { saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
+import { saDayPlus, saToday, screeningListDays } from '../../../shared/compliance/calendar.ts';
 import {
   addBusinessDays,
   FIC_DEADLINE_DAYS,
@@ -659,21 +660,12 @@ app.get(
       ? (await listEntries('fic-reports')).filter((e) => e.values.status === 'Being assessed')
           .length
       : 0;
-    const ended = new Set(subjects.filter((s) => s.endedAt).map((s) => s.subjectId));
     const settings = (live ?? draft)!.settings;
-    const latest = new Map<string, (typeof reports)[number]>();
-    for (const r of reports) {
-      // The rating in force is the one finalised last. An ended relationship is
-      // no longer rated or reviewed.
-      if (r.status !== 'finalised' || ended.has(r.subjectId)) continue;
-      const seen = latest.get(r.subjectId);
-      if (!seen || (r.finalisedAt || '') > (seen.finalisedAt || '')) latest.set(r.subjectId, r);
-    }
-    const rated = [...latest.values()];
+    const rated = activeRatings(reports, subjects);
     const stale = lists.filter((l) => {
       if (l.editable) return false;
-      if (!l.versionDate) return l.required;
-      return (Date.now() - new Date(l.versionDate).getTime()) / 86_400_000 > settings.listStaleDays;
+      if (!l.versionDate || !l.entries) return l.required;
+      return screeningListDays(l.versionDate, today) > settings.listStaleDays;
     });
     const registerAttention: Array<{ registerId: string; name: string; count: number }> = [];
     for (const definition of REGISTERS) {
@@ -700,6 +692,7 @@ app.get(
         drafts: reports.filter((r) => r.status === 'draft').length,
         awaitingApproval: reports.filter((r) => r.status === 'awaiting_approval').length,
         stopped: reports.filter((r) => r.status === 'stopped').length,
+        reviewIds: rated.filter((r) => r.nextReviewOn && r.nextReviewOn <= soon).map((r) => r.id),
         overdue: rated.filter((r) => r.nextReviewOn && r.nextReviewOn < today).length,
         dueSoon: rated.filter((r) => r.nextReviewOn >= today && r.nextReviewOn <= soon).length,
       },

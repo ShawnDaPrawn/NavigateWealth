@@ -21,7 +21,30 @@ vi.mock('sonner', () => ({
 }));
 
 vi.mock('../roa-steps/RoAStepClient', () => ({
-  RoAStepClient: () => <div>client-step</div>,
+  RoAStepClient: ({ onUpdate }: { onUpdate: (updates: Partial<RoADraft>) => void }) => (
+    <div>
+      <span>client-step</span>
+      <button onClick={() => onUpdate({ clientId: 'test-id', clientData: undefined })}>
+        Select existing
+      </button>
+      <button
+        onClick={() =>
+          onUpdate({
+            clientData: {
+              firstName: 'Only',
+              lastName: '',
+              email: '',
+              mobile: '',
+              idOrDob: '',
+              advisorId: '',
+            },
+          })
+        }
+      >
+        Partial profile
+      </button>
+    </div>
+  ),
 }));
 vi.mock('../roa-steps/RoAStepModules', () => ({
   RoAStepModules: () => <div>modules-step</div>,
@@ -165,4 +188,34 @@ describe('DraftRoAInterface — breadcrumb', () => {
     expect(await screen.findByText('client-step')).toBeTruthy();
     await waitFor(() => expect(labels()).toEqual(['Draft RoA', 'Client']));
   });
+});
+
+it('waits for a durable client choice before showing modules and keeps the choice on a failed save', async () => {
+  const chosen = { ...serverDraft, clientId: 'test-id' };
+  let finish = (draft: RoADraft) => {
+    void draft;
+  };
+  mockedSaveDraft
+    .mockResolvedValueOnce(serverDraft)
+    .mockRejectedValueOnce(new Error('Try again'))
+    .mockImplementationOnce(
+      () =>
+        new Promise<RoADraft>((resolve) => {
+          finish = resolve;
+        }),
+    );
+  renderInterface();
+  fireEvent.click(await screen.findByRole('button', { name: /Begin RoA draft/i }));
+  fireEvent.click(await screen.findByText('Partial profile'));
+  const next = screen.getByRole('button', { name: 'Continue to modules' }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  fireEvent.click(screen.getByText('Select existing'));
+  fireEvent.click(next);
+  await waitFor(() => expect(next.disabled).toBe(false));
+  expect(screen.queryByText('modules-step')).toBeNull();
+  fireEvent.click(next);
+  expect(next.disabled).toBe(true);
+  expect(screen.queryByText('modules-step')).toBeNull();
+  finish(chosen);
+  expect(await screen.findByText('modules-step')).toBeTruthy();
 });

@@ -406,9 +406,9 @@ describe('dates', () => {
 
   it('nextAnniversary returns the next future occurrence, preserving month/day', () => {
     const input = '1980-06-15T00:00:00Z';
-    const result = nextAnniversary(input);
+    const result = nextAnniversary(input, new Date(2026, 0, 1));
     expect(result).toBeInstanceOf(Date);
-    expect(result!.getTime()).toBeGreaterThanOrEqual(Date.now() - 1000);
+    expect(result!.getFullYear()).toBe(2026);
     const d = new Date(input);
     expect(result!.getMonth()).toBe(d.getMonth());
     expect(result!.getDate()).toBe(d.getDate());

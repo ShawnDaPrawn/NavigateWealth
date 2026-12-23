@@ -1,7 +1,8 @@
 /** How current a screening list is, and small formatting shared by the list screens. */
 import type { DsTone } from '../../../../layout/page';
 import type { ScreeningAlert, StoredList } from '../../../../../../shared/compliance';
-import { daysUntil, today } from '../../format';
+import { screeningListDays } from '../../../../../../shared/compliance/calendar';
+import { today } from '../../format';
 import { useRmcp } from '../../hooks';
 
 export const DEFAULT_STALE_DAYS = 90;
@@ -36,7 +37,7 @@ export function listAge(list: StoredList, staleDays: number, from = today()): Li
       urgent: list.required,
     };
   }
-  const days = Math.max(0, -daysUntil(list.versionDate, from));
+  const days = screeningListDays(list.versionDate, from);
   if (days > staleDays) {
     return { state: 'stale', days, label: `${days} days old`, tone: 'warn', urgent: false };
   }

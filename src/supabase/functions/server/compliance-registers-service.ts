@@ -7,6 +7,7 @@
  * off the reports each time, so they cannot drift from their source.
  */
 
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import {
   addBusinessDays,
   DEFAULT_OBLIGATIONS,
@@ -367,7 +368,7 @@ export async function addFileReview(
     await addEntry(
       'breaches',
       {
-        found: review.createdAt.slice(0, 10),
+        found: saToday(new Date(review.createdAt)),
         rule: 'File review',
         what: `${findings} ${findings === 1 ? 'finding' : 'findings'} in ${review.adviser}’s files for ${review.period}`,
         impact: `${review.files.filter((f) => f.failed.length).length} client files`,

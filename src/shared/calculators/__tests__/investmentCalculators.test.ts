@@ -87,6 +87,21 @@ describe('tax-free savings', () => {
     inflation: 0,
   };
 
+  it('distinguishes an annual excess already paid from future monthly plans', () => {
+    const result = (paid: number) =>
+      tfsa.compute({
+        ...empty,
+        contributedToDate: paid,
+        contributedThisYear: paid,
+        monthlyContribution: 0,
+      });
+    const room = (paid: number) =>
+      result(paid).figures.find((x) => x.label === 'Room left this tax year');
+    expect(room(T.annualLimit)?.tone).toBe('neutral');
+    expect(room(T.annualLimit + 4000)?.tone).toBe('warn');
+    expect(room(T.annualLimit + 4000)?.meta).toContain('R1,600');
+    expect(result(T.annualLimit + 4000).notes.join(' ')).toContain('R4,000 already paid');
+  });
   it('pays in no more than the yearly limit, and stops at the lifetime limit', () => {
     const result = tfsa.compute(empty);
     const rows = result.tables[0].rows;

@@ -152,12 +152,13 @@ export function estateAssetsFromProfile(rows: unknown): EstateRecordAsset[] {
     if (!name && currentValue === 0) return;
 
     const [type, defaultSubType] = PROFILE_ASSET_KIND[text(row.type)] ?? ['personal', 'other'];
-    // The first property is taken as the home (it carries the primary
-    // residence CGT exclusion); any further property as a rental.
-    let subType = defaultSubType;
-    if (type === 'property') subType = properties++ === 0 ? 'primary_residence' : 'rental';
-
     const ownership = PROFILE_OWNERSHIP[text(row.ownershipType)] ?? 'sole';
+    const includeInEstate = ownership !== 'trust' && ownership !== 'company';
+    // Only the first eligible property is treated as the client's home.
+    let subType = defaultSubType;
+    if (type === 'property')
+      subType = includeInEstate && properties++ === 0 ? 'primary_residence' : 'rental';
+
     assets.push({
       id: text(row.id) || `profile-asset-${index + 1}`,
       type,
@@ -169,7 +170,7 @@ export function estateAssetsFromProfile(rows: unknown): EstateRecordAsset[] {
       location: 'south_africa',
       liquidity: liquidityOf(type, subType),
       // Assets held in a trust or company are not the client's to bequeath.
-      includeInEstate: ownership !== 'trust' && ownership !== 'company',
+      includeInEstate,
       // Base cost from Assets & liabilities, where captured; the calculator
       // takes the gain as value less base cost.
       purchasePrice: amount(row.purchasePrice),

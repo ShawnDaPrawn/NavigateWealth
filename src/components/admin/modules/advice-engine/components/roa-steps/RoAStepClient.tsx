@@ -33,7 +33,7 @@ export function RoAStepClient({ draft, onUpdate }: RoAStepClientProps) {
   const { data: clientContext } = useRoAClientContext(draft?.clientId);
 
   React.useEffect(() => {
-    if (!draft?.clientId || !clientContext) return;
+    if (!draft?.clientId || clientContext?.clientSnapshot.clientId !== draft.clientId) return;
     if (draft.contextCapturedAt === clientContext.clientSnapshot.capturedAt) return;
 
     onUpdate({
@@ -46,7 +46,10 @@ export function RoAStepClient({ draft, onUpdate }: RoAStepClientProps) {
   const handleSelectExistingClient = (client: ClientSearchResult) => {
     onUpdate({
       clientId: client.user_id,
-      clientData: undefined, // Clear any new client data
+      clientData: undefined,
+      ...(draft?.clientId !== client.user_id
+        ? { clientSnapshot: undefined, contextCapturedAt: undefined }
+        : {}),
     });
     setSearchTerm('');
   };
@@ -54,7 +57,9 @@ export function RoAStepClient({ draft, onUpdate }: RoAStepClientProps) {
   const handleNewClientChange = (data: NonNullable<RoADraft['clientData']>) => {
     onUpdate({
       clientData: data,
-      clientId: undefined, // Clear existing client selection
+      clientId: undefined,
+      clientSnapshot: undefined,
+      contextCapturedAt: undefined,
     });
   };
 

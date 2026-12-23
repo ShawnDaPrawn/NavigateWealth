@@ -182,3 +182,26 @@ describe('South African dates, between midnight and 02:00', () => {
     expect(task!.due_date).toBe('2026-12-19');
   });
 });
+
+it('dates a failed review breach on the local side of New Year', async () => {
+  vi.setSystemTime(new Date('2026-12-31T23:00:00Z'));
+  await call(records, '/file-reviews', {
+    body: {
+      adviser: 'A',
+      period: 'Jan 2027',
+      checks: ['Advice'],
+      files: [{ client: 'B', failed: [0], note: 'Pending' }],
+    },
+  });
+  const breaches = await call(records, '/registers/breaches');
+  expect(breaches.entries[0].values.found).toBe('2027-01-01');
+});
+it('changes list freshness only after the last permitted calendar day', async () => {
+  await upload('fic-tfs', 'Name\nSomebody Else\n');
+  const stale = async () =>
+    (await call(records, '/overview')).lists.find((l: { id: string }) => l.id === 'fic-tfs').stale;
+  vi.setSystemTime(new Date('2027-03-17T21:59:00Z'));
+  expect(await stale()).toBe(false);
+  vi.setSystemTime(new Date('2027-03-17T22:00:00Z'));
+  expect(await stale()).toBe(true);
+});

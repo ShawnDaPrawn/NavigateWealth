@@ -13,7 +13,8 @@
  * most once a day.
  */
 
-import { saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
+import { activeRatings } from './compliance-active-ratings.ts';
+import { saDayPlus, saToday, screeningListDays } from '../../../shared/compliance/calendar.ts';
 import type { NightlyHeartbeat, NightlySummary } from '../../../shared/compliance/stored.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { getConfigState, type Actor } from './compliance-config-service.ts';
@@ -82,7 +83,7 @@ async function staleLists(): Promise<NightlySummary['staleLists']> {
       found.push({ name: list.name, state: 'empty', days: 0 });
       continue;
     }
-    const days = Math.floor((Date.now() - new Date(list.versionDate).getTime()) / 86_400_000);
+    const days = screeningListDays(list.versionDate);
     if (days > staleDays) found.push({ name: list.name, state: 'stale', days });
   }
   return found;
@@ -99,20 +100,14 @@ async function digestFigures(tonight: NightlySummary): Promise<DigestFigures> {
     listObligations(),
     listSubjects(),
   ]);
-  const ended = new Set(subjects.filter((s) => s.endedAt).map((s) => s.subjectId));
-  const latest = new Map<string, (typeof reports)[number]>();
-  for (const r of reports) {
-    if (r.status !== 'finalised' || ended.has(r.subjectId)) continue;
-    const seen = latest.get(r.subjectId);
-    if (!seen || (r.finalisedAt || '') > (seen.finalisedAt || '')) latest.set(r.subjectId, r);
-  }
   return {
     awaitingApproval: reports.filter((r) => r.status === 'awaiting_approval').map((r) => r.number),
     stopped: reports.filter((r) => r.status === 'stopped').map((r) => r.number),
     openAlerts: alerts.filter((a) => a.status === 'open').length,
     concernsBeingAssessed: concerns.filter((e) => e.values.status === 'Being assessed').length,
-    reviewsOverdue: [...latest.values()].filter((r) => r.nextReviewOn && r.nextReviewOn < today)
-      .length,
+    reviewsOverdue: activeRatings(reports, subjects).filter(
+      (r) => r.nextReviewOn && r.nextReviewOn < today,
+    ).length,
     obligationsOverdue: duties.filter((o) => o.nextDue && o.nextDue < today).length,
     obligationsDueSoon: duties.filter(
       (o) => o.nextDue && o.nextDue >= today && o.nextDue <= saDayPlus(7),

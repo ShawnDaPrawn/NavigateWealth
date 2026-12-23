@@ -1,3 +1,4 @@
+import { completeRoAClient } from '../../../../shared/roaClient.ts';
 import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
@@ -333,7 +334,20 @@ export function validateDraftWithContracts(
   const warnings: RoAValidationIssue[] = [];
   const contractsById = new Map(contracts.map((contract) => [contract.id, contract]));
 
-  if (!draft.clientId && !draft.clientData) {
+  if (draft.clientId && draft.clientData) {
+    blocking.push({
+      id: 'client_ambiguous',
+      severity: 'blocking',
+      message: 'Select one client before compiling this RoA.',
+    });
+  } else if (!draft.clientId && draft.clientData && !completeRoAClient(draft.clientData)) {
+    blocking.push({
+      id: 'client_incomplete',
+      severity: 'blocking',
+      message:
+        'Complete the new client profile, including a valid email and adviser, before compiling.',
+    });
+  } else if (!draft.clientId && !draft.clientData) {
     blocking.push({
       id: 'client_required',
       severity: 'blocking',

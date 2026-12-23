@@ -12,14 +12,7 @@ import {
 import { usePersonnel } from '../../hooks/usePersonnel';
 import { Notice } from '../../../../layout/page';
 
-interface ClientData {
-  firstName: string;
-  lastName: string;
-  email: string;
-  mobile: string;
-  idOrDob: string;
-  advisorId: string;
-}
+import { completeRoAClient, type RoAManualClient as ClientData } from '@/shared/roaClient';
 
 interface NewClientFormProps {
   onDataChange: (data: ClientData) => void;
@@ -87,17 +80,6 @@ export function NewClientForm({ onDataChange, initialData }: NewClientFormProps)
           className: 'border-red-500',
         }
       : {};
-
-  const isValid = () => {
-    return (
-      formData.firstName &&
-      formData.lastName &&
-      formData.email &&
-      formData.mobile &&
-      formData.idOrDob &&
-      formData.advisorId
-    );
-  };
 
   return (
     <Card>
@@ -208,7 +190,7 @@ export function NewClientForm({ onDataChange, initialData }: NewClientFormProps)
         </div>
 
         {/* Validation Status */}
-        {!isValid() && (
+        {!completeRoAClient(formData) && (
           <Notice kind="attention" title="Complete the required fields.">
             Fields marked * are needed before this RoA can be compiled.
           </Notice>

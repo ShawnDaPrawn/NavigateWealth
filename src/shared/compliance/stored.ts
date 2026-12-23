@@ -75,6 +75,8 @@ export interface ComplianceOverview {
     stopped: number;
     overdue: number;
     dueSoon: number;
+    /** Active final reports behind the overdue and due-soon counts. */
+    reviewIds?: string[];
   };
   /**
    * `low`, `medium` and `high` count every client that holds a rating: people,

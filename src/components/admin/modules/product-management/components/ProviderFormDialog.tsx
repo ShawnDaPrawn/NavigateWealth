@@ -17,7 +17,6 @@ import { FormErrorBanner } from '../../../layout/page';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
 import {
   PRODUCT_CATEGORIES,
-  ProductCategoryId,
   SaveProviderRequest,
   getProductCategoryLabel,
   isPortalAutomationCategory,
@@ -28,10 +27,15 @@ interface ProviderFormDialogProps {
   onClose: () => void;
   initialData?: {
     name: string;
-    description: string;
-    categoryIds: ProductCategoryId[];
-    logo: string;
+    description?: string;
+    categoryIds: string[];
+    logo?: string;
+    active?: boolean;
+    website?: string;
+    contactEmail?: string;
+    contactPhone?: string;
   };
+  otherNames?: string[];
   onSave: (data: SaveProviderRequest) => Promise<void>;
   isSaving: boolean;
   title?: string;
@@ -42,7 +46,8 @@ interface ProviderFormDialogProps {
 export function ProviderFormDialog({ 
   isOpen, 
   onClose, 
-  initialData, 
+  initialData,
+  otherNames = [],
   onSave, 
   isSaving,
   title,
@@ -71,13 +76,13 @@ export function ProviderFormDialog({
       if (initialData) {
         setFormData({
             name: initialData.name,
-            description: initialData.description,
-            categoryIds: initialData.categoryIds as string[],
-            logo: initialData.logo,
-            active: true, // Default or pass in
-            website: '',
-            contactEmail: '',
-            contactPhone: ''
+            description: initialData.description ?? '',
+            categoryIds: initialData.categoryIds,
+            logo: initialData.logo ?? '',
+            active: initialData.active ?? true,
+            website: initialData.website,
+            contactEmail: initialData.contactEmail,
+            contactPhone: initialData.contactPhone,
         });
       } else {
         setFormData({
@@ -132,8 +137,15 @@ export function ProviderFormDialog({
         nameInputRef.current?.focus();
         return;
       }
+      const name = formData.name.trim();
+      if (otherNames.some((n) => n.trim().toLowerCase() === name.toLowerCase())) {
+         setNameError('A provider with this name already exists');
+         nameInputRef.current?.focus();
+         return;
+      }
       await onSave({
         ...formData,
+        name,
         categoryIds: formData.categoryIds.filter(isPortalAutomationCategory),
       });
   };

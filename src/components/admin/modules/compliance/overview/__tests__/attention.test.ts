@@ -133,3 +133,20 @@ describe('currentReports', () => {
     expect(rows.map((r) => r.id).sort()).toEqual(['new', 'other']);
   });
 });
+
+it('only names the active report IDs behind the overdue and upcoming counts', () => {
+  const overview = overviewFixture();
+  overview.reports = { ...overview.reports, overdue: 1, dueSoon: 1, reviewIds: ['active', 'soon'] };
+  const reports = ['past', 'active', 'soon', 'ended'].map((id, i) =>
+    reportFixture({
+      id,
+      subjectId: id,
+      subjectName: id,
+      status: 'finalised',
+      nextReviewOn: ['2026-10-01', '2026-11-28', '2026-11-30', '2026-12-05'][i],
+    }),
+  );
+  const items = buildAttention({ overview, reports, today: TODAY });
+  expect(items.find((x) => x.id === 'overdue')?.detail).toBe('active · oldest was due 28 Nov 2026');
+  expect(items.find((x) => x.id === 'due-soon')?.detail).toBe('soon');
+});

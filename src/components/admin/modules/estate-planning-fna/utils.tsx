@@ -293,7 +293,7 @@ function buildDeathBalanceSheet(inputs: EstatePlanningInputs): DeathBalanceSheet
 
   // Calculate administration costs. The executor's tariff is quoted
   // excluding VAT; VAT is added on top.
-  const propertyCount = assets.filter((a) => a.type === 'property').length;
+  const propertyCount = assets.filter((a) => a.includeInEstate && a.type === 'property').length;
   const executorFees = grossEstateAssets.total * (assumptions.executorFeePercentage / 100);
   const executorFeesVat = executorFees * ESTATE_PLANNING_CONSTANTS.VAT_RATE;
 

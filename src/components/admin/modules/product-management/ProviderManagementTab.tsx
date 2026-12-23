@@ -7,7 +7,6 @@ import {
   SaveProviderRequest,
   getPortalAutomationCategoryOptions,
   getProductCategoryLabel,
-  type ProductCategoryId,
 } from './types';
 import { useProviders } from './hooks/useProviders';
 import { DsButton, ErrorState, useBreadcrumbTrail } from '../../layout/page';
@@ -203,16 +202,10 @@ export function ProviderManagementTab() {
       <ProviderFormDialog
         isOpen={isModalOpen}
         onClose={handleCloseModal}
-        initialData={
-          editingProvider
-            ? {
-                name: editingProvider.name,
-                description: editingProvider.description || '',
-                categoryIds: editingProvider.categoryIds as unknown as ProductCategoryId[],
-                logo: editingProvider.logo || '',
-              }
-            : undefined
-        }
+        initialData={editingProvider ?? undefined}
+        otherNames={providers
+          .filter((item) => item.id !== editingProvider?.id)
+          .map((item) => item.name)}
         onSave={handleSave}
         isSaving={isSaving}
         onDelete={

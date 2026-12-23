@@ -39,3 +39,34 @@ describe('ProviderFormDialog', () => {
     expect(onDelete).toHaveBeenCalled();
   });
 });
+
+it('preserves the provider status and contacts after a name collision and a retry', () => {
+  const onSave = vi.fn();
+  const initialData = {
+    name: 'Test',
+    description: 'Old',
+    categoryIds: ['medical_aid'],
+    active: false,
+    website: 'https://example.org',
+    contactEmail: 'test@example.org',
+    contactPhone: '000',
+  };
+  render(
+    <ProviderFormDialog
+      isOpen
+      onClose={vi.fn()}
+      isSaving={false}
+      onSave={onSave}
+      initialData={initialData}
+      otherNames={['Taken']}
+    />,
+  );
+  const input = screen.getByLabelText('Provider name');
+  fireEvent.change(input, { target: { value: '  TAKEN ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(screen.getByText('A provider with this name already exists')).toBeTruthy();
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'New' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ...initialData, name: 'New' }));
+});

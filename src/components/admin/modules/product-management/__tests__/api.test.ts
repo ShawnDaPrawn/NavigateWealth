@@ -486,3 +486,16 @@ describe('productManagementApi', () => {
     });
   });
 });
+
+it.each([50, 51, 200])(
+  'does not send overlong provider codes for a %s-character name',
+  async (length) => {
+    mockApiPost.mockResolvedValue({ provider: MOCK_PROVIDER_DTO });
+    const name = 'A'.repeat(length);
+    await productManagementApi.createProvider({ name, active: true, categoryIds: [] });
+    expect(mockApiPost).toHaveBeenCalledWith(
+      'product-management/providers',
+      expect.objectContaining({ name, code: length > 50 ? undefined : name.toLowerCase() }),
+    );
+  },
+);

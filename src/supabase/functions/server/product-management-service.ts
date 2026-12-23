@@ -5,7 +5,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { ValidationError, NotFoundError } from './error.middleware.ts';
+import { APIError, ValidationError, NotFoundError } from './error.middleware.ts';
 import type { Provider, Product, Integration, ProductFilters } from './product-management-types.ts';
 
 const log = createModuleLogger('product-management-service');
@@ -72,7 +72,7 @@ export class ProductManagementService {
     const provider: Provider = {
       id: providerId,
       name: data.name!,
-      code: data.code!,
+      code: data.code || providerId,
       type: data.type || 'insurance',
       description: data.description,
       category_ids: data.category_ids || [],
@@ -304,20 +304,11 @@ export class ProductManagementService {
       throw new NotFoundError('Integration not found');
     }
 
-    // TODO: Implement actual integration sync logic
-    // This would call external APIs, fetch product data, etc.
-
-    integration.last_sync = new Date().toISOString();
-    integration.updated_at = new Date().toISOString();
-
-    await kv.set(`integration:${integrationId}`, integration);
-
-    log.success('Integration synced', { integrationId });
-
-    return {
-      success: true,
-      message: 'Integration sync completed successfully',
-    };
+    throw new APIError(
+      'Legacy sync is unavailable. Use Product Management > Integrations.',
+      501,
+      'SYNC_UNAVAILABLE',
+    );
   }
 
   // ========================================================================
@@ -332,15 +323,11 @@ export class ProductManagementService {
       throw new ValidationError('File is required');
     }
 
-    // TODO: Implement CSV/Excel parsing
-    // For now, return placeholder
-
-    log.info('Processing product upload', { fileName: file.name, size: file.size });
-
-    return {
-      success: true,
-      count: 0,
-    };
+    throw new APIError(
+      'Legacy import is unavailable. Use Product Management > Integrations.',
+      501,
+      'IMPORT_UNAVAILABLE',
+    );
   }
 
   /**

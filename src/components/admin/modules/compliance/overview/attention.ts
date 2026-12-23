@@ -134,7 +134,9 @@ export function buildAttention({
     });
   }
 
-  const current = currentReports(reports);
+  const ids = overview.reports.reviewIds;
+  const active = ids && new Set(ids);
+  const current = currentReports(active ? reports.filter((r) => active.has(r.id)) : reports);
   const overdue = current.filter((r) => r.nextReviewOn && r.nextReviewOn < today);
   if (overview.reports.overdue > 0) {
     const oldest = [...overdue].sort((a, b) => a.nextReviewOn.localeCompare(b.nextReviewOn))[0];
@@ -165,7 +167,7 @@ export function buildAttention({
 
   for (const list of overview.lists.filter((l) => l.stale)) {
     const full = lists.find((l) => l.id === list.id);
-    const never = !list.versionDate;
+    const never = !list.versionDate || !list.entries;
     const age = never ? 0 : -daysUntil(list.versionDate, today);
     items.push({
       id: `list:${list.id}`,

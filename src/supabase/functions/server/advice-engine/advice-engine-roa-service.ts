@@ -6,6 +6,7 @@
  * normalisation and document compilation without changing where drafts live.
  */
 
+import { prepareRoAForCompilation, resolveDraftClient } from './advice-engine-roa-client.ts';
 import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
@@ -23,7 +24,6 @@ import {
   CLIENT_FILE_PREFIX,
   GENERATED_PREFIX,
   buildAdviserSnapshot,
-  buildClientContext,
   createDocumentArtifacts,
   publishClientDocumentRegisterEntry,
   validateDraftWithContracts,
@@ -84,6 +84,9 @@ const DRAFT_PREFIX = 'roa:draft:';
 /** Per-module conversation transcripts (distinct namespace so it never pollutes draft listings). */
 export const CONVERSATION_PREFIX = 'roa:conversation:';
 const CLIENT_DRAFT_PREFIX = (clientId: string) => `roa:client:${clientId}:draft:`;
+function removeClientDraftLink(clientId: string, draftId: string) {
+  return kv.del(CLIENT_DRAFT_PREFIX(clientId) + draftId);
+}
 const ADVISER_DRAFT_PREFIX = (adviserId: string) => `roa:adviser:${adviserId}:draft:`;
 const EVIDENCE_PREFIX = 'roa:evidence:';
 const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
@@ -143,19 +146,11 @@ export class AdviceEngineRoAService {
     const previousModules = existing?.selectedModules || [];
     const adviserSnapshot = await buildAdviserSnapshot(user);
 
-    let clientSnapshot = input.clientSnapshot || existing?.clientSnapshot;
-    let contextCapturedAt = existing?.contextCapturedAt;
-
-    if (input.clientId && (!existing || existing.clientId !== input.clientId || !clientSnapshot)) {
-      const context = await buildClientContext(input.clientId, user);
-      clientSnapshot = context.clientSnapshot;
-      contextCapturedAt = context.clientSnapshot.capturedAt;
-    }
-
+    const client = await resolveDraftClient(input, existing, user, now);
+    const { contextCapturedAt } = client;
     const draft: RoADraftRecord = {
       id: draftId,
-      clientId: input.clientId ?? existing?.clientId,
-      clientData: input.clientData ?? existing?.clientData,
+      ...client,
       selectedModules,
       moduleData,
       moduleOutputs: input.moduleOutputs || existing?.moduleOutputs,
@@ -174,9 +169,7 @@ export class AdviceEngineRoAService {
       createdBy: existing?.createdBy || user.id,
       updatedBy: user.id,
       adviserId: existing?.adviserId || user.id,
-      clientSnapshot,
       adviserSnapshot,
-      contextCapturedAt,
       finalisedAt: input.finalisedAt || existing?.finalisedAt,
       finalisedBy: input.finalisedBy || existing?.finalisedBy,
       lockedAt: input.lockedAt || existing?.lockedAt,
@@ -217,6 +210,9 @@ export class AdviceEngineRoAService {
 
     await kv.set(`${DRAFT_PREFIX}${draft.id}`, draft);
 
+    if (existing?.clientId && existing.clientId !== draft.clientId) {
+      await removeClientDraftLink(existing.clientId, draft.id);
+    }
     if (draft.clientId) {
       await kv.set(`${CLIENT_DRAFT_PREFIX(draft.clientId)}${draft.id}`, {
         draftId: draft.id,
@@ -607,7 +603,7 @@ export class AdviceEngineRoAService {
 
     await kv.del(`${DRAFT_PREFIX}${draftId}`);
     if (clientId) {
-      await kv.del(`${CLIENT_DRAFT_PREFIX(clientId)}${draftId}`);
+      await removeClientDraftLink(clientId, draftId);
     }
     const adviserId = readString(draft.adviserId);
     if (adviserId) {
@@ -623,7 +619,7 @@ export class AdviceEngineRoAService {
     user: AuthUserLike,
     status: 'draft' | 'final' = 'draft',
   ): Promise<RoADraftRecord> {
-    const draft = await this.getDraft(draftId);
+    const draft = prepareRoAForCompilation(await this.getDraft(draftId));
     if (draft.lockedAt) {
       throw new ValidationError('Finalised RoA records are locked. Create a new version instead.');
     }

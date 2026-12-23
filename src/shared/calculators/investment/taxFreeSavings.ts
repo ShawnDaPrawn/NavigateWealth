@@ -116,6 +116,7 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     const roomThisYear = Math.min(Math.max(0, T.annualLimit - v.contributedThisYear), lifetimeRoom);
     // A full year of the plan against the yearly limit. How much of the plan
     // still falls in this tax year depends on the months left, which are not known here.
+    const paidOverLimit = Math.max(0, v.contributedThisYear - T.annualLimit);
     const overFullYear = Math.max(0, planned - T.annualLimit);
     const monthsOfRoom =
       v.monthlyContribution > 0 ? Math.floor(roomThisYear / v.monthlyContribution) : 0;
@@ -161,6 +162,8 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       'Unused room in a year is lost: it does not carry forward. A withdrawal does not give the room back.',
       `The account earns ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, with inflation at ${percentText(v.inflation)}.`,
     ];
+    const excessWarning = `${rands(paidOverLimit)} already paid above this year's limit. Potential penalty of ${rands(paidOverLimit * T.excessPenaltyRate)}.`;
+    if (paidOverLimit > 0) notes.push(excessWarning);
     if (overFullYear > 0) {
       notes.push(
         `At ${rands(v.monthlyContribution)} a month, a full tax year's contributions are ${rands(overFullYear)} more than the yearly limit, a penalty of ${rands(overFullYear * T.excessPenaltyRate)}. ${rands(T.annualLimit / 12)} a month uses a full year's limit.`,
@@ -189,13 +192,15 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
           label: 'Room left this tax year',
           value: roomThisYear,
           format: 'currency',
-          tone: overFullYear > 0 || runsOutThisYear ? 'warn' : 'neutral',
+          tone: paidOverLimit > 0 || overFullYear > 0 || runsOutThisYear ? 'warn' : 'neutral',
           meta:
-            overFullYear > 0
-              ? `A full year of the plan is ${rands(overFullYear)} over the limit`
-              : runsOutThisYear
-                ? `Used up in ${durationText(monthsOfRoom)} at this saving`
-                : `${rands(roomThisYear / 12)} a month over a full year`,
+            paidOverLimit > 0
+              ? excessWarning
+              : overFullYear > 0
+                ? `A full year of the plan is ${rands(overFullYear)} over the limit`
+                : runsOutThisYear
+                  ? `Used up in ${durationText(monthsOfRoom)} at this saving`
+                  : `${rands(roomThisYear / 12)} a month over a full year`,
         },
         { label: 'Room left in a lifetime', value: lifetimeRoom, format: 'currency' },
         ...(limitReachedIn !== null && limitReachedIn > 0

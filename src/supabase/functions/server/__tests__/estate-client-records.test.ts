@@ -191,3 +191,18 @@ describe('loadEstateClientRecords', () => {
     });
   });
 });
+
+it.each(['Company', 'Trust'])(
+  'a %s asset cannot displace the first eligible home',
+  (ownershipType) => {
+    const rows = estateAssetsFromProfile(
+      [ownershipType, 'Sole', 'Sole'].map((ownershipType) => ({
+        type: 'Property',
+        ownershipType,
+        value: 3000000,
+      })),
+    );
+    expect(rows.map((row) => row.subType)).toEqual(['rental', 'primary_residence', 'rental']);
+    expect(rows[0].includeInEstate).toBe(false);
+  },
+);
