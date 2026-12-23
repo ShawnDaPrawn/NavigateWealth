@@ -179,6 +179,19 @@ describe('NotesModule', () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('Note not found'));
   });
 
+  it('counts only selected notes that the action will affect after filtering', () => {
+    notesData.list = [
+      makeNote({ id: 'a', title: 'Annual review' }),
+      makeNote({ id: 'b', title: 'Second note' }),
+    ];
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    fireEvent.click(screen.getByRole('button', { name: /Select all/ }));
+    const bar = screen.getByRole('toolbar', { name: 'Bulk actions' });
+    expect(bar.textContent).toContain('2 selected');
+    fireEvent.change(screen.getByPlaceholderText('Search notes…'), { target: { value: 'Annual' } });
+    expect(bar.textContent).toContain('1 selected');
+  });
   it('shows the bulk bar in select mode', () => {
     notesData.list = [makeNote({ id: 'a', title: 'Annual review prep' })];
     renderAt();

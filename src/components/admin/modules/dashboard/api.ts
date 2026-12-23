@@ -1,6 +1,5 @@
 import { api, type APIRequestOptions } from '../../../../utils/api/client';
 import { logger } from '../../../../utils/logger';
-import { getErrorMessage } from '../../../../utils/errorUtils';
 import { ENDPOINTS } from './constants';
 import type {
   DashboardPeriod,
@@ -35,43 +34,6 @@ export const dashboardStatsApi = {
       const response = await api.get<{ stats: DashboardStats }>(url, options);
       return response.stats;
     } catch (error) {
-      const message = getErrorMessage(error);
-      // For auth errors, return empty stats silently
-      if (
-        message.includes('Unauthorized') ||
-        message.includes('Forbidden') ||
-        message.includes('401')
-      ) {
-        logger.warn('Dashboard stats unauthorized - returning empty stats', { error });
-        return {
-          total_clients: 0,
-          pending_applications: 0,
-          pending_tasks: 0,
-          new_this_month: 0,
-          new_last_month: 0,
-          total_completed: 0,
-          avg_completion_time: 0,
-        };
-      }
-      // For server errors (500, 502, 503, 504) or Cloudflare errors, return
-      // empty stats gracefully instead of crashing the dashboard
-      const statusCode = (error as Record<string, unknown>)?.statusCode;
-      if (
-        (typeof statusCode === 'number' && statusCode >= 500) ||
-        message.includes('Internal server error') ||
-        message.includes('cloudflare')
-      ) {
-        logger.warn('Dashboard stats server error - returning empty stats', { error: message });
-        return {
-          total_clients: 0,
-          pending_applications: 0,
-          pending_tasks: 0,
-          new_this_month: 0,
-          new_last_month: 0,
-          total_completed: 0,
-          avg_completion_time: 0,
-        };
-      }
       logger.error('Failed to fetch dashboard stats', error);
       throw error;
     }
@@ -133,12 +95,7 @@ export const dashboardMetricsApi = {
       };
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
-      return {
-        activePolicies: 0,
-        newPoliciesCount: 0,
-        completedFNAs: 0,
-        pendingFNAs: 0,
-      };
+      throw error;
     }
   },
 

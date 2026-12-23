@@ -299,10 +299,9 @@ describe('fetchPersonnelClients', () => {
     expect(mockApiGet).toHaveBeenCalledWith('personnel/per-001/clients');
   });
 
-  it('returns empty array on API error', async () => {
+  it('distinguishes an unavailable book from an empty one', async () => {
     mockApiGet.mockRejectedValue(new Error('Not found'));
-    const result = await fetchPersonnelClients('per-001');
-    expect(result).toEqual([]);
+    await expect(fetchPersonnelClients('per-001')).rejects.toThrow('Not found');
   });
 });
 

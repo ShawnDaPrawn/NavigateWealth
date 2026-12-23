@@ -65,19 +65,16 @@ describe('dashboardStatsApi.getStats', () => {
     expect(result.total_clients).toBe(42);
   });
 
-  it('returns empty stats on unauthorized error', async () => {
+  it('propagates unauthorized stats errors', async () => {
     mockApiGet.mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode: 401 }));
-    const result = await dashboardStatsApi.getStats();
-    expect(result.total_clients).toBe(0);
-    expect(result.pending_applications).toBe(0);
+    await expect(dashboardStatsApi.getStats()).rejects.toThrow('Unauthorized');
   });
 
-  it('returns empty stats on server error (500)', async () => {
+  it('propagates server errors instead of fabricating zeros', async () => {
     mockApiGet.mockRejectedValue(
       Object.assign(new Error('Internal server error'), { statusCode: 500 }),
     );
-    const result = await dashboardStatsApi.getStats();
-    expect(result.total_clients).toBe(0);
+    await expect(dashboardStatsApi.getStats()).rejects.toThrow('Internal server error');
   });
 
   it('throws on unexpected errors', async () => {
@@ -125,11 +122,9 @@ describe('dashboardMetricsApi.getMetrics', () => {
     expect(metrics.completedFNAs).toBe(20);
   });
 
-  it('returns zero metrics on failure', async () => {
+  it('propagates failures loading policy metrics', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
-    const metrics = await dashboardMetricsApi.getMetrics();
-    expect(metrics.activePolicies).toBe(0);
-    expect(metrics.completedFNAs).toBe(0);
+    await expect(dashboardMetricsApi.getMetrics()).rejects.toThrow('Network fail');
   });
 });
 
@@ -161,6 +156,7 @@ describe('tasksApi.getDueToday', () => {
   it('returns tasks from API', async () => {
     mockApiGet.mockResolvedValue({ success: true, data: [MOCK_TASK] });
     const tasks = await tasksApi.getDueToday();
+    expect(mockApiGet).toHaveBeenCalledWith('/tasks/due-today?scope=today', undefined);
     expect(tasks.length).toBe(1);
     expect(tasks[0].id).toBe('task-001');
   });

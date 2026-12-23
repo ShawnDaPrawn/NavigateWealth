@@ -134,23 +134,29 @@ export function ApplicationsModule() {
   // re-ran the load effect and fetched the whole list a second time on every
   // open of the module.
   const hasApplicationsRef = useRef(false);
+  const latestListRequest = useRef(0);
 
   const loadApplications = useCallback(async () => {
+    const request = ++latestListRequest.current;
     try {
       setRefreshing(true);
       if (!hasApplicationsRef.current) setLoading(true);
 
       const data = await applicationsApi.getApplications(activeTab);
+      if (request !== latestListRequest.current) return;
       setApplications(data);
       setLoadError(null);
       hasApplicationsRef.current = data.length > 0;
     } catch (error) {
+      if (request !== latestListRequest.current) return;
       console.error('Error loading applications:', error);
       setLoadError(error instanceof Error ? error.message : 'Unknown error');
       toast.error('Failed to load applications');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latestListRequest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [activeTab]);
 

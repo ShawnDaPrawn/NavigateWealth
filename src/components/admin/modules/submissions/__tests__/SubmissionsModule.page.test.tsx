@@ -22,8 +22,10 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (m: string) => toastError(m), info: vi.fn() },
 }));
 vi.mock('../hooks/useSubmissions', () => ({
-  useSubmissions: () => ({
-    submissions: data.list,
+  useSubmissions: (filters?: { type?: string }) => ({
+    submissions: filters?.type
+      ? data.list.filter((row) => (row as Submission).type === filters.type)
+      : data.list,
     isLoading: false,
     error: data.error,
     updateSubmission: data.update,
@@ -226,6 +228,12 @@ describe('Submissions page', () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open the submission"));
   });
 
+  it('does not inherit the board type when showing all archived records', () => {
+    data.list = subs;
+    renderAt('/admin?module=submissions&type=quote&tab=archived');
+    expect(screen.getByText('Ruan Venter')).toBeTruthy();
+    expect(screen.getByText('Zanele Khumalo')).toBeTruthy();
+  });
   it('says when no archived submission matches, with Clear filters', () => {
     data.list = subs;
     renderAt('/admin?module=submissions&tab=archived');

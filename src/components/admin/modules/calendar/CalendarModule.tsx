@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { Download, X, FileText } from 'lucide-react';
+import { calendarCsv } from './calendarCsv';
 import { EventsCalendar } from './components/EventsCalendar';
 import { EventPage } from './components/EventPage';
 import { CalendarPDFExportModal } from './components/CalendarPDFExportModal';
@@ -233,6 +234,12 @@ export function CalendarModule() {
       });
     }
 
+    // Generated reminders do not pass through the events API status filter.
+    const statuses = filters.eventStatuses;
+    if (statuses?.length) {
+      filteredBirthdays = filteredBirthdays.filter((event) => statuses.includes(event.status));
+      filteredRenewals = filteredRenewals.filter((event) => statuses.includes(event.status));
+    }
     // Apply filters to birthdays
     if (filters.clientId) {
       filteredBirthdays = filteredBirthdays.filter((e) => e.client_id === filters.clientId);
@@ -379,22 +386,7 @@ export function CalendarModule() {
   // Export handlers
   const handleExportCSV = () => {
     try {
-      const csvRows = [];
-      csvRows.push(['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description'].join(','));
-
-      allEvents.forEach((event) => {
-        const row = [
-          'Event',
-          `"${event.title}"`,
-          event.start_at,
-          event.status,
-          event.client?.full_name || '',
-          `"${event.description || ''}"`,
-        ].join(',');
-        csvRows.push(row);
-      });
-
-      const csv = csvRows.join('\n');
+      const csv = calendarCsv(allEvents);
       const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

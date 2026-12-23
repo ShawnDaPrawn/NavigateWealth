@@ -139,11 +139,6 @@ export const getExtractedValues = (rawData?: Record<string, unknown>) =>
     .filter(([key, value]) => !isPortalMetadataColumn(key) && String(value ?? '').trim().length > 0)
     .slice(0, 8);
 
-export const getPrimaryArtifactStatus = (item: PortalJobPolicyItem) =>
-  item.artifactStatuses?.find((status) => status.status === 'attached') ||
-  item.artifactStatuses?.find((status) => status.status === 'failed') ||
-  item.artifactStatuses?.[0];
-
 export const getPortalFieldColumnName = (field: { columnName?: string; sourceHeader?: string }) =>
   String(field.columnName || field.sourceHeader || '').trim();
 

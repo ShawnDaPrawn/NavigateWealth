@@ -111,6 +111,33 @@ function makeHistoryEntry(over: Partial<PortalJobHistoryEntry> = {}): PortalJobH
 }
 
 describe('PortalAutomationTab', () => {
+  it('displays mixed attachment results without hiding failures', () => {
+    const job = makeJob('running');
+    const item = {
+      ...job,
+      id: 'item-1',
+      jobId: job.id,
+      policyId: 'p',
+      policyNumber: '123',
+      normalizedPolicyNumber: '123',
+      clientId: 'test',
+      clientName: 'Test',
+      status: 'completed' as const,
+      artifactStatuses: [
+        { id: 'a', label: 'Schedule', status: 'attached' as const, updatedAt: job.updatedAt },
+        {
+          id: 'b',
+          label: 'Statement',
+          status: 'failed' as const,
+          updatedAt: job.updatedAt,
+          error: 'Attachment failed',
+        },
+      ],
+    };
+    render(<PortalAutomationTab {...makeProps({ job, jobItems: [item] })} />);
+    expect(screen.getByText('Schedule')).toBeTruthy();
+    expect(screen.getByText('Attachment failed')).toBeTruthy();
+  });
   it('renders the "Portal Automation" title and provider/category scope badge', () => {
     render(<PortalAutomationTab {...makeProps()} />);
     expect(screen.getByText('Portal Automation')).toBeTruthy();

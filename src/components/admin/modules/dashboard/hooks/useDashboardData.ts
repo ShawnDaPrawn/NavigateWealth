@@ -129,8 +129,8 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     loading,
     error,
     refetch,
-    errors: { stats: !!statsError, tasks: !!tasksError },
-    refetchStats: () => void refetchStats(),
+    errors: { stats: !!statsError || !!metricsError, tasks: !!tasksError },
+    refetchStats: () => void Promise.all([refetchStats(), refetchMetrics()]),
     refetchTasks: () => void refetchTasks(),
     loadingStates: {
       stats: statsLoading,

@@ -1,3 +1,4 @@
+import { saToday } from '../../../../shared/compliance/calendar';
 import type {
   TaskPriority,
   BadgeVariant,
@@ -124,14 +125,14 @@ export function isToday(date: string | Date): boolean {
   );
 }
 
-export function isOverdue(dueDate: string | Date, status?: string): boolean {
+export function isOverdue(dueDate: string | Date | null, status?: string): boolean {
   if (status && ['completed', 'cancelled'].includes(status.toLowerCase())) {
     return false;
   }
 
-  const dateObj = typeof dueDate === 'string' ? new Date(dueDate) : dueDate;
-  const now = new Date();
-  return dateObj < now;
+  if (!dueDate) return false;
+  const due = new Date(dueDate);
+  return Number.isFinite(due.getTime()) && saToday(due) < saToday();
 }
 
 export function isTaskOverdue(task: TaskDueToday): boolean {

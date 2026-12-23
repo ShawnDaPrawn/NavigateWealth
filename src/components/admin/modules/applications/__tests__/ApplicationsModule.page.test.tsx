@@ -4,7 +4,7 @@
  * and the approve confirmation that says what approval does.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
@@ -136,6 +136,45 @@ afterEach(() => {
 });
 
 describe('Applications page', () => {
+  it('searches by the fallback name visible in the row', async () => {
+    setup();
+    api.getApplications.mockResolvedValueOnce([
+      { ...rows[0], user_name: 'Test Person', application_data: {} },
+    ]);
+    renderAt();
+    await screen.findByText('Test Person');
+    fireEvent.change(screen.getByLabelText('Search applications'), {
+      target: { value: 'Test Person' },
+    });
+    expect(screen.getByText('Test Person')).toBeTruthy();
+  });
+  it('discards a delayed tab response when the user moves on', async () => {
+    setup();
+    let finish!: (rows: Application[]) => void;
+    api.getApplications.mockReturnValueOnce(
+      new Promise<Application[]>((r) => {
+        finish = r;
+      }),
+    );
+    renderAt();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Approved/ }), { button: 0 });
+    await screen.findByText('Riaan Hendricks');
+    await act(async () => finish([rows[0]]));
+    expect(screen.getByText('Riaan Hendricks')).toBeTruthy();
+  });
+  it('moves to the last available page when refresh removes the last row', async () => {
+    setup();
+    const entries = Array.from({ length: 26 }, (_, index) =>
+      app(String(index), 'submitted', 'Name' + index),
+    );
+    api.getApplications.mockResolvedValueOnce(entries).mockResolvedValueOnce(entries.slice(0, 25));
+    renderAt();
+    await screen.findByText('Name0 Hendricks');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Name25 Hendricks')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Name0 Hendricks')).toBeTruthy();
+  });
   it('shows status tabs with counts (All = total) and keeps the tab in the address', async () => {
     setup();
     renderAt();

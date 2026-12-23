@@ -75,7 +75,7 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
   createClient: () => ({}),
 }));
 
-const { getStats } = await import('../applications-service-queries.ts');
+const { getStats, getApplications } = await import('../applications-service-queries.ts');
 
 const APPLICATION_PREFIX = 'application:';
 const TASK_PREFIX = 'task:';
@@ -104,6 +104,17 @@ beforeEach(() => {
 });
 
 describe('getStats — counts', () => {
+  it('matches the pending review count with current and legacy application rows', async () => {
+    namespaces.set(APPLICATION_PREFIX, [
+      application('1', 'submitted'),
+      application('2', 'pending'),
+      application('3', 'approved'),
+    ]);
+    const stats = await getStats();
+    const list = await getApplications('submitted');
+    expect(stats.submitted_for_review).toBe(2);
+    expect(list.applications.map((row) => row.status)).toEqual(['submitted', 'submitted']);
+  });
   it('counts applications by status', async () => {
     namespaces.set(APPLICATION_PREFIX, [
       application('1', 'draft'),

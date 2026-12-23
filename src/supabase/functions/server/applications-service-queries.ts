@@ -47,6 +47,11 @@ export async function getApplications(
 
   applications = await excludeApplicationsForDeletedClients(applications, true);
 
+  // The pending-review counter includes legacy pending records. Resolve
+  // their status on read so both the table and the review page treat them alike.
+  applications = applications.map((app: KvApplication) =>
+    app.status === ('pending' as string) ? { ...app, status: 'submitted' as const } : app,
+  );
   // Filter by status
   if (status) {
     applications = applications.filter((app: KvApplication) => app.status === status);
@@ -148,7 +153,8 @@ export async function getApplications(
 export async function getApplicationById(
   applicationId: string,
 ): Promise<ApplicationDetailResponse> {
-  const application = await kv.get(`application:${applicationId}`);
+  const stored = await kv.get(`application:${applicationId}`);
+  const application = stored?.status === 'pending' ? { ...stored, status: 'submitted' } : stored;
 
   if (!application) {
     throw new Error(ERROR_MESSAGES.APPLICATION.NOT_FOUND);

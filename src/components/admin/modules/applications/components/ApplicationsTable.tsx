@@ -32,6 +32,14 @@ import {
 import { Search, RefreshCw, Loader2, MoreHorizontal } from 'lucide-react';
 import { ClearFiltersButton, FilterChip } from '../../../layout/page/FilterControls';
 
+const getFullName = (app: Application) => {
+  const parts = [
+    app.application_data.title,
+    app.application_data.firstName,
+    app.application_data.lastName,
+  ].filter(Boolean);
+  return parts.join(' ') || app.user_name || 'Unknown';
+};
 const PAGE_SIZE = 25;
 
 type OriginFilter = 'all' | 'admin_invite' | 'admin_import' | 'self';
@@ -135,7 +143,7 @@ export function ApplicationsTable({
   const searchInputGuard = useSearchInputAutofillGuard({ id: 'applications-table-search' });
   const [origin, setOrigin] = useState<OriginFilter>('all');
   const [submitted, setSubmitted] = useState<SubmittedFilter>('all');
-  const [page, setPage] = useState(0);
+  const [requestedPage, setPage] = useState(0);
 
   // Rows belong to the open tab (the list may still hold the previous one
   // for a moment while the next loads).
@@ -161,7 +169,7 @@ export function ApplicationsTable({
       }
       if (!q) return true;
       const data = normalizeApplicationData(app.application_data);
-      const fullName = `${data.firstName || ''} ${data.lastName || ''}`.toLowerCase();
+      const fullName = getFullName(app).toLowerCase();
       const email = (data.emailAddress || app.user_email || '').toLowerCase();
       const phone = (data.cellphoneNumber || '').toLowerCase();
       const id = (data.idNumber || '').toLowerCase();
@@ -182,6 +190,10 @@ export function ApplicationsTable({
   }, [activeTab, origin, submitted, searchQuery]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const page = Math.min(requestedPage, pageCount - 1);
+  useEffect(() => {
+    if (requestedPage !== page) setPage(page);
+  }, [page, requestedPage]);
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const filtersActive = origin !== 'all' || submitted !== 'all' || searchQuery.trim() !== '';
 
@@ -189,15 +201,6 @@ export function ApplicationsTable({
     const first = app.application_data.firstName?.[0] || '';
     const last = app.application_data.lastName?.[0] || '';
     return (first + last).toUpperCase() || '?';
-  };
-
-  const getFullName = (app: Application) => {
-    const parts = [
-      app.application_data.title,
-      app.application_data.firstName,
-      app.application_data.lastName,
-    ].filter(Boolean);
-    return parts.join(' ') || app.user_name || 'Unknown';
   };
 
   /** The one main action for a row, by its status. */

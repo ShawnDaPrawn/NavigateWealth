@@ -180,6 +180,12 @@ describe('Dashboard', () => {
     expect(screen.getByText('Quick actions')).toBeDefined();
   });
 
+  it('routes New task to the creation form', () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'New task' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&task=new');
+  });
+
   it('opens a task due today straight from its Open button', () => {
     const onViewTask = vi.fn();
     renderAt('/admin', { onViewTask });

@@ -99,12 +99,18 @@ describe('date helpers', () => {
     expect(isToday(ago(24 * 60 * 60 * 1000))).toBe(false);
   });
   it('isOverdue reflects the due date and ignores completed tasks', () => {
-    expect(isOverdue(ago(60 * 1000))).toBe(true);
+    expect(isOverdue(ago(24 * 60 * 60 * 1000))).toBe(true);
     expect(isOverdue(new Date(Date.now() + 60 * 1000))).toBe(false);
     expect(isOverdue(ago(60 * 1000), 'completed')).toBe(false);
   });
+  it('keeps undated tasks and today out of overdue', () => {
+    expect(isOverdue(null)).toBe(false);
+    expect(isOverdue(new Date())).toBe(false);
+  });
   it('isTaskOverdue delegates to the task fields', () => {
-    expect(isTaskOverdue({ due_date: ago(60 * 1000), status: 'open' } as never)).toBe(true);
+    expect(isTaskOverdue({ due_date: ago(24 * 60 * 60 * 1000), status: 'open' } as never)).toBe(
+      true,
+    );
   });
 });
 

@@ -35,6 +35,7 @@ import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import { boardAgents } from './repositories/task-agents.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import { normaliseTask } from './task-normalisation.ts';
 import {
   CreateTaskSchema,
@@ -183,15 +184,25 @@ app.get(
     log.info('Fetching pending tasks from KV store');
 
     try {
-      // Despite the historical route name, this widget shows the next ten
-      // open tasks, including future dates. Keep at most ten between pages.
+      // Keep the legacy upcoming preview for existing callers. The dashboard
+      // needs every open deadline on the Johannesburg day before slicing its cards.
+      const today = c.req.query('scope') === 'today' ? saToday() : null;
       const tasksDueToday: KvTask[] = [];
       for await (const row of boardRows()) {
         if (row.status === 'completed' || row.status === 'archived') continue;
-        tasksDueToday.push(normaliseTask(row));
-        tasksDueToday.sort(byDueDateAndPriority);
-        if (tasksDueToday.length > 10) tasksDueToday.pop();
+        const task = normaliseTask(row);
+        if (today) {
+          const due = Date.parse(task.due_date ?? '');
+          if (!Number.isFinite(due) || saToday(new Date(due)) !== today || task.is_template)
+            continue;
+        }
+        tasksDueToday.push(task);
+        if (!today) {
+          tasksDueToday.sort(byDueDateAndPriority);
+          if (tasksDueToday.length > 10) tasksDueToday.pop();
+        }
       }
+      if (today) tasksDueToday.sort(byDueDateAndPriority);
 
       return c.json({ success: true, data: tasksDueToday, count: tasksDueToday.length });
     } catch (error) {
@@ -409,6 +420,8 @@ app.patch(
       delete current.assigneeId;
       delete current.assigneeInitials;
       delete current.completedAt;
+      // A null due_date must not fall back to the original camelCase deadline.
+      delete current.dueDate;
       const updated = {
         ...current,
         ...changes,
@@ -597,7 +610,8 @@ app.post(
 
       const norm = normaliseTask(original as RawKvTask);
       // A copy starts in To do: it has not been reviewed.
-      if (isWaiting(norm.status) || norm.status === 'completed') norm.status = 'new';
+      if (isWaiting(norm.status) || norm.status === 'completed' || norm.status === 'archived')
+        norm.status = 'new';
       delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();

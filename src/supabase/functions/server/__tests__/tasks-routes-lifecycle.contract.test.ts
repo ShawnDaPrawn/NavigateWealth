@@ -159,6 +159,23 @@ describe('GET /stats', () => {
 });
 
 describe('GET /due-today', () => {
+  it('counts every open Johannesburg deadline on the requested business day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-05-09T22:30:00Z'));
+      for (let i = 0; i < 12; i++) seedTask('due' + i, { due_date: '2026-05-10' });
+      seedTask('now', { due_date: '2026-05-09T23:30:00Z' });
+      seedTask('later', { due_date: '2026-05-10T22:00:00Z' });
+      seedTask('earlier', { due_date: '2026-05-09' });
+      seedTask('closed', { status: 'completed', due_date: '2026-05-10' });
+      seedTask('unscheduled');
+      const body = await json(await call('/due-today?scope=today'));
+      expect(body.count).toBe(13);
+      expect(body.data.map((task: Task) => task.id)).toContain('now');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('returns open tasks soonest-due first, NOT only those due today', async () => {
     // The route name promises a date filter and the implementation has none: it
     // returns every open task, sorted by due date, capped at ten. Pinned as what
@@ -350,6 +367,15 @@ describe('concurrent task completion', () => {
 });
 
 describe('PATCH /:id', () => {
+  it('does not restore a legacy dueDate after clearing it', async () => {
+    seedTask('legacy', { dueDate: '2026-05-10' });
+    const result = await call('/legacy', {
+      method: 'PATCH',
+      body: JSON.stringify({ due_date: null }),
+    });
+    expect(result.status).toBe(200);
+    expect((await json(await call('/legacy'))).due_date).toBeNull();
+  });
   it('normalises legacy rows that have no status or timestamp on edit', async () => {
     kvStore.set('task:t1', { id: 't1', title: 'Before' });
     const res = await call('/t1', { method: 'PATCH', body: JSON.stringify({ title: 'After' }) });
@@ -589,6 +615,12 @@ describe('POST /reorder', () => {
 });
 
 describe('POST /:id/duplicate', () => {
+  it('puts a copy of an archived card on the board', async () => {
+    seedTask('old', { status: 'archived' });
+    const copy = await json(await call('/old/duplicate', { method: 'POST' }));
+    expect(copy.status).toBe('new');
+    expect(stored('old')?.status).toBe('archived');
+  });
   it('copies the task under a new id with "(Copy)" appended', async () => {
     seedTask('t1', { title: 'Quarterly review', status: 'in_progress' });
 

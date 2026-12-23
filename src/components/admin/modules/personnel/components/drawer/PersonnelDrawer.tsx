@@ -4,7 +4,7 @@ import { Badge } from '../../../../../ui/badge';
 import { Button } from '../../../../../ui/button';
 import { Tabs, TabsContent } from '../../../../../ui/tabs';
 import { ChevronLeft, Mail, Save } from 'lucide-react';
-import { NavTabsList, NavTabsTrigger } from '../../../../layout/page';
+import { NavTabsList, NavTabsTrigger, ErrorState } from '../../../../layout/page';
 import { Personnel, ClientSummary } from '../../types';
 import { PROFILE_FORM_ID, TabProfile, type ProfileFormState } from './TabProfile';
 import { TabCompliance } from './TabCompliance';
@@ -21,6 +21,7 @@ interface PersonnelDrawerProps {
   activeTab: string;
   clients: ClientSummary[];
   clientsLoading: boolean;
+  retryClients?: () => void;
   onTabChange: (value: string) => void;
   onUpdate: (id: string, data: Partial<Personnel>) => Promise<boolean>;
   onInviteCancelled?: () => void;
@@ -33,6 +34,7 @@ export function PersonnelDrawer({
   activeTab,
   clients,
   clientsLoading,
+  retryClients,
   onTabChange,
   onUpdate,
   onInviteCancelled,
@@ -169,11 +171,19 @@ export function PersonnelDrawer({
         </TabsContent>
 
         <TabsContent value="clients">
-          <TabClientBook
-            personnelId={selectedPersonnel.id}
-            clients={clients}
-            loading={clientsLoading}
-          />
+          {retryClients ? (
+            <ErrorState
+              title="Couldn’t load assigned clients"
+              description="Try again to see the current client book."
+              onRetry={retryClients}
+            />
+          ) : (
+            <TabClientBook
+              personnelId={selectedPersonnel.id}
+              clients={clients}
+              loading={clientsLoading}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </div>

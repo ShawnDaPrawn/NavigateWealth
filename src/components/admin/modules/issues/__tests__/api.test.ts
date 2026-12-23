@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * issues/api.ts — unit tests
  *
@@ -31,12 +32,12 @@ vi.mock('../../../../../utils/api/client', () => ({
 
 // ── Mock TasksAPI ────────────────────────────────────────────────────────────
 const mockCreateTask = vi.fn();
-const mockSaveChecklist = vi.fn();
+const mockGetTask = vi.fn();
 
-vi.mock('../../tasks/api', () => ({
+vi.mock('../../tasks', () => ({
   TasksAPI: {
     createTask: (...a: unknown[]) => mockCreateTask(...a),
-    saveChecklist: (...a: unknown[]) => mockSaveChecklist(...a),
+    getTask: (...a: unknown[]) => mockGetTask(...a),
   },
 }));
 
@@ -122,7 +123,6 @@ const makeSnapshot = (overrides: Partial<QualityIssueSnapshot> = {}): QualityIss
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockSaveChecklist.mockResolvedValue(undefined);
 });
 
 // ── fetchQualityIssuesSnapshot ────────────────────────────────────────────────
@@ -377,18 +377,42 @@ describe('createQualityIssueRemediationTask', () => {
     const result = await createQualityIssueRemediationTask(issue);
 
     expect(mockCreateTask).toHaveBeenCalledOnce();
-    expect(mockSaveChecklist).toHaveBeenCalledOnce();
-    expect(mockSaveChecklist).toHaveBeenCalledWith(
-      'task-1',
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Step 1', completed: false }),
-        expect.objectContaining({ text: 'Step 2', completed: false }),
-      ]),
+    expect(mockCreateTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: expect.stringMatching(
+          /^[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+        ),
+        checklist: expect.arrayContaining([
+          expect.objectContaining({ text: 'Step 1', completed: false }),
+          expect.objectContaining({ text: 'Step 2', completed: false }),
+        ]),
+      }),
     );
     expect(result.task).toEqual(createdTask);
     expect(result.workflow).toEqual(workflow);
   });
 
+  it('recovers a committed task on retry when linking failed', async () => {
+    const issue = makeIssue();
+    mockCreateTask
+      .mockImplementationOnce(async (input) => input)
+      .mockRejectedValueOnce({ details: { statusCode: 409 } });
+    mockApiPatch
+      .mockRejectedValueOnce(new Error('Link failed'))
+      .mockResolvedValueOnce({ success: true, workflow: { fingerprint: issue.fingerprint } });
+    await expect(createQualityIssueRemediationTask(issue)).rejects.toThrow('Link failed');
+    const id = mockCreateTask.mock.calls[0][0].id;
+    mockGetTask.mockResolvedValueOnce({
+      id,
+      title: 'Fix issue',
+      tags: ['issue-manager'],
+      description: 'Fingerprint: ' + issue.fingerprint,
+    });
+    await createQualityIssueRemediationTask(issue);
+    expect(mockCreateTask.mock.calls[1][0].id).toBe(id);
+    expect(mockGetTask).toHaveBeenCalledWith(id);
+    expect(mockApiPatch.mock.calls[1][1].linkedTaskId).toBe(id);
+  });
   it('propagates errors from task creation', async () => {
     mockCreateTask.mockRejectedValue(new Error('Create task failed'));
     await expect(createQualityIssueRemediationTask(makeIssue())).rejects.toThrow(

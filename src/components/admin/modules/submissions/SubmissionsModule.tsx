@@ -184,7 +184,7 @@ export function SubmissionsModule() {
   const [showInviteModal, setShowInviteModal] = useState(false);
 
   const { submissions, isLoading, error, updateSubmission, deleteSubmission, refetch } =
-    useSubmissions(typeFilter !== 'all' ? { type: typeFilter } : undefined);
+    useSubmissions(!showArchived && typeFilter !== 'all' ? { type: typeFilter } : undefined);
 
   // ── The open submission in the address ──
   // A link may name a submission outside the current list (another type, or

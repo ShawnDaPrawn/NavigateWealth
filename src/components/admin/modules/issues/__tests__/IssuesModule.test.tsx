@@ -124,6 +124,15 @@ async function renderLoaded() {
 }
 
 describe('IssuesModule', () => {
+  it('links the selected issue directly to its task', async () => {
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([{ ...calendarCrash, linkedTaskId: 'task-123' }]),
+    );
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const link = await screen.findByRole('link', { name: 'View linked task' });
+    expect(link.getAttribute('href')).toBe('/admin?module=tasks&task=task-123');
+  });
   it('shows the heading, where the report came from, and the unresolved list first', async () => {
     await renderLoaded();
 

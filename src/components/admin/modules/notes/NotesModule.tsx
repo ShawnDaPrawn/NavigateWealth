@@ -704,7 +704,7 @@ export function NotesModule() {
 
           {isSelecting && (
             <BulkActionsBar
-              selectedCount={selectedIds.size}
+              selectedCount={selectedNotes.length}
               hasArchivedSelected={hasArchivedSelected}
               hasActiveSelected={hasActiveSelected}
               selectedNoteTags={selectedNoteTags}

@@ -353,7 +353,7 @@ export async function fetchPersonnelClients(personnelId: string): Promise<Client
     return response.data || [];
   } catch (error) {
     logger.error('[API] Failed to fetch personnel clients', error, { personnelId });
-    return [];
+    throw error;
   }
 }
 

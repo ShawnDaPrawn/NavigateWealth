@@ -129,7 +129,12 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
 
       {/* ── Due today + Quick actions ────────────────────────────────── */}
       <div className="ds-split">
-        <TasksWidget onModuleChange={onModuleChange} onViewTask={onViewTask} maxTasks={5} />
+        <TasksWidget
+          onNewTask={() => setSearchParams({ module: 'tasks', task: 'new' })}
+          onModuleChange={onModuleChange}
+          onViewTask={onViewTask}
+          maxTasks={5}
+        />
         <QuickActionsCard onModuleChange={onModuleChange} />
       </div>
 

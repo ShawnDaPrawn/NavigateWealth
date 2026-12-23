@@ -28,7 +28,7 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (m: string) => toastError(m), info: vi.fn() },
 }));
-const ev = vi.hoisted(() => ({ loading: false, error: null as Error | null }));
+const ev = vi.hoisted(() => ({ reminders: false, loading: false, error: null as Error | null }));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
@@ -47,10 +47,20 @@ vi.mock('../hooks', () => {
     useCreateEvent: mutation,
     useUpdateEvent: mutation,
     useDeleteEvent: mutation,
-    useClientBirthdays: () => ({ data: [] }),
+    useClientBirthdays: () => ({
+      data: ev.reminders
+        ? [{ ...review, id: 'birthday-1', event_type: 'birthday', title: 'Birthday fixture' }]
+        : [],
+    }),
   };
 });
-vi.mock('../hooks/usePolicyRenewals', () => ({ usePolicyRenewals: () => ({ data: [] }) }));
+vi.mock('../hooks/usePolicyRenewals', () => ({
+  usePolicyRenewals: () => ({
+    data: ev.reminders
+      ? [{ ...review, id: 'renewal-1', event_type: 'renewal', title: 'Renewal fixture' }]
+      : [],
+  }),
+}));
 vi.mock('../../tasks', () => ({ useTasks: () => ({ data: [] }) }));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
@@ -91,6 +101,7 @@ afterEach(() => {
   cleanup();
   toastError.mockClear();
   ev.loading = false;
+  ev.reminders = false;
   ev.error = null;
 });
 
@@ -110,6 +121,19 @@ describe('Calendar page', () => {
     expect(screen.getByRole('list', { name: 'Colour key' })).toBeDefined();
   });
 
+  it('applies status to generated birthdays and renewals', async () => {
+    ev.reminders = true;
+    renderAt('/admin?module=calendar&view=day');
+    expect(screen.getByText('Birthday fixture')).toBeTruthy();
+    expect(screen.getByText('Renewal fixture')).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Filter by status' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Completed' }));
+    expect(screen.queryByText('Birthday fixture')).toBeNull();
+    expect(screen.queryByText('Renewal fixture')).toBeNull();
+  });
   it('keeps the view in the address and lists the day', async () => {
     renderAt();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Day' }), { button: 0 });

@@ -173,29 +173,53 @@ export async function runQualityIssueAutomation(): Promise<{
   };
 }
 
-function buildIssueTaskPayload(issue: QualityIssue) {
-  const plan = buildQualityIssueTaskPlan(issue);
-
-  return {
-    title: plan.title,
-    description: plan.description,
-    priority: issue.priority,
-    category: 'internal' as const,
-    tags: plan.tags,
-  };
+// The same issue must address the same draft task even after a reload.
+// SHA-256 with a domain tag, truncated and marked as a UUIDv8 (RFC 9562).
+async function remediationId(fingerprint: string) {
+  const name = new TextEncoder().encode('navigate-wealth:issue-task:' + fingerprint);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', name));
+  digest[6] = (digest[6] & 15) | 128;
+  digest[8] = (digest[8] & 63) | 128;
+  const hex = Array.from(digest.slice(0, 16), (n) => n.toString(16).padStart(2, '0')).join('');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join('-');
 }
 
 export async function createQualityIssueRemediationTask(issue: QualityIssue) {
   const taskPlan = buildQualityIssueTaskPlan(issue);
-  const task = await TasksAPI.createTask(buildIssueTaskPayload(issue));
-  await TasksAPI.saveChecklist(
-    task.id,
-    taskPlan.checklist.map((text, index) => ({
-      id: `${task.id}-issue-step-${index + 1}`,
+  const id = await remediationId(issue.fingerprint);
+  // The server inserts the task and checklist in a single transaction.
+  const task = await TasksAPI.createTask({
+    id,
+    title: taskPlan.title,
+    description: taskPlan.description,
+    priority: issue.priority,
+    category: 'internal',
+    tags: taskPlan.tags,
+    checklist: taskPlan.checklist.map((text, index) => ({
+      id: id + '-issue-step-' + (index + 1),
       text,
       completed: false,
     })),
-  );
+  }).catch(async (error: unknown) => {
+    // A previous insert may have succeeded before the workflow update failed.
+    // Reuse the existing task and leave its checklist progress untouched.
+    const details = (error as { details?: { statusCode?: number } } | null)?.details;
+    if (details?.statusCode !== 409) throw error;
+    const existing = await TasksAPI.getTask(id);
+    if (
+      existing.id !== id ||
+      !existing.tags?.includes('issue-manager') ||
+      !existing.description?.includes(issue.fingerprint)
+    )
+      throw error;
+    return existing;
+  });
   const workflow = await updateQualityIssueWorkflow({
     fingerprint: issue.fingerprint,
     linkedTaskId: task.id,
