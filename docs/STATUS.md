@@ -1239,12 +1239,22 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   anyone is emailed if a file cannot be read, or if the files times the
   recipients pass 200 MB (an Edge Function would stop part-way). An image in the
   message is resized to email size and stored; the message carries its link.
+- **Communication campaigns: who gets it, and once** (2026-12-23). Every send,
+  now or scheduled, reads the client list first and uses today's addresses;
+  closed accounts are dropped, from groups too. "Send now" can be repeated
+  safely (the browser does so when a reply is lost): the wizard gives a message
+  its id, the first send claims it, a repeat only reports on it. A client
+  without an email address counts as not sent. Family sharing a mailbox gets
+  one email, or one each when merge fields make them differ. The last step
+  shows the real result. Merge fields come from one list,
+  `src/shared/communication/mergeFields.ts`; a message with any other `{{…}}`
+  is refused. Adviser name, provider and policy count were removed: two of 202
+  client profiles name an adviser.
 - **Scheduled campaigns** (2026-12-22). A message can be scheduled for a South
   African date and time, once or repeating (`src/shared/communication/schedule.ts`).
   pg_cron `communication-scheduled-send` looks every minute and calls
   `communication-scheduler.ts` only when one is due. One message goes out per
-  minute, so each send has a whole Edge Function to itself. Selected clients
-  are read again on the day: closed accounts are dropped. Each repeat is a
+  minute, so each send has a whole Edge Function to itself. Each repeat is a
   campaign row of its own, filed when the one before it starts; cancelling the
   waiting one in History ends the series. A send that dies part-way is marked
   failed after 15 minutes and never retried, so nobody is emailed twice.

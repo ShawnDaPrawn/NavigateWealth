@@ -357,17 +357,13 @@ export async function getAllCampaigns(): Promise<Campaign[]> {
 }
 
 /**
- * Create a campaign and persist ALL fields needed for sendCampaign.
+ * A campaign row with ALL fields needed for sendCampaign, not saved yet.
  * The Campaign type requires: subject, bodyHtml, channel, recipientType,
  * selectedRecipients, selectedGroup, status, scheduling, etc.
  */
-export async function createCampaign(
-  data: CampaignCreate & { createdBy?: string },
-): Promise<Campaign> {
-  const campaignId = data.id || crypto.randomUUID();
-
-  const campaign: Campaign = {
-    id: campaignId,
+export function newCampaign(data: CampaignCreate & { createdBy?: string }): Campaign {
+  return {
+    id: data.id || crypto.randomUUID(),
     subject: data.subject,
     bodyHtml: data.bodyHtml,
     channel: data.channel || 'email',
@@ -382,14 +378,6 @@ export async function createCampaign(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-
-  await saveCampaign(campaign);
-  log.success('Campaign created', {
-    campaignId,
-    subject: campaign.subject,
-    recipientType: campaign.recipientType,
-  });
-  return campaign;
 }
 
 export async function getCampaignById(campaignId: string): Promise<Campaign | null> {

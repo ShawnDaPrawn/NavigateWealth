@@ -200,3 +200,23 @@ export function applyClientName(
 
   return next;
 }
+
+/**
+ * The client's phone number, or ''. The profile first (flat root, then the
+ * nested block), then the application the client filled in when they joined.
+ */
+export function resolveClientPhone(profile: NameProfile, application?: unknown): string {
+  const root = (profile ?? {}) as Record<string, unknown>;
+  const pi = nested(profile);
+  const data = (application as { application_data?: Record<string, unknown> } | null | undefined)
+    ?.application_data;
+
+  return firstOf(
+    root.phoneNumber,
+    root.phone,
+    root.cellphoneNumber,
+    pi.cellphone,
+    pi.cellphoneNumber,
+    data?.cellphoneNumber,
+  );
+}

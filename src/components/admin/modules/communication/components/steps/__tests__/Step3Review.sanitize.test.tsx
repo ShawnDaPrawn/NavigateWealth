@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const { createCampaign, sendCampaign } = vi.hoisted(() => ({
   createCampaign: vi.fn().mockResolvedValue({ id: 'campaign-1' }),
-  sendCampaign: vi.fn().mockResolvedValue(undefined),
+  sendCampaign: vi.fn().mockResolvedValue({ status: 'completed', sent: 1, total: 1 }),
 }));
 vi.mock('../../../api', () => ({ communicationApi: { createCampaign, sendCampaign } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
