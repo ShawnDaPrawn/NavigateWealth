@@ -6,7 +6,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('@/utils/api/client', () => ({ api: { get, post } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import type { TaskAgentWork } from '../../../../../../shared/task-agents';
+import type { TaskAgentChoice, TaskAgentWork } from '../../../../../../shared/task-agents';
 import { tasksKeys } from '../../../../../../utils/queryKeys';
 import type { Task } from '../../types';
 import { TaskAgent } from '../TaskAgent';
@@ -35,9 +35,9 @@ const work: TaskAgentWork = {
   state: 'given',
   connected: true,
 };
-const agents = [
-  { id: 'chatgpt', name: 'ChatGPT', open: 0 },
-  { id: 'claude', name: 'Claude', open: 2 },
+const agents: TaskAgentChoice[] = [
+  { id: 'chatgpt', name: 'ChatGPT', open: 0, tool: 'chatgpt', runs: null, checkedAt: null },
+  { id: 'claude', name: 'Claude', open: 2, tool: 'claude', runs: 'Every hour', checkedAt: null },
 ];
 const ENDPOINT = '/operating-manual/tasks/t-1/agent';
 let saves: (next: TaskAgentWork | null) => void;
@@ -122,13 +122,17 @@ describe('giving a card to an agent', () => {
 
 describe('while an agent has the card', () => {
   it.each([
-    [{}, 'Not started', /picks it up on its next run/],
+    [{}, 'Not started', /Claude starts when it next checks its tasks/],
     [{ openedAt: '2026-12-22T08:02:00Z' }, 'Working', /Read the card on/],
-    [{ sentBackAt: '2026-12-22T09:00:00Z' }, 'Not started', /reads your note on its next run/],
+    [
+      { sentBackAt: '2026-12-22T09:00:00Z' },
+      'Not started',
+      /reads your note when it next checks its tasks/,
+    ],
     [
       { sentBackAt: '2026-12-22T09:00:00Z', answeredAt: '2026-12-22T09:30:00Z' },
       'Not started',
-      /Answered on .* reads it on its next run/,
+      /Answered on .* reads it when it next checks its tasks/,
     ],
   ])('says how far it is', async (held, pill, progress) => {
     show(held);

@@ -108,3 +108,42 @@ it('says in Activity what an agent was allowed, and what it looked at', async ()
   for (const action of ['Listed the services', 'Searched logins', 'Read the platform guide'])
     expect(log).toContain(action);
 });
+
+const touches = () => keyRpc.mock.calls.filter(([name]) => name === 'touch_agent');
+
+it('notes that an agent called without putting back a switch turned off meanwhile', async () => {
+  const { token, id } = await connect(null);
+  const before = (await connections.get(id))!;
+  // The agent's call reads the connection, and a super admin saves a change before it is noted.
+  await admin('/connections/' + id, 'PUT', { tasks: 'off', passwords: 'never', status: 'paused' });
+  const read = vi.spyOn(connections, 'get').mockResolvedValueOnce({ ...before, tasks: 'work' });
+  await call(token, 'ping');
+  read.mockRestore();
+  expect(await connections.get(id)).toMatchObject({
+    tasks: 'off',
+    passwords: 'never',
+    status: 'paused',
+  });
+  expect(touches()).toEqual([['touch_agent', { p_agent: id, p_tasks: false }]]);
+});
+
+it('works on when the time of a call cannot be noted', async () => {
+  const { token } = await connect(null);
+  keyRpc.mockRejectedValueOnce(new Error('no database'));
+  expect((await call(token, 'ping')).result).toEqual({});
+});
+
+it('saves how often an agent runs, and says so in Activity', async () => {
+  const { id } = await connect(null);
+  const runs = 'Every hour, 07:00–18:00 on weekdays';
+  const saved = await admin('/connections/' + id, 'PUT', {
+    runs: ' ' + runs + ' ',
+    tasksCheckedAt: '2020-01-01T00:00:00Z',
+  });
+  expect(saved.json.runs).toBe(runs);
+  // Only the agent's own call says when it checked.
+  expect(saved.json.tasksCheckedAt).toBeUndefined();
+  expect(await events()).toContain('runs: ' + runs);
+  expect((await admin('/connections/' + id, 'PUT', { runs: 'x'.repeat(121) })).status).toBe(400);
+  expect((await admin('/connections/' + id, 'PUT', { runs: '' })).json.runs).toBe('');
+});

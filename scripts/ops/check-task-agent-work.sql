@@ -34,6 +34,8 @@ begin
     or has_function_privilege('authenticated','public.agent_task_file(uuid,uuid,text)','EXECUTE')
     or has_function_privilege('anon','public.agent_task_client(uuid,uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.agent_task_client(uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon','public.touch_agent(uuid,boolean)','EXECUTE')
+    or has_function_privilege('authenticated','public.touch_agent(uuid,boolean)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
     then raise exception 'grants'; end if;
   conn:=jsonb_build_object('status','active','expiresAt',now()+interval '1 day','tokenHash','PRIVATE','secretHash','PRIVATE');
@@ -63,6 +65,24 @@ begin
   if public.task_agent_card(tid)#>>'{work,connected}'<>'false' then raise exception 'switched off while it has a card'; end if;
   update public.kv_store_91ed8379 set value=value-'tasks' where key='pvault-connection:'||claude;
   if public.task_agent_card(tid)#>>'{work,connected}'<>'true' then raise exception 'connected before the switch'; end if;
+
+  -- How an agent runs, and when it last looked, beside its name
+  update public.kv_store_91ed8379 set value=value||'{"tool":"claude","runs":"Every hour","passwords":"ask"}' where key='pvault-connection:'||claude;
+  perform public.touch_agent(claude,false);
+  select value into conn from public.kv_store_91ed8379 where key='pvault-connection:'||claude;
+  if conn->>'lastUsed' !~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$' or abs(extract(epoch from (conn->>'lastUsed')::timestamptz-now()))>60
+    or conn ? 'tasksCheckedAt' or conn->>'passwords'<>'ask' or conn->>'tokenHash'<>'PRIVATE' then raise exception 'touched %',conn; end if;
+  perform public.touch_agent(claude,true);
+  select a into card from jsonb_array_elements(public.task_agent_card(tid)->'agents') a where a->>'id'=claude::text;
+  if card->>'tool'<>'claude' or card->>'runs'<>'Every hour' or (card->>'checkedAt')::timestamptz is null
+    or card ? 'passwords' or card::text like '%PRIVATE%' then raise exception 'how it runs %',card; end if;
+  select a into card from jsonb_array_elements(public.task_agent_card(tid)->'agents') a where a->>'id'=other::text;
+  if card->>'runs' is not null or card->>'checkedAt' is not null then raise exception 'no schedule %',card; end if;
+  update public.kv_store_91ed8379 set value=value||'{"status":"revoked","lastUsed":null}' where key='pvault-connection:'||other;
+  perform public.touch_agent(other,true);
+  if (select value->>'lastUsed' is not null or value ? 'tasksCheckedAt' from public.kv_store_91ed8379 where key='pvault-connection:'||other)
+    then raise exception 'touched a disconnected agent'; end if;
+  update public.kv_store_91ed8379 set value=value||'{"status":"active"}' where key='pvault-connection:'||other;
 
   -- Only its own agent reaches it
   if public.agent_tasks(other)<>'[]'::jsonb or public.open_agent_task(other,tid) is not null

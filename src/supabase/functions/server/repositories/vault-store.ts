@@ -14,6 +14,9 @@ import type {
 } from '../../../../shared/password-manager.ts';
 import { createKvRepository } from './kv-repository.ts';
 import { db } from './password-vault.ts';
+import { createModuleLogger } from '../stderr-logger.ts';
+
+const log = createModuleLogger('vault-store');
 
 const TABLE = 'kv_store_91ed8379';
 
@@ -64,6 +67,20 @@ export async function compareAndSet(
     .select('key');
   if (error) throw new Error('Password vault update failed');
   return Boolean(data?.length);
+}
+
+/**
+ * Notes on the connection that the agent called, and whether it asked for its
+ * tasks. The database changes only those times, so a switch a super admin
+ * saves meanwhile stands. A call is never refused because this failed.
+ */
+export async function touchAgent(id: string, tasks: boolean) {
+  try {
+    const { error } = await db().rpc('touch_agent', { p_agent: id, p_tasks: tasks });
+    if (error) throw new Error('Not saved');
+  } catch {
+    log.warn('Could not note an agent’s call', { agent: id, tasks });
+  }
 }
 
 export async function isAiPaused() {
