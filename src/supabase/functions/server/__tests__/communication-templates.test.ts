@@ -51,6 +51,13 @@ describe('email templates', () => {
     expect((await getTemplateById(ID))?.content).toBe(DEFAULT_TEMPLATES[ID].bodyHtml);
   });
 
+  it.each([
+    ['goaml_scan_digest', '{{ .UpdateCount }} updates, {{ .NewCount }} new'],
+    ['application_invite', 'Your application {{ .ApplicationNumber }}'],
+  ])('accepts a field %s fills in but does not use by default', async (id, subject) => {
+    expect((await updateTemplate(id, { subject })).subject).toBe(subject);
+  });
+
   it.each(['{{ .Name }}', '{{first_name}}', 'Hi {{ .RecipientName'])(
     'refuses a field the email cannot fill in: %s',
     async (greeting) => {

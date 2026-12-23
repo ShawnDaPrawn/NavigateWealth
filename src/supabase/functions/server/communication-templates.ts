@@ -18,12 +18,18 @@ const log = createModuleLogger('communication-service');
 
 const FIELD = /\{\{(?:\s|&nbsp;)*\.(\w+)(?:\s|&nbsp;)*\}\}/g;
 
-/** The fields a sender fills in: the ones its default wording uses. */
+/** Fields a sender fills in that its default wording does not use. */
+const EXTRA_FIELDS: Record<string, string[]> = {
+  application_invite: ['ApplicationNumber'],
+  goaml_scan_digest: ['UpdateCount', 'NewCount'],
+};
+
+/** The fields a sender fills in. */
 function templateFields(id: string): string[] {
   const names = Object.values(DEFAULT_TEMPLATES[id]).flatMap((value) =>
     typeof value === 'string' ? [...value.matchAll(FIELD)].map((match) => match[1]) : [],
   );
-  return [...new Set(names)];
+  return [...new Set([...names, ...(EXTRA_FIELDS[id] ?? [])])];
 }
 
 async function readTemplate(id: string): Promise<Template> {
