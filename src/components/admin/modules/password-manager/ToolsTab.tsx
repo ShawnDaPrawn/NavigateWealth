@@ -26,7 +26,7 @@ const RULES = [
 ];
 
 /** Side by side on a wide screen; the order reads down each column. */
-const COLUMNS: HubArea[][] = [['tasks'], ['skills'], ['logins', 'platform']];
+const COLUMNS: HubArea[][] = [['tasks'], ['skills'], ['clients', 'logins', 'platform']];
 
 const DOES: Record<HubTool['does'], { label: string; tone: DsTone }> = {
   reads: { label: 'Reads', tone: 'neutral' },

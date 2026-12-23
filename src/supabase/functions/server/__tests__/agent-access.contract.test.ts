@@ -99,8 +99,12 @@ it('says in Activity what an agent was allowed, and what it looked at', async ()
   for (const name of ['list_services', 'search_logins', 'get_platform_guide'])
     expect((await tool(token, name)).isError).toBe(false);
   const log = await events();
-  expect(log).toContain('Claude — skills · No tasks · Skills: read · Passwords: ask me');
-  expect(log).toContain('Claude — skills · Tasks · Skills: read and suggest · Passwords: ask me');
+  expect(log).toContain(
+    'Claude — skills · No tasks · No clients · Skills: read · Passwords: ask me',
+  );
+  expect(log).toContain(
+    'Claude — skills · Tasks · No clients · Skills: read and suggest · Passwords: ask me',
+  );
   for (const action of ['Listed the services', 'Searched logins', 'Read the platform guide'])
     expect(log).toContain(action);
 });

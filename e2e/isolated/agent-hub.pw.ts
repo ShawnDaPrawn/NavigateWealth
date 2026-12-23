@@ -53,6 +53,7 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
   const can = page.getByRole('list', { name: 'What Example agent can do' });
   await expect(can.getByRole('listitem')).toHaveText([
     'Tasks',
+    'No clients',
     'Skills: read and suggest',
     'Passwords: ask me',
   ]);
@@ -68,17 +69,23 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
 
   await page.getByRole('button', { name: 'Change' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('group', { name: 'Tasks' }).getByRole('button', { name: 'Off' }).click();
+  await dialog.getByRole('button', { name: 'The client on its task' }).click();
   expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(can.getByRole('listitem').nth(1)).toHaveText('Client on its task');
+
+  await page.getByRole('button', { name: 'Change' }).click();
+  await dialog.getByRole('group', { name: 'Tasks' }).getByRole('button', { name: 'Off' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(can.getByRole('listitem').first()).toHaveText('No tasks');
+  const access = {
+    name: 'Example agent',
+    serviceIds: ['s1'],
+    passwords: 'ask',
+    writesSkills: true,
+  };
   expect(saved).toEqual([
-    {
-      name: 'Example agent',
-      serviceIds: ['s1'],
-      passwords: 'ask',
-      tasks: 'off',
-      writesSkills: true,
-    },
+    { ...access, tasks: 'work', clients: 'task' },
+    { ...access, tasks: 'off', clients: 'off' },
   ]);
 });

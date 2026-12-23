@@ -256,6 +256,12 @@ export interface ConnectionInput {
    */
   tasks?: 'off' | 'work';
   /**
+   * Whether it may read the client linked to a card it is working on
+   * (get_task_client). It needs `tasks` as well.
+   * Connections stored before this existed have no value, which means off.
+   */
+  clients?: 'off' | 'task';
+  /**
    * May suggest sign-in skills for one login at a time (the MCP suggest_skill
    * tool, or the older save_skill) and procedures (suggest_procedure). A
    * suggestion waits for a super admin to publish it.
@@ -284,7 +290,10 @@ export interface IssuedConnection {
 }
 
 export type ConnectionPatch = Partial<
-  Pick<VaultConnection, 'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'writesSkills'>
+  Pick<
+    VaultConnection,
+    'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'clients' | 'writesSkills'
+  >
 >;
 
 // ── Approvals and activity ───────────────────────────────────────────────────

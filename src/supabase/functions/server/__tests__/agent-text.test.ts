@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { carriesSecret, tableWithoutNumbers, withoutNumbers } from '../agent-text.ts';
+import {
+  carriesSecret,
+  recordWithoutNumbers,
+  tableWithoutNumbers,
+  withoutNumbers,
+} from '../agent-text.ts';
 
 describe('text on its way to an agent', () => {
   it.each([
@@ -22,6 +27,10 @@ describe('text on its way to an agent', () => {
       '{"accountNumber":"[number removed]","taxNumber":[number removed]}',
     ],
     ['"account": {"number": "62812345678"}', '"account": {"number": "[number removed]"}'],
+    ['Passport C01X00T47 expires soon', 'Passport [number removed] expires soon'],
+    ['Passport C0123456X7', 'Passport [number removed]'],
+    ['Bank account GB29NWBK60161331926819', 'Bank account [number removed]'],
+    ['SARS ref PAYE7201234567', 'SARS ref [number removed]'],
   ])('takes an identity, tax or bank number out of "%s"', (text, expected) => {
     expect(withoutNumbers(text)).toBe(expected);
   });
@@ -38,6 +47,9 @@ describe('text on its way to an agent', () => {
     'Investment account value R1 250 000, or R 1 250 000 with interest',
     'Bank charges R 1 250 000',
     'Paid 1234567 on the invoice',
+    'SARS VAT201 and EMP501 forms',
+    'Bank_statement_31Dec2026.pdf',
+    'Tax return 2026Q1, bank charges R1 250 000pm',
   ])('leaves what the work needs: "%s"', (text) => {
     expect(withoutNumbers(text)).toBe(text);
   });
@@ -51,12 +63,14 @@ describe('a table on its way to an agent', () => {
       '"Person, A";62812345678;9012345678;M00123456;2026-12-22',
       'Person B;;9012345679;;',
       'Person C;"62899999999";9012345680;8001015009087;2026-12-22',
+      'Person D;;9012345681;"C01X00T47";2026-12-22',
     ].join('\r\n');
     expect(tableWithoutNumbers(table).split('\r\n').slice(1)).toEqual([
       'Name;"Account number";Policy number;ID/Passport no;Joined',
       '"Person, A";[number removed];9012345678;[number removed];2026-12-22',
       'Person B;;9012345679;;',
       'Person C;"[number removed]";9012345680;[number removed];2026-12-22',
+      'Person D;;9012345681;"[number removed]";2026-12-22',
     ]);
   });
   it('knows a heading from a file made by a computer, and a label beside its number', () => {
@@ -83,4 +97,56 @@ describe('text an agent or a person writes for the other', () => {
     'may talk about one: "%s"',
     (text) => expect(carriesSecret(text)).toBe(false),
   );
+});
+
+it('takes them out of a record by the name of the field they are in', () => {
+  expect(
+    recordWithoutNumbers({
+      name: 'Lee Day',
+      idNumber: 8001015009087,
+      phone: '082 123 4567',
+      bank: { accountNumbers: ['62812345678', 4056789012] },
+      passport2: 'A01234567',
+      'Policy Number': '9012345678',
+      value: 1250000,
+      active: true,
+      notes: [{ text: 'Tax ref 0123456789' }, null],
+    }),
+  ).toEqual({
+    name: 'Lee Day',
+    idNumber: '[number removed]',
+    phone: '082 123 4567',
+    bank: { accountNumbers: ['[number removed]', '[number removed]'] },
+    passport2: '[number removed]',
+    'Policy Number': '9012345678',
+    value: 1250000,
+    active: true,
+    notes: [{ text: 'Tax ref [number removed]' }, null],
+  });
+});
+
+it('empties a field that is named as such a number, whatever the number looks like', () => {
+  expect(
+    recordWithoutNumbers({
+      'Passport Number': 'C01X00T47',
+      'ID/Passport (spouse)': 'AB-12 34X',
+      'Tax Reference Number': 'T 12/34-5X',
+      passport: { number: 'X1Y2Z3', country: 'Exampleland', expires: '2031-05-01' },
+      account: { numbers: ['12-34-56'], balance: 1250000 },
+      'Savings account': 'R1 250 000',
+      'Tax Type': 'Income tax 2026',
+      idType: 'Passport',
+      id: 7,
+    }),
+  ).toEqual({
+    'Passport Number': '[number removed]',
+    'ID/Passport (spouse)': '[number removed]',
+    'Tax Reference Number': '[number removed]',
+    passport: { number: '[number removed]', country: 'Exampleland', expires: '2031-05-01' },
+    account: { numbers: ['[number removed]'], balance: 1250000 },
+    'Savings account': 'R1 250 000',
+    'Tax Type': 'Income tax 2026',
+    idType: 'Passport',
+    id: 7,
+  });
 });

@@ -59,22 +59,32 @@ it('shows what an agent can do and switches its tasks off', async () => {
     within(can)
       .getAllByRole('listitem')
       .map((l) => l.textContent),
-  ).toEqual(['Tasks', 'Skills: read', 'Passwords: ask me']);
+  ).toEqual(['Tasks', 'No clients', 'Skills: read', 'Passwords: ask me']);
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   await screen.findByRole('heading', { name: 'What Claude can do' });
-  expect([pressed('Tasks'), pressed('Skills'), pressed('Passwords'), pressed('Services')]).toEqual([
+  expect(['Tasks', 'Skills', 'Clients', 'Passwords', 'Services'].map(pressed)).toEqual([
     'Do work',
     'Read',
+    'Off',
     'Ask me',
     'Every service',
   ]);
-  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'Off' }),
+  );
   expect(screen.getByText(/cannot be given a To-Do card/)).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(api.put).toHaveBeenCalledWith(
       '/password-vault/connections/c1',
-      { name: 'Claude', serviceIds: null, passwords: 'ask', tasks: 'off', writesSkills: false },
+      {
+        name: 'Claude',
+        serviceIds: null,
+        passwords: 'ask',
+        tasks: 'off',
+        clients: 'off',
+        writesSkills: false,
+      },
       expect.anything(),
     ),
   );
@@ -96,10 +106,38 @@ it('keeps tasks off when something else is changed', async () => {
   );
 });
 
+it('switches on the client of its task, and off again with its tasks', async () => {
+  agents = [agent({ tasks: 'work', clients: 'off' })];
+  show('agents');
+  const saved = () => vi.mocked(api.put).mock.calls.at(-1)?.[1];
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    await screen.findByRole('dialog');
+  };
+  const save = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'The client on its task' }));
+  expect(screen.getByText(/ID, tax and bank numbers are removed/)).toBeDefined();
+  await save();
+  expect(saved()).toMatchObject({ tasks: 'work', clients: 'task' });
+
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'The client on its task' }));
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'Off' }),
+  );
+  expect(screen.queryByRole('group', { name: 'Clients' })).toBeNull();
+  await save();
+  expect(saved()).toMatchObject({ tasks: 'off', clients: 'off' });
+});
+
 it('lists every tool in plain words, with who has each switch on', async () => {
   agents = [
-    agent({}),
-    agent({ id: 'c2', name: 'ChatGPT', tasks: 'off', passwords: 'never' }),
+    agent({ clients: 'task' }),
+    agent({ id: 'c2', name: 'ChatGPT', tasks: 'off', clients: 'task', passwords: 'never' }),
     agent({ id: 'c3', name: 'Gone', status: 'revoked' }),
   ];
   show('tools');
@@ -107,6 +145,9 @@ it('lists every tool in plain words, with who has each switch on', async () => {
   await within(tasks).findByText('on for Claude');
   expect(within(tasks).getByText('send_for_review')).toBeDefined();
   expect(within(tasks).getByText('No tool can complete a task.')).toBeDefined();
+  const clients = screen.getByRole('region', { name: 'Clients' });
+  expect(within(clients).getByText('get_task_client')).toBeDefined();
+  expect(within(clients).getByText('on for Claude')).toBeDefined();
   const skills = screen.getByRole('region', { name: 'Skills' });
   expect(within(skills).getByText('off for every agent')).toBeDefined();
   expect(within(skills).getByText(/Older names that still work: .*save_skill/)).toBeDefined();

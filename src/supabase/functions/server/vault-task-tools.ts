@@ -6,12 +6,14 @@
  * Review, where a person approves it or sends it back
  * (docs/runbooks/agent-tasks.md). Each call is in Agent Hub → Activity.
  */
+import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { AgentTask } from '../../../shared/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import {
   addAgentNote,
   agentTasks,
   askHelp,
+  cardClient,
   openCard,
   sendCard,
   taskAgentView,
@@ -87,6 +89,8 @@ export async function getTask(conn: StoredConnection, taskId: string) {
   const card = await openCard(conn.id, taskId);
   if (!card) throw new TaskToolError(GONE);
   const { people } = await getTaskDirectory(card.givenBy);
+  // Said only to an agent that can read it.
+  const client = hubSwitches.clients.isOn(conn) && (await cardClient(conn.id, taskId))?.clientId;
   await event(conn, 'Read a task', 'task ' + taskId);
   return {
     id: card.task.id,
@@ -104,6 +108,9 @@ export async function getTask(conn: StoredConnection, taskId: string) {
     checklist: card.checklist.map((step) => ({ ...step, text: withoutNumbers(step.text) })),
     notes: card.notes.map((note) => ({ ...note, text: withoutNumbers(note.text) })),
     files: card.files.map((file) => ({ ...file, name: withoutNumbers(file.name) })),
+    ...(client
+      ? { client: 'A client is linked. Read what the work needs with get_task_client.' }
+      : {}),
     skill: card.skill ? await linkedSkill(conn, card.skill) : null,
   };
 }

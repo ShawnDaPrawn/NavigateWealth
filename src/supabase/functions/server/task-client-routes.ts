@@ -1,13 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
-import { isOnTheBook } from './book-insights-core.ts';
 import { canAccessClient } from './client-access.ts';
-import { ClientsService } from './client-management-service.ts';
-import type { Client } from './client-management-types.ts';
-import { isRejectedClientStatus } from './client-management-visibility.ts';
-import { asyncHandler, NotFoundError } from './error.middleware.ts';
-import { PermissionsService } from './personnel-permissions-service.ts';
-import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { asyncHandler } from './error.middleware.ts';
 import {
   boardClientLinks,
   clientCandidatePages,
@@ -17,12 +11,12 @@ import {
 } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { UUID_REGEX } from './shared-validation-utils.ts';
+import { label, mayViewClients, openClient } from './task-client.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { body, validateBody } from './validate.ts';
 
 // Mounted after requireAdmin on the tasks router. Only these endpoints require Clients access.
 const app = new Hono();
-const directory = new ClientsService();
 const search = z.object({ q: z.string().trim().min(2).max(100).toLowerCase() });
 const clientIdSchema = z.string().regex(UUID_REGEX).toLowerCase();
 const taskIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -34,52 +28,17 @@ const change = z.object({
     .nullable(),
   expectedCreatedAt: z.string().min(1).max(80),
 });
+const caller = (c: Context) => ({ id: c.get('userId'), role: c.get('userRole') });
 const requireClients: MiddlewareHandler = async (c, next) => {
-  if (
-    !['super-admin', 'super_admin'].includes(c.get('userRole')) &&
-    !(await PermissionsService.hasCapability(c.get('userId'), 'clients', 'view'))
-  ) {
+  if (!(await mayViewClients(caller(c)))) {
     return c.json({ error: 'You need permission to view clients.' }, 403);
   }
   await next();
 };
 
-function label(
-  { id, firstName, lastName }: Pick<Client, 'id' | 'firstName' | 'lastName'>,
-  number: unknown,
-) {
-  const name = [firstName, lastName].filter(Boolean).join(' ').trim();
-  if (!name || name.includes('@')) return null;
-  const reference =
-    typeof number === 'string' && /^NAV-[A-Z]{2}-\d{4,}$/.test(number) ? number : undefined;
-  return { id, name, reference };
-}
-
-function eligible(client: Client) {
-  const { role, profile, accountStatus, applicationStatus } = client;
-  if (!profile || role !== 'client' || !isOnTheBook(client)) return false;
-  if (isRejectedClientStatus(applicationStatus, profile.applicationStatus)) return false;
-  // Prefer the current profile. Older clients can predate applications entirely.
-  const status =
-    accountStatus ||
-    profile.applicationStatus ||
-    (applicationStatus !== 'none' ? applicationStatus : undefined);
-  return status
-    ? status === 'active' || status === 'approved'
-    : !profile.applicationId && !profile.application_id;
-}
-
 async function availableClient(c: Context, id: string) {
-  if (!(await canAccessClient(c, id)) || (await personnelProfiles.get(id))) return null;
-  try {
-    const client = await directory.getClientById(id);
-    return client.id === id && eligible(client)
-      ? label(client, client.profile?.clientNumber)
-      : null;
-  } catch (error) {
-    if (error instanceof NotFoundError) return null;
-    throw error;
-  }
+  const client = await openClient(caller(c), id);
+  return client && label(client, client.profile?.clientNumber);
 }
 
 app.post(

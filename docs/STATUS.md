@@ -170,11 +170,13 @@ stated prerequisite has already caused a production outage once.
   OAuth server. The older addresses on the main function and the website stay
   for connectors added with them and pass each call on to the hub
   (`agent-hub-forward.ts`), so there is one MCP server. What each agent may do
-  is set under Agent Hub → Agents → Change (tasks, skills, passwords and
+  is set under Agent Hub → Agents → Change (tasks, clients, skills, passwords and
   services), and the server offers it only the tools those switches turn on.
   `src/shared/agent-hub-tools.ts` is the one list of tools: the server and the
   Tools tab both read it. A new tool goes on it with a switch that starts off.
-  Agents connected before 2026-12-22 have no `tasks` value; that means on.
+  Agents connected before 2026-12-22 have no `tasks` value; that means on. No
+  `clients` value means off: only an agent switched on for it reads the client
+  linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-the-agent-is-given)).
   `npm run typecheck:deno` checks all eight functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

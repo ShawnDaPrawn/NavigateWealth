@@ -7,8 +7,8 @@
 import type { PasswordAccess, VaultConnection } from './password-manager.ts';
 
 /** What a person sets for one agent under Agents → Change. */
-export type AgentAccess = Pick<VaultConnection, 'tasks' | 'passwords' | 'writesSkills'>;
-export type HubSwitch = 'tasks' | 'suggests' | 'passwords';
+export type AgentAccess = Pick<VaultConnection, 'tasks' | 'clients' | 'passwords' | 'writesSkills'>;
+export type HubSwitch = 'tasks' | 'clients' | 'suggests' | 'passwords';
 
 export const hubSwitches: Record<
   HubSwitch,
@@ -16,6 +16,11 @@ export const hubSwitches: Record<
 > = {
   // Agents connected before the switch existed have no value and keep their tasks.
   tasks: { label: 'Tasks', isOn: (agent) => agent.tasks !== 'off' },
+  // It reads the client of a card it is working on, so it needs its tasks too.
+  clients: {
+    label: 'Clients',
+    isOn: (agent) => agent.clients === 'task' && agent.tasks !== 'off',
+  },
   suggests: { label: 'Suggesting', isOn: (agent) => agent.writesSkills === true },
   passwords: { label: 'Passwords and codes', isOn: (agent) => agent.passwords !== 'never' },
 };
@@ -23,6 +28,7 @@ export const hubSwitches: Record<
 export const hubAreas = {
   tasks: 'Tasks',
   skills: 'Skills',
+  clients: 'Clients',
   logins: 'Logins',
   platform: 'Platform',
 } as const;
@@ -96,6 +102,14 @@ export const hubTools: HubTool[] = [
     does: 'writes',
     about: 'Moves the card to Review for a person to check',
     switch: 'tasks',
+  },
+  {
+    name: 'get_task_client',
+    area: 'clients',
+    does: 'reads',
+    about:
+      'The client linked to a card it is working on: contact details, policies and the names of their documents. ID, tax and bank numbers are taken out.',
+    switch: 'clients',
   },
   {
     name: 'search_skills',
@@ -192,6 +206,7 @@ const PASSWORDS: Record<PasswordAccess, string> = {
 /** What an agent can do, in a few words, for the agent list and Activity. */
 export const accessLabels = (agent: AgentAccess) => [
   hubSwitches.tasks.isOn(agent) ? 'Tasks' : 'No tasks',
+  hubSwitches.clients.isOn(agent) ? 'Client on its task' : 'No clients',
   hubSwitches.suggests.isOn(agent) ? 'Skills: read and suggest' : 'Skills: read',
   PASSWORDS[agent.passwords],
 ];

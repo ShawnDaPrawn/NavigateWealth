@@ -1597,9 +1597,14 @@ connections, routines and token-protected endpoints.
   The client portal adds the signed-in client's own record. The team assistant
   can read any client's record and is for staff only. Adding reach means adding
   a tool in `vasco-tools.ts`, on the server.
+- **An outside agent reads only the client linked to a card it is working on**,
+  only once a super admin has switched that on for it, and never more than the
+  person who gave it the card may open (`vault-task-client.ts`). It asks for a
+  card, never for a client. Do not add a tool that finds or lists clients.
+  **Enforced** — `agent-task-client.contract.test.ts`.
 - Identity numbers, tax numbers and bank account details are removed before a
-  record reaches a model (`vasco-client-record.ts`). Keep it that way for any
-  new record tool.
+  record reaches a model (`vasco-client-record.ts`, `agent-text.ts`). Keep it
+  that way for any new record tool.
 - Conversations are not stored by the model provider (`store: false`). The
   Anthropic API has no such switch, so the will builder sends it nothing that
   identifies anyone: drafting tasks in tokens, with no name, identity number,

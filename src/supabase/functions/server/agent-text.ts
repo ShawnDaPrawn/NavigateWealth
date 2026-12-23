@@ -16,16 +16,19 @@ const BOXED_NUMBER = /(?<!\d)\d(?:[ \t|]+\d){8,}(?!\d)/g;
 /** A date, a year or a pair of years, which a label may come before and which stays. */
 const DATE = String.raw`(?:(?:19|20)\d\d(?:-\d\d-\d\d|[ -](?:19|20)\d\d)?|\d\d-\d\d-(?:19|20)\d\d)(?!\d)`;
 
+/** Letters among the digits, as in a passport number or an IBAN. "31Dec2026" is a date, "VAT201" a form. */
+const MIXED = String.raw`(?=(?:[a-z]*\d){3})(?![a-z\d]*(?<!\d)(?:19|20)\d\d(?!\d))[a-z\d]{8,}`;
+
 /** A long number, or a date, so that a number beginning inside a date is not taken for one. */
 const LONG_NUMBER = new RegExp(
-  String.raw`(?<!\d)${DATE}|(?<![a-z\d])[a-z]{0,2}\d(?:[ -]?\d){5,}`,
+  String.raw`(?<!\d)${DATE}|(?<![a-z\d])(?:[a-z]{0,2}\d(?:[ -]?\d){5,}(?:[a-z]+\d[a-z\d]*)?|${MIXED})`,
   'gi',
 );
 const IS_DATE = new RegExp(`^${DATE}$`);
 
 /** What names an identity, tax or bank account number. */
 const LABEL = String.raw`\b(?:id|identity|passport|tax|vat|sars|bank|account|acc|acct|a\/c)\b`;
-const NUMBER_WORD = String.raw`(?:number|num|no|nr|ref|reference)\b`;
+const NUMBER_WORD = String.raw`(?:number|num|no|nr|ref|reference)s?\b`;
 
 /** The label just before the number, or alone on the line above it. */
 const NAMED = new RegExp(
@@ -50,6 +53,32 @@ export const withoutNumbers = (text: string) =>
         ? number
         : REMOVED;
     });
+
+/** A field that holds nothing but such a number: "Passport Number", "ID", "Tax Reference Number". */
+const NUMBER_FIELD = new RegExp(
+  String.raw`${LABEL}[^a-z]*${NUMBER_WORD}|\b(?:id|identity|passport)\b[^a-z]*(?:\(.*)?$`,
+  'i',
+);
+/** Its value, in any shape. A date or a short row number is not one. */
+const isNumber = (value: string) =>
+  /\d/.test(value) && value.replace(/[^a-z\d]/gi, '').length > 5 && !IS_DATE.test(value.trim());
+
+/** A record, value by value: a field's name is the label of what is in it. */
+export function recordWithoutNumbers<T>(value: T, field?: string, parent?: string): T;
+export function recordWithoutNumbers(value: unknown, field = '', parent = ''): unknown {
+  if (Array.isArray(value)) return value.map((item) => recordWithoutNumbers(item, field, parent));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, recordWithoutNumbers(child, key, field)]),
+    );
+  if (typeof value !== 'string' && typeof value !== 'number') return value;
+  // A number in the field's own name is not part of the value.
+  const name = words(field).replace(/\d/g, '').trim();
+  if (NUMBER_FIELD.test(`${words(parent)} ${name}`) && isNumber(String(value))) return REMOVED;
+  const label = name + ': ';
+  const clean = withoutNumbers(label + value).slice(label.length);
+  return clean === String(value) ? value : clean;
+}
 
 /** A column heading: "Account number", "ID/Passport no", "bank_account_no", "Savings account". */
 const HEADING = new RegExp(String.raw`${LABEL}[\s.:#-]*(?:${NUMBER_WORD}|(?:\(.*)?$)`, 'i');
