@@ -183,6 +183,7 @@ export interface SchedulingConfig {
 
 // Draft/Campaign Types
 export interface CommunicationDraft {
+  /** The message's id on the server; pressing Send twice sends it once. */
   id?: string;
   step: number;
   channel: CommunicationChannel;
@@ -223,6 +224,15 @@ export interface CommunicationCampaign {
     opened: number;
     clicked: number;
   };
+}
+
+/** What the server answers to "Send now". */
+export interface CampaignSendResult {
+  status: 'sending' | 'completed' | 'partial' | 'failed' | 'rejected';
+  sent: number;
+  /** Null while it is sending, or when the send stopped part-way. */
+  total: number | null;
+  failureReason?: string;
 }
 
 export interface BackendCampaign {

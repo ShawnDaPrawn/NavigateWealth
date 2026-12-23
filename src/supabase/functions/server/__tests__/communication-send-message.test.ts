@@ -81,6 +81,40 @@ beforeEach(() => {
   createEmailTemplateMock.mockClear();
 });
 
+describe('sendMessage — merge fields', () => {
+  // Without a first or last name every field used to go out as it was typed.
+  it('never leaves a field unfilled, and finds a phone number on the profile', async () => {
+    kvStore.set('user_profile:client-1:personal_info', {
+      personalInformation: { cellphone: '082 123 4567' },
+    });
+    await sendMessage('admin-1', {
+      ...baseMessage,
+      subject: 'Hi {{first_name}}',
+      content: '<p>{{email}} {{phone}}</p>',
+    });
+    expect(lastEmail()).toMatchObject({
+      subject: 'Hi ',
+      html: '<html><p>client@example.com 082 123 4567</p>',
+    });
+  });
+});
+
+describe('sendMessage — after the email has gone out', () => {
+  it('reports it as sent when the history entry cannot be saved', async () => {
+    const kv = await import('../kv_store.tsx');
+    const save = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key, value) => {
+      if (key.startsWith('communication_history:')) throw new Error('database unavailable');
+      return await save(key, value);
+    });
+    try {
+      expect((await sendMessage('admin-1', baseMessage)).status).toBe('completed');
+    } finally {
+      vi.mocked(kv.set).mockImplementation(save);
+    }
+  });
+});
+
 describe('sendMessage — CC', () => {
   it('puts the CC list on the envelope', async () => {
     const result = await sendMessage('admin-1', {

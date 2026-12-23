@@ -26,6 +26,12 @@ import {
   type EmailPreviewScheme,
 } from '../EmailPreviewFrame';
 import { toast } from 'sonner';
+import {
+  EXAMPLE_MERGE_VALUES,
+  fillMergeFields,
+  MERGE_FIELDS,
+  mergeFieldProblem,
+} from '@/shared/communication/mergeFields';
 
 interface Step2Props {
   draft: CommunicationDraft;
@@ -33,17 +39,6 @@ interface Step2Props {
   onNext: () => void;
   onBack: () => void;
 }
-
-const MERGE_FIELDS = [
-  { key: '{{first_name}}', label: 'First name', example: 'John' },
-  { key: '{{surname}}', label: 'Surname', example: 'Doe' },
-  { key: '{{full_name}}', label: 'Full name', example: 'John Doe' },
-  { key: '{{email}}', label: 'Email', example: 'john@example.com' },
-  { key: '{{phone}}', label: 'Phone', example: '+27 82 123 4567' },
-  { key: '{{advisor_name}}', label: 'Adviser name', example: 'Sarah Jenkins' },
-  { key: '{{product_provider}}', label: 'Product provider', example: 'Allan Gray' },
-  { key: '{{policy_count}}', label: 'Policy count', example: '3' },
-];
 
 /** Mail providers refuse much more than this, and so do many inboxes. */
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -145,24 +140,10 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
     updateDraft({ attachments: draft.attachments.filter((a) => a.id !== id) });
   };
 
-  /** Resolve merge field placeholders with example data for preview */
-  const resolvePreviewMergeFields = (text: string): string => {
-    if (!text) return '';
-    return text
-      .replace(/\{\{first_name\}\}/g, 'John')
-      .replace(/\{\{surname\}\}/g, 'Doe')
-      .replace(/\{\{full_name\}\}/g, 'John Doe')
-      .replace(/\{\{email\}\}/g, 'john@example.com')
-      .replace(/\{\{phone\}\}/g, '+27 82 123 4567')
-      .replace(/\{\{advisor_name\}\}/g, 'Sarah Jenkins')
-      .replace(/\{\{product_provider\}\}/g, 'Allan Gray')
-      .replace(/\{\{policy_count\}\}/g, '3');
-  };
-
   const plainBody = draft.bodyHtml.replace(/<[^>]*>/g, '').trim();
   const errors = {
-    subject: draft.subject.trim() ? undefined : 'Add a subject line',
-    body: plainBody ? undefined : 'Write the message',
+    subject: draft.subject.trim() ? mergeFieldProblem(draft.subject) : 'Add a subject line',
+    body: plainBody ? mergeFieldProblem(plainBody) : 'Write the message',
   };
   const errorCount = Object.values(errors).filter(Boolean).length;
 
@@ -254,10 +235,10 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
               <div className="flex flex-wrap gap-1.5">
                 {MERGE_FIELDS.map((field) => (
                   <button
-                    key={field.key}
+                    key={field.name}
                     type="button"
-                    onClick={() => handleInsertMergeField(field.key)}
-                    title={field.key}
+                    onClick={() => handleInsertMergeField(`{{${field.name}}}`)}
+                    title={`{{${field.name}}}`}
                     className="inline-flex h-7 items-center rounded-full border border-nw-line bg-white px-2.5 text-xs text-nw-text-2 transition-colors hover:border-nw-violet hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
                   >
                     {field.label}
@@ -341,7 +322,7 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
               <p>
                 <span className="text-muted-foreground">Subject:</span>{' '}
                 <span className="font-semibold">
-                  {resolvePreviewMergeFields(draft.subject) || '(No subject)'}
+                  {fillMergeFields(draft.subject, EXAMPLE_MERGE_VALUES) || '(No subject)'}
                 </span>
               </p>
             </div>
@@ -349,9 +330,11 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
             <div className="overflow-hidden rounded-xl border">
               <EmailPreviewFrame
                 html={renderEmailLayout({
-                  title: resolvePreviewMergeFields(draft.subject) || 'Navigate Wealth',
+                  title: fillMergeFields(draft.subject, EXAMPLE_MERGE_VALUES) || 'Navigate Wealth',
                   bodyHtml: draft.bodyHtml
-                    ? sanitizeComposerHtml(resolvePreviewMergeFields(draft.bodyHtml))
+                    ? sanitizeComposerHtml(
+                        fillMergeFields(draft.bodyHtml, EXAMPLE_MERGE_VALUES, 'html'),
+                      )
                     : '<p style="color:#9ca3af;font-style:italic;">No content yet...</p>',
                 })}
                 scheme={previewScheme}

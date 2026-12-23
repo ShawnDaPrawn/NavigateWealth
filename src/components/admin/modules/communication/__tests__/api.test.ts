@@ -268,9 +268,9 @@ describe('communicationApi campaigns', () => {
   });
 
   it('sendCampaign posts to send endpoint', async () => {
-    mockApiPost.mockResolvedValue({ success: true });
+    mockApiPost.mockResolvedValue({ status: 'completed', sent: 1, total: 1 });
     const result = await communicationApi.sendCampaign('camp-001');
-    expect(result.success).toBe(true);
+    expect(result.status).toBe('completed');
   });
 });
 
