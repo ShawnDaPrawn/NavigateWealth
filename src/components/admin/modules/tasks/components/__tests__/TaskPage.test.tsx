@@ -1,7 +1,7 @@
 /**
  * TaskPage — the task as a full page (create and edit share it).
  *
- * Task mutation hooks, api, communicationApi, and @hello-pangea/dnd are mocked
+ * Task mutation hooks, api and @hello-pangea/dnd are mocked
  * to prevent React Query context requirements and drag-drop DOM errors.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -23,10 +23,6 @@ vi.mock('@/components/admin/modules/tasks/hooks', () => ({
   useUpdateTask: () => ({ ...mutationStub(), mutateAsync: updated }),
   useDeleteTask: mutationStub,
   useDuplicateTask: mutationStub,
-}));
-
-vi.mock('@/components/admin/modules/communication/api', () => ({
-  communicationApi: { getAllTemplates: vi.fn().mockResolvedValue([]), createTemplate: vi.fn() },
 }));
 
 const apiGet = vi.hoisted(() => vi.fn());

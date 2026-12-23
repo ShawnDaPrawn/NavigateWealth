@@ -1250,6 +1250,15 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   `src/shared/communication/mergeFields.ts`; a message with any other `{{…}}`
   is refused. Adviser name, provider and policy count were removed: two of 202
   client profiles name an adviser.
+- **Transactional emails: the list is what is sent** (2026-12-23).
+  `DEFAULT_TEMPLATES` in `email-core.ts` holds only emails with a sender that
+  reads them; nine without one (among them the fixed-wording application and
+  password emails) were taken off the screen. A stored row holds what an admin
+  changed and is laid over the default by `getEmailTemplate`, for the screen and
+  the senders alike. The body is stored as `bodyHtml`; `content` in older rows
+  was never sent and is ignored. A save with a field that email cannot fill in is
+  refused. Update schemas carry no defaults: `.partial()` keeps them, and that
+  blanked subjects and emptied groups.
 - **Scheduled campaigns** (2026-12-22). A message can be scheduled for a South
   African date and time, once or repeating (`src/shared/communication/schedule.ts`).
   pg_cron `communication-scheduled-send` looks every minute and calls

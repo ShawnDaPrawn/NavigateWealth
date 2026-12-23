@@ -10,7 +10,6 @@ import { createModuleLogger } from './stderr-logger.ts';
 import {
   sendEmail,
   createEmailTemplate,
-  createPlainTextEmail,
   getFooterSettings,
   getEmailTemplate,
 } from './email-core.ts';
@@ -60,61 +59,6 @@ Security Tip: Never share this code with anyone. Navigate Wealth will never ask 
     kind: 'two_factor_code',
     to,
     subject: `${code} — Your Navigate Wealth Verification Code`,
-    html,
-    text,
-  });
-}
-
-/**
- * Send request information required email
- */
-export async function sendRequestInfoEmail(params: {
-  to: string;
-  clientName: string;
-  requestTitle: string;
-  requestLink: string;
-}): Promise<boolean> {
-  const { to, clientName, requestTitle, requestLink } = params;
-
-  // Check if template is enabled
-  const template = await getEmailTemplate('request_info_required');
-  if (!template.enabled) {
-    return true;
-  }
-
-  const footerSettings = await getFooterSettings();
-
-  // Helper to replace variables
-  const resolve = (text: string) => {
-    return text
-      .replace('{{ .Name }}', clientName)
-      .replace('{{ .RequestLink }}', requestLink)
-      .replace('{{ .RequestTitle }}', requestTitle);
-  };
-
-  const subject = resolve(template.subject);
-  const bodyContent = resolve(template.bodyHtml);
-
-  // Create HTML
-  const html = createEmailTemplate(bodyContent, {
-    title: resolve(template.title),
-    subtitle: resolve(template.subtitle),
-    buttonUrl: resolve(template.buttonUrl),
-    buttonLabel: resolve(template.buttonLabel),
-    footerNote: resolve(template.footerNote),
-    footerSettings,
-  });
-
-  // Create Text
-  const text = createPlainTextEmail(
-    bodyContent.replace(/<[^>]*>?/gm, ''),
-    '', // No unsubscribe link for transactional
-  );
-
-  return await sendEmail({
-    kind: 'request_info',
-    to,
-    subject,
     html,
     text,
   });
@@ -210,6 +154,7 @@ export async function sendContactFormAdminNotification(
   const html = createEmailTemplate(detailsHtml, {
     title: resolve(template.title),
     subtitle: resolve(template.subtitle),
+    greeting: resolve(template.greeting),
     buttonUrl: resolve(template.buttonUrl),
     buttonLabel: resolve(template.buttonLabel),
     footerNote: resolve(template.footerNote),

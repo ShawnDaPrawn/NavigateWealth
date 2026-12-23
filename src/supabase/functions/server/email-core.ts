@@ -80,77 +80,8 @@ export interface EmailTemplate {
   createdAt?: string;
 }
 
+/** Every email an admin can switch off or reword. Each one has a sender that reads it. */
 export const DEFAULT_TEMPLATES: Record<string, EmailTemplate> = {
-  invite_user: {
-    id: 'invite_user',
-    name: 'User Invitation',
-    enabled: true,
-    subject: 'You have been invited to Navigate Wealth',
-    title: 'Welcome to Navigate Wealth',
-    subtitle: 'You have been invited to join our platform',
-    greeting: 'Hello there,',
-    bodyHtml:
-      '<p>You have been invited to join the Navigate Wealth platform. Click the button below to set up your account.</p>',
-    buttonLabel: 'Accept Invitation',
-    buttonUrl: '{{ .InviteLink }}',
-    footerNote: 'This link will expire in 48 hours.',
-  },
-  welcome_email: {
-    id: 'welcome_email',
-    name: 'Welcome Email',
-    enabled: true,
-    subject: 'Welcome to Navigate Wealth',
-    title: 'Welcome Aboard!',
-    subtitle: 'We are excited to have you with us',
-    greeting: 'Hi {{ .Name }},',
-    bodyHtml:
-      '<p>Thank you for joining Navigate Wealth. We are here to help you manage your wealth effectively.</p>',
-    buttonLabel: 'Go to Dashboard',
-    buttonUrl: '{{ .DashboardLink }}',
-    footerNote: '',
-  },
-  application_received: {
-    id: 'application_received',
-    name: 'Application Received',
-    enabled: true,
-    subject: 'We received your application',
-    title: 'Application Received',
-    subtitle: 'Thank you for submitting your application',
-    greeting: 'Dear {{ .Name }},',
-    bodyHtml:
-      '<p>We have received your application and it is currently being reviewed. We will get back to you shortly.</p>',
-    buttonLabel: 'View Application Status',
-    buttonUrl: '{{ .ApplicationLink }}',
-    footerNote: '',
-  },
-  application_approved: {
-    id: 'application_approved',
-    name: 'Application Approved',
-    enabled: true,
-    subject: 'Your application has been approved',
-    title: 'Congratulations!',
-    subtitle: 'Your application was successful',
-    greeting: 'Dear {{ .Name }},',
-    bodyHtml:
-      '<p>We are pleased to inform you that your application has been approved. You can now access all features of your account.</p>',
-    buttonLabel: 'Get Started',
-    buttonUrl: '{{ .DashboardLink }}',
-    footerNote: '',
-  },
-  password_reset: {
-    id: 'password_reset',
-    name: 'Password Reset',
-    enabled: true,
-    subject: 'Reset your password',
-    title: 'Password Reset Request',
-    subtitle: 'You requested to reset your password',
-    greeting: 'Hello,',
-    bodyHtml:
-      '<p>We received a request to reset your password. If you did not make this request, please ignore this email.</p>',
-    buttonLabel: 'Reset Password',
-    buttonUrl: '{{ .ResetLink }}',
-    footerNote: 'This link expires in 1 hour.',
-  },
   new_documents_notification: {
     id: 'new_documents_notification',
     name: 'New Documents Notification',
@@ -179,34 +110,6 @@ export const DEFAULT_TEMPLATES: Record<string, EmailTemplate> = {
     buttonUrl: 'https://www.navigatewealth.co/login',
     footerNote: '',
   },
-  general_campaign: {
-    id: 'general_campaign',
-    name: 'General Communication',
-    enabled: true,
-    subject: 'Update from Navigate Wealth',
-    title: 'Navigate Wealth',
-    subtitle: '',
-    greeting: '',
-    bodyHtml:
-      '<p>This is the base template for all general communication campaigns. The content of your campaigns will be injected here.</p>',
-    buttonLabel: '',
-    buttonUrl: '',
-    footerNote: '',
-  },
-  calendar_reminder: {
-    id: 'calendar_reminder',
-    name: 'Calendar Event Reminder',
-    enabled: true,
-    subject: 'Reminder: {{ .EventTitle }}',
-    title: 'Event Reminder',
-    subtitle: 'Upcoming Event',
-    greeting: 'Hello {{ .Name }},',
-    bodyHtml:
-      '<p>This is a reminder that you have an event scheduled for <strong>{{ .TimeFrame }}</strong>.</p><div style="background: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;"><h3 style="margin-top: 0; color: #111827;">{{ .EventTitle }}</h3><p style="margin: 5px 0;"><strong>Date:</strong> {{ .EventDate }}</p><p style="margin: 5px 0;"><strong>Time:</strong> {{ .EventTime }}</p><p style="margin: 5px 0;"><strong>Location:</strong> {{ .Location }}</p>{{ .Description }}</div>',
-    buttonLabel: 'Join Meeting',
-    buttonUrl: '{{ .MeetingLink }}',
-    footerNote: 'We look forward to seeing you there.',
-  },
   client_birthday: {
     id: 'client_birthday',
     name: 'Client Birthday Greeting',
@@ -221,34 +124,6 @@ export const DEFAULT_TEMPLATES: Record<string, EmailTemplate> = {
     buttonUrl: '',
     footerNote:
       'Navigate Wealth is an authorised financial services provider. You are receiving this because you consented to receive communications from us.',
-  },
-  admin_daily_report: {
-    id: 'admin_daily_report',
-    name: 'Admin Daily Report',
-    enabled: true,
-    subject: 'Daily Calendar - {{ .Date }}',
-    title: 'Daily Calendar Report',
-    subtitle: '',
-    greeting: 'Good morning,',
-    bodyHtml:
-      '<p>Please find attached the calendar for today, <strong>{{ .Date }}</strong>.</p><p>You have <strong>{{ .EventCount }}</strong> event(s) scheduled.</p>',
-    buttonLabel: 'View Calendar',
-    buttonUrl: 'https://www.navigatewealth.co/admin?module=calendar',
-    footerNote: '',
-  },
-  request_info_required: {
-    id: 'request_info_required',
-    name: 'Request Information Required',
-    enabled: true,
-    subject: 'Action Required: Please complete your information request',
-    title: 'Information Request',
-    subtitle: 'We need some additional information from you',
-    greeting: 'Dear {{ .Name }},',
-    bodyHtml:
-      '<p>A new request has been created that requires your input. Please click the button below to view the request and provide the necessary information.</p>',
-    buttonLabel: 'Complete Request',
-    buttonUrl: '{{ .RequestLink }}',
-    footerNote: 'If you have any questions, please contact us.',
   },
   signature_request: {
     id: 'signature_request',

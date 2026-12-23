@@ -291,22 +291,20 @@ export async function processGoamlNotify(incoming: GoamlScanReport): Promise<Goa
     return { ...baseResult, sent: false, outcome: 'template_disabled' };
   }
 
-  const introHtml = template.bodyHtml
-    .replaceAll('{{ .Date }}', escapeHtml(dateLabel))
-    .replaceAll('{{ .UpdateCount }}', String(report.updates.length))
-    .replaceAll('{{ .NewCount }}', String(diff.added.length));
+  const fill = (text: string) => resolveDigestSubject(text, report, diff, dateLabel);
+  const introHtml = resolveDigestSubject(template.bodyHtml, report, diff, escapeHtml(dateLabel));
   const { htmlBody, text } = buildDigestBodies(report, diff, dateLabel, introHtml);
   const footerSettings = await getFooterSettings();
   const html = createEmailTemplate(htmlBody, {
-    title: template.title,
-    subtitle: template.subtitle.replaceAll('{{ .Date }}', dateLabel),
-    greeting: template.greeting,
+    title: fill(template.title),
+    subtitle: fill(template.subtitle),
+    greeting: fill(template.greeting),
     buttonUrl: template.buttonUrl || GOAML_HOME_URL,
     buttonLabel: template.buttonLabel || 'Open goAML',
-    footerNote: template.footerNote,
+    footerNote: fill(template.footerNote),
     footerSettings,
   });
-  const subject = resolveDigestSubject(template.subject, report, diff, dateLabel);
+  const subject = fill(template.subject);
   const outcome: GoamlDigestOutcome = report.dryRun
     ? 'dry_run'
     : report.loginSucceeded
