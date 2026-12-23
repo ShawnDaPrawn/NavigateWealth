@@ -70,10 +70,11 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
     if (!template) return;
     setSaving(true);
     try {
-      await communicationApi.saveTemplate(template);
+      setTemplate(await communicationApi.saveTemplate(template));
       toast.success('Template saved successfully');
     } catch (error) {
-      toast.error('Failed to save template');
+      // The server names the field it cannot fill in.
+      toast.error(error instanceof Error ? error.message : 'Failed to save template');
       console.error(error);
     } finally {
       setSaving(false);
@@ -179,6 +180,12 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
             >
               <Card>
                 <CardContent className="pt-6 space-y-4">
+                  {template.fields.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Filled in when the email is sent, in any part of it:{' '}
+                      <code>{template.fields.map((name) => `{{ .${name} }}`).join(', ')}</code>
+                    </p>
+                  )}
                   <div className="space-y-2">
                     <Label>Greeting</Label>
                     <Input
@@ -186,9 +193,6 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
                       onChange={(e) => setTemplate({ ...template, greeting: e.target.value })}
                       placeholder="e.g. Hi {{ .Name }},"
                     />
-                    <p className="text-xs text-muted-foreground">
-                      Available variables: <code>{'{{ .Name }}'}</code>
-                    </p>
                   </div>
 
                   <div className="space-y-2 flex-1 flex flex-col">

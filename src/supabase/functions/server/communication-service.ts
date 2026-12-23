@@ -26,8 +26,6 @@ import {
   updateGroup,
 } from './communication-groups.ts';
 import {
-  createTemplate,
-  deleteTemplate,
   getAllTemplates,
   getFooterSettings,
   getTemplateById,
@@ -67,8 +65,6 @@ export class CommunicationService {
   updateGroup = updateGroup;
 
   // implementations in communication-templates.ts
-  createTemplate = createTemplate;
-  deleteTemplate = deleteTemplate;
   getAllTemplates = getAllTemplates;
   getFooterSettings = getFooterSettings;
   getTemplateById = getTemplateById;

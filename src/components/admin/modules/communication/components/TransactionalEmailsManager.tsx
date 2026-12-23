@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Mail, Edit, Loader2, Bell, Megaphone } from 'lucide-react';
+import { Settings, Mail, Edit, Loader2, Bell } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Switch } from '../../../../ui/switch';
 import { Badge } from '../../../../ui/badge';
@@ -92,9 +92,6 @@ export function TransactionalEmailsManager({
     }
   };
 
-  const generalTemplate = templates.find((t) => t.id === 'general_campaign');
-  const systemTemplates = templates.filter((t) => t.id !== 'general_campaign');
-
   const backToList = { label: 'Transactional emails', onClick: () => setEditingTemplateId(null) };
 
   if (isEditingFooter) {
@@ -138,7 +135,7 @@ export function TransactionalEmailsManager({
         <div>
           <h2 className="text-lg font-semibold text-nw-ink">Email settings &amp; templates</h2>
           <p className="text-sm text-nw-text-3">
-            System notifications and the base template every bulk email uses.
+            The emails the platform sends by itself. Switch one off, or change what it says.
           </p>
         </div>
         <Button variant="outline" onClick={() => setIsEditingFooter(true)}>
@@ -154,41 +151,6 @@ export function TransactionalEmailsManager({
         </div>
       ) : (
         <div className="space-y-10">
-          {/* General Communication Section */}
-          <section>
-            <div className="flex items-center gap-2 mb-4">
-              <Megaphone className="h-5 w-5 text-primary" />
-              <h3 className="text-lg font-semibold text-gray-900">General communication</h3>
-            </div>
-            <div className="grid grid-cols-1">
-              {generalTemplate && (
-                <div className="flex items-center justify-between p-4 border rounded-lg bg-white hover:border-primary/50 transition-colors shadow-sm">
-                  <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 text-blue-600">
-                      <Settings className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-medium text-gray-900">{generalTemplate.name}</h4>
-                      <p className="text-sm text-muted-foreground">
-                        Base template for marketing campaigns and bulk emails
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditingTemplateId(generalTemplate.id)}
-                    >
-                      <Edit className="h-3.5 w-3.5 mr-2" />
-                      Manage template
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
           {/* System Notifications Section */}
           <section>
             <div className="flex items-center gap-2 mb-4">
@@ -196,7 +158,7 @@ export function TransactionalEmailsManager({
               <h3 className="text-lg font-semibold text-gray-900">System notifications</h3>
             </div>
             <div className="grid grid-cols-1 gap-3">
-              {systemTemplates.map((template) => (
+              {templates.map((template) => (
                 <div
                   key={template.id}
                   className="flex items-center justify-between p-4 border rounded-lg bg-white hover:border-primary/50 transition-colors shadow-sm group"
@@ -237,6 +199,7 @@ export function TransactionalEmailsManager({
                         checked={!!template.enabled}
                         onCheckedChange={() => handleToggle(template.id, template.enabled)}
                         id={`toggle-${template.id}`}
+                        aria-label={`Send ${template.name}`}
                       />
                     </div>
                     <Separator orientation="vertical" className="h-6" />

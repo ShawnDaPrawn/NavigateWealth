@@ -21,7 +21,6 @@ import {
   SendMessageSchema,
   CreateGroupSchema,
   UpdateGroupSchema,
-  CreateTemplateSchema,
   UpdateTemplateSchema,
   EmailFooterSettingsSchema,
   CreateCampaignSchema,
@@ -532,39 +531,6 @@ app.get(
 );
 
 /**
- * POST /communication/templates
- * Create new template
- */
-app.post(
-  '/templates',
-  requireAdmin,
-  validateBody(CreateTemplateSchema),
-  asyncHandler(async (c) => {
-    const adminUserId = c.get('userId') as string;
-    const input = body(c, CreateTemplateSchema);
-
-    log.info('Admin: Creating template', { adminUserId, templateName: input.name });
-
-    const template = await service.createTemplate(input);
-
-    log.success('Template created', { adminUserId, templateId: template.id });
-
-    AdminAuditService.record({
-      actorId: adminUserId,
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
-      category: 'communication',
-      action: 'template_created',
-      summary: `Email template created: ${input.name}`,
-      severity: 'info',
-      entityType: 'template',
-      entityId: template.id,
-    }).catch(() => {});
-
-    return c.json({ template });
-  }),
-);
-
-/**
  * GET /communication/templates/:id
  * Get template by ID
  */
@@ -612,36 +578,6 @@ app.put(
     }).catch(() => {});
 
     return c.json({ template });
-  }),
-);
-
-/**
- * DELETE /communication/templates/:id
- * Delete template
- */
-app.delete(
-  '/templates/:id',
-  requireAdmin,
-  asyncHandler(async (c) => {
-    const adminUserId = c.get('userId') as string;
-    const templateId = c.req.param('id')!;
-
-    log.warn('Admin: Deleting template', { adminUserId, templateId });
-
-    await service.deleteTemplate(templateId);
-
-    AdminAuditService.record({
-      actorId: adminUserId,
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
-      category: 'communication',
-      action: 'template_deleted',
-      summary: `Email template deleted`,
-      severity: 'warning',
-      entityType: 'template',
-      entityId: templateId,
-    }).catch(() => {});
-
-    return c.json({ success: true });
   }),
 );
 

@@ -300,6 +300,8 @@ export interface Template {
   category?: string;
   isSystem?: boolean;
   createdAt: string;
+  /** Names the wording may use, as `{{ .Name }}`. */
+  fields: string[];
 }
 
 // ============================================================================

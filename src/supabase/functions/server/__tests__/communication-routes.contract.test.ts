@@ -51,10 +51,8 @@ const svc = vi.hoisted(() => ({
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
   getAllTemplates: vi.fn(),
-  createTemplate: vi.fn(),
   getTemplateById: vi.fn(),
   updateTemplate: vi.fn(),
-  deleteTemplate: vi.fn(),
   getFooterSettings: vi.fn(),
   saveFooterSettings: vi.fn(),
   listAllCampaignsWithCreatorNames: vi.fn(),
@@ -167,10 +165,8 @@ beforeEach(() => {
   svc.updateGroup.mockResolvedValue({ id: GROUP });
   svc.deleteGroup.mockResolvedValue(undefined);
   svc.getAllTemplates.mockResolvedValue([]);
-  svc.createTemplate.mockResolvedValue({ id: TEMPLATE });
   svc.getTemplateById.mockResolvedValue({ id: TEMPLATE });
   svc.updateTemplate.mockResolvedValue({ id: TEMPLATE });
-  svc.deleteTemplate.mockResolvedValue(undefined);
   svc.getFooterSettings.mockResolvedValue({ enabled: true });
   svc.saveFooterSettings.mockResolvedValue(undefined);
   svc.listAllCampaignsWithCreatorNames.mockResolvedValue({ campaigns: [] });
@@ -207,10 +203,8 @@ const ADMIN_ROUTES: Route[] = [
   { name: 'group debug', method: 'GET', path: '/groups/debug' },
   { name: 'preview group', method: 'POST', path: '/groups/preview', body: {} },
   { name: 'list templates', method: 'GET', path: '/templates' },
-  { name: 'create template', method: 'POST', path: '/templates', body: {} },
   { name: 'get template', method: 'GET', path: `/templates/${TEMPLATE}` },
   { name: 'update template', method: 'PUT', path: `/templates/${TEMPLATE}`, body: {} },
-  { name: 'delete template', method: 'DELETE', path: `/templates/${TEMPLATE}` },
   { name: 'get email footer', method: 'GET', path: '/email-footer' },
   { name: 'save email footer', method: 'POST', path: '/email-footer', body: {} },
   { name: 'list campaigns', method: 'GET', path: '/campaigns' },
@@ -413,7 +407,6 @@ describe('send validation', () => {
 describe('group and template validation', () => {
   it.each([
     ['create group', 'POST', '/groups', { description: 'no name' }],
-    ['create template', 'POST', '/templates', { subject: 'no name or body' }],
     ['create campaign', 'POST', '/campaigns', {}],
   ] as const)('refuses an invalid %s', async (_label, method, path, body) => {
     const res = await req(path, { method, body });
@@ -443,29 +436,30 @@ describe('group and template validation', () => {
     expect(svc.createGroup).not.toHaveBeenCalled();
   });
 
-  it('accepts a partial group update', async () => {
-    // UpdateGroupSchema is CreateGroupSchema.partial(), so a rename alone is
-    // valid — requiring the whole object would make every edit a full replace.
-    const res = await req(`/groups/${GROUP}`, { method: 'PUT', body: { name: 'Renamed' } });
+  it.each([
+    ['a rename', { name: 'Renamed' }],
+    ['a change to the contacts', { externalContacts: [] }],
+  ])('passes on only what was sent when a group changes: %s', async (_label, sent) => {
+    // A default filled in here would empty the group's members.
+    const res = await req(`/groups/${GROUP}`, { method: 'PUT', body: sent });
     expect(res.status).toBe(200);
-    expect(svc.updateGroup).toHaveBeenCalledWith(
-      GROUP,
-      expect.objectContaining({ name: 'Renamed' }),
-    );
+    expect(svc.updateGroup).toHaveBeenCalledWith(GROUP, sent);
   });
 
-  it('accepts a partial template update', async () => {
-    const res = await req(`/templates/${TEMPLATE}`, { method: 'PUT', body: { subject: 'New' } });
+  it.each([
+    ['the switch', { enabled: false }],
+    ['one field', { subject: 'New' }],
+    ['the wording', { subject: 'New', greeting: '', content: '<p>Hi</p>', footerNote: 'Bye' }],
+  ])('passes on only what was sent when a template changes: %s', async (_label, sent) => {
+    const res = await req(`/templates/${TEMPLATE}`, { method: 'PUT', body: sent });
     expect(res.status).toBe(200);
-    expect(svc.updateTemplate).toHaveBeenCalledWith(
-      TEMPLATE,
-      expect.objectContaining({ subject: 'New' }),
-    );
+    expect(svc.updateTemplate).toHaveBeenCalledWith(TEMPLATE, sent);
   });
 
-  it('requires a body on a new template', async () => {
-    const res = await req('/templates', { method: 'POST', body: { name: 'Welcome' } });
+  it.each([{ subject: '  ' }, { content: '' }])('refuses to blank a template: %j', async (sent) => {
+    const res = await req(`/templates/${TEMPLATE}`, { method: 'PUT', body: sent });
     expect(res.status).toBe(400);
+    expect(svc.updateTemplate).not.toHaveBeenCalled();
   });
 
   it('returns 404 for a template that does not exist', async () => {
@@ -583,14 +577,6 @@ const AUDITED: AuditCase[] = [
     path: `/groups/${GROUP}`,
     action: 'group_deleted',
     severity: 'warning',
-  },
-  {
-    name: 'create template',
-    method: 'POST',
-    path: '/templates',
-    body: { name: 'T', bodyHtml: '<p>x</p>' },
-    action: 'template_created',
-    severity: 'info',
   },
   {
     name: 'update template',

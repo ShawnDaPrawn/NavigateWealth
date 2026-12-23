@@ -138,9 +138,8 @@ export interface EmailTemplate {
   buttonLabel: string;
   buttonUrl: string;
   footerNote: string;
-  category?: string;
-  createdAt?: string;
-  isSystem?: boolean; // Merged from simpler type
+  /** Names the wording may use, as `{{ .Name }}`. */
+  fields: string[];
 }
 
 export interface EmailFooterSettings {
