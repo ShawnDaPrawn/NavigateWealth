@@ -9,7 +9,17 @@ import { CLIENT_PROFILE_NAMESPACE } from './integration-book-repository.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
 import { exact } from './reporting-counts.ts';
 
-type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE | 'application:' | 'security:';
+type ExportPrefix =
+  | typeof CLIENT_PROFILE_NAMESPACE
+  | 'application:'
+  | 'security:'
+  | 'risk_planning_fna:'
+  | 'retirement_fna:'
+  | 'medical-fna:client'
+  | 'investment-ina:client:'
+  | 'tax-planning-fna:client:'
+  | 'estate-planning-fna:client:'
+  | 'fna:';
 type ExportRow = Record<string, unknown> & { key: string };
 const personalInfo = ':personal_info';
 
@@ -19,7 +29,10 @@ export async function* exportRows(prefix: ExportPrefix, columns: readonly string
   // For a nested projection expose just its leaf, e.g. popiaConsent.
   const projection = [
     'key',
-    ...columns.map((path) => path.split('->').at(-1) + ':value->' + path),
+    ...columns.map((column) => {
+      const [path, alias] = column.split(' as ');
+      return (alias ?? path.split('->').at(-1)) + ':value->' + path;
+    }),
   ].join(',');
   let after: string | undefined;
   let remainingRows: number | undefined;

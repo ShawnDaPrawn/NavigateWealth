@@ -8,7 +8,8 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import * as kv from './kv_store.tsx';
+import { saToday } from '../../../shared/compliance/calendar.ts';
+import { analysisRows } from './repositories/reporting-analyses.ts';
 import {
   readApplicationStatuses,
   applicationExportRows,
@@ -16,14 +17,27 @@ import {
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   DateRange,
-  KvReportFna,
   ApplicationsReport,
   FNAReport,
   ApplicationsPipelineRow,
   FNACompletionRow,
 } from './reporting-types.ts';
 
-import { getReportingSupabaseClient } from './reporting-service-helpers.ts';
+// A report date is a South African business date, including its full last day.
+function inWindow(raw: string, range?: DateRange) {
+  if (!range?.startDate && !range?.endDate) return true;
+  const value = new Date(raw);
+  if (!Number.isFinite(value.getTime())) return false;
+  const day = saToday(value);
+  return (!range.startDate || day >= range.startDate) && (!range.endDate || day <= range.endDate);
+}
+
+function displayDate(raw: string) {
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleDateString('en-ZA', { timeZone: 'Africa/Johannesburg' })
+    : '';
+}
 
 const log = createModuleLogger('reporting-service');
 
@@ -61,26 +75,23 @@ export async function getApplicationsReport(dateRange?: DateRange): Promise<Appl
 export async function getFNAReport(dateRange?: DateRange): Promise<FNAReport> {
   log.info('Generating FNA report', { dateRange });
 
-  const fnas = await kv.getByPrefix('fna:');
-
-  if (!fnas || fnas.length === 0) {
-    return { total: 0, byType: [], byStatus: [] };
-  }
-
+  let total = 0;
   // Group by type and status
   const byType: Record<string, number> = {};
   const byStatus: Record<string, number> = {};
 
-  fnas.forEach((fna: KvReportFna) => {
+  for await (const fna of analysisRows()) {
+    if (!inWindow(fna.createdAt || fna.created_at || '', dateRange)) continue;
+    total++;
     const type = fna.type || 'unknown';
     const status = fna.status || 'unknown';
 
     byType[type] = (byType[type] || 0) + 1;
     byStatus[status] = (byStatus[status] || 0) + 1;
-  });
+  }
 
   return {
-    total: fnas.length,
+    total,
     byType: Object.entries(byType).map(([type, count]) => ({ type, count })),
     byStatus: Object.entries(byStatus).map(([status, count]) => ({ status, count })),
   };
@@ -96,7 +107,7 @@ export async function getFNAReport(dateRange?: DateRange): Promise<FNAReport> {
 
 /**
  * Export applications pipeline data as flat rows for spreadsheet download.
- * Keep all key suffixes and filter submitted dates only after resolving legacy spellings.
+ * Keep one row per application and filter on its submission date.
  */
 export async function getApplicationsPipelineExport(
   dateRange?: DateRange,
@@ -104,32 +115,28 @@ export async function getApplicationsPipelineExport(
   log.info('Generating Applications Pipeline spreadsheet export', { dateRange });
 
   const now = new Date();
-  const startFilter = dateRange?.startDate ? new Date(dateRange.startDate) : null;
-  const endFilter = dateRange?.endDate ? new Date(dateRange.endDate + 'T23:59:59') : null;
-
   const rows: ApplicationsPipelineRow[] = [];
 
   for await (const a of applicationExportRows()) {
     const applicationId = a.key.slice('application:'.length);
 
-    // Extract personal info if embedded
+    if (a.deprecated === true || a.stepNumber != null || /:step[_:]\d+$/.test(applicationId))
+      continue;
+    // Read only the submitted form fields needed by this projection.
     const personal = (a.personalInformation || a.personal || {}) as Record<string, unknown>;
-    const meta = (a._applicationMeta || a.meta || {}) as Record<string, unknown>;
+    const meta = (a.formMeta || a._applicationMeta || a.meta || {}) as Record<string, unknown>;
 
-    const firstName = (personal.firstName || a.firstName || '') as string;
-    const lastName = (personal.lastName || a.lastName || '') as string;
+    const firstName = (a.applicantFirst || personal.firstName || a.firstName || '') as string;
+    const lastName = (a.applicantLast || personal.lastName || a.lastName || '') as string;
     const applicantName = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
 
-    const submittedDate = (a.created_at || a.createdAt || a.submittedAt || '') as string;
-
-    // Undated applications still appear in a dated spreadsheet. Keep the
-    // inclusive end-of-day cutoff distinct from the pipeline summary.
-    const submitted = submittedDate ? new Date(submittedDate) : null;
-    if (submitted) {
-      if (startFilter && submitted < startFilter) continue;
-      if (endFilter && submitted > endFilter) continue;
-    }
-
+    const isDraft = ['draft', 'in_progress', 'invited'].includes(String(a.status));
+    const submittedDate = (a.submitted_at ||
+      a.submittedAt ||
+      (isDraft ? '' : a.created_at || a.createdAt) ||
+      '') as string;
+    if (!inWindow(submittedDate, dateRange)) continue;
+    const submitted = displayDate(submittedDate) ? new Date(submittedDate) : null;
     const updatedDate = (a.updated_at || a.updatedAt || '') as string;
 
     const daysSinceSubmission = submitted
@@ -146,13 +153,18 @@ export async function getApplicationsPipelineExport(
     rows.push({
       'Application ID': applicationId,
       'Applicant Name': applicantName,
-      Email: (personal.email || a.email || '') as string,
-      Phone: (personal.phoneNumber || personal.phone || a.phone || '') as string,
+      Email: (a.applicantEmail || a.formEmail || personal.email || a.email || '') as string,
+      Phone: (a.applicantCell ||
+        a.formPhone ||
+        personal.phoneNumber ||
+        personal.phone ||
+        a.phone ||
+        '') as string,
       Status: statusLabel,
       'Services Requested': servicesRequested,
       Urgency: (meta.urgency || a.urgency || '') as string,
-      'Submitted Date': submitted ? submitted.toLocaleDateString('en-ZA') : '',
-      'Last Updated': updatedDate ? new Date(updatedDate).toLocaleDateString('en-ZA') : '',
+      'Submitted Date': displayDate(submittedDate),
+      'Last Updated': displayDate(updatedDate),
       'Days Since Submission': daysSinceSubmission,
     });
   }
@@ -162,29 +174,10 @@ export async function getApplicationsPipelineExport(
 
 /**
  * Export FNA completion data as flat rows for spreadsheet download.
- * Queries all fna: KV entries and flattens to tabular format.
+ * Use the paginated domain projections shared with the FNA summary.
  */
 export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNACompletionRow[]> {
   log.info('Generating FNA Completion spreadsheet export', { dateRange });
-
-  const supabase = getReportingSupabaseClient();
-
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', 'fna:%');
-
-  if (error) {
-    log.error('Failed to query FNAs for completion export', { error: error.message });
-    throw new Error(`Failed to fetch FNAs: ${error.message}`);
-  }
-
-  if (!data || data.length === 0) {
-    return [];
-  }
-
-  const startFilter = dateRange?.startDate ? new Date(dateRange.startDate) : null;
-  const endFilter = dateRange?.endDate ? new Date(dateRange.endDate + 'T23:59:59') : null;
 
   // FNA type label mapping
   const FNA_TYPE_LABELS: Record<string, string> = {
@@ -204,11 +197,8 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
 
   const rows: FNACompletionRow[] = [];
 
-  for (const row of data) {
-    const keyParts = row.key.split(':');
-    const fnaId = keyParts.length >= 2 ? keyParts.slice(1).join(':') : 'Unknown';
-    const f = row.value || {};
-
+  for await (const f of analysisRows()) {
+    const fnaId = f.reportId;
     const fnaType = (f.type || f.fnaType || 'unknown') as string;
     const typeLabel =
       FNA_TYPE_LABELS[fnaType] || fnaType.charAt(0).toUpperCase() + fnaType.slice(1);
@@ -218,13 +208,7 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
 
     const createdDate = (f.createdAt || f.created_at || '') as string;
 
-    // Apply date range filter if provided
-    if (createdDate && (startFilter || endFilter)) {
-      const created = new Date(createdDate);
-      if (startFilter && created < startFilter) continue;
-      if (endFilter && created > endFilter) continue;
-    }
-
+    if (!inWindow(createdDate, dateRange)) continue;
     const updatedDate = (f.updatedAt || f.updated_at || '') as string;
     const publishedDate = (f.publishedAt || f.published_at || '') as string;
 
@@ -250,9 +234,9 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
       'Client ID': (f.clientId || f.client_id || '') as string,
       'Client Name': (f.clientName || f.client_name || '') as string,
       Adviser: (f.adviserName || f.adviser_name || f.adviserId || '') as string,
-      'Created Date': createdDate ? new Date(createdDate).toLocaleDateString('en-ZA') : '',
-      'Last Updated': updatedDate ? new Date(updatedDate).toLocaleDateString('en-ZA') : '',
-      'Published Date': publishedDate ? new Date(publishedDate).toLocaleDateString('en-ZA') : '',
+      'Created Date': displayDate(createdDate),
+      'Last Updated': displayDate(updatedDate),
+      'Published Date': displayDate(publishedDate),
       'Days to Complete': daysToComplete,
     });
   }

@@ -139,6 +139,9 @@ app.get(
   requireAdmin,
   asyncHandler(async (c) => {
     log.info('Generating personal clients export');
+    if (c.req.query('startDate') || c.req.query('endDate')) {
+      return c.json({ error: 'This snapshot report does not support a date range.' }, 400);
+    }
     const rows = await service.getPersonalClientsExport();
     return c.json({ rows, count: rows.length, generatedAt: new Date().toISOString() });
   }),
@@ -187,6 +190,9 @@ app.get(
   requireAdmin,
   asyncHandler(async (c) => {
     log.info('Generating POPIA/FAIS compliance audit export');
+    if (c.req.query('startDate') || c.req.query('endDate')) {
+      return c.json({ error: 'This snapshot report does not support a date range.' }, 400);
+    }
     const rows = await service.getComplianceAuditExport();
     return c.json({ rows, count: rows.length, generatedAt: new Date().toISOString() });
   }),
@@ -202,6 +208,9 @@ app.get(
   requireAdmin,
   asyncHandler(async (c) => {
     log.info('Generating client lifecycle audit export');
+    if (c.req.query('startDate') || c.req.query('endDate')) {
+      return c.json({ error: 'This snapshot report does not support a date range.' }, 400);
+    }
     const rows = await service.getClientLifecycleAuditExport();
     return c.json({ rows, count: rows.length, generatedAt: new Date().toISOString() });
   }),

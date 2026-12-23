@@ -1,4 +1,4 @@
-/** Reporting intentionally includes the entire application: interval, including step keys. */
+/** Application statistics and the paginated pipeline export. */
 import { getReportingSupabaseClient } from '../reporting-service-helpers.ts';
 import { exportRows } from './reporting-export-pages.ts';
 import { MAX_PAGE_SIZE } from './kv-repository.ts';
@@ -76,6 +76,16 @@ export async function readApplicationStatuses(start?: Date, end?: Date) {
 // Keep each legacy container intact. An empty primary object suppresses its fallback.
 export function applicationExportRows() {
   return exportRows(prefix, [
+    'stepNumber',
+    'deprecated',
+    'submitted_at',
+    'application_data->firstName as applicantFirst',
+    'application_data->lastName as applicantLast',
+    'application_data->emailAddress as applicantEmail',
+    'application_data->cellphoneNumber as applicantCell',
+    'application_data->email as formEmail',
+    'application_data->phoneNumber as formPhone',
+    'application_data->_applicationMeta as formMeta',
     'personalInformation',
     'personal',
     '_applicationMeta',

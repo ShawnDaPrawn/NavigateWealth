@@ -47,9 +47,9 @@ describe('application pipeline spreadsheet', () => {
   });
 
   it('filters after paging even if every row in the first page is outside the window', async () => {
-    const before = '2026-03-02T23:59:59.999Z',
+    const before = '2026-03-02T21:59:59.999Z',
       start = '2026-03-03T00:00:00Z';
-    const end = new Date('2026-03-04T23:59:59');
+    const end = new Date('2026-03-04T21:59:59.999Z');
     const calls = serveExport([
       ...applications(1000).map(({ key }) => ({
         key,
@@ -64,24 +64,89 @@ describe('application pipeline spreadsheet', () => {
     const res = await get(path + '?startDate=2026-03-03&endDate=2026-03-04');
     expect(res.status).toBe(200);
     const { rows, count } = await res.json();
-    expect(count).toBe(4);
+    expect(count).toBe(2);
     expect(calls.map((p) => p.keys.length)).toEqual([1000, 5]);
     expect(rows.map((row: Record<string, unknown>) => row['Application ID'])).toEqual([
       fixtureId(1000),
       fixtureId(1001),
-      fixtureId(1003) + ':step:2',
-      fixtureId(1004),
     ]);
     expect(rows[0]['Days Since Submission']).toBe(9);
     expect(rows[1]['Submitted Date']).toBe(end.toLocaleDateString('en-ZA'));
-    expect(rows[2]['Days Since Submission']).toBe(9);
-    expect(rows[3]).toMatchObject({
-      'Applicant Name': 'Unknown',
-      Status: 'Unknown',
-      'Submitted Date': '',
-      'Days Since Submission': 0,
-    });
   });
+
+  it('exports the submitted form on its Johannesburg submission date without any draft steps', async () => {
+    serveExport([
+      {
+        key: key(1),
+        value: {
+          status: 'submitted',
+          created_at: '2026-03-01',
+          submitted_at: '2026-03-09T22:10:00Z',
+          application_data: {
+            firstName: 'Pat',
+            lastName: 'Example',
+            emailAddress: 'test@example.invalid',
+            cellphoneNumber: '0100',
+          },
+        },
+      },
+      { key: key(1) + ':step_1', value: { stepNumber: 1, created_at: '2026-03-10' } },
+      { key: key(2), value: { status: 'draft', created_at: '2026-03-10' } },
+    ]);
+    const { rows } = await (await get(path + '?startDate=2026-03-10&endDate=2026-03-10')).json();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      'Applicant Name': 'Pat Example',
+      Email: 'test@example.invalid',
+      Phone: '0100',
+      'Days Since Submission': 2,
+    });
+    const all = await (await get(path)).json();
+    expect(all.rows).toHaveLength(2);
+    expect(all.rows[1]['Submitted Date']).toBe('');
+  });
+
+  it('exports every analysis domain once, excluding indexes and latest copies', async () => {
+    const prefixes = [
+      'risk_planning_fna:',
+      'retirement_fna:',
+      'medical-fna:client_c_',
+      'investment-ina:client:c:',
+      'tax-planning-fna:client:c:',
+      'estate-planning-fna:client:c:',
+    ];
+    const entries = prefixes.map((prefix, i) => ({
+      key: prefix + i,
+      value: { id: String(i), status: 'published', clientId: 'c', createdAt: '2026-03-03' },
+    }));
+    serveExport(
+      [
+        ...entries,
+        { ...entries[0], key: 'risk_planning_fna:c:latest' },
+        { key: 'retirement_fna:c:list', value: null },
+        { key: 'fna:old', value: { status: 'draft', type: 'risk', createdAt: '2026-02-01' } },
+      ],
+      { cap: 1 },
+    );
+    const url = '/clients/fna-completion';
+    const { rows } = await (await get(url + '?startDate=2026-03-01')).json();
+    expect(rows.map((row: Record<string, unknown>) => row.Type)).toEqual([
+      'Risk Planning',
+      'Retirement Planning',
+      'Medical Aid',
+      'Investment Analysis',
+      'Tax Planning',
+      'Estate Planning',
+    ]);
+    expect((await (await get(url)).json()).count).toBe(7);
+  });
+  it.each(['personal-list', 'compliance-audit', 'lifecycle-audit'])(
+    'rejects unsupported dates for snapshot %s',
+    async (route) => {
+      expect((await get('/clients/' + route + '?startDate=2027-01-01')).status).toBe(400);
+      expect(read).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps the legacy name, contact, status and metadata precedence on short pages', async () => {
     const updated = '2026-03-10T12:00:00Z';

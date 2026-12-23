@@ -18,17 +18,18 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Play, Calendar, X } from 'lucide-react';
+import { saDayPlus, saToday } from '../../../../../shared/compliance/calendar';
 import { Report } from '../types';
 
 /**
  * Pre-set date range quick-select options.
- * Value is the number of days to subtract from today for startDate.
+ * Value is the inclusive count of calendar days, ending today.
  */
 const DATE_PRESETS: Array<{ label: string; days: number }> = [
   { label: 'Last 7 days', days: 7 },
   { label: 'Last 30 days', days: 30 },
   { label: 'Last 90 days', days: 90 },
-  { label: 'Last 12 months', days: 365 },
+  { label: 'Last 365 days', days: 365 },
 ];
 
 interface ReportDialogProps {
@@ -54,16 +55,12 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
 
   if (!report) return null;
 
-  /**
-   * Apply a quick-select preset: sets startDate to N days ago and endDate to today.
-   */
+  const source = report.dataSource ?? report.id;
+  const dated = source === 'applications-pipeline' || source === 'fna-completion';
   const applyPreset = (days: number) => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - days);
-
-    setStartDate(start.toISOString().split('T')[0]);
-    setEndDate(end.toISOString().split('T')[0]);
+    const now = new Date();
+    setStartDate(saDayPlus(1 - days, now));
+    setEndDate(saToday(now));
   };
 
   /**
@@ -80,8 +77,10 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
    */
   const handleRun = () => {
     const params: Record<string, unknown> = { ...report.parameters };
-    if (startDate) params.startDate = startDate;
-    if (endDate) params.endDate = endDate;
+    delete params.startDate;
+    delete params.endDate;
+    if (dated && startDate) params.startDate = startDate;
+    if (dated && endDate) params.endDate = endDate;
 
     const updatedReport: Report = {
       ...report,
@@ -119,73 +118,81 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
             </p>
           </div>
 
-          {/* Date Range Filter */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                Date range (optional)
-              </Label>
-              {hasDateFilter && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={clearDates}
-                >
-                  <X className="h-3 w-3 mr-1" />
-                  Clear
-                </Button>
-              )}
-            </div>
-
-            {/* Quick Presets */}
-            <div className="flex flex-wrap gap-1.5">
-              {DATE_PRESETS.map((preset) => (
-                <Button
-                  key={preset.days}
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => applyPreset(preset.days)}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </div>
-
-            {/* Custom Date Range */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs text-muted-foreground">From</Label>
-                <Input
-                  type="date"
-                  value={startDate}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setStartDate(e.target.value)
-                  }
-                  max={endDate || undefined}
-                  className="text-sm"
-                />
+          {dated ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                  Date range (optional)
+                </Label>
+                {hasDateFilter && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={clearDates}
+                  >
+                    <X className="h-3 w-3 mr-1" />
+                    Clear
+                  </Button>
+                )}
               </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">To</Label>
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEndDate(e.target.value)}
-                  min={startDate || undefined}
-                  className="text-sm"
-                />
-              </div>
-            </div>
 
-            <p className="text-xs text-muted-foreground">
-              {hasDateFilter
-                ? 'Only records within this date range will be included.'
-                : 'Leave empty to export all records regardless of date.'}
+              {/* Quick Presets */}
+              <div className="flex flex-wrap gap-1.5">
+                {DATE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.days}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => applyPreset(preset.days)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+
+              {/* Custom Date Range */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs text-muted-foreground">From</Label>
+                  <Input
+                    type="date"
+                    value={startDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      setStartDate(e.target.value)
+                    }
+                    max={endDate || undefined}
+                    className="text-sm"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-muted-foreground">To</Label>
+                  <Input
+                    type="date"
+                    value={endDate}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      setEndDate(e.target.value)
+                    }
+                    min={startDate || undefined}
+                    className="text-sm"
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                {hasDateFilter
+                  ? 'Only dated records within this range will be included.'
+                  : 'Leave empty to export all records regardless of date.'}
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              This report is a current snapshot. It includes all matching records, regardless of
+              date.
             </p>
-          </div>
+          )}
         </div>
 
         <DialogFooter>
@@ -201,7 +208,10 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleRun}>
+          <Button
+            onClick={handleRun}
+            disabled={Boolean(dated && startDate && endDate && startDate > endDate)}
+          >
             <Play className="mr-2 h-4 w-4" />
             Run report
           </Button>
