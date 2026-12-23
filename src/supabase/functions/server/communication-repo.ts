@@ -32,9 +32,9 @@ export interface PaginatedResult<T> {
   offset: number;
 }
 
-// Helper for in-memory pagination (since KV doesn't support it natively yet)
+// In-memory pages: every row is read anyway. No limit given means all of them.
 function paginate<T>(items: T[], options?: PaginationOptions): PaginatedResult<T> {
-  const limit = options?.limit ?? 50;
+  const limit = options?.limit ?? items.length;
   const offset = options?.offset ?? 0;
   const total = items.length;
   const data = items.slice(offset, offset + limit);
