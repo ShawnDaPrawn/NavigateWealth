@@ -40,7 +40,8 @@ const STEPS = [
 const COMMUNICATION_TABS = ['compose', 'history', 'transactional'] as const;
 type CommunicationTab = (typeof COMMUNICATION_TABS)[number];
 
-const EMPTY_DRAFT: CommunicationDraft = {
+const newDraft = (): CommunicationDraft => ({
+  id: crypto.randomUUID(),
   step: 1,
   channel: 'email',
   recipientType: 'single',
@@ -51,7 +52,7 @@ const EMPTY_DRAFT: CommunicationDraft = {
   scheduling: {
     type: 'immediate',
   },
-};
+});
 
 export function CommunicationModule() {
   const [tab, setTab] = useUrlState<CommunicationTab>('tab', 'compose', COMMUNICATION_TABS);
@@ -66,7 +67,7 @@ export function CommunicationModule() {
   const canSend = canDo('communication', 'send');
 
   // Central State for the Wizard
-  const [draft, setDraft] = useState<CommunicationDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<CommunicationDraft>(newDraft);
 
   const handleNext = () => {
     setCurrentStep((prev) => Math.min(prev + 1, 3));
@@ -82,7 +83,7 @@ export function CommunicationModule() {
 
   const handleReset = () => {
     setCurrentStep(1);
-    setDraft(EMPTY_DRAFT);
+    setDraft(newDraft());
   };
 
   const handleViewHistory = () => {

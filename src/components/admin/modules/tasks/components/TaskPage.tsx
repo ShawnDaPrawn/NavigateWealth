@@ -7,7 +7,6 @@ import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '.
 import { PRIORITY_LABELS } from '../constants';
 import { canSendForReview, COLUMN_LABELS, statusLine } from '../taskReview';
 import { originLine } from '../taskOrigin';
-import { communicationApi } from '../../communication';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
@@ -29,7 +28,6 @@ import {
 } from '../../../../ui/dropdown-menu';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { FormErrorBanner, useConfirm } from '../../../layout/page';
-import { logger } from '../../../../../utils/logger';
 import { useTaskAttachments } from '../hooks/useTaskAttachments';
 import { useTaskComments } from '../hooks/useTaskComments';
 import { useTaskChecklist } from '../hooks/useTaskChecklist';
@@ -149,34 +147,6 @@ function TaskEditor({
         ? 'Save your task edits and reopen the task before approval.'
         : null;
 
-  const ensureReminderTemplateExists = async () => {
-    try {
-      const templates = await communicationApi.getAllTemplates();
-      const existing = templates.find((t) => t.name === 'Task Reminder');
-
-      if (!existing) {
-        await communicationApi.createTemplate({
-          name: 'Task Reminder',
-          subject: 'Task Reminder: {{task_title}}',
-          title: 'Task Reminder',
-          subtitle: 'You have a pending task',
-          greeting: 'Hello {{assignee_name}},',
-          bodyHtml:
-            '<p>This is a reminder for the task <strong>{{task_title}}</strong>.</p><p>Please check the admin panel for more details.</p>',
-          buttonLabel: 'View Task',
-          buttonUrl: '{{task_url}}',
-          category: 'internal',
-          enabled: true,
-          isSystem: true,
-        });
-        // We don't toast here to avoid spamming user, just log
-        logger.info('Task Reminder email template created');
-      }
-    } catch (e) {
-      console.error('Error checking/creating reminder template:', e);
-    }
-  };
-
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!editable || savingDetails || unchanged || conflict || isSaving) return;
@@ -193,14 +163,6 @@ function TaskEditor({
       return;
     }
     setTitleError(null);
-
-    // Check/create reminder template if frequency is set
-    if (
-      formData.reminder_frequency &&
-      (!task || formData.reminder_frequency !== initial.reminder_frequency)
-    ) {
-      ensureReminderTemplateExists();
-    }
 
     try {
       if (task) {

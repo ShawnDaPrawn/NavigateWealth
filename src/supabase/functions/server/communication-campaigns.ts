@@ -13,13 +13,20 @@ import type {
   CampaignCreate,
   CampaignStatus,
   CommunicationChannel,
+  ExternalContact,
 } from './communication-types.ts';
 import { resolveAdminDisplayNames, stripHtmlForSearch } from './communication-service-helpers.ts';
+import type { SimpleClient } from './communication-service-helpers.ts';
 import { getAllClients, sendMessage } from './communication-messaging.ts';
+import {
+  createCampaignOnce,
+  moveCampaignFrom,
+} from './repositories/communication-campaigns-repository.ts';
 import { loadAttachments } from './communication-attachments.ts';
 import { classifyDeliveryFailure } from './email-delivery-classification.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { scheduleProblem } from '../../../shared/communication/schedule.ts';
+import { fillMergeFields, mergeFieldProblem } from '../../../shared/communication/mergeFields.ts';
 import { getCampaignGroupLabel, getCampaignGroups } from './communication-group-selection.ts';
 
 const log = createModuleLogger('communication-service');
@@ -210,8 +217,24 @@ async function countGroupMembers(groups: ReturnType<typeof getCampaignGroups>): 
   return members.size;
 }
 
+/**
+ * Save a message, ready to send or waiting for its time.
+ *
+ * The wizard gives each message an id and repeats it when a reply gets lost, so
+ * the same message is saved once. It can be changed until it starts sending;
+ * after that the stored row is the answer.
+ */
 export async function createCampaign(adminUserId: string, data: CampaignCreate): Promise<Campaign> {
   log.info('Creating campaign', { adminUserId, subject: data.subject });
+
+  const problem = mergeFieldProblem(data.subject) ?? mergeFieldProblem(data.bodyHtml);
+  if (problem) throw new ValidationError(problem);
+
+  const existing = data.id ? await repo.getCampaignById(data.id) : null;
+  if (existing && (existing.createdBy !== adminUserId || existing.origin === 'direct')) {
+    throw new ValidationError('This message belongs to someone else. Start a new message.');
+  }
+  if (existing && existing.status !== 'draft' && existing.status !== 'scheduled') return existing;
 
   if (data.scheduling?.type === 'scheduled') {
     const problem = scheduleProblem(data.scheduling, new Date());
@@ -226,10 +249,12 @@ export async function createCampaign(adminUserId: string, data: CampaignCreate):
     assertAttachmentsFit(bytes, recipients);
   }
 
-  const campaign = await repo.createCampaign({
-    ...data,
-    createdBy: adminUserId,
-  });
+  const campaign = repo.newCampaign({ ...data, createdBy: adminUserId });
+  const saved = existing
+    ? await moveCampaignFrom(existing.status, campaign)
+    : await createCampaignOnce(campaign);
+  // Another copy of this request got there first.
+  if (!saved) return (await repo.getCampaignById(campaign.id)) ?? campaign;
 
   log.success('Campaign created', { campaignId: campaign.id });
 
@@ -243,10 +268,10 @@ export async function createCampaign(adminUserId: string, data: CampaignCreate):
  */
 async function resolveGroupMembersForSend(
   groupId: string,
-): Promise<{ clientIds: string[]; externalEmails: string[] }> {
+  clients: SimpleClient[],
+): Promise<{ clientIds: string[]; externalContacts: ExternalContact[] }> {
   if (groupId === 'sys_all') {
-    const allClients = await getAllClients();
-    return { clientIds: allClients.map((c) => c.id), externalEmails: [] };
+    return { clientIds: clients.map((c) => c.id), externalContacts: [] };
   }
 
   const group = await repo.getGroupById(groupId);
@@ -281,14 +306,38 @@ async function resolveGroupMembersForSend(
 
   return {
     clientIds: group.clientIds || [],
-    externalEmails: (group.externalContacts || []).map((c) => c.email).filter(Boolean),
+    externalContacts: (group.externalContacts || []).filter((c) => c.email),
   };
 }
 
+export interface CampaignSendResult {
+  success: boolean;
+  /** `sending` when this message was already on its way. */
+  status: CampaignStatus;
+  sent: number;
+  /** Everyone it was meant for; null while it is sending, or if it stopped part-way. */
+  total: number | null;
+  failureReason?: string;
+}
+
+function sendResult(campaign: Campaign): CampaignSendResult {
+  return {
+    success: campaign.status === 'completed' || campaign.status === 'partial',
+    status: campaign.status,
+    sent: campaign.stats?.sent ?? 0,
+    total: campaign.stats?.total ?? null,
+    failureReason: campaign.failureReason,
+  };
+}
+
+/**
+ * Send a message now. Safe to call again: the browser repeats a request whose
+ * reply was lost, and that must report on the first send, not start another.
+ */
 export async function sendCampaign(
   campaignId: string,
   adminUserId: string,
-): Promise<{ success: boolean; sent: number; failed: number; status: CampaignStatus }> {
+): Promise<CampaignSendResult> {
   const campaign = await repo.getCampaignById(campaignId);
 
   if (!campaign) {
@@ -306,156 +355,147 @@ export async function sendCampaign(
   }
 
   // A scheduled message belongs to the scheduler, which sends it once.
-  if (['scheduled', 'sending', 'cancelled'].includes(campaign.status)) {
+  if (campaign.status === 'scheduled' || campaign.status === 'cancelled') {
     throw new ValidationError(
       `This message is ${campaign.status}, so it cannot be sent from here.`,
     );
   }
+  if (campaign.status !== 'draft') return sendResult(campaign);
 
-  return await deliverCampaign(campaign, adminUserId);
+  // Everything that can be refused is refused before the claim, so the message
+  // stays a draft the admin can fix and send.
+  const prepared = await prepareSend(campaign, await getAllClients());
+  const now = new Date().toISOString();
+  const claimed: Campaign = { ...campaign, status: 'sending', sendStartedAt: now, updatedAt: now };
+  if (!(await moveCampaignFrom('draft', claimed))) {
+    return sendResult((await repo.getCampaignById(campaignId)) ?? claimed);
+  }
+  return await runSend(claimed, adminUserId, prepared);
 }
 
-/** Send a campaign to everyone it targets and record the outcome on its row. */
+/** Send a claimed campaign to `clients` as they are today, and record the outcome. */
 export async function deliverCampaign(
   campaign: Campaign,
   adminUserId: string,
-): Promise<{ success: boolean; sent: number; failed: number; status: CampaignStatus }> {
-  const campaignId = campaign.id;
+  clients: SimpleClient[],
+): Promise<CampaignSendResult> {
+  return await runSend(campaign, adminUserId, await prepareSend(campaign, clients));
+}
+
+interface PreparedSend {
+  recipients: SimpleClient[];
+  externalContacts: ExternalContact[];
+  attachments: Awaited<ReturnType<typeof loadAttachments>>;
+}
+
+const emailKey = (email: string) => email.trim().toLowerCase();
+
+/**
+ * Who gets the message, and its files. Sends nothing; throws when it cannot go.
+ *
+ * `clients` decides who is reached and at which address. What the campaign or
+ * a group stored may be weeks old: accounts close and addresses change.
+ */
+async function prepareSend(campaign: Campaign, clients: SimpleClient[]): Promise<PreparedSend> {
   const campaignGroups = getCampaignGroups(campaign);
 
   log.info('Sending campaign', {
-    campaignId,
+    campaignId: campaign.id,
     selectedGroups: campaignGroups.map((g) => g.id),
     recipientType: campaign.recipientType,
   });
 
-  // Resolve recipients
   let recipientIds: string[] = [];
-  let externalEmails: string[] = [];
+  let externalContacts: ExternalContact[] = [];
 
   if (campaign.recipientType === 'group' && campaignGroups.length > 0) {
     // Several groups may share members (a client can be in "Allan Gray
     // Clients" AND "Newsletter Contacts"); the union is de-duplicated so
     // nobody gets the same message twice.
     const ids = new Set<string>();
-    const emails = new Map<string, string>();
+    const contacts = new Map<string, ExternalContact>();
     for (const ref of campaignGroups) {
-      const members = await resolveGroupMembersForSend(ref.id);
+      const members = await resolveGroupMembersForSend(ref.id, clients);
       for (const id of members.clientIds) ids.add(id);
-      for (const email of members.externalEmails) {
-        const key = email.trim().toLowerCase();
-        if (key && !emails.has(key)) emails.set(key, email.trim());
+      for (const contact of members.externalContacts) {
+        const key = emailKey(contact.email);
+        if (key && !contacts.has(key)) {
+          contacts.set(key, { ...contact, email: contact.email.trim() });
+        }
       }
     }
     recipientIds = [...ids];
-    externalEmails = [...emails.values()];
+    externalContacts = [...contacts.values()];
 
-    if (recipientIds.length === 0 && externalEmails.length === 0) {
+    if (recipientIds.length === 0 && externalContacts.length === 0) {
       throw new ValidationError(
         campaignGroups.length > 1 ? 'Selected groups have no members' : 'Group has no members',
       );
     }
   } else if (campaign.recipientType === 'multiple' && campaign.selectedRecipients) {
-    recipientIds = campaign.selectedRecipients.map((r) => r.id as string);
+    recipientIds = [...new Set(campaign.selectedRecipients.map((r) => r.id))];
   } else if (campaign.recipientType === 'single' && campaign.selectedRecipients?.[0]) {
     recipientIds = [campaign.selectedRecipients[0].id];
   }
 
-  if (recipientIds.length === 0 && externalEmails.length === 0) {
-    throw new ValidationError('No recipients found for campaign');
-  }
-
-  // Build a recipientId → email lookup from campaign.selectedRecipients
-  const recipientEmailMap = new Map<string, string>();
-  const recipientInfoMap = new Map<
-    string,
-    { firstName: string; lastName: string; email: string; phone?: string }
-  >();
-  if (campaign.selectedRecipients) {
-    for (const r of campaign.selectedRecipients) {
-      if (r.id && r.email) {
-        recipientEmailMap.set(r.id, r.email as string);
-      }
-      if (r.id) {
-        recipientInfoMap.set(r.id, {
-          firstName: (r.firstName || r.name?.toString().split(' ')[0] || '') as string,
-          lastName: (r.lastName ||
-            r.surname ||
-            r.name?.toString().split(' ').slice(1).join(' ') ||
-            '') as string,
-          email: (r.email || '') as string,
-          phone: (r.phone || '') as string,
-        });
-      }
-    }
-  }
-
-  // If we're sending to a group and don't have emails from selectedRecipients,
-  // fetch all clients to resolve emails and name info
-  if (
-    recipientIds.length > 0 &&
-    (recipientEmailMap.size < recipientIds.length || recipientInfoMap.size < recipientIds.length)
-  ) {
-    try {
-      const allClients = await getAllClients();
-      for (const client of allClients) {
-        if (client.email && !recipientEmailMap.has(client.id)) {
-          recipientEmailMap.set(client.id, client.email);
-        }
-        if (!recipientInfoMap.has(client.id)) {
-          recipientInfoMap.set(client.id, {
-            firstName: client.firstName || '',
-            lastName: client.lastName || client.surname || '',
-            email: client.email || '',
-          });
-        }
-      }
-    } catch (err) {
-      log.error('Failed to resolve client emails for campaign', err as Error);
-    }
-  }
+  const clientsById = new Map(clients.map((client) => [client.id, client]));
+  const recipients = recipientIds.flatMap((id) => clientsById.get(id) ?? []);
 
   // A newsletter subscriber can be stored as an external contact AND be a
   // client (the legacy subscriber backfill adds them without matching
   // profiles). When the client is already a recipient they get the message —
   // and their portal copy — through the client loop, so drop the external
   // duplicate rather than emailing the same address twice.
-  if (externalEmails.length > 0 && recipientIds.length > 0) {
-    const clientEmails = new Set<string>();
-    for (const id of recipientIds) {
-      const email = recipientEmailMap.get(id);
-      if (email) clientEmails.add(email.trim().toLowerCase());
-    }
-    externalEmails = externalEmails.filter((e) => !clientEmails.has(e.trim().toLowerCase()));
+  const clientEmails = new Set(recipients.map((client) => emailKey(client.email)));
+  externalContacts = externalContacts.filter((c) => !clientEmails.has(emailKey(c.email)));
+
+  if (recipients.length === 0 && externalContacts.length === 0) {
+    throw new ValidationError('No recipients found for campaign');
   }
 
   const attachments = await loadAttachments(campaign.attachments || []);
   // Base64 is four characters for every three bytes.
   const attachmentBytes = attachments.reduce((n, a) => n + (a.content?.length ?? 0) * 0.75, 0);
-  assertAttachmentsFit(attachmentBytes, recipientIds.length + externalEmails.length);
+  assertAttachmentsFit(attachmentBytes, recipients.length + externalContacts.length);
 
+  return { recipients, externalContacts, attachments };
+}
+
+async function runSend(
+  campaign: Campaign,
+  adminUserId: string,
+  { recipients, externalContacts, attachments }: PreparedSend,
+): Promise<CampaignSendResult> {
+  const campaignId = campaign.id;
   let sent = 0;
   let rejected = 0;
   let firstFailure: string | undefined;
 
+  // Family members can share one mailbox. It gets the message once, unless the
+  // merge fields make each copy different; every client keeps a portal copy.
+  const delivered = new Set<string>();
+
   // Send to each client recipient (internal message + email)
   // Merge fields are resolved per-recipient via sendMessage
-  for (const recipientId of recipientIds) {
+  for (const client of recipients) {
     try {
-      const recipientEmail = recipientEmailMap.get(recipientId);
-      const recipientInfo = recipientInfoMap.get(recipientId);
+      const copy = JSON.stringify([
+        emailKey(client.email),
+        fillMergeFields(campaign.subject, client),
+        fillMergeFields(campaign.bodyHtml, client),
+      ]);
 
       const result = await sendMessage(adminUserId, {
-        recipients: [recipientId],
+        recipients: [client.id],
         subject: campaign.subject,
         content: campaign.bodyHtml,
         category: 'Campaign',
         senderName: 'Navigate Wealth',
-        sendEmail: !!recipientEmail,
-        recipientEmail: recipientEmail,
-        recipientFirstName: recipientInfo?.firstName,
-        recipientLastName: recipientInfo?.lastName,
-        recipientPhone: recipientInfo?.phone,
+        sendEmail: !!client.email && !delivered.has(copy),
+        recipientEmail: client.email || undefined,
+        recipientFirstName: client.firstName,
+        recipientLastName: client.lastName,
+        recipientPhone: client.phone,
         attachments,
         // Tags the per-recipient history entry as belonging to this campaign so
         // it is not mistaken for a standalone communication.
@@ -465,33 +505,43 @@ export async function deliverCampaign(
       // Count what actually got through, not merely what did not throw.
       // sendMessage swallows email failures by design (the portal copy is still
       // written), so the old `sent++` here counted rejected sends as successes
-      // and every campaign finished 'completed'.
-      if (result.status === 'completed') {
+      // and every campaign finished 'completed'. A client without an address
+      // has only the portal copy: no email went out, so that is not a send.
+      if (!client.email) {
+        firstFailure = firstFailure || 'No email address on file';
+        log.warn('Recipient has no email address', { recipientId: client.id });
+      } else if (result.status === 'completed' || result.results?.[0]?.emailStatus === 'sent') {
+        // An email that went out counts even if its portal copy was not saved:
+        // a message reported as not sent is offered for sending again.
         sent++;
+        delivered.add(copy);
       } else {
         if (result.status === 'rejected') rejected++;
         firstFailure = firstFailure || result.failureReason;
         log.warn('Recipient did not receive campaign', {
-          recipientId,
+          recipientId: client.id,
           status: result.status,
         });
       }
     } catch (error) {
       firstFailure = firstFailure || getErrMsg(error);
-      log.error('Failed to send to recipient', error as Error, { recipientId });
+      log.error('Failed to send to recipient', error as Error, { recipientId: client.id });
     }
   }
 
   // Send to external contacts (direct email only — no internal message)
-  if (externalEmails.length > 0) {
+  if (externalContacts.length > 0) {
     const { sendEmail: sendEmailFn, createEmailTemplate: createEmailTemplateFn } =
       await import('./email-service.ts');
 
-    for (const extEmail of externalEmails) {
+    for (const { email: extEmail, name = '' } of externalContacts) {
       try {
+        const [firstName, ...rest] = name.trim().split(/\s+/);
+        const values = { firstName, lastName: rest.join(' '), email: extEmail };
+        const subject = fillMergeFields(campaign.subject, values);
         const unsubscribeLink = `https://www.navigatewealth.co/newsletter/unsubscribe?email=${encodeURIComponent(extEmail)}`;
-        const html = createEmailTemplateFn(campaign.bodyHtml, {
-          title: campaign.subject,
+        const html = createEmailTemplateFn(fillMergeFields(campaign.bodyHtml, values, 'html'), {
+          title: subject,
           unsubscribeLink,
         });
 
@@ -501,7 +551,7 @@ export async function deliverCampaign(
         // external-only campaign could never reach the `rejected` status.
         await sendEmailFn({
           to: extEmail,
-          subject: campaign.subject,
+          subject,
           html,
           attachments: attachments.map((a) => ({
             content: a.content || '',
@@ -527,7 +577,7 @@ export async function deliverCampaign(
     }
   }
 
-  const totalRecipients = recipientIds.length + externalEmails.length;
+  const totalRecipients = recipients.length + externalContacts.length;
   const failed = totalRecipients - sent;
 
   // Status now reflects the run. It used to be hardcoded 'completed', so a
@@ -542,7 +592,7 @@ export async function deliverCampaign(
           ? 'rejected'
           : 'failed';
 
-  await repo.updateCampaign(campaignId, {
+  const finished = await repo.updateCampaign(campaignId, {
     status,
     failureReason: failed > 0 ? firstFailure : undefined,
     stats: {
@@ -554,10 +604,5 @@ export async function deliverCampaign(
 
   log.success('Campaign send completed', { campaignId, sent, totalRecipients, status });
 
-  return {
-    success: sent > 0,
-    sent,
-    failed,
-    status,
-  };
+  return sendResult(finished);
 }

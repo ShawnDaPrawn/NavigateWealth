@@ -145,15 +145,15 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
 
   const handleTabChange = (val: string) => {
     const type = val as RecipientType;
-    setActiveTab(type);
-
+    // A single message goes to one client, and a group's members were not
+    // picked by hand: neither selection carries over.
     if (
       type !== 'group' &&
-      (draft.recipientType === 'group' ||
-        (type === 'single' && draft.selectedRecipients.length !== 1))
+      (activeTab === 'group' || (type === 'single' && draft.selectedRecipients.length > 1))
     ) {
-      updateDraft({ recipientType: type, selectedRecipients: [] });
+      updateDraft({ selectedRecipients: [] });
     }
+    setActiveTab(type);
   };
 
   // Render Helpers

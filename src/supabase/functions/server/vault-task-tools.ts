@@ -22,6 +22,7 @@ import {
 import { tasks } from './repositories/tasks-repository.ts';
 import { carriesSecret, withoutNumbers } from './agent-text.ts';
 import { getTaskDirectory } from './task-directory.ts';
+import { emailReviewer } from './task-review-email.ts';
 import { recordEvent } from './vault-events.ts';
 import { getSkill, SkillChangedError, SkillLookupError } from './vault-skill-library.ts';
 
@@ -185,7 +186,10 @@ export async function sendForReview(
   const reviewer = await reviewerFor(task_id, work.givenBy);
   const result = await sendCard(conn.id, task_id, summary, reviewer?.id ?? null, dry_run);
   if (!result) throw new TaskToolError(GONE);
-  if (!dry_run) await event(conn, 'Sent a task for review', 'task ' + task_id);
+  if (result.sent) {
+    await event(conn, 'Sent a task for review', 'task ' + task_id);
+    await emailReviewer(task_id, conn);
+  }
   return {
     sent: result.sent,
     reviewer: reviewer?.name ?? 'whoever gave you the card',

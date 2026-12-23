@@ -60,6 +60,22 @@ describe('Step2Compose', () => {
     expect(onNext).not.toHaveBeenCalled();
   });
 
+  it('offers only fields the send can fill, and stops at any other', () => {
+    const onNext = vi.fn();
+    render(
+      <Step2Compose
+        draft={draft({ subject: 'Hello', bodyHtml: '<p>From {{advisor_name}}</p>' })}
+        updateDraft={vi.fn()}
+        onNext={onNext}
+        onBack={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Adviser name' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to review/ }));
+    expect(screen.getByText(/\{\{advisor_name\}\} is not a merge field/)).toBeDefined();
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
   it('continues when the subject and message are there', () => {
     const onNext = vi.fn();
     render(

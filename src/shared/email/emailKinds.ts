@@ -103,6 +103,9 @@ export const EMAIL_KINDS = {
   tasks_digest: { label: 'Overdue tasks digest', audience: 'staff' },
   goaml_digest: { label: 'goAML screening digest', audience: 'staff' },
 
+  // ── To-Do ─────────────────────────────────────────────────────────────────
+  task_review: { label: 'To-Do: task ready for review', audience: 'staff' },
+
   // ── Compliance ────────────────────────────────────────────────────────────
   compliance_report_awaiting: { label: 'Compliance: report awaiting approval', audience: 'staff' },
   compliance_report_sent_back: { label: 'Compliance: report sent back', audience: 'staff' },

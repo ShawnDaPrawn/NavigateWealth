@@ -28,7 +28,6 @@ const logs: ActivityLogEntry[] = [
   },
 ];
 const templates = [
-  { id: 'general_campaign', name: 'General communication', subject: 'x', enabled: true },
   { id: 'welcome', name: 'Welcome email', subject: 'Welcome to Navigate Wealth', enabled: true },
 ] as unknown as EmailTemplate[];
 

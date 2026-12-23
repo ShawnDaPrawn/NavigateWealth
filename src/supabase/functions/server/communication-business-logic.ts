@@ -276,25 +276,6 @@ export async function resolveGroupMembership(
   return allClients.filter((c) => finalIds.has(c.id));
 }
 
-// --- Campaign Logic ---
-
-export function resolveMergeFields(
-  template: string,
-  client: CommunicationClient | CachedRecipient,
-): string {
-  if (!template) return '';
-  let result = template;
-  result = result.replace(/{{first_name}}/g, client.firstName || '');
-  result = result.replace(/{{surname}}/g, client.lastName || '');
-  result = result.replace(
-    /{{full_name}}/g,
-    `${client.firstName || ''} ${client.lastName || ''}`.trim(),
-  );
-  result = result.replace(/{{email}}/g, client.email || '');
-  result = result.replace(/{{phone}}/g, client.phone || '');
-  return result;
-}
-
 async function resolveGroupRecipients(
   groupSelection: CampaignGroupRef,
   supabase: SupabaseAdminClient,

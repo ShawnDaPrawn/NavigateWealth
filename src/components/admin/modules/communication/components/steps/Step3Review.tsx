@@ -1,26 +1,24 @@
 import { useState } from 'react';
-import {
-  Users,
-  Mail,
-  FileText,
-  CheckCircle2,
-  AlertTriangle,
-  ArrowLeft,
-  Loader2,
-} from 'lucide-react';
+import { Users, Mail, FileText, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Button } from '../../../../../ui/button';
 import { Badge } from '../../../../../ui/badge';
 import { Alert, AlertDescription } from '../../../../../ui/alert';
 import { Separator } from '../../../../../ui/separator';
-import { toast } from 'sonner';
-import { ClientGroup, CommunicationDraft, SchedulingConfig } from '../../types';
+import { CampaignSendResult, ClientGroup, CommunicationDraft, SchedulingConfig } from '../../types';
+import { SendOutcome } from './SendOutcome';
+import { APIError } from '../../../../../../utils/api/client';
 import { SchedulingOptions } from '../SchedulingOptions';
 import { communicationApi } from '../../api';
 import { toCampaignSchedule } from '../../schedulePayload';
 import { sanitizeComposerHtml } from '../../composerHtml';
 import { estimateGroupRecipients, getDraftGroups } from '../../groupSelection';
 import { describeRepeat, formatSastMoment, scheduleProblem } from '@/shared/communication/schedule';
+import {
+  EXAMPLE_MERGE_VALUES,
+  fillMergeFields,
+  hasMergeField,
+} from '@/shared/communication/mergeFields';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -61,11 +59,10 @@ export function Step3Review({
   canSend = true,
 }: Step3Props) {
   const [isSending, setIsSending] = useState(false);
-  const [confirmation, setConfirmation] = useState<{
-    ok: boolean;
-    title: string;
-    message: string;
-  } | null>(null);
+  const [outcome, setOutcome] = useState<CampaignSendResult | { scheduledFor: string } | null>(
+    null,
+  );
+  const [sendError, setSendError] = useState<string | null>(null);
   const [previewScheme, setPreviewScheme] = useState<EmailPreviewScheme>('light');
   const selectedGroups = getDraftGroups(draft);
   const isGroupSend = draft.recipientType === 'group' && selectedGroups.length > 0;
@@ -78,13 +75,15 @@ export function Step3Review({
     // The page may have been open past the chosen time.
     const problemNow = scheduleProblem(schedule, new Date());
     if (problemNow) {
-      toast.error(problemNow);
+      setSendError(problemNow);
       return;
     }
     setIsSending(true);
+    setSendError(null);
     try {
       // Map the draft to the campaign payload shape expected by the server
       const campaignPayload = {
+        id: draft.id,
         subject: draft.subject,
         bodyHtml: sanitizeComposerHtml(draft.bodyHtml),
         channel: draft.channel || 'email',
@@ -114,32 +113,20 @@ export function Step3Review({
 
       // 2. If Send Now, trigger send
       if (draft.scheduling.type === 'immediate') {
-        const result = await communicationApi.sendCampaign(campaign.id);
-        const ok = result?.success && result.status === 'completed';
-        const title = ok
-          ? 'Campaign sent'
-          : result?.status === 'partial'
-            ? 'Some messages failed'
-            : 'Campaign delivery failed';
-        const failed = result?.failed == null ? '' : ' · ' + result.failed + ' failed';
-        const message =
-          (result ? result.sent + ' sent' + failed + '. ' : '') +
-          (ok ? '' : 'Check History before retrying to avoid duplicate messages.');
-        setConfirmation({ ok: !!ok, title, message });
-        if (ok) toast.success(title);
-        else toast.error(title);
+        setOutcome(await communicationApi.sendCampaign(campaign.id));
       } else {
-        toast.success('Campaign scheduled successfully!');
-        setConfirmation({
-          ok: true,
-          title: 'Campaign scheduled',
-          message: `Your message will be sent on ${schedule.startDate ? formatSastMoment(schedule.startDate) : ''}. You can cancel it in History until then.`,
-        });
+        // The server sends it when it is due (communication-scheduler.ts).
+        setOutcome({ scheduledFor: formatSastMoment(schedule.startDate!) });
       }
     } catch (error) {
       console.error(error);
-      const msg = error instanceof Error ? error.message : 'Unknown error occurred';
-      toast.error('Failed to process request: ' + msg);
+      const lostReply =
+        !(error instanceof APIError) || error.statusCode === 0 || error.statusCode >= 500;
+      setSendError(
+        lostReply
+          ? 'The connection dropped, so we do not know if the message went out. Press the button again to check: nobody is emailed twice.'
+          : error.message,
+      );
     } finally {
       setIsSending(false);
     }
@@ -149,27 +136,18 @@ export function Step3Review({
     updateDraft({ scheduling: config });
   };
 
-  if (confirmation) {
+  if (outcome) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-in zoom-in-95 duration-500">
-        {confirmation.ok ? (
-          <CheckCircle2 className="h-12 w-12 text-green-600" />
-        ) : (
-          <AlertTriangle className="h-12 w-12 text-amber-600" />
-        )}
-        <div className="text-center space-y-2" role="status">
-          <h2 className="text-3xl font-bold text-gray-900">{confirmation.title}</h2>
-          <p className="text-muted-foreground text-lg">{confirmation.message}</p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {onViewHistory && (
-            <Button onClick={onViewHistory} variant="outline">
-              View in History
-            </Button>
-          )}
-          <Button onClick={onReset}>Start a new message</Button>
-        </div>
-      </div>
+      <SendOutcome
+        outcome={outcome}
+        onReset={onReset}
+        onViewHistory={onViewHistory}
+        onRetry={() => {
+          // Nobody was emailed, so the next try is a message of its own.
+          updateDraft({ id: crypto.randomUUID() });
+          setOutcome(null);
+        }}
+      />
     );
   }
 
@@ -265,7 +243,9 @@ export function Step3Review({
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
                       Subject
                     </span>
-                    <p className="font-medium">{draft.subject}</p>
+                    <p className="font-medium">
+                      {fillMergeFields(draft.subject, EXAMPLE_MERGE_VALUES)}
+                    </p>
                   </div>
 
                   <div>
@@ -292,13 +272,22 @@ export function Step3Review({
                       </span>
                       <EmailSchemeToggle value={previewScheme} onChange={setPreviewScheme} />
                     </div>
+                    {hasMergeField(draft.subject + draft.bodyHtml) && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Merge fields show example data.
+                      </p>
+                    )}
                     {/* The real email layout — the same renderer the server sends with. */}
                     <div className="mt-2 overflow-hidden rounded-lg border shadow-sm">
                       <EmailPreviewFrame
                         html={renderEmailLayout({
-                          title: draft.subject || 'Navigate Wealth',
+                          title:
+                            fillMergeFields(draft.subject, EXAMPLE_MERGE_VALUES) ||
+                            'Navigate Wealth',
                           bodyHtml: draft.bodyHtml
-                            ? sanitizeComposerHtml(draft.bodyHtml)
+                            ? sanitizeComposerHtml(
+                                fillMergeFields(draft.bodyHtml, EXAMPLE_MERGE_VALUES, 'html'),
+                              )
                             : '<p style="color:#9ca3af;font-style:italic;">No content...</p>',
                         })}
                         scheme={previewScheme}
@@ -351,18 +340,26 @@ export function Step3Review({
         </div>
       </div>
       {/* Back / Send stay pinned to the bottom of the page */}
-      <div className="sticky bottom-0 z-10 flex justify-between border-t border-nw-line bg-white/95 py-3 backdrop-blur">
-        <Button variant="outline" onClick={onBack} disabled={isSending} className="gap-2">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
-        </Button>
-        <Button
-          onClick={handleSend}
-          disabled={isSending || problem !== null || !canSend}
-          className="gap-2"
-        >
-          {isSending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {isSending ? 'Processing' : sendLabel(draft.scheduling)}
-        </Button>
+      <div className="sticky bottom-0 z-10 space-y-3 border-t border-nw-line bg-white/95 py-3 backdrop-blur">
+        {sendError && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <AlertDescription>{sendError}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex justify-between">
+          <Button variant="outline" onClick={onBack} disabled={isSending} className="gap-2">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
+          </Button>
+          <Button
+            onClick={handleSend}
+            disabled={isSending || problem !== null || !canSend}
+            className="gap-2"
+          >
+            {isSending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {isSending ? 'Processing' : sendLabel(draft.scheduling)}
+          </Button>
+        </div>
       </div>
     </div>
   );

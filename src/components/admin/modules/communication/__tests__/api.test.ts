@@ -159,41 +159,14 @@ describe('communicationApi templates', () => {
     expect(result.bodyHtml).toBe('<p>Hello!</p>');
   });
 
-  it('createTemplate posts backend format and returns mapped result', async () => {
-    const backendTemplate = {
-      id: 'tmpl-new',
-      name: 'New Template',
-      enabled: true,
-      subject: 'Hello',
-      content: '<p>Test</p>',
-      category: 'welcome',
-      createdAt: '2025-01-01',
-    };
-    mockApiPost.mockResolvedValue({ template: backendTemplate });
-    const result = await communicationApi.createTemplate({
-      name: 'New Template',
-      subject: 'Hello',
-      bodyHtml: '<p>Test</p>',
-      category: 'welcome',
-    } as never);
-    expect(result.id).toBe('tmpl-new');
-    expect(result.bodyHtml).toBe('<p>Test</p>');
-  });
-
-  it('saveTemplate puts when template has ID', async () => {
-    mockApiPut.mockResolvedValue(undefined);
-    await communicationApi.saveTemplate(MOCK_TEMPLATE as never);
+  it('saveTemplate sends the body as `content` and returns what was stored', async () => {
+    mockApiPut.mockResolvedValue({ template: { id: 'tmpl-001', content: '<p>Stored</p>' } });
+    const saved = await communicationApi.saveTemplate(MOCK_TEMPLATE as never);
     expect(mockApiPut).toHaveBeenCalledWith(
       expect.stringContaining('tmpl-001'),
-      expect.objectContaining({ subject: 'Welcome!' }),
+      expect.objectContaining({ subject: 'Welcome!', content: MOCK_TEMPLATE.bodyHtml }),
     );
-  });
-
-  it('saveTemplate posts when template has no ID', async () => {
-    const noIdTemplate = { ...MOCK_TEMPLATE, id: '' };
-    mockApiPost.mockResolvedValue(undefined);
-    await communicationApi.saveTemplate(noIdTemplate as never);
-    expect(mockApiPost).toHaveBeenCalled();
+    expect(saved.bodyHtml).toBe('<p>Stored</p>');
   });
 
   it('toggleTemplate puts enabled state', async () => {
@@ -268,9 +241,9 @@ describe('communicationApi campaigns', () => {
   });
 
   it('sendCampaign posts to send endpoint', async () => {
-    mockApiPost.mockResolvedValue({ success: true });
+    mockApiPost.mockResolvedValue({ status: 'completed', sent: 1, total: 1 });
     const result = await communicationApi.sendCampaign('camp-001');
-    expect(result.success).toBe(true);
+    expect(result.status).toBe('completed');
   });
 });
 

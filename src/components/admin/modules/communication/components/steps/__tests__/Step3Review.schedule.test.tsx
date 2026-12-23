@@ -65,13 +65,3 @@ it('needs a time before it can be scheduled', () => {
   expect(screen.getByRole('status').textContent).toBe('Choose a date and time to send.');
   expect(screen.getByRole('button', { name: /Schedule for/ })).toHaveProperty('disabled', true);
 });
-it.each([
-  ['partial', 1, 1, 'Some messages failed'],
-  ['rejected', 0, 2, 'Campaign delivery failed'],
-] as const)('reports %s without a success banner', async (status, sent, failed, title) => {
-  sendCampaign.mockResolvedValueOnce({ success: sent > 0, status, sent, failed });
-  renderStep({ type: 'immediate' });
-  fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
-  expect(await screen.findByText(title)).toBeDefined();
-  expect(screen.getByRole('status').textContent).toContain(sent + ' sent · ' + failed + ' failed');
-});

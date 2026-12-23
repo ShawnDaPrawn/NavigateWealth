@@ -71,25 +71,35 @@ function Harness({ onNext = vi.fn() }: { onNext?: () => void }) {
   );
 }
 
-describe('Step1Recipients — client groups', () => {
-  it('requires a fresh single recipient when changing from multiple clients', async () => {
+describe('Step1Recipients — switching tabs', () => {
+  const switchTo = (name: string) =>
+    fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+
+  // "Single client" kept them all, and only the first one was emailed.
+  it('starts over when several clients were picked and one is wanted', async () => {
     render(<Harness />);
-    const tab = (name: string) => {
-      const t = screen.getByRole('tab', { name });
-      fireEvent.mouseDown(t, { button: 0, ctrlKey: false });
-      fireEvent.click(t);
-    };
-    tab('Multiple clients');
-    fireEvent.click(await screen.findByText('Ann'));
-    fireEvent.click(screen.getByText('Ben'));
-    expect(latest.selectedRecipients).toHaveLength(2);
-    tab('Single client');
-    expect(latest.selectedRecipients).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /Continue to message/ })).toHaveProperty(
-      'disabled',
-      true,
-    );
+    switchTo('Multiple clients');
+    fireEvent.click(await screen.findByText('a@x.com', { selector: 'div.hidden' }));
+    fireEvent.click(screen.getByText('b@x.com', { selector: 'div.hidden' }));
+    expect(screen.getByTestId('recipient-summary').textContent).toBe('2 recipients');
+
+    switchTo('Single client');
+    expect(latest.selectedRecipients).toEqual([]);
+    const next = screen.getByRole('button', { name: /Continue to message/ }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
   });
+
+  it("does not carry a group's members over as picked clients", async () => {
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Shawn Test Group' }));
+    switchTo('Multiple clients');
+    expect(latest.selectedRecipients).toEqual([]);
+    switchTo('Client groups');
+    expect(screen.getByTestId('recipient-summary').textContent).toContain('2 recipients');
+  });
+});
+
+describe('Step1Recipients — client groups', () => {
   it('allows retry after a group lookup error', async () => {
     vi.mocked(communicationApi.getGroups).mockRejectedValueOnce(new Error('offline'));
     render(<Harness />);
