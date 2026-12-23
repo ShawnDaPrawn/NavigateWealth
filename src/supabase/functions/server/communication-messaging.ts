@@ -257,24 +257,29 @@ export async function sendMessage(
 
   const summary = summarizeDelivery(results);
 
-  // Log to history
-  await kv.set(`communication_history:${messageId}`, {
-    id: messageId,
-    sender_id: adminUserId,
-    sender_name: data.senderName || 'Navigate Wealth',
-    subject: data.subject,
-    content: data.content,
-    recipients: data.recipients,
-    category: data.category,
-    sent_at: timestamp,
-    sent_via_email: summary.stats.sent > 0,
-    cc: ccNormalized.accepted,
-    status: summary.status,
-    stats: summary.stats,
-    results,
-    campaign_id: data.campaignId,
-    attachments: storedAttachments, // Use optimized attachments here too
-  });
+  // Log to history. The email is out by now, so a failure here must not read as
+  // a failed send that is worth repeating.
+  try {
+    await kv.set(`communication_history:${messageId}`, {
+      id: messageId,
+      sender_id: adminUserId,
+      sender_name: data.senderName || 'Navigate Wealth',
+      subject: data.subject,
+      content: data.content,
+      recipients: data.recipients,
+      category: data.category,
+      sent_at: timestamp,
+      sent_via_email: summary.stats.sent > 0,
+      cc: ccNormalized.accepted,
+      status: summary.status,
+      stats: summary.stats,
+      results,
+      campaign_id: data.campaignId,
+      attachments: storedAttachments, // Use optimized attachments here too
+    });
+  } catch (error) {
+    log.error('Failed to save the history entry', error as Error, { messageId });
+  }
 
   log.success('Message sent', {
     messageId,

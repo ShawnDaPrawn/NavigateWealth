@@ -99,6 +99,22 @@ describe('sendMessage — merge fields', () => {
   });
 });
 
+describe('sendMessage — after the email has gone out', () => {
+  it('reports it as sent when the history entry cannot be saved', async () => {
+    const kv = await import('../kv_store.tsx');
+    const save = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key, value) => {
+      if (key.startsWith('communication_history:')) throw new Error('database unavailable');
+      return await save(key, value);
+    });
+    try {
+      expect((await sendMessage('admin-1', baseMessage)).status).toBe('completed');
+    } finally {
+      vi.mocked(kv.set).mockImplementation(save);
+    }
+  });
+});
+
 describe('sendMessage — CC', () => {
   it('puts the CC list on the envelope', async () => {
     const result = await sendMessage('admin-1', {

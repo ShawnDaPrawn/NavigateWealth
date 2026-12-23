@@ -157,6 +157,20 @@ describe('sendCampaign — status reflects what actually happened', () => {
     expect(result.sent).toBe(0);
   });
 
+  it('counts an email that went out although its portal copy was not saved', async () => {
+    // Reported as "not sent", the wizard would offer to send it again.
+    sendMessageMock.mockResolvedValue({
+      status: 'failed',
+      failureReason: 'database unavailable',
+      results: [{ recipientId: 'c1', portalDelivered: false, emailStatus: 'sent' }],
+    });
+
+    expect(await sendCampaign(seedCampaign(), 'admin-1')).toMatchObject({
+      status: 'completed',
+      sent: 2,
+    });
+  });
+
   it('is rejected when every recipient was refused terminally', async () => {
     sendMessageMock.mockResolvedValue({ status: 'rejected', failureReason: 'invalid address' });
 

@@ -510,7 +510,9 @@ async function runSend(
       if (!client.email) {
         firstFailure = firstFailure || 'No email address on file';
         log.warn('Recipient has no email address', { recipientId: client.id });
-      } else if (result.status === 'completed') {
+      } else if (result.status === 'completed' || result.results?.[0]?.emailStatus === 'sent') {
+        // An email that went out counts even if its portal copy was not saved:
+        // a message reported as not sent is offered for sending again.
         sent++;
         delivered.add(copy);
       } else {
