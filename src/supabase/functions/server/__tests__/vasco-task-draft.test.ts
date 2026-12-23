@@ -107,6 +107,28 @@ it('tells the model what is written on the card, without ids or numbers, in one 
   });
 });
 
+it('leaves out whatever on the card looks like it holds a password', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json(response));
+  vi.stubGlobal('fetch', fetch);
+  const typed = 'Portal login. Password: hunter2';
+  await draftForCard(
+    {
+      ...card,
+      task: { ...card.task, title: typed, description: typed, tags: [typed] },
+      instructions: typed,
+      checklist: [{ id: 'a', text: typed, done: false }],
+      notes: [{ at: '2026-12-23T11:00:00Z', by: 'Example Person', text: 'Password:\nhunter2' }],
+      files: [{ id: 'f', name: typed, added_by: null }],
+    },
+    skill,
+    'author',
+  );
+  const { content } = JSON.parse(fetch.mock.calls[0][1].body).input[0];
+  expect(content).not.toContain('hunter2');
+  expect(content.match(/left out/g)).toHaveLength(7);
+  expect(content).toContain('Claims reply');
+});
+
 it('may ask one question instead', async () => {
   const question = { action: 'ask', text: 'Which client?', check: '' };
   vi.stubGlobal(

@@ -171,6 +171,14 @@ it('shows the whole card without identity or bank numbers, and records the read'
     notes: [{ text: 'Bank account [number removed]' }],
     files: [{ name: 'ID [number removed].pdf' }],
   });
+  // A password someone typed on the card goes no further.
+  cards.openCard.mockResolvedValueOnce({
+    ...card,
+    notes: [{ at: 'x', by: 'Example Person', text: 'Password:\nhunter2' }],
+  });
+  const kept = await tool('get_task', { task_id: taskId });
+  expect(JSON.stringify(kept)).not.toContain('hunter2');
+  expect(kept.notes[0]).toMatchObject({ text: expect.stringContaining('left out') });
   // The linked skill is not shared with this agent, so only that is said.
   expect(read.skill).toContain('not shared with you');
   expect(await activity()).toContain('Read a task');

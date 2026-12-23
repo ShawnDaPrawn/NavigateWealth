@@ -1606,7 +1606,8 @@ connections, routines and token-protected endpoints.
   **Enforced** — `agent-task-client.contract.test.ts`.
 - Identity numbers, tax numbers and bank account details are removed before a
   record reaches a model (`vasco-client-record.ts`, `agent-text.ts`). Keep it
-  that way for any new record tool.
+  that way for any new record tool. A text on a To-Do card that looks like it
+  holds a password is left out whole.
 - Conversations are not stored by the model provider (`store: false`). The
   Anthropic API has no such switch, so the will builder sends it nothing that
   identifies anyone: drafting tasks in tokens, with no name, identity number,

@@ -64,7 +64,8 @@ sent back with a note. It takes less than a minute.
 - **It reads what is written on the card**: the title, description,
   instructions, due date, labels, checklist, newest 50 notes, the names of the
   files, and the linked skill if it is shared with team Vasco. Identity, tax and
-  bank account numbers are taken out first. It does not read the files or the
+  bank account numbers are taken out first, and a text that looks like it holds
+  a password or code is left out whole. It does not read the files or the
   linked client's record, so put the facts the draft needs in the instructions
   or a note. It writes [to confirm] where one is missing.
 - **It cannot do anything else.** It has no tools: it cannot sign in, look
@@ -132,7 +133,8 @@ you change the schedule itself.
 that skill with the agent. If the skill was published again after it was
 linked, the agent is told to stop and ask for help instead, as staff are told
 to stop. Identity, tax and bank account numbers are taken out of every text
-first (`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
+first, and a text that looks like it holds a password or code is left out whole
+(`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
 included; an agent that may read it is told that a client is linked.
 
 `read_file` gives the text of one file on the card: a PDF, `.txt`, `.md` or

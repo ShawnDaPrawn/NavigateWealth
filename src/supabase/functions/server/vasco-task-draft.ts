@@ -6,7 +6,7 @@
 import { z } from 'npm:zod@4.6.5';
 import type { ManualEntry } from '../../../shared/operating-manual.ts';
 import type { AgentCard } from '../../../shared/task-agents.ts';
-import { carriesSecret, recordWithoutNumbers } from './agent-text.ts';
+import { cardText, carriesSecret, recordWithoutNumbers } from './agent-text.ts';
 import { requestVascoDraft } from './vasco-engine.ts';
 import { SURFACE_MODEL } from './vasco-models.ts';
 
@@ -77,28 +77,31 @@ const today = () =>
     new Date(),
   );
 
-/** What Vasco is told: no ids, and no identity, tax or bank account numbers (GUIDELINES §24.2). */
+/** What Vasco is told: no ids, no passwords, and no identity, tax or bank account numbers (GUIDELINES §24.2). */
 function told(card: AgentCard, skill: ManualEntry | null) {
   const { title, description, due, tags } = card.task;
-  return recordWithoutNumbers({
+  return {
     today: today(),
-    instructions: card.instructions,
-    title,
-    description,
+    instructions: cardText(card.instructions),
+    title: cardText(title),
+    description: cardText(description ?? ''),
     due,
-    labels: tags,
-    checklist: card.checklist.map((step) => ({ text: step.text, done: step.done })),
-    notes: card.notes,
-    files: card.files.map((file) => file.name),
-    skill: skill && {
-      title: skill.title,
-      when_to_use: skill.whenToUse,
-      before_you_start: skill.requirements,
-      steps: skill.steps,
-      stop_when: skill.stopWhen,
-      done_when: skill.completion,
-    },
-  });
+    labels: tags.map(cardText),
+    checklist: card.checklist.map(({ text, done }) => ({ text: cardText(text), done })),
+    notes: card.notes.map(({ at, by, text }) => ({ at, by, text: cardText(text) })),
+    files: card.files.map((file) => cardText(file.name)),
+    // Login details are refused in a skill when it is published.
+    skill:
+      skill &&
+      recordWithoutNumbers({
+        title: skill.title,
+        when_to_use: skill.whenToUse,
+        before_you_start: skill.requirements,
+        steps: skill.steps,
+        stop_when: skill.stopWhen,
+        done_when: skill.completion,
+      }),
+  };
 }
 
 /** Throws when there is no whole, safe answer to use. */
