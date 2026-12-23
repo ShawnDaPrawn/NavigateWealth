@@ -305,10 +305,11 @@ waiting states with an existing draft.
 ## Give a card to an agent
 
 [TaskAgent](components/TaskAgent.tsx) gives an open card to one connected agent,
-shows how far it is and takes it back. The owner of the task stays its owner:
-the agent's part is its own row (`task_agent_work`), and database triggers keep
-it in step with the card, whichever screen changes it. What the agent can read
-and write, and how to check it, is in the
+shows how far it is and takes it back. It says how often each agent runs and when
+it last checked its tasks, from `task_agent_card()`. The owner of the task stays
+its owner: the agent's part is its own row (`task_agent_work`), and database
+triggers keep it in step with the card, whichever screen changes it. What the
+agent can read and write, and how to check it, is in the
 [agent tasks runbook](../../../../../docs/runbooks/agent-tasks.md).
 
 ## Renewals

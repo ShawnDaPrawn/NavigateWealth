@@ -178,6 +178,12 @@ stated prerequisite has already caused a production outage once.
   Agents connected before 2026-12-22 have no `tasks` value; that means on. No
   `clients` value means off: only an agent switched on for it reads the client
   linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-the-agent-is-given)).
+  Nothing here starts an outside agent: its schedule is in Claude, ChatGPT or its
+  own tool, and `runs` on the connection is a super admin's note of it for staff
+  ([starting an agent](runbooks/agent-tasks.md#connecting-and-starting-an-agent)).
+  A call notes `lastUsed` and `tasksCheckedAt` through `touch_agent`, which changes
+  only those times. Rewriting the whole connection there could put back a switch,
+  or a pause, saved at the same moment.
   `npm run typecheck:deno` checks all eight functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

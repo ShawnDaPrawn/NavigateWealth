@@ -6,7 +6,7 @@ import { Hono, type Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
 import { Buffer } from 'node:buffer';
 import { accessLabels } from '../../../shared/agent-hub-tools.ts';
-import { NAVIGATE_WEALTH_SERVICE_ID } from '../../../shared/password-manager.ts';
+import { NAVIGATE_WEALTH_SERVICE_ID, RUNS_LIMIT } from '../../../shared/password-manager.ts';
 import { requireSuperAdmin } from './auth-mw.ts';
 import { body, validateBody } from './validate.ts';
 import { allSummaries, entries, summary } from './repositories/password-vault.ts';
@@ -78,6 +78,7 @@ const connectionPatch = z
     clients,
     status: z.enum(['active', 'paused']),
     writesSkills: z.boolean(),
+    runs: z.string().trim().max(RUNS_LIMIT),
   })
   .partial();
 const skillEdit = z.object({ revision: z.uuid(), skill: skillInput });
@@ -350,6 +351,7 @@ app.put('/connections/:cid', validateBody(connectionPatch), async (c) => {
     detail: [
       updated.name,
       ...accessLabels(updated),
+      ...(updated.runs ? ['runs: ' + updated.runs] : []),
       ...(updated.status === 'paused' ? ['paused'] : []),
     ].join(' · '),
     outcome: 'ok',

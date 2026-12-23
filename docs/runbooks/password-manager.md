@@ -67,6 +67,8 @@ To have ChatGPT, Claude or another outside agent do a task, give it the card: se
 3. Copy the **Client ID** and **Client Secret** (shown once) into the tool along with the server address `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp`. Every agent uses that one address, the `agent-hub` function's own since December 2026. The two older addresses keep working for connectors already added with them, by passing each call on to that function: `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault` and `https://www.navigatewealth.co/mcp/password-vault`. Do not give out the website one: it passes through Vercel's edge firewall, whose AI-bot rules can drop an assistant's calls after it has signed in (seen 2026-11-25: Claude received a token four times and its first authenticated call never arrived). In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps & Connectors → Create (developer mode).
 4. The tool sends you to `/oauth/authorize`, which brings you to **Agents** with a sign-in request. Review and approve it. Access tokens last up to 30 days; reconnect within the connection's lifetime to renew.
 
+To make it work by itself, choose **Set up schedule** under its name: [starting an agent](agent-tasks.md#connecting-and-starting-an-agent).
+
 **Pause all** stops every agent at once. **Disconnect** ends one for good and says how many passwords it had received, so you can change them.
 
 ## What each agent may do

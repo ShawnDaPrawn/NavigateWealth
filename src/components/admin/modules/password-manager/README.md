@@ -33,6 +33,15 @@ agree. The switches are fields on the connection: `tasks`, `clients`,
 `writesSkills` and `passwords`. `clients` needs `tasks`, so the dialog hides it
 while tasks are off and saves it as off. A new tool gets a line there and a switch that starts off.
 
+## How an agent runs
+
+`AgentRunsDialog.tsx` has the steps to give an agent a schedule in its own tool,
+the instructions to paste there and the `runs` note staff see on a card. The
+wording shared with To-Do is in `src/shared/agent-runs.ts`; its test checks that
+the instructions name only tools that exist. The steps were checked against
+Claude's and OpenAI's help pages in December 2026: look again if either tool's
+screen no longer matches. `tasksCheckedAt` comes from the server only.
+
 ## Skills: one list from two stores
 
 The list (`SkillsTab.tsx`) merges two kinds, which keep their own storage and

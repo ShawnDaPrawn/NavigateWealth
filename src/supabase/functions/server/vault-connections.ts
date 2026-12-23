@@ -17,6 +17,7 @@ import {
   compareAndSet,
   connections,
   isAiPaused,
+  touchAgent,
   type StoredConnection,
 } from './repositories/vault-store.ts';
 
@@ -110,7 +111,7 @@ export async function authenticateVaultConnection(header: string): Promise<Conne
     return { ok: false, reason: 'invalid' };
   if (row.status === 'paused' || (await isAiPaused())) return { ok: false, reason: 'paused' };
   if (!row.lastUsed || Date.now() - Date.parse(row.lastUsed) > 60000)
-    await updateConnection(row, { lastUsed: new Date().toISOString() });
+    await touchAgent(row.id, false);
   return { ok: true, row };
 }
 

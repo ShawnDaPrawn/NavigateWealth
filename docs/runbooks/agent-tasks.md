@@ -33,7 +33,9 @@ back. An agent never completes a task.
 2. Pick the agent and write the instructions: what to do, and when to stop and
    say so. The form refuses passwords and codes; an agent asks for a login
    through the vault when it needs one.
-3. The agent picks the card up on its next run. **Working** means it has read it.
+3. The form says how often that agent runs and when it last checked its tasks. If
+   it has no schedule, ask it to check its tasks; it will not start by itself.
+   **Working** means it has read the card.
    On the board the card says **With Claude**, then **Claude working · since
    11:05**. A step it ticks shows its name and the time.
 4. **Claude needs help** means it has asked a question and stopped. Open the card,
@@ -70,8 +72,26 @@ the reviewer's **Alerts** in To-Do.
 ## Connecting and starting an agent
 
 Connecting an agent is in [`password-manager.md`](password-manager.md#connecting-an-agent).
-Nothing starts an agent by itself yet: ask it to check its tasks, or set up a
-routine in Claude or a scheduled task in ChatGPT that does.
+
+Navigate Wealth cannot start an outside agent. It checks its tasks when someone
+asks it to, or on a schedule set in Claude, ChatGPT or its own tool. **Agent Hub →
+Agents → Set up schedule** has the steps for that tool and the instructions to
+paste (`ROUTINE` in `src/shared/agent-runs.ts`). Write there how often it runs:
+staff see it when they give the agent a card. It is only a note, so change it when
+you change the schedule itself.
+
+- **A Claude schedule is best created from a chat** with every connector but the
+  Agent Hub turned off. A scheduled run can use whatever connectors were on in
+  that chat, and does not ask first
+  ([Claude's page](https://claude.com/docs/cowork/scheduled-tasks), read
+  2026-12-23).
+- **ChatGPT may stop a run** to ask before an app changes something, such as
+  sending a card for review. OpenAI's pages do not say when a scheduled run is
+  exempt, so run it once while you watch.
+- **A schedule that has stopped** shows as an old "Checked its tasks" time in the
+  agent list. The hub notes the time itself each time the agent calls `my_tasks`
+  (`touch_agent`), so the agent cannot claim it. Checks before this was added in
+  December 2026 are only in Activity.
 
 ## What the agent is given
 
@@ -166,8 +186,8 @@ address, so allow `*.supabase.co` if it runs with a restricted network.
   the functions in the `task_agent_work` or `task_agent_steps` migrations.
 - "Why has the agent not picked it up?" Check in this order: the connection is
   active and not expired, with **Tasks** on (**Agent Hub → Agents**), all agents are not paused,
-  the card is not waiting, and the agent's routine has run (its last active
-  time).
+  the card is not waiting, and the agent has checked its tasks since it was
+  given the card ("Checked its tasks" in the agent list).
 
 ```sql
 select agent_name, state, given_at, opened_at, asked_at, answered_at, sent_back_at, changed_at

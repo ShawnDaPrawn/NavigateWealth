@@ -5,7 +5,8 @@ import { DsButton, DsMeta, DsPill, Notice, useConfirm } from '../../../layout/pa
 import { useTaskPeople } from '../hooks/useTaskQueries';
 import { useTaskAgent } from '../hooks/useTaskAgent';
 import { canSendForReview, reviewerFor } from '../taskReview';
-import type { TaskAgentWork } from '../../../../../shared/task-agents';
+import { askItToCheck } from '../../../../../shared/agent-runs';
+import type { TaskAgentChoice, TaskAgentWork } from '../../../../../shared/task-agents';
 import type { Task } from '../types';
 
 const time = (value: string | null) => {
@@ -20,6 +21,13 @@ interface Props {
   /** Why giving it must wait, e.g. unsaved edits the agent would not see. */
   issue: string | null;
 }
+
+/** How often an agent runs and when it last looked, so staff know when to expect it. */
+const howItRuns = (agent: TaskAgentChoice) =>
+  (agent.runs ? `${agent.name} runs on a schedule: ${agent.runs}. ` : askItToCheck(agent) + ' ') +
+  (agent.checkedAt
+    ? `It last checked its tasks on ${time(agent.checkedAt)}.`
+    : 'No task check recorded yet.');
 
 /** How far the agent is, in the pill and in a sentence. */
 function standing(work: TaskAgentWork, waiting: boolean) {
@@ -42,11 +50,11 @@ function standing(work: TaskAgentWork, waiting: boolean) {
       label: 'Working',
       progress: `Read the card on ${time(openedAt)}. When it is done, the card moves to Review.`,
     };
-  let progress = `Given on ${time(work.givenAt)}. ${agentName} picks it up on its next run.`;
+  let progress = `Given on ${time(work.givenAt)}. ${agentName} starts when it next checks its tasks.`;
   if (answeredAt)
-    progress = `Answered on ${time(answeredAt)}. ${agentName} reads it on its next run.`;
+    progress = `Answered on ${time(answeredAt)}. ${agentName} reads it when it next checks its tasks.`;
   else if (sentBackAt)
-    progress = `Sent back on ${time(sentBackAt)}. ${agentName} reads your note on its next run.`;
+    progress = `Sent back on ${time(sentBackAt)}. ${agentName} reads your note when it next checks its tasks.`;
   return { tone: 'neutral' as const, label: 'Not started', progress };
 }
 
@@ -80,6 +88,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
     };
     const waiting = task.status !== 'new' && task.status !== 'in_progress';
     const { tone, label, progress } = standing(work, waiting);
+    const holder = agents.find((a) => a.id === work.agentId);
     return (
       <section
         aria-labelledby="task-agent-card"
@@ -93,6 +102,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
           <DsPill tone={tone}>{label}</DsPill>
         </div>
         <DsMeta aria-live="polite">{progress}</DsMeta>
+        {holder && !waiting && !question && !work.openedAt && <DsMeta>{howItRuns(holder)}</DsMeta>}
         {!work.connected && (
           <Notice kind="attention" title={`${agentName} cannot work on this at the moment.`}>
             It is disconnected, paused or has tasks switched off. Take the task back, or ask a super
@@ -194,6 +204,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
             ))}
           </select>
         </label>
+        <DsMeta aria-live="polite">{howItRuns(agent)}</DsMeta>
         <label className="grid min-w-0 gap-1.5 text-sm font-medium text-nw-ink">
           Instructions for {agent.name}
           <Textarea
