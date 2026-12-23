@@ -277,7 +277,8 @@ done; the note is kept on the task (`waiting_reason`, up to 500 characters)
 and stays after approval. The reviewer is the saved one, else whoever assigned
 the task, else the person sending it: self-assigned work is self-approved.
 The server chooses, in [task-transitions.ts](../../../../supabase/functions/server/task-transitions.ts),
-and the dialog shows its choice.
+and the dialog shows its choice. The reviewer is emailed, unless they sent it
+themselves ([the review email](../../../../../docs/runbooks/agent-tasks.md#the-review-email)).
 
 The reviewer, or any super admin, approves it or sends it back. Sending back
 needs a note of what still needs doing, saved as an update on the task, and

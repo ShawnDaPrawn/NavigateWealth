@@ -42,11 +42,32 @@ back. An agent never completes a task.
    under **Alerts**.
 5. When it finishes, the card is in **Review** for its reviewer: the reviewer
    saved on the card, else whoever gave it to the agent. A super admin can
-   approve anything. The card then says **Done by Claude**.
+   approve anything. The card then says **Done by Claude**. The reviewer gets one
+   email, "Ready for your review", each time a card is sent to them
+   ([what it says](#the-review-email)).
 6. **Send back** returns the card to the same agent with your note. **Take it
    back** stops the agent at once. Completing, archiving or deleting the card,
    or sending it for review yourself, also ends the agent's part. If a completed
    card is reopened, it no longer names the agent.
+
+## The review email
+
+`task-review-email.ts` sends it when a card moves to Review, from a person or an
+agent, to the card's reviewer only. Nobody is emailed about a card they sent
+themselves, and nobody who has left or may no longer approve tasks is emailed.
+
+It gives the title, who did it and when, the checklist count, the number of
+files, the due date and the start of the note, with a button to the card. The
+linked client is not named, but a name typed in the title or the note is shown.
+ID, tax and bank account numbers and links are taken out of both, and either is
+left out whole if it looks like it holds a password: open the review to read it.
+
+The card is in Review before the email goes, so a failed send never undoes the
+move. To check one, look for **To-Do: task ready for review** in the email
+history (Communication → History); a failed send says why. The card is also under
+the reviewer's **Alerts** in To-Do.
+
+## Connecting and starting an agent
 
 Connecting an agent is in [`password-manager.md`](password-manager.md#connecting-an-agent).
 Nothing starts an agent by itself yet: ask it to check its tasks, or set up a
