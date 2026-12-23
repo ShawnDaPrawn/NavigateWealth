@@ -22,6 +22,7 @@ import clientRoutes from './task-client-routes.ts';
 import { currentLink, linkNewTask, updateTimes } from './repositories/task-activity.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { assignmentChange, defaultOwner, unassigned } from './task-assignments.ts';
+import { emailReviewer } from './task-review-email.ts';
 import { noApproval, noWait, transition } from './task-transitions.ts';
 import {
   tasks,
@@ -422,6 +423,8 @@ app.patch(
         return c.json({ error: 'The task changed. Refresh it before saving.' }, 409);
       }
       log.info(`Updated task ${id}`);
+      if (updated.status === 'awaiting_approval' && existing.status !== updated.status)
+        await emailReviewer(id, { id: c.get('userId') });
       return c.json(normaliseTask(updated as unknown as RawKvTask));
     } catch (error) {
       log.error(`Failed to update task ${id}`, error);

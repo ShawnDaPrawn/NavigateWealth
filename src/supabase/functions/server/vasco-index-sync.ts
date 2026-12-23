@@ -18,6 +18,7 @@
  * with one line instead of pulling the whole RAG service into their graph.
  */
 
+import { keepAlive } from './keep-alive.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { removeArticleFromIndex, syncArticle } from './vasco-rag-service.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -32,22 +33,6 @@ interface SyncableArticle {
   body?: string;
   content?: string;
   excerpt?: string;
-}
-
-/**
- * Keep `work` alive past the response. Returns a promise the caller should
- * await: already-resolved when the runtime took ownership of the work,
- * otherwise the work itself.
- */
-function keepAlive(work: Promise<void>): Promise<void> {
-  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } })
-    .EdgeRuntime;
-
-  if (typeof runtime?.waitUntil === 'function') {
-    runtime.waitUntil(work);
-    return Promise.resolve();
-  }
-  return work;
 }
 
 /**
