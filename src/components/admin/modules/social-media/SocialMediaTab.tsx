@@ -233,8 +233,12 @@ export function SocialMediaTab() {
         if (assetIds.length > 0) {
           markAssetsUsed({ ids: assetIds, bufferPostId: result.created[0]?.postId });
         }
-        clearComposerInitials();
-        setActiveTab('calendar');
+        if (result.failed.length) {
+          setSelectedProfiles(result.failed.map((f) => f.channelId));
+        } else {
+          clearComposerInitials();
+          setActiveTab('calendar');
+        }
       }
       return result;
     },

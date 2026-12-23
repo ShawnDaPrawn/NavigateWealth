@@ -69,20 +69,33 @@ export function PromptStudio() {
   const rollback = useRollbackPrompt();
   const seed = useSeedPrompt();
 
-  const [localDraft, setLocalDraft] = useState('');
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const key = agentId + ':' + context;
+  const savedDraft = data?.draft ?? data?.active ?? '';
+  const localDraft = edits[key] ?? savedDraft;
+  const setLocalDraft = (text: string) => {
+    setEdits((prev) => {
+      const next = { ...prev };
+      if (text === savedDraft) delete next[key];
+      else next[key] = text;
+      return next;
+    });
+  };
   const [compareOpen, setCompareOpen] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<PromptVersion | null>(null);
 
-  // Keep localDraft in sync with the loaded draft (but don't clobber typing)
+  // Remove an override only after this place's saved version has caught up.
   React.useEffect(() => {
-    if (typeof data?.draft === 'string') setLocalDraft(data.draft);
-    else if (typeof data?.active === 'string') setLocalDraft(data.active);
-    else setLocalDraft('');
-  }, [agentId, context, data?.draft, data?.active]);
+    if (edits[key] === savedDraft)
+      setEdits((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+  }, [key, savedDraft, edits]);
 
   const versions: PromptVersion[] = data?.versions ?? [];
   const latest = versions[0];
-  const savedDraft = data?.draft ?? data?.active ?? '';
   const dirty = savedDraft !== localDraft;
   const draftDiffersFromLive = !!data?.active && (data.draft ?? data.active) !== data.active;
   const nothingYet = !isLoading && !data?.active && !data?.draft;
@@ -135,6 +148,11 @@ export function PromptStudio() {
       { agentId, context, versionId: restoreTarget.id },
       {
         onSuccess: () => {
+          setEdits((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
           refresh();
           setRestoreTarget(null);
           toast.success('Version restored and live.');
@@ -268,7 +286,7 @@ export function PromptStudio() {
                 onChange={(e) => setLocalDraft(e.target.value)}
                 className="min-h-[460px] font-mono text-xs"
                 aria-label="Prompt instructions"
-                disabled={isLoading}
+                disabled={isLoading || busy}
               />
             </div>
 

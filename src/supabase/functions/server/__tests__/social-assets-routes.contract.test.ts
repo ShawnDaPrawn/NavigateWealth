@@ -248,7 +248,7 @@ describe('reads and writes', () => {
     );
   });
 
-  it('PUT playbook only knows generate and schedule', async () => {
+  it('PUT playbook allows the registered playbook IDs only', async () => {
     const unknown = await request(app, '/playbooks/other', {
       method: 'PUT',
       as: 'admin',
@@ -262,5 +262,16 @@ describe('reads and writes', () => {
     });
     expect(good.status).toBe(200);
     expect(svc.updatePlaybook).toHaveBeenCalledWith('schedule', { title: 't' }, DEFAULT_TEST_USER);
+    const assets = await request(app, '/playbooks/assets_schedule', {
+      method: 'PUT',
+      as: 'admin',
+      body: { title: 'Assets' },
+    });
+    expect(assets.status).toBe(200);
+    expect(svc.updatePlaybook).toHaveBeenCalledWith(
+      'assets_schedule',
+      { title: 'Assets' },
+      DEFAULT_TEST_USER,
+    );
   });
 });

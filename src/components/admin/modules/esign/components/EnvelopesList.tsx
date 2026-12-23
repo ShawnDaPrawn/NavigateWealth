@@ -176,8 +176,11 @@ export function EnvelopesList({
     });
   };
 
+  const selectedEnvelopes = filteredEnvelopes.filter((e) => selectedIds.has(e.id));
+  const allVisible =
+    filteredEnvelopes.length > 0 && selectedEnvelopes.length === filteredEnvelopes.length;
   const toggleSelectAll = () => {
-    if (selectedIds.size === filteredEnvelopes.length) {
+    if (allVisible) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(filteredEnvelopes.map((e) => e.id)));
@@ -185,9 +188,7 @@ export function EnvelopesList({
   };
 
   const clearSelection = () => setSelectedIds(new Set());
-  const hasSelection = selectedIds.size > 0;
-
-  const selectedEnvelopes = filteredEnvelopes.filter((e) => selectedIds.has(e.id));
+  const hasSelection = selectedEnvelopes.length > 0;
   const remindableIds = selectedEnvelopes
     .filter((e) => REMINDABLE_STATUSES.includes(e.status))
     .map((e) => e.id);
@@ -344,7 +345,7 @@ export function EnvelopesList({
           aria-label="Bulk actions"
           className="flex flex-wrap items-center gap-3 rounded-lg bg-nw-ink px-4 py-2.5 text-white animate-in slide-in-from-top-2"
         >
-          <span className="text-sm font-semibold">{selectedIds.size} selected</span>
+          <span className="text-sm font-semibold">{selectedEnvelopes.length} selected</span>
           <Button
             variant="ghost"
             size="sm"
@@ -387,9 +388,7 @@ export function EnvelopesList({
             <TableRow>
               <TableHead className="w-10">
                 <Checkbox
-                  checked={
-                    filteredEnvelopes.length > 0 && selectedIds.size === filteredEnvelopes.length
-                  }
+                  checked={allVisible}
                   onCheckedChange={toggleSelectAll}
                   aria-label="Select all envelopes"
                 />
@@ -520,7 +519,7 @@ export function EnvelopesList({
 
       <div className="text-xs text-muted-foreground text-center">
         Showing {filteredEnvelopes.length} of {envelopes.length} envelopes
-        {hasSelection && ` \u00b7 ${selectedIds.size} selected`}
+        {hasSelection && ` \u00b7 ${selectedEnvelopes.length} selected`}
       </div>
 
       {/* ==================== DIALOGS ==================== */}

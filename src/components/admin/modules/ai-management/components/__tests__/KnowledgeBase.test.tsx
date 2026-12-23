@@ -21,6 +21,8 @@ function renderKB(url = '/admin?module=ai-management&tab=knowledge') {
 }
 
 const hooks = vi.hoisted(() => ({
+  failed: false,
+  retry: vi.fn(),
   entries: [] as KBEntry[],
   indexStatus: null as KnowledgeIndexStatus | null,
   updateMutate: vi.fn(),
@@ -33,7 +35,12 @@ const hooks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: hooks.toastError, success: vi.fn() } }));
 
 vi.mock('../../hooks', () => ({
-  useKBEntries: () => ({ data: hooks.entries, isLoading: false }),
+  useKBEntries: () => ({
+    data: hooks.failed ? undefined : hooks.entries,
+    isLoading: false,
+    isError: hooks.failed,
+    refetch: hooks.retry,
+  }),
   useRagIndexStatus: () => ({ data: hooks.indexStatus, isLoading: false }),
   useTriggerReindex: () => ({ mutate: hooks.rebuildMutate, isPending: false }),
   useCreateKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
@@ -95,6 +102,7 @@ function status(overrides: Partial<KnowledgeIndexStatus> = {}): KnowledgeIndexSt
 }
 
 beforeEach(() => {
+  hooks.failed = false;
   hooks.entries = [];
   hooks.indexStatus = status();
   hooks.updateMutate.mockReset();
@@ -105,6 +113,13 @@ beforeEach(() => {
 });
 
 describe('KnowledgeBase (Knowledge tab)', () => {
+  it('offers a retry on a failed list request', () => {
+    hooks.failed = true;
+    renderKB();
+    expect(screen.queryByText(/No entries match/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(hooks.retry).toHaveBeenCalled();
+  });
   it('shows a linked page by its site, says when its last check failed, and refreshes it', () => {
     hooks.entries = [
       entry({

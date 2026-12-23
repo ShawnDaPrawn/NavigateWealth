@@ -288,7 +288,7 @@ async function resolveGroupMembersForSend(
 export async function sendCampaign(
   campaignId: string,
   adminUserId: string,
-): Promise<{ success: boolean; sent: number; status: CampaignStatus }> {
+): Promise<{ success: boolean; sent: number; failed: number; status: CampaignStatus }> {
   const campaign = await repo.getCampaignById(campaignId);
 
   if (!campaign) {
@@ -319,7 +319,7 @@ export async function sendCampaign(
 export async function deliverCampaign(
   campaign: Campaign,
   adminUserId: string,
-): Promise<{ success: boolean; sent: number; status: CampaignStatus }> {
+): Promise<{ success: boolean; sent: number; failed: number; status: CampaignStatus }> {
   const campaignId = campaign.id;
   const campaignGroups = getCampaignGroups(campaign);
 
@@ -557,6 +557,7 @@ export async function deliverCampaign(
   return {
     success: sent > 0,
     sent,
+    failed,
     status,
   };
 }

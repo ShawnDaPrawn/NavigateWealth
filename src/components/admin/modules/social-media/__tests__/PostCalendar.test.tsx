@@ -34,6 +34,23 @@ const baseProps = {
 };
 
 describe('PostCalendar', () => {
+  it.each([
+    [2027, 0, 31, 28],
+    [2028, 0, 31, 29],
+    [2027, 2, 31, 28],
+  ])('clamps month navigation from %i-%i-%i', (year, month, day, end) => {
+    const onDateChange = vi.fn();
+    render(
+      <PostCalendar
+        {...baseProps}
+        onDateChange={onDateChange}
+        viewMode="month"
+        selectedDate={new Date(year, month, day)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: month === 0 ? 'Next' : 'Previous' }));
+    expect(onDateChange).toHaveBeenCalledWith(new Date(year, 1, end));
+  });
   it('renders the week with the channel name and status on the chip', () => {
     render(<PostCalendar {...baseProps} />);
     expect(screen.getByText('Navigate Wealth')).toBeDefined();

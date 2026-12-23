@@ -146,8 +146,12 @@ export function PostCalendar({
 
   const shiftSelected = (direction: 1 | -1) => {
     const next = new Date(selectedDate);
-    if (viewMode === 'month') next.setMonth(next.getMonth() + direction);
-    else next.setDate(next.getDate() + direction * (viewMode === 'day' ? 1 : 7));
+    if (viewMode === 'month') {
+      const day = next.getDate();
+      next.setDate(1);
+      next.setMonth(next.getMonth() + direction);
+      next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+    } else next.setDate(next.getDate() + direction * (viewMode === 'day' ? 1 : 7));
     onDateChange(next);
   };
 

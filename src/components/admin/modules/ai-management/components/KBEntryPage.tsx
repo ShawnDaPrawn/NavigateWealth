@@ -121,7 +121,7 @@ function toFormValues(entry: KBEntry): FormValues {
     title: entry.title,
     type: entry.type,
     status: entry.status,
-    content: entry.content,
+    content: entry.type === 'qa' && entry.content === entry.answer ? '' : entry.content,
     question: entry.question || '',
     answer: entry.answer || '',
     category: entry.category,
@@ -430,7 +430,7 @@ export function KBEntryPage({
                 {...register('question', {
                   validate: (v) => !isQA || v.trim().length > 0 || 'Add the question people ask',
                 })}
-                placeholder="e.g. How much can I put into a tax-free savings account each year?"
+                placeholder="For example, when does the office open?"
                 aria-invalid={errors.question ? true : undefined}
                 className={
                   errors.question ? 'border-red-400 focus-visible:ring-red-400' : undefined
@@ -446,7 +446,7 @@ export function KBEntryPage({
                   validate: (v) =>
                     !isQA || v.trim().length > 0 || 'Add the answer Vasco should give',
                 })}
-                placeholder="The annual limit is R36,000 per tax year, with a lifetime limit of R500,000…"
+                placeholder="For example, our office opens at 08:00 on weekdays."
                 aria-invalid={errors.answer ? true : undefined}
                 className={errors.answer ? 'border-red-400 focus-visible:ring-red-400' : undefined}
                 rows={5}

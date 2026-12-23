@@ -19,6 +19,50 @@ import {
   toggleGroup,
 } from '../../groupSelection';
 
+function useRecipientList<T>(load: () => Promise<T[]>) {
+  const [items, setItems] = useState<T[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setState('loading');
+    load()
+      .then((data) => {
+        if (active) {
+          setItems(data);
+          setState('ready');
+        }
+      })
+      .catch(() => {
+        if (active) setState('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt, load]);
+  return { items, state, retry: () => setAttempt((n) => n + 1) };
+}
+function LookupStatus({
+  label,
+  state,
+  retry,
+}: {
+  label: string;
+  state: string;
+  retry: () => void;
+}) {
+  return state === 'error' ? (
+    <div role="alert">
+      Could not load {label}.{' '}
+      <Button variant="outline" onClick={retry}>
+        Retry
+      </Button>
+    </div>
+  ) : (
+    <p role="status">Loading {label}</p>
+  );
+}
+
 interface Step1Props {
   draft: CommunicationDraft;
   updateDraft: (updates: Partial<CommunicationDraft>) => void;
@@ -31,36 +75,12 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
   });
   const [activeTab, setActiveTab] = useState<RecipientType>(draft.recipientType || 'single');
   const [searchTerm, setSearchTerm] = useState('');
-  const [clients, setClients] = useState<Client[]>([]);
-  const [groups, setGroups] = useState<ClientGroup[]>([]);
   const [filteredClients, setFilteredClients] = useState<Client[]>([]);
   const [showGroupManager, setShowGroupManager] = useState(false);
-  const [_loading, setLoading] = useState(true);
-
-  // Fetch Data
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [fetchedClients, fetchedGroups] = await Promise.all([
-          communicationApi.getClients(),
-          communicationApi.getGroups(),
-        ]);
-        setClients(fetchedClients);
-        setGroups(fetchedGroups);
-        setFilteredClients(fetchedClients);
-      } catch (err) {
-        console.error('Failed to fetch data', err);
-        // Fallback to empty arrays
-        setClients([]);
-        setGroups([]);
-        setFilteredClients([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
+  const clientsQuery = useRecipientList(communicationApi.getClients);
+  const groupsQuery = useRecipientList(communicationApi.getGroups);
+  const clients = clientsQuery.items;
+  const groups = groupsQuery.items;
 
   // Handle Search
   useEffect(() => {
@@ -127,9 +147,13 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
     const type = val as RecipientType;
     setActiveTab(type);
 
-    // Reset selection logic when switching tabs might be desired,
-    // but for now let's keep draft state unless explicitly cleared by user actions
-    // updateDraft({ recipientType: type });
+    if (
+      type !== 'group' &&
+      (draft.recipientType === 'group' ||
+        (type === 'single' && draft.selectedRecipients.length !== 1))
+    ) {
+      updateDraft({ recipientType: type, selectedRecipients: [] });
+    }
   };
 
   // Render Helpers
@@ -144,8 +168,13 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
   });
 
   const canProceed = () => {
-    if (activeTab === 'group') return selectedGroups.length > 0;
-    return draft.selectedRecipients.length > 0;
+    if (activeTab === 'group') return groupsQuery.state === 'ready' && selectedGroups.length > 0;
+    return (
+      clientsQuery.state === 'ready' &&
+      (activeTab === 'single'
+        ? draft.selectedRecipients.length === 1
+        : draft.selectedRecipients.length > 0)
+    );
   };
 
   if (showGroupManager) {
@@ -205,7 +234,9 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
 
                   {/* Scrollable virtualised body */}
                   <div ref={parentRef} className="max-h-[400px] overflow-y-auto">
-                    {filteredClients.length === 0 ? (
+                    {clientsQuery.state !== 'ready' ? (
+                      <LookupStatus label="clients" {...clientsQuery} />
+                    ) : filteredClients.length === 0 ? (
                       <div className="h-24 text-center text-muted-foreground flex items-center justify-center text-sm">
                         No clients found
                       </div>
@@ -293,7 +324,9 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                   </div>
                 </div>
                 <div className="flex justify-between items-center text-sm text-muted-foreground px-2">
-                  <span>{filteredClients.length} clients found</span>
+                  {clientsQuery.state === 'ready' && (
+                    <span>{filteredClients.length} clients found</span>
+                  )}
                   {activeTab === 'multiple' && (
                     <span className="font-medium text-primary">
                       {draft.selectedRecipients.length} selected
@@ -369,6 +402,7 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                   </Button>
                 </div>
 
+                {groupsQuery.state !== 'ready' && <LookupStatus label="groups" {...groupsQuery} />}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {groups.map((group) => {
                     const checked = isGroupSelected(group.id);

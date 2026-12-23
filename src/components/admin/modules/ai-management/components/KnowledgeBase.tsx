@@ -99,6 +99,7 @@ import {
   KB_ENTRY_PARAM,
 } from '../constants';
 import { formatDate, formatDateTime } from '../format';
+import { knowledgeCounts } from '../knowledgeCounts';
 import { KBEntryPage } from './KBEntryPage';
 import { KnowledgeSourcesPanel } from './KnowledgeSourcesPanel';
 import { LibraryUploadDialog } from './LibraryUploadDialog';
@@ -145,7 +146,7 @@ const LIBRARY_NAME = Object.fromEntries(VASCO_LIBRARIES.map((l) => [l.id, l.name
 type OpenForm = { mode: 'new' } | { mode: 'edit'; entry: KBEntry };
 
 export function KnowledgeBase() {
-  const { data: entries, isLoading } = useKBEntries();
+  const { data: entries, isLoading, isError, refetch } = useKBEntries();
   const { data: indexStatus, isLoading: indexLoading } = useRagIndexStatus();
   const rebuild = useTriggerReindex();
   const createEntry = useCreateKBEntry();
@@ -194,29 +195,7 @@ export function KnowledgeBase() {
     categoryFilterIds,
   );
 
-  const counts = useMemo(() => {
-    const c: Record<StatusFilter, number> = { all: 0, active: 0, draft: 0, archived: 0 };
-    for (const e of entries ?? []) {
-      c.all++;
-      c[e.status]++;
-    }
-    return c;
-  }, [entries]);
-
-  // How much each library holds, and how much of that is live.
-  const libraryCounts = useMemo(() => {
-    const c: Record<VascoLibrary, { total: number; live: number }> = {
-      general: { total: 0, live: 0 },
-      advanced: { total: 0, live: 0 },
-      team: { total: 0, live: 0 },
-    };
-    for (const e of entries ?? []) {
-      const library = c[libraryOfScope(e.agentScope)];
-      library.total++;
-      if (e.status === 'active') library.live++;
-    }
-    return c;
-  }, [entries]);
+  const { counts, libraryCounts } = useMemo(() => knowledgeCounts(entries ?? []), [entries]);
 
   const filtered = useMemo(() => {
     if (!entries) return [];
@@ -344,7 +323,15 @@ export function KnowledgeBase() {
       />
     );
   }
-
+  if (isError && !entries)
+    return (
+      <div role="alert" className="space-y-3">
+        <p>Could not load knowledge entries.</p>
+        <Button variant="outline" onClick={() => void refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
   return (
     <div className="space-y-6">
       <KnowledgeSourcesPanel

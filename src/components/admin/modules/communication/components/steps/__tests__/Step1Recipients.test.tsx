@@ -43,6 +43,7 @@ vi.mock('../../../api', () => ({
 vi.mock('../../CustomGroupManager', () => ({ CustomGroupManager: () => null }));
 
 import { Step1Recipients } from '../Step1Recipients';
+import { communicationApi } from '../../../api';
 
 afterEach(cleanup);
 
@@ -71,6 +72,30 @@ function Harness({ onNext = vi.fn() }: { onNext?: () => void }) {
 }
 
 describe('Step1Recipients — client groups', () => {
+  it('requires a fresh single recipient when changing from multiple clients', async () => {
+    render(<Harness />);
+    const tab = (name: string) => {
+      const t = screen.getByRole('tab', { name });
+      fireEvent.mouseDown(t, { button: 0, ctrlKey: false });
+      fireEvent.click(t);
+    };
+    tab('Multiple clients');
+    fireEvent.click(await screen.findByText('Ann'));
+    fireEvent.click(screen.getByText('Ben'));
+    expect(latest.selectedRecipients).toHaveLength(2);
+    tab('Single client');
+    expect(latest.selectedRecipients).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Continue to message/ })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+  it('allows retry after a group lookup error', async () => {
+    vi.mocked(communicationApi.getGroups).mockRejectedValueOnce(new Error('offline'));
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('checkbox', { name: 'Shawn Test Group' })).toBeTruthy();
+  });
   it('shows which groups are selected, lets several be picked, and removes them', async () => {
     render(<Harness />);
     const summary = screen.getByTestId('selected-groups');

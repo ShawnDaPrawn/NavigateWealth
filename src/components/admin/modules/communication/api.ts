@@ -349,8 +349,13 @@ export const communicationApi = {
     return response.campaign;
   },
 
-  async sendCampaign(id: string): Promise<{ success: boolean; message?: string }> {
-    return api.post<{ success: boolean; message?: string }>(ENDPOINTS.CAMPAIGN_SEND(id), {});
+  async sendCampaign(id: string) {
+    return api.post<{
+      success: boolean;
+      sent: number;
+      failed?: number;
+      status: 'completed' | 'partial' | 'rejected' | 'failed';
+    }>(ENDPOINTS.CAMPAIGN_SEND(id), {});
   },
 
   /** Stop a scheduled message, and the rest of its series, before it goes out. */

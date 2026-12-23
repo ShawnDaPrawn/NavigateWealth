@@ -45,6 +45,14 @@ function setup(selected: string[] = []) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('PostComposer', () => {
+  it('does not submit blank times as midnight', async () => {
+    const { onSubmit } = setup(['li']);
+    fireEvent.change(screen.getByLabelText('Post text'), { target: { value: 'Post' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+    fireEvent.change(await screen.findByLabelText('Time'), { target: { value: '' } });
+    expect(screen.getByText('Choose a time in the future.')).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
   it('lists only connected channels and explains what is missing', () => {
     setup();
     expect(screen.getByText('Navigate Wealth')).toBeDefined();

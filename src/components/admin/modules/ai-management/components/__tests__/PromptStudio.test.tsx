@@ -131,6 +131,17 @@ describe('PromptStudio (Instructions tab)', () => {
     expect(screen.getAllByText('Live').length).toBeGreaterThan(0);
   });
 
+  it('preserves unsaved edits separately for each place', () => {
+    hooks.bundle = { active: 'Original', draft: 'Original', versions: [] };
+    render(<PromptStudio />, { wrapper });
+    fireEvent.change(screen.getByLabelText('Prompt instructions'), {
+      target: { value: 'Website edit' },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Vasco for the team' }));
+    expect(screen.getByLabelText('Prompt instructions')).toHaveProperty('value', 'Original');
+    fireEvent.click(screen.getByRole('radio', { name: 'Vasco on the website' }));
+    expect(screen.getByLabelText('Prompt instructions')).toHaveProperty('value', 'Website edit');
+  });
   it('typing marks the draft unsaved and enables saving', () => {
     hooks.bundle = { active: 'Live text', draft: 'Live text', versions: [] };
     render(<PromptStudio />, { wrapper });

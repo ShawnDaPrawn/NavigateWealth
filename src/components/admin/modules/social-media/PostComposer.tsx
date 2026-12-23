@@ -154,10 +154,12 @@ export function PostComposer({
     return result;
   };
 
+  const scheduledAt =
+    scheduledDate && scheduledTime ? combineDateAndTime(scheduledDate, scheduledTime) : undefined;
+  const invalidTime = !scheduledTime || (!!scheduledAt && !(scheduledAt.getTime() > Date.now()));
   const handleSchedule = async () => {
-    if (!scheduledDate) return;
-    const at = combineDateAndTime(scheduledDate, scheduledTime);
-    if (at.getTime() <= Date.now()) return;
+    const at = scheduledAt;
+    if (!at || !(at.getTime() > Date.now())) return;
     const result = await submit('scheduled', at);
     if (result) setShowSchedule(false);
   };
@@ -440,13 +442,18 @@ export function PostComposer({
                 value={scheduledTime}
                 onChange={(e) => setScheduledTime(e.target.value)}
               />
+              {invalidTime && (
+                <p role="alert" className="text-sm text-red-700">
+                  Choose a time in the future.
+                </p>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowSchedule(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={handleSchedule} disabled={!scheduledDate || busy}>
+            <Button onClick={handleSchedule} disabled={!scheduledDate || invalidTime || busy}>
               Schedule
             </Button>
           </DialogFooter>

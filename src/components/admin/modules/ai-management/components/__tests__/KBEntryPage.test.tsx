@@ -162,6 +162,21 @@ describe('KBEntryPage', () => {
     expect(screen.queryByText(/limited to a custom set of assistants/)).toBeNull();
   });
 
+  it.each([
+    ['Old', 'Updated'],
+    ['Extra context', 'Extra context'],
+  ])(
+    'updates the Q&A answer without indexing obsolete text, content %s',
+    async (content, expected) => {
+      const qa: KBEntry = { ...existing, type: 'qa', question: 'When?', answer: 'Old', content };
+      const onSubmit = vi.fn();
+      render(<KBEntryPage entry={qa} onSubmit={onSubmit} isSubmitting={false} onClose={vi.fn()} />);
+      fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'Updated' } });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ answer: 'Updated', content: expected });
+    },
+  );
   it('shows a Q&A form with its own validation when the format is Q&A', async () => {
     const qa: KBEntry = { ...existing, type: 'qa', question: '', answer: '', content: '' };
     const onSubmit = vi.fn();

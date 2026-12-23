@@ -258,6 +258,22 @@ describe('SocialMediaTab', () => {
 
     const request = { channelIds: ['li'], text: 'hi', mode: 'now' } as ComposeRequest;
 
+    it('stays in Compose with only failed channels selected for retry', async () => {
+      posts.createPost.mockResolvedValue({
+        created: [{ channelId: 'li', postId: 'p1' }],
+        failed: [{ channelId: 'ig', error: 'rejected' }],
+      });
+      renderTab();
+      const tab = screen.getByRole('tab', { name: 'Compose' });
+      tab.focus();
+      fireEvent.click(tab);
+      await waitFor(() => expect(composer.onSubmit).not.toBeNull());
+      await act(async () => {
+        await composer.onSubmit!({ ...request, channelIds: ['li', 'ig'] }, []);
+      });
+      expect(screen.getByText('Composer body')).toBeDefined();
+      expect(composer.selectedProfiles).toEqual(['ig']);
+    });
     it('takes the asset off the shelf once Buffer has the post', async () => {
       // Without this the asset stays `available` and the publishing routine
       // queues the same picture a second time.

@@ -61,7 +61,11 @@ export function Step3Review({
   canSend = true,
 }: Step3Props) {
   const [isSending, setIsSending] = useState(false);
-  const [isConfirmed, setIsConfirmed] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    ok: boolean;
+    title: string;
+    message: string;
+  } | null>(null);
   const [previewScheme, setPreviewScheme] = useState<EmailPreviewScheme>('light');
   const selectedGroups = getDraftGroups(draft);
   const isGroupSend = draft.recipientType === 'group' && selectedGroups.length > 0;
@@ -110,14 +114,28 @@ export function Step3Review({
 
       // 2. If Send Now, trigger send
       if (draft.scheduling.type === 'immediate') {
-        await communicationApi.sendCampaign(campaign.id);
-        toast.success('Campaign sent successfully!');
+        const result = await communicationApi.sendCampaign(campaign.id);
+        const ok = result?.success && result.status === 'completed';
+        const title = ok
+          ? 'Campaign sent'
+          : result?.status === 'partial'
+            ? 'Some messages failed'
+            : 'Campaign delivery failed';
+        const failed = result?.failed == null ? '' : ' · ' + result.failed + ' failed';
+        const message =
+          (result ? result.sent + ' sent' + failed + '. ' : '') +
+          (ok ? '' : 'Check History before retrying to avoid duplicate messages.');
+        setConfirmation({ ok: !!ok, title, message });
+        if (ok) toast.success(title);
+        else toast.error(title);
       } else {
-        // The server sends it when it is due (communication-scheduler.ts).
         toast.success('Campaign scheduled successfully!');
+        setConfirmation({
+          ok: true,
+          title: 'Campaign scheduled',
+          message: `Your message will be sent on ${schedule.startDate ? formatSastMoment(schedule.startDate) : ''}. You can cancel it in History until then.`,
+        });
       }
-
-      setIsConfirmed(true);
     } catch (error) {
       console.error(error);
       const msg = error instanceof Error ? error.message : 'Unknown error occurred';
@@ -131,19 +149,17 @@ export function Step3Review({
     updateDraft({ scheduling: config });
   };
 
-  if (isConfirmed) {
+  if (confirmation) {
     return (
       <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-in zoom-in-95 duration-500">
-        <div className="h-24 w-24 bg-green-100 rounded-full flex items-center justify-center text-green-600">
-          <CheckCircle2 className="h-12 w-12" />
-        </div>
-        <div className="text-center space-y-2">
-          <h2 className="text-3xl font-bold text-gray-900">Success!</h2>
-          <p className="text-muted-foreground text-lg">
-            {draft.scheduling.type === 'immediate'
-              ? 'Your emails have been queued for delivery.'
-              : `Your message will be sent on ${schedule.startDate ? formatSastMoment(schedule.startDate) : ''}. You can cancel it in History until then.`}
-          </p>
+        {confirmation.ok ? (
+          <CheckCircle2 className="h-12 w-12 text-green-600" />
+        ) : (
+          <AlertTriangle className="h-12 w-12 text-amber-600" />
+        )}
+        <div className="text-center space-y-2" role="status">
+          <h2 className="text-3xl font-bold text-gray-900">{confirmation.title}</h2>
+          <p className="text-muted-foreground text-lg">{confirmation.message}</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           {onViewHistory && (
