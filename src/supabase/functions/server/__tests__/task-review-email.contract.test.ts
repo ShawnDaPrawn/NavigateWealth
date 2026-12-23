@@ -179,6 +179,33 @@ describe('what it says', () => {
     expect(email.html + email.text).not.toContain('hunter2');
   });
 
+  it.each([
+    'review-portal.click/login',
+    'support@reviewer.me',
+    'evil.zip',
+    'EVIL.Example:8080',
+    'пример.рф',
+    'xn--e1afmkfd.xn--p1ai/x',
+    'ftp://203.0.113.7/x',
+    'evil.click,statement.pdf',
+    'evil.click/statement.pdf',
+    'evil.click_statement.pdf',
+  ])('leaves out %s, whatever it ends in', async (address) => {
+    await send(`Sign in at ${address} to see it`);
+    const [{ html, text }] = sent();
+    for (const part of [html, text]) {
+      expect(part).not.toContain(address);
+      expect(part).toContain('“Sign in at [link removed] to see it”');
+    }
+  });
+
+  it('keeps file names, amounts, times and short forms', async () => {
+    const note =
+      'Saved Smith_RA_2026.pdf, fee-table.v2.xlsx and "letter.docx". R1.5m, 1.25% p.a., i.e. at 11.06am.';
+    await send(note);
+    expect(sent()[0].text).toContain(note);
+  });
+
   it('shortens a long note, and shows what was typed as text, never as markup', async () => {
     await send('<img src=x onerror=alert(1)> ' + 'word '.repeat(90));
     const [{ html, text }] = sent();

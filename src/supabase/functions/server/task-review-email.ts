@@ -30,9 +30,14 @@ const log = createModuleLogger('task-review-email');
 const TITLE_MAX = 120;
 const NOTE_MAX = 280;
 
-/** Addresses, and names a mail app would turn into a link by itself. */
+/** A web or email address, or any "name.ending" that a mail app may turn into a link by itself. */
 const LINK =
-  /(?:https?:\/\/|www\.)\S+|(?:[\w.+-]+@)?\b(?:[a-z\d-]+\.)+(?:com|net|org|info|co|za|io|ai|app|dev|site|online|link|xyz)\b(?:\/\S*)?/gi;
+  /(?:[a-z][a-z\d+.-]*:\/\/|www\.|[^\s@]+@)\S+|(?:[\p{L}\d-]+\.)+(?:\p{L}{2,}|xn--[a-z\d-]+)(?![\p{L}\d-])\S*/giu;
+/** The same shape, but a document: none of these is a web ending. */
+const FILE_NAME = /^[\p{L}\d.-]+\.(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g)[^\p{L}\d]*$/iu;
+
+const withoutLinks = (text: string) =>
+  text.replace(LINK, (found) => (FILE_NAME.test(found) ? found : '[link removed]'));
 
 /**
  * What a person or an agent typed, fit to leave with the firm's name on it: no
@@ -40,7 +45,7 @@ const LINK =
  */
 function fit(typed: string | null | undefined, max: number): string {
   if (!typed || carriesSecret(typed)) return '';
-  const text = normalizeWhitespace(withoutNumbers(typed).replace(LINK, '[link removed]'));
+  const text = normalizeWhitespace(withoutLinks(withoutNumbers(typed)));
   return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
 }
 
