@@ -6,9 +6,14 @@ import { TransactionsDocumentsPage } from '../TransactionsDocumentsPage';
 
 const user = vi.hoisted(() => ({ id: 'client-1' }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user }) }));
-const envelopes = vi.hoisted(() => ({ list: [] as unknown[] }));
+const envelopes = vi.hoisted(() => ({
+  list: [] as unknown[],
+  isPending: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
 vi.mock('../../admin/modules/esign', () => ({
-  useClientEnvelopes: () => ({ data: envelopes.list }),
+  useClientEnvelopes: () => ({ ...envelopes, data: envelopes.list }),
 }));
 vi.mock('../../../utils/supabase/client', () => ({
   createClient: () => ({
@@ -19,6 +24,9 @@ vi.mock('../../../utils/supabase/client', () => ({
 afterEach(() => {
   user.id = 'client-1';
   envelopes.list = [];
+  envelopes.isPending = false;
+  envelopes.isError = false;
+  envelopes.refetch.mockReset();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -211,7 +219,8 @@ it('lists only the signatures waiting on this client, with where to sign', async
       id: 'env-1',
       title: 'Debit order form',
       status: 'sent',
-      created_at: '2026-12-14T08:00:00Z',
+      created_at: '2026-12-07T08:00:00Z',
+      sent_at: '2026-12-14T08:00:00Z',
       signers: [{ client_id: 'client-1', status: 'pending', access_token: 'tok' }],
     },
     {
@@ -327,4 +336,55 @@ it('keeps the phone layout until the five columns fit', async () => {
     );
   }
   expect(table!.className).toContain('lg:grid-cols-[minmax(0,1fr)_9rem_10rem_7.5rem_auto]');
+});
+
+it.each(['pending', 'failed'])(
+  'never reports zero signatures when the check is %s',
+  async (status) => {
+    envelopes.isPending = status === 'pending';
+    envelopes.isError = !envelopes.isPending;
+    const documents = [
+      {
+        id: 'cert',
+        title: 'Certificate',
+        type: 'document',
+        uploadDate: '2026-12-10',
+        productCategory: 'Tax',
+        status: 'new',
+      },
+    ];
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents })));
+    openVault();
+    expect(await screen.findByText('Awaiting confirmation')).toBeTruthy();
+    expect(screen.queryByText('Nothing waiting for you')).toBeNull();
+    if (envelopes.isError) {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry signature check' }));
+      expect(envelopes.refetch).toHaveBeenCalledTimes(1);
+    } else expect(screen.getByText(/Checking signature requests/)).toBeTruthy();
+  },
+);
+
+it('uses the invitation timestamp and never labels a draft date as sent', async () => {
+  envelopes.list = [
+    {
+      id: 'a',
+      title: 'Request A',
+      status: 'sent',
+      created_at: '2026-12-01T12:00:00Z',
+      signers: [{ client_id: 'client-1', invite_sent_at: '2026-12-08T12:00:00Z' }],
+    },
+    {
+      id: 'b',
+      title: 'Request B',
+      status: 'sent',
+      created_at: '2026-12-02T12:00:00Z',
+      signers: [{ client_id: 'client-1' }],
+    },
+  ];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents: [] })));
+  openVault();
+  await screen.findByText('No documents found');
+  const content = screen.getByRole('region', { name: /Waiting for you/ }).textContent;
+  expect(content).toContain('Sent 08 Dec 2026');
+  expect(content?.match(/Sent /g)).toHaveLength(1);
 });

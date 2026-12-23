@@ -12,29 +12,14 @@ import * as commApi from '../api';
 
 /**
  * Fetch the current user's inbox.
- * Returns empty array on non-auth errors to prevent blank screens.
+ * Let React Query preserve the last confirmed inbox when a refresh fails.
  */
 export function useCommunications() {
   const { user } = useAuth();
 
   return useQuery({
     queryKey: communicationKeys.byUser(user?.id),
-    queryFn: async () => {
-      try {
-        return await commApi.fetchInbox();
-      } catch (error) {
-        // Re-throw auth errors so React Query can handle retries properly.
-        if (
-          error instanceof Error &&
-          'statusCode' in error &&
-          (error as Record<string, unknown>).statusCode === 401
-        ) {
-          throw error;
-        }
-        console.warn('Failed to fetch communications, returning empty list:', error);
-        return [];
-      }
-    },
+    queryFn: () => commApi.fetchInbox(),
     enabled: !!user,
     retry: (failureCount, error) => {
       if (

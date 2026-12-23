@@ -19,7 +19,7 @@ export function DocumentsHero({
   toSign,
 }: {
   documents: readonly DocumentItem[];
-  toSign: number;
+  toSign: number | null;
 }) {
   const unopened = documents.filter((d) => d.status === 'new').length;
   const latest = [...documents].sort(
@@ -40,8 +40,14 @@ export function DocumentsHero({
         />
         <HeroFigure
           label="To sign"
-          value={String(toSign)}
-          meta={toSign === 0 ? 'Nothing waiting for you' : count(toSign, 'request', 'requests')}
+          value={toSign === null ? '—' : String(toSign)}
+          meta={
+            toSign === null
+              ? 'Awaiting confirmation'
+              : toSign === 0
+                ? 'Nothing waiting for you'
+                : count(toSign, 'request', 'requests')
+          }
         />
         <HeroFigure
           label="Latest"

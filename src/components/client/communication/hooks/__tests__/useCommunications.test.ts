@@ -116,7 +116,7 @@ describe('useCommunications — queryFn', () => {
     expect(result).toBe(inbox);
   });
 
-  it('returns empty array on non-auth error (error suppression)', async () => {
+  it('propagates an outage to enable retry and preserve cached messages', async () => {
     let captured: Record<string, unknown> = {};
     mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
       captured = opts;
@@ -126,9 +126,7 @@ describe('useCommunications — queryFn', () => {
     renderHook(() => useCommunications());
 
     mockFetchInbox.mockRejectedValue(new Error('network error'));
-    const result = await (captured.queryFn as () => Promise<unknown>)();
-
-    expect(result).toEqual([]);
+    await expect((captured.queryFn as () => Promise<unknown>)()).rejects.toThrow('network error');
   });
 
   it('rethrows 401 auth errors', async () => {

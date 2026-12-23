@@ -10,6 +10,7 @@ import { DashboardFooter } from './DashboardFooter';
 import { AccountSuspendedPage } from '../pages/AccountSuspendedPage';
 import { ErrorBoundary } from '../shared/ErrorBoundary';
 import { InstallAppPrompt } from '../pwa/InstallAppPrompt';
+import { needsWebsiteHandoff } from '../../utils/pwa/marketingRoute';
 import { StandaloneRedirect } from '../pwa/StandaloneRedirect';
 import { ArticleBrowserRedirect } from '../pwa/ArticleBrowserRedirect';
 import { useIsStandalone } from '../../hooks/useIsStandalone';
@@ -125,6 +126,9 @@ export function MainLayout({
       />
     );
   }
+
+  // Keep the public page unmounted while the installed app offers the original link.
+  if (isStandalone && needsWebsiteHandoff(window.location.pathname)) return <StandaloneRedirect />;
 
   if (!showNavAndFooter) {
     return (

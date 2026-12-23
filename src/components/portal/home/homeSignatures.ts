@@ -18,6 +18,7 @@ interface SignerLike {
   client_id?: string | null;
   status?: string;
   access_token?: string;
+  invite_sent_at?: string | null;
 }
 
 export interface EnvelopeLike {
@@ -25,6 +26,7 @@ export interface EnvelopeLike {
   title: string;
   status: string;
   created_at?: string;
+  sent_at?: string | null;
   signers?: SignerLike[];
 }
 
@@ -52,7 +54,7 @@ export function signaturesWaiting(
       {
         id: envelope.id,
         title: envelope.title,
-        sentAt: envelope.created_at,
+        sentAt: own.invite_sent_at || envelope.sent_at || undefined,
         href: own.access_token
           ? `/sign?token=${encodeURIComponent(own.access_token)}`
           : '/e-signatures',

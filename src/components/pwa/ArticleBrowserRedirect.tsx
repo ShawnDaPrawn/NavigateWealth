@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
-import { useAuth } from '../auth/AuthContext';
-import { getAuthenticatedRedirectPath } from '../auth/RouteGuards';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+import { WebsiteHandoff } from './WebsiteHandoff';
 import { useIsArticleBrowserEscape } from '../../hooks/useIsArticleBrowserEscape';
 import { claimEscapeAttempt } from '../../utils/pwa/articleEscapeAttempt';
 import { SITE_ORIGIN_APEX } from '../../utils/siteOrigin';
@@ -20,8 +19,8 @@ import { SITE_ORIGIN_APEX } from '../../utils/siteOrigin';
  * The query string is preserved so the `nt` engagement token still reaches the
  * website article page.
  */
-function buildWebsiteArticleUrl(pathname: string, search: string): string {
-  return `${SITE_ORIGIN_APEX}${pathname}${search}`;
+function buildWebsiteArticleUrl(pathname: string, search: string, hash: string): string {
+  return `${SITE_ORIGIN_APEX}${pathname}${search}${hash}`;
 }
 
 /**
@@ -48,12 +47,8 @@ function buildWebsiteArticleUrl(pathname: string, search: string): string {
  */
 export function ArticleBrowserRedirect() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { isAuthenticated, user } = useAuth();
-  const [copied, setCopied] = useState(false);
-
   const active = useIsArticleBrowserEscape();
-  const websiteUrl = buildWebsiteArticleUrl(location.pathname, location.search);
+  const websiteUrl = buildWebsiteArticleUrl(location.pathname, location.search, location.hash);
 
   useEffect(() => {
     if (!active) return;
@@ -71,71 +66,5 @@ export function ArticleBrowserRedirect() {
     }
   }, [active, websiteUrl]);
 
-  const handleCopy = useCallback(() => {
-    void navigator.clipboard
-      ?.writeText(websiteUrl)
-      .then(() => setCopied(true))
-      .catch(() => {
-        // Clipboard denied — the button above still opens the article.
-      });
-  }, [websiteUrl]);
-
-  if (!active) return null;
-
-  const portalTarget = isAuthenticated ? getAuthenticatedRedirectPath(user) : '/login';
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Open article on the web"
-      className="fixed inset-0 z-[1000] overflow-y-auto bg-gradient-to-b from-purple-50 via-white to-white"
-      style={{
-        paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
-      }}
-    >
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col items-center justify-center px-5 py-10 text-center">
-        <img
-          src="/maskable-icon-512x512.png?v=20261212"
-          alt="Navigate Wealth"
-          width={64}
-          height={64}
-          className="h-16 w-16 rounded-2xl shadow-md ring-1 ring-black/5"
-        />
-        <h1 className="mt-5 text-xl font-semibold tracking-tight text-gray-900">
-          Opening this article on the web
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-gray-500">
-          Articles open on the Navigate Wealth website. If it doesn&apos;t open automatically, tap
-          the button below.
-        </p>
-
-        <a
-          href={websiteUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-7 inline-flex w-full items-center justify-center rounded-2xl bg-purple-700 px-6 py-3 text-base font-semibold text-white shadow-lg shadow-purple-900/10 transition-colors hover:bg-purple-800"
-        >
-          Read article in browser
-        </a>
-
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="mt-3 inline-flex w-full items-center justify-center rounded-2xl border border-gray-200 bg-white px-6 py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
-        >
-          {copied ? 'Link copied — paste it in your browser' : 'Copy article link'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigate(portalTarget, { replace: true })}
-          className="mt-4 text-sm font-medium text-gray-500 underline-offset-4 hover:text-gray-700 hover:underline"
-        >
-          Continue to the app instead
-        </button>
-      </div>
-    </div>
-  );
+  return active ? <WebsiteHandoff key={websiteUrl} websiteUrl={websiteUrl} article /> : null;
 }

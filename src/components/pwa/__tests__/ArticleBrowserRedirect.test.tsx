@@ -78,12 +78,12 @@ describe('ArticleBrowserRedirect', () => {
 
   it('shows the interstitial and auto-opens the website article when standalone', () => {
     standalone = true;
-    renderAt('/resources/article/some-insight?utm=email');
+    renderAt('/resources/article/some-insight?utm=email#fees');
 
     // MUST be the apex origin: the www host is inside the installed PWA's
     // scope, so a www escape URL gets captured straight back into the app and
     // the client loops on this interstitial without ever seeing the article.
-    const expectedUrl = 'https://navigatewealth.co/resources/article/some-insight?utm=email';
+    const expectedUrl = 'https://navigatewealth.co/resources/article/some-insight?utm=email#fees';
 
     expect(window.open).toHaveBeenCalledWith(expectedUrl, '_blank', 'noopener,noreferrer');
 
@@ -94,7 +94,7 @@ describe('ArticleBrowserRedirect', () => {
 
   it('does not fire the hand-off again when the app is relaunched on the same article', () => {
     standalone = true;
-    const path = '/resources/article/some-insight?nt=abc';
+    const path = '/resources/article/some-insight?nt=abc#fees';
 
     // First launch: the emailed link was captured by the PWA, so hand it off.
     renderAt(path).unmount();
@@ -130,11 +130,11 @@ describe('ArticleBrowserRedirect', () => {
       value: { writeText },
     });
 
-    renderAt('/resources/article/some-insight?nt=abc');
+    renderAt('/resources/article/some-insight?nt=abc#fees');
     fireEvent.click(screen.getByRole('button', { name: /copy article link/i }));
 
     expect(writeText).toHaveBeenCalledWith(
-      'https://navigatewealth.co/resources/article/some-insight?nt=abc',
+      'https://navigatewealth.co/resources/article/some-insight?nt=abc#fees',
     );
     expect(await screen.findByRole('button', { name: /link copied/i })).toBeTruthy();
   });

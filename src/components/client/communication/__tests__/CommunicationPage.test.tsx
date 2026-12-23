@@ -8,12 +8,19 @@ import { MemoryRouter } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Communication } from '../types';
 
+let failure = false;
+const retry = vi.fn();
 const markAsRead = vi.fn();
 const consultation = vi.fn();
 let messages: Communication[] = [];
 
 vi.mock('../hooks/useCommunications', () => ({
-  useCommunications: () => ({ data: messages, isLoading: false, refetch: vi.fn() }),
+  useCommunications: () => ({
+    data: failure && !messages.length ? undefined : messages,
+    isLoading: false,
+    isError: failure,
+    refetch: retry,
+  }),
   useMarkAsRead: () => ({ mutate: markAsRead }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({
@@ -44,6 +51,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  failure = false;
+  retry.mockClear();
   markAsRead.mockClear();
   consultation.mockClear();
   messages = [
@@ -190,4 +199,34 @@ describe('Messages', () => {
       );
     }
   });
+});
+
+it('distinguishes an unavailable inbox from zero messages and can retry', () => {
+  failure = true;
+  messages = [];
+  open();
+  expect(screen.getByRole('alert').textContent).toContain('unavailable');
+  expect(screen.queryByText(/Showing 0/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(retry).toHaveBeenCalled();
+});
+it('retains cached messages after a failed refresh', () => {
+  failure = true;
+  open();
+  expect(screen.getByText(messages[0].subject)).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('refresh');
+});
+it('returns to page one when the eleventh message expires', () => {
+  messages = Array.from({ length: 11 }, (_, i) => message({ id: String(i), subject: 'Memo ' + i }));
+  const view = open();
+  fireEvent.click(screen.getByText('Next'));
+  expect(screen.getByText('Memo 10')).toBeTruthy();
+  messages = messages.slice(0, 10);
+  view.rerender(
+    <MemoryRouter>
+      <CommunicationPage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText('Memo 0')).toBeTruthy();
+  expect(screen.queryByText('Next')).toBeNull();
 });

@@ -54,9 +54,12 @@ export function TransactionsDocumentsPage() {
 }
 
 /** The signature requests waiting on this client, as Home lists them. */
-function useSignaturesWaiting(userId: string, email?: string): WaitingItem[] {
-  const { data: envelopes = [] } = useClientEnvelopes(userId, !!userId, email);
-  return signaturesWaiting(envelopes, { clientId: userId, email }).map((e) => ({
+function useSignaturesWaiting(userId: string, email?: string) {
+  const query = useClientEnvelopes(userId, !!userId, email);
+  const waiting: WaitingItem[] = signaturesWaiting(query.data ?? [], {
+    clientId: userId,
+    email,
+  }).map((e) => ({
     id: `sign-${e.id}`,
     kind: 'Sign',
     title: e.title,
@@ -64,12 +67,13 @@ function useSignaturesWaiting(userId: string, email?: string): WaitingItem[] {
     action: 'Review and sign',
     href: e.href,
   }));
+  return { waiting, query };
 }
 
 function DocumentVault({ userId, email }: { userId: string; email?: string }) {
   const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
   const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
-  const waiting = useSignaturesWaiting(userId, email);
+  const { waiting, query: signatures } = useSignaturesWaiting(userId, email);
   const [filters, setFilters] = useState<DocumentFilters>(NO_FILTERS);
   const set = (patch: Partial<DocumentFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
@@ -114,7 +118,26 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
           </nav>
         </header>
 
-        {held && <DocumentsHero documents={documents} toSign={waiting.length} />}
+        {held && (
+          <DocumentsHero
+            documents={documents}
+            toSign={signatures.isPending || signatures.isError ? null : waiting.length}
+          />
+        )}
+        {signatures.isPending && <p role="status">Checking signature requests…</p>}
+        {signatures.isError && (
+          <div role="alert" className="ds-card p-4 text-sm">
+            We could not refresh your signature requests.{' '}
+            {waiting.length > 0 && 'Showing the last available requests.'}
+            <button
+              type="button"
+              className="ml-2 min-h-11 underline"
+              onClick={() => void signatures.refetch()}
+            >
+              Retry signature check
+            </button>
+          </div>
+        )}
 
         <div
           className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${withRail ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''}`}

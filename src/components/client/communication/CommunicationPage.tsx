@@ -13,7 +13,7 @@ import { MessageSquare, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { BrandInlineLoader } from '../../ui/brand-loader';
 import { ConsultationModal } from '../../modals/ConsultationModal';
-import { CONTACT, MESSAGE_RETENTION_DAYS } from './constants';
+import { CONTACT, ITEMS_PER_PAGE, MESSAGE_RETENTION_DAYS } from './constants';
 import { filterCommunications } from './utils';
 import { useCommunications, useMarkAsRead } from './hooks/useCommunications';
 import { CommunicationFilters } from './components/CommunicationFilters';
@@ -25,11 +25,13 @@ import { BTN_P, BTN_S, H1, LEDE, PAGE } from '../../portal/ui/nw';
 const NO_FILTERS: Filters = { search: '', category: 'all', dateRange: 'all' };
 
 export function CommunicationPage() {
-  const { data: communications = [], isLoading, refetch } = useCommunications();
+  const { data, isLoading, isError, refetch } = useCommunications();
+  const communications = useMemo(() => data ?? [], [data]);
+  const unavailable = isError && !data;
   const markAsRead = useMarkAsRead();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [bookingOpen, setBookingOpen] = useState(false);
 
@@ -40,6 +42,13 @@ export function CommunicationPage() {
     () => filterCommunications(communications, filters),
     [communications, filters],
   );
+  const currentPage = Math.min(
+    requestedPage,
+    Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE)),
+  );
+  useEffect(() => {
+    if (currentPage !== requestedPage) setCurrentPage(currentPage);
+  }, [requestedPage, currentPage]);
   const selected = communications.find((c) => c.id === selectedId) ?? null;
   const unread = communications.filter((c) => !c.read).length;
 
@@ -101,7 +110,7 @@ export function CommunicationPage() {
                     Inbox
                   </h2>
                   <div className="ds-meta" aria-live="polite">
-                    {isLoading ? (
+                    {unavailable ? null : isLoading ? (
                       <BrandInlineLoader label="Loading messages..." />
                     ) : (
                       <span>
@@ -149,15 +158,27 @@ export function CommunicationPage() {
                 />
               </div>
 
-              <CommunicationList
-                communications={filtered}
-                isLoading={isLoading}
-                hasActiveFilters={hasActiveFilters}
-                currentPage={currentPage}
-                selectedId={selectedId}
-                onPageChange={setCurrentPage}
-                onSelect={handleSelect}
-              />
+              {isError && (
+                <div role="alert" className="p-4 text-sm">
+                  {unavailable
+                    ? 'Your inbox is unavailable.'
+                    : 'Unable to refresh. Showing your last saved messages.'}
+                  <Button variant="ghost" onClick={() => void refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              )}
+              {!unavailable && (
+                <CommunicationList
+                  communications={filtered}
+                  isLoading={isLoading}
+                  hasActiveFilters={hasActiveFilters}
+                  currentPage={currentPage}
+                  selectedId={selectedId}
+                  onPageChange={setCurrentPage}
+                  onSelect={handleSelect}
+                />
+              )}
             </section>
 
             <p className="text-[12px] text-[#5e6676]">
