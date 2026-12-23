@@ -1,5 +1,7 @@
 /** A To-Do card given to a connected agent (Agent Hub → Agents). */
 
+import type { ConnectionTool } from './password-manager.ts';
+
 export interface TaskAgentWork {
   id: string;
   agentId: string;
@@ -21,8 +23,18 @@ export interface TaskAgentWork {
   connected: boolean;
 }
 
+/** An agent a card can be given to, and how it runs (`VaultConnection`). */
+export interface TaskAgentChoice {
+  id: string;
+  name: string;
+  open: number;
+  tool: ConnectionTool | null;
+  runs: string | null;
+  checkedAt: string | null;
+}
+
 export interface TaskAgentView {
-  agents: { id: string; name: string; open: number }[];
+  agents: TaskAgentChoice[];
   work: TaskAgentWork | null;
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
+import { ROUTINE } from '../../../../../shared/agent-runs';
 import type { VaultConnection } from '../../../../../shared/password-manager';
 import { AgentsTab } from '../AgentsTab';
 import { ToolsTab } from '../ToolsTab';
@@ -160,4 +161,66 @@ it('lists every tool in plain words, with who has each switch on', async () => {
     ),
   ).toBeDefined();
   expect(screen.queryByText(/Gone/)).toBeNull();
+});
+
+it('says how an agent runs and when it last checked its tasks', async () => {
+  agents = [
+    agent({
+      runs: 'Every hour, 07:00–18:00 on weekdays',
+      tasksCheckedAt: '2026-12-23T18:25:00Z',
+      lastUsed: '2026-12-23T18:26:00Z',
+    }),
+    agent({ id: 'c2', name: 'ChatGPT', tool: 'chatgpt' }),
+    agent({ id: 'c3', name: 'Grokbot', tool: 'other', tasks: 'off' }),
+  ];
+  show('agents');
+  const row = async (name: string) =>
+    (await screen.findByRole('list', { name: 'What ' + name + ' can do' })).closest('li')!;
+  const claude = (await row('Claude')).textContent;
+  expect(claude).toContain('Runs in Claude: Every hour, 07:00–18:00 on weekdays');
+  expect(claude).toMatch(/Checked its tasks 23 Dec,? \d\d:25 · Last used 23 Dec,? \d\d:26/);
+  const chatgpt = (await row('ChatGPT')).textContent;
+  expect(chatgpt).toContain('No schedule: it works only when someone asks it to');
+  expect(chatgpt).toContain('No task check recorded yet · Not used yet');
+  expect((await row('Grokbot')).textContent).not.toContain('task check');
+});
+
+it('gives the instructions to copy and saves how often the agent runs', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  agents = [agent({})];
+  show('agents');
+  fireEvent.click(await screen.findByRole('button', { name: 'Set up schedule for Claude' }));
+  const dialog = await screen.findByRole('dialog', { name: 'How Claude runs' });
+  const link = within(dialog).getByRole('link', { name: 'Scheduled in Claude' });
+  expect(link.getAttribute('href')).toBe('https://claude.ai/scheduled-task');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Copy instructions' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(ROUTINE));
+  fireEvent.change(within(dialog).getByLabelText('How often it runs'), {
+    target: { value: ' Every hour on weekdays. ' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith(
+      '/password-vault/connections/c1',
+      { runs: 'Every hour on weekdays' },
+      expect.anything(),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('warns that ChatGPT can stop for an approval, and offers no instructions with tasks off', async () => {
+  agents = [
+    agent({ id: 'c2', name: 'ChatGPT', tool: 'chatgpt' }),
+    agent({ id: 'c3', name: 'Grokbot', tool: 'other', tasks: 'off' }),
+  ];
+  show('agents');
+  fireEvent.click(await screen.findByRole('button', { name: 'Set up schedule for ChatGPT' }));
+  expect(await screen.findByText(/ChatGPT can stop to ask you/)).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set up schedule for Grokbot' }));
+  expect(await screen.findByText('Its tasks are off.')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Copy instructions' })).toBeNull();
+  expect(screen.getByLabelText('How often it runs')).toBeDefined();
 });

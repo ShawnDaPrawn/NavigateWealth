@@ -23,13 +23,15 @@ import {
   Notice,
   useConfirm,
 } from '../../layout/page';
-import { accessLabels } from '../../../../shared/agent-hub-tools';
+import { accessLabels, hubSwitches } from '../../../../shared/agent-hub-tools';
+import { runsWhere } from '../../../../shared/agent-runs';
 import { connectionTools, type VaultConnection } from '../../../../shared/password-manager';
 import { clearConsent, consentApi, errorText, pendingConsent, vaultApi } from './api';
 import { useAgents, useServices, useVaultMutation } from './hooks';
 import { CopyButton, Loading } from './parts';
-import { formatDate } from './format';
+import { formatDate, formatDateTime } from './format';
 import { AgentDialog } from './AgentDialog';
+import { AgentRunsDialog } from './AgentRunsDialog';
 
 /**
  * The Agent Hub's own function, not www.navigatewealth.co: the website's edge
@@ -42,6 +44,7 @@ export function AgentsTab() {
   const agents = useAgents();
   const services = useServices();
   const [dialog, setDialog] = useState<VaultConnection | 'new' | null>(null);
+  const [schedule, setSchedule] = useState<VaultConnection | null>(null);
   const { confirm, confirmDialog } = useConfirm();
   const pause = useVaultMutation(vaultApi.pauseAll);
   const edit = useVaultMutation((a: { id: string; status: 'active' | 'paused' }) =>
@@ -114,7 +117,7 @@ export function AgentsTab() {
               <span>
                 Your tool sends you back here once. Approve it, and the agent can start working.
                 Then ask it something like “Download October’s statement for broker 1234 from Allan
-                Gray”.
+                Gray”. To have it check its tasks by itself, set up its schedule below.
               </span>
             </li>
           </ol>
@@ -176,10 +179,20 @@ export function AgentsTab() {
                       </li>
                     ))}
                   </ul>
-                  <DsMeta>
-                    {a.lastUsed ? 'Last used ' + formatDate(a.lastUsed) : 'Not used yet'} ·
-                    connected until {formatDate(a.expiresAt)}
-                  </DsMeta>
+                  <p className="text-[13px] text-nw-text-2">
+                    {a.runs
+                      ? 'Runs ' + runsWhere(a.tool) + ': ' + a.runs
+                      : 'No schedule: it works only when someone asks it to'}{' '}
+                    <button
+                      type="button"
+                      className="min-h-6 text-[13px] font-medium text-nw-ink underline underline-offset-2"
+                      aria-label={(a.runs ? 'Change' : 'Set up') + ' schedule for ' + a.name}
+                      onClick={() => setSchedule(a)}
+                    >
+                      {a.runs ? 'Change' : 'Set up'} schedule
+                    </button>
+                  </p>
+                  <DsMeta>{lastSeen(a)}</DsMeta>
                 </div>
                 <Button
                   size="sm"
@@ -256,9 +269,25 @@ export function AgentsTab() {
           onClose={() => setDialog(null)}
         />
       )}
+      {schedule && <AgentRunsDialog agent={schedule} onClose={() => setSchedule(null)} />}
       {confirmDialog}
     </div>
   );
+}
+
+/** When it last looked for work, which shows a schedule that has stopped. */
+function lastSeen(a: VaultConnection) {
+  const seen = [
+    a.lastUsed ? 'Last used ' + formatDateTime(a.lastUsed) : 'Not used yet',
+    'connected until ' + formatDate(a.expiresAt),
+  ];
+  if (hubSwitches.tasks.isOn(a))
+    seen.unshift(
+      a.tasksCheckedAt
+        ? 'Checked its tasks ' + formatDateTime(a.tasksCheckedAt)
+        : 'No task check recorded yet',
+    );
+  return seen.join(' · ');
 }
 
 /** The sign-in approval Claude or ChatGPT sends you here for. */

@@ -8,7 +8,7 @@
  */
 import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { AgentTask } from '../../../shared/task-agents.ts';
-import type { StoredConnection } from './repositories/vault-store.ts';
+import { touchAgent, type StoredConnection } from './repositories/vault-store.ts';
 import {
   addAgentNote,
   agentTasks,
@@ -57,7 +57,7 @@ function standing({ opened, asked, answered_at, sent_back_at }: AgentTask) {
 
 /** `my_tasks`: the cards waiting for this agent, oldest first. */
 export async function myTasks(conn: StoredConnection) {
-  const cards = await agentTasks(conn.id);
+  const [cards] = await Promise.all([agentTasks(conn.id), touchAgent(conn.id, true)]);
   return {
     tasks: cards.map((card) => ({
       id: card.id,

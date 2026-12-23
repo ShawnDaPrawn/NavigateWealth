@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { tasksKeys } from '@/utils/queryKeys';
 import type { TaskComment } from '../types';
-import type { BoardAgent } from '../../../../../shared/task-agents';
+import type { BoardAgent, TaskAgentChoice, TaskAgentWork } from '../../../../../shared/task-agents';
 import { TaskManagementModule } from '../TaskManagementModule';
 
 const { api, permissions } = vi.hoisted(() => ({
@@ -51,7 +51,16 @@ let task: typeof initial & { last_update_at?: string; agent?: BoardAgent } = ini
 let comments: TaskComment[];
 let details = { checklist: steps, attachments: [] };
 let assigned = false;
-let agents: { id: string; name: string; open: number }[];
+let agents: TaskAgentChoice[];
+let work: TaskAgentWork | null;
+const claude: TaskAgentChoice = {
+  id: 'claude',
+  name: 'Claude',
+  open: 0,
+  tool: 'claude',
+  runs: null,
+  checkedAt: null,
+};
 beforeEach(() => {
   vi.resetAllMocks();
   permissions.edit = true;
@@ -59,13 +68,14 @@ beforeEach(() => {
   comments = [];
   assigned = false;
   agents = [];
+  work = null;
   details = { checklist: steps, attachments: [] };
   api.get.mockImplementation(async (path: string) => {
     if (path === '/tasks/people') return { selfId: 'staff', people: [] };
     if (path === '/task-comments/t') return { comments };
     if (path === '/tasks/all') return [task];
     if (path === '/tasks/stats') return { [task.status]: 1 };
-    if (path === endpoint + '/agent') return { agents, work: null };
+    if (path === endpoint + '/agent') return { agents, work };
     if (path === endpoint)
       return {
         open: true,
@@ -308,7 +318,7 @@ describe('Start and resume work', () => {
     },
   );
   it('gives an agent only what is saved on the card', async () => {
-    agents = [{ id: 'claude', name: 'Claude', open: 0 }];
+    agents = [claude];
     renderPage(true);
     await click('Give to an agent');
     fireEvent.change(screen.getByLabelText('Instructions for Claude'), {
@@ -319,6 +329,52 @@ describe('Start and resume work', () => {
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Not saved yet' } });
     expect(screen.getByText(/Save your changes first/)).toBeTruthy();
     expect(give.disabled).toBe(true);
+  });
+  it('says how each agent runs before it is given the card', async () => {
+    agents = [
+      { ...claude, runs: 'Every hour on weekdays', checkedAt: '2026-12-23T10:05:00' },
+      { ...claude, id: 'gpt', name: 'ChatGPT', tool: 'chatgpt' },
+    ];
+    renderPage(true);
+    await click('Give to an agent');
+    expect(
+      screen.getByText(
+        'Claude runs on a schedule: Every hour on weekdays. It last checked its tasks on 23 Dec, 10:05.',
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt' } });
+    expect(
+      screen.getByText(
+        'ChatGPT has no schedule, so it will not start by itself. Ask it in ChatGPT to check its tasks. No task check recorded yet.',
+      ),
+    ).toBeTruthy();
+  });
+  it('says that a card waits for an agent with no schedule, until the agent reads it', async () => {
+    agents = [claude];
+    work = {
+      id: 'w',
+      agentId: 'claude',
+      agentName: 'Claude',
+      instructions: 'Download it.',
+      givenBy: 'staff',
+      givenAt: '2026-12-23T10:00:00',
+      openedAt: null,
+      sentBackAt: null,
+      question: null,
+      askedAt: null,
+      answeredAt: null,
+      changedAt: '2026-12-23T10:00:00',
+      state: 'given',
+      connected: true,
+    };
+    const { unmount } = renderPage(true);
+    await screen.findByText('Given on 23 Dec, 10:00. Claude starts when it next checks its tasks.');
+    expect(screen.getByText(/Ask it in Claude to check its tasks/)).toBeTruthy();
+    unmount();
+    work = { ...work, openedAt: '2026-12-23T10:05:00' };
+    renderPage(true);
+    await screen.findByText(/Read the card on 23 Dec, 10:05/);
+    expect(screen.queryByText(/Ask it in Claude/)).toBeNull();
   });
   it('directs the user to an existing draft without changing the task or creating another run', async () => {
     assigned = true;
