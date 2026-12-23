@@ -2,10 +2,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createManualApp } from '../app';
 import { searchManual } from '../../server/repositories/operating-manual';
+import { VASCO_AGENT_ID } from '../../../../shared/task-agents';
 
-const { charge, draft } = vi.hoisted(() => ({ charge: vi.fn(), draft: vi.fn() }));
-vi.mock('../../server/ai-usage-limit.ts', () => ({ chargeAiUsage: charge }));
-vi.mock('../draft.ts', () => ({ createDraft: draft }));
+const vasco = vi.hoisted(() => ({ vascoLimit: vi.fn(), startVasco: vi.fn(), wakeVasco: vi.fn() }));
+vi.mock('../../server/vasco-tasks.ts', () => vasco);
 const permission = vi.hoisted(() => vi.fn());
 vi.mock('../../server/repositories/personnel-permissions-repository.ts', () => ({
   permissionRecords: { get: permission },
@@ -323,7 +323,7 @@ describe('Saved task procedures', () => {
         p_created: stamps.createdAt,
         p_updated: stamps.updatedAt,
       });
-      expect(draft).not.toHaveBeenCalled();
+      expect(vasco.startVasco).not.toHaveBeenCalled();
     },
   );
   it('reports a conflicting Start without retrying a changed or closed task', async () => {
@@ -434,76 +434,9 @@ describe('Saved task procedures', () => {
     }
     expect(rpc).toHaveBeenCalledTimes(5);
   });
-  const endpoint = '/tasks/' + taskId + '/runs';
-  const runId = crypto.randomUUID();
-  const start = {
-    action: 'start',
-    linkId: crypto.randomUUID(),
-    updatedAt: 'v1',
-    brief: 'Prepare a worksheet.',
-    autoComplete: false,
-  };
-  it('allows task readers to see updates but reserves assignment and approval for super admins', async () => {
-    expect((await call('client', undefined, endpoint)).status).toBe(403);
-    expect((await call('admin', start, endpoint)).status).toBe(403);
-    expect((await call('admin', { action: 'approve', runId, revision: 3 }, endpoint)).status).toBe(
-      403,
-    );
-    for (const extra of [{ actor: 'fake' }, { brief: 'OTP: 123456' }, { agentId: agent.id }]) {
-      expect((await call('super_admin', { ...start, ...extra }, endpoint)).status).toBe(400);
-    }
-    expect(rpc).not.toHaveBeenCalled();
-    await call('admin', undefined, endpoint);
-    expect(rpc).toHaveBeenCalledWith('task_agent_view', { p_task: taskId, p_manage: false });
-  });
-  it('charges the staff account before a Vasco assignment and never runs a rejected job', async () => {
-    charge.mockResolvedValueOnce(new Response('', { status: 429 }));
-    expect((await call('super_admin', start, endpoint)).status).toBe(429);
-    expect(charge).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ userId: 'staff-id' }),
-    );
-    expect(rpc).not.toHaveBeenCalled();
-    rpc.mockResolvedValueOnce({ data: null });
-    expect((await call('super_admin', start, endpoint)).status).toBe(409);
-    expect(rpc).toHaveBeenCalledWith(
-      'start_task_agent',
-      expect.objectContaining({ p_actor: 'staff-id', p_task: taskId, p_agent: null }),
-    );
-    expect(draft).not.toHaveBeenCalled();
-  });
-  it.each(['submitted', 'cancelled', 'failed'])(
-    'rechecks the scoped brief and reports only safe worker results (%s)',
-    async (mode) => {
-      const job = { runId, revision: 2, state: 'working', brief: start.brief, skill: published };
-      rpc
-        .mockResolvedValueOnce({ data: runId })
-        .mockResolvedValueOnce({ data: 2 })
-        .mockResolvedValueOnce({ data: mode === 'cancelled' ? [] : [job] });
-      if (mode === 'failed') draft.mockRejectedValueOnce(new Error('PRIVATE'));
-      if (mode === 'submitted')
-        draft.mockResolvedValueOnce({ action: 'submit', note: 'Worksheet' });
-      expect((await call('super_admin', start, endpoint)).status).toBe(200);
-      expect(rpc).toHaveBeenCalledWith('assigned_task_work', { p_agent: null, p_run: runId });
-      if (mode === 'cancelled') expect(draft).not.toHaveBeenCalled();
-      else {
-        expect(draft).toHaveBeenCalledWith(job, 'staff-id');
-        expect(rpc).toHaveBeenCalledWith(
-          'advance_task_agent',
-          expect.objectContaining({
-            p_action: mode === 'failed' ? 'block' : 'submit',
-            p_agent: null,
-            p_staff: null,
-            p_run: runId,
-            p_revision: 2,
-          }),
-        );
-        expect(JSON.stringify(rpc.mock.calls)).not.toContain('PRIVATE');
-      }
-    },
-  );
-  describe('a card given to a connected agent', () => {
+  describe('a card given to an agent', () => {
     const card = '/tasks/' + taskId + '/agent';
+    const workId = crypto.randomUUID();
     const view = { agents: [{ id: agent.id, name: 'Test', open: 0 }], work: null };
     const give = {
       action: 'give',
@@ -530,34 +463,50 @@ describe('Saved task procedures', () => {
         ['task_agent_card', { p_task: taskId }],
       ]);
       rpc.mockResolvedValueOnce({ data: false });
-      expect((await call('admin', { action: 'stop', workId: runId }, card)).status).toBe(409);
+      expect(vasco.vascoLimit).not.toHaveBeenCalled();
+      expect(vasco.startVasco).not.toHaveBeenCalled();
+      expect((await call('admin', { action: 'stop', workId }, card)).status).toBe(409);
       expect(rpc).toHaveBeenLastCalledWith('stop_agent_task', {
         p_task: taskId,
-        p_work: runId,
+        p_work: workId,
         p_actor: 'staff-id',
       });
     });
     it('is answered by name, once, and never with a password', async () => {
       const askedAt = '2026-12-22T09:30:00.123456+00:00';
-      const reply = { action: 'answer', workId: runId, askedAt, answer: ' The first one. ' };
+      const reply = { action: 'answer', workId, askedAt, answer: ' The first one. ' };
       rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: view });
       expect((await call('admin', reply, card)).status).toBe(200);
       expect(rpc.mock.calls[0]).toEqual([
         'answer_agent_task',
         {
           p_task: taskId,
-          p_work: runId,
+          p_work: workId,
           p_asked: askedAt,
           p_answer: 'The first one.',
           p_actor: 'staff-id',
           p_name: 'Example Person',
         },
       ]);
+      expect(vasco.wakeVasco).toHaveBeenCalledExactlyOnceWith(expect.anything(), taskId);
       rpc.mockResolvedValueOnce({ data: false });
       expect((await call('admin', reply, card)).status).toBe(409);
+      expect(vasco.wakeVasco).toHaveBeenCalledOnce();
       rpc.mockClear();
       expect((await call('admin', { ...reply, answer: 'PIN: 4821' }, card)).status).toBe(400);
       expect(rpc).not.toHaveBeenCalled();
+    });
+    it('starts Vasco at once, but not over the usage limit or on a card it did not get', async () => {
+      const toVasco = { ...give, agentId: VASCO_AGENT_ID, instructions: 'Draft a reply.' };
+      vasco.vascoLimit.mockResolvedValueOnce(new Response('', { status: 429 }));
+      expect((await call('admin', toVasco, card)).status).toBe(429);
+      expect(rpc).not.toHaveBeenCalled();
+      rpc.mockResolvedValueOnce({ data: 'busy' });
+      expect((await call('admin', toVasco, card)).status).toBe(409);
+      expect(vasco.startVasco).not.toHaveBeenCalled();
+      rpc.mockResolvedValueOnce({ data: 'ok' }).mockResolvedValueOnce({ data: view });
+      expect((await call('admin', toVasco, card)).status).toBe(200);
+      expect(vasco.startVasco).toHaveBeenCalledExactlyOnceWith(taskId, 'staff-id');
     });
     it('is read-only without edit rights, and closed to clients', async () => {
       permission.mockResolvedValue({
@@ -584,21 +533,5 @@ describe('Saved task procedures', () => {
         expect(await refused.text()).toMatch(reason);
       }
     });
-  });
-  it('binds staff approval to both the task and reviewed revision', async () => {
-    rpc.mockResolvedValueOnce({ data: null });
-    expect(
-      (await call('super_admin', { runId, revision: 3, action: 'approve' }, endpoint)).status,
-    ).toBe(409);
-    expect(rpc).toHaveBeenCalledWith(
-      'advance_task_agent',
-      expect.objectContaining({
-        p_run: runId,
-        p_task: taskId,
-        p_revision: 3,
-        p_staff: 'staff-id',
-        p_action: 'approve',
-      }),
-    );
   });
 });

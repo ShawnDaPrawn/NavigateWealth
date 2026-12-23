@@ -1,6 +1,7 @@
-/** A To-Do card and the outside agent working on it: who has it, give it, take it back. */
+/** A To-Do card and the agent working on it: who has it, give it, answer it, take it back. */
 import type { Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.5';
+import { VASCO_AGENT_ID } from '../../../shared/task-agents.ts';
 import { carriesSecret } from '../server/agent-text.ts';
 import {
   answerAgent,
@@ -10,6 +11,7 @@ import {
 } from '../server/repositories/task-agents.ts';
 import { getTaskDirectory } from '../server/task-directory.ts';
 import { body } from '../server/validate.ts';
+import { startVasco, vascoLimit, wakeVasco } from '../server/vasco-tasks.ts';
 
 export const agentChange = z.discriminatedUnion('action', [
   z.strictObject({
@@ -59,13 +61,18 @@ export async function changeAgent(c: Context) {
   const actor = c.get('userId');
   const change = body(c, agentChange);
   if (change.action === 'give') {
+    const vasco = change.agentId === VASCO_AGENT_ID;
+    const refusal = vasco && (await vascoLimit(c));
+    if (refusal) return refusal;
     const result = await giveToAgent(id.data, actor, change);
     if (result !== 'ok') return c.json({ error: REFUSED[result] }, 409);
+    if (vasco) await startVasco(id.data, actor);
   } else if (change.action === 'answer') {
     const { people } = await getTaskDirectory(actor);
     const name = people.find((person) => person.id === actor)?.name ?? 'Staff member';
     if (!(await answerAgent(id.data, actor, name, change)))
       return c.json({ error: 'The question was answered or the task changed. Reload it.' }, 409);
+    await wakeVasco(c, id.data);
   } else if (!(await takeBack(id.data, change.workId, actor))) {
     return c.json({ error: 'The agent has finished or the task changed. Reload the task.' }, 409);
   }

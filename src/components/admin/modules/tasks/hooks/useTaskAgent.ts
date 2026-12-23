@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { TaskAgentChange } from '../../../../../shared/task-agents';
+import { VASCO_AGENT_ID, type TaskAgentChange } from '../../../../../shared/task-agents';
 import { pendingCountsKeys, tasksKeys } from '../../../../../utils/queryKeys';
 import { manualApi } from '../api';
 import { taskKeys } from './useTaskQueries';
 
 /** While an agent holds the card its notes and its move to Review appear by themselves. */
 const POLL_MS = 15_000;
+/** Vasco is done within a minute. */
+const VASCO_POLL_MS = 5_000;
 
 export function useTaskAgent(taskId: string) {
   const client = useQueryClient();
@@ -17,8 +19,11 @@ export function useTaskAgent(taskId: string) {
     queryFn: () => manualApi.agent(taskId),
     retry: false,
     meta: { persist: false },
-    refetchInterval: ({ state }) =>
-      state.status !== 'error' && state.data?.work?.state === 'given' ? POLL_MS : false,
+    refetchInterval: ({ state }) => {
+      const work = state.data?.work;
+      if (state.status === 'error' || work?.state !== 'given') return false;
+      return work.agentId === VASCO_AGENT_ID ? VASCO_POLL_MS : POLL_MS;
+    },
   });
   const work = view.data?.work;
   const held = work?.state === 'given';

@@ -1,7 +1,7 @@
 /**
- * To-Do cards given to connected agents (`task_agent_work`). Every rule about
+ * To-Do cards given to an agent (`task_agent_work`). Every rule about
  * whose card it is and what state it must be in is in the database functions
- * (migration `task_agent_work`), which lock the task they act on.
+ * (migrations `task_agent_work` and later), which lock the task they act on.
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type {
@@ -152,6 +152,29 @@ export const cardFile = (agentId: string, taskId: string, fileId: string) =>
     p_agent: agentId,
     p_task: taskId,
     p_file: fileId,
+  });
+
+// ── Vasco, which the server runs itself (`vasco-tasks.ts`). ─────────────────
+
+/** The card, for one run only. Null unless it is waiting for Vasco. */
+export const claimVascoTask = (taskId: string) =>
+  rpc<(AgentCard & { openedAt: string }) | null>('claim_vasco_task', { p_task: taskId });
+
+/** False, and nothing saved, once this run is not the one working on the card. */
+export const finishVascoTask = (
+  taskId: string,
+  openedAt: string,
+  /** Null asks `note` as a question instead of sending a draft for review. */
+  draft: string | null,
+  note: string,
+  reviewer: string | null,
+) =>
+  rpc<boolean>('finish_vasco_task', {
+    p_task: taskId,
+    p_opened: openedAt,
+    p_draft: draft,
+    p_note: note,
+    p_reviewer: reviewer,
   });
 
 export const sendCard = (

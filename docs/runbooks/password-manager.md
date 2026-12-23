@@ -51,12 +51,7 @@ After a deployment, verify on a test task that a link survives reload, a draft d
 
 ## Ask Vasco for a draft
 
-Save the task first. A super admin opens its linked procedure and writes a brief for Vasco of up to 1,200 characters under **Draft by Vasco**. Check for personal data, credentials and one-time codes before confirming. The form rejects common accidental pastes. Only the brief and published procedure are used. Task comments, files and client records stay out of it. To-Do readers can see the latest draft and its updates.
-
-- **Vasco** needs the team Vasco grant on the published version. It starts in the background. It has no tools, website access or login secrets. It can return an internal draft or explain a blocker. Confirm automatic completion only when the finished draft is the entire task. Unchecked steps force review.
-- **Review** the draft before choosing to complete the task. Check any outstanding checklist first. A blocked or interrupted draft can be cancelled and asked for again. Removing a link hides its history. A changed task or a withdrawn publication makes a draft out of date.
-
-After deployment run `scripts/ops/check-task-runs.sql` as one transaction. Its synthetic records roll back.
+Give the To-Do card to **Vasco**, in the same list as ChatGPT and Claude. It writes a draft at once and the card moves to Review: see [Vasco on a card](agent-tasks.md#vasco-on-a-card). To follow a linked procedure, Vasco needs the team Vasco grant on its published version.
 
 To have ChatGPT, Claude or another outside agent do a task, give it the card: see [`agent-tasks.md`](agent-tasks.md).
 
@@ -67,7 +62,7 @@ To have ChatGPT, Claude or another outside agent do a task, give it the card: se
 3. Copy the **Client ID** and **Client Secret** (shown once) into the tool along with the server address `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/agent-hub/mcp`. Every agent uses that one address, the `agent-hub` function's own since December 2026. The two older addresses keep working for connectors already added with them, by passing each call on to that function: `https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/mcp/password-vault` and `https://www.navigatewealth.co/mcp/password-vault`. Do not give out the website one: it passes through Vercel's edge firewall, whose AI-bot rules can drop an assistant's calls after it has signed in (seen 2026-11-25: Claude received a token four times and its first authenticated call never arrived). In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps & Connectors → Create (developer mode).
 4. The tool sends you to `/oauth/authorize`, which brings you to **Agents** with a sign-in request. Review and approve it. Access tokens last up to 30 days; reconnect within the connection's lifetime to renew.
 
-To make it work by itself, choose **Set up schedule** under its name: [starting an agent](agent-tasks.md#connecting-and-starting-an-agent).
+To make it work by itself, choose **Set up schedule** under its name: [starting an agent](agent-tasks.md#connecting-and-starting-an-outside-agent).
 
 **Pause all** stops every agent at once. **Disconnect** ends one for good and says how many passwords it had received, so you can change them.
 
@@ -75,13 +70,13 @@ To make it work by itself, choose **Set up schedule** under its name: [starting 
 
 **Agents → Change** holds the switches for one agent. It gets only the tools they switch on. A change counts from the agent's next call, and Activity records what it was set to.
 
-| Switch        | Choices                                                                                                                                                                                                                                                                                               |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tasks**     | **Off**: it cannot be given a To-Do card and has no task tools. A card it already has stays there, marked “cannot work on this at the moment”, until you take it back or switch tasks on again. **Do work**: it works on the cards it is given.                                                       |
-| **Clients**   | **Off**, or **The client on its task**: it can read the contact details, policies and document names of the client linked to a card it is working on, and nobody else's. ID, tax and bank numbers are removed. It needs **Tasks** on. See [what it is given](agent-tasks.md#what-the-agent-is-given). |
-| **Skills**    | **Read**, or **Read and suggest**.                                                                                                                                                                                                                                                                    |
-| **Passwords** | **Never** (it finds logins and reads skills only), **Ask me** or **Allowed**. A login set to “Ask me first” still asks.                                                                                                                                                                               |
-| **Services**  | Every service, or only some.                                                                                                                                                                                                                                                                          |
+| Switch        | Choices                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Tasks**     | **Off**: it cannot be given a To-Do card and has no task tools. A card it already has stays there, marked “cannot work on this at the moment”, until you take it back or switch tasks on again. **Do work**: it works on the cards it is given.                                                              |
+| **Clients**   | **Off**, or **The client on its task**: it can read the contact details, policies and document names of the client linked to a card it is working on, and nobody else's. ID, tax and bank numbers are removed. It needs **Tasks** on. See [what it is given](agent-tasks.md#what-an-outside-agent-is-given). |
+| **Skills**    | **Read**, or **Read and suggest**.                                                                                                                                                                                                                                                                           |
+| **Passwords** | **Never** (it finds logins and reads skills only), **Ask me** or **Allowed**. A login set to “Ask me first” still asks.                                                                                                                                                                                      |
+| **Services**  | Every service, or only some.                                                                                                                                                                                                                                                                                 |
 
 Agents connected before 22 December 2026, when the Tasks switch was added, have their tasks on. **Clients** is off for every agent, old or new, until you switch it on.
 

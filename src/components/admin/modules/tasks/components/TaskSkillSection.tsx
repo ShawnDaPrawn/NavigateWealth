@@ -5,7 +5,6 @@ import { Skeleton } from '../../../../ui/skeleton';
 import { DsButton, DsMeta, DsSection, Notice, useConfirm } from '../../../layout/page';
 import { usePublishedSkills, useTaskSkill } from '../hooks/useOperatingManual';
 import type { Task } from '../types';
-import { TaskRunPanel } from './TaskRunPanel';
 import { ManualInstructions } from '../../../components/ManualInstructions';
 
 function Retry({ onRetry }: { onRetry: () => void }) {
@@ -114,17 +113,13 @@ export function TaskSkillSection({
   task,
   busy,
   working,
-  onRelease,
   editable,
-  checklistReady,
   canCreateChecklist,
 }: {
   task: Task;
   busy: boolean;
   working: boolean;
-  onRelease?: () => void;
   editable: boolean;
-  checklistReady: boolean;
   canCreateChecklist: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
@@ -148,20 +143,14 @@ export function TaskSkillSection({
         version: skill?.version ?? null,
         createChecklist,
       },
-      {
-        onSuccess: () => {
-          setChoosing(false);
-          if (!skill) onRelease?.();
-        },
-      },
+      { onSuccess: () => setChoosing(false) },
     );
   }
   async function remove() {
     if (
       await confirm({
         title: 'Remove skill link?',
-        description:
-          'Removing this link stops any associated run and hides its updates. The task and checklist stay in place.',
+        description: 'The task and its checklist stay in place.',
         confirmLabel: 'Remove',
         destructive: true,
       })
@@ -201,15 +190,6 @@ export function TaskSkillSection({
                 Remove link
               </DsButton>
             )}
-            <TaskRunPanel
-              key={link.id}
-              task={task}
-              linkId={link.id}
-              manage={editable && view.data.canManage}
-              onRelease={onRelease}
-              open={allowed && !!link.skill}
-              checklistReady={checklistReady}
-            />
           </>
         ) : allowed ? (
           <>

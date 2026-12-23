@@ -19,10 +19,10 @@ import {
   taskAgentView,
   tickStep,
 } from './repositories/task-agents.ts';
-import { tasks } from './repositories/tasks-repository.ts';
 import { carriesSecret, withoutNumbers } from './agent-text.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { emailReviewer } from './task-review-email.ts';
+import { reviewerFor } from './task-reviewer.ts';
 import { recordEvent } from './vault-events.ts';
 import { getSkill, SkillChangedError, SkillLookupError } from './vault-skill-library.ts';
 
@@ -165,15 +165,6 @@ export async function askForHelp(
     asked: true,
     next: 'Leave this card now. my_tasks says when a person has answered.',
   };
-}
-
-/** The saved reviewer, else whoever gave the card, if they may approve tasks. */
-async function reviewerFor(taskId: string, givenBy: string) {
-  const saved = (await tasks.get(taskId))?.reviewer_id;
-  const { people } = await getTaskDirectory(givenBy);
-  const reviews = (id: unknown) =>
-    people.find((person) => person.id === id && person.canReview !== false);
-  return reviews(saved) ?? reviews(givenBy) ?? null;
 }
 
 export async function sendForReview(

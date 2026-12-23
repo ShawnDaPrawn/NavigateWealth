@@ -365,7 +365,7 @@ function TaskEditor({
           task={task}
           checklist={checklist.checklistItems}
           files={files.attachments.length}
-          updates={activity.comments.filter((item) => !item.kind || item.kind === 'update').length}
+          comments={activity.comments}
           editable={editable}
           busy={busy || isSaving}
           approvalIssue={approvalIssue}

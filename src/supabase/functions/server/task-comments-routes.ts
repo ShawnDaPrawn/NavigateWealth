@@ -10,6 +10,7 @@ import { taskComments } from './repositories/task-comments-repository.ts';
 import { listActivity, postUpdate } from './repositories/task-activity.ts';
 import { automaticAuthor } from './task-source.ts';
 import { body, validateBody } from './validate.ts';
+import { wakeVasco } from './vasco-tasks.ts';
 
 const AddCommentSchema = z.object({
   expectedCreatedAt: z.string().trim().min(1).max(80),
@@ -74,6 +75,8 @@ app.post(
           409,
         );
       }
+      // A card sent back to Vasco is only worth working on once the note is there.
+      await wakeVasco(c, taskId);
       return c.json({ success: true, comment: saved });
     } catch (error) {
       log.error(`Failed to add comment for task ${taskId}`, error);

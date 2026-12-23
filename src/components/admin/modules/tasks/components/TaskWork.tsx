@@ -23,7 +23,7 @@ function jump(id: string) {
 }
 
 export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
-  const { task, working, delegated, error, pending, begin, release } = work;
+  const { task, working, error, pending, begin } = work;
   const items = checklist.checklistItems;
   const next = items.find((item) => !item.completed);
   const done = items.filter((item) => item.completed).length;
@@ -51,19 +51,6 @@ export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
               }
             >
               {error.message} Review the latest task details before retrying or saving your draft.
-            </Notice>
-          )}
-          {delegated && (
-            <Notice
-              kind="attention"
-              title="Vasco is already drafting this."
-              action={
-                <DsButton type="button" onClick={() => jump('task-agent')}>
-                  See the draft
-                </DsButton>
-              }
-            >
-              The task stays in To do so the draft can finish.
             </Notice>
           )}
           {!!items.length && !checklist.retry && (
@@ -134,8 +121,6 @@ export function TaskWork({ work, checklist, activity, editable, busy }: Props) {
             busy={busy}
             editable={editable}
             working={working}
-            onRelease={release}
-            checklistReady={!checklist.disabled && !next}
             canCreateChecklist={!checklist.disabled && !items.length}
           />
         </div>
