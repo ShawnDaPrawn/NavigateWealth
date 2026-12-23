@@ -20,7 +20,7 @@ vi.hoisted(() => {
 });
 
 const sendMessageMock = vi.hoisted(() => vi.fn());
-const getAllClientsMock = vi.hoisted(() => vi.fn(async () => []));
+const getAllClientsMock = vi.hoisted(() => vi.fn());
 const sendEmailMock = vi.hoisted(() => vi.fn(async () => true));
 
 vi.mock('../email-service.ts', () => ({
@@ -77,7 +77,8 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 
 const { kvStore } = await import('./helpers/contract-harness.ts');
-const { listCampaignsFiltered, sendCampaign } = await import('../communication-campaigns.ts');
+const { createCampaign, listCampaignsFiltered, sendCampaign } =
+  await import('../communication-campaigns.ts');
 const repo = await import('../communication-repo.ts');
 
 type StoredCampaign = Awaited<ReturnType<typeof repo.getCampaignById>>;
@@ -106,11 +107,17 @@ function seedCampaign(overrides: Record<string, unknown> = {}): string {
 }
 
 const ok = { status: 'completed' as const };
+const CLIENTS = [
+  { id: 'c1', email: 'one@example.com', firstName: 'Ann', lastName: 'One' },
+  { id: 'c2', email: 'two@example.com', firstName: 'Ben', lastName: 'Two' },
+  { id: 'c3', email: 'three@example.com', firstName: 'Cara', lastName: 'Three' },
+];
 
 beforeEach(() => {
   kvStore.clear();
   sendMessageMock.mockReset();
   sendMessageMock.mockResolvedValue(ok);
+  getAllClientsMock.mockReset().mockResolvedValue(CLIENTS);
   sendEmailMock.mockReset();
   sendEmailMock.mockResolvedValue(true);
 });
@@ -176,6 +183,103 @@ describe('sendCampaign — status reflects what actually happened', () => {
   });
 });
 
+describe('sendCampaign — pressed or repeated twice', () => {
+  // The browser repeats a request whose reply got lost. Each repeat used to
+  // email everyone again.
+  it('reports the first send instead of starting another', async () => {
+    const id = seedCampaign();
+    const first = await sendCampaign(id, 'admin-1');
+    expect(await sendCampaign(id, 'admin-1')).toEqual(first);
+    expect(first).toMatchObject({ status: 'completed', sent: 2, total: 2 });
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends once when the two overlap', async () => {
+    const id = seedCampaign();
+    const results = await Promise.all([sendCampaign(id, 'admin-1'), sendCampaign(id, 'admin-1')]);
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    expect(results.map((r) => r.status).sort()).toEqual(['completed', 'sending']);
+  });
+
+  const message = {
+    id: '6f3d2f0e-6f0f-4b6e-9d3f-0a4f7c1b2d3e',
+    subject: 'Hello',
+    bodyHtml: '<p>Hi</p>',
+    recipientType: 'single' as const,
+    selectedRecipients: [{ id: 'c1' }],
+  };
+
+  it('saves one message per id, which can change until it is sent', async () => {
+    await createCampaign('admin-1', message);
+    const { id } = await createCampaign('admin-1', { ...message, subject: 'Hello again' });
+    expect(kvStore.size).toBe(1);
+    await sendCampaign(id, 'admin-1');
+    expect(sendMessageMock.mock.calls[0][1].subject).toBe('Hello again');
+
+    expect((await createCampaign('admin-1', message)).status).toBe('completed');
+    await sendCampaign(id, 'admin-1');
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch a message of another admin', async () => {
+    await createCampaign('admin-1', message);
+    await expect(createCampaign('admin-2', message)).rejects.toThrow('someone else');
+  });
+});
+
+describe('sendCampaign — who is reached', () => {
+  const group = (clientIds: string[]) => {
+    kvStore.set('communication:groups:g1', { id: 'g1', name: 'G', type: 'custom', clientIds });
+    return seedCampaign({
+      recipientType: 'group',
+      // Stored when the message was written: both have changed since.
+      selectedRecipients: [
+        { id: 'c1', email: 'old@example.com' },
+        { id: 'closed', email: 'closed@example.com' },
+      ],
+      selectedGroups: [{ id: 'g1', name: 'G' }],
+    });
+  };
+
+  it("uses today's address and leaves out closed accounts", async () => {
+    const result = await sendCampaign(group(['c1', 'closed']), 'admin-1');
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+    expect(sendMessageMock.mock.calls[0][1].recipientEmail).toBe('one@example.com');
+    expect(result).toMatchObject({ status: 'completed', total: 1 });
+  });
+
+  it('does not count a client without an address as sent', async () => {
+    getAllClientsMock.mockResolvedValue([CLIENTS[0], { ...CLIENTS[1], email: '' }]);
+    expect(await sendCampaign(group(['c1', 'c2']), 'admin-1')).toMatchObject({
+      status: 'partial',
+      sent: 1,
+      total: 2,
+      failureReason: 'No email address on file',
+    });
+  });
+
+  it('sends nothing, and stays a draft, when the client list cannot be read', async () => {
+    getAllClientsMock.mockRejectedValue(new Error('down'));
+    const id = group(['c1']);
+    await expect(sendCampaign(id, 'admin-1')).rejects.toThrow('down');
+    expect(sendMessageMock).not.toHaveBeenCalled();
+    expect((await repo.getCampaignById(id))?.status).toBe('draft');
+  });
+
+  it('emails a shared mailbox once, with a portal copy for each client', async () => {
+    getAllClientsMock.mockResolvedValue([CLIENTS[0], { ...CLIENTS[1], email: 'ONE@example.com' }]);
+    const result = await sendCampaign(seedCampaign(), 'admin-1');
+    expect(sendMessageMock.mock.calls.map(([, m]) => m.sendEmail)).toEqual([true, false]);
+    expect(result).toMatchObject({ status: 'completed', sent: 2 });
+  });
+
+  it('emails a shared mailbox twice when each copy greets someone else', async () => {
+    getAllClientsMock.mockResolvedValue([CLIENTS[0], { ...CLIENTS[1], email: 'one@example.com' }]);
+    await sendCampaign(seedCampaign({ bodyHtml: '<p>Dear {{first_name}}</p>' }), 'admin-1');
+    expect(sendMessageMock.mock.calls.map(([, m]) => m.sendEmail)).toEqual([true, true]);
+  });
+});
+
 describe('sendCampaign — attachments', () => {
   // The wizard uploaded files, listed them and never sent them: the create call
   // left them out, the repo stored `attachments: []` and the send ignored them.
@@ -200,7 +304,7 @@ describe('sendCampaign — attachments', () => {
   });
 
   it('keeps them on the campaign and sends them to every client', async () => {
-    const campaign = await repo.createCampaign({
+    const campaign = await createCampaign('admin-1', {
       subject: 'Fees',
       bodyHtml: '<p>See attached</p>',
       recipientType: 'multiple',
@@ -239,6 +343,7 @@ describe('sendCampaign — attachments', () => {
       id: `c${i}`,
       email: `c${i}@example.com`,
     }));
+    getAllClientsMock.mockResolvedValue(selectedRecipients);
     const id = seedCampaign({ attachments: [file], selectedRecipients });
     await expect(sendCampaign(id, 'admin-1')).rejects.toThrow(/too large for 100 recipients/);
     expect(sendMessageMock).not.toHaveBeenCalled();
@@ -264,6 +369,24 @@ describe('sendCampaign — external contacts', () => {
       selectedGroup: { id: 'g1', name: 'Newsletter' },
     });
   }
+
+  it('fills the merge fields, with the name made safe for HTML', async () => {
+    const id = seedExternalGroupCampaign();
+    kvStore.set('communication:groups:g1', {
+      ...(kvStore.get('communication:groups:g1') as object),
+      externalContacts: [{ email: 'x@example.com', name: 'Zoë <b> Nel', source: 'manual' }],
+    });
+    kvStore.set(`communication:campaigns:${id}`, {
+      ...(kvStore.get(`communication:campaigns:${id}`) as object),
+      subject: 'Hi {{first_name}}',
+      bodyHtml: '<p>{{full_name}}</p>',
+    });
+    await sendCampaign(id, 'admin-1');
+    expect(sendEmailMock.mock.calls[0][0]).toMatchObject({
+      subject: 'Hi Zoë',
+      html: '<html><p>Zoë &lt;b&gt; Nel</p>',
+    });
+  });
 
   it('asks the transport to throw so an external rejection can be classified', async () => {
     await sendCampaign(seedExternalGroupCampaign(), 'admin-1');
@@ -348,7 +471,7 @@ describe('sendCampaign — several groups', () => {
       { id: 'c1', email: 'Ext@Example.com', firstName: 'Ann' },
       { id: 'c2', email: 'two@example.com', firstName: 'Ben' },
       { id: 'c3', email: 'three@example.com', firstName: 'Cara' },
-    ] as never);
+    ]);
 
     const result = await sendCampaign(seedMultiGroupCampaign(), 'admin-1');
 

@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyClientName,
   resolveClientFirstName,
+  resolveClientPhone,
   resolveClientFullName,
   resolveClientLastName,
 } from '../client-display-name.ts';
@@ -157,5 +158,16 @@ describe('applyClientName', () => {
     const profile = { personalInformation: { firstName: 'Liezl' } };
     applyClientName(profile, { firstName: 'Kirtan' });
     expect(profile).toEqual({ personalInformation: { firstName: 'Liezl' } });
+  });
+});
+
+describe('resolveClientPhone', () => {
+  it('reads the profile first, then the application', () => {
+    const application = { application_data: { cellphoneNumber: '3' } };
+    const personalInformation = { cellphone: '2' };
+    expect(resolveClientPhone({ phoneNumber: '1', personalInformation }, application)).toBe('1');
+    expect(resolveClientPhone({ personalInformation }, application)).toBe('2');
+    expect(resolveClientPhone({}, application)).toBe('3');
+    expect(resolveClientPhone(null)).toBe('');
   });
 });

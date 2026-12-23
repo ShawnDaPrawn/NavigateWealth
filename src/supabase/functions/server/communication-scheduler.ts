@@ -29,31 +29,6 @@ const log = createModuleLogger('communication-scheduler');
 /** Longer than an Edge Function can live, so the send is certainly over. */
 const STUCK_AFTER_MS = 15 * 60 * 1000;
 
-/**
- * Selected clients as they are today: a client whose account was closed since
- * the message was scheduled is dropped, and a changed email address is used.
- */
-async function withCurrentRecipients(campaign: Campaign): Promise<Campaign> {
-  if (campaign.recipientType === 'group') return campaign;
-  const clients = new Map((await getAllClients()).map((client) => [client.id, client]));
-  return {
-    ...campaign,
-    selectedRecipients: campaign.selectedRecipients.flatMap((recipient) => {
-      const client = clients.get(recipient.id);
-      return client
-        ? [
-            {
-              ...recipient,
-              email: client.email,
-              firstName: client.firstName,
-              lastName: client.lastName || client.surname,
-            },
-          ]
-        : [];
-    }),
-  };
-}
-
 /** File the next message of a series. Safe to call twice for the same row. */
 async function scheduleNext(campaign: Campaign): Promise<void> {
   const claimedAt = campaign.sendStartedAt;
@@ -120,7 +95,7 @@ export async function processScheduledCampaigns(now = new Date()): Promise<Sched
   for (const [index, row] of due.entries()) {
     // Read before the claim: if the client list cannot be loaded the message
     // stays scheduled and the next call tries again.
-    const current = await withCurrentRecipients(row);
+    const clients = await getAllClients();
     const startedAt = now.toISOString();
     const claimed: Campaign = {
       ...row,
@@ -134,10 +109,7 @@ export async function processScheduledCampaigns(now = new Date()): Promise<Sched
     const remaining = due.length - index - 1;
     try {
       await scheduleNext(claimed);
-      const result = await deliverCampaign(
-        { ...claimed, selectedRecipients: current.selectedRecipients },
-        row.createdBy,
-      );
+      const result = await deliverCampaign(claimed, row.createdBy, clients);
       log.success('Scheduled campaign sent', { campaignId: row.id, status: result.status });
       return { campaignId: row.id, status: result.status, sent: result.sent, remaining, stuck };
     } catch (error) {

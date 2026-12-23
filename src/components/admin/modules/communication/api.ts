@@ -4,6 +4,7 @@ import {
   Client,
   ClientGroup,
   EmailTemplate,
+  CampaignSendResult,
   CommunicationCampaign,
   BackendCampaign,
   ActivityLogEntry,
@@ -349,8 +350,8 @@ export const communicationApi = {
     return response.campaign;
   },
 
-  async sendCampaign(id: string): Promise<{ success: boolean; message?: string }> {
-    return api.post<{ success: boolean; message?: string }>(ENDPOINTS.CAMPAIGN_SEND(id), {});
+  async sendCampaign(id: string): Promise<CampaignSendResult> {
+    return api.post<CampaignSendResult>(ENDPOINTS.CAMPAIGN_SEND(id), {});
   },
 
   /** Stop a scheduled message, and the rest of its series, before it goes out. */
@@ -501,7 +502,10 @@ export const communicationApi = {
     // (or no Authorization header at all), and applies the same error handling
     // this block was duplicating.
     try {
-      return await api.post<SendMessageResponse>(ENDPOINTS.SEND_DIRECT, payload);
+      // Never repeated on its own: the email may be out although the reply was lost.
+      return await api.post<SendMessageResponse>(ENDPOINTS.SEND_DIRECT, payload, {
+        retryTransientFailures: false,
+      });
     } catch (error: unknown) {
       console.error('Error sending message:', error);
       throw error;

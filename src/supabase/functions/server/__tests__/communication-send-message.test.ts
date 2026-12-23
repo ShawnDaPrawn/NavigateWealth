@@ -81,6 +81,24 @@ beforeEach(() => {
   createEmailTemplateMock.mockClear();
 });
 
+describe('sendMessage — merge fields', () => {
+  // Without a first or last name every field used to go out as it was typed.
+  it('never leaves a field unfilled, and finds a phone number on the profile', async () => {
+    kvStore.set('user_profile:client-1:personal_info', {
+      personalInformation: { cellphone: '082 123 4567' },
+    });
+    await sendMessage('admin-1', {
+      ...baseMessage,
+      subject: 'Hi {{first_name}}',
+      content: '<p>{{email}} {{phone}}</p>',
+    });
+    expect(lastEmail()).toMatchObject({
+      subject: 'Hi ',
+      html: '<html><p>client@example.com 082 123 4567</p>',
+    });
+  });
+});
+
 describe('sendMessage — CC', () => {
   it('puts the CC list on the envelope', async () => {
     const result = await sendMessage('admin-1', {

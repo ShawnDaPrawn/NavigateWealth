@@ -9,12 +9,16 @@ import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
 import { ValidationError } from './error.middleware.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
-import { resolveMergeFields } from './communication-business-logic.ts';
+import {
+  resolveClientFirstName,
+  resolveClientLastName,
+  resolveClientPhone,
+} from './client-display-name.ts';
+import { fillMergeFields, hasMergeField } from '../../../shared/communication/mergeFields.ts';
 import type {
   Message,
   MessageCreate,
   HistoryFilters,
-  CachedRecipient,
   RecipientDeliveryResult,
   SendMessageResult,
   Campaign,
@@ -133,49 +137,33 @@ export async function sendMessage(
       // Store message in recipient's inbox
       const messageKey = `communication_log:${recipientId}:${messageId}`;
 
-      // Detect if content contains merge field placeholders
-      const hasMergePlaceholders = /\{\{(first_name|surname|full_name|email|phone)\}\}/.test(
-        data.subject + data.content,
-      );
-
-      // Resolve merge fields — use provided info, or look up from KV if placeholders detected
-      let mergeRecipient = {
+      const person = {
         firstName: data.recipientFirstName || '',
         lastName: data.recipientLastName || '',
         email: data.recipientEmail || '',
         phone: data.recipientPhone || '',
       };
+      const message = data.subject + data.content;
+      const nameMissing = !person.firstName && !person.lastName && hasMergeField(message);
+      const phoneMissing = !person.phone && hasMergeField(message, 'phone');
 
-      if (hasMergePlaceholders && !mergeRecipient.firstName && !mergeRecipient.lastName) {
-        // Fallback: look up recipient profile from KV for merge field resolution
+      if (nameMissing || phoneMissing) {
+        // Not every caller has them; the client's profile does.
         try {
           const profile = await kv.get(`user_profile:${recipientId}:personal_info`);
-          if (profile && typeof profile === 'object') {
-            const pi =
-              ((profile as Record<string, unknown>).personalInformation as Record<
-                string,
-                unknown
-              >) || {};
-            mergeRecipient = {
-              firstName: (pi.firstName as string) || '',
-              lastName: (pi.lastName as string) || (pi.surname as string) || '',
-              email:
-                data.recipientEmail || ((profile as Record<string, unknown>).email as string) || '',
-              phone: (pi.cellphoneNumber as string) || '',
-            };
+          if (nameMissing) {
+            person.firstName = resolveClientFirstName(profile, null);
+            person.lastName = resolveClientLastName(profile, null);
           }
+          person.phone = person.phone || resolveClientPhone(profile);
+          person.email = person.email || ((profile?.email as string) ?? '');
         } catch (_kvErr) {
           log.warn('Failed to look up recipient profile for merge fields', { recipientId });
         }
       }
 
-      const hasMergeData = mergeRecipient.firstName || mergeRecipient.lastName;
-      const resolvedSubject = hasMergeData
-        ? resolveMergeFields(data.subject, mergeRecipient as unknown as CachedRecipient)
-        : data.subject;
-      const resolvedContent = hasMergeData
-        ? resolveMergeFields(data.content, mergeRecipient as unknown as CachedRecipient)
-        : data.content;
+      const resolvedSubject = fillMergeFields(data.subject, person);
+      const resolvedContent = fillMergeFields(data.content, person, 'html');
 
       // Send email if requested and email address provided
       if (data.sendEmail && data.recipientEmail) {
@@ -559,6 +547,7 @@ export async function getAllClients(): Promise<SimpleClient[]> {
         lastName: (c.lastName || '') as string,
         surname: (c.lastName || '') as string,
         email: (c.email || '') as string,
+        phone: resolveClientPhone(c.profile, c.application),
         accountType: (c.accountType || 'Standard') as string,
         status: c.deleted ? 'closed' : c.suspended ? 'suspended' : 'active',
         hasEmailOptIn: true,

@@ -114,6 +114,7 @@ export interface SimpleClient {
   lastName: string;
   surname: string;
   email: string;
+  phone: string;
   accountType: string;
   status: string;
   hasEmailOptIn: boolean;

@@ -108,6 +108,17 @@ describe('a scheduled message', () => {
     expect(sendMessage.mock.calls[0][1]).toMatchObject({ recipientEmail: 'new@example.com' });
   });
 
+  // Groups used to go to the addresses stored when the message was scheduled.
+  it('uses the clients as they are on the day for a group too', async () => {
+    kvStore.set('communication:groups:g1', { id: 'g1', name: 'G', clientIds: ['c1', 'c2'] });
+    await schedule({ recipientType: 'group', selectedGroups: [{ id: 'g1', name: 'G' }] });
+    getAllClients.mockResolvedValue([
+      { id: 'c1', email: 'new@example.com', firstName: 'One', lastName: 'A' },
+    ]);
+    await processScheduledCampaigns(AT_DUE);
+    expect(sendMessage.mock.calls.map(([, m]) => m.recipientEmail)).toEqual(['new@example.com']);
+  });
+
   it('stays scheduled when the client list cannot be read', async () => {
     const { id } = await schedule();
     getAllClients.mockRejectedValueOnce(new Error('down'));

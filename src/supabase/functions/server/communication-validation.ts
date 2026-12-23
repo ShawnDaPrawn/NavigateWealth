@@ -149,7 +149,7 @@ export const AttachmentSchema = z.object({
 
 export const CreateCampaignSchema = z
   .object({
-    id: z.string().optional(),
+    id: z.uuid().optional(),
     subject: z.string().min(1, 'Subject is required'),
     bodyHtml: z.string().min(1, 'Body is required'),
     channel: z.enum(['email', 'whatsapp']).optional().default('email'),
