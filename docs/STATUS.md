@@ -152,7 +152,8 @@ stated prerequisite has already caused a production outage once.
   A To-Do card can be given to a connected agent by anyone who may edit tasks. The agent
   reads the card and its files, ticks its steps, leaves notes, adds files, asks for help and
   sends it to Review over MCP; a person answers and approves
-  ([agent tasks](runbooks/agent-tasks.md)). Super admins can also ask Vasco for an
+  ([agent tasks](runbooks/agent-tasks.md)). A card that moves to Review, from an agent or a
+  colleague, emails its reviewer (`task_review`, one email per send). Super admins can also ask Vasco for an
   [internal draft](runbooks/password-manager.md#ask-vasco-for-a-draft) from a linked task.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
