@@ -15,7 +15,8 @@ its reviewer as the one who assigned it. Choose someone else, or Unassigned,
 before creating it. Someone without To-Do access who makes one leaves it
 unassigned. A copy keeps no collaborators or reviewer. Ask Vasco and
 compliance tasks go to the client's adviser and the approvers; a client with
-no adviser leaves the Ask Vasco task unassigned. The server records who
+no adviser leaves the Ask Vasco task unassigned. A card an agent makes from a client's
+email goes to that adviser too, if they have To-Do access. The server records who
 assigned each role and rejects a stale edit. Reopen a task after a conflict to
 see the saved version.
 

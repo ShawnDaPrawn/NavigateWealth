@@ -8,15 +8,25 @@
  * database looks and saves in one step (`create_agent_card`), so two runs at the
  * same moment cannot make two. Cards the older email routine made are found by
  * their tag.
+ *
+ * When the sender is a client, the card is linked to them and goes to their
+ * adviser. The agent is not told: it could otherwise ask who is on the book.
  */
 import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { cardText } from './agent-text.ts';
+import { recipientFor } from './client-adviser-recipient.ts';
+import { linkNewTask } from './repositories/task-activity.ts';
 import { createAgentCard } from './repositories/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { sha256Hex } from './sha256.ts';
+import { createModuleLogger } from './stderr-logger.ts';
 import { unassigned } from './task-assignments.ts';
+import { clientByEmail } from './task-client.ts';
+import { getTaskDirectory } from './task-directory.ts';
 import type { KvTask } from './tasks-types.ts';
 import { checked, event, TaskToolError } from './vault-task-tools.ts';
+
+const log = createModuleLogger('vault-task-create');
 
 /** More in 24 hours is a run gone wrong: the busiest day so far had 14. */
 export const CARDS_PER_DAY = 50;
@@ -27,7 +37,7 @@ export interface CreateTaskArgs {
   due?: string;
   priority: 'low' | 'medium' | 'high';
   steps: string[];
-  email?: { message_id: string; conversation_id?: string };
+  email?: { message_id: string; conversation_id?: string; from?: string };
   separate: boolean;
   dry_run: boolean;
 }
@@ -54,6 +64,27 @@ const COLUMN: Record<string, string> = {
   archived: 'archived',
 };
 
+/**
+ * The client who sent the email, and their adviser if that person uses To-Do.
+ * A card with neither is still a card: a failure here never stops it.
+ */
+async function senderOf(address: string | undefined) {
+  const nobody = { clientId: null, owner: null };
+  if (!address) return nobody;
+  try {
+    const client = await clientByEmail(address);
+    if (!client) return nobody;
+    const { id } = await recipientFor(client.id);
+    const { people } = id ? await getTaskDirectory(id) : { people: [] };
+    return { clientId: client.id, owner: people.find((person) => person.id === id) ?? null };
+  } catch (error) {
+    log.warn('Could not look up who sent an email', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return nobody;
+  }
+}
+
 export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
   const { title, description, steps, email } = args;
   for (const text of [title, description ?? '', ...steps]) checked(text);
@@ -65,6 +96,7 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
       ? 'email:' + email.message_id
       : [conn.id, officeDay(now), title.toLowerCase().replace(/\s+/g, ' ')].join(':'),
   );
+  const { clientId, owner } = await senderOf(args.dry_run ? undefined : email?.from);
   const task: KvTask = {
     id,
     title,
@@ -76,6 +108,8 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
     is_template: false,
     due_date: args.due ?? null,
     ...unassigned,
+    assignee_id: owner?.id ?? null,
+    assignee_initials: owner?.initials ?? null,
     tags: [],
     category: null,
     created_by: conn.id,
@@ -95,6 +129,7 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
     { separate: args.separate, limit: CARDS_PER_DAY, dryRun: args.dry_run },
   );
   if (made) {
+    if (clientId) await linkNewTask(id, at, conn.id, clientId);
     await event(conn, 'Made a task', 'task ' + id);
     return {
       created: true,

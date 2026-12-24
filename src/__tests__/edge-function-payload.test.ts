@@ -81,14 +81,12 @@ it('keeps import syntax and literal whitespace in the disposable deploy copy', (
 });
 
 /**
- * Supabase installs every npm package the function names, and answers a deploy
- * that is too heavy with only "Function deploy failed due to an internal error".
- * On 2026-12-24 a PDF library upgrade brought in a drawing library built for
- * eleven platforms (293 MB unpacked). Nothing here noticed, and 31 of the next 33
- * attempts to deploy were refused (docs/INCIDENTS.md).
+ * Supabase installs every npm package the function names. On 2026-12-24 a PDF
+ * library upgrade brought in a drawing library built for eleven platforms (293
+ * MB unpacked) that the server never uses, and nothing here noticed.
  *
- * IF THIS FAILS: a package brings in compiled files for named platforms, which
- * the server never uses. Pin a version without them, or another package.
+ * IF THIS FAILS: a package brings in compiled files for named platforms. Pin a
+ * version without them, or another package.
  */
 describe('Edge Function packages', () => {
   const lock = JSON.parse(readFileSync('src/supabase/functions/server/deno.lock', 'utf8')) as {

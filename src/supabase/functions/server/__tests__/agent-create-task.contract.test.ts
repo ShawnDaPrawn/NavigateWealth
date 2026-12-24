@@ -11,8 +11,10 @@ vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ rpc }) }));
+const { rpc, listUsers } = vi.hoisted(() => ({ rpc: vi.fn(), listUsers: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({
+  createClient: () => ({ rpc, auth: { admin: { listUsers } } }),
+}));
 
 import mcp from '../password-vault-mcp.ts';
 import { connections, events } from '../repositories/vault-store.ts';
@@ -185,4 +187,104 @@ it('refuses a password and a wrong value before anything is looked up', async ()
   ])
     expect((await create(wrong)).code).toBe(-32602);
   expect(asked()).toEqual([]);
+});
+
+/** A client who signs in with `email`, looked after by `adviser`. */
+function client(id: string, email: string, profile: Record<string, unknown> = {}) {
+  kvStore.set(`user_profile:${id}:personal_info`, { accountStatus: 'active', ...profile });
+  return { id, email, user_metadata: {} };
+}
+function staff(id: string, access: boolean) {
+  kvStore.set('personnel:profile:' + id, {
+    id,
+    firstName: 'Sam',
+    lastName: 'Ndlovu',
+    email: id + '@example.test',
+    status: 'active',
+    role: 'adviser',
+  });
+  kvStore.set('permissions:' + id, { personnelId: id, modules: { tasks: { access } } });
+}
+const from = (address: string) => create({ title: 'Reply', email: { ...mail, from: address } });
+const links = () =>
+  rpc.mock.calls.filter(([name]) => name === 'set_task_client').map(([, args]) => args.p_client);
+
+it('links the client who sent the email and gives the card to their adviser', async () => {
+  staff('adviser-1', true);
+  const lee = client('client-1', 'lee@example.test', { adviserId: 'adviser-1' });
+  listUsers.mockResolvedValue({ data: { users: [lee, client('client-2', 'x@example.test')] } });
+  const told = await from('Lee@Example.test');
+  const [{ p_task: task }] = asked();
+  expect(task).toMatchObject({ assignee_id: 'adviser-1', assignee_initials: 'SN' });
+  expect(links()).toEqual(['client-1']);
+  // The agent could otherwise ask who is on the book.
+  expect(JSON.stringify(told)).not.toMatch(/client-1|adviser|Sam/);
+});
+
+it('leaves the card without an owner when nobody can take it', async () => {
+  staff('adviser-1', false);
+  const lee = client('client-1', 'lee@example.test', { adviserId: 'adviser-1' });
+  listUsers.mockResolvedValue({ data: { users: [lee, client('client-2', 'x@example.test')] } });
+  await from('lee@example.test');
+  await from('x@example.test');
+  expect(asked().map(({ p_task }) => p_task.assignee_id)).toEqual([null, null]);
+  expect(links()).toEqual(['client-1', 'client-2']);
+});
+
+it('links nobody when the address is unknown, shared or cannot be looked up', async () => {
+  const both = { secondaryEmail: 'home@example.test' };
+  listUsers.mockResolvedValue({
+    data: {
+      users: [
+        client('client-1', 'lee@example.test', both),
+        client('client-2', 'x@example.test', both),
+        client('client-3', 'gone@example.test', { accountStatus: 'closed' }),
+      ],
+    },
+  });
+  for (const address of [
+    'stranger@example.test',
+    'home@example.test',
+    'gone@example.test',
+    '/O=EXCHANGE/CN=RECIPIENTS/CN=LEE',
+    ' ',
+  ])
+    expect(await from(address)).toMatchObject({ created: true });
+  listUsers.mockRejectedValue(new Error('down'));
+  expect(await from('lee@example.test')).toMatchObject({ created: true });
+  expect(links()).toEqual([]);
+});
+
+it('takes a shared mailbox to be the person who signs in with it', async () => {
+  listUsers.mockResolvedValue({
+    data: {
+      users: [
+        client('parent', 'home@example.test'),
+        client('child', 'home+child@example.test', { secondaryEmail: 'home@example.test' }),
+      ],
+    },
+  });
+  await from('home@example.test');
+  expect(links()).toEqual(['parent']);
+});
+
+it.each([
+  ['the profile', { email: 'Work@Example.test' }],
+  ['an older profile', { personalInformation: { email: 'work@example.test' } }],
+  ['the second address', { secondaryEmail: 'work@example.test' }],
+])('links a client by an address saved in %s, not only the sign-in', async (_where, saved) => {
+  listUsers.mockResolvedValue({
+    data: { users: [client('client-1', 'lee@example.test', saved)] },
+  });
+  await from('work@example.test');
+  expect(links()).toEqual(['client-1']);
+});
+
+it('looks nobody up for a check or a card that is there already', async () => {
+  answers({ made: false, why: 'checked', cards: [] });
+  await create({ title: 'Reply', email: { ...mail, from: 'lee@example.test' }, dry_run: true });
+  expect(listUsers).not.toHaveBeenCalled();
+  answers({ made: false, why: 'same', cards: [] });
+  await from('lee@example.test');
+  expect(links()).toEqual([]);
 });

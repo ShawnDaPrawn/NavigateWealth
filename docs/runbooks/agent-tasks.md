@@ -226,7 +226,16 @@ because someone asked the agent for one. It has its own switch, **Make tasks**
 switches it on. It does not need **Tasks**: an agent can make cards without
 being given any.
 
-- The card goes to the top of To do with no owner and no client. The board says
+- **A client's email goes to their adviser.** The agent sends the sender's address
+  (`from`). If it is the sign-in, contact or second address of one client, the
+  card is linked to them and their adviser owns it. The person who signs in with
+  a family's shared mailbox comes first; if the address could still be two
+  people, the card is linked to nobody. With no adviser on the client's record,
+  or one without To-Do access, the card has no owner and is under **Unassigned**.
+  The agent is never told whether the sender is a client.
+- An address can be forged, so check who wrote before acting on the card, as you
+  would for the email.
+- The card goes to the top of To do. The board says
   "From an email" or "Made by Claude", the task page and its history name the
   agent, and Activity shows "Made a task". The agent cannot read or change the
   card afterwards, unless a person gives it to it.
