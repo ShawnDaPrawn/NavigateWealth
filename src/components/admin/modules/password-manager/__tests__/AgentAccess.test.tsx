@@ -66,13 +66,9 @@ it('shows what an agent can do and switches its tasks off', async () => {
   ).toEqual(['Tasks', 'No clients', 'Skills: read', 'Passwords: ask me']);
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   await screen.findByRole('heading', { name: 'What Claude can do' });
-  expect(['Tasks', 'Skills', 'Clients', 'Passwords', 'Services'].map(pressed)).toEqual([
-    'Do work',
-    'Read',
-    'Off',
-    'Ask me',
-    'Every service',
-  ]);
+  expect(
+    ['Tasks', 'Make tasks', 'Skills', 'Clients', 'Passwords', 'Services'].map(pressed),
+  ).toEqual(['Do work', 'Off', 'Read', 'Off', 'Ask me', 'Every service']);
   fireEvent.click(
     within(screen.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'Off' }),
   );
@@ -86,12 +82,34 @@ it('shows what an agent can do and switches its tasks off', async () => {
         serviceIds: null,
         passwords: 'ask',
         tasks: 'off',
+        makesTasks: false,
         clients: 'off',
         writesSkills: false,
       },
       expect.anything(),
     ),
   );
+});
+
+it('lets an agent make tasks, with its own tasks off', async () => {
+  agents = [agent({ tasks: 'off' })];
+  show('agents');
+  fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+  await screen.findByRole('dialog');
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Make tasks' })).getByRole('button', { name: 'On' }),
+  );
+  expect(screen.getByText(/The same email never makes two/)).toBeDefined();
+  agents = [agent({ tasks: 'off', makesTasks: true })];
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(vi.mocked(api.put).mock.calls[0]?.[1]).toMatchObject({ tasks: 'off', makesTasks: true }),
+  );
+  // The list then says so, and the choice is still on when it is opened again.
+  expect(await screen.findByText('Makes tasks')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  await screen.findByRole('dialog');
+  expect(pressed('Make tasks')).toBe('On');
 });
 
 it('keeps tasks off when something else is changed', async () => {
@@ -141,13 +159,22 @@ it('switches on the client of its task, and off again with its tasks', async () 
 it('lists every tool in plain words, with who has each switch on', async () => {
   agents = [
     agent({ clients: 'task' }),
-    agent({ id: 'c2', name: 'ChatGPT', tasks: 'off', clients: 'task', passwords: 'never' }),
+    agent({
+      id: 'c2',
+      name: 'ChatGPT',
+      tasks: 'off',
+      makesTasks: true,
+      clients: 'task',
+      passwords: 'never',
+    }),
     agent({ id: 'c3', name: 'Gone', status: 'revoked' }),
   ];
   show('tools');
   const tasks = await screen.findByRole('region', { name: 'Tasks' });
   await within(tasks).findByText('on for Claude');
   expect(within(tasks).getByText('send_for_review')).toBeDefined();
+  expect(within(tasks).getByText('create_task')).toBeDefined();
+  expect(within(tasks).getByText('on for ChatGPT')).toBeDefined();
   expect(within(tasks).getByText('No tool can complete a task.')).toBeDefined();
   const clients = screen.getByRole('region', { name: 'Clients' });
   expect(within(clients).getByText('get_task_client')).toBeDefined();
