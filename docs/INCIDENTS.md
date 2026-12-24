@@ -12,7 +12,39 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-24 - Supabase Refuses Two In Three Deploys Of The Main Function, And Our First Explanation Was Wrong
+
+- **Symptom:** #909 replaced the PDF library that the entry below blames for
+  the refused deploys. Its own deploy was then refused on all six attempts with
+  the same `500 {"message":"Function deploy failed due to an internal error"}`,
+  and went through on the second attempt of a re-run.
+- **What the logs show.** Every deploy log since 27 September was read: about
+  460 of 660 attempts to deploy `make-server-91ed8379` were refused, in every
+  week and whatever had changed (424 of 623 before #904, 38 of 41 since). The
+  seven smaller functions, deployed by the same job minutes later, had 188 real
+  deploys and no refusal at all.
+- **Cause:** not the time of day, not one change and not the PDF library. It is
+  something only the main function has, and its size is the likely reason. It
+  uploads about 700 files, 4.06 MB, and `--use-api` leaves the bundling to
+  Supabase, which documents 5 MB as the limit for that and 20 MB for a function
+  bundled locally by its CLI. Supabase gives no reason with its 500, so this is
+  not proven. Why this day was worse than others is not known.
+- **Still open:** six attempts and a re-run get most changes out, so a merge can
+  sit undeployed until someone looks. The way out to try next is to bundle on
+  the runner instead of at Supabase.
+- **Why we got it wrong:** the "revision before #904 deployed first time" was a
+  redeploy of what was already live. Supabase answers that in about a second
+  without building anything. The real deploy of that revision had been refused
+  twice. One comparison was taken as proof while the logs of 250 runs were
+  there to read.
+- **Lesson:** before blaming the latest change for a failure that comes and
+  goes, count how often it happened before that change. A deploy that finishes
+  in a second proves nothing.
+
 ### 2026-12-24 - Deploys Were Refused 31 Times In 33: A PDF Library Brought In A Drawing Library For Eleven Platforms
+
+> **Corrected the same day.** The PDF library was not the cause: see the entry
+> above. The upgrade did add the weight described here, and the new check stays.
 
 - **Symptom:** after #904 the `Deploy Supabase Edge Function` run answered
   `500 {"message":"Function deploy failed due to an internal error"}` 16 times
