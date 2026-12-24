@@ -26,7 +26,7 @@ vi.mock('../repositories/tasks-repository.ts', async (original) => ({
 vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
   permissionRecords: { get: permission, listAll: async () => [await permission('staff')] },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ rpc, from: () => ({ insert }) }),
 }));
 

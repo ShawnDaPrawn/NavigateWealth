@@ -5,7 +5,7 @@
  * Responsible only for Data Access (KV) and Logging.
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError, NotFoundError } from './error.middleware.ts';
 import {

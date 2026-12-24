@@ -15,7 +15,7 @@
  * Edge Function (no SUPABASE_URL, i.e. unit tests) it is a no-op.
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getRequestContext } from './request-context.ts';
 import {

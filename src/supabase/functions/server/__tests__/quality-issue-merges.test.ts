@@ -56,7 +56,7 @@ const table = vi.hoisted(() => {
   }
   return { state, from, rpc };
 });
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: vi.fn(() => ({ rpc: table.rpc, from: table.from })),
 }));
 vi.mock('../kv_store.tsx', async () =>

@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   clients,
   grants,

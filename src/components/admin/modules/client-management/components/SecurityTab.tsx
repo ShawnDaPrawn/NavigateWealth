@@ -46,15 +46,14 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
   // on a household mailbox is somebody else's. Sign-in is about the login
   // identity, so read `signInEmail` and only fall back for records fetched
   // before the field existed.
-  const [currentAuthEmail, setCurrentAuthEmail] = useState(
-    selectedClient.signInEmail || selectedClient.email,
-  );
+  const signInEmail = selectedClient.signInEmail || selectedClient.email;
+  const [currentAuthEmail, setCurrentAuthEmail] = useState(signInEmail);
   const [newEmail, setNewEmail] = useState('');
   const [newEmailCode, setNewEmailCode] = useState('');
   const hasPendingEmailChange = Boolean(securityStatus.pendingEmailChange);
   /** This client signs in with a derived alias off somebody else's mailbox. */
   const sharesMailbox = Boolean(
-    selectedClient.signInEmail && selectedClient.signInEmail !== selectedClient.email,
+    currentAuthEmail === selectedClient.signInEmail && currentAuthEmail !== selectedClient.email,
   );
 
   const fetchSecurityStatus = useCallback(async () => {
@@ -103,10 +102,10 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
   }, [selectedClient?.id, fetchSecurityStatus, fetchActivityLogs]);
 
   useEffect(() => {
-    setCurrentAuthEmail(selectedClient.email);
+    setCurrentAuthEmail(signInEmail);
     setNewEmail('');
     setNewEmailCode('');
-  }, [selectedClient.email, selectedClient.id]);
+  }, [signInEmail, selectedClient.id]);
 
   const handleSuspendAccount = async () => {
     if (!selectedClient?.id || !user?.id) return;

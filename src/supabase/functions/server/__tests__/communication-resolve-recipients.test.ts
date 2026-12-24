@@ -56,7 +56,7 @@ vi.mock('../email-service.ts', () => ({
   getFooterSettings: vi.fn(async () => ({})),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: vi.fn() }));
 
 // repo: cache miss, then return the stored group on demand
 const { getGroup, getGroupMembersCache, setGroupMembersCache } = vi.hoisted(() => ({

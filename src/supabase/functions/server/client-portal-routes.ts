@@ -13,6 +13,7 @@
 import { Hono } from 'npm:hono';
 import { policyRegisterList } from './policy-register.ts';
 import { checkRateLimit } from './rateLimiter.ts';
+import { z } from 'npm:zod@4.6.7';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
@@ -79,10 +80,8 @@ app.get('/portfolio/:clientId', requireAuth, async (c) => {
   }
 });
 
-// ============================================================================
-// COMMUNICATION PREFERENCES
-// ============================================================================
-
+// =====================================================================// COMMUNICATION PREFERENCES
+// =====================================================================
 /**
  * GET /comm-prefs — Load the current user's communication preferences
  */
@@ -101,6 +100,12 @@ app.get(
   }),
 );
 
+// Missing channels stay off. Coercion would treat the string "false" as an opt-in.
+const channelPreferences = z.object({
+  email: z.boolean().default(false),
+  sms: z.boolean().default(false),
+});
+
 /**
  * PUT /comm-prefs — Save the current user's communication preferences
  */
@@ -112,29 +117,29 @@ app.put(
     if (!userId) return c.json({ error: 'Unauthorized' }, 401);
 
     const body = await c.req.json();
-    const { transactional, marketing, frequency } = body;
-
-    // Validate shape
-    if (!transactional || typeof transactional !== 'object') {
-      return c.json({ error: 'transactional preferences object is required' }, 400);
+    const transactional = channelPreferences.safeParse(body?.transactional);
+    if (!transactional.success) {
+      return c.json(
+        { error: 'Invalid transactional preferences. Use boolean email and sms flags.' },
+        400,
+      );
     }
-    if (!marketing || typeof marketing !== 'object') {
-      return c.json({ error: 'marketing preferences object is required' }, 400);
+    const marketing = channelPreferences.safeParse(body?.marketing);
+    if (!marketing.success) {
+      return c.json(
+        { error: 'Invalid marketing preferences. Use boolean email and sms flags.' },
+        400,
+      );
     }
+    const { frequency } = body;
     if (!['realtime', 'daily', 'weekly'].includes(frequency)) {
       return c.json({ error: 'frequency must be realtime, daily, or weekly' }, 400);
     }
 
     const prefs = {
       userId,
-      transactional: {
-        email: !!transactional.email,
-        sms: !!transactional.sms,
-      },
-      marketing: {
-        email: !!marketing.email,
-        sms: !!marketing.sms,
-      },
+      transactional: transactional.data,
+      marketing: marketing.data,
       frequency,
       updatedAt: new Date().toISOString(),
     };
@@ -146,10 +151,8 @@ app.put(
   }),
 );
 
-// ============================================================================
-// ASK FOR A CHANGE TO A POLICY
-// ============================================================================
-
+// =====================================================================// ASK FOR A CHANGE TO A POLICY
+// =====================================================================
 /** Change requests a client may send in an hour. */
 export const CHANGE_REQUESTS_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;

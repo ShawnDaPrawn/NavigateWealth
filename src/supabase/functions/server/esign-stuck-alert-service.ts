@@ -19,7 +19,7 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { sendEmail } from './email-service.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { shouldDeliverSenderEvent } from './esign-notification-prefs.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';

@@ -5,10 +5,15 @@
  * Includes "Immune System" runtime validation using Zod
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
+import {
+  parseTemplateStatus,
+  StoredComplianceSignOffSchema,
+  StoredRequestPrioritySchema,
+} from './requests-validation.ts';
 import {
   RequestTemplate,
   Request,
@@ -27,11 +32,6 @@ const log = createModuleLogger('requests-service');
 // ============================================================================
 // ZOD SCHEMAS FOR RUNTIME VALIDATION
 // ============================================================================
-
-// Helper for enum validation with fallback
-function createEnumSchema<T extends Record<string, string>>(enumObj: T, fallback: T[keyof T]) {
-  return z.nativeEnum(enumObj).catch(fallback);
-}
 
 // Request Schema - Lenient and Healing
 const RequestAssigneeSchema = z.object({
@@ -59,19 +59,6 @@ const LifecycleStageStatusSchema = z.object({
   notes: z.string().optional(),
 });
 
-const DeficiencySchema = z.object({
-  id: z.string(),
-  description: z.string(),
-  requiresDocument: z.boolean(),
-  requiresComment: z.boolean(),
-  createdBy: z.string(),
-  createdAt: z.string(),
-  resolvedAt: z.string().optional(),
-  resolvedBy: z.string().optional(),
-  remedialDocumentIds: z.array(z.string()).default([]),
-  remedialComment: z.string().optional(),
-});
-
 // The main Request schema that "heals" bad data
 const RequestSchema = z
   .object({
@@ -79,8 +66,8 @@ const RequestSchema = z
     templateId: z.string(),
     templateVersion: z.number().default(1),
 
-    status: createEnumSchema(RequestStatus, RequestStatus.NEW),
-    priority: createEnumSchema(RequestPriority, RequestPriority.MEDIUM),
+    status: z.enum(RequestStatus).catch(RequestStatus.NEW),
+    priority: StoredRequestPrioritySchema,
 
     clientId: z.string().optional(),
     clientName: z.string().optional(),
@@ -114,18 +101,7 @@ const RequestSchema = z
         stageHistory: [],
       }),
 
-    complianceSignOff: z
-      .object({
-        required: z.boolean().default(false),
-        outcome: z.nativeEnum(ApprovalOutcome).optional(),
-        approvedBy: z.string().optional(),
-        approvedAt: z.string().optional(),
-        deficiencies: z.array(DeficiencySchema).default([]),
-      })
-      .default({
-        required: false,
-        deficiencies: [],
-      }),
+    complianceSignOff: StoredComplianceSignOffSchema,
 
     finalised: z.boolean().default(false),
     finalisedAt: z.string().optional(),
@@ -144,6 +120,15 @@ const RequestSchema = z
 // SERVICE CLASS
 // ============================================================================
 
+// Read older templates without changing the stored version or audit history.
+function normalizeTemplate(template: RequestTemplate): RequestTemplate {
+  return {
+    ...template,
+    status: parseTemplateStatus(template.status) ?? template.status,
+    defaultPriority: StoredRequestPrioritySchema.parse(template.defaultPriority),
+  };
+}
+
 export class RequestsService {
   // ==========================================================================
   // TEMPLATE MANAGEMENT
@@ -157,11 +142,8 @@ export class RequestsService {
     category?: string[];
   }): Promise<RequestTemplate[]> {
     try {
-      // Remove generic type argument as kv.getByPrefix does not support it
-      const allTemplates = (await kv.getByPrefix('requests:template:')) as RequestTemplate[];
-
-      // We accept templates as they are for now, assuming they are less prone to "zombie" issues
-      // but we could add Zod validation here too if needed.
+      const templates = (await kv.getByPrefix('requests:template:')) as RequestTemplate[];
+      const allTemplates = templates.map(normalizeTemplate);
 
       if (!filters) {
         return allTemplates;
@@ -186,9 +168,8 @@ export class RequestsService {
    */
   async getTemplateById(templateId: string): Promise<RequestTemplate | null> {
     try {
-      // Remove generic type argument
-      const template = (await kv.get(`requests:template:${templateId}`)) as RequestTemplate;
-      return template;
+      const template = (await kv.get(`requests:template:${templateId}`)) as RequestTemplate | null;
+      return template ? normalizeTemplate(template) : null;
     } catch (error) {
       throw new APIError(`Failed to retrieve template: ${error}`, 500);
     }
@@ -555,13 +536,14 @@ export class RequestsService {
       }
 
       if (template.status !== TemplateStatus.ACTIVE) {
-        throw new Error('Cannot create request from inactive template');
+        throw new APIError(
+          'Cannot create request from inactive template',
+          409,
+          'INACTIVE_TEMPLATE',
+        );
       }
 
       const now = new Date().toISOString();
-      // The id is the ONLY credential on the public completion link
-      // (GET /requests/:id takes no session), so it comes from a CSPRNG. It used
-      // to be a timestamp plus nine characters of Math.random.
       const requestId = `req_${crypto.randomUUID()}`;
 
       // Initialize compliance checklist status
@@ -612,6 +594,7 @@ export class RequestsService {
 
       return newRequest;
     } catch (error) {
+      if (error instanceof APIError && error.statusCode === 409) throw error;
       log.error('Failed to create request', error as Error, { templateId });
       throw new Error(`Failed to create request: ${error}`, { cause: error });
     }
@@ -776,7 +759,9 @@ export class RequestsService {
         requestId,
         outcome === ApprovalOutcome.APPROVED
           ? AuditAction.COMPLIANCE_APPROVED
-          : AuditAction.COMPLIANCE_REJECTED,
+          : outcome === ApprovalOutcome.PENDING
+            ? AuditAction.COMPLIANCE_DEFERRED
+            : AuditAction.COMPLIANCE_REJECTED,
         userId,
         userName,
         { outcome, deficiencies },
@@ -813,7 +798,11 @@ export class RequestsService {
         request.complianceSignOff.required &&
         request.complianceSignOff.outcome !== ApprovalOutcome.APPROVED
       ) {
-        throw new Error('Compliance sign-off must be approved before finalisation');
+        throw new APIError(
+          'Compliance sign-off must be approved before finalisation',
+          409,
+          'COMPLIANCE_APPROVAL_REQUIRED',
+        );
       }
 
       const now = new Date().toISOString();
@@ -833,6 +822,7 @@ export class RequestsService {
 
       return updatedRequest;
     } catch (error) {
+      if (error instanceof APIError && error.statusCode === 409) throw error;
       log.error('Failed to finalise request', error as Error, { requestId });
       throw new Error(`Failed to finalise request: ${error}`, { cause: error });
     }

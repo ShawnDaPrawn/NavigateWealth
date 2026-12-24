@@ -1,0 +1,227 @@
+import { describe, it, vi, expect, expectTypeOf } from 'vitest';
+import { cleanup, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { MemoryRouter } from 'react-router';
+import { AdviceEngineModule } from '../../AdviceEngineModule';
+import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
+import { ModuleNarrativesEditor } from '../roa-steps/ModuleNarrativesEditor';
+import { SelectedClientCard } from '../roa-steps/SelectedClientCard';
+import { RoAStepClient } from '../roa-steps/RoAStepClient';
+import { EMPTY_CONTRACT } from '../roaContractHelpers';
+import { moduleContractToRuntimeModule } from '../../roaModuleRuntime';
+import * as publicTypes from '../../types';
+
+const service = vi.hoisted(() => ({
+  roaApi: {
+    getModuleContracts: vi.fn(),
+    getModuleContractSchemaFormat: vi.fn().mockResolvedValue(null),
+    getModuleConversation: vi.fn(),
+    sendModuleMessage: vi.fn(),
+    saveModuleNarrative: vi.fn(),
+  },
+  aiIntelligenceApi: { searchClients: vi.fn() },
+  adviceEngineApi: { personnel: { getPersonnel: vi.fn().mockResolvedValue([]) } },
+}));
+vi.mock('../../api', () => service);
+vi.mock('@/components/auth/AuthContext', () => ({
+  useAuth: () => ({ user: { role: 'super_admin' } }),
+}));
+const moduleId = 'income-needs';
+const contract = { ...EMPTY_CONTRACT, id: moduleId, title: 'Income needs' };
+const runtime = moduleContractToRuntimeModule(contract);
+const draft: publicTypes.RoADraft = {
+  id: 'draft1',
+  status: 'draft',
+  selectedModules: [moduleId],
+  moduleData: {},
+  version: 1,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+function change(input: HTMLElement, value: string) {
+  fireEvent.change(input, { target: { value } });
+}
+async function tab(name: string) {
+  fireEvent.mouseDown(await screen.findByRole('tab', { name }), { button: 0 });
+}
+function openContracts(mode: 'form' | 'conversation') {
+  service.roaApi.getModuleContracts.mockResolvedValue([{ ...contract, authoringMode: mode }]);
+  renderWithQueryClient(
+    <MemoryRouter initialEntries={['/?tab=roa-contracts&contract=income-needs']}>
+      <AdviceEngineModule />
+    </MemoryRouter>,
+  );
+}
+
+describe('record of advice contract editor', () => {
+  it('keeps drafts and conversations available through a type-only public entry point', () => {
+    expectTypeOf<publicTypes.RoADraft['moduleNarratives']>().toEqualTypeOf<
+      Record<string, publicTypes.RoAModuleNarrative> | undefined
+    >();
+    expectTypeOf<
+      ReturnType<typeof moduleContractToRuntimeModule>
+    >().toEqualTypeOf<publicTypes.RoAModule>();
+    expect(Object.keys(publicTypes)).toEqual([]);
+  });
+  it('previews a newly added field and keeps evidence details across tab changes', async () => {
+    openContracts('form');
+    await tab('Fields');
+    fireEvent.click(screen.getByRole('button', { name: 'Field' }));
+    change(screen.getByDisplayValue('New Field'), 'Target salary');
+    await tab('Evidence');
+    fireEvent.click(screen.getByRole('button', { name: 'Evidence' }));
+    change(screen.getByDisplayValue('New Evidence'), 'Payslip');
+    await tab('Preview');
+    expect(screen.getByText('Target salary')).toBeTruthy();
+    expect(screen.getByText('Rationale')).toBeTruthy();
+    await tab('Evidence');
+    expect(screen.getByDisplayValue('Payslip')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Conversation' })).toBeNull();
+  });
+  it('preserves the interview prompt, renders a client token, and normalises disclosure lines', async () => {
+    openContracts('conversation');
+    await tab('Conversation');
+    change(screen.getByLabelText('Opening Message'), 'How much income do you need?');
+    await tab('Document');
+    const template = screen.getByPlaceholderText(/Use safe tokens/) as HTMLTextAreaElement;
+    change(template, 'Prepared for NAME');
+    template.setSelectionRange(13, 17);
+    fireEvent.click(screen.getByRole('button', { name: 'Client name' }));
+    expect(template.value).toBe('Prepared for {{client.displayName}}');
+    expect(screen.getByText('Prepared for Jane Client')).toBeTruthy();
+    await tab('Disclosures');
+    const disclosure = screen
+      .getAllByRole('textbox')
+      .find((element) => element.tagName === 'TEXTAREA' && !(element as HTMLTextAreaElement).value);
+    expect(disclosure).toBeDefined();
+    change(disclosure!, ' Costs  \n\n Risks ');
+    expect((disclosure as HTMLTextAreaElement).value).toBe('Costs\nRisks');
+    await tab('Conversation');
+    expect(screen.getByDisplayValue('How much income do you need?')).toBeTruthy();
+  });
+});
+
+describe('client and module capture', () => {
+  it('switches from client search to new client entry without retaining an existing id', async () => {
+    const client = {
+      user_id: 'c4',
+      first_name: 'Chris',
+      last_name: 'Example',
+      email: 'chris@example.test',
+    };
+    service.aiIntelligenceApi.searchClients.mockResolvedValue({ clients: [client], totalCount: 1 });
+    const onUpdate = vi.fn();
+    const view = renderWithQueryClient(
+      <MemoryRouter>
+        <RoAStepClient draft={draft} onUpdate={onUpdate} />
+      </MemoryRouter>,
+    );
+    change(screen.getByPlaceholderText(/Start typing/), 'Chris');
+    fireEvent.click(await screen.findByText(client.email));
+    expect(onUpdate).toHaveBeenCalledWith({ clientId: 'c4', clientData: undefined });
+    await tab('Create new client');
+    const email = screen.getByPlaceholderText('john.smith@email.com');
+    change(email, 'broken');
+    fireEvent.blur(email);
+    expect(screen.getByText('Enter an email address like name@example.com')).toBeTruthy();
+    change(email, 'new@example.test');
+    expect(onUpdate).toHaveBeenLastCalledWith({
+      clientId: undefined,
+      clientData: expect.objectContaining({ email: 'new@example.test' }),
+    });
+    view.unmount();
+    renderWithQueryClient(<SelectedClientCard client={client} />);
+    expect(screen.getByText('Chris Example')).toBeTruthy();
+    expect(screen.getByText('N/A')).toBeTruthy();
+  });
+  it('stores raw values and normalized output together for a form-based contract', () => {
+    const onUpdate = vi.fn();
+    renderWithQueryClient(
+      <RoAStepModuleConversation
+        draft={draft}
+        onUpdate={onUpdate}
+        modules={[{ ...runtime, authoringMode: 'form' }]}
+      />,
+    );
+    change(screen.getByRole('textbox'), 'Preserve emergency savings');
+    const data = { rationale: 'Preserve emergency savings' };
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        moduleData: { [moduleId]: data },
+        moduleOutputs: { [moduleId]: expect.objectContaining({ sourceData: data }) },
+      }),
+    );
+  });
+  it('rolls back rejected messages, retains the text for retry, then accepts server completion', async () => {
+    const { getModuleConversation, sendModuleMessage } = service.roaApi;
+    getModuleConversation.mockResolvedValue({ conversation: { status: 'pending', messages: [] } });
+    sendModuleMessage.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({
+      conversation: {
+        status: 'complete',
+        messages: [{ id: 'reply', role: 'assistant', content: 'Needs captured' }],
+      },
+    });
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+      const onUpdate = vi.fn();
+      renderWithQueryClient(
+        <RoAStepModuleConversation
+          draft={draft}
+          modules={[{ ...runtime, authoringMode: 'conversation' }]}
+          onUpdate={onUpdate}
+        />,
+      );
+      const composer = screen.getByPlaceholderText(/Type your message/) as HTMLTextAreaElement;
+      await waitFor(() => expect(composer.disabled).toBe(false));
+      change(composer, 'Cover mortgage');
+      const send = screen.getByRole('button', { name: 'Send' });
+      fireEvent.click(send);
+      await waitFor(() => expect(composer.value).toBe('Cover mortgage'));
+      expect(sendModuleMessage).toHaveBeenCalledWith('draft1', moduleId, 'Cover mortgage');
+      expect(screen.queryByText('Cover mortgage', { selector: 'div' })).toBeNull();
+      await waitFor(() => expect(send.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(send);
+      expect(await screen.findByText('Needs captured')).toBeTruthy();
+      await waitFor(() =>
+        expect(onUpdate).toHaveBeenCalledWith({
+          moduleConversationStatus: { [moduleId]: 'complete' },
+        }),
+      );
+      expect(composer.value).toBe('');
+    } finally {
+      cleanup();
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+  it('only saves changed narrative text and honours the draft lock', async () => {
+    const narrative = {
+      moduleId,
+      generatedAt: '2026-02-02',
+      sections: [{ id: 's1', title: 'Need', markdown: 'Initial advice' }],
+    };
+    const next = {
+      ...narrative,
+      sections: [{ ...narrative.sections[0], markdown: 'Revised advice' }],
+    };
+    service.roaApi.saveModuleNarrative.mockResolvedValue({ narrative: next });
+    const onUpdate = vi.fn();
+    const props = { onUpdate, modules: [runtime] };
+    const record = { ...draft, moduleNarratives: { [moduleId]: narrative } };
+    const view = renderWithQueryClient(<ModuleNarrativesEditor {...props} draft={record} />);
+    const text = screen.getByDisplayValue('Initial advice') as HTMLTextAreaElement;
+    fireEvent.blur(text);
+    expect(service.roaApi.saveModuleNarrative).not.toHaveBeenCalled();
+    change(text, 'Revised advice');
+    fireEvent.blur(text);
+    await waitFor(() =>
+      expect(onUpdate).toHaveBeenCalledWith({ moduleNarratives: { [moduleId]: next } }),
+    );
+    expect(service.roaApi.saveModuleNarrative).toHaveBeenCalledWith('draft1', moduleId, [
+      { id: 's1', markdown: 'Revised advice' },
+    ]);
+    view.rerender(
+      <ModuleNarrativesEditor {...props} draft={{ ...record, lockedAt: '2026-02-03' }} />,
+    );
+    expect(text.disabled).toBe(true);
+  });
+});

@@ -3,7 +3,7 @@
  * whose card it is and what state it must be in is in the database functions
  * (migrations `task_agent_work` and later), which lock the task they act on.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import type {
   AgentCard,
   AgentTask,

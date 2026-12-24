@@ -9,7 +9,7 @@
  */
 
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { RISK_BANDS, SUBJECT_KINDS, type RmcpConfig } from '../../../shared/compliance/rmcp.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import { requireAdmin } from './auth-mw.ts';

@@ -15,7 +15,7 @@
  * Compose path (which only copies images) does not sit in the AI-spend graph.
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 
 const log = createModuleLogger('social-assets-storage');

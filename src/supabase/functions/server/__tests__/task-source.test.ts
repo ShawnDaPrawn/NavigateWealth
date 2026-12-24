@@ -19,7 +19,7 @@ vi.mock('../email-service.ts', () => ({
   createEmailTemplate: (content: string) => content,
   sendEmail: async () => false,
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({}) }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({}) }));
 
 import { COMPLIANCE_TASK_AUTHOR } from '../compliance-notify.ts';
 import { buildAutomationTask } from '../quality-issues-automation.ts';

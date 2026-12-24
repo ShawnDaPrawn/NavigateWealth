@@ -93,7 +93,7 @@ export const clientApi = {
   updateClientProfile: async (userId: string, data: ProfileData): Promise<void> => {
     try {
       const profileKey = `user_profile:${userId}:personal_info`;
-      await api.post(ENDPOINTS.PERSONAL_INFO, { key: profileKey, data });
+      await api.post(ENDPOINTS.PERSONAL_INFO, { key: profileKey, data, mode: 'merge' });
     } catch (error) {
       logger.error('Failed to update client profile', error, { userId });
       throw error;

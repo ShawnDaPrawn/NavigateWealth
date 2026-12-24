@@ -4,7 +4,7 @@
  *
  * It is made when first used, so importing the function reads no credentials.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../server/supabase-sdk.ts';
 
 let client: ReturnType<typeof createClient> | undefined;
 

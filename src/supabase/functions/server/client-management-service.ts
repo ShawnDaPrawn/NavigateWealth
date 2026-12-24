@@ -4,7 +4,7 @@
  * Business logic for client management
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { NotFoundError } from './error.middleware.ts';

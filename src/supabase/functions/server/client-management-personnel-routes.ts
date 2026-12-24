@@ -18,7 +18,7 @@ import { formatZodError } from './shared-validation-utils.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { MAX_REASSIGN_BATCH, reassignClients } from './personnel-client-reassign-service.ts';
 import { personnelDocumentUrl, uploadPersonnelDocument } from './personnel-documents-service.ts';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 const app = new Hono();
 const log = createModuleLogger('personnel');

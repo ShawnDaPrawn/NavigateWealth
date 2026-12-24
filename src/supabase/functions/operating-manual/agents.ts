@@ -1,6 +1,6 @@
 /** A To-Do card and the agent working on it: who has it, give it, answer it, take it back. */
 import type { Context } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { VASCO_AGENT_ID } from '../../../shared/task-agents.ts';
 import { carriesSecret } from '../server/agent-text.ts';
 import {

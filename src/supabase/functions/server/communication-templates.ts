@@ -8,7 +8,7 @@
  */
 import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
-import type { z } from 'npm:zod@4.6.5';
+import type { z } from 'npm:zod@4.6.7';
 import { NotFoundError, ValidationError } from './error.middleware.ts';
 import { DEFAULT_TEMPLATES, getEmailTemplate, KV_PREFIX_TEMPLATE } from './email-core.ts';
 import type { Template } from './communication-types.ts';

@@ -111,7 +111,7 @@ async function requireCronOrAdminAuth(
   // 2. Admin JWT (frontend path) — validate via Supabase Auth
   if (token) {
     try {
-      const { createClient } = await import('jsr:@supabase/supabase-js@2.49.8');
+      const { createClient } = await import('./supabase-sdk.ts');
       const supabase = createClient(
         Deno.env.get('SUPABASE_URL')!,
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,

@@ -9,7 +9,7 @@
  *   Validation schemas are defined separately and applied in route handlers.
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { UUID_REGEX } from './shared-validation-utils.ts';
 
 // ============================================================================

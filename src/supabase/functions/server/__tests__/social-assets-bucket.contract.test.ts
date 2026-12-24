@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
   updateBucket: vi.fn(async () => ({ data: null, error: null })),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ storage: api }),
 }));
 vi.mock('../stderr-logger.ts', async () =>

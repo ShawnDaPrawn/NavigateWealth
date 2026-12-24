@@ -15,7 +15,7 @@ vi.mock('../quality-issues-runtime-server.ts', () => ({
   readErrorBody: vi.fn(),
 }));
 // Only "last used" is written, and losing that race is allowed.
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: () => ({
       update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ data: [], error: null }) }) }) }),

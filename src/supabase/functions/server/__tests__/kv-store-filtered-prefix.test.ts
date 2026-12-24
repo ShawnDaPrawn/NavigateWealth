@@ -33,7 +33,7 @@ function builder() {
   return chain;
 }
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: (table: string) => {
       recorded.push({ method: 'from', args: [table] });

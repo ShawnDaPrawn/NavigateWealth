@@ -16,6 +16,7 @@ import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import { completionGuardsPass, mapNarrative } from './advice-engine-roa-outcome.ts';
 import type { RoAModuleContract } from './advice-engine-roa-contract-types.ts';
 import type {
   AuthUserLike,
@@ -97,10 +98,14 @@ export class AdviceEngineRoAConversationService {
     return contract;
   }
 
-  private assertEditable(draft: RoADraftRecord, moduleId: string): void {
+  private assertUnlocked(draft: RoADraftRecord): void {
     if (draft.lockedAt) {
       throw new ValidationError('Finalised RoA records are locked. Create a new version instead.');
     }
+  }
+
+  private assertEditable(draft: RoADraftRecord, moduleId: string): void {
+    this.assertUnlocked(draft);
     if (!draft.selectedModules.includes(moduleId)) {
       throw new ValidationError('This module is not part of the current RoA draft.');
     }
@@ -117,6 +122,8 @@ export class AdviceEngineRoAConversationService {
     user: AuthUserLike,
   ): Promise<{ progress: ReturnType<AdviceEngineRoAConversationService['summariseProgress']> }> {
     const draft = await this.roaService.getDraft(draftId);
+    // A later saveDraft rejection would leave new transcripts on a locked record.
+    this.assertUnlocked(draft);
     const status: Record<string, RoAModuleConversationStatus> = {
       ...(draft.moduleConversationStatus || {}),
     };
@@ -251,7 +258,7 @@ export class AdviceEngineRoAConversationService {
     };
     record.messages.push(assistantMessage);
 
-    const completed = await this.applyTurnOutcome(draft, contract, record, turn, user);
+    const completed = await this.applyTurnOutcome('message', contract, record, turn, user);
     return { record, reply: turn.reply, isComplete: completed };
   }
 
@@ -278,8 +285,7 @@ export class AdviceEngineRoAConversationService {
         createdAt: new Date().toISOString(),
       });
     }
-    // Manual completion forces the complete state regardless of the AI signal.
-    await this.applyTurnOutcome(draft, contract, record, { ...turn, isComplete: true }, user);
+    await this.applyTurnOutcome('manual', contract, record, turn, user);
     return { record };
   }
 
@@ -298,7 +304,7 @@ export class AdviceEngineRoAConversationService {
     const record = await this.getConversation(draftId, moduleId);
     if (!record) throw new NotFoundError('No conversation found for this module.');
 
-    const narrative = this.mapNarrative(contract, moduleId, sections);
+    const narrative = mapNarrative(contract, moduleId, sections);
     narrative.editedAt = new Date().toISOString();
     narrative.editedBy = user.id;
     record.narrative = narrative;
@@ -610,53 +616,9 @@ export class AdviceEngineRoAConversationService {
     }
   }
 
-  private mapNarrative(
-    contract: RoAModuleContract,
-    moduleId: string,
-    sections: Array<{ id: string; markdown: string }>,
-  ): RoAModuleNarrative {
-    const byId = new Map(sections.map((s) => [s.id, s.markdown]));
-    const ordered = (contract.conversation?.narrativeSections || [])
-      .slice()
-      .sort((a, b) => a.order - b.order);
-    const mapped = ordered.map((section) => ({
-      id: section.id,
-      title: section.title,
-      markdown: byId.get(section.id) ?? '',
-    }));
-    // Preserve any extra sections the model returned that aren't in the contract.
-    for (const section of sections) {
-      if (!ordered.some((s) => s.id === section.id)) {
-        mapped.push({ id: section.id, title: section.id, markdown: section.markdown });
-      }
-    }
-    return { moduleId, sections: mapped, generatedAt: new Date().toISOString() };
-  }
-
-  private completionGuardsPass(
-    contract: RoAModuleContract,
-    record: RoAModuleConversationRecord,
-  ): boolean {
-    const completion = contract.conversation?.completion;
-    if (!completion) return true;
-    const userTurns = record.messages.filter((m) => m.role === 'user').length;
-    if (completion.minTurns && userTurns < completion.minTurns) return false;
-    if (completion.requireAllUploads) {
-      const requiredIds = (contract.conversation?.uploads || [])
-        .filter((u) => u.required)
-        .map((u) => u.id);
-      const presentUploadIds = new Set(
-        record.uploads.map((u) => u.uploadId).filter((id): id is string => !!id),
-      );
-      // Every required upload id must be satisfied by an attached file.
-      if (!requiredIds.every((id) => presentUploadIds.has(id))) return false;
-    }
-    return true;
-  }
-
   /** Returns whether the module reached the `complete` state after this turn. */
   private async applyTurnOutcome(
-    draft: RoADraftRecord,
+    source: 'message' | 'manual',
     contract: RoAModuleContract,
     record: RoAModuleConversationRecord,
     turn: ModuleTurnResult,
@@ -664,9 +626,13 @@ export class AdviceEngineRoAConversationService {
   ): Promise<boolean> {
     let narrative: RoAModuleNarrative | undefined = record.narrative;
 
-    const shouldComplete = turn.isComplete && this.completionGuardsPass(contract, record);
+    // A model may still propose prose in manual mode. Only the adviser can accept it.
+    const requested =
+      source === 'manual' ||
+      (contract.conversation?.completion?.mode !== 'manual' && turn.isComplete);
+    const shouldComplete = requested && completionGuardsPass(contract, record);
     if (turn.narrative && turn.narrative.sections.length > 0) {
-      narrative = this.mapNarrative(contract, record.moduleId, turn.narrative.sections);
+      narrative = mapNarrative(contract, record.moduleId, turn.narrative.sections);
       record.narrative = narrative;
     }
 

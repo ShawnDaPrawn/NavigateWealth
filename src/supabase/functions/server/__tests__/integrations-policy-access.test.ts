@@ -62,7 +62,7 @@ vi.mock('../fna-intake-adviser-resolver.ts', () => ({
     clientId === 'client-a' ? 'adviser-of-a' : null,
   ),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: () => ({ select: () => ({ like: () => ({ data: [], error: null }) }) }),
     storage: {

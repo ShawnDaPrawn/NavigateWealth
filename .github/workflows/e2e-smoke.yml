@@ -1,45 +1,8 @@
-# Public render smoke — the first e2e journey to run in CI (roadmap §8.3).
+# Public render smoke and isolated browser journeys (roadmap §8.3).
 #
-# WHY THIS IS A SEPARATE WORKFLOW, AND NOT YET A REQUIRED CHECK
-# -------------------------------------------------------------
-# Branch protection requires `quality-check`; this workflow is not in that list,
-# so it REPORTS on every PR without being able to block a merge. That was
-# deliberate for its first runs: a brand-new browser job that turns out to be
-# flaky would block every PR, and the first thing anyone does with a gate that
-# cries wolf is disable it — which is worse than never having added it.
-#
-# THE PROBATION IS OVER; PROMOTION IS PENDING ONE OPERATOR CLICK.
-# As of 2026-08-27 this workflow has 26 consecutive green runs — 29 of its last
-# 30 succeeded, and the one that did not was `cancelled` by a superseded push,
-# not a failure. That clears the ~3-green bar this comment set for itself, so
-# the reporting-only posture is no longer buying any information.
-#
-# TO PROMOTE IT TO REQUIRED:
-#   Settings → Branches → main → Require status checks → add "e2e-smoke".
-# The string is `e2e-smoke` — the job's `name:` below, NOT the workflow's
-# `name: E2E Smoke` above. (`quality-check` is in that list under its job key,
-# because that job declares no `name:`.) No change to this file is needed.
-#
-# One failure mode to know about: a PR whose head has no `e2e-smoke` result on
-# its SHA parks at "Expected — waiting for status" and cannot merge. That needs
-# a head pushed before this workflow LANDED (2026-08-25), not before it became
-# required — it has reported on every PR since it landed, it just could not
-# block. No PR open at promotion time was affected. Push to the branch, or
-# dispatch this workflow against it — which is what `workflow_dispatch` is for.
-# Operator walkthrough: docs/archive/production-readiness-ledger-2026.md § 3.7.
-#
-# WHAT IT COVERS
-# --------------
-# That the application RUNS. `npm run build` proves the bundle compiles; it does
-# not prove the app renders, and the two come apart exactly where it hurts — a
-# lazy chunk that 404s after deploy, a provider that throws on mount, a router
-# change that blanks a marketing route. All of those ship green today.
-#
-# It is credential-free by design, which is why it can run here at all: the
-# other five specs in e2e/ are skipped without seeded accounts or signer tokens
-# (§7 is blocked on those). It submits nothing — a real quote submission would
-# create a live lead and fire two staff emails, because a preview build still
-# talks to the production Edge Function.
+# Keep the job name e2e-smoke stable for branch protection. The public
+# checks exercise the built site. All writes in the interactive journeys
+# stay inside a fresh browser fixture with synthetic data.
 name: E2E Smoke
 
 on:
@@ -105,6 +68,13 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:4173
         run: npx playwright test e2e/public-render-smoke.spec.ts
+
+      - name: Exercise isolated sign-in, quote and e-sign journeys
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          npx playwright test -c playwright.isolated.config.ts --workers=2 --reporter=list,html \
+            isolation.pw.ts sessions.pw.ts quote.pw.ts signer.pw.ts
 
       - name: Upload the report on failure
         if: failure()

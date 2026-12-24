@@ -1,5 +1,5 @@
 /**
- * Proof of residence: upload, edit, delete.
+ * Proof of residence: edit and remove a saved reference.
  *
  * Split out of `useClientProfile.ts` (1,523 lines), where nine collection
  * editors shared one hook body. These are plain functions over the profile
@@ -9,7 +9,6 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import { ProfileData } from '../../types';
 
 interface Deps {
@@ -23,29 +22,6 @@ export function createProofOfResidenceHandlers({
   setProofOfResidenceInEditMode,
   setProofOfResidenceToDelete,
 }: Deps) {
-  const handleProofOfResidenceUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be less than 5MB');
-      return;
-    }
-
-    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error('Please upload a PDF, JPG, or PNG file');
-      return;
-    }
-
-    setProfileData((prev) => ({
-      ...prev,
-      proofOfResidenceUploaded: true,
-      proofOfResidenceFileName: file.name,
-    }));
-    setProofOfResidenceInEditMode(false);
-  };
-
   const editProofOfResidence = () => {
     setProofOfResidenceInEditMode(true);
   };
@@ -63,14 +39,15 @@ export function createProofOfResidenceHandlers({
     setProfileData((prev) => ({
       ...prev,
       proofOfResidenceUploaded: false,
-      proofOfResidenceFileName: undefined,
+      // Partial profile patches omit undefined values. Explicitly clear both fields.
+      proofOfResidenceFileName: '',
+      proofOfResidencePath: '',
     }));
     setProofOfResidenceToDelete(false);
     setProofOfResidenceInEditMode(false);
   };
 
   return {
-    handleProofOfResidenceUpload,
     editProofOfResidence,
     saveProofOfResidence,
     confirmDeleteProofOfResidence,

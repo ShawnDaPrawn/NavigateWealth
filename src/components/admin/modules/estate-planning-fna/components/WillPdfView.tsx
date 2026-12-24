@@ -147,7 +147,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
             <tr><th>Identity Number</th><td>${data.personalDetails.idNumber || '-'}</td></tr>
             <tr><th>Date of Birth</th><td>${formatDate(data.personalDetails.dateOfBirth)}</td></tr>
             <tr><th>Marital Status</th><td>${MARITAL_STATUS_LABELS[data.personalDetails.maritalStatus] || data.personalDetails.maritalStatus}</td></tr>
-            ${data.personalDetails.spouseName ? `<tr><th>Spouse</th><td>${data.personalDetails.spouseName}${data.personalDetails.spouseIdNumber ? ` (ID: ${data.personalDetails.spouseIdNumber})` : ''}</td></tr>` : ''}
+            ${data.personalDetails.maritalStatus?.startsWith('married') && data.personalDetails.spouseName ? `<tr><th>Spouse</th><td>${data.personalDetails.spouseName}${data.personalDetails.spouseIdNumber ? ` (ID: ${data.personalDetails.spouseIdNumber})` : ''}</td></tr>` : ''}
             <tr><th>Physical Address</th><td>${data.personalDetails.physicalAddress || '-'}</td></tr>
           </tbody>
         </table>

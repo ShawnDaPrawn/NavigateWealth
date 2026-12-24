@@ -5,7 +5,7 @@
  * The table is service-role only (RLS on, no policies). Who may read and who
  * may write is decided by the routes' guards, before a call reaches here.
  */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../server/supabase-sdk.ts';
 
 import {
   ASSET_CLASSES,

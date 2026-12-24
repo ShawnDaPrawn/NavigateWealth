@@ -46,7 +46,7 @@ vi.mock('../stderr-logger.ts', () => ({
   }),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({}) }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({}) }));
 
 const app = (await import('../calendar-digest-routes.ts')).default;
 

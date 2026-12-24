@@ -17,7 +17,7 @@
  * namespace to find nothing).
  */
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError } from './error.middleware.ts';
 import {

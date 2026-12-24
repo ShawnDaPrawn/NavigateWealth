@@ -153,6 +153,18 @@ describe('useCategories — returned state', () => {
     expect(result.current.categories).toHaveLength(2);
   });
 
+  it('preserves the category list while the drag editor waits for its first response', () => {
+    mockQueryWith(undefined, { isLoading: true });
+    const { result, rerender } = renderHook(() => useCategories());
+    const pending = result.current.categories;
+    rerender();
+    expect(result.current.categories).toBe(pending);
+
+    mockQueryWith([makeCategory()]);
+    rerender();
+    expect(result.current.categories).toEqual([makeCategory()]);
+  });
+
   it('isLoading reflects query loading state', () => {
     mockQueryWith(undefined, { isLoading: true });
     const { result } = renderHook(() => useCategories());

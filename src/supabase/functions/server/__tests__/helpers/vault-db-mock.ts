@@ -4,7 +4,7 @@
  * only over the revision a caller read. Backed by the harness's KV map.
  *
  *   const keyRpc = vi.hoisted(() => vi.fn());
- *   vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+ *   vi.mock('../../supabase-sdk.ts', async () =>
  *     (await import('./helpers/vault-db-mock.ts')).makeVaultDbMock(keyRpc));
  */
 import { kvStore } from './contract-harness.ts';

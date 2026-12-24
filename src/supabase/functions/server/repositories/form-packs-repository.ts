@@ -10,7 +10,7 @@
  * refusal is reported as `NAME_TAKEN` so the route can say so.
  */
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../supabase-sdk.ts';
 
 export const FORM_PACKS_TABLE = 'form_packs';
 

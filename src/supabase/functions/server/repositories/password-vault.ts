@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import {
   BROKERAGE_COLLECTION_ID,
   NAVIGATE_WEALTH_SERVICE_ID,

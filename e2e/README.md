@@ -15,7 +15,8 @@ npm run test:e2e:isolated -- --workers=2 --repeat-each=2
 supplies a synthetic project and discards the build afterwards. It needs
 neither a running server nor credentials. A non-local base URL stops the run.
 The advisory workflow runs the suite twice on relevant pull requests.
-The required public render check runs separately.
+The required E2E Smoke workflow runs the public render check and the
+isolation, session, quote and signing tests on every pull request.
 
 Import `test` and `expect` from [the fixture](isolated/fixture.ts). It installs
 an in-memory router on the browser context before opening a page. Use
@@ -37,7 +38,8 @@ The local identity provider generates disposable inputs for each test. It
 records the sequence of events using labels only. The tests assert that an
 incorrect code never releases the profile, a client cannot open the staff
 area, signing out survives navigation and a refused refresh returns to login.
-They cover entry to each dashboard, not the contents of unrelated widgets.
+They also retry a failed proof of residence upload and check that saving the
+profile sends only the confirmed file details.
 
 The [profile access tests](../src/supabase/functions/server/__tests__/client-profile-isolation.test.ts)
 exercise the actual server router and access policy with local identity and
@@ -65,6 +67,16 @@ At each zoom it reads the drawing's pixel under the middle of each field, as
 the screen shows it, and checks that each page's drawing fills its page box,
 that a page wider than the screen scrolls sideways, and that zooming keeps
 the spot in the middle of the view. It never submits.
+
+[Quote submission](isolated/quote.pw.ts) follows the tax planning wizard from
+the service picker through the review step. It checks input validation,
+the link between the contact and the full request, and draft retention
+when the first full submission fails.
+
+[Document signing](isolated/signer.pw.ts) uses a generated PDF and a disposable
+invitation. It checks that signing requires consent, the final request carries
+the adopted signature even if profile storage fails, and expired invitations
+keep the document closed.
 
 ## Tests using a running app
 

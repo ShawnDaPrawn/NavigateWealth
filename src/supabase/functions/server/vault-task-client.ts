@@ -10,7 +10,7 @@
  * only for work that needs it. Activity records which client and which parts
  * (docs/runbooks/agent-tasks.md).
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { recordWithoutNumbers } from './agent-text.ts';
 import { canHoldClientBook, type ClientAccessCaller } from './client-access.ts';
 import type { Client } from './client-management-types.ts';

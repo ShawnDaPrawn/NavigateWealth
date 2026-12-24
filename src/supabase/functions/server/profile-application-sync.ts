@@ -13,6 +13,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('profile-app-sync');
@@ -84,6 +85,43 @@ export const FIELD_MAP: FieldMapping[] = [
   { profileKey: 'selfEmployedDescription', appKey: 'selfEmployedDescription' },
 ];
 
+const SKELETON_FIELDS: Record<string, string> = {
+  title: 'title',
+  firstName: 'firstName',
+  middleName: 'middleName',
+  lastName: 'lastName',
+  dateOfBirth: 'dateOfBirth',
+  gender: 'gender',
+  nationality: 'nationality',
+  taxNumber: 'taxNumber',
+  maritalStatus: 'maritalStatus',
+  maritalRegime: 'maritalRegime',
+  email: 'email',
+  cellphone: 'phoneNumber',
+};
+
+// The portal can send a follow-up name-only patch. Preserve the rest of the
+// nested record and keep older readers in sync with flat profile edits.
+export function mergeProfileChanges(
+  stored: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const updated = { ...stored, ...patch };
+  const prior = stored.personalInformation;
+  const incoming = patch.personalInformation;
+  if (!prior && !incoming) return updated;
+
+  const nested: Record<string, unknown> = {
+    ...(typeof prior === 'object' && !Array.isArray(prior) ? prior : {}),
+    ...(typeof incoming === 'object' && !Array.isArray(incoming) ? incoming : {}),
+  };
+  for (const [field, flat] of Object.entries(SKELETON_FIELDS)) {
+    if (patch[flat] !== undefined) nested[field] = patch[flat];
+  }
+  if ('surname' in nested && patch.lastName !== undefined) nested.surname = patch.lastName;
+  return { ...updated, personalInformation: nested };
+}
+
 // Pre-built lookup maps for O(1) access
 const PROFILE_TO_APP = new Map(FIELD_MAP.map((m) => [m.profileKey, m.appKey]));
 
@@ -100,34 +138,21 @@ async function findSyncableApplication(
 ): Promise<{ key: string; application: Record<string, unknown> } | null> {
   // The profile stores applicationId when created by admin onboarding
   const profile = await kv.get(`user_profile:${userId}:personal_info`);
-  const applicationId = (profile as Record<string, unknown>)?.applicationId as string | undefined;
+  const linkedId = (profile as Record<string, unknown>)?.applicationId;
+  const id = linkedId || (await latestClientApplication(userId))?.id;
+  if (typeof id !== 'string' || !id) return null;
 
-  if (applicationId) {
-    const application = (await kv.get(`application:${applicationId}`)) as Record<
-      string,
-      unknown
-    > | null;
-    if (application && SYNCABLE_STATUSES.has(application.status as string)) {
-      return { key: `application:${applicationId}`, application };
-    }
+  // Verify ownership at the key we will write, even for a stale profile link
+  // or a copied record whose embedded ID refers to another client.
+  const key = `application:${id}`;
+  const application = (await kv.get(key)) as Record<string, unknown> | null;
+  if (
+    application?.user_id !== userId ||
+    application.deprecated === true ||
+    !SYNCABLE_STATUSES.has(application.status as string)
+  )
     return null;
-  }
-
-  // Fallback: scan applications by prefix (slower, but covers edge cases)
-  // This is acceptable because it only runs when applicationId is missing
-  // from the profile — a rare case for non-admin-onboarded clients.
-  const allApps = (await kv.getByPrefix('application:')) as Array<{
-    key: string;
-    value: Record<string, unknown>;
-  }>;
-  for (const entry of allApps) {
-    const app = entry.value;
-    if (app?.user_id === userId && SYNCABLE_STATUSES.has(app.status as string)) {
-      return { key: entry.key, application: app };
-    }
-  }
-
-  return null;
+  return { key, application };
 }
 
 /**
@@ -184,22 +209,7 @@ export async function syncProfileToApplication(
     const personalInfo = profileData.personalInformation as Record<string, unknown> | undefined;
     if (personalInfo) {
       // Map skeleton personalInformation fields to their profile-level equivalents
-      const skeletonMap: Record<string, string> = {
-        title: 'title',
-        firstName: 'firstName',
-        middleName: 'middleName',
-        lastName: 'lastName',
-        dateOfBirth: 'dateOfBirth',
-        gender: 'gender',
-        nationality: 'nationality',
-        taxNumber: 'taxNumber',
-        maritalStatus: 'maritalStatus',
-        maritalRegime: 'maritalRegime',
-        email: 'email',
-        cellphone: 'phoneNumber',
-      };
-
-      for (const [skeletonKey, profileEquiv] of Object.entries(skeletonMap)) {
+      for (const [skeletonKey, profileEquiv] of Object.entries(SKELETON_FIELDS)) {
         const val = personalInfo[skeletonKey];
         if (val === undefined) continue;
 
@@ -207,7 +217,7 @@ export async function syncProfileToApplication(
         if (!appKey) continue;
 
         // Don't overwrite if we already have a value from the top-level profile
-        if (updates[appKey] !== undefined) continue;
+        if (profileData[profileEquiv] !== undefined) continue;
 
         const appVal = appData[appKey];
         if (JSON.stringify(val) !== JSON.stringify(appVal)) {
@@ -280,7 +290,7 @@ export async function syncApplicationToProfile(
     }
 
     // Only sync for syncable statuses
-    if (!SYNCABLE_STATUSES.has(application.status as string)) {
+    if (application.deprecated === true || !SYNCABLE_STATUSES.has(application.status as string)) {
       return { synced: false, fieldsUpdated: [] };
     }
 
@@ -313,39 +323,11 @@ export async function syncApplicationToProfile(
 
     // Merge and save — preserve all existing profile data (policies, FNA, etc.)
     const updatedProfile = {
-      ...profile,
-      ...profileUpdates,
+      ...mergeProfileChanges(profile, profileUpdates),
       updatedAt: new Date().toISOString(),
       _lastSyncedFrom: 'application_amendment',
       _lastSyncedAt: new Date().toISOString(),
     };
-
-    // Also update nested personalInformation if it exists (skeleton profiles)
-    if (profile.personalInformation) {
-      const personalInfo = { ...(profile.personalInformation as Record<string, unknown>) };
-      const reverseSkeletonMap: Record<string, string> = {
-        firstName: 'firstName',
-        lastName: 'lastName',
-        title: 'title',
-        middleName: 'middleName',
-        dateOfBirth: 'dateOfBirth',
-        gender: 'gender',
-        nationality: 'nationality',
-        taxNumber: 'taxNumber',
-        maritalStatus: 'maritalStatus',
-        maritalRegime: 'maritalRegime',
-        email: 'email',
-        phoneNumber: 'cellphone',
-      };
-
-      for (const [profileField, skeletonField] of Object.entries(reverseSkeletonMap)) {
-        if (profileUpdates[profileField] !== undefined) {
-          personalInfo[skeletonField] = profileUpdates[profileField];
-        }
-      }
-
-      (updatedProfile as Record<string, unknown>).personalInformation = personalInfo;
-    }
 
     await kv.set(profileKey, updatedProfile);
     log.info('Application → Profile sync complete', {

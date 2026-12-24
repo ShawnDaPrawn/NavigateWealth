@@ -32,7 +32,7 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
   readErrorBody: vi.fn(async (response: Response) => response.text()),
 }));
 vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../../server/supabase-sdk.ts', () => ({
   // The cron check asks the database about the token: there is none here.
   createClient: () => ({ rpc: async () => ({ data: false, error: null }) }),
 }));

@@ -28,7 +28,7 @@
  * and refused if it is called anyway (`src/shared/agent-hub-tools.ts`).
  */
 import { Hono, type Context, type Next } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { Service, VaultSummary } from '../../../shared/password-manager.ts';
 import { renderPlatformGuide } from '../../../shared/platform-guide.ts';

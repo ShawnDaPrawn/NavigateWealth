@@ -1,8 +1,8 @@
 {
   "imports": {
-    "zod": "npm:zod@4.6.5",
-    "npm:hono": "npm:hono@4.13.18",
-    "npm:hono/cors": "npm:hono@4.13.18/cors",
+    "zod": "npm:zod@4.6.7",
+    "npm:hono": "npm:hono@4.13.28",
+    "npm:hono/cors": "npm:hono@4.13.28/cors",
     "npm:jspdf": "npm:jspdf@4.2.1",
     "npm:jspdf-autotable": "npm:jspdf-autotable@5.0.8"
   },

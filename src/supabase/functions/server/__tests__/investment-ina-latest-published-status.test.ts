@@ -20,7 +20,7 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeFnaSupabaseMock(),
 );
 vi.mock('../fna-intake-adviser-resolver.ts', async () =>

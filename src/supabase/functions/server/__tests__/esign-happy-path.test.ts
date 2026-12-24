@@ -81,7 +81,7 @@ vi.mock('../esign-postgres-repo.ts', () => ({
 
 // ── Supabase client mock (admin lookups) ───────────────────────────────────
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       admin: {

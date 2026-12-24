@@ -158,7 +158,7 @@ const table = vi.hoisted(() => {
   return { state, client };
 });
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => table.client }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => table.client }));
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );

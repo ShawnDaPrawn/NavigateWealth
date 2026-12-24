@@ -5,7 +5,7 @@
  * Split out of `ai-advisor.ts` (1,443 lines). Every other advisor module —
  * store, chat, routes — builds on exactly this.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
 
 export const getSupabase = () =>
