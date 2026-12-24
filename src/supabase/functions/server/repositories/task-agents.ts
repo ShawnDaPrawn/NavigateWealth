@@ -13,6 +13,8 @@ import type {
   TaskAgentView,
 } from '../../../../shared/task-agents.ts';
 import type { TaskFile } from '../task-files.ts';
+import type { KvTask } from '../tasks-types.ts';
+import type { StoredChecklistItem } from './task-checklist-repository.ts';
 
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const db = createClient(
@@ -72,16 +74,31 @@ export async function boardAgents() {
 
 export const agentWorkload = () => rpc<AgentWorkload>('agent_workload', {});
 
+export interface NewCardAnswer {
+  made: boolean;
+  /** What stopped it: the same email or card, its conversation, the day's limit, or a dry run. */
+  why?: 'same' | 'conversation' | 'limit' | 'checked';
+  cards?: { title: string; status: string; created: string }[];
+}
+
 /**
- * What stands in the way of a new card: those the email or its conversation has
- * already, and how many this agent made in 24 hours. `top` is To do's first place.
+ * Check and save an agent's new card in one step, so calls sent together cannot
+ * each see an empty board. The card goes first in To do.
  */
-export const checkNewCard = (agentId: string, message: string | null, thread: string | null) =>
-  rpc<{
-    today: number;
-    top: number;
-    cards: { title: string; status: string; created: string; same: boolean }[];
-  }>('check_new_card', { p_agent: agentId, p_message: message, p_thread: thread });
+export const createAgentCard = (
+  agentId: string,
+  task: KvTask,
+  steps: StoredChecklistItem[],
+  { separate, limit, dryRun }: { separate: boolean; limit: number; dryRun: boolean },
+) =>
+  rpc<NewCardAnswer>('create_agent_card', {
+    p_agent: agentId,
+    p_task: task,
+    p_steps: steps,
+    p_separate: separate,
+    p_limit: limit,
+    p_dry_run: dryRun,
+  });
 
 // ── The agent. `agentId` is always the connection the MCP authenticated. ────
 

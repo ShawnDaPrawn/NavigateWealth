@@ -231,7 +231,9 @@ being given any.
   agent, and Activity shows "Made a task". The agent cannot read or change the
   card afterwards, unless a person gives it to it.
 - **One email makes one card.** The agent sends the email's `message_id`, and
-  the card's own ID is worked out from it, so two runs at once cannot make two.
+  the card's own ID is worked out from it. The database looks for an earlier
+  card and saves the new one in a single step, one call at a time, so two runs at
+  once cannot make two.
   Cards made by the email routine before December 2026 are found by their
   `outlook:` tag. An email that asks for several things makes one card with a
   checklist.
@@ -246,8 +248,8 @@ being given any.
 The agent chooses the title, description, steps, due date and priority (low,
 medium or high). It cannot choose an owner, a reviewer or a column. What it
 writes comes from an email someone outside the firm may have sent, so read it as
-you would read the email. The code is `vault-task-create.ts`; the database looks
-up what is there already in `check_new_card`.
+you would read the email. The code is `vault-task-create.ts` and the
+database function `create_agent_card`.
 
 ## Checking it
 

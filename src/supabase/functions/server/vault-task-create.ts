@@ -4,14 +4,14 @@
  * turns it on, and it gives the agent nothing else: the card is not the agent's
  * to work on until a person gives it the card.
  *
- * One email makes one card. The card's ID comes from the email's, so two runs
- * at the same moment cannot make two, and cards the older email routine made
- * are found by their tag (`check_new_card`).
+ * One email makes one card. The card's ID comes from the email's, and the
+ * database looks and saves in one step (`create_agent_card`), so two runs at the
+ * same moment cannot make two. Cards the older email routine made are found by
+ * their tag.
  */
 import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { cardText } from './agent-text.ts';
-import { checkNewCard } from './repositories/task-agents.ts';
-import { insertTaskWithSteps, tasks } from './repositories/tasks-repository.ts';
+import { createAgentCard } from './repositories/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { sha256Hex } from './sha256.ts';
 import { unassigned } from './task-assignments.ts';
@@ -53,57 +53,18 @@ const COLUMN: Record<string, string> = {
   completed: 'completed',
   archived: 'archived',
 };
-const shown = ({
-  title,
-  status,
-  created,
-}: {
-  title?: unknown;
-  status?: unknown;
-  created?: unknown;
-}) => ({
-  title: cardText(String(title ?? '')),
-  status: COLUMN[String(status)] ?? 'to do',
-  created,
-});
 
 export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
   const { title, description, steps, email } = args;
   for (const text of [title, description ?? '', ...steps]) checked(text);
 
   const now = new Date();
+  const at = now.toISOString();
   const id = await idFor(
     email
       ? 'email:' + email.message_id
       : [conn.id, officeDay(now), title.toLowerCase().replace(/\s+/g, ' ')].join(':'),
   );
-  const [before, made] = await Promise.all([
-    tasks.get(id),
-    checkNewCard(conn.id, email?.message_id ?? null, email?.conversation_id ?? null),
-  ]);
-  const again = (cards: ReturnType<typeof shown>[]) => ({
-    created: false,
-    already: cards,
-    next: email
-      ? 'This email already has a card, so none was made. Leave it.'
-      : 'You already made this card today, so none was made. Leave it.',
-  });
-  const same = made.cards.filter((card) => card.same);
-  if (same.length) return again(same.map(shown));
-  if (before) return again([shown({ ...before, created: before.created_at })]);
-  if (made.cards.length && !args.separate)
-    return {
-      created: false,
-      already: made.cards.map(shown),
-      next: 'An earlier email in this conversation already has a card, so none was made. If this email asks for something that card does not cover, call create_task again with separate set to true. If not, leave it.',
-    };
-  if (made.today >= CARDS_PER_DAY)
-    throw new TaskToolError(
-      `You have made ${made.today} cards in the last 24 hours, which is the most allowed. Stop, and tell the person you work for.`,
-    );
-  if (args.dry_run) return { created: false, checked: true };
-
-  const at = now.toISOString();
   const task: KvTask = {
     id,
     title,
@@ -124,22 +85,40 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
     created_at: at,
     updated_at: at,
     completed_at: null,
-    // First in To do, where the office sees it.
-    sort_order: made.top - 1,
+    // The database puts it first in To do, where the office sees it.
+    sort_order: 0,
   };
-  const row = { ...task };
-  const created = steps.length
-    ? await insertTaskWithSteps(
-        row,
-        steps.map((text) => ({ id: crypto.randomUUID(), text, completed: false })),
-      )
-    : await tasks.putIfAbsent(id, row);
-  // Another run of the same work got there first.
-  if (!created) return again([shown({ title, status: 'new', created: at })]);
-  await event(conn, 'Made a task', 'task ' + id);
+  const { made, why, cards } = await createAgentCard(
+    conn.id,
+    task,
+    steps.map((text) => ({ id: crypto.randomUUID(), text, completed: false })),
+    { separate: args.separate, limit: CARDS_PER_DAY, dryRun: args.dry_run },
+  );
+  if (made) {
+    await event(conn, 'Made a task', 'task ' + id);
+    return {
+      created: true,
+      link: `${SITE_ORIGIN}/admin?module=tasks&task=${id}`,
+      next: 'The card is in To do for the office. It is not yours to work on unless a person gives it to you.',
+    };
+  }
+  if (why === 'checked') return { created: false, checked: true };
+  if (why === 'limit')
+    throw new TaskToolError(
+      `You have made ${CARDS_PER_DAY} cards in the last 24 hours, which is the most allowed. Stop, and tell the person you work for.`,
+    );
+  let next = 'You already made this card today, so none was made. Leave it.';
+  if (why === 'conversation')
+    next =
+      'An earlier email in this conversation already has a card, so none was made. If this email asks for something that card does not cover, call create_task again with separate set to true. If not, leave it.';
+  else if (email) next = 'This email already has a card, so none was made. Leave it.';
   return {
-    created: true,
-    link: `${SITE_ORIGIN}/admin?module=tasks&task=${id}`,
-    next: 'The card is in To do for the office. It is not yours to work on unless a person gives it to you.',
+    created: false,
+    already: (cards ?? []).map((card) => ({
+      title: cardText(card.title ?? ''),
+      status: COLUMN[card.status] ?? 'to do',
+      created: card.created,
+    })),
+    next,
   };
 }
