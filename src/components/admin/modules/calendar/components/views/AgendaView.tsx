@@ -30,6 +30,7 @@ function metaLine(event: CalendarEvent): string {
 
 interface AgendaViewProps {
   events: CalendarEvent[];
+  showCancelled?: boolean;
   currentDate: Date;
   range: ListRange;
   /** Details: the event's page. */
@@ -44,6 +45,7 @@ interface AgendaViewProps {
 
 export function AgendaView({
   events,
+  showCancelled,
   currentDate,
   range,
   onOpen,
@@ -55,7 +57,6 @@ export function AgendaView({
   onClearFilters,
 }: AgendaViewProps) {
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
-  const { getEventsOnDate } = useCalendarEvents(events);
 
   const toggleExpand = (id: string) => {
     setExpandedItems((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -64,6 +65,7 @@ export function AgendaView({
   const start =
     range === 'week' ? startOfWeek(currentDate, { weekStartsOn: 1 }) : startOfDay(currentDate);
   const end = range === 'week' ? addDays(start, 6) : range === 'day' ? start : addDays(start, 14);
+  const { getEventsOnDate } = useCalendarEvents(events, { start, end, showCancelled });
   const dates = eachDayOfInterval({ start, end });
 
   const days = dates
@@ -71,7 +73,7 @@ export function AgendaView({
     .filter((d) => d.items.length > 0);
 
   const renderItem = (event: CalendarEvent) => {
-    const key = `event-${event.id}`;
+    const key = `event-${event.id}-${event.start_at}`;
     const isExpanded = expandedItems[key];
     const system = isSystemEvent(event);
     const isTask = event.id.startsWith('task-');

@@ -54,6 +54,10 @@ export type CalendarView = 'agenda' | 'day' | 'week' | 'month';
 // ENTITIES
 // ============================================================================
 
+/** The service writes a map keyed by client ID. Older events also contain arrays. */
+type EventAttendees =
+  Record<string, Record<string, unknown>> | string[] | Record<string, unknown>[];
+
 export interface CalendarEvent {
   id: string;
   user_id: string; // Backend uses user_id, Frontend might map this from context
@@ -69,7 +73,7 @@ export interface CalendarEvent {
   status: EventStatus;
   client_id: string | null;
   attendee_count?: number;
-  attendees?: string[] | Record<string, unknown>[]; // JSONB or string[]
+  attendees?: EventAttendees; // JSONB or string[]
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -127,7 +131,7 @@ export interface CreateEventInput {
   location?: string | null;
   video_link?: string | null;
   client_id?: string | null;
-  attendees?: string[] | Record<string, unknown>[];
+  attendees?: EventAttendees;
   recurrence_rule?: string | null;
   notes?: string;
 }
@@ -144,7 +148,7 @@ export interface UpdateEventInput {
   video_link?: string | null;
   status?: EventStatus;
   client_id?: string | null;
-  attendees?: string[] | Record<string, unknown>[];
+  attendees?: EventAttendees;
   recurrence_rule?: string | null;
   notes?: string;
 }

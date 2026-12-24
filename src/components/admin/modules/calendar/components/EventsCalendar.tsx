@@ -8,6 +8,7 @@ import { Skeleton } from '../../../../ui/skeleton';
 
 interface EventsCalendarProps {
   events: CalendarEvent[];
+  showCancelled?: boolean;
   isLoading: boolean;
   currentDate: Date;
   onDateChange: (date: Date) => void;
@@ -30,6 +31,7 @@ interface EventsCalendarProps {
 
 export function EventsCalendar({
   events,
+  showCancelled,
   isLoading,
   currentDate,
   onDateChange,
@@ -94,6 +96,7 @@ export function EventsCalendar({
             )}
             <MonthView
               events={events}
+              showCancelled={showCancelled}
               currentDate={currentDate}
               onDateChange={onDateChange}
               onViewChange={onViewChange}
@@ -103,6 +106,7 @@ export function EventsCalendar({
         ) : (
           <AgendaView
             events={events}
+            showCancelled={showCancelled}
             currentDate={currentDate}
             range={view}
             onOpen={onView}

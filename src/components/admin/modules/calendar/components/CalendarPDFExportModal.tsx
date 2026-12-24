@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../../ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '../../../../ui/dialog';
 import { Tabs } from '../../../../ui/tabs';
 import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
 import { Button } from '../../../../ui/button';
@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Download } from 'lucide-react';
-import { format, isSameDay, isSameMonth, isSameYear } from 'date-fns';
+import { format, endOfDay, endOfMonth, endOfYear, startOfMonth, startOfYear } from 'date-fns';
+import { eventsInRange } from '../recurrence';
 import type { CalendarEvent } from '../types';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../../../utils/pdfPrintTitle';
@@ -53,20 +54,20 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
     date = new Date(Number(selectedYear), 0, 1);
   }
 
-  let filteredEvents: CalendarEvent[] = [];
+  const through =
+    scope === 'day' ? endOfDay(date) : scope === 'month' ? endOfMonth(date) : endOfYear(date);
+  const filteredEvents =
+    open && Number.isFinite(date.getTime()) ? eventsInRange(events, date, through) : [];
   let docTitle = '';
   let period = '';
 
   if (scope === 'day') {
-    filteredEvents = events.filter((e) => isSameDay(new Date(e.start_at), date));
     docTitle = 'Daily Schedule';
     period = format(date, 'EEEE, MMMM d, yyyy');
   } else if (scope === 'month') {
-    filteredEvents = events.filter((e) => isSameMonth(new Date(e.start_at), date));
     docTitle = 'Monthly Schedule';
     period = format(date, 'MMMM yyyy');
   } else if (scope === 'year') {
-    filteredEvents = events.filter((e) => isSameYear(new Date(e.start_at), date));
     docTitle = 'Annual Schedule';
     period = format(date, 'yyyy');
   }
@@ -291,9 +292,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle>Export schedule to PDF</DialogTitle>
-        </DialogHeader>
+        <DialogTitle className="text-center sm:text-left">Export schedule to PDF</DialogTitle>
 
         <div className="space-y-5 py-2">
           <Tabs value={scope} onValueChange={(v) => setScope(v as ExportScope)}>
@@ -465,18 +464,4 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
       </DialogContent>
     </Dialog>
   );
-}
-
-// Helpers needed if not imported
-function startOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-function endOfMonth(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0);
-}
-function startOfYear(date: Date) {
-  return new Date(date.getFullYear(), 0, 1);
-}
-function endOfYear(date: Date) {
-  return new Date(date.getFullYear(), 11, 31);
 }

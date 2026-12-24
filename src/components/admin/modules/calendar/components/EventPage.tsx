@@ -18,15 +18,11 @@ import { format, isBefore } from 'date-fns';
 import {
   AlertTriangle,
   Calendar as CalendarIcon,
-  Check,
-  ChevronsUpDown,
   Clock,
   Info,
   MapPin,
   Phone,
-  Users,
   Video,
-  X,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -52,17 +48,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '../../../../ui/command';
 import { cn } from '../../../../ui/utils';
-import { useClients } from '../../../../../hooks/useClients';
-import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
+import { EventClients } from './EventClients';
+import { attendeeFields, savedClients, type SelectedClient } from './eventAttendees';
 
 import type { CalendarEvent, CreateEventInput, EventType } from '../types';
 import { EVENT_TYPE_LABELS, EVENT_TYPE_COLORS } from '../constants';
@@ -346,6 +334,10 @@ interface EventPageProps {
   /** null / undefined for a new event. */
   event?: CalendarEvent | null;
   events?: CalendarEvent[];
+  /** View a particular occurrence, but always edit the stored series. */
+  occurrence?: CalendarEvent | null;
+  checkingClashes?: boolean;
+  onRetryClashes?: () => void;
   isSubmitting?: boolean;
   /** An existing event opens in 'view' unless told otherwise. */
   initialMode?: 'view' | 'edit';
@@ -374,7 +366,8 @@ interface FormState {
   locationType: FormLocationType;
   location: string;
   videoLink: string;
-  clientIds: string[];
+  clients: SelectedClient[];
+  clientsChanged: boolean;
   recurrence: RecurrenceState;
   notes: string;
 }
@@ -390,21 +383,15 @@ function emptyForm(): FormState {
     locationType: 'in_person',
     location: '',
     videoLink: '',
-    clientIds: [],
+    clients: [],
+    clientsChanged: false,
     recurrence: DEFAULT_RECURRENCE,
     notes: '',
   };
 }
 
-function formFromEvent(event: CalendarEvent, knownClientIds: Set<string>): FormState {
+function formFromEvent(event: CalendarEvent): FormState {
   const times = splitEventTimes(event.start_at, event.end_at);
-  const clientIds = new Set<string>();
-  if (event.client_id) clientIds.add(event.client_id);
-  if (event.attendees && !Array.isArray(event.attendees)) {
-    Object.keys(event.attendees).forEach((id) => {
-      if (knownClientIds.has(id)) clientIds.add(id);
-    });
-  }
   return {
     title: event.title,
     eventType: event.event_type,
@@ -414,7 +401,8 @@ function formFromEvent(event: CalendarEvent, knownClientIds: Set<string>): FormS
     locationType: normaliseLocationType(event.location_type),
     location: event.location || '',
     videoLink: event.video_link || '',
-    clientIds: Array.from(clientIds),
+    clients: savedClients(event),
+    clientsChanged: false,
     recurrence: parseRecurrenceRule(event.recurrence_rule),
     notes: event.description || '',
   };
@@ -426,6 +414,9 @@ export function EventPage({
   onDelete,
   event,
   events = [],
+  occurrence,
+  checkingClashes,
+  onRetryClashes,
   isSubmitting = false,
   initialMode,
   canEdit = true,
@@ -439,23 +430,16 @@ export function EventPage({
     !event ? 'edit' : system || !canEdit ? 'view' : (initialMode ?? 'view'),
   );
   const [errors, setErrors] = useState<FormErrors>({});
-  const clientSearchInputGuard = useSearchInputAutofillGuard({
-    id: 'calendar-event-client-search',
-  });
-  const { data: clients = [], isLoading: isLoadingClients, isError: clientsFailed } = useClients();
-
   const [form, setForm] = useState<FormState>(emptyForm);
   const [dateOpen, setDateOpen] = useState(false);
-  const [clientsOpen, setClientsOpen] = useState(false);
 
   const patch = (changes: Partial<FormState>) => setForm((prev) => ({ ...prev, ...changes }));
 
-  // Reset when the dialog opens or the event being edited changes. `clients`
-  // is read at open only: re-running on every refetch would wipe edits.
+  // Refresh the form on a record or mode change. A directory refetch must never wipe edits.
   useEffect(() => {
     if (!open) return;
     if (event && !isSystemEvent(event)) {
-      setForm(formFromEvent(event, new Set(clients.map((c) => c.id))));
+      setForm(formFromEvent(event));
     } else {
       setForm(emptyForm());
     }
@@ -478,21 +462,10 @@ export function EventPage({
   const outsideHours = isOutsideBusinessHours(startAt, endAt);
   const inPast = !event && isBefore(startAt, new Date());
   const conflict = useMemo(
-    () => findConflict(events, startAt, endAt, event?.id),
-    [events, startAt, endAt, event?.id],
+    () => findConflict(events, startAt, endAt, event?.id, form.recurrence),
+    [events, startAt, endAt, event?.id, form.recurrence],
   );
   const repeatError = recurrenceError(form.recurrence, startAt);
-
-  const selectedClients = form.clientIds
-    .map((id) => clients.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
-
-  const toggleClient = (id: string) =>
-    patch({
-      clientIds: form.clientIds.includes(id)
-        ? form.clientIds.filter((c) => c !== id)
-        : [...form.clientIds, id],
-    });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -511,11 +484,6 @@ export function EventPage({
       return;
     }
 
-    const attendees: Record<string, unknown> = {};
-    selectedClients.forEach((client) => {
-      attendees[client.id] = { name: client.full_name, email: client.email, type: 'client' };
-    });
-
     onSubmit({
       title,
       description: form.notes.trim() || null,
@@ -528,8 +496,8 @@ export function EventPage({
           ? form.location.trim() || null
           : null,
       video_link: form.locationType === 'video' ? form.videoLink.trim() || null : null,
-      client_id: form.clientIds[0] ?? null,
-      attendees: attendees as unknown as Record<string, unknown>[],
+      // Updates are partial. Never replace the stored client snapshot on an unrelated edit.
+      ...(!event || form.clientsChanged ? attendeeFields(form.clients, event) : {}),
       recurrence_rule: buildRecurrenceRule(form.recurrence),
     });
   };
@@ -543,14 +511,19 @@ export function EventPage({
   const errorCount = Object.values(errors).filter(Boolean).length;
   const taskId = event?.id.startsWith('task-') ? event.id.slice('task-'.length) : null;
   const clientId = event && system ? event.client_id : null;
-  const subtitle = !event
+  const viewEvent =
+    event && occurrence && mode === 'view'
+      ? { ...event, start_at: occurrence.start_at, end_at: occurrence.end_at }
+      : event;
+  const series = !system && parseRecurrenceRule(event?.recurrence_rule).frequency !== 'none';
+  const subtitle = !viewEvent
     ? 'New event'
     : mode === 'edit'
       ? 'Edit event'
-      : `${EVENT_TYPE_LABELS[event.event_type] || 'Event'} · ${format(new Date(event.start_at), 'EEE, d MMM yyyy')}${
+      : `${EVENT_TYPE_LABELS[viewEvent.event_type] || 'Event'} · ${format(new Date(viewEvent.start_at), 'EEE, d MMM yyyy')}${
           system
             ? ''
-            : ` · ${format(new Date(event.start_at), 'HH:mm')}–${format(new Date(event.end_at), 'HH:mm')}`
+            : ` · ${format(new Date(viewEvent.start_at), 'HH:mm')}–${format(new Date(viewEvent.end_at), 'HH:mm')}`
         }`;
   const cancelEdit = () => {
     if (event) setMode('view');
@@ -638,10 +611,16 @@ export function EventPage({
           </div>
         </div>
 
-        {mode === 'view' && event ? (
+        {series && event && (
+          <Hint tone="info">
+            This series starts on {format(new Date(event.start_at), 'd MMMM yyyy')}. Changes,
+            including cancellations and deletions, apply to every occurrence.
+          </Hint>
+        )}
+        {mode === 'view' && viewEvent ? (
           <div className="flex max-w-[880px] flex-col gap-3">
-            {system && <Hint tone="info">{systemNote(event)}</Hint>}
-            <EventDetails event={event} />
+            {system && <Hint tone="info">{systemNote(viewEvent)}</Hint>}
+            <EventDetails event={viewEvent} />
           </div>
         ) : (
           <div className="flex max-w-[880px] flex-col gap-4 rounded-xl border border-nw-line bg-white p-6">
@@ -756,12 +735,25 @@ export function EventPage({
                   </Select>
                 </div>
 
+                {checkingClashes && <Hint tone="info">Checking for clashes…</Hint>}
+                {onRetryClashes && (
+                  <Hint tone="warning">
+                    Couldn’t check for clashes.{' '}
+                    <button
+                      type="button"
+                      className="underline hover:no-underline"
+                      onClick={onRetryClashes}
+                    >
+                      Retry
+                    </button>
+                  </Hint>
+                )}
                 {(outsideHours || inPast || conflict) && (
                   <div className="space-y-1 pt-1">
                     {conflict && (
                       <Hint tone="warning">
                         Clashes with “{conflict.title}” (
-                        {format(new Date(conflict.start_at), 'HH:mm')}–
+                        {format(new Date(conflict.start_at), 'd MMM yyyy, HH:mm')}–
                         {format(new Date(conflict.end_at), 'HH:mm')}). You can still save it.
                       </Hint>
                     )}
@@ -822,90 +814,10 @@ export function EventPage({
 
               {/* Clients */}
               <Field label="Clients" hint="Optional">
-                <Popover open={clientsOpen} onOpenChange={setClientsOpen} modal>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={clientsOpen}
-                      aria-label="Add clients"
-                      className="h-10 w-full justify-between border-gray-200 font-normal text-muted-foreground"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-gray-500" />
-                        {selectedClients.length === 0
-                          ? 'Add a client'
-                          : `${selectedClients.length} selected`}
-                      </span>
-                      <ChevronsUpDown className="h-4 w-4 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-                    <Command>
-                      <CommandInput
-                        {...(clientSearchInputGuard as React.ComponentProps<typeof CommandInput>)}
-                        placeholder="Search by name or email"
-                      />
-                      <CommandList>
-                        <CommandEmpty>
-                          {isLoadingClients
-                            ? 'Loading clients…'
-                            : clientsFailed
-                              ? "Couldn't load clients. Close and reopen the list to try again."
-                              : 'No client found.'}
-                        </CommandEmpty>
-                        <CommandGroup className="max-h-56 overflow-auto">
-                          {clients.map((client) => {
-                            const selected = form.clientIds.includes(client.id);
-                            return (
-                              <CommandItem
-                                key={client.id}
-                                value={client.full_name}
-                                keywords={[client.email]}
-                                onSelect={() => toggleClient(client.id)}
-                              >
-                                <Check
-                                  className={cn(
-                                    'mr-2 h-4 w-4',
-                                    selected ? 'opacity-100' : 'opacity-0',
-                                  )}
-                                />
-                                <span className="flex min-w-0 flex-col">
-                                  <span className="truncate">{client.full_name}</span>
-                                  <span className="truncate text-xs text-muted-foreground">
-                                    {client.email}
-                                  </span>
-                                </span>
-                              </CommandItem>
-                            );
-                          })}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-                {selectedClients.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedClients.map((client) => (
-                      <Badge
-                        key={client.id}
-                        variant="secondary"
-                        className="h-7 gap-1 rounded-full pl-3 pr-1 font-normal"
-                      >
-                        {client.full_name}
-                        <button
-                          type="button"
-                          aria-label={`Remove ${client.full_name}`}
-                          onClick={() => toggleClient(client.id)}
-                          className="rounded-full p-0.5 hover:bg-gray-300"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </Badge>
-                    ))}
-                  </div>
-                )}
+                <EventClients
+                  selectedClients={form.clients}
+                  onChange={(clients) => patch({ clients, clientsChanged: true })}
+                />
               </Field>
 
               {/* Repeat */}
@@ -943,7 +855,7 @@ export function EventPage({
                           patch({
                             recurrence: {
                               ...form.recurrence,
-                              interval: Math.min(99, Math.max(1, v || 1)),
+                              interval: Math.min(99, Math.max(1, Math.floor(v || 1))),
                             },
                           })
                         }

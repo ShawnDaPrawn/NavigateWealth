@@ -195,10 +195,10 @@ describe('EventPage', () => {
     const payload = onSubmit.mock.calls[0][0];
     expect(payload.location_type).toBe('video');
     expect(payload.video_link).toBe('https://meet.example.com/abc');
-    expect(payload.client_id).toBe('client-1');
-    expect(payload.attendees).toEqual({
-      'client-1': { name: 'Shawn Francisco', email: 'shawn@example.com', type: 'client' },
-    });
+    // The service accepts partial updates. Do not overwrite the saved attendee
+    // snapshot unless the user explicitly changed the selection.
+    expect(payload).not.toHaveProperty('client_id');
+    expect(payload).not.toHaveProperty('attendees');
     expect(payload.description).toBe('Bring the statements');
     expect(JSON.parse(payload.recurrence_rule)).toEqual({
       frequency: 'weekly',
@@ -210,6 +210,46 @@ describe('EventPage', () => {
     expect(start.getHours()).toBe(9);
     expect(start.getMinutes()).toBe(20);
     expect((end.getTime() - start.getTime()) / 60000).toBe(70);
+  });
+
+  it('writes both primary ID and snapshot when a client is selected', async () => {
+    const onSubmit = vi.fn();
+    render(<EventPage onClose={noop} onSubmit={onSubmit} />);
+    fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Review' } });
+    // cmdk scrolls the first result into view. jsdom has no layout.
+    Element.prototype.scrollIntoView ??= vi.fn();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Add clients' }));
+    fireEvent.click(await screen.findByText('Shawn Francisco'));
+    fireEvent.keyDown(screen.getByPlaceholderText('Search by name or email'), { key: 'Escape' });
+    fireEvent.submit(screen.getByRole('button', { name: /create event/i }).closest('form')!);
+    const payload = onSubmit.mock.calls[0][0];
+    expect(payload.client_id).toBe('client-1');
+    expect(payload.attendees).toEqual({
+      'client-1': { name: 'Shawn Francisco', email: 'shawn@example.com', type: 'client' },
+    });
+  });
+
+  it('preserves the second saved attendee when only the first is in the directory and removed', () => {
+    const onSubmit = vi.fn();
+    const second = {
+      name: 'Second attendee',
+      email: 'second@example.test',
+      type: 'client',
+      extra: 'kept',
+    };
+    const event = {
+      ...existingEvent,
+      attendees: { 'client-1': { name: 'Shawn Francisco' }, 'client-2': second },
+    };
+    render(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} event={event} />);
+    expect(screen.getByText('Second attendee')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Shawn Francisco' }));
+    fireEvent.submit(screen.getByRole('button', { name: /save changes/i }).closest('form')!);
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      client_id: 'client-2',
+      attendees: { 'client-2': second },
+    });
+    expect(Object.keys(onSubmit.mock.calls[0][0].attendees)).toEqual(['client-2']);
   });
 
   it('removes a client from the chips', () => {

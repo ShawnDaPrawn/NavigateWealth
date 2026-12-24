@@ -132,6 +132,7 @@ export function CalendarModule() {
   );
   const { data: clientList = [] } = useClients();
   const [showPDFModal, setShowPDFModal] = useState(false);
+  const [occurrence, setOccurrence] = useState<CalendarEvent | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [searchDebounce, setSearchDebounce] = useState<number | null>(null);
   const [searchText, setSearchText] = useState('');
@@ -144,13 +145,23 @@ export function CalendarModule() {
   const canEditEvent = canDo('calendar', 'edit');
   const canDeleteEvent = canDo('calendar', 'delete');
 
-  // Fetch data
+  // Filter chips (single choice each; the old Filters dialog allowed lists,
+  // which the chips still honour when a saved state carries several).
+  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
+    EventType | 'all';
+  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
+    EventStatus | 'all';
+  const clientValue = filters.clientId ?? 'all';
+  const filtersActive =
+    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
+  // The event page checks the full appointment book. Keep the list's filters
+  // in state for Back, but never let them hide an overlapping appointment.
   const {
     data: events = [],
     isLoading: isLoadingEvents,
     error: eventsError,
     refetch: refetchEvents,
-  } = useEvents(filters);
+  } = useEvents(!showEventModal && filtersActive ? filters : {});
   const {
     data: birthdayEvents = [],
     isError: birthdaysFailed,
@@ -176,14 +187,13 @@ export function CalendarModule() {
 
   // Combine and filter events
   const allEvents = useMemo(() => {
-    let filteredBirthdays = birthdayEvents;
-    let filteredRenewals = policyRenewals;
     const taskEvents: CalendarEvent[] = [];
 
     // Map tasks to calendar events
     if (tasks && tasks.length > 0) {
       tasks.forEach((task: Task) => {
-        if (!task.due_date) return;
+        if (!task.due_date || task.status === 'archived') return;
+        if (filters.eventTypes?.length && !filters.eventTypes.includes('deadline')) return;
 
         // Skip if task doesn't match filters
         if (filters.search) {
@@ -204,9 +214,7 @@ export function CalendarModule() {
         }
 
         // Map task status to event status
-        let eventStatus: 'scheduled' | 'completed' | 'cancelled' | 'rescheduled' = 'scheduled';
-        if (task.status === 'completed') eventStatus = 'completed';
-        if (task.status === 'archived') eventStatus = 'cancelled';
+        const eventStatus = task.status === 'completed' ? 'completed' : 'scheduled';
 
         // Filter by status if needed
         if (filters.eventStatuses && filters.eventStatuses.length > 0) {
@@ -234,59 +242,29 @@ export function CalendarModule() {
       });
     }
 
-    // Generated reminders do not pass through the events API status filter.
-    const statuses = filters.eventStatuses;
-    if (statuses?.length) {
-      filteredBirthdays = filteredBirthdays.filter((event) => statuses.includes(event.status));
-      filteredRenewals = filteredRenewals.filter((event) => statuses.includes(event.status));
-    }
-    // Apply filters to birthdays
-    if (filters.clientId) {
-      filteredBirthdays = filteredBirthdays.filter((e) => e.client_id === filters.clientId);
-      filteredRenewals = filteredRenewals.filter((e) => e.client_id === filters.clientId);
-    }
-
-    if (filters.eventTypes && filters.eventTypes.length > 0) {
-      // Keep birthdays if 'birthday' type is selected
-      if (!filters.eventTypes.includes('birthday')) {
-        filteredBirthdays = [];
-      }
-
-      // Keep renewals if 'renewal' type is selected
-      if (!filters.eventTypes.includes('renewal')) {
-        filteredRenewals = [];
-      }
-
-      // Filter tasks if 'deadline' is not selected
-      if (!filters.eventTypes.includes('deadline')) {
-        if (taskEvents.length > 0) {
-          taskEvents.length = 0;
-        }
-      }
-    }
-
-    if (filters.search) {
-      const searchLower = filters.search.toLowerCase();
-      filteredBirthdays = filteredBirthdays.filter(
-        (e) =>
-          e.title.toLowerCase().includes(searchLower) ||
-          (e.description && e.description.toLowerCase().includes(searchLower)),
-      );
-      filteredRenewals = filteredRenewals.filter(
-        (e) =>
-          e.title.toLowerCase().includes(searchLower) ||
-          (e.description && e.description.toLowerCase().includes(searchLower)),
-      );
-    }
-
-    return [...events, ...filteredBirthdays, ...filteredRenewals, ...taskEvents];
+    // Generated reminders do not pass through the events API filters.
+    const search = filters.search?.toLowerCase();
+    const reminders = [...birthdayEvents, ...policyRenewals].filter(
+      (event) =>
+        (!filters.eventStatuses?.length || filters.eventStatuses.includes(event.status)) &&
+        (!filters.eventTypes?.length || filters.eventTypes.includes(event.event_type)) &&
+        (!filters.clientId || filters.clientId === event.client_id) &&
+        (!search ||
+          event.title.toLowerCase().includes(search) ||
+          event.description?.toLowerCase().includes(search)),
+    );
+    return [...events, ...reminders, ...taskEvents];
   }, [events, birthdayEvents, policyRenewals, tasks, filters]);
 
   // Mutations
-  const openEventPage = useCallback((event: CalendarEvent | null) => {
-    setSelectedEvent(event);
-    setShowEventModal(true);
-  }, []);
+  const openEventPage = useCallback(
+    (event: CalendarEvent | null, instance: CalendarEvent | null = null) => {
+      setOccurrence(instance);
+      setSelectedEvent(event);
+      setShowEventModal(true);
+    },
+    [],
+  );
   const createEventMutation = useCreateEvent({ onView: (created) => openEventPage(created) });
   const updateEventMutation = useUpdateEvent();
   const deleteEventMutation = useDeleteEvent();
@@ -421,6 +399,7 @@ export function CalendarModule() {
   const closeEventPage = useCallback(() => {
     setShowEventModal(false);
     setSelectedEvent(null);
+    setOccurrence(null);
   }, []);
 
   // ── The open event lives in the address (?event=<id>, ?event=new) ──
@@ -475,15 +454,6 @@ export function CalendarModule() {
       : [{ label: periodLabel }],
   );
 
-  // Filter chips (single choice each; the old Filters dialog allowed lists,
-  // which the chips still honour when a saved state carries several).
-  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
-    EventType | 'all';
-  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
-    EventStatus | 'all';
-  const clientValue = filters.clientId ?? 'all';
-  const filtersActive =
-    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
   const clientOptions = useMemo(
     () =>
       (Array.isArray(clientList) ? clientList : [])
@@ -523,7 +493,10 @@ export function CalendarModule() {
               : undefined
           }
           event={current}
+          occurrence={occurrence}
           events={events}
+          checkingClashes={isLoadingEvents}
+          onRetryClashes={eventsError ? () => void refetchEvents() : undefined}
           isSubmitting={createEventMutation.isPending || updateEventMutation.isPending}
           canEdit={canEditEvent}
           onOpenTask={openTask}
@@ -655,6 +628,7 @@ export function CalendarModule() {
           <div>
             <EventsCalendar
               events={allEvents}
+              showCancelled={filters.eventStatuses?.includes('cancelled')}
               isLoading={isLoadingEvents}
               currentDate={currentDate}
               onDateChange={setCurrentDate}
@@ -666,7 +640,13 @@ export function CalendarModule() {
                   openTask(event.id.slice('task-'.length));
                   return;
                 }
-                openEventPage(event);
+                // Keep the selected day for display and the original start
+                // for edits, even while the unfiltered query is loading.
+                const series = allEvents.find((item) => item.id === event.id);
+                openEventPage(
+                  series ?? event,
+                  series && series.start_at !== event.start_at ? event : null,
+                );
               }}
               onOpenTask={openTask}
               onOpenClient={openClient}

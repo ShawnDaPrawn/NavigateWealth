@@ -10,7 +10,7 @@
  */
 
 import { addMinutes, differenceInMinutes, format, isValid, set, startOfDay } from 'date-fns';
-import type { CalendarEvent, LocationType } from '../types';
+import type { LocationType } from '../types';
 
 // ============================================================================
 // TIME SLOTS & DURATIONS
@@ -134,29 +134,6 @@ export function isOutsideBusinessHours(start: Date, end: Date): boolean {
   return false;
 }
 
-/**
- * First non-cancelled event that overlaps [start, end), ignoring `excludeId`
- * (the event being edited).
- */
-export function findConflict(
-  events: CalendarEvent[],
-  start: Date,
-  end: Date,
-  excludeId?: string | null,
-): CalendarEvent | null {
-  const s = start.getTime();
-  const e = end.getTime();
-  return (
-    events.find((ev) => {
-      if (excludeId && ev.id === excludeId) return false;
-      if (ev.status === 'cancelled') return false;
-      const evStart = new Date(ev.start_at).getTime();
-      const evEnd = new Date(ev.end_at).getTime();
-      return s < evEnd && e > evStart;
-    }) ?? null
-  );
-}
-
 /** Accepts a meeting link only when it is an absolute http(s) URL. */
 export function isValidMeetingLink(link: string): boolean {
   try {
@@ -183,77 +160,14 @@ export function normaliseLocationType(type: LocationType | null | undefined): Fo
 // RECURRENCE
 // ============================================================================
 
-export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
-
-export interface RecurrenceState {
-  frequency: RecurrenceFrequency;
-  interval: number;
-  /** `yyyy-MM-dd` or empty. */
-  endDate: string;
-}
-
-export const DEFAULT_RECURRENCE: RecurrenceState = { frequency: 'none', interval: 1, endDate: '' };
-
-/** Longest a recurring series may run from its start date, in years. */
-export const MAX_RECURRENCE_YEARS = 2;
-
-/** Parse the JSON rule the backend stores. Unreadable rules become "none". */
-export function parseRecurrenceRule(rule: string | null | undefined): RecurrenceState {
-  if (!rule) return DEFAULT_RECURRENCE;
-  try {
-    const parsed = JSON.parse(rule) as Partial<{
-      frequency: string;
-      interval: number;
-      endDate: string | null;
-    }>;
-    const frequency = parsed.frequency;
-    if (
-      frequency !== 'daily' &&
-      frequency !== 'weekly' &&
-      frequency !== 'monthly' &&
-      frequency !== 'yearly'
-    ) {
-      return DEFAULT_RECURRENCE;
-    }
-    const interval = Number(parsed.interval);
-    return {
-      frequency,
-      interval: Number.isFinite(interval) && interval >= 1 ? Math.floor(interval) : 1,
-      endDate: typeof parsed.endDate === 'string' ? parsed.endDate : '',
-    };
-  } catch {
-    return DEFAULT_RECURRENCE;
-  }
-}
-
-/** Serialise the form state to the backend's JSON rule, or null for "none". */
-export function buildRecurrenceRule(state: RecurrenceState): string | null {
-  if (state.frequency === 'none') return null;
-  return JSON.stringify({
-    frequency: state.frequency,
-    interval: state.interval,
-    endDate: state.endDate || null,
-  });
-}
-
-/**
- * Validate the recurrence end date against the event start. Returns an error
- * message, or null when the state is acceptable.
- */
-export function recurrenceError(state: RecurrenceState, start: Date): string | null {
-  if (state.frequency === 'none' || !state.endDate) return null;
-  const until = new Date(`${state.endDate}T23:59:59`);
-  if (!isValid(until)) return 'Choose a valid end date for the repeat.';
-  if (until <= start) return 'The repeat end date must be after the event start.';
-  const limit = new Date(start);
-  limit.setFullYear(limit.getFullYear() + MAX_RECURRENCE_YEARS);
-  if (until > limit) return `Repeats cannot run more than ${MAX_RECURRENCE_YEARS} years.`;
-  return null;
-}
-
-export const FREQUENCY_UNIT: Record<Exclude<RecurrenceFrequency, 'none'>, [string, string]> = {
-  daily: ['day', 'days'],
-  weekly: ['week', 'weeks'],
-  monthly: ['month', 'months'],
-  yearly: ['year', 'years'],
-};
+export {
+  buildRecurrenceRule,
+  DEFAULT_RECURRENCE,
+  findConflict,
+  FREQUENCY_UNIT,
+  MAX_RECURRENCE_YEARS,
+  parseRecurrenceRule,
+  recurrenceError,
+  type RecurrenceFrequency,
+  type RecurrenceState,
+} from '../recurrence';

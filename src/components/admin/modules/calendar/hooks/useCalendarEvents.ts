@@ -7,7 +7,8 @@
  */
 
 import { useMemo } from 'react';
-import { format } from 'date-fns';
+import { format, endOfDay } from 'date-fns';
+import { eventsInRange } from '../recurrence';
 import type { CalendarEvent } from '../types';
 
 /**
@@ -15,13 +16,23 @@ import type { CalendarEvent } from '../types';
  * @param events Array of calendar events
  * @returns Object with eventsByDate map and helper functions
  */
-export function useCalendarEvents(events: CalendarEvent[]) {
+export function useCalendarEvents(
+  events: CalendarEvent[],
+  range?: { start: Date; end: Date; showCancelled?: boolean },
+) {
+  const start = range?.start.getTime();
+  const end = range?.end.getTime();
+  const showCancelled = range?.showCancelled ?? false;
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
 
     // Sort all active events by start time
-    const sortedEvents = [...events]
-      .filter((e) => e.status !== 'cancelled')
+    const rows =
+      start !== undefined && end !== undefined
+        ? eventsInRange(events, new Date(start), endOfDay(end))
+        : events;
+    const sortedEvents = rows
+      .filter((e) => showCancelled || e.status !== 'cancelled')
       .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
 
     // Group by 'yyyy-MM-dd'
@@ -34,7 +45,7 @@ export function useCalendarEvents(events: CalendarEvent[]) {
     });
 
     return map;
-  }, [events]);
+  }, [events, start, end, showCancelled]);
 
   /**
    * Get all events for a specific date
