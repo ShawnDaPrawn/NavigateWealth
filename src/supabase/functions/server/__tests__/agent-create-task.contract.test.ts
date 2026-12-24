@@ -280,6 +280,37 @@ it.each([
   expect(links()).toEqual(['client-1']);
 });
 
+it('links someone whose application is not approved yet', async () => {
+  staff('adviser-1', true);
+  const applicant = { accountStatus: 'submitted_for_review', applicationStatus: 'submitted' };
+  listUsers.mockResolvedValue({
+    data: {
+      users: [
+        client('client-1', 'lee@example.test', { ...applicant, adviserId: 'adviser-1' }),
+        client('client-2', 'no@example.test', { ...applicant, accountStatus: 'declined' }),
+      ],
+    },
+  });
+  await from('lee@example.test');
+  await from('no@example.test');
+  expect(links()).toEqual(['client-1']);
+  expect(asked().map(({ p_task }) => p_task.assignee_id)).toEqual(['adviser-1', null]);
+});
+
+it('takes an email from the firm itself to be from a colleague, never a client', async () => {
+  listUsers.mockResolvedValue({
+    data: {
+      users: [
+        client('client-1', 'lee@example.test', { secondaryEmail: 'sam@navigatewealth.co' }),
+        client('client-2', 'pat@navigatewealth.co'),
+      ],
+    },
+  });
+  await from('Sam@NavigateWealth.co');
+  await from('pat@navigatewealth.co');
+  expect(links()).toEqual([]);
+});
+
 it('looks nobody up for a check or a card that is there already', async () => {
   answers({ made: false, why: 'checked', cards: [] });
   await create({ title: 'Reply', email: { ...mail, from: 'lee@example.test' }, dry_run: true });

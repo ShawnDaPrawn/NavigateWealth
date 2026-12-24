@@ -146,12 +146,26 @@ it('limits distinct matching clients and rechecks names before returning them', 
 });
 
 it.each([
+  { accountStatus: 'submitted_for_review', applicationStatus: 'submitted' },
+  { accountStatus: 'no_application', applicationStatus: 'draft' },
+  { applicationStatus: 'pending' },
+  { application_id: 'missing' },
+])('finds, names and links someone whose application is not approved yet (%o)', async (status) => {
+  kvStore.set(profileKey, { ...profile, ...status });
+  expect(await (await search('Lee')).json()).toEqual({ clients: [option], more: false });
+  rpc.mockResolvedValueOnce({ data: link });
+  expect(await (await request(app, path)).json()).toMatchObject({ client: option });
+  rpc.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: true });
+  expect((await post(body)).status).toBe(200);
+});
+
+it.each([
   [profileKey, { accountStatus: 'closed' }],
-  [profileKey, { applicationStatus: 'pending' }],
+  [profileKey, { accountStatus: 'suspended', applicationStatus: 'submitted' }],
+  [profileKey, { accountStatus: 'declined' }],
   ['security:' + clientId, { suspended: true }],
   ['security:' + clientId, { deleted: true }],
   ['personnel:profile:' + clientId, { id: clientId }],
-  [profileKey, { application_id: 'missing' }],
   [profileKey, { applicationStatus: 'declined', accountStatus: 'active' }],
 ] as const)(
   'excludes unavailable clients from searches, reads and writes (%s %o)',

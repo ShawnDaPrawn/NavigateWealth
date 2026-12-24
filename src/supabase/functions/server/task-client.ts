@@ -7,14 +7,16 @@ import { isOnTheBook } from './book-insights-core.ts';
 import { canAccessClientAs, type ClientAccessCaller } from './client-access.ts';
 import { ClientsService } from './client-management-service.ts';
 import type { Client } from './client-management-types.ts';
-import { normalizeEmail } from './client-email-identity.ts';
+import { normalizeEmail, splitEmail } from './client-email-identity.ts';
 import { isRejectedClientStatus } from './client-management-visibility.ts';
+import { ADMIN_EMAIL } from './constants.ts';
 import { NotFoundError } from './error.middleware.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
 import { profileText } from './vasco-client-record.ts';
 
 const directory = new ClientsService();
+const FIRM_DOMAIN = splitEmail(ADMIN_EMAIL)?.domain;
 
 /** The Clients permission, which a super admin always has. */
 export async function mayViewClients({ id, role }: ClientAccessCaller): Promise<boolean> {
@@ -34,18 +36,19 @@ export function label(
   return { id, name, reference };
 }
 
+/**
+ * Everyone on the client list, whether or not their application is approved
+ * (the owner's choice, 2026-12-24), except those who are closed, suspended,
+ * deleted or declined.
+ */
 function eligible(client: Client) {
   const { role, profile, accountStatus, applicationStatus } = client;
-  if (!profile || role !== 'client' || !isOnTheBook(client)) return false;
-  if (isRejectedClientStatus(applicationStatus, profile.applicationStatus)) return false;
-  // Prefer the current profile. Older clients can predate applications entirely.
-  const status =
-    accountStatus ||
-    profile.applicationStatus ||
-    (applicationStatus !== 'none' ? applicationStatus : undefined);
-  return status
-    ? status === 'active' || status === 'approved'
-    : !profile.applicationId && !profile.application_id;
+  return (
+    !!profile &&
+    role === 'client' &&
+    isOnTheBook(client) &&
+    !isRejectedClientStatus(accountStatus, applicationStatus, profile.applicationStatus)
+  );
 }
 
 /** The client's record, when this person may open it and the client is on the book. */
@@ -63,10 +66,11 @@ export async function openClient(caller: ClientAccessCaller, id: string): Promis
 /**
  * The client an email address belongs to. A family can share a mailbox: the one
  * who signs in with it comes first, and when that settles nothing, neither do we.
+ * The firm's own addresses are colleagues, who write about somebody else.
  */
 export async function clientByEmail(address: string): Promise<Client | null> {
   const wanted = normalizeEmail(address);
-  if (!wanted) return null;
+  if (!wanted || splitEmail(wanted)?.domain === FIRM_DOMAIN) return null;
   const book = (await directory.getAllClients()).filter(eligible);
   const only = (clients: Client[]) => (clients.length === 1 ? clients[0] : null);
   return (

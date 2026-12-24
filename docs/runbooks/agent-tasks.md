@@ -155,8 +155,9 @@ Change**). It is off for every agent until a super admin switches it on.
   Taking the card back, finishing it or linking another client ends its access
   to that client at once.
 - It sees no more than the person who gave it the card: that person must still
-  have the Clients permission and be allowed to open that client. Otherwise it
-  is told so and asks for help.
+  have the Clients permission and be allowed to open that client. This includes
+  a person whose application is not approved yet, but nobody who is closed,
+  suspended or declined. Otherwise it is told so and asks for help.
 - It asks for the parts the work needs: **contact** (name, email, phone and
   home address), **policies** (products, providers, policy numbers, cover,
   values and premiums) and **documents** (the names of the files on record,
@@ -230,7 +231,8 @@ being given any.
   (`from`). If it is the sign-in, contact or second address of one client, the
   card is linked to them and their adviser owns it. The person who signs in with
   a family's shared mailbox comes first; if the address could still be two
-  people, the card is linked to nobody. With no adviser on the client's record,
+  people, or is one of the firm's own (a colleague writing about somebody else),
+  the card is linked to nobody. With no adviser on the client's record,
   or one without To-Do access, the card has no owner and is under **Unassigned**.
   The agent is never told whether the sender is a client.
 - An address can be forged, so check who wrote before acting on the card, as you
