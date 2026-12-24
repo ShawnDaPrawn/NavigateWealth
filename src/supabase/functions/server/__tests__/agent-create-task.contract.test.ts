@@ -268,6 +268,18 @@ it('takes a shared mailbox to be the person who signs in with it', async () => {
   expect(links()).toEqual(['parent']);
 });
 
+it.each([
+  ['the profile', { email: 'Work@Example.test' }],
+  ['an older profile', { personalInformation: { email: 'work@example.test' } }],
+  ['the second address', { secondaryEmail: 'work@example.test' }],
+])('links a client by an address saved in %s, not only the sign-in', async (_where, saved) => {
+  listUsers.mockResolvedValue({
+    data: { users: [client('client-1', 'lee@example.test', saved)] },
+  });
+  await from('work@example.test');
+  expect(links()).toEqual(['client-1']);
+});
+
 it('looks nobody up for a check or a card that is there already', async () => {
   answers({ made: false, why: 'checked', cards: [] });
   await create({ title: 'Reply', email: { ...mail, from: 'lee@example.test' }, dry_run: true });

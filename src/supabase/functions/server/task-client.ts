@@ -72,10 +72,13 @@ export async function clientByEmail(address: string): Promise<Client | null> {
   return (
     only(book.filter(({ signInEmail }) => signInEmail === wanted)) ??
     only(
-      book.filter(
-        ({ email, profile }) =>
-          email === wanted ||
-          normalizeEmail(profileText({ ...profile }, 'secondaryEmail')) === wanted,
+      book.filter(({ email, profile }) =>
+        // Staff can change the profile's own email without changing the sign-in.
+        [
+          email,
+          profileText({ ...profile }, 'email'),
+          profileText({ ...profile }, 'secondaryEmail'),
+        ].some((known) => normalizeEmail(known) === wanted),
       ),
     )
   );
