@@ -21,6 +21,7 @@ declare
   lid uuid;
   held uuid;
   vasco uuid;
+  n_open bigint;
 begin
   if has_table_privilege('anon','public.task_agent_work','SELECT')
     or has_table_privilege('authenticated','public.task_agent_work','SELECT')
@@ -38,6 +39,7 @@ begin
     or has_function_privilege('anon','public.touch_agent(uuid,boolean)','EXECUTE')
     or has_function_privilege('authenticated','public.touch_agent(uuid,boolean)','EXECUTE')
     or has_function_privilege('anon','public.claim_vasco_task(uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.agent_workload()','EXECUTE')
     or has_function_privilege('authenticated','public.claim_vasco_task(uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.finish_vasco_task(uuid,timestamptz,text,text,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
@@ -280,6 +282,19 @@ begin
   end loop;
   card:=public.agent_tasks(other);
   if jsonb_array_length(card)<>1 or card#>>'{0,id}'<>held::text then raise exception 'cards on hold hide newer ones'; end if;
+
+  -- The Agent Hub counts them as the list on a card does, those on hold too,
+  -- and still counts them for an agent that is paused.
+  select a.open into n_open from public.task_agents() a where a.agent=other;
+  list:=public.agent_workload()->other::text;
+  if n_open<>51 or list->>'open' is distinct from '51' or list->>'startedAt' is not null then raise exception 'workload % %',n_open,list; end if;
+  perform public.open_agent_task(other,held);
+  update public.kv_store_91ed8379 set value=value||'{"status":"paused"}' where key='pvault-connection:'||other;
+  list:=public.agent_workload()->other::text;
+  if list->>'open' is distinct from '51' or list->>'startedAt' is null then raise exception 'workload of a paused agent %',list; end if;
+  update public.kv_store_91ed8379 set value=value||'{"status":"active"}' where key='pvault-connection:'||other;
+  perform public.stop_agent_task(held,(public.task_agent_card(held)#>>'{work,id}')::uuid,staff);
+  if public.agent_workload()#>>array[other::text,'open'] is distinct from '50' then raise exception 'workload after taking one back'; end if;
 
   -- Vasco: in the same list, unless all AI is paused. One claim, one result, always to Review.
   vasco:=public.vasco_agent();

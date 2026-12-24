@@ -10,6 +10,7 @@ import { NAVIGATE_WEALTH_SERVICE_ID, RUNS_LIMIT } from '../../../shared/password
 import { requireSuperAdmin } from './auth-mw.ts';
 import { body, validateBody } from './validate.ts';
 import { allSummaries, entries, summary } from './repositories/password-vault.ts';
+import { agentWorkload } from './repositories/task-agents.ts';
 import { connections, services, settings, skills } from './repositories/vault-store.ts';
 import { sha256Hex } from './sha256.ts';
 import { requireUnlocked } from './vault-unlock.ts';
@@ -41,7 +42,9 @@ import {
   listProcedureSuggestions,
   settleProcedureSuggestion,
 } from './vault-procedure-suggestions.ts';
+import { createModuleLogger } from './stderr-logger.ts';
 
+const log = createModuleLogger('password-vault-ai');
 const callback = z
   .string()
   .max(2048)
@@ -308,10 +311,16 @@ app.post('/procedure-suggestions/:sid/settled', validateBody(settled), async (c)
 
 // ── AI agents ────────────────────────────────────────────────────────────────
 app.get('/connections', async (c) => {
-  const rows = await connections.listAll('password vault: connections');
+  const [rows, work] = await Promise.all([
+    connections.listAll('password vault: connections'),
+    // The list is where a person stops an agent, so it opens without the counts.
+    agentWorkload().catch(() => null),
+  ]);
+  if (!work) log.warn('Open tasks unavailable');
   return c.json({
     items: rows.map(publicConnection).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     aiPaused: (await settings.get('global'))?.aiPaused ?? false,
+    work,
   });
 });
 app.post('/connections', validateBody(connectionInput), async (c) => {

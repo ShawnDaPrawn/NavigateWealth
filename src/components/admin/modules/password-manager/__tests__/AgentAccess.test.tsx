@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
 import { ROUTINE } from '../../../../../shared/agent-runs';
 import type { VaultConnection } from '../../../../../shared/password-manager';
+import { VASCO_AGENT_ID, type AgentWorkload } from '../../../../../shared/task-agents';
 import { AgentsTab } from '../AgentsTab';
 import { ToolsTab } from '../ToolsTab';
 
@@ -26,11 +27,13 @@ const agent = (over: Partial<VaultConnection>): VaultConnection => ({
   ...over,
 });
 let agents: VaultConnection[];
+let hub: { aiPaused: boolean; work: AgentWorkload | null };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  hub = { aiPaused: false, work: {} };
   vi.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === '/password-vault/connections') return { items: agents, aiPaused: false };
+    if (path === '/password-vault/connections') return { items: agents, ...hub };
     if (path === '/password-vault/services') return { items: [] };
     throw new Error('unexpected GET ' + path);
   });
@@ -183,6 +186,47 @@ it('says how an agent runs and when it last checked its tasks', async () => {
   expect(chatgpt).toContain('No schedule: it works only when someone asks it to');
   expect(chatgpt).toContain('No task check recorded yet · Not used yet');
   expect((await row('Grokbot')).textContent).not.toContain('task check');
+});
+
+it('shows how many tasks each agent has open, and Vasco beside them', async () => {
+  agents = [agent({}), agent({ id: 'c2', name: 'ChatGPT', tool: 'chatgpt' })];
+  hub.work = {
+    c1: { open: 2, startedAt: null },
+    [VASCO_AGENT_ID]: { open: 1, startedAt: '2026-12-23T07:40:00Z' },
+  };
+  show('agents');
+  const row = async (name: string) =>
+    (await screen.findByRole('list', { name: 'What ' + name + ' can do' })).closest('li')!;
+  expect((await row('Claude')).textContent).toContain('2 tasks open');
+  expect((await row('ChatGPT')).textContent).toContain('No tasks open');
+  const vasco = await row('Vasco');
+  expect(vasco.textContent).toContain('1 task open');
+  expect(vasco.textContent).toContain('Built in');
+  expect(vasco.textContent).toContain('Tasks: drafts only');
+  expect(vasco.textContent).toMatch(/Last started a card 23 Dec,? \d\d:40/);
+  // Nothing about it is set here, apart from pausing all AI.
+  expect(within(vasco).queryByRole('button')).toBeNull();
+});
+
+it('lists Vasco with no agent connected, and says when it is paused', async () => {
+  agents = [];
+  show('agents');
+  expect(await screen.findByText('No outside agents connected yet')).toBeDefined();
+  const row = screen.getByRole('list', { name: 'What Vasco can do' }).closest('li')!;
+  expect(row.textContent).toContain('No tasks open');
+  expect(row.textContent).toContain('Has not had a card yet');
+  expect(within(row).queryByText('Paused')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalled());
+
+  cleanup();
+  hub = { aiPaused: true, work: null };
+  show('agents');
+  const paused = (await screen.findByRole('list', { name: 'What Vasco can do' })).closest('li')!;
+  expect(within(paused).getByText('Paused')).toBeDefined();
+  // A count that did not load is not shown as none.
+  expect(paused.textContent).toContain('Open tasks did not load');
+  expect(paused.textContent).not.toContain('Has not had');
 });
 
 it('gives the instructions to copy and saves how often the agent runs', async () => {

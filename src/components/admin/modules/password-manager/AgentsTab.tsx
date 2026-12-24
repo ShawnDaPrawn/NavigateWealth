@@ -26,6 +26,7 @@ import {
 import { accessLabels, hubSwitches } from '../../../../shared/agent-hub-tools';
 import { runsWhere } from '../../../../shared/agent-runs';
 import { connectionTools, type VaultConnection } from '../../../../shared/password-manager';
+import { VASCO_AGENT_ID, type AgentWorkload } from '../../../../shared/task-agents';
 import { clearConsent, consentApi, errorText, pendingConsent, vaultApi } from './api';
 import { useAgents, useServices, useVaultMutation } from './hooks';
 import { CopyButton, Loading } from './parts';
@@ -64,6 +65,7 @@ export function AgentsTab() {
 
   const list = (agents.data?.items ?? []).filter((a) => a.status !== 'revoked');
   const paused = agents.data?.aiPaused ?? false;
+  const work = agents.data?.work ?? null;
   const serviceName = new Map((services.data ?? []).map((s) => [s.id, s.name]));
 
   return (
@@ -126,10 +128,10 @@ export function AgentsTab() {
 
       <DsCard>
         <DsCardHead
-          title="Connected agents"
+          title="Agents"
           actions={
             <>
-              {!paused && list.length > 0 && (
+              {!paused && (
                 <Button size="sm" variant="outline" onClick={() => pause.mutate(true)}>
                   <Pause aria-hidden="true" />
                   Pause all
@@ -142,125 +144,121 @@ export function AgentsTab() {
             </>
           }
         />
-        {list.length === 0 ? (
-          <DsState icon={<Bot />} title="No agents connected yet">
+        {list.length === 0 && (
+          <DsState icon={<Bot />} title="No outside agents connected yet">
             Connect Claude or ChatGPT to let it find logins and follow your skills.
           </DsState>
-        ) : (
-          <ul className="divide-y divide-nw-line">
-            {list.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                <span
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-nw-violet-50 text-nw-violet"
-                  aria-hidden="true"
-                >
-                  <Bot className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
-                  <span className="flex flex-wrap items-center gap-2 font-medium text-nw-ink">
-                    {a.name}
-                    {a.status === 'paused' && <DsPill tone="warn">Paused</DsPill>}
-                  </span>
-                  <span className="block text-[13px] text-nw-text-3">
-                    {connectionTools[a.tool]} ·{' '}
-                    {a.serviceIds
-                      ? a.serviceIds
-                          .map((id) => serviceName.get(id) ?? 'removed service')
-                          .join(', ')
-                      : 'Every service'}
-                  </span>
-                  <ul
-                    aria-label={'What ' + a.name + ' can do'}
-                    className="my-1.5 flex flex-wrap gap-1.5"
-                  >
-                    {accessLabels(a).map((label) => (
-                      <li key={label}>
-                        <DsPill>{label}</DsPill>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="text-[13px] text-nw-text-2">
-                    {a.runs
-                      ? 'Runs ' + runsWhere(a.tool) + ': ' + a.runs
-                      : 'No schedule: it works only when someone asks it to'}{' '}
-                    <button
-                      type="button"
-                      className="min-h-6 text-[13px] font-medium text-nw-ink underline underline-offset-2"
-                      aria-label={(a.runs ? 'Change' : 'Set up') + ' schedule for ' + a.name}
-                      onClick={() => setSchedule(a)}
-                    >
-                      {a.runs ? 'Change' : 'Set up'} schedule
-                    </button>
-                  </p>
-                  <DsMeta>{lastSeen(a)}</DsMeta>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-12 sm:ml-0"
-                  onClick={() => setDialog(a)}
-                >
-                  Change
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="ghost" aria-label={'More for ' + a.name}>
-                      <MoreHorizontal aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        edit.mutate(
-                          { id: a.id, status: a.status === 'paused' ? 'active' : 'paused' },
-                          { onError: (e) => toast.error(errorText(e)) },
-                        )
-                      }
-                    >
-                      {a.status === 'paused' ? (
-                        <Play aria-hidden="true" />
-                      ) : (
-                        <Pause aria-hidden="true" />
-                      )}
-                      {a.status === 'paused' ? 'Resume' : 'Pause'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="text-red-700"
-                      onClick={async () => {
-                        if (
-                          !(await confirm({
-                            title: 'Disconnect ' + a.name + '?',
-                            description:
-                              'It stops working straight away. To use it again you connect it afresh.',
-                            confirmLabel: 'Disconnect',
-                            destructive: true,
-                          }))
-                        )
-                          return;
-                        disconnect.mutate(a.id, {
-                          onSuccess: (r) =>
-                            toast.success(
-                              a.name +
-                                ' disconnected' +
-                                (r.seen.length
-                                  ? '. It had received ' +
-                                    r.seen.length +
-                                    ' passwords; consider changing them.'
-                                  : ''),
-                            ),
-                          onError: (e) => toast.error(errorText(e)),
-                        });
-                      }}
-                    >
-                      <Unplug aria-hidden="true" />
-                      Disconnect
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            ))}
-          </ul>
         )}
+        <ul className="divide-y divide-nw-line">
+          {list.map((a) => (
+            <li key={a.id} className={ROW}>
+              <AgentMark />
+              <div className={ABOUT}>
+                <AgentName
+                  name={a.name}
+                  paused={a.status === 'paused'}
+                  open={openTasks(work, a.id)}
+                />
+                <span className="block text-[13px] text-nw-text-3">
+                  {connectionTools[a.tool]} ·{' '}
+                  {a.serviceIds
+                    ? a.serviceIds.map((id) => serviceName.get(id) ?? 'removed service').join(', ')
+                    : 'Every service'}
+                </span>
+                <Abilities name={a.name} labels={accessLabels(a)} />
+                <p className="text-[13px] text-nw-text-2">
+                  {a.runs
+                    ? 'Runs ' + runsWhere(a.tool) + ': ' + a.runs
+                    : 'No schedule: it works only when someone asks it to'}{' '}
+                  <button
+                    type="button"
+                    className="min-h-6 text-[13px] font-medium text-nw-ink underline underline-offset-2"
+                    aria-label={(a.runs ? 'Change' : 'Set up') + ' schedule for ' + a.name}
+                    onClick={() => setSchedule(a)}
+                  >
+                    {a.runs ? 'Change' : 'Set up'} schedule
+                  </button>
+                </p>
+                <DsMeta>{lastSeen(a)}</DsMeta>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-12 sm:ml-0"
+                onClick={() => setDialog(a)}
+              >
+                Change
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="ghost" aria-label={'More for ' + a.name}>
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      edit.mutate(
+                        { id: a.id, status: a.status === 'paused' ? 'active' : 'paused' },
+                        { onError: (e) => toast.error(errorText(e)) },
+                      )
+                    }
+                  >
+                    {a.status === 'paused' ? (
+                      <Play aria-hidden="true" />
+                    ) : (
+                      <Pause aria-hidden="true" />
+                    )}
+                    {a.status === 'paused' ? 'Resume' : 'Pause'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-red-700"
+                    onClick={async () => {
+                      if (
+                        !(await confirm({
+                          title: 'Disconnect ' + a.name + '?',
+                          description:
+                            'It stops working straight away. To use it again you connect it afresh.',
+                          confirmLabel: 'Disconnect',
+                          destructive: true,
+                        }))
+                      )
+                        return;
+                      disconnect.mutate(a.id, {
+                        onSuccess: (r) =>
+                          toast.success(
+                            a.name +
+                              ' disconnected' +
+                              (r.seen.length
+                                ? '. It had received ' +
+                                  r.seen.length +
+                                  ' passwords; consider changing them.'
+                                : ''),
+                          ),
+                        onError: (e) => toast.error(errorText(e)),
+                      });
+                    }}
+                  >
+                    <Unplug aria-hidden="true" />
+                    Disconnect
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          ))}
+          <li className={ROW}>
+            <AgentMark />
+            <div className={ABOUT}>
+              <AgentName name="Vasco" paused={paused} open={openTasks(work, VASCO_AGENT_ID)} />
+              <span className="block text-[13px] text-nw-text-3">Built in</span>
+              <Abilities name="Vasco" labels={['Tasks: drafts only', 'Skills: read']} />
+              <p className="text-[13px] text-nw-text-2">
+                Runs inside Navigate Wealth: it starts as soon as a card is given to it
+              </p>
+              {work && <DsMeta>{lastStarted(work[VASCO_AGENT_ID])}</DsMeta>}
+            </div>
+          </li>
+        </ul>
       </DsCard>
 
       {dialog && (
@@ -273,6 +271,49 @@ export function AgentsTab() {
       {confirmDialog}
     </div>
   );
+}
+
+const ROW = 'flex flex-wrap items-center gap-3 px-5 py-3';
+const ABOUT = 'min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0';
+
+const AgentMark = () => (
+  <span
+    className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-nw-violet-50 text-nw-violet"
+    aria-hidden="true"
+  >
+    <Bot className="h-4 w-4" />
+  </span>
+);
+
+const AgentName = ({ name, paused, open }: { name: string; paused: boolean; open: string }) => (
+  <span className="flex flex-wrap items-center gap-2 font-medium text-nw-ink">
+    {name}
+    {paused && <DsPill tone="warn">Paused</DsPill>}
+    <span className="text-[13px] font-normal text-nw-text-2">{open}</span>
+  </span>
+);
+
+const Abilities = ({ name, labels }: { name: string; labels: string[] }) => (
+  <ul aria-label={'What ' + name + ' can do'} className="my-1.5 flex flex-wrap gap-1.5">
+    {labels.map((label) => (
+      <li key={label}>
+        <DsPill>{label}</DsPill>
+      </li>
+    ))}
+  </ul>
+);
+
+/** The cards it has now: with it in To do, not yet in Review. */
+function openTasks(work: AgentWorkload | null, id: string) {
+  if (!work) return 'Open tasks did not load';
+  const open = work[id]?.open ?? 0;
+  return open === 0 ? 'No tasks open' : open === 1 ? '1 task open' : open + ' tasks open';
+}
+
+/** Says nothing of a card that was sent back and is not started again yet. */
+function lastStarted(vasco: AgentWorkload[string] | undefined) {
+  if (!vasco) return 'Has not had a card yet';
+  return vasco.startedAt && 'Last started a card ' + formatDateTime(vasco.startedAt);
 }
 
 /** When it last looked for work, which shows a schedule that has stopped. */
