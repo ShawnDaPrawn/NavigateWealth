@@ -13,7 +13,7 @@
  *
  * @module reports/policy-summary-sources
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../server/supabase-sdk.ts';
 import { createKvRepository } from '../server/repositories/kv-repository.ts';
 import type { SummaryGoalLink, SummaryWill, SummaryWills } from './policy-summary-model.ts';
 

@@ -22,15 +22,9 @@ import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { RequestsService } from './requests-service.ts';
-import type {
-  RequestStatus,
-  TemplateStatus,
-  RequestTemplate,
-  ApprovalOutcome,
-  RequestPriority,
-  Request,
-} from './requests-types.ts';
+import type { RequestStatus, TemplateStatus, RequestTemplate, Request } from './requests-types.ts';
 import {
+  parseTemplateStatus,
   CreateRequestTemplateSchema,
   UpdateRequestTemplateSchema,
   CreateRequestSchema,
@@ -127,7 +121,12 @@ app.get(
     const category = c.req.query('category');
 
     const filters: { status?: TemplateStatus[]; category?: string[] } = {};
-    if (status) filters.status = status.split(',') as TemplateStatus[];
+    if (status) {
+      filters.status = status
+        .split(',')
+        .map(parseTemplateStatus)
+        .filter((value) => value !== undefined);
+    }
     if (category) filters.category = category.split(',');
 
     log.info('Fetching templates', { filters });
@@ -363,7 +362,7 @@ const createRequestHandler = asyncHandler(async (c) => {
       clientName: parsed.data.clientName,
       requestDetails: parsed.data.requestDetails || {},
       assignees: parsed.data.assignees,
-      priority: parsed.data.priority as unknown as RequestPriority | undefined,
+      priority: parsed.data.priority,
     },
     user.id,
     user.name,
@@ -573,7 +572,7 @@ app.patch(
 
     const request = await service.updateComplianceSignOff(
       requestId,
-      parsed.data.outcome as unknown as ApprovalOutcome,
+      parsed.data.outcome,
       user.id,
       user.name,
       parsed.data.deficiencies as unknown as

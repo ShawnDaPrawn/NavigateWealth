@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useProofOfResidenceUpload } from '@/hooks/useProofOfResidenceUpload';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { clientApi, getClientProfileQueryOptions } from '../api';
@@ -13,15 +14,12 @@ import { createBankAccountHandlers } from './clientProfile/bankAccountHandlers';
 import { createRiskAssessmentHandlers } from './clientProfile/riskAssessmentHandlers';
 import { createAssetHandlers } from './clientProfile/assetHandlers';
 import { createLiabilityHandlers } from './clientProfile/liabilityHandlers';
+import { initialProfile, extensionFieldsFrom } from './clientProfile/initialProfile';
 import { createProfileSnapshot } from './clientProfile/profileSnapshot';
-import {
-  employersOccupationalDutiesError,
-  normalizeProfileExtensionFields,
-} from '../../../../../shared/client-profile';
+import { employersOccupationalDutiesError } from '../../../../../shared/client-profile';
 import {
   COMPLIANCE_DECLARATIONS_PROFILE_KEY,
   COMPLIANCE_REVIEW_PROFILE_KEY,
-  normalizeComplianceReview,
 } from '../../../../../shared/compliance';
 
 const COMPLIANCE_PROFILE_KEYS = [
@@ -30,27 +28,33 @@ const COMPLIANCE_PROFILE_KEYS = [
 ] as const;
 
 /**
- * The fields added in 2026-11 (postal address, smoking history, alcohol,
- * compliance, goals, planning), complete and typed, from whatever is stored.
- */
-function extensionFieldsFrom(record: unknown) {
-  const r = (record && typeof record === 'object' ? record : {}) as Record<string, unknown>;
-  return {
-    ...normalizeProfileExtensionFields(r),
-    complianceReview: normalizeComplianceReview(r.complianceReview),
-  };
-}
-
-/**
  * `profile` as the server is sent it: no legacy nested `personalInformation`,
  * and the compliance record as stored now (`storedNow`), which the Compliance
  * tab owns.
  */
-function alignWithStored(profile: ProfileData, storedNow: Record<string, unknown>): ProfileData {
+function alignWithStored(
+  profile: ProfileData,
+  storedNow: Record<string, unknown>,
+  baseline?: ProfileData,
+): ProfileData {
   const { personalInformation: _legacyNestedRemoved, ...rest } = profile as ProfileData & {
     personalInformation?: unknown;
   };
   const record = rest as unknown as Record<string, unknown>;
+  if (baseline) {
+    // A client may have updated the same profile while the adviser was editing.
+    // Take newer values for untouched fields. An upload is one edit even when
+    // the replacement has the same filename or both uploaded flags are true.
+    const proof = ['proofOfResidencePath', 'proofOfResidenceFileName', 'proofOfResidenceUploaded'];
+    const edited = (key: string) =>
+      createProfileSnapshot(record[key]) !==
+      createProfileSnapshot(baseline[key as keyof ProfileData]);
+    const proofChanged = proof.some(edited);
+    for (const key of Object.keys(storedNow)) {
+      if (!Object.hasOwn(record, key)) continue;
+      if (proof.includes(key) ? !proofChanged : !edited(key)) record[key] = storedNow[key];
+    }
+  }
   for (const key of COMPLIANCE_PROFILE_KEYS) {
     if (key in storedNow) record[key] = storedNow[key];
     else delete record[key];
@@ -69,102 +73,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const initialPersonalInfo = clientData.profile?.personalInformation;
-
-  // Initialize profile data
-  const [profileData, setProfileData] = useState<ProfileData>({
-    title: initialPersonalInfo?.title || '',
-    firstName: initialPersonalInfo?.firstName || clientData.firstName || '',
-    middleName: initialPersonalInfo?.middleName || '',
-    lastName: initialPersonalInfo?.lastName || clientData.lastName || '',
-    dateOfBirth: initialPersonalInfo?.dateOfBirth || '',
-    gender: initialPersonalInfo?.gender || '',
-    nationality: initialPersonalInfo?.nationality || 'South Africa',
-    taxNumber: initialPersonalInfo?.taxNumber || '',
-    maritalStatus: initialPersonalInfo?.maritalStatus || 'single',
-    maritalRegime: initialPersonalInfo?.maritalRegime || '',
-    grossIncome: initialPersonalInfo?.grossIncome || 0,
-    netIncome: initialPersonalInfo?.netIncome || 0,
-    grossMonthlyIncome:
-      initialPersonalInfo?.grossMonthlyIncome || initialPersonalInfo?.grossIncome || 0,
-    netMonthlyIncome: initialPersonalInfo?.netMonthlyIncome || initialPersonalInfo?.netIncome || 0,
-    grossAnnualIncome:
-      initialPersonalInfo?.grossAnnualIncome ||
-      (initialPersonalInfo?.grossMonthlyIncome || initialPersonalInfo?.grossIncome || 0) * 12,
-    netAnnualIncome:
-      initialPersonalInfo?.netAnnualIncome ||
-      (initialPersonalInfo?.netMonthlyIncome || initialPersonalInfo?.netIncome || 0) * 12,
-    email: initialPersonalInfo?.email || clientData.email || '',
-    secondaryEmail: initialPersonalInfo?.secondaryEmail || '',
-    phoneNumber: initialPersonalInfo?.phoneNumber || '',
-    alternativePhone: initialPersonalInfo?.alternativePhone || '',
-    preferredContactMethod: initialPersonalInfo?.preferredContactMethod || 'email',
-    emergencyContactName: initialPersonalInfo?.emergencyContactName || '',
-    emergencyContactRelationship: initialPersonalInfo?.emergencyContactRelationship || '',
-    emergencyContactPhone: initialPersonalInfo?.emergencyContactPhone || '',
-    emergencyContactEmail: initialPersonalInfo?.emergencyContactEmail || '',
-
-    // Identity Fields - Initialize with defaults to avoid uncontrolled input warning
-    idCountry: initialPersonalInfo?.idCountry || 'South Africa',
-    idNumber: initialPersonalInfo?.idNumber || '',
-    passportCountry: initialPersonalInfo?.passportCountry || '',
-    passportNumber: initialPersonalInfo?.passportNumber || '',
-    employmentCountry: initialPersonalInfo?.employmentCountry || '',
-    workPermitNumber: initialPersonalInfo?.workPermitNumber || '',
-
-    identityDocuments: initialPersonalInfo?.identityDocuments || [],
-    residentialAddressLine1: initialPersonalInfo?.residentialAddressLine1 || '',
-    residentialAddressLine2: initialPersonalInfo?.residentialAddressLine2 || '',
-    residentialSuburb: initialPersonalInfo?.residentialSuburb || '',
-    residentialCity: initialPersonalInfo?.residentialCity || '',
-    residentialProvince: initialPersonalInfo?.residentialProvince || '',
-    residentialPostalCode: initialPersonalInfo?.residentialPostalCode || '',
-    residentialCountry: initialPersonalInfo?.residentialCountry || 'South Africa',
-    proofOfResidenceUploaded: initialPersonalInfo?.proofOfResidenceUploaded || false,
-    workAddressLine1: initialPersonalInfo?.workAddressLine1 || '',
-    workAddressLine2: initialPersonalInfo?.workAddressLine2 || '',
-    workSuburb: initialPersonalInfo?.workSuburb || '',
-    workCity: initialPersonalInfo?.workCity || '',
-    workProvince: initialPersonalInfo?.workProvince || '',
-    workPostalCode: initialPersonalInfo?.workPostalCode || '',
-    workCountry: initialPersonalInfo?.workCountry || 'South Africa',
-    employmentStatus: initialPersonalInfo?.employmentStatus || 'employed',
-    employers: initialPersonalInfo?.employers || [],
-    selfEmployedCompanyName: initialPersonalInfo?.selfEmployedCompanyName || '',
-    selfEmployedIndustry: initialPersonalInfo?.selfEmployedIndustry || '',
-    selfEmployedDescription: initialPersonalInfo?.selfEmployedDescription || '',
-    additionalIncomeSources: initialPersonalInfo?.additionalIncomeSources || [],
-    height: initialPersonalInfo?.height || 0,
-    heightUnit: initialPersonalInfo?.heightUnit || 'cm',
-    weight: initialPersonalInfo?.weight || 0,
-    weightUnit: initialPersonalInfo?.weightUnit || 'kg',
-    bloodType: initialPersonalInfo?.bloodType || '',
-    smokerStatus: initialPersonalInfo?.smokerStatus || false,
-    hasChronicConditions: initialPersonalInfo?.hasChronicConditions || false,
-    chronicConditions: initialPersonalInfo?.chronicConditions || [],
-    familyMembers: initialPersonalInfo?.familyMembers || [],
-    bankAccounts: initialPersonalInfo?.bankAccounts || [],
-    riskAssessment: initialPersonalInfo?.riskAssessment || {
-      question1: 0,
-      question2: 0,
-      question3: 0,
-      question4: 0,
-      question5: 0,
-      question6: 0,
-      question7: 0,
-      question8: 0,
-      question9: 0,
-      question10: 0,
-      totalScore: 0,
-      riskCategory: '',
-      dateCompleted: '',
-      canRetake: true,
-    },
-    assets: initialPersonalInfo?.assets || [],
-    liabilities: initialPersonalInfo?.liabilities || [],
-    budgetExpenses: initialPersonalInfo?.budgetExpenses || [],
-    ...extensionFieldsFrom(initialPersonalInfo),
-  });
+  const [profileData, setProfileData] = useState<ProfileData>(() => initialProfile(clientData));
 
   /**
    * The profile as last loaded or saved: what "unsaved" is measured against,
@@ -268,6 +177,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
       try {
         const profile = await queryClient.fetchQuery(getClientProfileQueryOptions(userId));
+        setError(null);
         // Edits not saved yet win over a reload. Without this, a record that
         // changed behind the editor replaced what the adviser was typing.
         if (hasChangesRef.current) return;
@@ -368,6 +278,14 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setProfileData((prev) => ({ ...prev, ...updates }));
   };
 
+  const { handleProofOfResidenceUpload, uploading, cancelUpload } = useProofOfResidenceUpload(
+    loading || error !== null ? undefined : clientData.id,
+    (proof) => {
+      setProfileData((prev) => ({ ...prev, ...proof }));
+      setProofOfResidenceInEditMode(false);
+    },
+  );
+
   /**
    * The save on its way, if one is. Saves never overlap: one asked for while
    * another runs waits for it, then sends what is on screen by then.
@@ -399,7 +317,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       // would undo a compliance change made since.
       const current = await clientApi.fetchClientProfile(userId);
       const storedNow = (current?.data ?? {}) as unknown as Record<string, unknown>;
-      const profilePayload = alignWithStored(data, storedNow);
+      const profilePayload = alignWithStored(data, storedNow, baseline);
 
       await clientApi.updateClientProfile(userId, profilePayload);
       queryClient.setQueryData(getClientProfileQueryOptions(userId).queryKey, profilePayload);
@@ -408,7 +326,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       // Anything edited while the save was on its way stays on screen, unsaved.
       // Replacing it with what was sent lost a second row saved meanwhile.
       setProfileData((onScreen) =>
-        onScreen === data ? profilePayload : alignWithStored(onScreen, storedNow),
+        onScreen === data ? profilePayload : alignWithStored(onScreen, storedNow, baseline),
       );
       // The client list and the open profile's own record (header name, ID
       // number, email) follow in the background. The save is finished once the
@@ -429,6 +347,11 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   };
 
   const handleSave = async (): Promise<boolean> => {
+    if (uploading) return false;
+    if (loading || error !== null) {
+      toast.error('Please reload the client profile before saving changes.');
+      return false;
+    }
     const running = inFlightRef.current;
     if (running) {
       const stored = await running;
@@ -447,6 +370,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   };
 
   const handleDiscard = useCallback(() => {
+    cancelUpload();
     setProfileData(baseline);
     setIncomeValidationError('');
     setAssetsInEditMode(new Set());
@@ -467,7 +391,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setIdentityDocToDelete(null);
     setProofOfResidenceToDelete(false);
     setProofOfBankToDelete(null);
-  }, [baseline]);
+  }, [baseline, cancelUpload]);
 
   // ── Collection editors ─────────────────────────────────────────────
   // Each group is a plain factory over the state this hook owns; see
@@ -492,7 +416,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   });
 
   const {
-    handleProofOfResidenceUpload,
     editProofOfResidence,
     saveProofOfResidence: closeProofOfResidence,
     confirmDeleteProofOfResidence,
@@ -648,7 +571,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       profileData,
       loading,
       error,
-      saving,
+      saving: saving || uploading,
       hasChanges,
       assetsInEditMode,
       liabilitiesInEditMode,

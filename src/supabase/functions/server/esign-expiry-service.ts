@@ -19,7 +19,7 @@ import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 const log = createModuleLogger('esign-expiry');
 

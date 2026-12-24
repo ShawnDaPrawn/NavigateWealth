@@ -11,6 +11,7 @@ import {
   CreateDefaultProfileSchema,
 } from './client-management-validation.ts';
 import {
+  mergeProfileChanges,
   syncProfileToApplication,
   extractUserIdFromProfileKey,
 } from './profile-application-sync.ts';
@@ -178,7 +179,7 @@ app.post(
       const accessDenied = await requireProfileKeyAccess(c, key);
       if (accessDenied) return accessDenied;
 
-      const incomingData = data as Record<string, unknown>;
+      const incomingData = deepSanitize(data) as Record<string, unknown>;
 
       // SECURITY: privileged fields are server-controlled — role comes from the
       // super-admin allowlist, accountStatus from the status endpoint. A client
@@ -190,6 +191,12 @@ app.post(
       if (!callerIsAdmin) {
         for (const privileged of SERVER_CONTROLLED_PROFILE_FIELDS) {
           delete incomingData[privileged];
+          if (
+            incomingData.personalInformation &&
+            typeof incomingData.personalInformation === 'object'
+          ) {
+            delete (incomingData.personalInformation as Record<string, unknown>)[privileged];
+          }
         }
       }
       const callerIsClientSelf = isClientSelf(c, key);
@@ -216,8 +223,6 @@ app.post(
         keyCount: keys.length,
       });
 
-      let finalProfile = {};
-
       // Read the stored record once, before either path: the partial patch
       // merges over it, and a non-admin save carries the server-controlled
       // fields over from it.
@@ -229,54 +234,21 @@ app.post(
         throw new Error('Database error. Please refresh the page.', { cause: readError });
       }
 
-      if (isFullProfileReplacement) {
-        log.info('Full profile replacement detected. Deleting existing record first.', { key });
-
-        // Delete the old record first (clean slate)
-        try {
-          await kv.del(key);
-        } catch (delError) {
-          log.error('Failed to delete existing record (non-fatal)', delError);
-        }
-
-        finalProfile = {
-          ...(data as Record<string, unknown>),
-          updatedAt: new Date().toISOString(),
-        };
-      } else {
-        // Partial Patch Logic
-        log.info('Partial patch detected. Merging...');
-        finalProfile = {
-          ...existing,
-          ...(data as Record<string, unknown>),
-          updatedAt: new Date().toISOString(),
-        };
-      }
-
+      // Upsert once. A failed save must leave the previous record intact,
+      // including on explicit and legacy whole-record replacements.
+      const finalProfile: Record<string, unknown> = {
+        ...(isFullProfileReplacement ? incomingData : mergeProfileChanges(existing, incomingData)),
+        updatedAt: new Date().toISOString(),
+      };
       if (!callerIsAdmin) {
-        const carried: Record<string, unknown> = {};
         for (const field of SERVER_CONTROLLED_PROFILE_FIELDS) {
-          if (field in existing) carried[field] = existing[field];
+          if (field in existing) finalProfile[field] = existing[field];
         }
-        finalProfile = { ...finalProfile, ...carried };
       }
       if (callerIsClientSelf) {
-        const carried: Record<string, unknown> = {};
         for (const field of STAFF_ONLY_PROFILE_FIELDS) {
-          if (field in existing) carried[field] = existing[field];
+          if (field in existing) finalProfile[field] = existing[field];
         }
-        finalProfile = { ...finalProfile, ...carried };
-      }
-
-      // Sanitize
-      try {
-        const sanitized = deepSanitize(finalProfile);
-        if (sanitized) {
-          finalProfile = sanitized;
-        }
-      } catch (sanitizationError) {
-        log.error('Deep sanitize failed on server', sanitizationError);
-        throw new Error('Sanitization failed', { cause: sanitizationError });
       }
 
       // Save to KV store
@@ -292,7 +264,7 @@ app.post(
       // ── Phase 1: Profile → Application sync ──────────────────────────────
       const userId = extractUserIdFromProfileKey(key);
       if (userId) {
-        syncProfileToApplication(userId, finalProfile as Record<string, unknown>)
+        syncProfileToApplication(userId, finalProfile)
           .then((result) => {
             if (result.synced) {
               log.info('Profile → Application sync triggered', {

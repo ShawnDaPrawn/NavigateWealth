@@ -29,14 +29,8 @@
  * tick with "Signature is valid" out of the box.
  */
 
-// 1.4.0, not 1.3.1: 1.3.1 carried seven advisories that 1.4.0 fixes, among
-// them two DoS bugs (unbounded ASN.1 recursion, an infinite loop in
-// BigInteger.modInverse) on exactly the paths used here — RSA key generation
-// and parsing the PKCS#12 handed to P12Signer. The one advisory left on 1.4.0,
-// GHSA-86w9-cpqp-85rv, is in RSA signature VERIFICATION, which this module
-// never performs (it only creates signatures); see the npm-audit floor note in
-// .github/workflows/quality-check.yml and quality/accepted-advisories.json.
-import forge from 'npm:node-forge@1.4.0';
+// Pin the same patched version for the PDF signer and the P12 parser.
+import forge from 'npm:node-forge@1.4.5';
 import { SignPdf } from 'npm:@signpdf/signpdf';
 import { P12Signer } from 'npm:@signpdf/signer-p12';
 import { pdflibAddPlaceholder } from 'npm:@signpdf/placeholder-pdf-lib';
@@ -45,7 +39,7 @@ import { Buffer } from 'node:buffer';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 const log = createModuleLogger('esign-pdf-protect');
 

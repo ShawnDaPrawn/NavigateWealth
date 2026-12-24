@@ -23,7 +23,7 @@ const kvMset = vi.hoisted(() => vi.fn());
 const kvGetByPrefix = vi.hoisted(() => vi.fn());
 const resolveAdviser = vi.hoisted(() => vi.fn());
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: vi.fn() }));
 
 vi.mock('../fna-auth.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../fna-auth.ts')>();

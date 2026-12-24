@@ -29,7 +29,7 @@ export function useCategories(options?: UseCategoriesOptions): UseCategoriesRetu
   const { activeOnly = false, autoSort = true } = options || {};
 
   const {
-    data: rawCategories = [],
+    data: rawCategories,
     isLoading,
     isFetching,
     error,
@@ -42,7 +42,9 @@ export function useCategories(options?: UseCategoriesOptions): UseCategoriesRetu
 
   // Client-side filtering/sorting derived from cached data
   const categories = useMemo(() => {
-    let result = [...rawCategories];
+    // CategoriesManager mirrors this list for drag reordering. Keep its
+    // reference stable between renders before the first response arrives.
+    let result = rawCategories?.slice() ?? [];
     if (activeOnly) {
       result = result.filter((cat) => cat.is_active);
     }

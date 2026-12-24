@@ -17,7 +17,7 @@
  * Mirrors newsletter-intake-auth.ts, which is the same problem solved the same
  * way one module earlier.
  */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../supabase-sdk.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 

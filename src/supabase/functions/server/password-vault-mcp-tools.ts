@@ -4,7 +4,7 @@
  * the list Agent Hub → Tools shows; a tool that is not there is offered to
  * nobody. `password-vault-mcp.ts` answers the calls.
  */
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { hasTool, hubTools, type AgentAccess } from '../../../shared/agent-hub-tools.ts';
 
 const loginId = z.uuid();

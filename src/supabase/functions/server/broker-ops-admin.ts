@@ -1,5 +1,5 @@
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { requireSuperAdmin } from './auth-mw.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { body, validateBody } from './validate.ts';

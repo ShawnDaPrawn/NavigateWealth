@@ -26,6 +26,7 @@ vi.mock('sonner', () => ({
 }));
 
 import { WillPdfView } from '../WillPdfView';
+import { createDefaultWillData, type WillData } from '../WillDraftingTypes';
 
 const noop = vi.fn();
 
@@ -71,5 +72,122 @@ describe('WillPdfView', () => {
     render(<WillPdfView open={true} onClose={noop} willId="will-1" clientName="Test Client" />);
 
     expect(screen.getByText('Loading will document...')).toBeTruthy();
+  });
+});
+
+describe('saved will preview', () => {
+  const personalDetails: WillData['personalDetails'] = {
+    fullName: 'Lee Testator',
+    idNumber: 'Passport-1',
+    dateOfBirth: '1983-02-18',
+    physicalAddress: '10 Example Street',
+    maritalStatus: 'married_anc',
+    spouseName: 'Kit Example',
+    spouseIdNumber: 'Passport-2',
+  };
+
+  function preview(data: WillData) {
+    mockApiGet.mockResolvedValueOnce({
+      success: true,
+      data: { id: 'w4', type: 'last_will', status: 'draft', createdAt: '2026-03-01', data },
+    });
+    render(<WillPdfView open onClose={noop} willId="w4" clientName="Previous name" />);
+    return screen.findByRole('heading', { name: 'Preamble' });
+  }
+
+  function printBody() {
+    const popup = { document: document.implementation.createHTMLDocument(), print: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+      vi.advanceTimersByTime(500);
+      expect(popup.print).toHaveBeenCalledOnce();
+      return popup.document.body.textContent;
+    } finally {
+      vi.useRealTimers();
+      open.mockRestore();
+    }
+  }
+
+  it('identifies the testator, prints each appointment and bequest and retains draft signing instructions', async () => {
+    await preview({
+      ...createDefaultWillData(),
+      personalDetails,
+      executors: [
+        {
+          id: '1',
+          type: 'individual',
+          name: 'Alex',
+          idNumber: 'Passport-4',
+          contactDetails: 'Alex Street',
+        },
+        {
+          id: '2',
+          type: 'professional',
+          name: 'Ari',
+          company: 'Example Trust',
+          contactDetails: 'Ari Street',
+        },
+      ],
+      beneficiaries: [
+        { id: 'h1', name: 'Ana', idNumber: 'A1', relationship: 'Child', percentage: 62.5 },
+        { id: 'h2', name: 'Ben', idNumber: 'B1', relationship: 'Child', percentage: 37.5 },
+      ],
+      guardians: [
+        { id: '3', name: 'Jo', idNumber: 'J1', relationship: 'Sibling', address: 'Jo Street' },
+      ],
+      specificBequests: [
+        {
+          id: '4',
+          itemDescription: 'Grand piano',
+          beneficiaryName: 'Ben',
+          beneficiaryIdNumber: 'B1',
+        },
+      ],
+      funeralWishes: 'A family service.',
+      additionalClauses: 'Keep letters together.',
+    });
+    expect(screen.queryByText(/Previous name/)).toBeNull();
+    expect(screen.getByRole('row', { name: 'Full Legal Name Lee Testator' })).toBeTruthy();
+    expect(
+      screen.getByRole('row', { name: 'Marital Status Married ANC with Accrual' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('row', { name: 'Spouse Kit Example (ID: Passport-2)' })).toBeTruthy();
+    expect(
+      screen.getByRole('row', { name: '1 Alex Individual Passport-4 Alex Street' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('row', { name: '2 Ari Professional Example Trust Ari Street' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('row', { name: '1 Ana A1 Child 62.5%' })).toBeTruthy();
+    expect(screen.getByRole('row', { name: 'Total 100%' })).toBeTruthy();
+    expect(screen.getByRole('row', { name: '1 Jo J1 Sibling Jo Street' })).toBeTruthy();
+    expect(screen.getByRole('row', { name: '1 Grand piano Ben B1' })).toBeTruthy();
+    expect(screen.getByText('A family service.')).toBeTruthy();
+    expect(screen.getByText('Keep letters together.')).toBeTruthy();
+    expect(screen.getByText(/two competent witnesses/)).toBeTruthy();
+    expect(screen.getAllByText(/^WITNESS [12]$/)).toHaveLength(2);
+    expect(screen.getByText('TESTATOR')).toBeTruthy();
+    expect(printBody()).toContain('Kit Example (ID: Passport-2)');
+  });
+
+  it('omits stale spouse information and empty sections from a divorced testator’s preview and printout', async () => {
+    await preview({
+      ...createDefaultWillData(),
+      personalDetails: { ...personalDetails, maritalStatus: 'divorced' },
+      funeralWishes: '   ',
+    });
+    expect(screen.getByRole('row', { name: 'Marital Status Divorced' })).toBeTruthy();
+    expect(screen.queryByText(/Kit Example|Passport-2/)).toBeNull();
+    expect(
+      screen.queryByRole('heading', {
+        name: /Appointment|Guardianship|Bequests|Beneficiaries|Funeral/,
+      }),
+    ).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Signatures' })).toBeTruthy();
+    const printed = printBody();
+    expect(printed).toContain('Divorced');
+    expect(printed).not.toMatch(/Kit Example|Passport-2/);
   });
 });

@@ -3,7 +3,7 @@
  * and activity. Mounted inside password-vault-routes.ts, after its unlock gate.
  */
 import { Hono, type Context } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { Buffer } from 'node:buffer';
 import { accessLabels } from '../../../shared/agent-hub-tools.ts';
 import { NAVIGATE_WEALTH_SERVICE_ID, RUNS_LIMIT } from '../../../shared/password-manager.ts';

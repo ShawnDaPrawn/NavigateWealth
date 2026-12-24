@@ -3,7 +3,7 @@
  * one step in the database, so two people, or a person and an agent, who change
  * it at the same moment never undo each other.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import type { TaskFile } from '../task-files.ts';
 import { createKvRepository } from './kv-repository.ts';
 

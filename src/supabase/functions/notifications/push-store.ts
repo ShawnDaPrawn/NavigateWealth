@@ -8,7 +8,7 @@
  * established: the signed-in user for the device routes, the addressee for a
  * send.
  */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../server/supabase-sdk.ts';
 
 import type { PushPlatform } from '../../../shared/notifications/pushKinds.ts';
 

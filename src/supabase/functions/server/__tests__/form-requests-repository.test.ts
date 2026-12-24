@@ -37,7 +37,7 @@ const db = vi.hoisted(() => {
     },
   };
 });
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => db.builder }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => db.builder }));
 vi.mock('../repositories/kv-repository.ts', () => ({
   createKvRepository: () => ({ get: vi.fn(async () => null) }),
 }));

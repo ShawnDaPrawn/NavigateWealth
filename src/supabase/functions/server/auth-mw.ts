@@ -7,7 +7,7 @@
  */
 
 import { Context, Next } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { logger } from './stderr-logger.ts';
 import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole } from './constants.ts';

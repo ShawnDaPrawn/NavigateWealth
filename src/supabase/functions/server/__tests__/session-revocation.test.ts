@@ -45,7 +45,7 @@ const kvMock = vi.hoisted(() => ({
 vi.mock('../kv_store.tsx', () => ({ get: kvMock.get, set: kvMock.set }));
 
 const adminSignOut = vi.hoisted(() => vi.fn(async () => ({ error: null })));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { signOut: adminSignOut } } }),
 }));
 

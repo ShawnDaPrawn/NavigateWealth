@@ -62,7 +62,7 @@ vi.mock('../kv_store.tsx', () => ({
   ),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     storage: {
       listBuckets: storage.listBuckets,

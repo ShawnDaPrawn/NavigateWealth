@@ -26,6 +26,7 @@
 import { Hono } from 'npm:hono';
 import type { Context } from 'npm:hono';
 
+import { APIError } from './error.middleware.ts';
 import { requireAuth } from './auth-mw.ts';
 import { clientApplicationsService } from './client-applications-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -116,6 +117,9 @@ app.post('/save-progress', async (c) => {
 
     return c.json({ success: true, data: { applicationId } });
   } catch (error: unknown) {
+    if (error instanceof APIError && (error.statusCode === 400 || error.statusCode === 409)) {
+      return c.json({ error: error.message, code: error.code }, error.statusCode);
+    }
     log.error('save-progress error:', error);
     return c.json(
       {
@@ -163,6 +167,9 @@ app.post('/submit', async (c) => {
 
     return c.json({ success: true, data: result.application });
   } catch (error: unknown) {
+    if (error instanceof APIError && (error.statusCode === 400 || error.statusCode === 409)) {
+      return c.json({ error: error.message, code: error.code }, error.statusCode);
+    }
     log.error('submit error:', error);
     return c.json(
       {
@@ -201,6 +208,9 @@ app.post('/step/:step', async (c) => {
 
     return c.json({ success: true, data: result });
   } catch (error: unknown) {
+    if (error instanceof APIError && (error.statusCode === 400 || error.statusCode === 409)) {
+      return c.json({ error: error.message, code: error.code }, error.statusCode);
+    }
     log.error('save step error:', error);
     return c.json(
       {

@@ -1,5 +1,5 @@
 import { Hono } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireIdempotency } from './idempotency.ts';
 import { rateLimit } from './esign-rate-limit.ts';

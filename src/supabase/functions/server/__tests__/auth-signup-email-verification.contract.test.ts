@@ -65,7 +65,7 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { createUser }, resend } }),
 }));
 vi.mock('../email-service.ts', () => ({

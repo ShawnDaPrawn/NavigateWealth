@@ -91,17 +91,40 @@ onboardingApp.post('/add', async (c) => {
 // POST /bulk-add — Bulk import (JSON array parsed from Excel on frontend)
 // ---------------------------------------------------------------------------
 
+// Check the batch before the service creates its first account. A malformed
+// later row would otherwise throw after earlier rows had already been saved.
+// Missing or invalid values still get the usual per-row validation results.
+function batchStructureError(clients: unknown): string | null {
+  if (!Array.isArray(clients)) return 'Request body must contain a "clients" array';
+
+  const textFields = [
+    'firstName',
+    'lastName',
+    'emailAddress',
+    'cellphoneNumber',
+    'idNumber',
+    'relationshipToEmailOwner',
+  ];
+  for (const [index, row] of clients.entries()) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      return `Row ${index + 1} must be a client object`;
+    }
+    for (const field of textFields) {
+      if (row[field] != null && typeof row[field] !== 'string') {
+        return `Expected text for ${field} in row ${index + 1}`;
+      }
+    }
+  }
+  return null;
+}
+
 onboardingApp.post('/bulk-add', async (c) => {
   try {
     const body = await c.req.json();
     const adminUserId = c.get('userId') as string;
 
-    if (!body.clients || !Array.isArray(body.clients)) {
-      return c.json(
-        { success: false, error: 'Request body must contain a "clients" array' },
-        HTTP_STATUS.BAD_REQUEST,
-      );
-    }
+    const error = batchStructureError(body?.clients);
+    if (error) return c.json({ success: false, error }, HTTP_STATUS.BAD_REQUEST);
 
     const result = await AdminClientOnboardingService.bulkAddClients(body.clients, adminUserId, {
       linkDuplicateEmails: body.linkDuplicateEmails === true,
@@ -183,12 +206,8 @@ onboardingApp.post('/validate', async (c) => {
   try {
     const body = await c.req.json();
 
-    if (!body.clients || !Array.isArray(body.clients)) {
-      return c.json(
-        { success: false, error: 'Request body must contain a "clients" array' },
-        HTTP_STATUS.BAD_REQUEST,
-      );
-    }
+    const error = batchStructureError(body?.clients);
+    if (error) return c.json({ success: false, error }, HTTP_STATUS.BAD_REQUEST);
 
     const results = body.clients.map((client: Record<string, unknown>, idx: number) => {
       const errors = validateClientInput(client as unknown as AdminAddClientInput);

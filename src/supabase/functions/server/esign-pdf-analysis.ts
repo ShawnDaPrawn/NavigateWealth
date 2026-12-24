@@ -510,7 +510,7 @@ async function loadPdfJs(): Promise<unknown> {
   // Dynamic CDN import keeps the bundle out of cold paths and avoids
   // top-level pdfjs initialisation in environments without a worker.
   // deno-lint-ignore no-explicit-any
-  return (await import('npm:pdfjs-dist@4.7.76/legacy/build/pdf.mjs')) as any;
+  return (await import('npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs')) as any;
 }
 
 interface PdfJsPageProxy {
@@ -808,7 +808,9 @@ export async function detectSmartAnchors(buffer: Uint8Array): Promise<AnalysisRe
   try {
     // deno-lint-ignore no-explicit-any
     const pdfjs: any = await loadPdfJs();
-    const loadingTask = pdfjs.getDocument({ data: buffer, isEvalSupported: false });
+    // PDF.js can transfer its input to a worker. Keep the original bytes
+    // available to the AcroForm reader running in parallel and to the caller.
+    const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
     const doc: PdfJsDocProxy = await loadingTask.promise;
 
     const candidates: FieldCandidate[] = [];

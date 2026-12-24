@@ -32,7 +32,7 @@ vi.mock('../kv_store.tsx', () => ({
   mdel: vi.fn(),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: {} } }),
 }));
 

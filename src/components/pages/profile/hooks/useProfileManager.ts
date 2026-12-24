@@ -14,6 +14,8 @@
  * exited edit mode.
  */
 
+import { loadedProfile, changedFields } from './profileManager/profileData';
+import { useProofOfResidenceUpload } from '@/hooks/useProofOfResidenceUpload';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createIdentityDocumentHandlers } from './profileManager/createIdentityDocumentHandlers';
 import { createProofDocumentHandlers } from './profileManager/createProofDocumentHandlers';
@@ -33,7 +35,6 @@ import type {
 import { getInitialProfileData } from '../profileDefaults';
 import {
   employersOccupationalDutiesError,
-  normalizeProfileExtensionFields,
   withPrimaryEmployer,
 } from '../../../../shared/client-profile';
 import {
@@ -245,6 +246,8 @@ export function useProfileManager({
   const [originalData, setOriginalData] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  // A failed read must never turn the default form into a replacement profile.
+  const [loadedOwnerId, setLoadedOwnerId] = useState<string>();
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [assessmentStarted, setAssessmentStarted] = useState(false);
 
@@ -255,6 +258,15 @@ export function useProfileManager({
   // ── Delete confirmation for proof-of-bank & proof-of-residence ─
   const [proofOfBankToDelete, setProofOfBankToDelete] = useState<string | null>(null);
   const [proofOfResidenceToDelete, setProofOfResidenceToDelete] = useState(false);
+
+  const { handleProofOfResidenceUpload, uploading, cancelUpload } = useProofOfResidenceUpload(
+    loadedOwnerId,
+    (proof) => {
+      setProfileData((prev) => ({ ...prev, ...proof }));
+      setProofOfResidenceInEditMode(false);
+      setSaveSuccess(false);
+    },
+  );
 
   // ── Validation state ────────────────────────────────────────────
   const [incomeValidationError, setIncomeValidationError] = useState('');
@@ -331,6 +343,7 @@ export function useProfileManager({
     const { signal } = controller;
 
     const loadProfileData = async () => {
+      let ownerId: string | undefined;
       try {
         const session = await getSession();
         if (signal.aborted) return;
@@ -340,8 +353,8 @@ export function useProfileManager({
           return;
         }
 
-        const userId = session.user.id;
-        const profileKey = `user_profile:${userId}:personal_info`;
+        ownerId = session.user.id;
+        const profileKey = `user_profile:${ownerId}:personal_info`;
 
         const result = await api.get<{ success: boolean; data: ProfileData }>(
           `/profile/personal-info?key=${encodeURIComponent(profileKey)}`,
@@ -349,46 +362,28 @@ export function useProfileManager({
 
         if (!signal.aborted) {
           if (result.success && result.data) {
-            const grossAnnual =
-              result.data.grossAnnualIncome ?? (result.data.grossIncome || 0) * 12;
-            const netAnnual = result.data.netAnnualIncome ?? (result.data.netIncome || 0) * 12;
-
-            const mergedData: ProfileData = {
-              ...profileData,
-              ...result.data,
-              grossAnnualIncome: grossAnnual,
-              netAnnualIncome: netAnnual,
-              identityDocuments: result.data.identityDocuments || [],
-              employers: result.data.employers || [],
-              chronicConditions: result.data.chronicConditions || [],
-              familyMembers: result.data.familyMembers || [],
-              bankAccounts: result.data.bankAccounts || [],
-              assets: result.data.assets || [],
-              liabilities: result.data.liabilities || [],
-              budgetExpenses: result.data.budgetExpenses || [],
-              idCountry: result.data.idCountry || 'South Africa',
-              idNumber: result.data.idNumber || '',
-              passportCountry: result.data.passportCountry || '',
-              passportNumber: result.data.passportNumber || '',
-              employmentCountry: result.data.employmentCountry || '',
-              workPermitNumber: result.data.workPermitNumber || '',
-              ...normalizeProfileExtensionFields(result.data as unknown as Record<string, unknown>),
-            };
-
+            const mergedData = loadedProfile(profileData, result.data);
             setProfileData(mergedData);
             setOriginalData(mergedData);
+            setLoadedOwnerId(ownerId);
           }
         }
       } catch (error: unknown) {
-        if (isAbortError(error)) return;
+        if (signal.aborted || isAbortError(error)) return;
         const isNotFound =
           error &&
           typeof error === 'object' &&
           'statusCode' in error &&
           (error as Record<string, unknown>).statusCode === 404;
 
-        if (isNotFound) {
-          // Profile not found, use defaults (silent)
+        if (
+          isNotFound &&
+          ownerId &&
+          error instanceof Error &&
+          error.message === 'Profile not found'
+        ) {
+          // Only this endpoint's explicit missing-record response allows creation.
+          setLoadedOwnerId(ownerId);
         } else {
           console.error('Failed to load profile data:', error);
           toast.error(getUserErrorMessage(error));
@@ -451,6 +446,7 @@ export function useProfileManager({
   // ══════════════════════════════════════════════════════════════════
 
   const handleSave = useCallback(async (): Promise<boolean> => {
+    if (uploading) return false;
     if (profileData.netIncome > profileData.grossIncome && profileData.grossIncome > 0) {
       setIncomeValidationError(
         `Net income (${formatCurrency(profileData.netIncome)}) cannot exceed gross income (${formatCurrency(profileData.grossIncome)}). Please correct this before saving.`,
@@ -473,20 +469,13 @@ export function useProfileManager({
       }
 
       const userId = session.user.id;
+      if (loadedOwnerId !== userId) {
+        toast.error('Please reload your profile before saving changes.');
+        return false;
+      }
       const profileKey = `user_profile:${userId}:personal_info`;
 
-      let patchData: Partial<ProfileData> = {};
-
-      if (originalData) {
-        (Object.keys(profileData) as Array<keyof ProfileData>).forEach((key) => {
-          if (profileData[key] !== originalData[key]) {
-            // @ts-expect-error — Dynamic assignment is safe here as keys match
-            patchData[key] = profileData[key];
-          }
-        });
-      } else {
-        patchData = { ...profileData };
-      }
+      const patchData = changedFields(profileData, originalData);
 
       if (originalData && Object.keys(patchData).length === 0) {
         logger.debug('No top-level changes detected.');
@@ -525,11 +514,15 @@ export function useProfileManager({
         mode: 'merge',
       });
 
-      updateUser({
-        firstName: profileData.firstName,
-        lastName: profileData.lastName,
-        email: profileData.email,
-      });
+      // AuthContext also persists its updates. A document or address edit
+      // must not send a second write with a stale copy of the client's name.
+      if (['firstName', 'lastName', 'email'].some((key) => Object.hasOwn(cleanPatchData, key))) {
+        updateUser({
+          firstName: profileData.firstName,
+          lastName: profileData.lastName,
+          email: profileData.email,
+        });
+      }
 
       setOriginalData({ ...profileData });
 
@@ -543,7 +536,7 @@ export function useProfileManager({
     } finally {
       setIsLoading(false);
     }
-  }, [profileData, originalData, updateUser]);
+  }, [profileData, originalData, updateUser, uploading, loadedOwnerId]);
 
   // ══════════════════════════════════════════════════════════════════
   // Bank-account-specific handlers (proof of bank upload)
@@ -557,7 +550,6 @@ export function useProfileManager({
     saveSelfEmployed,
     cancelEditSelfEmployed,
     editSelfEmployed,
-    handleProofOfResidenceUpload,
     editProofOfResidence,
     saveProofOfResidence,
     confirmDeleteProofOfResidence,
@@ -609,6 +601,7 @@ export function useProfileManager({
   }, [profileData, originalData]);
 
   const handleDiscard = useCallback(() => {
+    cancelUpload();
     if (!originalData) return;
 
     setProfileData({ ...originalData });
@@ -626,6 +619,7 @@ export function useProfileManager({
     chronicConditionCrud.resetEditMode();
     employerCrud.resetEditMode();
   }, [
+    cancelUpload,
     originalData,
     bankAccountCrud,
     familyMemberCrud,
@@ -644,7 +638,7 @@ export function useProfileManager({
     profileData,
     setProfileData,
     handleInputChange,
-    isLoading,
+    isLoading: isLoading || uploading,
     initialLoading,
     saveSuccess,
     setSaveSuccess,

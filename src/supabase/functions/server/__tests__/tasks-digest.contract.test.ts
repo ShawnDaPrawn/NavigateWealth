@@ -19,7 +19,7 @@ vi.mock('../email-service.ts', () => ({
   createEmailTemplate: (html: string) => html,
   getFooterSettings: async () => ({}),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () => {
+vi.mock('../supabase-sdk.ts', async () => {
   const { createClient } =
     await vi.importActual<typeof import('@supabase/supabase-js')>('@supabase/supabase-js');
   return {

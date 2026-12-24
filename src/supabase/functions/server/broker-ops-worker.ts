@@ -1,7 +1,7 @@
 import { checkpointLabels } from '../../../shared/broker-operations.ts';
 import { providerOrigins } from './broker-ops-origins.ts';
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { requirePortalWorker } from './integrations-portal-guards.ts';
 import { entries, summary, reveal } from './repositories/password-vault.ts';
 import { runs, changeRun, active, db, checkpoints, clients } from './repositories/broker-ops.ts';

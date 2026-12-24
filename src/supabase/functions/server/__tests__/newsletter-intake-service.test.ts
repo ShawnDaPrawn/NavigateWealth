@@ -69,7 +69,7 @@ const pg = vi.hoisted(() => {
   return { state, from };
 });
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ from: pg.from }),
 }));
 vi.mock('../kv_store.tsx', async () =>

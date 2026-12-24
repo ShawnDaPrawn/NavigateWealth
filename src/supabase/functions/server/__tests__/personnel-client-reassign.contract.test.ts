@@ -25,7 +25,7 @@ vi.mock('../repositories/admin-audit-repository.ts', () => ({
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       getUser: async (token: string) => {

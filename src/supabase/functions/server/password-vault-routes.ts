@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import type { CredentialInput } from '../../../shared/password-manager.ts';
 import { requireSuperAdmin } from './auth-mw.ts';
 import { body, validateBody } from './validate.ts';

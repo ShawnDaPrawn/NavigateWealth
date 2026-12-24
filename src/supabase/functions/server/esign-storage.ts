@@ -3,7 +3,7 @@
  * Handles Supabase Storage operations for documents, signatures, and certificates
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 // Initialize Supabase client lazily

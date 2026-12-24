@@ -8,7 +8,7 @@
  *
  * @module server/fund-library-names
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 export interface LibraryFundName {
   id: string;

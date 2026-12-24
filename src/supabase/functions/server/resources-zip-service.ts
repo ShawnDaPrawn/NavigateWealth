@@ -3,13 +3,13 @@
  *
  * Moved wholesale out of `resources-service.ts`. This region owned the only
  * Supabase Storage access in the file — `getSupabase` and `BUCKET_NAME` are
- * referenced nowhere else — so it takes them with it, along with the two
- * streaming file adapters that exist to keep whole archives out of memory.
+ * referenced nowhere else — so it takes them with it. Input files and the
+ * generated archive stream through disk to bound memory use.
  *
  * `ensureBucket` stays module-private: it was private on the class and no
  * caller outside this file ever needed it.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { ZipWriter } from 'npm:@zip.js/zip.js';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
@@ -18,56 +18,14 @@ import { assertPublicHttpUrlResolved } from './ssrf-guard.ts';
 
 const log = createModuleLogger('resources-zip');
 
-// Helper class to write Zip directly to a Deno file to save memory
-class DenoFileWriter {
-  private file: Deno.FsFile;
-
-  constructor(path: string) {
-    this.file = Deno.openSync(path, { write: true, create: true, truncate: true });
-  }
-
-  async init() {}
-
-  async writeUint8Array(array: Uint8Array) {
-    let offset = 0;
-    while (offset < array.length) {
-      const written = await this.file.write(array.subarray(offset));
-      offset += written;
-    }
-  }
-
-  async getData() {
-    this.file.close();
-    return null;
-  }
-}
-
-// Helper class to read from Deno file for zip.js to save memory
-class DenoFileReader {
-  private file: Deno.FsFile;
-  public size: number;
-
-  constructor(path: string) {
-    this.file = Deno.openSync(path, { read: true });
-    this.size = this.file.statSync().size;
-  }
-
-  async init() {}
-
-  async readUint8Array(offset: number, length: number): Promise<Uint8Array> {
-    await this.file.seek(offset, Deno.SeekMode.Start);
-    const buffer = new Uint8Array(length);
-    const readBytes = await this.file.read(buffer);
-    if (readBytes === null) return new Uint8Array(0);
-    return buffer.subarray(0, readBytes);
-  }
-
-  close() {
-    try {
-      this.file.close();
-    } catch {
-      // intentionally empty
-    }
+// Deno may accept only part of a buffer. Advance the offset only after all
+// bytes are on disk, and fail a stalled write instead of looping forever.
+async function writeAll(file: Deno.FsFile, bytes: Uint8Array): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const written = await file.write(bytes.subarray(offset));
+    if (written === 0) throw new Error('Disk write made no progress');
+    offset += written;
   }
 }
 
@@ -205,26 +163,35 @@ export async function generateEncryptedZip(
   // Create a temporary directory for this process
   const processId = crypto.randomUUID();
   const workDir = `/tmp/${processId}`;
-  await Deno.mkdir(workDir, { recursive: true });
 
   const zipFilePath = `${workDir}/archive.zip`;
 
-  // Use our custom file writer to stream output to disk
-  // This prevents the growing Zip file from consuming all RAM
-  // @ts-expect-error - ZipWriter expects a specific interface which we roughly satisfy
-  const zipWriter = new ZipWriter(new DenoFileWriter(zipFilePath), {
-    bufferedWrite: false, // Must be false for large files to stream without pre-buffering
-    useWebWorkers: false,
-    zip64: false,
-  });
-
+  const chunksToDelete: string[] = [];
+  let output: Deno.FsFile | undefined;
   try {
+    await Deno.mkdir(workDir, { recursive: true });
+    const archive = await Deno.open(zipFilePath, { write: true, create: true, truncate: true });
+    output = archive;
+    // Stream directly to disk. The zip.js Web Streams API keeps both the
+    // source files and the growing archive out of memory.
+    const zipWriter = new ZipWriter(
+      new WritableStream<Uint8Array>({
+        write: (bytes) => writeAll(archive, bytes),
+      }),
+      {
+        bufferedWrite: false,
+        useWebWorkers: false,
+        zip64: false,
+      },
+    );
     log.info(`Generating encrypted zip with ${files.length} files (WorkDir: ${workDir})`);
 
+    if (!files.length) throw new Error('No files to archive');
     // Download all files and add to zip
     for (const file of files) {
       try {
         const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        if (!safeName) throw new Error('Missing archive entry name');
 
         // Determine path in zip
         let zipPath = safeName;
@@ -234,16 +201,13 @@ export async function generateEncryptedZip(
         }
 
         const tempFilePath = `${workDir}/${safeName}.tmp`;
-        let processingStrategy = 'none';
 
         // Strategy 0: Chunked Uploads (Reconstruct to Disk)
         if (file.runId && file.chunkCount && file.chunkCount > 0) {
-          processingStrategy = 'chunked';
           log.info(`Processing chunked file: ${file.name} (${file.chunkCount} chunks)`);
 
           const tempFile = await Deno.open(tempFilePath, { write: true, create: true });
           let currentValidOffset = 0;
-          const chunksToDelete: string[] = [];
 
           try {
             // Download and append chunks to disk
@@ -282,7 +246,7 @@ export async function generateEncryptedZip(
                     while (true) {
                       const { done, value } = await reader.read();
                       if (done) break;
-                      await tempFile.write(value);
+                      await writeAll(tempFile, value);
                       chunkBytesWritten += value.length;
                     }
                   } catch (streamErr) {
@@ -308,15 +272,6 @@ export async function generateEncryptedZip(
 
               if (!success) throw lastError || new Error(`Failed to download chunk ${i}`);
             }
-
-            // Cleanup chunks after all successful downloads
-            // Fire and forget, but batched to save connections
-            if (chunksToDelete.length > 0) {
-              getSupabase()
-                .storage.from(BUCKET_NAME)
-                .remove(chunksToDelete)
-                .catch((e) => log.warn('Chunk cleanup failed', { error: String(e) }));
-            }
           } finally {
             // Always close the file handle
             tempFile.close();
@@ -324,7 +279,6 @@ export async function generateEncryptedZip(
         }
         // Strategy 1: Direct Storage Download (Stream to Disk)
         else if (file.path) {
-          processingStrategy = 'storage';
           log.info(`Processing storage file: ${file.path}`);
 
           const tempFile = await Deno.open(tempFilePath, { write: true, create: true });
@@ -358,7 +312,7 @@ export async function generateEncryptedZip(
                   while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
-                    await tempFile.write(value);
+                    await writeAll(tempFile, value);
                   }
                 } catch (streamErr) {
                   await reader.cancel().catch(() => {});
@@ -385,7 +339,6 @@ export async function generateEncryptedZip(
         }
         // Strategy 2: Fetch URL (Stream to Disk)
         else if (file.url) {
-          processingStrategy = 'url';
           log.info(`Processing external file: ${file.url}`);
 
           const tempFile = await Deno.open(tempFilePath, { write: true, create: true });
@@ -428,7 +381,7 @@ export async function generateEncryptedZip(
                       await reader.cancel();
                       throw new Error('External file exceeds download size limit');
                     }
-                    await tempFile.write(value);
+                    await writeAll(tempFile, value);
                   }
                 } catch (streamErr) {
                   await reader.cancel().catch(() => {});
@@ -452,38 +405,32 @@ export async function generateEncryptedZip(
           } finally {
             tempFile.close();
           }
+        } else {
+          throw new Error('Missing file source');
         }
 
-        // Add to Zip if we have a temp file
+        const input = await Deno.open(tempFilePath, { read: true });
         try {
-          const stat = await Deno.stat(tempFilePath);
-          if (stat.isFile) {
-            // Use custom reader to stream from disk (saves RAM)
-            const fileReader = new DenoFileReader(tempFilePath);
-            try {
-              // @ts-expect-error - Custom reader matches interface but not class
-              await zipWriter.add(zipPath, fileReader, {
-                level: 0,
-                password: password,
-                zipCrypto: true,
-              });
-            } finally {
-              fileReader.close();
-            }
+          await zipWriter.add(zipPath, input.readable, { level: 0, password, zipCrypto: true });
+        } finally {
+          // A consumed Deno readable closes the handle automatically.
+          try {
+            input.close();
+          } catch {
+            /* already closed */
           }
-        } catch (e) {
-          log.warn(`Failed to add ${file.name} to zip (Strategy: ${processingStrategy})`, {
-            error: String(e),
-          });
         }
       } catch (e) {
         log.error(`Error processing file ${file.name}`, e as Error);
+        throw e; // Never issue a download link for a partial archive.
       }
     }
 
-    // Finalize Zip (closes the file writer)
+    // Finish the central directory before reopening the archive for upload.
     log.info('Finalizing zip...');
     await zipWriter.close();
+    archive.close();
+    output = undefined;
 
     // Upload Zip from Disk (Streaming)
     const zipName = `secure-archive-${Date.now()}.zip`;
@@ -560,12 +507,26 @@ export async function generateEncryptedZip(
       .createSignedUrl(zipName, 60 * 60 * 24);
 
     if (urlError) throw urlError;
+    if (!urlData?.signedUrl) throw new Error('Missing signed archive URL');
+
+    // Keep the chunks available for retries until the complete archive is usable.
+    if (chunksToDelete.length > 0) {
+      getSupabase()
+        .storage.from(BUCKET_NAME)
+        .remove(chunksToDelete)
+        .catch((e) => log.warn('Chunk cleanup failed', { error: String(e) }));
+    }
 
     return { downloadUrl: urlData.signedUrl };
   } catch (error) {
     log.error('Zip generation failed', error as Error);
     throw new APIError('Failed to generate encrypted zip', 500, 'ZIP_ERROR');
   } finally {
+    try {
+      output?.close();
+    } catch {
+      /* still clean up the work directory */
+    }
     // Cleanup /tmp
     try {
       await Deno.remove(workDir, { recursive: true });

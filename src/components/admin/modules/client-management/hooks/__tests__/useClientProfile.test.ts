@@ -62,6 +62,7 @@ const MINIMAL_CLIENT: Client = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUpdateClientProfile.mockReset().mockResolvedValue(undefined);
   // fetchQuery resolves to null (no stored profile) → triggers fallback
   mockFetchQuery.mockResolvedValue(null);
 });
@@ -391,8 +392,8 @@ describe('useClientProfile', () => {
   });
 
   it('handleSave calls updateClientProfile on success', async () => {
-    mockUpdateClientProfile.mockResolvedValue(undefined);
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
     let returnValue: boolean | undefined;
     await act(async () => {
       returnValue = await result.current.actions.handleSave();
@@ -421,7 +422,6 @@ describe('useClientProfile', () => {
         complianceDeclarations: { schemaVersion: 1, isPep: 'yes' },
       },
     });
-    mockUpdateClientProfile.mockResolvedValue(undefined);
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
     await waitFor(() => expect(result.current.state.profileData.firstName).toBe('Aaron'));
     expect(result.current.state.profileData.complianceReview.riskRating).toBe('low');
@@ -437,8 +437,8 @@ describe('useClientProfile', () => {
 
   it('handleSave leaves the compliance record out when none is stored', async () => {
     mockFetchClientProfile.mockResolvedValue({ success: false, data: null });
-    mockUpdateClientProfile.mockResolvedValue(undefined);
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
     await act(async () => {
       await result.current.actions.handleSave();
     });
@@ -453,7 +453,6 @@ describe('useClientProfile', () => {
       lastName: 'Teng',
       personalInformation: { firstName: 'Individual', lastName: 'Legacy' },
     });
-    mockUpdateClientProfile.mockResolvedValue(undefined);
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
     await waitFor(() => expect(result.current.state.profileData.firstName).toBe('Aaron'));
 
@@ -472,6 +471,7 @@ describe('useClientProfile', () => {
   it('handleSave returns false when updateClientProfile throws', async () => {
     mockUpdateClientProfile.mockRejectedValue(new Error('Network error'));
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
     let returnValue: boolean | undefined;
     await act(async () => {
       returnValue = await result.current.actions.handleSave();
@@ -640,7 +640,6 @@ describe('useClientProfile', () => {
     async function openStored() {
       mockFetchQuery.mockResolvedValue({ ...STORED });
       mockFetchClientProfile.mockResolvedValue({ success: true, data: { ...STORED } });
-      mockUpdateClientProfile.mockResolvedValue(undefined);
       const hook = renderHook(({ client }) => useClientProfile(client), {
         initialProps: { client: MINIMAL_CLIENT },
       });
@@ -769,7 +768,6 @@ describe('useClientProfile', () => {
     async function openStored() {
       mockFetchQuery.mockResolvedValue({ ...STORED });
       mockFetchClientProfile.mockResolvedValue({ success: true, data: { ...STORED } });
-      mockUpdateClientProfile.mockResolvedValue(undefined);
       const hook = renderHook(() => useClientProfile(MINIMAL_CLIENT));
       await waitFor(() => expect(hook.result.current.state.profileData.firstName).toBe('Aaron'));
       return hook;
@@ -830,7 +828,6 @@ describe('useClientProfile', () => {
         ...STORED,
         familyMembers: [{ id: 'f1', fullName: 'Mpho Teng', relationship: 'Spouse' }],
       });
-      mockUpdateClientProfile.mockResolvedValue(undefined);
       const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
       await waitFor(() => expect(result.current.state.profileData.familyMembers).toHaveLength(1));
 

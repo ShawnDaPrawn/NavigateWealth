@@ -148,7 +148,7 @@ describe('clientApi', () => {
       ).resolves.toBeUndefined();
       expect(mockApiPost).toHaveBeenCalledWith(
         'profile/personal-info',
-        expect.objectContaining({ data: MOCK_PROFILE }),
+        expect.objectContaining({ data: MOCK_PROFILE, mode: 'merge' }),
       );
     });
 

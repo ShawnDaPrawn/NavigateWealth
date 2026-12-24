@@ -112,7 +112,7 @@ const admin = {
   listUsers: vi.fn(async () => ({ data: { users: [...authUsers.values()] }, error: null })),
 };
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin } }),
 }));
 

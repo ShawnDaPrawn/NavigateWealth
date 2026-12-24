@@ -34,7 +34,7 @@
  * PDF. Nothing sensitive is ever written here — only marketing newsletters.
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { NewsletterPdf } from './newsletter-studio-types.ts';
 

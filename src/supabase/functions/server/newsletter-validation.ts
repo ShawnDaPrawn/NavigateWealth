@@ -5,7 +5,7 @@
  * Public-facing endpoint — validation is the primary defence.
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 // ── Public endpoints ────────────────────────────────────────────────────
 

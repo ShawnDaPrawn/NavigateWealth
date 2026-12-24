@@ -1,0 +1,227 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@/test/utils';
+import { toast } from 'sonner';
+import { BulkSendDialog } from '../BulkSendDialog';
+
+const api = vi.hoisted(() => ({
+  listTemplates: vi.fn(),
+  createCampaign: vi.fn(),
+  materialiseTemplateDraft: vi.fn(),
+  uploadDocument: vi.fn(),
+  saveDraftSigners: vi.fn(),
+  sendInvites: vi.fn(),
+  recordCampaignRowResult: vi.fn(),
+}));
+vi.mock('../../api', () => ({ esignApi: api }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/utils/logger', () => ({ logger: { error: vi.fn() } }));
+vi.mock('../../../communication', () => ({
+  communicationApi: {
+    getGroups: async () => [
+      {
+        id: 'renewals',
+        name: 'Renewals',
+        clientCount: 3,
+        clientIds: ['cedar', 'missing', 'deleted'],
+        externalContacts: [{ name: ' Maple ', email: ' maple@example.invalid ' }],
+      },
+    ],
+    getClients: async () => [
+      { id: 'cedar', firstName: 'Cedar', surname: 'Example', email: ' cedar@example.invalid ' },
+      { id: 'missing', firstName: 'No address', email: ' ' },
+      { id: 'other', firstName: 'Unrelated', email: 'other@example.invalid' },
+    ],
+  },
+}));
+
+const reviewer = { name: 'Review', email: 'review@example.invalid', role: 'Reviewer', order: 2 };
+const cedar = { name: 'Cedar Example', email: 'cedar@example.invalid', role: 'Signer', order: 1 };
+const maple = { name: 'Maple', email: 'maple@example.invalid', role: 'Signer', order: 1 };
+const rows = [
+  { rowId: 'group-renewals-1', signers: [cedar, reviewer] },
+  { rowId: 'group-renewals-2', signers: [maple, reviewer] },
+];
+const client = { name: 'Client', email: '', role: 'Signer', order: 1 };
+const template = {
+  id: 't1',
+  name: 'Mandate',
+  version: 4,
+  recipients: [client, reviewer],
+  documents: [],
+  fields: [
+    { type: 'signature', recipientIndex: 0, documentId: 'original', page: 1, required: true },
+  ],
+};
+const campaign = {
+  id: 'c1',
+  templateId: 't1',
+  templateVersion: 4,
+  title: 'Mandate',
+  expiryDays: 30,
+};
+const send = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Send \d+ envelope/ });
+
+// Radix scrolls the active option into view when opening with the keyboard.
+beforeAll(() => {
+  if (!('scrollIntoView' in HTMLElement.prototype)) {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      value: vi.fn(),
+      configurable: true,
+    });
+    return () => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    };
+  }
+});
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+async function choose(trigger: HTMLElement, name: RegExp) {
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  fireEvent.keyDown(await screen.findByRole('option', { name }), { key: 'Enter' });
+}
+
+async function compose(recipients = template.recipients, documents: { documentId: string }[] = []) {
+  api.listTemplates.mockResolvedValue({ templates: [{ ...template, recipients, documents }] });
+  const onCompleted = vi.fn();
+  const onOpenChange = vi.fn();
+  render(<BulkSendDialog open onCompleted={onCompleted} onOpenChange={onOpenChange} />);
+  await screen.findByText('Choose a predefined client group');
+  await choose(screen.getAllByRole('combobox')[0], /Mandate/);
+  const pdf = new File(['%PDF-1.7'], 'Mandate.pdf', { type: 'application/pdf' });
+  fireEvent.change(screen.getByRole('dialog').querySelector('input[accept="application/pdf"]')!, {
+    target: { files: [pdf] },
+  });
+  return { onCompleted, onOpenChange, pdf };
+}
+
+async function selectGroup() {
+  await choose(within(screen.getByRole('tabpanel')).getByRole('combobox'), /Renewals/);
+}
+
+describe('BulkSendDialog', () => {
+  it('blocks a group when a secondary signer has no default email', async () => {
+    await compose([client, { ...reviewer, email: '' }]);
+    await selectGroup();
+    expect(screen.getByText(/Group send can only fill the first slot/)).toBeTruthy();
+    expect(screen.getByText('0 ready envelopes')).toBeTruthy();
+    expect(send().disabled).toBe(true);
+    expect(api.createCampaign).not.toHaveBeenCalled();
+  });
+
+  it('plans only reachable members, preserves the reviewer and continues after an invite fails', async () => {
+    const { onCompleted, onOpenChange, pdf } = await compose();
+    await selectGroup();
+    expect(screen.getByText(/No address has no email address/)).toBeTruthy();
+    expect(screen.getByText('2 ready envelopes')).toBeTruthy();
+    const results = rows.map((row) => ({ ...row, status: 'queued' }));
+    const failed = { ...rows[0], status: 'failed', errorMessage: 'Delivery unavailable' };
+    const done = {
+      ...campaign,
+      status: 'partial',
+      sentCount: 1,
+      failedCount: 1,
+      results: [failed, { ...rows[1], status: 'sent' }],
+    };
+    api.createCampaign.mockResolvedValue({ campaign: { ...campaign, results } });
+    api.uploadDocument
+      .mockResolvedValueOnce({ envelope: { id: 'a', document_id: 'pdf-a' } })
+      .mockResolvedValueOnce({ envelope: { id: 'b', document_id: 'pdf-b' } });
+    api.sendInvites.mockRejectedValueOnce(new Error('Delivery unavailable'));
+    api.recordCampaignRowResult
+      .mockResolvedValueOnce({ campaign: { ...campaign, results: [failed, results[1]] } })
+      .mockResolvedValueOnce({ campaign: done });
+
+    fireEvent.click(send());
+    const close = await screen.findByRole('button', { name: 'Done' });
+    expect(api.createCampaign).toHaveBeenCalledWith({
+      templateId: 't1',
+      templateVersion: 4,
+      title: 'Mandate',
+      expiryDays: 30,
+      rows,
+    });
+    expect(api.uploadDocument).toHaveBeenCalledWith({
+      files: [pdf],
+      context: expect.objectContaining({ campaignId: 'c1', templateVersion: 4 }),
+    });
+    expect(api.saveDraftSigners).toHaveBeenNthCalledWith(2, 'b', rows[1].signers);
+    expect(api.sendInvites).toHaveBeenCalledTimes(2);
+    expect(api.sendInvites.mock.calls).toMatchObject([
+      [
+        'a',
+        {
+          signers: [cedar, reviewer],
+          fields: [{ document_id: 'pdf-a', signer_id: cedar.email, envelope_id: 'a' }],
+        },
+      ],
+      [
+        'b',
+        {
+          signers: [maple, reviewer],
+          fields: [{ document_id: 'pdf-b', signer_id: maple.email, envelope_id: 'b' }],
+        },
+      ],
+    ]);
+    expect(api.recordCampaignRowResult.mock.calls).toEqual([
+      ['c1', rows[0].rowId, { status: 'failed', errorMessage: 'Delivery unavailable' }],
+      ['c1', rows[1].rowId, { status: 'sent', envelopeId: 'b' }],
+    ]);
+    expect(screen.getByText('1 sent · 1 failed · 2 total')).toBeTruthy();
+    expect(onCompleted).toHaveBeenCalledWith(done);
+    fireEvent.click(close);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps the CSV after validation fails and dispatches only queued rows on retry', async () => {
+    const { onCompleted } = await compose([client], [{ documentId: 'original' }]);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'CSV Import' }), { button: 0 });
+    const csv = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Paste CSV here/);
+    const invalid = 'email,name\ninvalid,Cedar';
+    fireEvent.change(csv(), { target: { value: 'email,name' } });
+    expect(send().disabled).toBe(true);
+    fireEvent.change(csv(), { target: { value: invalid } });
+    api.createCampaign.mockRejectedValueOnce(new Error('Invalid email on row 1'));
+    fireEvent.click(send());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Invalid email on row 1'));
+    expect(csv().value).toBe(invalid);
+    expect(api.sendInvites).not.toHaveBeenCalled();
+    expect(onCompleted).not.toHaveBeenCalled();
+
+    const fixed = 'email,name\ncedar@example.invalid,Cedar\nmaple@example.invalid,Maple';
+    fireEvent.change(csv(), { target: { value: fixed } });
+    const results = [
+      { rowId: 'cedar', status: 'sent', signers: [cedar] },
+      { rowId: 'maple', status: 'queued', signers: [maple] },
+    ];
+    api.createCampaign.mockResolvedValue({ campaign: { ...campaign, results } });
+    api.materialiseTemplateDraft.mockResolvedValue({
+      envelope: { id: 'env' },
+      documentMap: { original: 'copy' },
+    });
+    api.recordCampaignRowResult.mockResolvedValue({
+      campaign: {
+        ...campaign,
+        results: results.map((row) => ({ ...row, status: 'sent' })),
+        sentCount: 2,
+        failedCount: 0,
+      },
+    });
+    fireEvent.click(send());
+    await screen.findByRole('button', { name: 'Done' });
+    expect(api.createCampaign).toHaveBeenLastCalledWith(
+      expect.objectContaining({ csvText: fixed }),
+    );
+    expect(api.uploadDocument).not.toHaveBeenCalled();
+    expect(api.sendInvites).toHaveBeenCalledTimes(1);
+    expect(api.sendInvites).toHaveBeenCalledWith(
+      'env',
+      expect.objectContaining({
+        fields: [
+          expect.objectContaining({ signer_id: 'maple@example.invalid', document_id: 'copy' }),
+        ],
+      }),
+    );
+  });
+});

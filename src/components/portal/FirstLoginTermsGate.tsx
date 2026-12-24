@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -25,39 +25,69 @@ interface FirstLoginTermsGateProps {
  */
 export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
   const { user, refreshUser } = useAuth();
+  if (!user?.id) return null;
+
+  // Never carry another account's access decision or checked boxes across a session change.
+  return (
+    <AccountTermsGate key={user.id} userId={user.id} refreshUser={refreshUser}>
+      {children}
+    </AccountTermsGate>
+  );
+}
+
+function AccountTermsGate({
+  children,
+  userId,
+  refreshUser,
+}: FirstLoginTermsGateProps & { userId: string; refreshUser: () => Promise<void> }) {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [popiaConsent, setPopiaConsent] = useState(false);
   const [faisAcknowledged, setFaisAcknowledged] = useState(false);
   const [disclosureAcknowledged, setDisclosureAcknowledged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [mustAcceptTerms, setMustAcceptTerms] = useState<boolean | null>(null);
-
-  const checkTermsRequired = useCallback(async () => {
-    if (!user?.id) {
-      setMustAcceptTerms(false);
-      return;
-    }
-
-    try {
-      const supabase = createClient();
-      const {
-        data: { user: authUser },
-      } = await supabase.auth.getUser();
-
-      if (authUser?.user_metadata?.mustAcceptTerms === true) {
-        setMustAcceptTerms(true);
-      } else {
-        setMustAcceptTerms(false);
-      }
-    } catch {
-      setMustAcceptTerms(false);
-    }
-  }, [user?.id]);
-
-  // Check metadata on mount
+  const mounted = React.useRef(false);
   React.useEffect(() => {
-    checkTermsRequired();
-  }, [user?.id, checkTermsRequired]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [status, setStatus] = useState<'checking' | 'failed' | 'required' | 'clear'>('checking');
+
+  React.useEffect(() => {
+    if (status !== 'checking') return;
+    let cancelled = false;
+
+    async function checkTermsRequired() {
+      try {
+        const { data, error } = await createClient().auth.getUser();
+        if (cancelled) return;
+        const authUser = data?.user;
+        const metadata = authUser?.user_metadata;
+        const required = metadata?.mustAcceptTerms;
+        // Older accounts may have no flag. A failed lookup is not proof of consent.
+        if (
+          error ||
+          authUser?.id !== userId ||
+          !metadata ||
+          typeof metadata !== 'object' ||
+          Array.isArray(metadata) ||
+          (required !== undefined && typeof required !== 'boolean')
+        ) {
+          setStatus('failed');
+          return;
+        }
+        setStatus(required ? 'required' : 'clear');
+      } catch {
+        if (!cancelled) setStatus('failed');
+      }
+    }
+
+    void checkTermsRequired();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, userId]);
 
   const handleAcceptTerms = async () => {
     if (!termsAccepted || !popiaConsent || !faisAcknowledged || !disclosureAcknowledged) {
@@ -67,9 +97,16 @@ export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
 
     setIsSubmitting(true);
     try {
-      // Update user metadata to clear mustAcceptTerms
+      // An account can change in a different tab while this form is open.
+      // Never apply a previous user's choices to the active session.
       const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({
+      const current = await supabase.auth.getUser();
+      if (!mounted.current) return;
+      if (current.error || current.data?.user?.id !== userId) {
+        setStatus('failed');
+        return;
+      }
+      const { data, error } = await supabase.auth.updateUser({
         data: {
           mustAcceptTerms: false,
           termsAcceptedAt: new Date().toISOString(),
@@ -77,20 +114,20 @@ export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
         },
       });
 
+      if (!mounted.current) return;
       if (error) throw error;
+      if (data?.user?.id !== userId || data.user.user_metadata?.mustAcceptTerms !== false) {
+        setStatus('failed');
+        return;
+      }
 
       // Also update the user profile in KV to record consent
       try {
-        const profileKey = `user_profile:${user!.id}:personal_info`;
-        const profileRes = await api.get<{ data: Record<string, unknown> }>(
-          `/profile/personal-info?key=${encodeURIComponent(profileKey)}`,
-        );
-        const existingProfile = profileRes?.data || {};
-
+        const profileKey = `user_profile:${userId}:personal_info`;
         await api.post('/profile/personal-info', {
           key: profileKey,
+          mode: 'merge',
           data: {
-            ...existingProfile,
             _termsConsent: {
               termsAccepted: true,
               popiaConsent: true,
@@ -105,7 +142,8 @@ export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
         // Non-blocking — metadata update is the important one
       }
 
-      setMustAcceptTerms(false);
+      if (!mounted.current) return;
+      setStatus('clear');
       toast.success('Terms accepted. Welcome to Navigate Wealth!');
 
       // Refresh user context
@@ -121,12 +159,22 @@ export function FirstLoginTermsGate({ children }: FirstLoginTermsGateProps) {
   };
 
   // Still checking
-  if (mustAcceptTerms === null) {
+  if (status === 'checking') {
     return <BrandPageLoader title="Loading your account" />;
   }
 
-  // No gate needed
-  if (!mustAcceptTerms) {
+  if (status === 'failed') {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <Card className="w-full max-w-md p-6 text-center">
+          <p role="alert">We couldn’t check your first-login requirements. Please try again.</p>
+          <Button onClick={() => setStatus('checking')}>Try again</Button>
+        </Card>
+      </div>
+    );
+  }
+
+  if (status === 'clear') {
     return <div className="contents">{children}</div>;
   }
 

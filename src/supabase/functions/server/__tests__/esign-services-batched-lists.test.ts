@@ -37,7 +37,7 @@ vi.mock('../esign-postgres-repo.ts', () => ({
     upsertSigner: vi.fn(async () => undefined),
   },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({}),
 }));
 

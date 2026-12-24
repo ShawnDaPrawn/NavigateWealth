@@ -67,7 +67,7 @@ export const storage = {
   bucketArg: vi.fn(),
 };
 
-/** Module shape for `vi.mock('jsr:@supabase/supabase-js@2.49.8', …)`. */
+/** Module shape for `vi.mock('../../supabase-sdk.ts', …)`. */
 export function makeSupabaseMock() {
   return {
     createClient: () => ({

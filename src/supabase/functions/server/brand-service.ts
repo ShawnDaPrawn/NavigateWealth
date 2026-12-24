@@ -13,7 +13,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { APIError } from './error.middleware.ts';
 
 const log = createModuleLogger('brand-service');

@@ -18,7 +18,7 @@ import {
   withPublished,
   writeSession,
 } from './fna-client-scoped-sessions.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 const taxPlanningRoutes = new Hono();
 const log = createModuleLogger('tax-planning-fna-routes');

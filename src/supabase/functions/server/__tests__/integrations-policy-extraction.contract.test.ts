@@ -100,7 +100,7 @@ vi.mock('../auth-mw.ts', () => ({
 }));
 
 // ── Supabase client stub ─────────────────────────────────────────────────────
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: () => ({
       select: () => ({ like: () => ({ data: [], error: null }) }),

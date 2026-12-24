@@ -20,7 +20,7 @@ vi.mock('../auth-mw.ts', async () => ({
 vi.mock('../personnel-permissions-service.ts', () => ({
   PermissionsService: { hasCapability: access },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () => {
+vi.mock('../supabase-sdk.ts', async () => {
   const { createClient } =
     await vi.importActual<typeof import('@supabase/supabase-js')>('@supabase/supabase-js');
   return {

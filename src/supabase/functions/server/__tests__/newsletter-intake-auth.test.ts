@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const rpc = vi.hoisted(() => vi.fn());
 const createClient = vi.hoisted(() => vi.fn(() => ({ rpc })));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient }));
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );

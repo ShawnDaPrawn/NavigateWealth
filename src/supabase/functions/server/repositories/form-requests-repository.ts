@@ -13,7 +13,7 @@
  * link, so two tabs sending at once store one set of answers.
  */
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../supabase-sdk.ts';
 import { createKvRepository } from './kv-repository.ts';
 import type { Resource } from '../resources-types.ts';
 

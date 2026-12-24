@@ -95,7 +95,7 @@ const authUsers = supa.authUsers;
  * recording because the 429 looks like a test problem and is actually the
  * production failure mode.
  */
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       getUser: async (token: string) => {
