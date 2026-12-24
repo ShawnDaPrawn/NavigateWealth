@@ -11,7 +11,7 @@ vi.mock('../kv_store.tsx', async () =>
 );
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 const db = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn() }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ rpc: db.rpc, from: () => ({ insert: db.insert }) }),
 }));
 
