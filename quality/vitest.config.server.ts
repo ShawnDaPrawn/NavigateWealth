@@ -337,9 +337,9 @@ export default defineConfig({
           statements: 75,
           branches: 60,
         },
-        // Keep the global floors just below the measured 72.38 / 63.01 / 75.67 / 73.22.
+        // Global coverage includes the quote renderers and all route handlers.
         statements: 71.5,
-        branches: 62,
+        branches: 64,
         functions: 74.5,
         lines: 72.5,
       },

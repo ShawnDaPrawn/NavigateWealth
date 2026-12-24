@@ -154,7 +154,7 @@ export default defineConfig({
           workflowCoverage,
         lines: 76,
         functions: 70,
-        branches: 67.5,
+        branches: 68.5,
         statements: 74.5,
       },
     },
