@@ -1,5 +1,5 @@
 import type { Context } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { requireAdmin, requireSuperAdmin } from '../server/auth-mw.ts';
 import { PermissionsService } from '../server/personnel-permissions-service.ts';
 import { createFunctionShell } from '../server/function-shell.ts';

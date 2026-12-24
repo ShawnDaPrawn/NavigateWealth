@@ -19,7 +19,7 @@ const bucket = vi.hoisted(() => ({
   list: vi.fn(async () => ({ data: [{ name: 'a.pdf' }] as { name: string }[], error: null })),
   remove: vi.fn(async () => ({ data: [], error: null as { message: string } | null })),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ storage: { from: () => bucket } }),
 }));
 

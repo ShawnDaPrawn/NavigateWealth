@@ -37,6 +37,7 @@ interface GateRun {
 }
 interface Gate {
   id: string;
+  command: string;
   needsPass?: string;
   baseline?: string;
   ciResults: string[];
@@ -114,6 +115,9 @@ describe('verify: reading each tool the way CI reads it', () => {
     const report = JSON.stringify({ metadata: { vulnerabilities: { high: 0, critical: 0 } } });
     const mixed = `npm warn Unknown env config "http-proxy".\n${report}`;
     expect(parseAuditHighCritical(mixed)).toBeNull();
+    for (const vulnerabilities of [{}, { high: '0', critical: 0 }, { high: -1, critical: 1 }]) {
+      expect(parseAuditHighCritical(JSON.stringify({ metadata: { vulnerabilities } }))).toBeNull();
+    }
     expect(
       gate('audit').evaluate({ exitCode: 0, output: mixed, stdout: report, floor: 0 }),
     ).toEqual({
@@ -193,6 +197,21 @@ describe('verify: covers every gate CI enforces', () => {
     expect(enforced.size).toBeGreaterThan(10);
     const covered = new Set(gates.flatMap((candidate) => candidate.ciResults));
     expect([...enforced].filter((file) => !covered.has(file))).toEqual([]);
+  });
+
+  it('runs both isolated checks before Deno can update the lock, and checks each inventory', () => {
+    for (const id of ['test:edge-auth', 'test:database']) {
+      expect(workflow).toContain('run: ' + gate(id).command);
+      expect(gates.indexOf(gate(id))).toBeLessThan(gates.indexOf(gate('typecheck:deno')));
+    }
+    for (const [id, layer] of [
+      ['test', 'frontend'],
+      ['test:server', 'backend'],
+    ]) {
+      const check = 'node scripts/ops/check-file-coverage.mjs ' + layer;
+      expect(workflow).toContain(check);
+      expect(gate(id).command).toContain('&& ' + check);
+    }
   });
 
   it('reads its floors from baseline files that exist', () => {

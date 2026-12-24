@@ -55,7 +55,7 @@ vi.mock('../communication-repo.ts', () => ({
   setGroupMembersCache: vi.fn(),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: vi.fn() }));
 
 const AUTH_USERS: Array<Record<string, unknown>> = [];
 vi.mock('../auth-admin-list-users.ts', () => ({

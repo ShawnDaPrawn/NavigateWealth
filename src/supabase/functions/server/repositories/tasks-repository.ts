@@ -1,5 +1,5 @@
 /** Typed access to the task board, projected digest rows and dashboard metrics. */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { taskChecklistKey, type StoredChecklistItem } from './task-checklist-repository.ts';
 import { isWaiting } from '../tasks-types.ts';
 import { TASK_NAMESPACE, taskRows } from './task-pages.ts';

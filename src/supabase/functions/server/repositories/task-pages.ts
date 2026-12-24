@@ -1,4 +1,4 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import type { RawKvTask } from '../tasks-types.ts';
 
 export const TASK_NAMESPACE = 'task:';

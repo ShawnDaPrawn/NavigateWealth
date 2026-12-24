@@ -19,7 +19,7 @@ vi.mock('../ai-usage-limit.ts', () => ({
 }));
 
 const { rpc, directory } = vi.hoisted(() => ({ rpc: vi.fn(), directory: vi.fn() }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({ rpc }) }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ rpc }) }));
 vi.mock('../task-directory.ts', () => ({ getTaskDirectory: directory }));
 
 const app = (await import('../notes-routes.ts')).default;

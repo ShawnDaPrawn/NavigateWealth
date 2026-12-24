@@ -75,9 +75,7 @@ vi.mock('../auth-mw.ts', () => ({
 }));
 
 import { kvStore as store } from './helpers/contract-harness.ts';
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
-  (await import('./helpers/task-reader.ts')).taskClient(),
-);
+vi.mock('../supabase-sdk.ts', async () => (await import('./helpers/task-reader.ts')).taskClient());
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );

@@ -10,7 +10,7 @@
  * Phase 3 - Increment 3.3
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   UuidSchema,
   EmailSchema,
@@ -280,7 +280,7 @@ export const PersonalInfoQuerySchema = z.object({
  */
 export const PersonalInfoUpdateSchema = z.object({
   key: z.string(),
-  data: z.unknown(),
+  data: z.record(z.string(), z.unknown()),
   /**
    * `merge` lays `data` over the stored record; `replace` makes `data` the
    * whole record. Omitted, the route guesses from the payload's shape (the

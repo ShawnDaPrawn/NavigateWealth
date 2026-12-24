@@ -19,7 +19,7 @@ vi.mock('../vault-unlock.ts', () => ({
   requireUnlocked: (_c: unknown, next: () => Promise<void>) => next(),
 }));
 const keyRpc = vi.hoisted(() => vi.fn());
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     rpc: keyRpc,
     from: () => ({

@@ -45,7 +45,7 @@ vi.mock('../email-service.ts', () => ({
   getFooterSettings: vi.fn(async () => ({})),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: {} } }),
 }));
 

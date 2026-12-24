@@ -16,7 +16,7 @@ vi.mock('../repositories/operating-manual.ts', () => ({}));
 const cards = vi.hoisted(() => ({ cardClient: vi.fn(), openCard: vi.fn() }));
 vi.mock('../repositories/task-agents.ts', () => cards);
 const getUserById = vi.hoisted(() => vi.fn());
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { getUserById } } }),
 }));
 

@@ -62,7 +62,7 @@ const supa = vi.hoisted(() => ({
   users: new Map<string, Record<string, unknown>>(),
   rateLimitRpcWorks: true,
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       getUser: async (token: string) => {

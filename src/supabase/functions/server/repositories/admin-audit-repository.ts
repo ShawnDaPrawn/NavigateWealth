@@ -18,7 +18,7 @@
  * function on deploy. Without SUPABASE_URL (unit tests) there is no client,
  * `insertAuditRow` is a no-op and the reads answer empty.
  */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../supabase-sdk.ts';
 
 export const ADMIN_AUDIT_TABLE = 'admin_audit_log';
 

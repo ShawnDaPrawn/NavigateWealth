@@ -148,7 +148,7 @@ const db = vi.hoisted(() => {
   return { state, rpc };
 });
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ rpc: db.rpc }),
 }));
 vi.mock('../kv_store.tsx', async () => {

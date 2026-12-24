@@ -33,7 +33,7 @@
  * @module server/esign-postgres-repo
  */
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('esign-pg-repo');

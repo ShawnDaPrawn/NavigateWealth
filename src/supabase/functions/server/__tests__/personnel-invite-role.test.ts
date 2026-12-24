@@ -21,7 +21,7 @@ const auth = vi.hoisted(() => ({
   deleteUser: vi.fn(async () => ({ data: {}, error: null })),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: auth } }),
 }));
 vi.mock('../kv_store.tsx', async () =>

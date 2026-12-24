@@ -40,7 +40,7 @@ import type {
 import { validateBody, body } from './validate.ts';
 import { listUnifiedHistory, parseHistorySource } from './communication-history-unified.ts';
 import { listGroupDeliveries } from './email-delivery-log.ts';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 /** Accepted values for the history view's `?channel=` filter. */
 const CAMPAIGN_CHANNELS: CommunicationChannel[] = ['email', 'whatsapp', 'portal'];

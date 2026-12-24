@@ -16,7 +16,7 @@ vi.mock('../email-service.ts', () => ({
   createEmailTemplate: vi.fn(),
   getFooterSettings: vi.fn(),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: vi.fn() }));
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );

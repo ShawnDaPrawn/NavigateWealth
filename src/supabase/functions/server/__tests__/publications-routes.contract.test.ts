@@ -117,7 +117,7 @@ vi.mock('../publications-phase4-service.ts', () => ({
 }));
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: objStub() }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: () => ({ select: () => ({ data: [], error: null }) }),
     auth: { getUser: async () => ({ data: { user: null }, error: null }) },

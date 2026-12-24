@@ -2,7 +2,7 @@
  * Request schemas for the client-facing Ask Vasco routes (ai-advisor.ts).
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { ADVISER_NOTE_MAX } from '../../../shared/vasco-adviser-request.ts';
 
 /**

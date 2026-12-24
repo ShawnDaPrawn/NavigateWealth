@@ -69,7 +69,7 @@ function makeQueryBuilder() {
   return builder;
 }
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: vi.fn(() => makeQueryBuilder()),
   }),

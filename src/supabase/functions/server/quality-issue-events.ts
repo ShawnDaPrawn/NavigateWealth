@@ -19,7 +19,7 @@
  * enough for a breakdown).
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { parseUserAgent } from '../../../shared/quality/userAgentInfo.ts';
 import { culpritOf, describeServerFrames } from '../../../shared/quality/stackFrames.ts';
 import { symbolicateStack, type ReadableStack } from './quality-issue-sourcemaps.ts';

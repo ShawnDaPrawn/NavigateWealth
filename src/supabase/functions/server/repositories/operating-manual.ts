@@ -1,4 +1,4 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { normaliseTask } from '../task-normalisation.ts';
 import type { KvTask } from '../tasks-types.ts';
 import type {

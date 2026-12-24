@@ -118,7 +118,7 @@ const mockSuperAdmin = {
   created_at: '2025-01-01T00:00:00.000Z',
 };
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       admin: {
@@ -189,9 +189,9 @@ vi.mock('../client-management-visibility.ts', () => ({
 }));
 
 // ── Profile-application sync stub ─────────────────────────────────────────────
-vi.mock('../profile-application-sync.ts', () => ({
+vi.mock('../profile-application-sync.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../profile-application-sync.ts')>()),
   syncProfileToApplication: vi.fn(async () => {}),
-  extractUserIdFromProfileKey: vi.fn((key: string) => key.split(':')[1] || 'test-user'),
 }));
 
 // ── Auth admin list users stub ────────────────────────────────────────────────

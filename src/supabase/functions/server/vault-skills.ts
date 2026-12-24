@@ -3,7 +3,7 @@
  * login is assembled in `src/shared/vault-skills.ts`, which the admin screen
  * also uses to preview it.
  */
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   NAVIGATE_WEALTH_ADMIN_URL,
   NAVIGATE_WEALTH_SERVICE_ID,

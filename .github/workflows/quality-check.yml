@@ -62,6 +62,14 @@ jobs:
           # fixed compiler version. Bump deliberately (and re-measure the floor).
           deno-version: v2.8.1
 
+      # Run against the deployed SDK pin before a non-frozen typecheck can
+      # refresh the lockfile. The tests have no network or credential access.
+      - name: Check the Edge authentication SDK
+        run: npm run test:edge-auth
+
+      - name: Test client and staff database policies in local PostgreSQL
+        run: npm run test:database
+
       - name: Run production build
         shell: bash
         env:
@@ -296,25 +304,10 @@ jobs:
         # quality/accepted-advisories.json still lists the old acceptance; it
         # lapses by itself because the package now has a fix.
         #
-        # Floor is 13 from 2026-11-17: GHSA-fc5q-39xc-vjpf, high, a ReDoS in
-        # `picomatch` <=4.0.7 — every published version, no fix yet. It is
-        # counted 13 times through the dev/build tooling that depends on it
-        # (vite, vitest, @vitest/coverage-v8, typescript-eslint, lint-staged,
-        # tinyglobby, fdir). None of it ships: picomatch is not in the SPA
-        # bundle or the Edge Function. Put the floor back to 0 once a fixed
-        # picomatch is released and the lockfile resolves to it.
+        # The current lockfile audits cleanly. The allowance is zero again,
+        # including the previously accepted build dependency advisories.
         #
-        # Floor is 0 again from 2026-12-06: `npm audit` stopped reporting the
-        # picomatch advisory for the locked version, and the six moderate
-        # `glob` findings (GHSA-c6wh-w8c3-cv3g, through exceljs) are gone with
-        # the `glob` override in package.json. The audit is clean at every
-        # severity, so the headroom of 13 was hiding room for 13 new ones.
-        #
-        # 2026-12-10: GHSA-2756-j7rr-9464, high, a zip-slip in `unzipper`
-        # <=0.12.3 (counted twice: unzipper and exceljs). Fixed by the
-        # `exceljs` > `unzipper` override in package.json; the floor stays 0.
-        #
-        # `|| true` is retained on the audit command itself because npm audit
+        # The count is read even when the audit command fails because npm audit
         # exits non-zero whenever ANY vulnerability exists (including moderate/low,
         # which are not gated) — the count, not the exit code, is authoritative.
         shell: bash
@@ -324,8 +317,9 @@ jobs:
           audit_high="$(node -e "
             try {
               const r = require('./quality-npm-audit-report.json');
-              const v = (r.metadata && r.metadata.vulnerabilities) || {};
-              console.log((v.high || 0) + (v.critical || 0));
+              const { high, critical } = r.metadata.vulnerabilities;
+              if (![high, critical].every(n => Number.isInteger(n) && n >= 0)) throw new Error();
+              console.log(high + critical);
             } catch (e) { console.log('999999'); }
           ")"
           echo "$audit_high" > quality-npm-audit.count
@@ -413,7 +407,10 @@ jobs:
         shell: bash
         run: |
           set +e
-          npm test -- --coverage --reporter=default --reporter=json --outputFile=quality-vitest-report.json 2>&1 | tee quality-test.log
+          {
+            npm test -- --coverage --reporter=default --reporter=json --outputFile=quality-vitest-report.json &&
+              node scripts/ops/check-file-coverage.mjs frontend coverage/coverage-summary.json
+          } 2>&1 | tee quality-test.log
           echo "${PIPESTATUS[0]}" > quality-test.exit
           exit 0
 
@@ -456,7 +453,7 @@ jobs:
         # quality/accepted-advisories.json still lists the old acceptance; it
         # lapses by itself because the package now has a fix.
         #
-        # `|| true` is retained on the audit command itself because npm audit
+        # The count is read even when the audit command fails because npm audit
         # exits non-zero whenever ANY vulnerability exists (including moderate/low,
         # which are not gated) — the count, not the exit code, is authoritative.
         shell: bash
@@ -466,8 +463,9 @@ jobs:
           audit_high="$(node -e "
             try {
               const r = require('./quality-npm-audit-report.json');
-              const v = (r.metadata && r.metadata.vulnerabilities) || {};
-              console.log((v.high || 0) + (v.critical || 0));
+              const { high, critical } = r.metadata.vulnerabilities;
+              if (![high, critical].every(n => Number.isInteger(n) && n >= 0)) throw new Error();
+              console.log(high + critical);
             } catch (e) { console.log('999999'); }
           ")"
           echo "$audit_high" > quality-npm-audit.count
@@ -513,7 +511,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quality-reports-vitest
-          path: quality-*
+          path: |
+            quality-*
+            coverage/coverage-summary.json
           if-no-files-found: ignore
 
   backend-coverage:
@@ -549,7 +549,10 @@ jobs:
         shell: bash
         run: |
           set +e
-          npm run test:coverage:server 2>&1 | tee quality-test-server.log
+          {
+            npm run test:coverage:server &&
+              node scripts/ops/check-file-coverage.mjs backend coverage-server/coverage-summary.json
+          } 2>&1 | tee quality-test-server.log
           echo "${PIPESTATUS[0]}" > quality-test-server.exit
           exit 0
 
@@ -567,7 +570,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quality-reports-backend
-          path: quality-*
+          path: |
+            quality-*
+            coverage-server/coverage-summary.json
           if-no-files-found: ignore
 
   quality-check:

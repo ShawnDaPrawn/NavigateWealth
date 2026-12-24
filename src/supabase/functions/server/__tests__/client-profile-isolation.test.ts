@@ -19,7 +19,7 @@ const local = vi.hoisted(() => {
   };
 });
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       getUser: async (id: string) => ({
@@ -161,4 +161,114 @@ describe.each(['GET', 'POST'] as const)('%s personal info', (method) => {
     expect(local.get).not.toHaveBeenCalledWith(key('cedar'));
     noWrites();
   });
+});
+
+describe('profile save integrity', () => {
+  const record = key('cedar');
+  const stored = () => local.rows.get(record) as Record<string, unknown>;
+  const save = (data: unknown, mode: 'merge' | 'replace' = 'merge') =>
+    router.request('/personal-info', {
+      method: 'POST',
+      body: JSON.stringify({ key: record, data, mode }),
+      headers: { Authorization: 'Bearer cedar', 'Content-Type': 'application/json' },
+    });
+
+  it.each([
+    { firstName: 'Kim', lastName: 'Client', email: 'kim@example.invalid' },
+    {
+      street: 'Lake Road',
+      suburb: 'Central',
+      city: 'Cape Town',
+      province: 'WC',
+      postalCode: '8000',
+      country: 'ZA',
+    },
+  ])('preserves unrelated data when the portal submits several changed fields', async (patch) => {
+    const existing = { ...stored(), phone: '0123456789', beneficiaries: [{ name: 'Example' }] };
+    local.rows.set(record, existing);
+    const res = await save({ ...patch, adviserId: 'different' });
+    expect(res.status).toBe(200);
+    expect(stored()).toMatchObject({
+      ...patch,
+      phone: existing.phone,
+      beneficiaries: existing.beneficiaries,
+      adviserId: 'staff',
+    });
+    expect(await res.json()).toMatchObject({ data: stored() });
+  });
+
+  it('keeps legacy contact details aligned without losing unrelated intake fields', async () => {
+    local.rows.set(record, {
+      ...stored(),
+      personalInformation: {
+        firstName: 'John',
+        email: 'john@test.co',
+        cellphone: 'old',
+        passportNumber: 'retained',
+      },
+    });
+    const res = await save({
+      firstName: 'Kim',
+      email: 'kim@example.invalid',
+      phoneNumber: '0123456789',
+    });
+    expect(res.status).toBe(200);
+    expect(stored().personalInformation).toEqual({
+      firstName: 'Kim',
+      email: 'kim@example.invalid',
+      cellphone: '0123456789',
+      passportNumber: 'retained',
+    });
+  });
+
+  it('preserves nested intake data across the follow-up name update from the portal', async () => {
+    local.rows.set(record, {
+      ...stored(),
+      personalInformation: {
+        firstName: 'John',
+        surname: 'Client',
+        adviserId: 'adviser-1',
+        taxNumber: 'example',
+      },
+    });
+    expect((await save({ phoneNumber: '0123456789' })).status).toBe(200);
+    const res = await save({
+      firstName: 'Jane',
+      lastName: 'New',
+      personalInformation: { firstName: 'Jane', lastName: 'New', adviserId: 'other' },
+    });
+    expect(res.status).toBe(200);
+    expect(stored().personalInformation).toMatchObject({
+      firstName: 'Jane',
+      lastName: 'New',
+      surname: 'New',
+      cellphone: '0123456789',
+      taxNumber: 'example',
+      adviserId: 'adviser-1',
+    });
+  });
+
+  it('keeps the previous profile intact when writing the update fails', async () => {
+    const previous = stored();
+    local.set.mockRejectedValueOnce(new Error('storage unavailable'));
+    const res = await save(
+      { firstName: 'Kim', lastName: 'Client', email: 'kim@example.invalid' },
+      'replace',
+    );
+    expect(res.status).toBe(500);
+    expect(local.del).not.toHaveBeenCalled();
+    expect(local.sync).not.toHaveBeenCalled();
+    expect(stored()).toEqual(previous);
+  });
+
+  it.each([[null], [[]], ['invalid']])(
+    'rejects a non-object edit without writing it (%j)',
+    async (data) => {
+      const previous = stored();
+      const res = await save(data);
+      noWrites();
+      expect(res.status).toBe(400);
+      expect(stored()).toEqual(previous);
+    },
+  );
 });

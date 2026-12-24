@@ -2,7 +2,7 @@
  * Social & Marketing — partner advertisers (request schemas).
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 const REFERRAL_CODE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 

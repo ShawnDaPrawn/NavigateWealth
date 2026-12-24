@@ -1,4 +1,4 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { resolveClientFirstName, resolveClientLastName } from '../client-display-name.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { clientProfileId, clientProfiles } from './client-adviser-repository.ts';

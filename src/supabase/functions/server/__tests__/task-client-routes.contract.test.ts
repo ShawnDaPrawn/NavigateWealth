@@ -23,7 +23,7 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../personnel-permissions-service.ts', () => ({
   PermissionsService: { hasCapability: grant },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { listUsers, getUserById } }, rpc }),
 }));
 

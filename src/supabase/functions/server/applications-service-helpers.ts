@@ -3,7 +3,7 @@
  * deleted-client filtering, the service-role client, and the safe wrappers
  * around email sends and auth-user metadata updates.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { DATABASE_SCHEMA, ERROR_MESSAGES } from './constants.ts';
 

@@ -1,4 +1,4 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { KV_BATCH_SIZE } from '../kv-batch.ts';
 import { createKvRepository } from './kv-repository.ts';
 
@@ -13,7 +13,7 @@ export interface StoredChecklistItem {
   done_at?: string;
 }
 
-// The board and issue automation both replace the entire ordered list.
+// Automation seeds the initial steps. Further changes belong to the team.
 // Preserve extra fields from older clients and distinguish a missing row from a failed read.
 const rows = createKvRepository<StoredChecklistItem[]>('task_checklist:');
 
@@ -24,6 +24,7 @@ export const taskChecklists = {
     return (await rows.get(taskId)) ?? [];
   },
   replace: rows.put,
+  initialize: rows.putIfAbsent,
 
   /**
    * A person's save. `base` is the list they were looking at: null comes back,

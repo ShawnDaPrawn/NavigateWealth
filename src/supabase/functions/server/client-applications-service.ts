@@ -17,13 +17,15 @@
  *   - { type: 'client', userId }   for self-service
  *   - { type: 'admin', userId }    for admin on-behalf-of
  *
- * Last-write-wins concurrency: no optimistic locking. The most recent
- * save overwrites previous data for a given step.
+ * Saves in the same draft status are last-write-wins. A status change
+ * invalidates any pending save or submission based on the previous status.
  *
  * SS4.2: Services own business logic, KV access patterns, and cross-entity consistency.
  */
 
 import * as kv from './kv_store.tsx';
+import { latestClientApplication } from './repositories/client-applications.ts';
+import { APIError, ValidationError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   sendAdminApplicationNotification,
@@ -76,6 +78,18 @@ const _VALID_TRANSITIONS: Record<ApplicationLifecycleStatus, ApplicationLifecycl
   invited: ['in_progress', 'submitted'],
 };
 
+// Autosave can arrive after the final submission. Later amendments must go
+// through the review workflow, which preserves an audit trail.
+function assertDraftEditable(status: string) {
+  if (!['draft', 'invited', 'in_progress'].includes(status)) {
+    throw new APIError(
+      `Cannot edit an application in '${status}' status.`,
+      409,
+      'APPLICATION_CLOSED',
+    );
+  }
+}
+
 // ── Key helpers ────────────────────────────────────────────────────────────────
 
 function metadataKey(applicationId: string): string {
@@ -84,6 +98,22 @@ function metadataKey(applicationId: string): string {
 
 function stepKey(applicationId: string, step: number): string {
   return `application:${applicationId}:step_${step}`;
+}
+
+// Check the status in the same statement that replaces the metadata. A lost
+// race must stop before any step, profile or notification side effects.
+async function saveIfStatusMatches(
+  applicationId: string,
+  expectedStatus: string,
+  updated: Record<string, unknown>,
+) {
+  if (!(await kv.setIfFieldEquals(metadataKey(applicationId), updated, 'status', expectedStatus))) {
+    throw new APIError(
+      'Application status changed. Reload before retrying.',
+      409,
+      'APPLICATION_CHANGED',
+    );
+  }
 }
 
 // ── Service ────────────────────────────────────────────────────────────────────
@@ -145,32 +175,7 @@ export const clientApplicationsService = {
     return this.create(userId, 'self_service');
   },
 
-  /**
-   * Get application metadata by userId.
-   * Scans all application:* entries to find the one belonging to this user.
-   * Returns the most recent non-deprecated application.
-   */
-  async getByUserId(userId: string): Promise<Record<string, unknown> | null> {
-    const entries = await kv.getByPrefix('application:');
-    // Filter to entries that are top-level application records (not step data)
-    // and belong to this user
-    const userApps = (entries as Record<string, unknown>[])
-      .filter(
-        (e) =>
-          e &&
-          e.user_id === userId &&
-          e.deprecated !== true &&
-          // Exclude step data entries (they have stepNumber)
-          !('stepNumber' in e),
-      )
-      .sort((a, b) => {
-        const aTime = new Date(String(a.created_at || 0)).getTime();
-        const bTime = new Date(String(b.created_at || 0)).getTime();
-        return bTime - aTime; // Most recent first
-      });
-
-    return userApps[0] || null;
-  },
+  getByUserId: latestClientApplication,
 
   /**
    * Get application metadata by application ID.
@@ -205,6 +210,9 @@ export const clientApplicationsService = {
       throw new Error(`Application not found: ${applicationId}`);
     }
 
+    const previousStatus = application.status as string;
+    assertDraftEditable(previousStatus);
+
     // Build step entry
     const stepData: StepData = {
       stepNumber: step,
@@ -220,12 +228,6 @@ export const clientApplicationsService = {
       stepsCompleted.sort();
     }
 
-    // Auto-transition: draft -> in_progress on first step save
-    let status = application.status as string;
-    if (status === 'draft' || status === 'invited') {
-      status = 'in_progress';
-    }
-
     // Also merge step data into application_data for backward compatibility
     // with the existing admin Applications module that reads application_data
     const existingAppData = (application.application_data || {}) as Record<string, unknown>;
@@ -233,32 +235,21 @@ export const clientApplicationsService = {
 
     const now = new Date().toISOString();
 
-    // Multi-entry consistency: update both step entry and metadata together
-    await Promise.all([
-      kv.set(stepKey(applicationId, step), stepData),
-      kv.set(metadataKey(applicationId), {
-        ...application,
-        status,
-        currentStep: step,
-        stepsCompleted,
-        updatedAt: now,
-        application_data: mergedAppData,
-        updated_at: now,
-      }),
-    ]);
+    const updatedApplication = {
+      ...application,
+      status: 'in_progress',
+      currentStep: step,
+      stepsCompleted,
+      updatedAt: now,
+      application_data: mergedAppData,
+      updated_at: now,
+    };
+    await saveIfStatusMatches(applicationId, previousStatus, updatedApplication);
+    await kv.set(stepKey(applicationId, step), stepData);
 
     log.info('Step saved', { applicationId, step, completedByType: completedBy.type });
 
-    return {
-      success: true,
-      application: {
-        ...application,
-        status,
-        currentStep: step,
-        stepsCompleted,
-        updatedAt: now,
-      },
-    };
+    return { success: true, application: updatedApplication };
   },
 
   /**
@@ -290,7 +281,7 @@ export const clientApplicationsService = {
    * Supports two save paths:
    *   1. Per-step entries (admin flow via saveStep) — checks step KV entries
    *   2. Bulk save (client flow via saveProgress) — checks application_data blob
-   * If per-step entries don't exist, falls back to validating application_data.
+   * If any step is missing, falls back to validating application_data.
    */
   async submit(
     applicationId: string,
@@ -306,41 +297,50 @@ export const clientApplicationsService = {
 
     const status = application.status as string;
     if (status !== 'in_progress' && status !== 'draft' && status !== 'invited') {
-      throw new Error(`Cannot submit application in '${status}' status. Must be in_progress.`);
+      throw new APIError(
+        `Cannot submit application in '${status}' status. Must be in_progress.`,
+        409,
+        'APPLICATION_CLOSED',
+      );
     }
 
     // Try per-step entries first (admin per-step flow)
     const steps = await this.getAllSteps(applicationId);
-    const completedSteps = Object.keys(steps).map(Number);
-    const hasPerStepData = completedSteps.length > 0;
+    const missingSteps = [1, 2, 3, 4, 5].filter((step) => !steps[step]);
+    const hasAllSteps = missingSteps.length === 0;
 
-    // Fall back to application_data blob (client bulk-save flow)
-    const appData = (application.application_data || {}) as Record<string, unknown>;
-    const hasBulkData = !!(
-      appData.firstName &&
-      appData.lastName &&
-      appData.emailAddress &&
-      appData.cellphoneNumber &&
-      appData.termsAccepted &&
-      appData.signatureFullName
-    );
+    // Both save paths update application_data. Use step history only to
+    // fill gaps on older records, never to undo a later edit or withdrawal.
+    const finalAppData: Record<string, unknown> = {};
+    if (hasAllSteps) {
+      for (const step of Object.values(steps)) Object.assign(finalAppData, step.data);
+    }
+    Object.assign(finalAppData, application.application_data);
 
-    if (!hasPerStepData && !hasBulkData) {
-      // Neither path has sufficient data — report what's missing
-      const missingSteps = [1, 2, 3, 4, 5].filter((s) => !completedSteps.includes(s));
-      throw new Error(`Cannot submit: steps ${missingSteps.join(', ')} are not completed.`);
+    // Validate the merged form. Five saved rows alone do not prove consent.
+    const required = [
+      'firstName',
+      'lastName',
+      'emailAddress',
+      'cellphoneNumber',
+      'signatureFullName',
+    ];
+    const complete = required.every((field) => {
+      const value = finalAppData[field];
+      return typeof value === 'string' && value.trim().length > 0;
+    });
+    if (!complete || finalAppData.termsAccepted !== true) {
+      if (!hasAllSteps && missingSteps.length < 5) {
+        throw new ValidationError(
+          `Cannot submit: steps ${missingSteps.join(', ')} are not completed.`,
+        );
+      }
+      throw new ValidationError(
+        'Cannot submit without contact details, accepted terms and a signature.',
+      );
     }
 
     const now = new Date().toISOString();
-
-    // Build complete application_data from whichever path has data
-    const finalAppData: Record<string, unknown> = { ...appData };
-    if (hasPerStepData) {
-      for (const [, stepData] of Object.entries(steps)) {
-        Object.assign(finalAppData, stepData.data);
-      }
-    }
-
     const updatedApplication = {
       ...application,
       status: 'submitted',
@@ -350,13 +350,12 @@ export const clientApplicationsService = {
       updated_at: now,
       submittedBy,
       application_data: {
-        ...((application.application_data as Record<string, unknown>) || {}),
         ...finalAppData,
         currentStep: 5,
       },
     };
 
-    await kv.set(metadataKey(applicationId), updatedApplication);
+    await saveIfStatusMatches(applicationId, status, updatedApplication);
 
     // Also update the user profile's applicationStatus
     const userId = application.user_id as string;
@@ -434,57 +433,47 @@ export const clientApplicationsService = {
       throw new Error(`Application not found: ${applicationId}`);
     }
 
-    // Auto-transition: draft -> in_progress
-    let status = application.status as string;
-    if (status === 'draft' || status === 'invited') {
-      status = 'in_progress';
-    }
+    const previousStatus = application.status as string;
+    assertDraftEditable(previousStatus);
 
     const existingAppData = (application.application_data || {}) as Record<string, unknown>;
+    await saveIfStatusMatches(applicationId, previousStatus, {
+      ...application,
+      status: 'in_progress',
+      application_data: { ...existingAppData, ...applicationData },
+      updated_at: now,
+      updatedAt: now,
+    });
 
     // Multi-entry consistency (SS5.4, SS12.3):
     // Update both the application record AND the user profile's accountStatus
     // to ensure route guards on the frontend work after page refresh.
     const profileKey = `user_profile:${userId}:personal_info`;
-    const profileUpdate = (async () => {
-      try {
-        const profile = (await kv.get(profileKey)) as Record<string, unknown> | null;
-        if (profile) {
-          const currentProfileStatus = profile.accountStatus as string;
-          // Only update if status is still in a pre-application state
-          if (
-            currentProfileStatus === 'no_application' ||
-            currentProfileStatus === 'draft' ||
-            !currentProfileStatus
-          ) {
-            await kv.set(profileKey, {
-              ...profile,
-              accountStatus: 'application_in_progress',
-              metadata: {
-                ...((profile.metadata as Record<string, unknown>) || {}),
-                updatedAt: now,
-              },
-            });
-          }
+    try {
+      const profile = (await kv.get(profileKey)) as Record<string, unknown> | null;
+      const current = profile?.accountStatus;
+      if (profile && (!current || current === 'no_application' || current === 'draft')) {
+        const updatedProfile = {
+          ...profile,
+          accountStatus: 'application_in_progress',
+          metadata: {
+            ...((profile.metadata as Record<string, unknown>) || {}),
+            updatedAt: now,
+          },
+        };
+        if (typeof current === 'string') {
+          await kv.setIfFieldEquals(profileKey, updatedProfile, 'accountStatus', current);
+        } else {
+          // Legacy profiles have no accountStatus to compare.
+          await kv.set(profileKey, updatedProfile);
         }
-      } catch (profileErr) {
-        log.error(
-          'Failed to sync profile accountStatus during save-progress (non-blocking)',
-          profileErr,
-        );
       }
-    })();
-
-    await Promise.all([
-      kv.set(metadataKey(applicationId), {
-        ...application,
-        status,
-        application_data: { ...existingAppData, ...applicationData },
-        updated_at: now,
-        updatedAt: now,
-      }),
-      profileUpdate,
-    ]);
+    } catch (profileErr) {
+      log.error(
+        'Failed to sync profile accountStatus during save-progress (non-blocking)',
+        profileErr,
+      );
+    }
 
     return { success: true };
   },

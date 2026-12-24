@@ -8,7 +8,7 @@
 import { Buffer } from 'node:buffer';
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError } from './error.middleware.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import type { StoredAttachment } from './communication-service-helpers.ts';
 
 const log = createModuleLogger('communication-service');

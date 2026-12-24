@@ -9,7 +9,7 @@ import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
 import { ReportingService } from './reporting-service.ts';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { validateBody, validateQuery, body, query } from './validate.ts';
 import { getBookInsights } from './book-insights-service.ts';
 import {
